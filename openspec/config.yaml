@@ -1,0 +1,14 @@
+# OpenSpec settings for this project, seeded by the factory kit. Lean specs:
+# the owner reviews the intent and its acceptance criteria, not long documents.
+schema: spec-driven
+
+rules:
+  proposal:
+    - Keep it under 300 words
+    - Name the intent issue and list what is out of scope
+  specs:
+    - Give every acceptance criterion at least one scenario, with its ID (AC1, AC2, ...) in the scenario name
+  design:
+    - Write design.md only when there is a real design decision, and keep it under 200 words
+  tasks:
+    - Pair every task that changes behaviour with the test that proves it
