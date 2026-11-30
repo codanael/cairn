@@ -4,16 +4,21 @@ FACTORY_DIR := .factory
 include $(FACTORY_DIR)/factory.mk
 
 # Add more gates here as code lands, e.g. FACTORY_CHECK_TARGETS := lint typecheck test
-FACTORY_CHECK_TARGETS := lint test
+FACTORY_CHECK_TARGETS := lint typecheck test
 
 # When the backend lands, point the kit at the project toolchain image:
-# export FACTORY_DOCKERFILE := ci/Dockerfile
+export FACTORY_DOCKERFILE := ci/Dockerfile
 
-.PHONY: lint test
+.PHONY: lint typecheck test
 
 lint:
 	yamllint --strict .
 	pymarkdown --config .pymarkdown.json scan -r --exclude .git --exclude .factory .
+	ruff check src tests ci
+	ruff format --check src tests ci
+
+typecheck:
+	mypy --strict
 
 test:
-	@if [ -d tests ]; then pytest -q tests; else echo "test: no tests yet"; fi
+	pytest -q tests
