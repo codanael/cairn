@@ -1,0 +1,24 @@
+# Cairn API image (ADR 0002, ADR 0005). Build from the repository root:
+#   docker build -f deploy/Dockerfile -t cairn-api .
+#
+# Run it with a read-only root filesystem, as OpenShift's restricted policy expects:
+#   docker run --read-only --cap-drop ALL -e CAIRN_DATABASE_URL=... cairn-api
+# The service writes nothing to disk (bytecode writing is off, no temp files, no state).
+# Migrations run from the same image as a one-off job: `python -m cairn.migrate`.
+# The runtime base has no shell, so dependencies are installed in the builder stage and copied over.
+FROM registry.access.redhat.com/hi/python:3.14-builder AS build
+COPY deploy/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes --target /tmp/deps -r /tmp/requirements.txt
+
+FROM registry.access.redhat.com/hi/python:3.14
+COPY --from=build /tmp/deps /deps
+WORKDIR /app
+COPY src/ /app/src/
+ENV PYTHONPATH=/app/src:/deps \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# Non-root. OpenShift runs the pod with an arbitrary uid of group 0, so nothing here may depend on this uid.
+USER 10001:0
+EXPOSE 8080
+ENTRYPOINT ["python3", "-m", "uvicorn", "--factory", "cairn.main:create_app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log", "--no-server-header"]

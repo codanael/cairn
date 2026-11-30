@@ -33,6 +33,36 @@ entry here, added by the pull request that introduces it. See
 | sly | Transitive dependency of pymarkdownlnt | MIT | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
 | toolz | Transitive dependency of pymarkdownlnt (columnar) | BSD-3-Clause | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
 | wcwidth | Transitive dependency of pymarkdownlnt (columnar) | MIT | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
+| annotated-doc | Transitive runtime dependency (see `uv tree --package annotated-doc --invert`) | MIT | not yet scanned (see above) | Transitive |
+| annotated-types | Transitive runtime dependency (see `uv tree --package annotated-types --invert`) | MIT | not yet scanned (see above) | Transitive |
+| anyio | Transitive runtime dependency (see `uv tree --package anyio --invert`) | MIT | not yet scanned (see above) | Transitive |
+| certifi | Transitive runtime dependency (see `uv tree --package certifi --invert`) | MPL-2.0 (**needs owner approval**; file-level copyleft, used unmodified) | not yet scanned (see above) | Transitive |
+| charset-normalizer | Transitive runtime dependency (see `uv tree --package charset-normalizer --invert`) | MIT | not yet scanned (see above) | Transitive |
+| click | Transitive runtime dependency (see `uv tree --package click --invert`) | BSD-3-Clause | not yet scanned (see above) | Transitive |
+| fastapi | HTTP API framework and OpenAPI generation (ADR 0002) | MIT | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Mandated by ADR 0002; too large to vendor |
+| googleapis-common-protos | Transitive runtime dependency (see `uv tree --package googleapis-common-protos --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
+| h11 | Transitive runtime dependency (see `uv tree --package h11 --invert`) | MIT | not yet scanned (see above) | Transitive |
+| idna | Transitive runtime dependency (see `uv tree --package idna --invert`) | BSD-3-Clause | not yet scanned (see above) | Transitive |
+| opentelemetry-api | Transitive runtime dependency (see `uv tree --package opentelemetry-api --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
+| opentelemetry-exporter-http-transport | Transitive runtime dependency (see `uv tree --package opentelemetry-exporter-http-transport --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
+| opentelemetry-exporter-otlp-common | Transitive runtime dependency (see `uv tree --package opentelemetry-exporter-otlp-common --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
+| opentelemetry-exporter-otlp-proto-common | Transitive runtime dependency (see `uv tree --package opentelemetry-exporter-otlp-proto-common --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
+| opentelemetry-exporter-otlp-proto-http | OTLP/HTTP exporter to the on-prem collector | Apache-2.0 | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Mandated by ADR 0002 (OTLP) |
+| opentelemetry-proto | Transitive runtime dependency (see `uv tree --package opentelemetry-proto --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
+| opentelemetry-sdk | Traces, metrics and logs SDK (ADR 0002) | Apache-2.0 | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Mandated by ADR 0002 |
+| opentelemetry-semantic-conventions | Transitive runtime dependency (see `uv tree --package opentelemetry-semantic-conventions --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
+| protobuf | Transitive runtime dependency (see `uv tree --package protobuf --invert`) | BSD-3-Clause | not yet scanned (see above) | Transitive |
+| psycopg | PostgreSQL driver (ADR 0002) | LGPL-3.0-only (**needs owner approval**; named in ADR 0002, dynamically linked, used unmodified) | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Mandated by ADR 0002; no stdlib PostgreSQL client |
+| psycopg-binary | Prebuilt libpq for psycopg, so the image needs no compiler | LGPL-3.0-only (**needs owner approval**; bundles libpq, used unmodified) | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Avoids building libpq in the image |
+| pydantic | Transitive runtime dependency (see `uv tree --package pydantic --invert`) | MIT | not yet scanned (see above) | Transitive |
+| pydantic-core | Transitive runtime dependency (see `uv tree --package pydantic-core --invert`) | MIT | not yet scanned (see above) | Transitive |
+| requests | Transitive runtime dependency (see `uv tree --package requests --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
+| starlette | Transitive runtime dependency (see `uv tree --package starlette --invert`) | BSD-3-Clause | not yet scanned (see above) | Transitive |
+| typing-inspection | Transitive runtime dependency (see `uv tree --package typing-inspection --invert`) | MIT | not yet scanned (see above) | Transitive |
+| tzdata | Transitive runtime dependency (see `uv tree --package tzdata --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
+| urllib3 | Transitive runtime dependency (see `uv tree --package urllib3 --invert`) | MIT | not yet scanned (see above) | Transitive |
+| uvicorn | ASGI server that runs the API | BSD-3-Clause | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | No stdlib ASGI server |
 
-All are development tools: nothing is a runtime dependency yet. `uv` itself (MIT OR Apache-2.0) is used
+Dev tools are listed first; the runtime dependencies are at the end of the table. Trivy could not run in the
+sandbox, so every row marked "not yet scanned" must be scanned before merge. `uv` itself (MIT OR Apache-2.0) is used
 only on a developer machine to write `uv.lock`; it is not in the check image.
