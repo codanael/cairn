@@ -13,7 +13,7 @@ FACTORY_CHECK_TARGETS := lint test
 
 lint:
 	yamllint --strict .
-	pymarkdown --config .pymarkdown.json scan -r --exclude ./.git --exclude ./.factory .
+	pymarkdown --config .pymarkdown.json scan -r --exclude .git --exclude .factory .
 
 test:
 	@if [ -d tests ]; then pytest -q tests; else echo "test: no tests yet"; fi
