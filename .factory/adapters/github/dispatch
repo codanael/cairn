@@ -2,8 +2,11 @@
 # Translate a GitHub Actions event (passed as environment variables by
 # workflows/factory-intent.yml) into an intent-dispatch call. No decisions here.
 #
-#   GITHUB_EVENT_NAME   issues | issue_comment | workflow_run
-#   FACTORY_ISSUE       issue number
+#   GITHUB_EVENT_NAME   issues | issue_comment | workflow_run | pull_request_review
+#   FACTORY_ISSUE       issue number (for issue_comment on a pull request, its number)
+#   FACTORY_IS_PR       true when an issue_comment was posted on a pull request
+#   FACTORY_PR          pull request number (pull_request_review)
+#   FACTORY_REVIEW_STATE  approved | commented | changes_requested
 #   FACTORY_LABEL       label that was added (issues)
 #   FACTORY_ACTOR       who added the label, or who wrote the comment
 #   FACTORY_BRANCH      head branch of the CI run (workflow_run)
@@ -12,7 +15,13 @@ bin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../bin" && pwd)"
 
 case "${GITHUB_EVENT_NAME:-}" in
 issues) exec "$bin/intent-dispatch" labeled "$FACTORY_ISSUE" "$FACTORY_LABEL" "$FACTORY_ACTOR" ;;
-issue_comment) exec "$bin/intent-dispatch" commented "$FACTORY_ISSUE" "$FACTORY_ACTOR" ;;
+issue_comment)
+	if [[ "${FACTORY_IS_PR:-}" == true ]]; then
+		exec "$bin/intent-dispatch" reviewed "$FACTORY_ISSUE" "$FACTORY_ACTOR"
+	fi
+	exec "$bin/intent-dispatch" commented "$FACTORY_ISSUE" "$FACTORY_ACTOR"
+	;;
+pull_request_review) exec "$bin/intent-dispatch" reviewed "$FACTORY_PR" "$FACTORY_ACTOR" "${FACTORY_REVIEW_STATE:-}" ;;
 workflow_run) exec "$bin/intent-dispatch" ci-failed "$FACTORY_BRANCH" ;;
 *)
 	echo "dispatch(github): unsupported event ${GITHUB_EVENT_NAME:-<none>}" >&2

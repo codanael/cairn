@@ -4,6 +4,7 @@
 #   intent-dispatch labeled ISSUE LABEL ACTOR    a label was added to an issue
 #   intent-dispatch commented ISSUE ACTOR        a comment was posted on an issue
 #   intent-dispatch ci-failed BRANCH             forge CI went red on a branch
+#   intent-dispatch reviewed PR ACTOR [STATE]    a review or comment on a pull request
 #
 # Forge triggers (CI workflows, webhooks, a cron poller) translate their
 # events into these calls, so the routing rules are the same on every forge:
@@ -15,6 +16,8 @@
 #   resumes it. The factory's own questions never resume anything.
 # - Red CI on an intent/<n>-<slug> branch starts a fix round; intent-run
 #   enforces the round cap.
+# - An owner's review or comment on an intent pull request starts a review
+#   round on its branch. Approvals (STATE approved) need no change.
 #
 # A comment body is read from FACTORY_COMMENT_BODY when the trigger has it.
 # Exit 0 when the event is ignored.
@@ -54,6 +57,19 @@ commented)
 	"$forge" label-remove "$issue" "$FACTORY_QUESTION_LABEL" || true
 	exec "$bin_dir/intent-run" start "$issue"
 	;;
+reviewed)
+	[[ $# -eq 3 || $# -eq 4 ]] || factory_die "usage: intent-dispatch reviewed PR ACTOR [STATE]"
+	pr="$2" actor="$3" state="${4:-}"
+	[[ "$pr" =~ ^[0-9]+$ ]] || factory_die "not a pull request number: $pr"
+	factory_is_owner "$actor" || ignore "$actor is not an owner"
+	if [[ "${FACTORY_COMMENT_BODY:-}" == *"<!-- factory:"* ]]; then
+		ignore "comment was posted by the factory"
+	fi
+	[[ "$(printf '%s' "$state" | tr '[:upper:]' '[:lower:]')" != approved ]] || ignore "#$pr was approved"
+	head="$("$forge" pr-head "$pr")" || ignore "#$pr has no head branch in this repository"
+	[[ "$head" =~ ^intent/([0-9]+)-[a-z0-9-]+$ ]] || ignore "#$pr is not an intent pull request"
+	exec "$bin_dir/intent-run" review "${BASH_REMATCH[1]}" "$pr"
+	;;
 ci-failed)
 	[[ $# -eq 2 ]] || factory_die "usage: intent-dispatch ci-failed BRANCH"
 	branch="$2"
@@ -61,6 +77,6 @@ ci-failed)
 	exec "$bin_dir/intent-run" fix "${BASH_REMATCH[1]}"
 	;;
 *)
-	factory_die "usage: intent-dispatch labeled|commented|ci-failed ..."
+	factory_die "usage: intent-dispatch labeled|commented|ci-failed|reviewed ..."
 	;;
 esac

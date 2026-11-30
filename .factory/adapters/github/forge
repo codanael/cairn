@@ -14,6 +14,11 @@
 #                                     open a PR (DRAFT is 0 or 1) or update the
 #                                     open one for BRANCH; print its number
 #   forge assign N LOGIN
+#   forge pr-head N                   head branch of pull request N; fails when
+#                                     the head is in another repository (a fork)
+#   forge pr-feedback N               one line per review, inline review comment
+#                                     and conversation comment on pull request N:
+#                                     LOGIN<TAB>BASE64(TEXT), oldest first
 #   forge git ARGS...                 run git with GH_TOKEN as credentials
 #
 # Repository: FACTORY_REPO (OWNER/NAME), else GITHUB_REPOSITORY, else origin.
@@ -93,6 +98,20 @@ pr-open)
 		api -X POST "repos/$repo/pulls" -f "title=$title" -f "head=$branch" -f "base=$base" \
 			-F "body=@$body" -F "draft=$draft_flag" --jq '.number'
 	fi
+	;;
+pr-head)
+	api "repos/$repo/pulls/$1" --jq "if .head.repo.full_name == \"$repo\" then .head.ref else error(\"fork\") end"
+	;;
+pr-feedback)
+	{
+		api --paginate "repos/$repo/pulls/$1/reviews?per_page=100" \
+			--jq '.[] | select((.body // "") != "") | [.submitted_at, .user.login, ("Review (" + .state + "):\n" + .body | @base64)] | @tsv'
+		# shellcheck disable=SC2016 # the backticks are Markdown inside a jq string
+		api --paginate "repos/$repo/pulls/$1/comments?per_page=100" \
+			--jq '.[] | [.created_at, .user.login, ("On `" + .path + "` line " + ((.line // .original_line // 0) | tostring) + ":\n" + .body | @base64)] | @tsv'
+		api --paginate "repos/$repo/issues/$1/comments?per_page=100" \
+			--jq '.[] | [.created_at, .user.login, (.body | @base64)] | @tsv'
+	} | sort | cut -f2-
 	;;
 assign)
 	api -X POST "repos/$repo/issues/$1/assignees" -f "assignees[]=$2" --silent
