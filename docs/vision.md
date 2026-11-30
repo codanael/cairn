@@ -97,12 +97,10 @@ personas mostly read and report. Access rights follow these roles.
   Tanium, Qualys and Jira Assets follow once the reconciliation core works.
 - **CVE feeds:** proposed in [ADR 0006](adr/0006-cve-feeds.md); the owner
   had no preference.
+- **Sign-in:** OIDC through Keycloak. See [ADR 0007](adr/0007-authentication.md).
 
 ## Open questions for the owner
 
 These are not decided yet. Agents must not invent answers; ask the owner.
 
-1. How do users sign in: OIDC through an identity provider such as Keycloak
-   federated with AD, or LDAP directly? Until decided, the API is built so
-   authentication plugs in at one place.
-2. Roughly how many people use Cairn, per persona?
+1. Roughly how many people use Cairn, per persona?
