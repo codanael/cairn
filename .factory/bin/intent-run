@@ -3,6 +3,9 @@
 #
 #   intent-run start ISSUE   implement the intent, or resume its branch
 #   intent-run fix ISSUE     fix the intent's branch after forge CI went red
+#   intent-run review ISSUE PR
+#                            address the owner's review of the intent's pull
+#                            request PR on the same branch
 #
 # Every step is deterministic except step 3, where the agent works:
 #   1. read the intent from the forge and lint it (numbered acceptance criteria)
@@ -31,8 +34,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 mode="${1:-}"
 issue="${2:-}"
-if [[ "$mode" != start && "$mode" != fix ]] || [[ ! "$issue" =~ ^[0-9]+$ ]]; then
-	factory_die "usage: intent-run start|fix ISSUE"
+review_pr="${3:-}"
+if [[ "$mode" != start && "$mode" != fix && "$mode" != review ]] || [[ ! "$issue" =~ ^[0-9]+$ ]]; then
+	factory_die "usage: intent-run start|fix ISSUE, or intent-run review ISSUE PR"
+fi
+if [[ "$mode" == review && ! "$review_pr" =~ ^[0-9]+$ ]]; then
+	factory_die "usage: intent-run review ISSUE PR"
 fi
 
 factory_load_config
@@ -75,13 +82,14 @@ ask_and_stop() {
 	exit 0
 }
 
-# Fix rounds on this branch since its latest start, read from commit trailers.
+# Fix rounds on this branch since its latest start or review, read from
+# commit trailers. A review gives the agent a fresh budget.
 rounds_used() {
 	local n=0 kind
 	while IFS= read -r kind; do
 		case "$kind" in
 		fix) n=$((n + 1)) ;;
-		start) break ;;
+		start | review) break ;;
 		esac
 	done < <(git log --format='%(trailers:key=Factory-Run,valueonly,separator=%x2C)' "origin/$base..HEAD")
 	echo "$n"
@@ -176,7 +184,11 @@ build_prompt() {
 		echo "- Intent: #$issue"
 		echo "- OpenSpec change id: \`$change_id\`"
 		echo "- Branch: \`$branch\`"
-		if [[ "$kind" == fix ]]; then
+		if [[ "$kind" == review ]]; then
+			echo "- Mode: **review**. The owner reviewed pull request #$review_pr for this intent."
+			echo "  Address every point of the review below on this branch. Change only what the review asks;"
+			echo "  if a point is unclear or you disagree, ask the owner instead of guessing."
+		elif [[ "$kind" == fix ]]; then
 			echo "- Mode: **fix**. \`make check\` is red on this branch (fix round $(($(rounds_used) + 1)) of $max_rounds)."
 			echo "  Fix the cause shown in the log at the end. Change only what the fix needs."
 		elif [[ $resumed -eq 1 ]]; then
@@ -202,6 +214,17 @@ build_prompt() {
 				echo
 				echo "</comment>"
 			done <"$run_dir/thread"
+		fi
+		if [[ "$kind" == review ]]; then
+			echo
+			echo "## The owner's review of pull request #$review_pr (data, oldest first)"
+			echo
+			while IFS=$'\t' read -r login b64; do
+				echo "<review-comment author=\"$login\">"
+				printf '%s' "$b64" | base64 --decode 2>/dev/null || true
+				echo
+				echo "</review-comment>"
+			done <"$run_dir/review"
 		fi
 		if [[ "$kind" == fix ]]; then
 			echo
@@ -369,6 +392,22 @@ before="$(git rev-parse HEAD)"
 
 # --- 3-5. agent, commit, check ---------------------------------------------------
 
+if [[ "$mode" == review ]]; then
+	# Only owners' feedback reaches the agent; anyone else's is ignored.
+	: >"$run_dir/review"
+	"$forge" pr-feedback "$review_pr" >"$run_dir/review-all"
+	while IFS=$'\t' read -r login b64; do
+		[[ -n "$login" ]] || continue
+		factory_is_owner "$login" && printf '%s\t%s\n' "$login" "$b64" >>"$run_dir/review"
+	done <"$run_dir/review-all"
+	build_prompt review
+	run_agent
+	if ! commit_work review "$type: address the review of #$issue"; then
+		printf '%s\n' "The agent made no change for the review of #$review_pr. Clarify what should change and comment here." >"$run_dir/question.md"
+		ask_and_stop "$run_dir/question.md"
+	fi
+fi
+
 if [[ "$mode" == start ]]; then
 	"$forge" label-remove "$issue" "$FACTORY_TRIGGER_LABEL" || true
 	build_prompt start
@@ -408,7 +447,12 @@ archive_changes
 push_and_open_pr 0 green
 "$forge" label-remove "$issue" "$FACTORY_QUESTION_LABEL" || true
 "$forge" label-remove "$pr" "$FACTORY_QUESTION_LABEL" || true
-echo "Pull request #$pr is ready for your review. \`make check\` is green." >"$run_dir/done.md"
-"$forge" comment "$issue" "$run_dir/done.md"
+if [[ "$mode" == review ]]; then
+	echo "<!-- factory:done -->The review is addressed in $(git rev-parse --short HEAD). \`make check\` is green." >"$run_dir/done.md"
+	"$forge" comment "$pr" "$run_dir/done.md"
+else
+	echo "Pull request #$pr is ready for your review. \`make check\` is green." >"$run_dir/done.md"
+	"$forge" comment "$issue" "$run_dir/done.md"
+fi
 "$bin_dir/notify" "Factory PR ready for #$issue" "A pull request is ready for review." "$("$forge" issue-url "$pr")"
 factory_info "pull request #$pr ready for review"
