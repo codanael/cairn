@@ -1,1 +1,1 @@
-images.redhat.com/
+registry.access.redhat.com/hi/

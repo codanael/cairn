@@ -7,7 +7,7 @@
 
 Cairn helps us reduce exposure to vulnerable software, so its own images
 must carry as little as possible. Red Hat publishes hardened, minimal images
-built from Project Hummingbird (<https://images.redhat.com/>).
+built from Project Hummingbird (<https://images.redhat.com/>), pulled from `registry.access.redhat.com/hi/`.
 
 ## Decision
 
@@ -21,6 +21,6 @@ approved prefix, an earlier build stage, or `scratch`; `make test` runs it.
 
 - Adding a base image from another vendor needs a new ADR.
 - The prefix list must be corrected by the owner if the registry host
-  differs from the one assumed here (`images.redhat.com`).
+  differs from `registry.access.redhat.com/hi/` (confirmed by the owner).
 - The factory kit's own check image (`.factory/`) is protected and not
   covered by this policy.
