@@ -30,7 +30,8 @@ database and every dependency, and Renovate keeps us there
 | API contract | REST over HTTP/JSON, described by OpenAPI 3.1. The spec is the contract: it is committed, checked in CI against the code, and breaking changes are reviewed |
 | Frontend | Angular (latest major), with a TypeScript client generated from the OpenAPI spec |
 | Packaging | OCI images built from internal mirrors of the base images |
-| Deployment | OpenShift with a Helm chart; a Podman Compose file for a single VM and for development |
+| Deployment | OpenShift with a Helm chart, against an external PostgreSQL (not run by Cairn's chart). A Podman Compose file for development |
+| Runtime model | Stateless: no local state, sessions or files in the pods; all state in PostgreSQL. API and workers scale horizontally behind a load balancer; migrations run as a one-off job before rollout |
 | Observability | OpenTelemetry logs, traces and metrics for every request, job and SQL call, exported over OTLP to an on-prem collector |
 | Typing | Fully typed Python: `mypy --strict` (or an equivalent strict checker), enforced in `make check` and CI. No untyped definitions, no unchecked `Any` |
 | Quality gates | `ruff` (lint and format), strict type checking, `pytest` against a real PostgreSQL, SQL tests for database functions, OpenAPI diff, Angular lint and tests, dependency CVE and licence scans; all inside `make check` |
@@ -59,3 +60,6 @@ factory's check image.
 - The project needs its own check image (Python 3.14, Node.js for Angular,
   PostgreSQL 18 for tests), set through `FACTORY_DOCKERFILE`.
 - Upgrades are continuous and small rather than rare and large.
+- Statelessness rules out in-process caches that must be consistent, local
+  file storage and sticky sessions; background jobs must be safe when
+  several workers run at once (PostgreSQL `SKIP LOCKED` queue).

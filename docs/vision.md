@@ -18,6 +18,18 @@ open-source option, iTop, is PHP and MySQL, which we do not run in-house. The
 CMDB core is a well-understood problem, and agentic coding makes a focused
 build realistic.
 
+## Who uses Cairn
+
+| Persona | What they need from Cairn |
+|---|---|
+| IT product owner | Declare their application (components, environments, servers, owner, criticality) and check whether it is impacted by a vulnerability |
+| IT risk manager | See exposure across the estate, ranked by business impact, and follow it over time |
+| RSSI (CISO) | Answer "are we affected, where, how badly" within minutes of a CVE, and report on it |
+| IT manager | Overview of applications, ownership and risk for the teams they run |
+
+Product owners are the main contributors of application data; the other
+personas mostly read and report. Access rights follow these roles.
+
 ## The estate Cairn describes
 
 - Thousands of assets across 2 datacenters.
@@ -72,13 +84,25 @@ build realistic.
   factory: the owner writes intents, agents write specs and code, gates
   enforce the rules. See [AGENTS.md](../AGENTS.md).
 
+## Decided with the owner
+
+- **Users:** the four personas above (2026-11-30).
+- **Platform:** Cairn runs on OpenShift with an external PostgreSQL. The
+  application is stateless, so it can scale up and down and sit behind a
+  load balancer for high availability. See
+  [ADR 0002](adr/0002-tech-stack.md).
+- **Next sources:** ones we can provision or mock locally to test end to
+  end: CSV import, an LDAP directory (OpenLDAP container), vCenter through
+  the `vcsim` simulator, and Kubernetes/OpenShift through a local cluster.
+  Tanium, Qualys and Jira Assets follow once the reconciliation core works.
+- **CVE feeds:** proposed in [ADR 0006](adr/0006-cve-feeds.md); the owner
+  had no preference.
+
 ## Open questions for the owner
 
 These are not decided yet. Agents must not invent answers; ask the owner.
 
-1. Who uses Cairn day to day (infrastructure ops, security, application
-   owners, management), and roughly how many people?
-2. How do users sign in: AD through LDAP, Kerberos, or OIDC (e.g. Keycloak)?
-3. Is OpenShift the production platform for Cairn itself, or a VM?
-4. Which sources come first after the CVE scenario?
-5. Which CVE feeds are allowed on-prem (NVD mirror, OSV, vendor feeds)?
+1. How do users sign in: OIDC through an identity provider such as Keycloak
+   federated with AD, or LDAP directly? Until decided, the API is built so
+   authentication plugs in at one place.
+2. Roughly how many people use Cairn, per persona?
