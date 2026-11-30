@@ -31,6 +31,8 @@ ENV PG_BIN=${PG_HOME}/bin \
     PATH=${PG_HOME}/bin:${PATH}
 
 USER 0
+# The factory runs `make check-native` here; its scripts need bash, make and git.
+RUN dnf install -y --setopt=install_weak_deps=False make git-core bash diffutils findutils && dnf clean all
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
