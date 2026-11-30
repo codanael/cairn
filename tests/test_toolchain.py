@@ -57,7 +57,7 @@ def test_ac3_dockerfile_uses_approved_base_and_lock() -> None:
     text = (ROOT / "ci" / "Dockerfile").read_text()
     froms = re.findall(r"^FROM\s+(\S+)", text, re.M)
     assert froms
-    assert all(f.startswith("images.redhat.com/") or f in {"build", "pg"} for f in froms)
+    assert all(f.startswith("registry.access.redhat.com/hi/") or f in {"build", "pg"} for f in froms)
     assert "--require-hashes" in text
 
 

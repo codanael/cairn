@@ -4,9 +4,9 @@
 # Every base is a Red Hat hardened image (ADR 0005), pulled through the internal
 # mirror of that registry. Tool versions come from ci/requirements.txt,
 # exported from uv.lock.
-FROM images.redhat.com/hummingbird/postgresql:18 AS pg
+FROM registry.access.redhat.com/hi/postgresql:18 AS pg
 
-FROM images.redhat.com/hummingbird/python:3.14
+FROM registry.access.redhat.com/hi/python:3.14
 # PostgreSQL server and client, copied whole so the check run needs no network.
 ARG PG_HOME=/usr/pgsql-18
 COPY --from=pg ${PG_HOME} ${PG_HOME}
