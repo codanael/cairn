@@ -97,6 +97,9 @@ commit_work() {
 	if git diff --cached --quiet; then
 		return 1
 	fi
+	# Tests the agent added earlier on this branch stay editable; the base
+	# branch's tests do not. The pre-commit hook below sees the same base.
+	export FACTORY_PROTECT_BASE="refs/remotes/origin/$base"
 	if ! FACTORY_AGENT=1 "$bin_dir/guard-paths" --staged 2>"$run_dir/guard.log"; then
 		git reset -q --hard "$before"
 		git clean -fdq

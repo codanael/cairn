@@ -9,6 +9,7 @@
 #   path/file   exactly that file
 #   *.lock      a bash glob, where * also matches "/"
 #   +tests/     append-only: new files are allowed, files that exist in HEAD
+#               (or in FACTORY_PROTECT_BASE, when set)
 #               cannot be modified, moved or deleted (agents add tests, they
 #               do not rewrite them)
 # Lines starting with # and blank lines are ignored.
@@ -61,8 +62,19 @@ matches() {
 	fi
 }
 
+# Append-only paths are judged against FACTORY_PROTECT_BASE when set: the
+# intent runner points it at the base branch, so the agent may keep fixing
+# tests it added earlier on its own branch, but not tests the base already had.
+# Only a remote-tracking ref that is an ancestor of HEAD is accepted, so the
+# variable cannot point at an arbitrary tree with no tests in it.
+protect_base=HEAD
+if [[ "${FACTORY_PROTECT_BASE:-}" == refs/remotes/* ]] &&
+	git merge-base --is-ancestor "$FACTORY_PROTECT_BASE" HEAD 2>/dev/null; then
+	protect_base="$FACTORY_PROTECT_BASE"
+fi
+
 in_head() {
-	git cat-file -e "HEAD:$1" 2>/dev/null
+	git cat-file -e "$protect_base:$1" 2>/dev/null
 }
 
 is_protected() {
