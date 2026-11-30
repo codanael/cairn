@@ -62,7 +62,8 @@ def create_app(settings: Settings | None = None, telemetry: Telemetry | None = N
     async def readyz(request: Request, response: Response) -> Health:
         """200 only if PostgreSQL answers within a second, 503 otherwise."""
         cfg: Settings = request.app.state.settings
-        if await db.ping(cfg.database_url, cfg.ready_timeout_seconds):
+        tracer = request.app.state.telemetry.tracer_provider.get_tracer("cairn.db")
+        if await db.ping(cfg.database_url, cfg.ready_timeout_seconds, tracer):
             return Health(status="ok")
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return Health(status="unavailable")

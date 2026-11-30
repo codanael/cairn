@@ -3,6 +3,7 @@
 import logging
 import time
 
+from opentelemetry.propagate import extract
 from opentelemetry.trace import SpanKind, Status, StatusCode
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -50,6 +51,9 @@ class ObservabilityMiddleware:
         method: str = scope["method"]
         path: str = scope["path"]
         status = 500
+        # W3C `traceparent`/`tracestate` of the caller, so this span joins the caller's trace.
+        carrier = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        parent = extract(carrier)
         start = time.perf_counter()
         ins.active.add(1, {"http.request.method": method})
 
@@ -59,7 +63,7 @@ class ObservabilityMiddleware:
                 status = int(message["status"])
             await send(message)
 
-        with ins.tracer.start_as_current_span(f"{method} {path}", kind=SpanKind.SERVER) as span:
+        with ins.tracer.start_as_current_span(method, kind=SpanKind.SERVER, context=parent) as span:
             span.set_attribute("http.request.method", method)
             span.set_attribute("url.path", path)
             try:
@@ -70,18 +74,18 @@ class ObservabilityMiddleware:
                 raise
             finally:
                 elapsed = time.perf_counter() - start
-                route = scope.get("route")
-                template: str = getattr(route, "path", path)
-                span.update_name(f"{method} {template}")
+                # Only a matched route template is a bounded label; an unmatched path (404) must not
+                # become a span name or a metric attribute, or URL scans would create endless series.
+                template: str | None = getattr(scope.get("route"), "path", None)
                 span.set_attribute("http.response.status_code", status)
-                span.set_attribute("http.route", template)
+                if template is not None:
+                    span.update_name(f"{method} {template}")
+                    span.set_attribute("http.route", template)
                 if status >= 500:
                     span.set_status(Status(StatusCode.ERROR))
-                attrs: dict[str, str | int] = {
-                    "http.request.method": method,
-                    "http.route": template,
-                    "http.response.status_code": status,
-                }
+                attrs: dict[str, str | int] = {"http.request.method": method, "http.response.status_code": status}
+                if template is not None:
+                    attrs["http.route"] = template
                 ins.duration.record(elapsed, attrs)
                 ins.active.add(-1, {"http.request.method": method})
                 log.info(

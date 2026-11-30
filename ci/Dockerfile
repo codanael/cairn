@@ -1,18 +1,36 @@
 # Project check image: the gates of `make check` (docs lint, ruff, mypy --strict,
 # pytest) and a PostgreSQL 18 for tests that need a database.
 #
+# The Python base is the -builder variant: the runtime one has no shell for RUN.
 # Every base is a Red Hat hardened image (ADR 0005), pulled through the internal
 # mirror of that registry. Tool versions come from ci/requirements.txt,
 # exported from uv.lock.
 FROM registry.access.redhat.com/hi/postgresql:18 AS pg
 
-FROM registry.access.redhat.com/hi/python:3.14
-# PostgreSQL server and client, copied whole so the check run needs no network.
-ARG PG_HOME=/usr/pgsql-18
-COPY --from=pg ${PG_HOME} ${PG_HOME}
+FROM registry.access.redhat.com/hi/python:3.14-builder
+# PostgreSQL server, copied into its own prefix so the Python image's /usr is untouched and the
+# check run needs no network. The layout (bin, lib64/pgsql, share/pgsql) matches the original, so
+# PostgreSQL finds its files relative to its binary; the shared libraries it links to are found
+# through LD_LIBRARY_PATH.
+ARG PG_HOME=/opt/pg
+COPY --from=pg /usr/bin/postgres /usr/bin/initdb /usr/bin/pg_ctl /usr/bin/pg_isready /usr/bin/psql ${PG_HOME}/bin/
+COPY --from=pg /usr/lib64/pgsql ${PG_HOME}/lib64/pgsql
+COPY --from=pg /usr/share/pgsql ${PG_HOME}/share/pgsql
+COPY --from=pg \
+    /usr/lib64/libpq.so.private18-5* /usr/lib64/libaudit.so.1* /usr/lib64/libcap-ng.so.0* \
+    /usr/lib64/libcom_err.so.2* /usr/lib64/libcrypto.so.3* /usr/lib64/libeconf.so.0* \
+    /usr/lib64/libevent-2.1.so.7* /usr/lib64/libgssapi_krb5.so.2* /usr/lib64/libicu*.so.78* \
+    /usr/lib64/libk5crypto.so.3* /usr/lib64/libkeyutils.so.1* /usr/lib64/libkrb5.so.3* \
+    /usr/lib64/libkrb5support.so.0* /usr/lib64/liblber.so.2* /usr/lib64/libldap.so.2* \
+    /usr/lib64/liblz4.so.1* /usr/lib64/libpam.so.0* /usr/lib64/libpcre2-8.so.0* \
+    /usr/lib64/libsasl2.so.3* /usr/lib64/libselinux.so.1* /usr/lib64/libssl.so.3* \
+    /usr/lib64/libsystemd.so.0* /usr/lib64/libxml2.so.16* /usr/lib64/libzstd.so.1* /usr/lib64/libreadline.so.8* /usr/lib64/libtinfo.so.6* \
+    ${PG_HOME}/lib64/
 ENV PG_BIN=${PG_HOME}/bin \
+    LD_LIBRARY_PATH=${PG_HOME}/lib64 \
     PATH=${PG_HOME}/bin:${PATH}
 
+USER 0
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt

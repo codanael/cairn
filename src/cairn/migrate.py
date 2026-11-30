@@ -11,8 +11,11 @@ import sys
 from pathlib import Path
 
 import psycopg
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode, Tracer
 
 from cairn.config import ConfigError, Settings
+from cairn.telemetry import JsonFormatter, Telemetry
 
 log = logging.getLogger("cairn.migrate")
 
@@ -42,9 +45,13 @@ def discover(directory: Path = MIGRATIONS_DIR) -> list[tuple[str, Path]]:
     return found
 
 
-def migrate(database_url: str, directory: Path = MIGRATIONS_DIR) -> list[str]:
-    """Apply pending migrations; return the versions applied by this call (empty on a second run)."""
+def migrate(database_url: str, directory: Path = MIGRATIONS_DIR, tracer: Tracer | None = None) -> list[str]:
+    """Apply pending migrations; return the versions applied by this call (empty on a second run).
+
+    With a `tracer`, each migration file runs in its own span (file name only: no SQL text, no secrets).
+    """
     migrations = discover(directory)
+    tracer = tracer or trace.get_tracer("cairn.migrate")
     applied_now: list[str] = []
     with psycopg.connect(database_url, autocommit=True) as conn:
         # Session-level lock: a second copy waits here until the first finished, then finds nothing to do.
@@ -55,9 +62,16 @@ def migrate(database_url: str, directory: Path = MIGRATIONS_DIR) -> list[str]:
             for version, path in migrations:
                 if version in done:
                     continue
-                with conn.transaction():
-                    conn.execute(path.read_text(encoding="utf-8").encode())
-                    conn.execute("insert into public.schema_migration (version) values (%s)", (version,))
+                with tracer.start_as_current_span("postgresql migration") as span:
+                    span.set_attribute("db.system.name", "postgresql")
+                    span.set_attribute("cairn.migration.file", path.name)
+                    try:
+                        with conn.transaction():
+                            conn.execute(path.read_text(encoding="utf-8").encode())
+                            conn.execute("insert into public.schema_migration (version) values (%s)", (version,))
+                    except Exception:
+                        span.set_status(Status(StatusCode.ERROR))
+                        raise
                 log.info("applied migration %s", path.name)
                 applied_now.append(version)
         finally:
@@ -66,14 +80,24 @@ def migrate(database_url: str, directory: Path = MIGRATIONS_DIR) -> list[str]:
 
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
         settings = Settings.from_env()
     except ConfigError as exc:
+        # No settings, so no telemetry yet: still log one JSON line, as the API does.
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(JsonFormatter())
+        log.addHandler(handler)
+        log.propagate = False
         log.error("%s", exc)
         return 2
-    applied = migrate(settings.database_url)
-    log.info("migrations applied: %d", len(applied))
+    telemetry = Telemetry.create(settings)  # same JSON logs, and the same OTLP export, as the API
+    try:
+        with telemetry.tracer_provider.get_tracer("cairn.migrate").start_as_current_span("migrate") as span:
+            applied = migrate(settings.database_url, tracer=telemetry.tracer_provider.get_tracer("cairn.migrate"))
+            span.set_attribute("cairn.migration.applied", len(applied))
+            log.info("migrations applied: %d", len(applied))
+    finally:
+        telemetry.shutdown()
     return 0
 
 

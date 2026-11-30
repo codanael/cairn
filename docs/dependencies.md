@@ -21,7 +21,7 @@ entry here, added by the pull request that introduces it. See
 | tomli | Transitive dependency of pymarkdownlnt | MIT | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
 | typing-extensions | Transitive dependency of pymarkdownlnt, mypy | PSF-2.0 | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
 | py-walk | Transitive dependency of pymarkdownlnt | MIT | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
-| pathspec | Transitive dependency of mypy, yamllint | MPL-2.0 (**needs owner approval**; file-level copyleft, used unmodified) | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
+| pathspec | Transitive dependency of mypy, yamllint | MPL-2.0 (approved by the owner on PR #14; file-level copyleft, used unmodified) | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
 | pygments | Transitive dependency of pytest | BSD-2-Clause | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
 | iniconfig | Transitive dependency of pytest | MIT | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
 | packaging | Transitive dependency of pytest | Apache-2.0 OR BSD-2-Clause | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Transitive |
@@ -36,7 +36,7 @@ entry here, added by the pull request that introduces it. See
 | annotated-doc | Transitive runtime dependency (see `uv tree --package annotated-doc --invert`) | MIT | not yet scanned (see above) | Transitive |
 | annotated-types | Transitive runtime dependency (see `uv tree --package annotated-types --invert`) | MIT | not yet scanned (see above) | Transitive |
 | anyio | Transitive runtime dependency (see `uv tree --package anyio --invert`) | MIT | not yet scanned (see above) | Transitive |
-| certifi | Transitive runtime dependency (see `uv tree --package certifi --invert`) | MPL-2.0 (**needs owner approval**; file-level copyleft, used unmodified) | not yet scanned (see above) | Transitive |
+| certifi | Transitive runtime dependency (see `uv tree --package certifi --invert`) | MPL-2.0 (approved by the owner on PR #14; file-level copyleft, used unmodified) | not yet scanned (see above) | Transitive |
 | charset-normalizer | Transitive runtime dependency (see `uv tree --package charset-normalizer --invert`) | MIT | not yet scanned (see above) | Transitive |
 | click | Transitive runtime dependency (see `uv tree --package click --invert`) | BSD-3-Clause | not yet scanned (see above) | Transitive |
 | fastapi | HTTP API framework and OpenAPI generation (ADR 0002) | MIT | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Mandated by ADR 0002; too large to vendor |
@@ -52,8 +52,8 @@ entry here, added by the pull request that introduces it. See
 | opentelemetry-sdk | Traces, metrics and logs SDK (ADR 0002) | Apache-2.0 | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Mandated by ADR 0002 |
 | opentelemetry-semantic-conventions | Transitive runtime dependency (see `uv tree --package opentelemetry-semantic-conventions --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
 | protobuf | Transitive runtime dependency (see `uv tree --package protobuf --invert`) | BSD-3-Clause | not yet scanned (see above) | Transitive |
-| psycopg | PostgreSQL driver (ADR 0002) | LGPL-3.0-only (**needs owner approval**; named in ADR 0002, dynamically linked, used unmodified) | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Mandated by ADR 0002; no stdlib PostgreSQL client |
-| psycopg-binary | Prebuilt libpq for psycopg, so the image needs no compiler | LGPL-3.0-only (**needs owner approval**; bundles libpq, used unmodified) | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Avoids building libpq in the image |
+| psycopg | PostgreSQL driver (ADR 0002) | LGPL-3.0-only (approved by the owner on PR #14; named in ADR 0002, dynamically linked, used unmodified) | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Mandated by ADR 0002; no stdlib PostgreSQL client |
+| psycopg-binary | Prebuilt libpq for psycopg, so the image needs no compiler | LGPL-3.0-only (approved by the owner on PR #14; bundles libpq, used unmodified) | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | Avoids building libpq in the image |
 | pydantic | Transitive runtime dependency (see `uv tree --package pydantic --invert`) | MIT | not yet scanned (see above) | Transitive |
 | pydantic-core | Transitive runtime dependency (see `uv tree --package pydantic-core --invert`) | MIT | not yet scanned (see above) | Transitive |
 | requests | Transitive runtime dependency (see `uv tree --package requests --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
