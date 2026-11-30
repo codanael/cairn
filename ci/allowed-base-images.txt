@@ -1,0 +1,4 @@
+# Allowed base image name prefixes, one per line (see ADR 0005).
+# Red Hat hardened images (Project Hummingbird), https://images.redhat.com/
+images.redhat.com/
+quay.io/hummingbird/
