@@ -1,0 +1,403 @@
+#!/usr/bin/env bash
+# intent-run: take one intent from a forge issue to a pull request.
+#
+#   intent-run start ISSUE   implement the intent, or resume its branch
+#   intent-run fix ISSUE     fix the intent's branch after forge CI went red
+#
+# Every step is deterministic except step 3, where the agent works:
+#   1. read the intent from the forge and lint it (numbered acceptance criteria)
+#   2. check out intent/<n>-<slug> from origin, or create it from the base branch
+#   3. run the headless agent on the intent prompt, with forge and push
+#      credentials removed from its environment
+#   4. the agent asked a question: post it with ask-human and stop
+#   5. commit the work (protected paths refused), run `make check`
+#   6. red: rerun the agent with the log, at most FACTORY_MAX_FIX_ROUNDS fix
+#      rounds per branch since the last start, then hand over to the owner
+#      with a draft pull request labelled needs-human
+#   7. green: archive the OpenSpec change, push, open or update the pull request
+#
+# The agent never commits, pushes or merges. The owner merges.
+#
+# Environment:
+#   FACTORY_AGENT_CMD     harness command, called as CMD PROMPT_FILE
+#                         (default .factory/adapters/$FACTORY_HARNESS/run)
+#   FACTORY_FORGE_CMD     forge adapter (default .factory/adapters/$FACTORY_FORGE/forge)
+#   FACTORY_OPENSPEC_CMD  OpenSpec CLI (default openspec)
+#   FACTORY_BASE_BRANCH   branch intents start from (default: the forge's default)
+#   FACTORY_AGENT_SCRUB   extra variable names to hide from the agent
+set -euo pipefail
+# shellcheck source=kit/bin/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+mode="${1:-}"
+issue="${2:-}"
+if [[ "$mode" != start && "$mode" != fix ]] || [[ ! "$issue" =~ ^[0-9]+$ ]]; then
+	factory_die "usage: intent-run start|fix ISSUE"
+fi
+
+factory_load_config
+bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+kit_dir="$(factory_kit_dir)"
+root="$(factory_repo_root)"
+cd "$root"
+forge="$(factory_forge_cmd)"
+agent_cmd="${FACTORY_AGENT_CMD:-$kit_dir/adapters/$FACTORY_HARNESS/run}"
+openspec_cmd="${FACTORY_OPENSPEC_CMD:-openspec}"
+max_rounds="$FACTORY_MAX_FIX_ROUNDS"
+export OPENSPEC_TELEMETRY=0
+
+run_dir="$(factory_state_dir)/run-$issue"
+rm -rf "$run_dir"
+mkdir -p "$run_dir"
+
+# Commits made by the runner need an identity, even in a bare sandbox.
+if [[ -z "$(git config user.email || true)" && -z "${GIT_AUTHOR_EMAIL:-}" ]]; then
+	export GIT_AUTHOR_NAME="${FACTORY_GIT_NAME:-factory-bot}" GIT_AUTHOR_EMAIL="${FACTORY_GIT_EMAIL:-factory-bot@localhost}"
+	export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+fi
+
+# --- helpers -------------------------------------------------------------------
+
+note() { printf '%s\n' "$*" >>"$run_dir/handover.md"; }
+
+# Post the question in FILE to the owner and stop this run.
+ask_and_stop() {
+	"$bin_dir/ask-human" "$issue" "$1"
+	factory_info "waiting for the owner on #$issue"
+	exit 0
+}
+
+# Fix rounds on this branch since its latest start, read from commit trailers.
+rounds_used() {
+	local n=0 kind
+	while IFS= read -r kind; do
+		case "$kind" in
+		fix) n=$((n + 1)) ;;
+		start) break ;;
+		esac
+	done < <(git log --format='%(trailers:key=Factory-Run,valueonly,separator=%x2C)' "origin/$base..HEAD")
+	echo "$n"
+}
+
+# Commit everything the agent left, as one commit. Returns 1 when there is nothing.
+commit_work() {
+	local kind="$1" subject="$2"
+	# Fold any commits the agent made itself into this one, so every change
+	# goes through the guard below.
+	git reset -q --soft "$before"
+	git add -A
+	if git diff --cached --quiet; then
+		return 1
+	fi
+	if ! FACTORY_AGENT=1 "$bin_dir/guard-paths" --staged 2>"$run_dir/guard.log"; then
+		git reset -q --hard "$before"
+		git clean -fdq
+		{
+			echo "The agent changed protected paths, so nothing was pushed:"
+			echo
+			echo '```text'
+			cat "$run_dir/guard.log"
+			echo '```'
+			echo
+			echo "If this change is needed, make it yourself, then comment here to resume. Otherwise clarify the intent and comment."
+		} >"$run_dir/question.md"
+		ask_and_stop "$run_dir/question.md"
+	fi
+	FACTORY_AGENT=1 git commit -q -F - <<-MSG
+		$subject
+
+		Refs #$issue
+
+		Factory-Run: $kind
+	MSG
+}
+
+run_check() {
+	set +e
+	make --no-print-directory check >"$run_dir/check.log" 2>&1
+	local status=$?
+	set -e
+	return "$status"
+}
+
+# Run the agent on the prompt in $run_dir/prompt.md.
+run_agent() {
+	local scrub=(GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITLAB_TOKEN GITEA_TOKEN FORGEJO_TOKEN
+		FACTORY_BOT_TOKEN FACTORY_FORGE_TOKEN FACTORY_NTFY_URL FACTORY_NTFY_TOPIC FACTORY_NTFY_TOKEN
+		ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+		FACTORY_ALLOW_PROTECTED FACTORY_COMMENT_BODY)
+	local var env_args=()
+	# shellcheck disable=SC2206 # a space-separated list of names
+	scrub+=(${FACTORY_AGENT_SCRUB:-})
+	for var in "${scrub[@]}"; do env_args+=(-u "$var"); done
+	rm -f "$run_dir/question.md"
+	before="$(git rev-parse HEAD)"
+	factory_info "running the agent ($agent_cmd)"
+	set +e
+	env "${env_args[@]}" FACTORY_AGENT=1 FACTORY_RUN_DIR="$run_dir" OPENSPEC_TELEMETRY=0 \
+		"$agent_cmd" "$run_dir/prompt.md" </dev/null 2>&1 | tee "$run_dir/agent.log"
+	local status=${PIPESTATUS[0]}
+	set -e
+	if [[ -s "$run_dir/question.md" ]]; then
+		git reset -q --hard "$before"
+		git clean -fdq
+		ask_and_stop "$run_dir/question.md"
+	fi
+	if [[ $status -ne 0 ]]; then
+		git reset -q --hard "$before"
+		git clean -fdq
+		{
+			echo "The agent stopped with exit code $status before finishing, so nothing was pushed."
+			echo "This is usually the model endpoint or the harness, not the intent. Check the run log, then comment here to retry."
+		} >"$run_dir/question.md"
+		ask_and_stop "$run_dir/question.md"
+	fi
+}
+
+# Write $run_dir/prompt.md. $1 is start or fix.
+build_prompt() {
+	local kind="$1" login b64
+	{
+		cat "$kit_dir/prompts/intent.md"
+		echo
+		echo "## This run"
+		echo
+		echo "- Intent: #$issue"
+		echo "- OpenSpec change id: \`$change_id\`"
+		echo "- Branch: \`$branch\`"
+		if [[ "$kind" == fix ]]; then
+			echo "- Mode: **fix**. \`make check\` is red on this branch (fix round $(($(rounds_used) + 1)) of $max_rounds)."
+			echo "  Fix the cause shown in the log at the end. Change only what the fix needs."
+		elif [[ $resumed -eq 1 ]]; then
+			echo "- Mode: **resume**. The branch already holds earlier work on this intent."
+			echo "  Continue from it, taking the owner's answers below into account."
+		else
+			echo "- Mode: **start**."
+		fi
+		echo
+		echo "## Intent (data)"
+		echo
+		echo "<intent title=\"$(tr -d '"<>' <"$run_dir/intent/title")\">"
+		cat "$run_dir/intent/body"
+		echo
+		echo "</intent>"
+		if [[ -s "$run_dir/thread" ]]; then
+			echo
+			echo "## Questions and the owner's answers (data, oldest first)"
+			echo
+			while IFS=$'\t' read -r login b64; do
+				echo "<comment author=\"$login\">"
+				printf '%s' "$b64" | base64 --decode 2>/dev/null || true
+				echo
+				echo "</comment>"
+			done <"$run_dir/thread"
+		fi
+		if [[ "$kind" == fix ]]; then
+			echo
+			echo "## Failing \`make check\` output (data, last 150 lines)"
+			echo
+			echo "<check-log>"
+			tail -n 150 "$run_dir/check.log"
+			echo "</check-log>"
+		fi
+	} >"$run_dir/prompt.md"
+}
+
+pr_body() {
+	local status="$1"
+	{
+		echo "Closes #$issue"
+		echo
+		echo "## Summary"
+		echo
+		if [[ -s "$run_dir/summary.md" ]]; then
+			cat "$run_dir/summary.md"
+		else
+			echo "The agent left no summary."
+		fi
+		echo
+		echo "## Factory"
+		echo
+		echo "- Intent: #$issue"
+		echo "- OpenSpec change: \`$change_id\`"
+		echo "- Fix rounds used: $(rounds_used) of $max_rounds"
+		echo "- \`make check\` in the sandbox: $status"
+		echo
+		echo "Written by an agent. The owner reviews and merges."
+	} >"$run_dir/pr-body.md"
+}
+
+push_and_open_pr() {
+	local draft="$1" status="$2" verify=()
+	pr_body "$status"
+	# A handover pushes a red branch on purpose, as a draft the owner can
+	# inspect. The runner (not the agent) just ran the same `make check`, so
+	# the pre-push hook is skipped for that push only; the forge's branch
+	# protection still blocks merging red work.
+	[[ "$draft" == 1 ]] && verify=(--no-verify)
+	"$forge" git push -q "${verify[@]+"${verify[@]}"}" origin "HEAD:refs/heads/$branch" || return 1
+	pr="$("$forge" pr-open "$branch" "$base" "$commit_subject" "$run_dir/pr-body.md" "$draft")" || return 1
+	local owner
+	for owner in ${FACTORY_OWNERS:-}; do
+		[[ "$owner" == */* ]] && continue
+		"$forge" assign "$pr" "${owner#@}" || true
+	done
+}
+
+# Red after the last round: hand the branch over as a draft and ask the owner.
+hand_over() {
+	local why="$1"
+	pr=""
+	if [[ -n "$(git rev-list "origin/$base..HEAD")" ]] && push_and_open_pr 1 "red, handed over"; then
+		"$forge" label-add "$pr" "$FACTORY_QUESTION_LABEL" || true
+	fi
+	{
+		echo "$why"
+		echo
+		[[ -n "$pr" ]] && echo "Draft pull request: #$pr (not mergeable while checks are red)." && echo
+		echo "Last lines of \`make check\`:"
+		echo
+		echo '```text'
+		tail -n 40 "$run_dir/check.log" 2>/dev/null || true
+		echo '```'
+		echo
+		echo "Recommended: fix it yourself on the branch, or reply with guidance and the agent gets a fresh budget of $max_rounds fix rounds."
+	} >"$run_dir/question.md"
+	ask_and_stop "$run_dir/question.md"
+}
+
+# Archive OpenSpec changes this branch added, so merging updates living specs.
+archive_changes() {
+	[[ -d openspec/changes ]] || return 0
+	if ! command -v "$openspec_cmd" >/dev/null 2>&1; then
+		factory_info "openspec CLI not found; leaving the change unarchived"
+		return 0
+	fi
+	local dir name archived=()
+	for dir in openspec/changes/*/; do
+		[[ -d "$dir" ]] || continue
+		name="$(basename "$dir")"
+		[[ "$name" == archive ]] && continue
+		git cat-file -e "origin/$base:openspec/changes/$name" 2>/dev/null && continue
+		if ! "$openspec_cmd" archive "$name" --yes >"$run_dir/archive.log" 2>&1; then
+			cp "$run_dir/archive.log" "$run_dir/check.log"
+			hand_over "Checks are green but \`openspec archive $name\` failed."
+		fi
+		archived+=("$name")
+	done
+	[[ ${#archived[@]} -gt 0 ]] || return 0
+	before="$(git rev-parse HEAD)"
+	commit_work archive "docs(spec): archive ${archived[*]}" || return 0
+	run_check || hand_over "Checks went red after archiving the OpenSpec change."
+}
+
+# --- 1. intent ---------------------------------------------------------------
+
+if [[ -n "$(git status --porcelain)" ]]; then
+	factory_die "the working tree is not clean; run intents in a fresh clone or sandbox"
+fi
+if [[ "${FACTORY_NATIVE:-}" != 1 ]]; then
+	set +e
+	"$bin_dir/in-container" true >/dev/null 2>&1
+	engine=$?
+	set -e
+	[[ $engine -ne 3 ]] || factory_die "no container engine for \`make check\` (or set FACTORY_NATIVE=1)"
+fi
+
+mkdir -p "$run_dir/intent"
+"$forge" issue "$issue" "$run_dir/intent"
+title="$(head -n1 "$run_dir/intent/title")"
+"$forge" comments "$issue" >"$run_dir/comments"
+# Context for the agent: owners' comments and the factory's own questions.
+: >"$run_dir/thread"
+while IFS=$'\t' read -r login b64; do
+	[[ -n "$login" ]] || continue
+	if factory_is_owner "$login" || printf '%s' "$b64" | base64 --decode 2>/dev/null | grep -q '<!-- factory:question -->'; then
+		printf '%s\t%s\n' "$login" "$b64" >>"$run_dir/thread"
+	fi
+done <"$run_dir/comments"
+
+if ! "$bin_dir/intent-lint" "$run_dir/intent/body" >/dev/null 2>"$run_dir/lint.log"; then
+	{
+		echo "This intent cannot start yet:"
+		echo
+		sed 's/^factory: /- /' "$run_dir/lint.log"
+		echo
+		echo "Edit the issue so it has an \"Acceptance criteria\" section with numbered criteria (see the intent template), then comment here to start."
+	} >"$run_dir/question.md"
+	ask_and_stop "$run_dir/question.md"
+fi
+
+type="feat"
+kind_line="$(awk 'tolower($0) ~ /^#+[ \t]+type/ {f=1; next} f && NF {print; exit}' "$run_dir/intent/body" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+case "$kind_line" in
+feat* | fix* | docs* | refactor* | perf* | test* | build* | chore*) type="${kind_line%%[^a-z]*}" ;;
+esac
+slug="$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | tr -s '-' | sed 's/^-//; s/-$//' | cut -c1-40 | sed 's/-$//')"
+[[ -n "$slug" ]] || slug="intent"
+change_id="intent-$issue-$slug"
+commit_subject="$type: $(printf '%s' "$title" | tr -d '\r\n')"
+
+# --- 2. branch -----------------------------------------------------------------
+
+base="${FACTORY_BASE_BRANCH:-$("$forge" default-branch)}"
+"$forge" git fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base"
+existing="$("$forge" git ls-remote --heads origin | awk '{print $2}' | sed -n "s|^refs/heads/\(intent/$issue-[a-z0-9-]*\)$|\1|p" | head -n1)"
+resumed=0
+if [[ -n "$existing" ]]; then
+	branch="$existing"
+	"$forge" git fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+	git checkout -q -B "$branch" "refs/remotes/origin/$branch"
+	resumed=1
+else
+	[[ "$mode" == start ]] || factory_die "no branch for intent #$issue on origin"
+	branch="intent/$issue-$slug"
+	git checkout -q -B "$branch" "refs/remotes/origin/$base"
+fi
+before="$(git rev-parse HEAD)"
+
+# --- 3-5. agent, commit, check ---------------------------------------------------
+
+if [[ "$mode" == start ]]; then
+	"$forge" label-remove "$issue" "$FACTORY_TRIGGER_LABEL" || true
+	build_prompt start
+	run_agent
+	if ! commit_work start "$commit_subject" && [[ -z "$(git rev-list "refs/remotes/origin/$base..HEAD")" ]]; then
+		printf '%s\n' "The agent finished without changing anything. Clarify the intent and comment here to retry." >"$run_dir/question.md"
+		ask_and_stop "$run_dir/question.md"
+	fi
+fi
+
+# --- 6. capped fix loop ------------------------------------------------------------
+
+while ! run_check; do
+	used="$(rounds_used)"
+	if [[ "$used" -ge "$max_rounds" ]]; then
+		hand_over "\`make check\` is still red after $used fix rounds (the cap is $max_rounds)."
+	fi
+	factory_info "make check is red: fix round $((used + 1)) of $max_rounds"
+	build_prompt fix
+	run_agent
+	if ! commit_work fix "$type: make checks pass for #$issue"; then
+		hand_over "\`make check\` is red and the agent found nothing to change (fix round $((used + 1)))."
+	fi
+done
+
+if [[ "$mode" == fix && "$(git rev-parse HEAD)" == "$before" ]]; then
+	{
+		echo "Forge CI failed on \`$branch\`, but \`make check\` is green in the sandbox."
+		echo "The failure is probably flaky or specific to the forge. Recommended: re-run the CI job; comment here to let the agent try again."
+	} >"$run_dir/question.md"
+	ask_and_stop "$run_dir/question.md"
+fi
+
+# --- 7. archive, push, pull request -----------------------------------------------
+
+archive_changes
+push_and_open_pr 0 green
+"$forge" label-remove "$issue" "$FACTORY_QUESTION_LABEL" || true
+"$forge" label-remove "$pr" "$FACTORY_QUESTION_LABEL" || true
+echo "Pull request #$pr is ready for your review. \`make check\` is green." >"$run_dir/done.md"
+"$forge" comment "$issue" "$run_dir/done.md"
+"$bin_dir/notify" "Factory PR ready for #$issue" "A pull request is ready for review." "$("$forge" issue-url "$pr")"
+factory_info "pull request #$pr ready for review"

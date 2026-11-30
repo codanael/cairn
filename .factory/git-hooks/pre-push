@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Refuse to push a red tree. Same `make check` as CI.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+if [[ -n "$(git status --porcelain)" ]]; then
+	echo "factory: note: uncommitted changes are included in this check run." >&2
+fi
+if ! make --no-print-directory check; then
+	echo "factory: push refused, \`make check\` is red. Fix it; do not bypass with --no-verify." >&2
+	exit 1
+fi

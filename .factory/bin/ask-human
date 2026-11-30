@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# ask-human: put a question in the owner's queue and nudge their phone.
+#
+#   ask-human ISSUE FILE
+#
+# Posts FILE as a comment on ISSUE, adds the question label (default
+# needs-human) and sends a generic ntfy push that opens the issue. The owner
+# answers with a comment on the issue, from any device; the forge adapter's
+# trigger then calls intent-dispatch, which resumes the work.
+#
+# FILE should hold the question, a recommended default and what happens next.
+set -euo pipefail
+# shellcheck source=kit/bin/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+[[ $# -eq 2 ]] || factory_die "usage: ask-human ISSUE FILE"
+issue="$1"
+file="$2"
+[[ "$issue" =~ ^[0-9]+$ ]] || factory_die "not an issue number: $issue"
+[[ -s "$file" ]] || factory_die "empty question: $file"
+
+factory_load_config
+forge="$(factory_forge_cmd)"
+bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+body="$(mktemp)"
+trap 'rm -f "$body"' EXIT
+{
+	echo "<!-- factory:question -->"
+	echo "**The factory needs your input on this intent.**"
+	echo
+	cat "$file"
+	echo
+	echo "---"
+	echo "Answer with a comment on this issue. The agent resumes when an owner (${FACTORY_OWNERS:-unset}) replies."
+} >"$body"
+
+"$forge" comment "$issue" "$body"
+"$forge" label-add "$issue" "$FACTORY_QUESTION_LABEL"
+"$bin_dir/notify" "Factory question on #$issue" "An intent is waiting for your answer." "$("$forge" issue-url "$issue")"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Install the pinned OpenCode CLI in a sandbox. Called by agent-setup.
+set -euo pipefail
+npm install --global --no-fund --no-audit "opencode-ai@${1:?version}"

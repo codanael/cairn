@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Translate a GitHub Actions event (passed as environment variables by
+# workflows/factory-intent.yml) into an intent-dispatch call. No decisions here.
+#
+#   GITHUB_EVENT_NAME   issues | issue_comment | workflow_run
+#   FACTORY_ISSUE       issue number
+#   FACTORY_LABEL       label that was added (issues)
+#   FACTORY_ACTOR       who added the label, or who wrote the comment
+#   FACTORY_BRANCH      head branch of the CI run (workflow_run)
+set -euo pipefail
+bin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../bin" && pwd)"
+
+case "${GITHUB_EVENT_NAME:-}" in
+issues) exec "$bin/intent-dispatch" labeled "$FACTORY_ISSUE" "$FACTORY_LABEL" "$FACTORY_ACTOR" ;;
+issue_comment) exec "$bin/intent-dispatch" commented "$FACTORY_ISSUE" "$FACTORY_ACTOR" ;;
+workflow_run) exec "$bin/intent-dispatch" ci-failed "$FACTORY_BRANCH" ;;
+*)
+	echo "dispatch(github): unsupported event ${GITHUB_EVENT_NAME:-<none>}" >&2
+	exit 1
+	;;
+esac

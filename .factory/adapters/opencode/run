@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Headless OpenCode for intent-run. Translation only. Experimental: written
+# against `opencode run`, not yet exercised end to end.
+#
+#   run PROMPT_FILE
+#
+# The provider and model come from opencode.json or the environment.
+# FACTORY_AGENT_ARGS adds flags, for example "--model provider/model".
+set -euo pipefail
+[[ -f "${1:-}" ]] || {
+	echo "usage: run PROMPT_FILE" >&2
+	exit 1
+}
+command -v opencode >/dev/null 2>&1 || {
+	echo "opencode not found; run .factory/bin/agent-setup" >&2
+	exit 127
+}
+# shellcheck disable=SC2086 # FACTORY_AGENT_ARGS is a list of flags
+exec opencode run ${FACTORY_AGENT_ARGS:-} "$(cat "$1")"

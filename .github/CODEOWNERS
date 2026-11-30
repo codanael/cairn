@@ -1,0 +1,15 @@
+# Generated from .factory/protected-paths by .factory/adapters/github/render-codeowners.
+# Do not edit by hand: change protected-paths, then run the script.
+/.factory/ @codanael
+/Makefile @codanael
+/CONSTITUTION.md @codanael
+/AGENTS.md @codanael
+/CLAUDE.md @codanael
+/.claude/ @codanael
+/.opencode/ @codanael
+/opencode.json @codanael
+/.github/ @codanael
+/.forgejo/ @codanael
+/.gitea/ @codanael
+/.gitlab-ci.yml @codanael
+/tests/ @codanael

@@ -1,0 +1,65 @@
+# Thin trigger for the intent pipeline. Every decision is in
+# .factory/bin/intent-dispatch and intent-run, so the same pipeline can run
+# from another forge's CI or from a self-hosted runner.
+#
+# Secrets: FACTORY_BOT_TOKEN (contents, issues and pull requests: write; a
+# bot account or GitHub App token, so its pull requests trigger CI), the model
+# endpoint key (ANTHROPIC_API_KEY or OPENAI_API_KEY), and optionally
+# FACTORY_NTFY_URL, FACTORY_NTFY_TOPIC, FACTORY_NTFY_TOKEN.
+name: factory-intent
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: [factory-check]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-intent-${{ github.event.issue.number || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  intent:
+    # Cheap pre-filter so unrelated events do not start a VM. The label must
+    # match FACTORY_TRIGGER_LABEL. intent-dispatch re-checks everything.
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'factory:run') ||
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+       contains(github.event.issue.labels.*.name, 'needs-human')) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'intent/'))
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Tools go to a job-local prefix: nothing global on the persistent runner.
+      - run: .factory/bin/agent-setup
+        env:
+          FACTORY_TOOLS_PREFIX: ${{ runner.temp }}/factory-tools
+      - run: .factory/adapters/github/dispatch
+        env:
+          FACTORY_TOOLS_PREFIX: ${{ runner.temp }}/factory-tools
+          GH_TOKEN: ${{ secrets.FACTORY_BOT_TOKEN }}
+          FACTORY_NTFY_URL: ${{ secrets.FACTORY_NTFY_URL }}
+          FACTORY_NTFY_TOPIC: ${{ secrets.FACTORY_NTFY_TOPIC }}
+          FACTORY_NTFY_TOKEN: ${{ secrets.FACTORY_NTFY_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_BASE_URL: ${{ vars.ANTHROPIC_BASE_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          FACTORY_AGENT_ARGS: ${{ vars.FACTORY_AGENT_ARGS }}
+          FACTORY_ISSUE: ${{ github.event.issue.number }}
+          FACTORY_LABEL: ${{ github.event.label.name }}
+          FACTORY_ACTOR: ${{ github.event.comment.user.login || github.event.sender.login }}
+          FACTORY_COMMENT_BODY: ${{ github.event.comment.body }}
+          FACTORY_BRANCH: ${{ github.event.workflow_run.head_branch }}
