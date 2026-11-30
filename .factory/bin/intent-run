@@ -46,13 +46,21 @@ openspec_cmd="${FACTORY_OPENSPEC_CMD:-openspec}"
 max_rounds="$FACTORY_MAX_FIX_ROUNDS"
 export OPENSPEC_TELEMETRY=0
 
-run_dir="$(factory_state_dir)/run-$issue"
-rm -rf "$run_dir"
-mkdir -p "$run_dir"
+# The run dir (prompt, logs, question) lives outside the work tree, so
+# project linters that walk the repository never scan the factory's own files.
+# On GitHub Actions RUNNER_TEMP is wiped after each job.
+run_root="${FACTORY_RUN_ROOT:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
+mkdir -p "$run_root"
+run_dir="$(mktemp -d "$run_root/factory-run-$issue.XXXXXX")"
 
-# Commits made by the runner need an identity, even in a bare sandbox.
-if [[ -z "$(git config user.email || true)" && -z "${GIT_AUTHOR_EMAIL:-}" ]]; then
-	export GIT_AUTHOR_NAME="${FACTORY_GIT_NAME:-factory-bot}" GIT_AUTHOR_EMAIL="${FACTORY_GIT_EMAIL:-factory-bot@localhost}"
+# Commits made by the runner need an identity, even in a bare sandbox. An
+# explicit factory identity (e.g. a GitHub App's bot user) wins over the
+# runner's own git config.
+if [[ -n "${FACTORY_GIT_EMAIL:-}" ]]; then
+	export GIT_AUTHOR_NAME="${FACTORY_GIT_NAME:-factory-bot}" GIT_AUTHOR_EMAIL="$FACTORY_GIT_EMAIL"
+	export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+elif [[ -z "$(git config user.email || true)" && -z "${GIT_AUTHOR_EMAIL:-}" ]]; then
+	export GIT_AUTHOR_NAME="${FACTORY_GIT_NAME:-factory-bot}" GIT_AUTHOR_EMAIL="factory-bot@localhost"
 	export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 fi
 

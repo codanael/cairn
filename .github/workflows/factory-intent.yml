@@ -2,8 +2,11 @@
 # .factory/bin/intent-dispatch and intent-run, so the same pipeline can run
 # from another forge's CI or from a self-hosted runner.
 #
-# Secrets: FACTORY_BOT_TOKEN (contents, issues and pull requests: write; a
-# bot account or GitHub App token, so its pull requests trigger CI), the model
+# Forge identity, so the agents' pull requests trigger CI and the owner can
+# approve them: either a GitHub App (variable FACTORY_APP_CLIENT_ID, secret
+# FACTORY_APP_PRIVATE_KEY; a short-lived token is minted per job), or secret
+# FACTORY_BOT_TOKEN from a separate bot account. Both need contents, issues
+# and pull requests: write, and no workflows permission. Then the model
 # endpoint credential (ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN from
 # `claude setup-token`, or OPENAI_API_KEY), and optionally
 # FACTORY_NTFY_URL, FACTORY_NTFY_TOPIC, FACTORY_NTFY_TOKEN.
@@ -47,10 +50,26 @@ jobs:
       - run: .factory/bin/agent-setup
         env:
           FACTORY_TOOLS_PREFIX: ${{ runner.temp }}/factory-tools
+      # With a GitHub App configured, mint a token limited to this repository.
+      - id: app-token
+        if: vars.FACTORY_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+      # Commit as the app's bot user.
+      - if: steps.app-token.outcome == 'success'
+        run: .factory/adapters/github/app-identity
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          FACTORY_APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
       - run: .factory/adapters/github/dispatch
         env:
           FACTORY_TOOLS_PREFIX: ${{ runner.temp }}/factory-tools
-          GH_TOKEN: ${{ secrets.FACTORY_BOT_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.FACTORY_BOT_TOKEN }}
           FACTORY_NTFY_URL: ${{ secrets.FACTORY_NTFY_URL }}
           FACTORY_NTFY_TOPIC: ${{ secrets.FACTORY_NTFY_TOPIC }}
           FACTORY_NTFY_TOKEN: ${{ secrets.FACTORY_NTFY_TOKEN }}
