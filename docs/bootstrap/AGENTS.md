@@ -42,10 +42,12 @@ Project rules on top of it:
 
 ## Tech stack
 
-Recorded in [docs/adr/0002-tech-stack.md](docs/adr/0002-tech-stack.md).
-PostgreSQL is the system of record ([ADR 0001](docs/adr/0001-postgresql-core.md)).
-Backend, frontend and deployment follow ADR 0002; if it is still marked
-proposed, ask the owner before writing application code.
+Python 3.14 and FastAPI as a modular monolith, PostgreSQL 18, Angular,
+OpenAPI as the contract, OpenTelemetry everywhere, deployed on OpenShift. We
+always target the latest stable versions. Details and reasons:
+[ADR 0002](docs/adr/0002-tech-stack.md),
+[ADR 0003](docs/adr/0003-modular-monolith-sql-first.md),
+[ADR 0004](docs/adr/0004-dependency-policy.md).
 
 ## Layout
 
@@ -58,10 +60,30 @@ proposed, ask the owner before writing application code.
 
 ## Conventions
 
-- Write SQL for PostgreSQL directly; keep logic that guards data integrity in
-  the database (constraints, triggers) and test it against a real PostgreSQL.
-- Every schema change is a migration, reversible where possible.
-- Every new decision that is hard to reverse gets an ADR in `docs/adr/`,
-  numbered in sequence, short.
+- **Modules have hard boundaries.** Each domain is a package under `cairn`
+  with a public interface in `<module>/api.py` and its own PostgreSQL
+  schema. Import only another module's `api`, never its internals. Modules
+  must stay movable to their own service later.
+- **SQL first.** Big queries have no Python code path: one optimized SQL
+  statement, view, function or stored procedure does the work, and Python
+  only validates input and returns rows. Never load rows into Python to
+  filter, join or aggregate. Check the plan with `EXPLAIN` on seed data.
+- **Fully typed Python.** Strict type checking is a gate: no untyped
+  definitions, no unchecked `Any`, no blanket `type: ignore`.
+- **OpenAPI is the contract.** Change the API and the committed spec
+  together; a breaking change needs the owner's approval.
+- **Observable by default.** Every endpoint, job and SQL call emits
+  OpenTelemetry traces, metrics and structured logs. Never log secrets or
+  personal data.
+- **Dependencies are rare and justified.** Before adding one, follow
+  ADR 0004: record it in `docs/dependencies.md` with its purpose, licence
+  and a clean Trivy scan. Prefer the standard library, or vendoring the few
+  parts you need. Non-permissive licences need the owner's approval.
+- Keep logic that guards data integrity in the database (constraints,
+  triggers) and test it against a real PostgreSQL 18.
+- Every schema change is a versioned SQL migration, reversible where
+  possible.
+- Every new decision that is hard to reverse gets a short ADR in
+  `docs/adr/`, numbered in sequence.
 - Commits and PR titles follow Conventional Commits, e.g.
   `feat(recon): match CIs by serial and scope`.

@@ -18,8 +18,7 @@ recursive SQL handles well.
 
 ## Decision
 
-- PostgreSQL (17 now, 18 once packaged for our RHEL) is the only system of
-  record.
+- PostgreSQL, latest major (18 today), is the only system of record.
 - Flexible attributes use JSONB with GIN and expression indexes, trees use
   `ltree`, fuzzy search uses `pg_trgm`, and history uses range exclusion
   constraints (`btree_gist`).

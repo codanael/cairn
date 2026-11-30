@@ -1,6 +1,6 @@
 # ADR 0002: Tech stack
 
-- Status: proposed (backend language awaits the owner's choice)
+- Status: accepted
 - Date: 2026-11-30
 
 ## Context
@@ -15,37 +15,47 @@ ecosystem matters more than raw speed at a few thousand assets.
 
 ## Decision
 
+**We always target the latest stable version** of the language, the
+database and every dependency, and Renovate keeps us there
+([ADR 0004](0004-dependency-policy.md)).
+
 | Layer | Choice |
 |---|---|
-| Database | PostgreSQL 17, see [ADR 0001](0001-postgresql-core.md) |
-| Backend | **Python 3.13, FastAPI, SQLAlchemy Core with psycopg 3, Alembic migrations, Pydantic v2** (proposed) |
-| Background jobs | Imports and reconciliation as worker processes; a PostgreSQL-backed queue first, no extra broker |
-| API | REST over HTTP/JSON, described by OpenAPI 3.1 generated from the code |
-| Frontend | Angular (current LTS), with a TypeScript client generated from the OpenAPI spec |
-| Packaging | OCI images built on internal mirrors of the base images |
+| Database | PostgreSQL 18, see [ADR 0001](0001-postgresql-core.md) |
+| Backend | Python 3.14 and FastAPI, as a modular monolith ([ADR 0003](0003-modular-monolith-sql-first.md)) |
+| Data access | Hand-written, optimized SQL through psycopg 3; heavy queries live in the database (views, functions, stored procedures). No ORM in the query path |
+| Validation | Pydantic v2 models at the API boundary |
+| Migrations | Plain, versioned SQL migration files |
+| Background jobs | Imports and reconciliation run as worker processes of the same codebase; a PostgreSQL-backed queue first, no extra broker |
+| API contract | REST over HTTP/JSON, described by OpenAPI 3.1. The spec is the contract: it is committed, checked in CI against the code, and breaking changes are reviewed |
+| Frontend | Angular (latest major), with a TypeScript client generated from the OpenAPI spec |
+| Packaging | OCI images built from internal mirrors of the base images |
 | Deployment | OpenShift with a Helm chart; a Podman Compose file for a single VM and for development |
-| Observability | OpenTelemetry SDKs for traces, metrics and logs, exported over OTLP to an on-prem collector |
-| Quality gates | `ruff` (lint and format), `mypy --strict`, `pytest` with a real PostgreSQL, Angular ESLint and tests, all inside `make check` |
+| Observability | OpenTelemetry logs, traces and metrics for every request, job and SQL call, exported over OTLP to an on-prem collector |
+| Typing | Fully typed Python: `mypy --strict` (or an equivalent strict checker), enforced in `make check` and CI. No untyped definitions, no unchecked `Any` |
+| Quality gates | `ruff` (lint and format), strict type checking, `pytest` against a real PostgreSQL, SQL tests for database functions, OpenAPI diff, Angular lint and tests, dependency CVE and licence scans; all inside `make check` |
 
 Alternatives considered for the backend:
 
-- **Java 21 with Spring Boot, jOOQ and Flyway.** In-house and strongly typed,
-  but heavier, and JPA fits a JSONB metamodel poorly.
-- **TypeScript with NestJS and Kysely.** One language end to end, but no
-  backend experience in-house.
+- **Java with Quarkus 4.** Strong OpenShift integration and agent tooling
+  (Dev MCP, Agent MCP), but 4.0 was days old and not an LTS, and entity
+  mapping fits a metamodel-as-data design poorly.
+- **Java with Spring Boot.** In-house and strongly typed, but heavier, with
+  the same mapping mismatch.
+- **TypeScript with NestJS.** One language end to end, but no backend
+  experience in-house.
 
-Python is proposed because it is already used in-house, has the strongest
-libraries for our sources (pyVmomi, ldap3, python-oracledb, pyodbc, the
-Kubernetes client, HTTP APIs), is where coding agents perform best, and
-matches the factory's check image.
+Python was chosen because it is already used in-house, has the strongest
+libraries for our sources (pyVmomi, ldap3, python-oracledb, the Kubernetes
+client, HTTP APIs), is where coding agents perform best, and matches the
+factory's check image.
 
 ## Consequences
 
-- Type safety comes from tools, not the compiler: `mypy --strict` and ruff
-  are mandatory gates from the first commit.
-- SQL stays close to the data model (SQLAlchemy Core, not a heavy ORM), since
-  much of the logic lives in PostgreSQL (triggers, recursive queries).
-- The project needs its own check image (Python, Node.js for Angular,
-  PostgreSQL for tests), set through `FACTORY_DOCKERFILE`.
-- Once the owner confirms, this ADR moves to accepted. If they pick another
-  backend, this ADR is rewritten before any code lands.
+- Type safety comes from tools, not the compiler, so the strict type check
+  is a hard gate from the first commit.
+- Performance-critical logic (impact analysis, reconciliation, search,
+  reporting) is SQL, tested in the database.
+- The project needs its own check image (Python 3.14, Node.js for Angular,
+  PostgreSQL 18 for tests), set through `FACTORY_DOCKERFILE`.
+- Upgrades are continuous and small rather than rare and large.

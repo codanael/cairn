@@ -8,7 +8,9 @@ engine, ITIL). The reference DDL is in
 with sample data in
 [research/schema/demo_seed.sql](research/schema/demo_seed.sql). It was
 loaded and checked on PostgreSQL 16. It is a reference, not a migration:
-real migrations are written as features land.
+real migrations target PostgreSQL 18 and are written as features land. Use
+PostgreSQL 18 features where the reference notes them (`uuidv7()`,
+temporal `WITHOUT OVERLAPS` keys).
 
 ## Principles
 

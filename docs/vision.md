@@ -65,7 +65,8 @@ build realistic.
 - **On-premises only.** No SaaS, no runtime calls to public cloud services.
   Images, packages and CVE feeds come through internal mirrors.
 - **Stack we master.** No PHP or MySQL. See
-  [ADR 0002](adr/0002-tech-stack.md).
+  [ADR 0002](adr/0002-tech-stack.md). Few, vetted dependencies: see
+  [ADR 0004](adr/0004-dependency-policy.md).
 - **Open source preferred** for every dependency.
 - **Built by agents, owned by a human.** Work flows through the software
   factory: the owner writes intents, agents write specs and code, gates

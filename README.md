@@ -7,7 +7,8 @@ drops: which business services are at risk, and what do we fix first?
 
 - [Vision and scope](docs/vision.md)
 - [Data model principles](docs/data-model.md)
-- [Decision records](docs/adr/)
+- [Decision records](docs/adr/): PostgreSQL core, tech stack, modular monolith with SQL first, dependency policy
+- [Dependencies](docs/dependencies.md)
 - [Rules for agents](AGENTS.md) and the [constitution](CONSTITUTION.md)
 
 Cairn is built with the [software factory kit](https://github.com/codanael/software-factory):
