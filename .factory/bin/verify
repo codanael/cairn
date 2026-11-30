@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# verify: run the project's extra factory checks.
+#
+# Every executable file in .factory/verify.d/ is run from the repo root.
+# Adapters drop checks there (for example, CODEOWNERS in sync with
+# protected-paths). Any failure fails `make check`.
+set -euo pipefail
+# shellcheck source=kit/bin/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+root="$(factory_repo_root)"
+dir="$(factory_config_dir)/verify.d"
+[[ -d "$dir" ]] || exit 0
+cd "$root"
+failed=0
+for script in "$dir"/*; do
+	[[ -f "$script" && -x "$script" ]] || continue
+	if ! "$script"; then
+		factory_info "verify failed: ${script#"$root"/}"
+		failed=1
+	fi
+done
+exit "$failed"

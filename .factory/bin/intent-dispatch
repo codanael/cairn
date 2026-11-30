@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# intent-dispatch: decide whether a forge event starts intent work.
+#
+#   intent-dispatch labeled ISSUE LABEL ACTOR    a label was added to an issue
+#   intent-dispatch commented ISSUE ACTOR        a comment was posted on an issue
+#   intent-dispatch ci-failed BRANCH             forge CI went red on a branch
+#
+# Forge triggers (CI workflows, webhooks, a cron poller) translate their
+# events into these calls, so the routing rules are the same on every forge:
+#
+# - Only owners (FACTORY_OWNERS) can start or resume work. Everyone else is
+#   ignored, because whoever can trigger the agent holds its permissions.
+# - The trigger label (default factory:run) starts an intent.
+# - An owner's comment on an issue waiting for an answer (needs-human)
+#   resumes it. The factory's own questions never resume anything.
+# - Red CI on an intent/<n>-<slug> branch starts a fix round; intent-run
+#   enforces the round cap.
+#
+# A comment body is read from FACTORY_COMMENT_BODY when the trigger has it.
+# Exit 0 when the event is ignored.
+set -euo pipefail
+# shellcheck source=kit/bin/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+factory_load_config
+bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+forge="$(factory_forge_cmd)"
+
+ignore() {
+	factory_info "ignored: $*"
+	exit 0
+}
+
+event="${1:-}"
+case "$event" in
+labeled)
+	[[ $# -eq 4 ]] || factory_die "usage: intent-dispatch labeled ISSUE LABEL ACTOR"
+	issue="$2" label="$3" actor="$4"
+	[[ "$issue" =~ ^[0-9]+$ ]] || factory_die "not an issue number: $issue"
+	[[ "$label" == "$FACTORY_TRIGGER_LABEL" ]] || ignore "label $label is not $FACTORY_TRIGGER_LABEL"
+	factory_is_owner "$actor" || ignore "$actor is not an owner"
+	exec "$bin_dir/intent-run" start "$issue"
+	;;
+commented)
+	[[ $# -eq 3 ]] || factory_die "usage: intent-dispatch commented ISSUE ACTOR"
+	issue="$2" actor="$3"
+	[[ "$issue" =~ ^[0-9]+$ ]] || factory_die "not an issue number: $issue"
+	factory_is_owner "$actor" || ignore "$actor is not an owner"
+	if [[ "${FACTORY_COMMENT_BODY:-}" == *"<!-- factory:"* ]]; then
+		ignore "comment was posted by the factory"
+	fi
+	"$forge" labels "$issue" | grep -qxF "$FACTORY_QUESTION_LABEL" ||
+		ignore "#$issue is not waiting for an answer"
+	"$forge" label-remove "$issue" "$FACTORY_QUESTION_LABEL" || true
+	exec "$bin_dir/intent-run" start "$issue"
+	;;
+ci-failed)
+	[[ $# -eq 2 ]] || factory_die "usage: intent-dispatch ci-failed BRANCH"
+	branch="$2"
+	[[ "$branch" =~ ^intent/([0-9]+)-[a-z0-9-]+$ ]] || ignore "$branch is not an intent branch"
+	exec "$bin_dir/intent-run" fix "${BASH_REMATCH[1]}"
+	;;
+*)
+	factory_die "usage: intent-dispatch labeled|commented|ci-failed ..."
+	;;
+esac

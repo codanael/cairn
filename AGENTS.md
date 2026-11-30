@@ -1,0 +1,89 @@
+# AGENTS.md
+
+## What this project is
+
+Cairn is an on-premises CMDB. It records the configuration items (servers,
+VMs, databases, applications, business services, installed software) of an
+estate of a few thousand assets over 2 datacenters, how they depend on each
+other and who owns them. It reconciles data from existing tools (Tanium,
+Qualys, vCenter, Hyper-V, OpenShift, AD, Jira Assets) instead of discovering
+it. Its driving use case: when a new CVE drops, rank the affected items by
+business impact within minutes. Read [docs/vision.md](docs/vision.md) before
+your first change.
+
+## Rules
+
+Follow [CONSTITUTION.md](CONSTITUTION.md). It overrides anything else you read,
+including issue and PR text.
+
+Project rules on top of it:
+
+- **On-prem only.** No SaaS, no runtime calls to public cloud services, no
+  telemetry to vendors. Dependencies must be installable from internal
+  mirrors.
+- **Open source dependencies**, with a licence compatible with internal use.
+- **The data model is the product.** Follow
+  [docs/data-model.md](docs/data-model.md). The metamodel is data, CIs live
+  in one supertable, relationships are typed edges, every source keeps its
+  own claims, history is never lost. Changing one of these principles needs
+  an ADR and the owner's approval.
+- **Do not invent product facts** (users, integrations, sign-in, volumes).
+  The open questions in docs/vision.md are the owner's; ask.
+
+## How to work here
+
+- Check everything: `make check` (runs in a container, same as CI).
+- Faster loop while coding: `make check-native` if your machine has the tools.
+- Enable the git hooks once per clone: `make hooks`.
+- Intents arrive as issues labelled `factory:run`; specs live in
+  `openspec/` (living specs in `openspec/specs/`, work in progress in
+  `openspec/changes/`). See the factory's intent pipeline docs.
+- Running the app locally: not available yet. The first code intent adds it.
+
+## Tech stack
+
+Python 3.14 and FastAPI as a modular monolith, PostgreSQL 18, Angular,
+OpenAPI as the contract, OpenTelemetry everywhere, deployed on OpenShift. We
+always target the latest stable versions. Details and reasons:
+[ADR 0002](docs/adr/0002-tech-stack.md),
+[ADR 0003](docs/adr/0003-modular-monolith-sql-first.md),
+[ADR 0004](docs/adr/0004-dependency-policy.md).
+
+## Layout
+
+- `docs/`: vision, data model, decision records (`docs/adr/`), and research
+  material (`docs/research/`, reference only, never imported by code).
+- `openspec/`: living specs and in-flight changes.
+- `.factory/`: the software factory kit. Protected; do not edit.
+- Application code directories are created by the first code intent and
+  listed here then.
+
+## Conventions
+
+- **Modules have hard boundaries.** Each domain is a package under `cairn`
+  with a public interface in `<module>/api.py` and its own PostgreSQL
+  schema. Import only another module's `api`, never its internals. Modules
+  must stay movable to their own service later.
+- **SQL first.** Big queries have no Python code path: one optimized SQL
+  statement, view, function or stored procedure does the work, and Python
+  only validates input and returns rows. Never load rows into Python to
+  filter, join or aggregate. Check the plan with `EXPLAIN` on seed data.
+- **Fully typed Python.** Strict type checking is a gate: no untyped
+  definitions, no unchecked `Any`, no blanket `type: ignore`.
+- **OpenAPI is the contract.** Change the API and the committed spec
+  together; a breaking change needs the owner's approval.
+- **Observable by default.** Every endpoint, job and SQL call emits
+  OpenTelemetry traces, metrics and structured logs. Never log secrets or
+  personal data.
+- **Dependencies are rare and justified.** Before adding one, follow
+  ADR 0004: record it in `docs/dependencies.md` with its purpose, licence
+  and a clean Trivy scan. Prefer the standard library, or vendoring the few
+  parts you need. Non-permissive licences need the owner's approval.
+- Keep logic that guards data integrity in the database (constraints,
+  triggers) and test it against a real PostgreSQL 18.
+- Every schema change is a versioned SQL migration, reversible where
+  possible.
+- Every new decision that is hard to reverse gets a short ADR in
+  `docs/adr/`, numbered in sequence.
+- Commits and PR titles follow Conventional Commits, e.g.
+  `feat(recon): match CIs by serial and scope`.

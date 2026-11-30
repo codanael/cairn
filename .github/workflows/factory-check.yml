@@ -1,0 +1,21 @@
+# Thin wrapper: all logic is in `make check`. Keep it that way so the same
+# gate runs on any forge (Forgejo, GitLab, ...).
+name: factory-check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+      - run: make check

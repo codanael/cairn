@@ -1,0 +1,61 @@
+# Data model principles
+
+Cairn's data model comes from a study of open-source CMDBs (iTop, NetBox,
+Nautobot, GLPI, Ralph, CMDBuild, i-doit) and of standards and commercial
+models (DMTF CIM, ServiceNow CSDM and its identification and reconciliation
+engine, ITIL). The reference DDL is in
+[research/schema/starter_schema.sql](research/schema/starter_schema.sql),
+with sample data in
+[research/schema/demo_seed.sql](research/schema/demo_seed.sql). It was
+loaded and checked on PostgreSQL 16. It is a reference, not a migration:
+real migrations target PostgreSQL 18 and are written as features land. Use
+PostgreSQL 18 features where the reference notes them (`uuidv7()`,
+temporal `WITHOUT OVERLAPS` keys).
+
+## Principles
+
+1. **The metamodel is data.** CI classes, their attributes, lifecycle states
+   and relationship types live in tables (`ci_class`, `attr_def`,
+   `lifecycle_state`, `rel_type`, `rel_rule`), not in code. Adding a class is
+   an insert, not a migration. Classes form a tree (`ltree` path) and
+   attributes are inherited down it. Abstract classes cannot be instantiated.
+2. **One supertable for all CIs.** Every CI is a row in `ci`, whatever its
+   class. Common fields are real columns (name, class, location, owner,
+   lifecycle). Class-specific attributes go in a JSONB `attrs` column,
+   validated against `attr_def`. Hot attributes get expression indexes.
+3. **The model is not the instance.** Product models (manufacturer, model,
+   end-of-life date) live in `product_model`; a CI points to its model.
+4. **Relationships are typed, directed edges.** One `ci_rel` table. Each
+   `rel_type` says which way impact flows (`depends_on`, `runs_on`,
+   `contains`, `connected_to`) and `rel_rule` says which class pairs it may
+   link. Impact analysis is a recursive query that stops at cycles.
+5. **Identity is separate from attributes.** Identifiers (serial, SMBIOS
+   UUID, MAC, FQDN, vCenter MOID, asset tag) live in `ci_identifier`, each with
+   a scheme that says whether it is reliably unique. Ordered identification
+   rules per class decide how an incoming record matches an existing CI.
+6. **Every source keeps its own truth.** Raw records land in `source_record`
+   (staging, keyed by the source's own id). Each source's claim for each
+   attribute is kept in `ci_attr_claim`, and `recon_rule` says which source
+   wins per class and attribute. The winning value is copied to the CI, so the
+   decision can be recomputed and explained. A manual edit is a claim from the
+   highest-priority source, which works as a lock against discovery.
+7. **History is system time, never lost.** Every insert, update and delete
+   writes a versioned snapshot and a diff to `ci_history` and
+   `ci_rel_history`, grouped by `change_set` (actor, source, request, reason,
+   ticket). Pure heartbeats (only `last_seen_at` changed) do not create a
+   version. Soft delete with `deleted_at`.
+8. **Staleness is explicit.** `last_seen_at` on CIs and relationships, and
+   `stale_after` per source, drive retirement candidates.
+
+## Database engine
+
+PostgreSQL is the system of record. See
+[ADR 0001](adr/0001-postgresql-core.md) for why, and for where columnar or
+graph engines may come in later.
+
+## For the vulnerability scenario
+
+Software inventory needs its own classes (software product, version,
+installed instance, library inside an application) and a link to CVEs
+through package identifiers (CPE, purl). That part of the model is not in the
+starter schema yet; it is the first design task once the stack is set.

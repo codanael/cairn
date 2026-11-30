@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# agent-setup: install the pinned agent harness and the OpenSpec CLI in a
+# fresh sandbox, before intent-dispatch runs. Needs npm.
+#
+# Versions are pinned here and can be overridden in .factory/config:
+#   FACTORY_CLAUDE_CODE_VERSION, FACTORY_OPENCODE_VERSION, FACTORY_OPENSPEC_VERSION
+#
+# FACTORY_TOOLS_PREFIX installs into that directory instead of npm's global
+# prefix. Use it on persistent self-hosted runners: no root needed, and each
+# job gets its own pinned copy. Kit scripts put $FACTORY_TOOLS_PREFIX/bin first
+# on PATH.
+set -euo pipefail
+# shellcheck source=kit/bin/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+factory_load_config
+kit_dir="$(factory_kit_dir)"
+command -v npm >/dev/null 2>&1 || factory_die "npm is needed to install the agent harness"
+if [[ -n "${FACTORY_TOOLS_PREFIX:-}" ]]; then
+	mkdir -p "$FACTORY_TOOLS_PREFIX"
+	export npm_config_prefix="$FACTORY_TOOLS_PREFIX"
+fi
+
+case "$FACTORY_HARNESS" in
+claude-code) version="${FACTORY_CLAUDE_CODE_VERSION:-2.1.332}" ;;
+opencode) version="${FACTORY_OPENCODE_VERSION:-1.19.6}" ;;
+*) factory_die "unknown harness: $FACTORY_HARNESS" ;;
+esac
+"$kit_dir/adapters/$FACTORY_HARNESS/install" "$version"
+
+if [[ -d "$(factory_repo_root)/openspec" ]]; then
+	npm install --global --no-fund --no-audit "@fission-ai/openspec@${FACTORY_OPENSPEC_VERSION:-2.2.0}"
+fi

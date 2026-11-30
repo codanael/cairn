@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# GitHub forge adapter for the intent pipeline. Translation only: every
+# decision lives in .factory/bin. Uses the gh CLI over REST with GH_TOKEN.
+#
+#   forge issue N DIR                 write DIR/title and DIR/body
+#   forge comments N                  one line per comment: LOGIN<TAB>BASE64(BODY)
+#   forge labels N                    one label per line
+#   forge comment N FILE              post FILE as a comment
+#   forge label-add N LABEL
+#   forge label-remove N LABEL        no error when the label is absent
+#   forge issue-url N                 web URL of an issue or pull request
+#   forge default-branch
+#   forge pr-open BRANCH BASE TITLE BODY_FILE DRAFT
+#                                     open a PR (DRAFT is 0 or 1) or update the
+#                                     open one for BRANCH; print its number
+#   forge assign N LOGIN
+#   forge git ARGS...                 run git with GH_TOKEN as credentials
+#
+# Repository: FACTORY_REPO (OWNER/NAME), else GITHUB_REPOSITORY, else origin.
+set -euo pipefail
+
+die() {
+	printf 'forge(github): %s\n' "$*" >&2
+	exit 1
+}
+
+repo="${FACTORY_REPO:-${GITHUB_REPOSITORY:-}}"
+if [[ -z "$repo" ]]; then
+	url="$(git remote get-url origin 2>/dev/null || true)"
+	if [[ "$url" =~ github\.com[:/]([^/]+/[^/]+)$ ]]; then
+		repo="${BASH_REMATCH[1]%.git}"
+	fi
+fi
+server="${GITHUB_SERVER_URL:-https://github.com}"
+
+api() {
+	[[ -n "$repo" ]] || die "cannot tell the repository; set FACTORY_REPO=owner/name"
+	gh api -H "Accept: application/vnd.github+json" "$@"
+}
+
+# Percent-encode one URL path segment (labels may contain ":" or spaces).
+encode() {
+	local s="$1" out="" c i
+	for ((i = 0; i < ${#s}; i++)); do
+		c="${s:i:1}"
+		case "$c" in
+		[A-Za-z0-9._~-]) out+="$c" ;;
+		*) out+="$(printf '%%%02X' "'$c")" ;;
+		esac
+	done
+	printf '%s' "$out"
+}
+
+cmd="${1:-}"
+[[ $# -gt 0 ]] && shift
+case "$cmd" in
+issue)
+	mkdir -p "$2"
+	api "repos/$repo/issues/$1" --jq '.title' >"$2/title"
+	api "repos/$repo/issues/$1" --jq '.body // ""' >"$2/body"
+	;;
+comments)
+	api --paginate "repos/$repo/issues/$1/comments?per_page=100" \
+		--jq '.[] | [.user.login, (.body | @base64)] | @tsv'
+	;;
+labels)
+	api "repos/$repo/issues/$1/labels" --jq '.[].name'
+	;;
+comment)
+	api -X POST "repos/$repo/issues/$1/comments" -F "body=@$2" --silent
+	;;
+label-add)
+	api -X POST "repos/$repo/issues/$1/labels" -f "labels[]=$2" --silent
+	;;
+label-remove)
+	api -X DELETE "repos/$repo/issues/$1/labels/$(encode "$2")" --silent 2>/dev/null || true
+	;;
+issue-url)
+	printf '%s/%s/issues/%s\n' "$server" "$repo" "$1"
+	;;
+default-branch)
+	api "repos/$repo" --jq '.default_branch'
+	;;
+pr-open)
+	branch="$1" base="$2" title="$3" body="$4" draft="$5"
+	number="$(api "repos/$repo/pulls?state=open&head=${repo%%/*}:$(encode "$branch")" --jq '.[0].number // empty')"
+	if [[ -n "$number" ]]; then
+		api -X PATCH "repos/$repo/pulls/$number" -F "body=@$body" --silent
+		echo "$number"
+	else
+		draft_flag=false
+		[[ "$draft" == 1 ]] && draft_flag=true
+		api -X POST "repos/$repo/pulls" -f "title=$title" -f "head=$branch" -f "base=$base" \
+			-F "body=@$body" -F "draft=$draft_flag" --jq '.number'
+	fi
+	;;
+assign)
+	api -X POST "repos/$repo/issues/$1/assignees" -f "assignees[]=$2" --silent
+	;;
+git)
+	# Credentials come from GH_TOKEN for this one command; nothing is stored.
+	exec git -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"
+	;;
+*)
+	die "unknown command: ${cmd:-<none>} (see the header of this file)"
+	;;
+esac
