@@ -4,7 +4,8 @@
 #
 # Secrets: FACTORY_BOT_TOKEN (contents, issues and pull requests: write; a
 # bot account or GitHub App token, so its pull requests trigger CI), the model
-# endpoint key (ANTHROPIC_API_KEY or OPENAI_API_KEY), and optionally
+# endpoint credential (ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN from
+# `claude setup-token`, or OPENAI_API_KEY), and optionally
 # FACTORY_NTFY_URL, FACTORY_NTFY_TOPIC, FACTORY_NTFY_TOKEN.
 name: factory-intent
 
@@ -54,6 +55,7 @@ jobs:
           FACTORY_NTFY_TOPIC: ${{ secrets.FACTORY_NTFY_TOPIC }}
           FACTORY_NTFY_TOKEN: ${{ secrets.FACTORY_NTFY_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_BASE_URL: ${{ vars.ANTHROPIC_BASE_URL }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
