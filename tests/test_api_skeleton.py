@@ -295,7 +295,8 @@ def test_ac4_migrate_command_runs_the_shipped_migrations(database: str, monkeypa
     assert migrate.main() == 0
     assert migrate.main() == 0
     with psycopg.connect(database) as conn:
-        assert conn.execute("select version from public.schema_migration").fetchall() == [("0001",)]
+        rows = conn.execute("select version from public.schema_migration order by version").fetchall()
+        assert [r[0] for r in rows] == [v for v, _ in migrate.discover()]
 
 
 def test_ac4_migration_file_names_are_checked(tmp_path: Path) -> None:
@@ -315,7 +316,7 @@ def test_ac5_committed_openapi_matches_the_generated_one() -> None:
 def test_ac5_openapi_describes_the_probes_and_serves_no_cdn_docs() -> None:
     doc = json.loads((ROOT / "openapi.json").read_text(encoding="utf-8"))
     assert doc["openapi"].startswith("3.1")
-    assert set(doc["paths"]) == {"/healthz", "/readyz"}
+    assert {"/healthz", "/readyz"} <= set(doc["paths"])
     assert "503" in doc["paths"]["/readyz"]["get"]["responses"]
     assert create_app().docs_url is None
 

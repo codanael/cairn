@@ -180,7 +180,7 @@ def test_ac4_migrate_command_logs_json_through_the_api_formatter(
     assert migrate.main() == 0
     lines = [json.loads(x) for x in capsys.readouterr().err.splitlines() if x.strip()]
     assert any(rec["message"] == "applied migration 0001_baseline.sql" for rec in lines)
-    done = [rec for rec in lines if rec["message"] == "migrations applied: 1"]
+    done = [rec for rec in lines if rec["message"] == f"migrations applied: {len(migrate.discover())}"]
     assert done and "trace_id" in done[0]
 
 
