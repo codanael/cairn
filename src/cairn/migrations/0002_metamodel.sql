@@ -2,6 +2,11 @@
 -- Follows docs/data-model.md principles 1, 2, 4 and 7 and the reference schema in
 -- docs/research/schema/starter_schema.sql. Domain rule violations raise SQLSTATE 'CMD01'
 -- (the API answers 422).
+--
+-- Deployment: the first statement below, `create extension ltree`, needs the CREATE privilege on the database
+-- (ltree is a trusted extension since PostgreSQL 13, so the database owner can create it; no superuser needed).
+-- On an external PostgreSQL where the migration role lacks that privilege, the DBA runs
+-- `create extension ltree;` in the Cairn database beforehand: `if not exists` then skips it.
 create extension if not exists ltree;
 create schema cmdb;
 set local search_path = cmdb, public;

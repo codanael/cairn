@@ -15,8 +15,8 @@ import psycopg
 from fastapi import HTTPException, Request, status
 from opentelemetry.trace import Status, StatusCode
 from psycopg.types.json import Jsonb
+from psycopg_pool import AsyncConnectionPool, PoolTimeout
 
-from cairn.config import Settings
 from cairn.telemetry import LOGGER_NAME, Telemetry
 
 log = logging.getLogger(f"{LOGGER_NAME}.db")
@@ -71,16 +71,13 @@ class Session:
 
 @asynccontextmanager
 async def session(request: Request, change: Change | None = None) -> AsyncIterator[Session]:
-    """A transaction on a new connection; with `change`, its change set is opened first.
+    """A transaction on a pooled connection; with `change`, its change set is opened first.
 
     Database rule violations become 422, duplicates 409, an unreachable database 503.
     """
-    settings: Settings = request.app.state.settings
+    pool: AsyncConnectionPool = request.app.state.pool
     try:
-        async with (
-            await psycopg.AsyncConnection.connect(settings.database_url, connect_timeout=5) as conn,
-            conn.transaction(),
-        ):
+        async with pool.connection(timeout=5) as conn, conn.transaction():
             s = Session(conn, request)
             if change is not None:
                 await s.fetch(
@@ -89,6 +86,8 @@ async def session(request: Request, change: Change | None = None) -> AsyncIterat
                     {"actor": change.actor, "reason": change.reason, "request": uuid.uuid4(), "ticket": change.ticket},
                 )
             yield s
+    except PoolTimeout as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
     except psycopg.errors.UniqueViolation as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, "already exists") from exc
     except psycopg.errors.ForeignKeyViolation as exc:
@@ -157,15 +156,18 @@ select {REL_COLUMNS} from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_typ
 
 DELETE_REL = "update cmdb.ci_rel set deleted_at = now() where id = %(id)s and deleted_at is null returning id"
 
-# The whole impact computation is cmdb.impacted_by(): one recursive statement. Here it is only joined to names.
+# The whole impact computation is cmdb.impacted_by_set(): one recursive statement. Here it is only joined to names.
+# `id` is the failing CI, or a list of CIs failing at the same time (the first one is reported as `ci_id`).
 IMPACT = """
-select case when exists (select 1 from cmdb.ci where id = %(id)s and deleted_at is null) then
+with failing as (select array[]::uuid[] || %(id)s as ids)
+select case when (select count(*) from cmdb.ci, failing where id = any(failing.ids) and deleted_at is null)
+                 = (select cardinality(failing.ids) from failing) then
     (select jsonb_build_object(
-        'ci_id', %(id)s::uuid, 'max_depth', %(max_depth)s::int,
+        'ci_id', (select ids[1] from failing), 'max_depth', %(max_depth)s::int,
         'impacted', coalesce(jsonb_agg(jsonb_build_object(
-            'id', i.ci_id, 'name', c.name, 'class', k.code, 'depth', i.depth, 'path', i.path, 'via', i.via)
-            order by i.depth, c.name, i.ci_id), '[]'::jsonb))
-     from cmdb.impacted_by(%(id)s, %(max_depth)s) i
+            'id', i.ci_id, 'name', c.name, 'class', k.code, 'depth', i.depth, 'severity', i.severity,
+            'path', i.path, 'via', i.via) order by i.depth, c.name, i.ci_id), '[]'::jsonb))
+     from cmdb.impacted_by_set((select ids from failing), %(max_depth)s) i
      join cmdb.ci c on c.id = i.ci_id
      join cmdb.ci_class k on k.id = c.class_id)
 end

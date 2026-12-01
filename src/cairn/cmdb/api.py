@@ -6,7 +6,7 @@ Other modules import only this file. Validation of attributes and of class pairs
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -77,7 +77,10 @@ class ImpactedCI(BaseModel):
     id: uuid.UUID
     name: str
     class_: str = Field(alias="class")
-    depth: int = Field(description="Number of relationships between the failing CI and this one")
+    depth: int = Field(description="Number of relationships between the failing CI and this one (shortest route)")
+    severity: Literal["down", "degraded"] = Field(
+        description="`down`: no working provider is left; `degraded`: a redundant provider still works"
+    )
     path: list[uuid.UUID] = Field(description="CI ids from the failing CI to this one, both included")
     via: list[str] = Field(description="Relationship types crossed along the path")
 
@@ -232,10 +235,22 @@ async def delete_relationship(
 
 
 @router.get("/cis/{ci_id}/impact", operation_id="impact", responses={404: _ERRORS[404]})
-async def impact(ci_id: uuid.UUID, request: Request, max_depth: Annotated[int, Query(ge=1, le=50)] = 10) -> Impact:
-    """Every CI impacted if this one fails, with depth and path. Cycles end the walk."""
+async def impact(
+    ci_id: uuid.UUID,
+    request: Request,
+    max_depth: Annotated[int, Query(ge=1, le=50)] = 10,
+    also_failing: Annotated[
+        list[uuid.UUID] | None,
+        Query(description="Other CIs failing at the same time, e.g. the second node of an HA pair", max_length=100),
+    ] = None,
+) -> Impact:
+    """Every CI impacted if this one (and `also_failing`) fails, once each, with depth, path and severity.
+
+    A CI is `down` when it has no working provider left and `degraded` when a redundant provider still works.
+    """
+    ids = list(dict.fromkeys([ci_id, *(also_failing or [])]))
     async with store.session(request) as s:
-        row = await s.fetch("impact", store.IMPACT, {"id": ci_id, "max_depth": max_depth})
+        row = await s.fetch("impact", store.IMPACT, {"id": ids, "max_depth": max_depth})
     return Impact.model_validate(_or_404(row, "CI"))
 
 

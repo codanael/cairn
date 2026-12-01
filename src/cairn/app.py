@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Request, Response, status
+from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 
 from cairn import db
@@ -31,8 +32,18 @@ def create_app(settings: Settings | None = None, telemetry: Telemetry | None = N
         app.state.settings = settings or Settings.from_env()
         owned = telemetry is None
         app.state.telemetry = telemetry or Telemetry.create(app.state.settings)
+        # One pool per process, opened without waiting: the API starts (and /healthz answers) even if PostgreSQL
+        # is down, and /readyz says so. No state besides the pool lives in the process.
         try:
-            yield
+            async with AsyncConnectionPool(
+                app.state.settings.database_url,
+                min_size=app.state.settings.db_pool_min_size,
+                max_size=app.state.settings.db_pool_max_size,
+                open=False,
+                kwargs={"connect_timeout": 5},
+            ) as pool:
+                app.state.pool = pool
+                yield
         finally:
             if owned:
                 app.state.telemetry.shutdown()

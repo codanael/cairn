@@ -274,7 +274,7 @@
             "type": "string"
           },
           "depth": {
-            "description": "Number of relationships between the failing CI and this one",
+            "description": "Number of relationships between the failing CI and this one (shortest route)",
             "title": "Depth",
             "type": "integer"
           },
@@ -296,6 +296,15 @@
             "title": "Path",
             "type": "array"
           },
+          "severity": {
+            "description": "`down`: no working provider is left; `degraded`: a redundant provider still works",
+            "enum": [
+              "down",
+              "degraded"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
           "via": {
             "description": "Relationship types crossed along the path",
             "items": {
@@ -310,6 +319,7 @@
           "name",
           "class",
           "depth",
+          "severity",
           "path",
           "via"
         ],
@@ -910,7 +920,7 @@
     },
     "/cis/{ci_id}/impact": {
       "get": {
-        "description": "Every CI impacted if this one fails, with depth and path. Cycles end the walk.",
+        "description": "Every CI impacted if this one (and `also_failing`) fails, once each, with depth, path and severity.\n\nA CI is `down` when it has no working provider left and `degraded` when a redundant provider still works.",
         "operationId": "impact",
         "parameters": [
           {
@@ -933,6 +943,29 @@
               "minimum": 1,
               "title": "Max Depth",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Other CIs failing at the same time, e.g. the second node of an HA pair",
+            "in": "query",
+            "name": "also_failing",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Other CIs failing at the same time, e.g. the second node of an HA pair",
+              "title": "Also Failing"
             }
           }
         ],
