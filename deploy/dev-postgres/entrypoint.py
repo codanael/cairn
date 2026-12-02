@@ -71,6 +71,9 @@ def main() -> None:
     ensure_passwd_entry()
     if not (data / "PG_VERSION").exists():
         first_start(data, user, password, database)
+    # Kubernetes may add group rights to the volume when it mounts it (fsGroup); PostgreSQL refuses to start
+    # unless the data directory is 0700 or 0750.
+    data.chmod(0o700)
     os.execv(  # noqa: S606
         BIN / "postgres",
         [str(BIN / "postgres"), "-D", str(data), "-c", "listen_addresses=*", "-c", "unix_socket_directories=/tmp"],
