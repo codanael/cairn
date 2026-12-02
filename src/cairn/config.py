@@ -15,6 +15,19 @@ class ConfigError(ValueError):
     """The environment does not describe a valid configuration."""
 
 
+def _positive_int(env: Mapping[str, str], name: str, default: int) -> int:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ConfigError(f"{name} must be a whole number") from None
+    if value < 1:
+        raise ConfigError(f"{name} must be at least 1")
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
     """Everything the service needs to run. Immutable once read."""
@@ -24,6 +37,8 @@ class Settings:
     otlp_endpoint: str | None = None
     service_name: str = "cairn-api"
     ready_timeout_seconds: float = 0.8
+    db_pool_min_size: int = 1
+    db_pool_max_size: int = 10
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -35,8 +50,14 @@ class Settings:
         level = e.get("CAIRN_LOG_LEVEL", "INFO").strip().upper()
         if level not in _LOG_LEVELS:
             raise ConfigError(f"CAIRN_LOG_LEVEL must be one of {sorted(_LOG_LEVELS)}")
+        pool_min = _positive_int(e, "CAIRN_DB_POOL_MIN", 1)
+        pool_max = _positive_int(e, "CAIRN_DB_POOL_MAX", 10)
+        if pool_min > pool_max:
+            raise ConfigError("CAIRN_DB_POOL_MIN must not exceed CAIRN_DB_POOL_MAX")
         return cls(
             database_url=url,
+            db_pool_min_size=pool_min,
+            db_pool_max_size=pool_max,
             log_level=level,
             otlp_endpoint=e.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip() or None,
             service_name=e.get("OTEL_SERVICE_NAME", "").strip() or "cairn-api",

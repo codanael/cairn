@@ -1,0 +1,268 @@
+"""Public interface of the CMDB module: the HTTP router for CIs, relationships, impact and history.
+
+Other modules import only this file. Validation of attributes and of class pairs is done by the database
+(see migrations 0002 and 0003); this file checks the shape of the request and returns rows.
+"""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+from cairn.cmdb import store
+
+router = APIRouter(tags=["cmdb"])
+
+_ERRORS: dict[int | str, dict[str, object]] = {
+    404: {"description": "No such item"},
+    422: {"description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"},
+}
+
+
+class CIIn(BaseModel):
+    """A CI to create. `attrs` must be defined by the class (or an ancestor) and well typed."""
+
+    model_config = ConfigDict(extra="forbid")
+    class_: str = Field(alias="class", description="Code of a concrete class, e.g. `server`")
+    name: str = Field(min_length=1)
+    lifecycle: str | None = Field(default=None, description="Lifecycle state code; the database default is `planned`")
+    attrs: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class CIPatch(BaseModel):
+    """Changes to a CI. `attrs` is a merge patch: a key set to null is removed."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1)
+    lifecycle: str | None = None
+    attrs: dict[str, JsonValue] | None = None
+
+
+class CI(BaseModel):
+    id: uuid.UUID
+    class_: str = Field(alias="class")
+    name: str
+    lifecycle: str
+    attrs: dict[str, JsonValue]
+    row_version: int
+    created_at: datetime
+    updated_at: datetime
+    deleted_at: datetime | None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class RelationshipIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rel_type: str = Field(description="Code of a relationship type, e.g. `depends_on`")
+    source_id: uuid.UUID
+    target_id: uuid.UUID
+    attrs: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class Relationship(BaseModel):
+    id: uuid.UUID
+    rel_type: str
+    source_id: uuid.UUID
+    target_id: uuid.UUID
+    attrs: dict[str, JsonValue]
+    row_version: int
+    created_at: datetime
+    deleted_at: datetime | None
+
+
+class ImpactedCI(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    depth: int = Field(description="Number of relationships between the failing CI and this one (shortest route)")
+    severity: Literal["down", "degraded"] = Field(
+        description="`down`: no working provider is left; `degraded`: a redundant provider still works"
+    )
+    path: list[uuid.UUID] = Field(description="CI ids from the failing CI to this one, both included")
+    via: list[str] = Field(description="Relationship types crossed along the path")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class Impact(BaseModel):
+    ci_id: uuid.UUID
+    max_depth: int
+    impacted: list[ImpactedCI]
+
+
+class ChangeSet(BaseModel):
+    id: int
+    actor: str
+    reason: str | None
+    ticket_ref: str | None
+    request_id: uuid.UUID | None
+
+
+class Version(BaseModel):
+    kind: str = Field(description="`ci` or `relationship`")
+    entity_id: uuid.UUID
+    version: int
+    op: str = Field(description="`I` insert, `U` update, `D` delete")
+    at: datetime
+    rel_type: str | None
+    diff: dict[str, JsonValue] = Field(description='`{"field": [old, new]}`; attributes are `attrs.<key>`')
+    change_set: ChangeSet
+
+
+def _change(actor: str | None, reason: str | None, ticket: str | None) -> store.Change:
+    # Until authentication (#12) the actor is whatever the caller declares.
+    return store.Change(actor=actor or "anonymous", reason=reason, ticket=ticket)
+
+
+Actor = Annotated[str | None, Header(alias="X-Actor", description="Who makes the change (until sign-in exists)")]
+Reason = Annotated[str | None, Header(alias="X-Change-Reason", description="Why: stored in the change set")]
+Ticket = Annotated[str | None, Header(alias="X-Change-Ticket", description="Change or incident reference")]
+
+
+def _or_404(row: object | None, what: str) -> object:
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{what} not found")
+    return row
+
+
+def _or_422(row: object | None, what: str) -> object:
+    if row is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"unknown {what}")
+    return row
+
+
+@router.post("/cis", operation_id="create_ci", status_code=201, responses={422: _ERRORS[422]})
+async def create_ci(
+    body: CIIn, request: Request, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+) -> CI:
+    """Create a CI of any concrete class."""
+    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+        row = await s.fetch(
+            "insert ci",
+            store.CREATE_CI,
+            {
+                "name": body.name,
+                "lifecycle": body.lifecycle,
+                "attrs": store.json_param(body.attrs),
+                "class": body.class_,
+            },
+        )
+    return CI.model_validate(_or_422(row, "class"))
+
+
+@router.get("/cis/{ci_id}", operation_id="get_ci", responses={404: _ERRORS[404]})
+async def get_ci(ci_id: uuid.UUID, request: Request) -> CI:
+    """A CI, deleted or not."""
+    async with store.session(request) as s:
+        row = await s.fetch("select ci", store.GET_CI, {"id": ci_id})
+    return CI.model_validate(_or_404(row, "CI"))
+
+
+@router.patch("/cis/{ci_id}", operation_id="update_ci", responses={404: _ERRORS[404], 422: _ERRORS[422]})
+async def update_ci(
+    ci_id: uuid.UUID,
+    body: CIPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+) -> CI:
+    """Change the name, lifecycle or attributes of a CI."""
+    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+        row = await s.fetch(
+            "update ci",
+            store.UPDATE_CI,
+            {
+                "id": ci_id,
+                "name": body.name,
+                "lifecycle": body.lifecycle,
+                "attrs": None if body.attrs is None else store.json_param(body.attrs),
+            },
+        )
+    return CI.model_validate(_or_404(row, "CI"))
+
+
+@router.delete("/cis/{ci_id}", operation_id="delete_ci", status_code=204, responses={404: _ERRORS[404]})
+async def delete_ci(
+    ci_id: uuid.UUID, request: Request, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+) -> Response:
+    """Soft delete: the CI and its history stay."""
+    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+        _or_404(await s.fetch("delete ci", store.DELETE_CI, {"id": ci_id}), "CI")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/relationships", operation_id="create_relationship", status_code=201, responses={422: _ERRORS[422]})
+async def create_relationship(
+    body: RelationshipIn, request: Request, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+) -> Relationship:
+    """Link two CIs; a rule must allow the type between their classes."""
+    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+        row = await s.fetch(
+            "insert relationship",
+            store.CREATE_REL,
+            {
+                "rel_type": body.rel_type,
+                "source": body.source_id,
+                "target": body.target_id,
+                "attrs": store.json_param(body.attrs),
+            },
+        )
+    return Relationship.model_validate(_or_422(row, "relationship type"))
+
+
+@router.get("/relationships/{rel_id}", operation_id="get_relationship", responses={404: _ERRORS[404]})
+async def get_relationship(rel_id: uuid.UUID, request: Request) -> Relationship:
+    """A relationship, deleted or not."""
+    async with store.session(request) as s:
+        row = await s.fetch("select relationship", store.GET_REL, {"id": rel_id})
+    return Relationship.model_validate(_or_404(row, "relationship"))
+
+
+@router.delete(
+    "/relationships/{rel_id}", operation_id="delete_relationship", status_code=204, responses={404: _ERRORS[404]}
+)
+async def delete_relationship(
+    rel_id: uuid.UUID, request: Request, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+) -> Response:
+    """Soft delete: the relationship and its history stay."""
+    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+        _or_404(await s.fetch("delete relationship", store.DELETE_REL, {"id": rel_id}), "relationship")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/cis/{ci_id}/impact", operation_id="impact", responses={404: _ERRORS[404]})
+async def impact(
+    ci_id: uuid.UUID,
+    request: Request,
+    max_depth: Annotated[int, Query(ge=1, le=50)] = 10,
+    also_failing: Annotated[
+        list[uuid.UUID] | None,
+        Query(description="Other CIs failing at the same time, e.g. the second node of an HA pair", max_length=100),
+    ] = None,
+) -> Impact:
+    """Every CI impacted if this one (and `also_failing`) fails, once each, with depth, path and severity.
+
+    A CI is `down` when it has no working provider left and `degraded` when a redundant provider still works.
+    """
+    ids = list(dict.fromkeys([ci_id, *(also_failing or [])]))
+    async with store.session(request) as s:
+        row = await s.fetch("impact", store.IMPACT, {"id": ids, "max_depth": max_depth})
+    return Impact.model_validate(_or_404(row, "CI"))
+
+
+@router.get("/cis/{ci_id}/history", operation_id="history", responses={404: _ERRORS[404]})
+async def history(ci_id: uuid.UUID, request: Request) -> list[Version]:
+    """Versions of the CI and of its relationships, oldest first, each with its diff and change set."""
+    async with store.session(request) as s:
+        row = await s.fetch("history", store.HISTORY, {"id": ci_id})
+    return [Version.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+def _as_list(value: object) -> list[object]:
+    if not isinstance(value, list):
+        raise TypeError("expected a JSON array")
+    return value

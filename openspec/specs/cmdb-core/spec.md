@@ -1,0 +1,145 @@
+# cmdb-core Specification
+
+## Purpose
+
+TBD - created by archiving change intent-8-metamodel-configuration-items-and-relati. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: Metamodel and CI storage
+
+Migrations SHALL create the metamodel (classes with inheritance, attribute definitions, lifecycle states, relationship types and rules), the CI supertable with JSONB attributes and the typed relationship table.
+
+#### Scenario: AC1 schema exists
+
+- **WHEN** migrations run on an empty database
+- **THEN** the tables `ci_class`, `attr_def`, `lifecycle_state`, `rel_type`, `rel_rule`, `ci`, `ci_rel`, `change_set`, `ci_history`, `ci_rel_history` exist in schema `cmdb` and `ci.attrs` is JSONB
+
+### Requirement: Attribute validation
+
+A CI created or updated with an attribute its class (or an ancestor) does not define, or with a value of the wrong type, SHALL be rejected with 422. Abstract classes cannot be instantiated.
+
+#### Scenario: AC2 unknown attribute
+
+- **WHEN** `POST /cis` carries an attribute the class does not define
+- **THEN** the answer is 422 and nothing is stored
+
+#### Scenario: AC2 wrong type
+
+- **WHEN** `POST /cis` or `PATCH /cis/{id}` carries a string for an `int` attribute
+- **THEN** the answer is 422
+
+### Requirement: Relationship rules
+
+A relationship SHALL be accepted only if a `rel_rule` allows its type between the classes of source and target (subclasses inherit rules); otherwise the answer is 422.
+
+#### Scenario: AC3 forbidden pair
+
+- **WHEN** `POST /relationships` links two classes no rule allows
+- **THEN** the answer is 422
+
+### Requirement: Impact analysis
+
+`GET /cis/{id}/impact` SHALL return every CI impacted if this one fails, with depth and path, computed by one SQL query that terminates on cycles. It SHALL take under 200 ms on 10,000 CIs and 50,000 relationships.
+
+#### Scenario: AC4 impact with depth, path and a cycle
+
+- **WHEN** a database CI is depended on by an application that is depended on by a service, and a cycle exists
+- **THEN** the answer lists application at depth 1 and service at depth 2 with their paths, each CI once
+
+#### Scenario: AC4 performance
+
+- **WHEN** impact is computed on 10,000 CIs and 50,000 relationships
+- **THEN** it takes under 200 ms and the plan is one recursive statement
+
+### Requirement: History
+
+Every change to a CI or relationship SHALL record a version with a diff and a change set (actor, reason). `GET /cis/{id}/history` SHALL list the versions.
+
+#### Scenario: AC5 history
+
+- **WHEN** a CI is created, then updated with actor and reason
+- **THEN** history lists two versions, the second with a diff and the change set actor and reason; relationship changes write `ci_rel_history`
+
+### Requirement: Seed data
+
+The seed migration SHALL create the base classes (server, virtual machine, database instance, application, application instance, business service, software) and relationship types (runs on, depends on, contains, connected to).
+
+#### Scenario: AC6 seed
+
+- **WHEN** migrations run
+- **THEN** those classes and relationship types exist, with rules, and CIs of them can be created
+
+### Requirement: Failure impact with severity
+
+Each CI in the answer of `GET /cis/{id}/impact` SHALL have a severity: `down` when no working provider is left,
+`degraded` when a redundant provider still works. Providers of a CI through a relationship type are alternatives
+(`any_of`) or all required (`all_required`) as the type says; a CI depending only on degraded CIs SHALL be at most
+degraded. `also_failing` SHALL add CIs assumed failing at the same time.
+
+#### Scenario: AC7 single server
+
+- **WHEN** the server of an application with one instance fails
+- **THEN** the instance, the application and the business service on it are `down`
+
+#### Scenario: AC8 HA with one server down
+
+- **WHEN** one of the two servers of an application with two instances fails
+- **THEN** its instance is `down`, the application and the business service are `degraded`
+
+#### Scenario: AC9 HA with all nodes down
+
+- **WHEN** both servers fail (`also_failing`)
+- **THEN** both instances, the application and the business service are `down`
+
+#### Scenario: AC10 severity propagates
+
+- **WHEN** an application is `degraded` and another CI depends only on it
+- **THEN** that CI is `degraded`, and a CI that also loses an all-required provider is `down`
+
+### Requirement: Containment carries impact upwards
+
+An application instance failing SHALL impact the application that contains it and what depends on the application.
+
+#### Scenario: AC11 instance fails
+
+- **WHEN** `GET /cis/{instance}/impact` is called
+- **THEN** the application and the business services depending on it are impacted, with `contains` in `via`
+
+### Requirement: Impact visits each CI once
+
+The impact walk SHALL be breadth first and visit each CI once, with its shortest path.
+
+#### Scenario: AC12 dense mesh
+
+- **WHEN** impact is computed on 150 hosts all connected to each other
+- **THEN** every CI appears once and the query takes under 200 ms
+
+### Requirement: Deleting a CI deletes its relationships
+
+Deleting a CI SHALL soft-delete its active relationships in the same change set, with history.
+
+#### Scenario: AC13 cascade
+
+- **WHEN** a CI is deleted
+- **THEN** its active relationships are soft-deleted in the same change set and appear in the history
+
+### Requirement: Connection pool
+
+The API SHALL use one PostgreSQL connection pool per process, sized by `CAIRN_DB_POOL_MIN` and
+`CAIRN_DB_POOL_MAX`, closed on shutdown.
+
+#### Scenario: AC14 bounded connections
+
+- **WHEN** 30 requests run at once with a pool of at most 2
+- **THEN** PostgreSQL sees at most 2 connections from the API, and the pool is closed after shutdown
+
+### Requirement: ltree deployment note
+
+Migration 0002 and the README SHALL say that `create extension ltree` needs the CREATE privilege on the database,
+or that the DBA creates the extension beforehand.
+
+#### Scenario: AC15 documented
+
+- **WHEN** an operator reads migration 0002 or the README
+- **THEN** the CREATE privilege on the database, or the pre-created extension, is explained
