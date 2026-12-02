@@ -87,3 +87,15 @@ factory_forge_cmd() {
 factory_kit_dir() {
 	(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 }
+
+# `env` arguments that hide forge, push and notification credentials from an agent.
+# FACTORY_AGENT_SCRUB adds more names (space-separated).
+factory_agent_env_args() {
+	local var names=(GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITLAB_TOKEN GITEA_TOKEN FORGEJO_TOKEN
+		FACTORY_BOT_TOKEN FACTORY_FORGE_TOKEN FACTORY_NTFY_URL FACTORY_NTFY_TOPIC FACTORY_NTFY_TOKEN
+		ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
+		FACTORY_ALLOW_PROTECTED FACTORY_COMMENT_BODY)
+	# shellcheck disable=SC2206 # a space-separated list of names
+	names+=(${FACTORY_AGENT_SCRUB:-})
+	for var in "${names[@]}"; do printf '%s\n' -u "$var"; done
+}

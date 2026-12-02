@@ -141,14 +141,8 @@ run_check() {
 
 # Run the agent on the prompt in $run_dir/prompt.md.
 run_agent() {
-	local scrub=(GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITLAB_TOKEN GITEA_TOKEN FORGEJO_TOKEN
-		FACTORY_BOT_TOKEN FACTORY_FORGE_TOKEN FACTORY_NTFY_URL FACTORY_NTFY_TOPIC FACTORY_NTFY_TOKEN
-		ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
-		FACTORY_ALLOW_PROTECTED FACTORY_COMMENT_BODY)
-	local var env_args=()
-	# shellcheck disable=SC2206 # a space-separated list of names
-	scrub+=(${FACTORY_AGENT_SCRUB:-})
-	for var in "${scrub[@]}"; do env_args+=(-u "$var"); done
+	local arg env_args=()
+	while IFS= read -r arg; do env_args+=("$arg"); done < <(factory_agent_env_args)
 	rm -f "$run_dir/question.md"
 	before="$(git rev-parse HEAD)"
 	factory_info "running the agent ($agent_cmd)"
@@ -389,6 +383,17 @@ else
 	git checkout -q -B "$branch" "refs/remotes/origin/$base"
 fi
 before="$(git rev-parse HEAD)"
+
+# A later round (review, fix, resume) gets a change id of its own: the first change is already archived.
+if [[ -d openspec/changes/archive ]]; then
+	round_id="$change_id"
+	n=1
+	while compgen -G "openspec/changes/archive/*-$round_id" >/dev/null; do
+		n=$((n + 1))
+		round_id="$change_id-$n"
+	done
+	change_id="$round_id"
+fi
 
 # --- 3-5. agent, commit, check ---------------------------------------------------
 
