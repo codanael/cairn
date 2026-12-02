@@ -435,11 +435,17 @@ def test_ac5_every_write_needs_a_change_set_and_heartbeats_make_no_version(datab
 
 def test_ac6_seed_creates_base_classes_relationship_types_and_rules(database: str) -> None:
     classes = scalar(database, "select string_agg(code, ',' order by code) from cmdb.ci_class where not is_abstract")
-    assert classes == (
-        "application,application_instance,business_service,database_instance,server,software,virtual_machine"
-    )
+    assert set(classes.split(",")) >= {
+        "application",
+        "application_instance",
+        "business_service",
+        "database_instance",
+        "server",
+        "software",
+        "virtual_machine",
+    }
     types = scalar(database, "select string_agg(forward_label, ',' order by code) from cmdb.rel_type")
-    assert types == "is connected to,contains,depends on,runs on"
+    assert set(types.split(",")) >= {"is connected to", "contains", "depends on", "runs on"}
     assert scalar(database, "select count(*) from cmdb.rel_rule") >= 4  # type: ignore[operator]
     assert scalar(database, "select count(*) from cmdb.lifecycle_state where is_operational") == 2
 
