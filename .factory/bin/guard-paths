@@ -65,12 +65,14 @@ matches() {
 # Append-only paths are judged against FACTORY_PROTECT_BASE when set: the
 # intent runner points it at the base branch, so the agent may keep fixing
 # tests it added earlier on its own branch, but not tests the base already had.
-# Only a remote-tracking ref that is an ancestor of HEAD is accepted, so the
-# variable cannot point at an arbitrary tree with no tests in it.
+# Only a remote-tracking ref is accepted, and tests are judged at the point
+# where HEAD forked from it: a commit HEAD already contains, so the variable
+# cannot point at an arbitrary tree with no tests in it. A branch that is behind
+# the base branch still works.
 protect_base=HEAD
 if [[ "${FACTORY_PROTECT_BASE:-}" == refs/remotes/* ]] &&
-	git merge-base --is-ancestor "$FACTORY_PROTECT_BASE" HEAD 2>/dev/null; then
-	protect_base="$FACTORY_PROTECT_BASE"
+	fork="$(git merge-base "$FACTORY_PROTECT_BASE" HEAD 2>/dev/null)" && [[ -n "$fork" ]]; then
+	protect_base="$fork"
 fi
 
 in_head() {
