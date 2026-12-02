@@ -14,6 +14,16 @@ reviews and merges.
 - Do not commit, push, open pull requests or change branches. The runner does it.
 - Do not modify protected paths (`.factory/protected-paths`). Existing tests
   are append-only: add new tests, never edit or delete existing ones.
+- Write tests that survive later work. A test checks what must be there, not
+  the complete list: assert that a list *contains* the expected items, not
+  that it *equals* them, unless the exact list is the requirement. The same
+  for counts, JSON bodies and generated documents: check the fields you mean.
+- If an existing test really cannot stay as it is, because the intent changes
+  the behaviour it checks, edit that test anyway and explain why in
+  `$FACTORY_RUN_DIR/test-change.md` (which test, what changes, why no other
+  way works). The runner does not commit it: it shows the owner the exact
+  diff, and applies it only after the owner approves. Change nothing else that
+  is protected.
 - Do one intent, nothing more. No drive-by refactors.
 
 ## Lean spec flow (OpenSpec)
