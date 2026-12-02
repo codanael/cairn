@@ -481,7 +481,7 @@
         "properties": {
           "ci": {
             "$ref": "#/components/schemas/CIRef",
-            "description": "The application or business service"
+            "description": "The application or business service, or an instance with no live host or cluster recorded"
           },
           "outcome": {
             "description": "`unknown`: HA data is missing, so it may stop",
@@ -1382,7 +1382,7 @@
     },
     "/reports/single-points-of-failure": {
       "get": {
-        "description": "Applications and business services that stop if one host, cluster node or datacenter fails.\n\nComputed from stored data in SQL. Items whose HA data is missing are listed as `unknown`, never as safe.",
+        "description": "Applications and business services that stop if one host, cluster node or datacenter fails.\n\nInstances with no live host or cluster recorded are listed too, as `unknown`.\nComputed from stored data in SQL. Items whose HA data is missing are listed as `unknown`, never as safe.",
         "operationId": "single_points_of_failure",
         "responses": {
           "200": {

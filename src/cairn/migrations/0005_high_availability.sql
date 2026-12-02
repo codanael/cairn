@@ -74,7 +74,8 @@ $$;
 -- and `replicas`. Returns only the items affected. outcome: stops | keeps_working | unknown.
 --   p_joint: all of p_failed fail together (one scenario, named by the first). Otherwise each CI is its own
 --   scenario, which is how single points of failure are found.
--- A host is lost when it, a host it runs on (a VM on a server), or a datacenter it is in, is a failed CI.
+-- A host is lost when it, a host it runs on (a VM on a server), a datacenter it is in, or a cluster it is a
+-- member of, is a failed CI.
 -- Rules by mode: none: stops. active_active, active_passive: keeps if at least 2 hosts and one survives.
 -- cluster: keeps if the cluster has at least 2 members and one survives. container_replicas: as cluster, and
 -- at least 2 replicas. vm_restart: keeps if the VM is in a VMware cluster with HA enabled that has another
@@ -96,12 +97,12 @@ language sql stable as $$
         where r.deleted_at is null
           and t.code in ('runs_on', 'located_in', 'member_of', 'depends_on', 'contains')),
     -- the hosts lost in each scenario, found downwards from the failed CIs: a VM on a failed server, a host in
-    -- a failed datacenter. Only what the failure touches is read.
+    -- a failed datacenter, every member of a failed cluster. Only what the failure touches is read.
     down(sid, h) as (
         select sid, x from sc
         union
         select d.sid, r.s from down d
-        join rel r on r.g = d.h and r.code in ('runs_on', 'located_in')
+        join rel r on r.g = d.h and r.code in ('runs_on', 'located_in', 'member_of')
         join hosts on hosts.id = r.s),
     hf as (select d.sid, d.h from down d join hosts on hosts.id = d.h),
     -- instances running on a lost host, directly or through a cluster it belongs to
@@ -225,9 +226,11 @@ language sql stable as $$
 $$;
 
 -- Applications and business services that stop (or may stop: unknown) when one host, cluster node or
--- datacenter fails alone. spof_id is that CI; path goes from the item to it. An instance with no host or
--- cluster recorded has no spof_id and is reported as unknown.
-create function single_points_of_failure()
+-- datacenter fails alone. spof_id is that CI; path goes from the item to it. p_max_depth is how far the path
+-- search goes (the API maximum). An application or database instance with no live host or cluster recorded has
+-- no spof_id and is reported as unknown, so the report also lists such instances, not only applications and
+-- business services.
+create function single_points_of_failure(p_max_depth int default 50)
 returns table (ci_id uuid, spof_id uuid, outcome text, reason text, path uuid[])
 language sql stable as $$
     with cand as (
@@ -241,7 +244,7 @@ language sql stable as $$
         where h.outcome in ('stops', 'unknown') and k.code in ('application', 'business_service')),
     paths as (
         select s.sid, i.ci_id, i.path
-        from (select distinct sid from e) s cross join lateral cmdb.impacted_by_set(array[s.sid], 20) i)
+        from (select distinct sid from e) s cross join lateral cmdb.impacted_by_set(array[s.sid], p_max_depth) i)
     select e.ci_id, e.sid, e.outcome, e.reason,
            coalesce(array(select u.id from unnest(p.path) with ordinality as u(id, n) order by u.n desc),
                     array[e.ci_id, e.sid])
@@ -251,5 +254,7 @@ language sql stable as $$
     from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
     where c.deleted_at is null and k.code in ('application_instance', 'database_instance')
       and not exists (select 1 from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id
+                      join cmdb.ci g on g.id = r.target_ci_id and g.deleted_at is null
+                      join cmdb.lifecycle_state ls on ls.code = g.lifecycle and ls.is_operational
                       where t.code = 'runs_on' and r.source_ci_id = c.id and r.deleted_at is null)
 $$;

@@ -108,7 +108,9 @@ class CIRef(BaseModel):
 
 
 class SinglePointOfFailure(BaseModel):
-    ci: CIRef = Field(description="The application or business service")
+    ci: CIRef = Field(
+        description="The application or business service, or an instance with no live host or cluster recorded"
+    )
     single_point_of_failure: CIRef | None = Field(
         description="The host, node or datacenter that stops it alone; null when no placement is recorded"
     )
@@ -282,6 +284,7 @@ async def impact(
 async def single_points_of_failure(request: Request) -> list[SinglePointOfFailure]:
     """Applications and business services that stop if one host, cluster node or datacenter fails.
 
+    Instances with no live host or cluster recorded are listed too, as `unknown`.
     Computed from stored data in SQL. Items whose HA data is missing are listed as `unknown`, never as safe.
     """
     async with store.session(request) as s:
