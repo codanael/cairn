@@ -158,19 +158,46 @@ DELETE_REL = "update cmdb.ci_rel set deleted_at = now() where id = %(id)s and de
 
 # The whole impact computation is cmdb.impacted_by_set(): one recursive statement. Here it is only joined to names.
 # `id` is the failing CI, or a list of CIs failing at the same time (the first one is reported as `ci_id`).
+# `outcome` and `reason` come from cmdb.ha_eval() and only exist for applications, application and database
+# instances and business services; one of those without a stored HA explanation is `unknown`, never safe.
 IMPACT = """
-with failing as (select array[]::uuid[] || %(id)s as ids)
+with failing as (select array[]::uuid[] || %(id)s as ids),
+ha as materialized (select h.ci_id, h.outcome, h.reason from cmdb.ha_eval((select ids from failing)) h)
 select case when (select count(*) from cmdb.ci, failing where id = any(failing.ids) and deleted_at is null)
                  = (select cardinality(failing.ids) from failing) then
     (select jsonb_build_object(
         'ci_id', (select ids[1] from failing), 'max_depth', %(max_depth)s::int,
         'impacted', coalesce(jsonb_agg(jsonb_build_object(
             'id', i.ci_id, 'name', c.name, 'class', k.code, 'depth', i.depth, 'severity', i.severity,
-            'path', i.path, 'via', i.via) order by i.depth, c.name, i.ci_id), '[]'::jsonb))
+            'path', i.path, 'via', i.via,
+            'outcome', case when k.code in ('application', 'application_instance', 'database_instance',
+                                            'business_service')
+                            then coalesce(h.outcome, 'unknown') end,
+            'reason', case when k.code in ('application', 'application_instance', 'database_instance',
+                                           'business_service')
+                           then coalesce(h.reason, 'no stored HA data explains this impact') end)
+            order by i.depth, c.name, i.ci_id), '[]'::jsonb))
      from cmdb.impacted_by_set((select ids from failing), %(max_depth)s) i
      join cmdb.ci c on c.id = i.ci_id
-     join cmdb.ci_class k on k.id = c.class_id)
+     join cmdb.ci_class k on k.id = c.class_id
+     left join ha h on h.ci_id = i.ci_id)
 end
+"""
+
+# Applications and business services that stop, or may stop (unknown), when one host, node or datacenter fails.
+SPOF = """
+select coalesce(jsonb_agg(jsonb_build_object(
+    'ci', jsonb_build_object('id', c.id, 'name', c.name, 'class', k.code),
+    'single_point_of_failure', case when s.spof_id is not null then
+        jsonb_build_object('id', s.spof_id, 'name', f.name, 'class', fk.code) end,
+    'outcome', s.outcome, 'reason', s.reason,
+    'path', (select jsonb_agg(jsonb_build_object('id', pc.id, 'name', pc.name, 'class', pk.code) order by u.n)
+             from unnest(s.path) with ordinality as u(id, n)
+             join cmdb.ci pc on pc.id = u.id join cmdb.ci_class pk on pk.id = pc.class_id))
+    order by c.name, c.id, f.name, s.spof_id), '[]'::jsonb)
+from cmdb.single_points_of_failure() s
+join cmdb.ci c on c.id = s.ci_id join cmdb.ci_class k on k.id = c.class_id
+left join cmdb.ci f on f.id = s.spof_id left join cmdb.ci_class fk on fk.id = f.class_id
 """
 
 # Versions of the CI and of the relationships touching it, oldest first.
