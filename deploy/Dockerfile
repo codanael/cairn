@@ -10,11 +10,24 @@ FROM registry.access.redhat.com/hi/python:3.14-builder AS build
 COPY deploy/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes --target /tmp/deps -r /tmp/requirements.txt
 
+# The web UI is built here and only its static files are copied over: the runtime image has no Node.js.
+# The npm registry is configurable for an internal mirror: --build-arg npm_config_registry=https://npm.example.internal/
+FROM registry.access.redhat.com/hi/nodejs:24-builder AS ui
+ARG npm_config_registry
+USER 0
+WORKDIR /build
+COPY ui/package.json ui/package-lock.json /build/ui/
+RUN cd ui && npm ci --no-audit --no-fund
+COPY ui/ /build/ui/
+RUN cd ui && npm run build
+
 FROM registry.access.redhat.com/hi/python:3.14
 COPY --from=build /tmp/deps /deps
 WORKDIR /app
 COPY src/ /app/src/
-ENV PYTHONPATH=/app/src:/deps \
+COPY --from=ui /build/ui/dist/ui/browser /app/ui
+ENV CAIRN_UI_DIR=/app/ui \
+    PYTHONPATH=/app/src:/deps \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 

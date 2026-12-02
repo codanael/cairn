@@ -39,6 +39,7 @@ class Settings:
     ready_timeout_seconds: float = 0.8
     db_pool_min_size: int = 1
     db_pool_max_size: int = 10
+    ui_dir: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -61,4 +62,5 @@ class Settings:
             log_level=level,
             otlp_endpoint=e.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip() or None,
             service_name=e.get("OTEL_SERVICE_NAME", "").strip() or "cairn-api",
+            ui_dir=e.get("CAIRN_UI_DIR", "").strip() or None,
         )

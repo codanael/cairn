@@ -68,6 +68,43 @@
         "title": "CI",
         "type": "object"
       },
+      "CIClass": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "is_abstract": {
+            "description": "Abstract classes group others and have no CIs of their own",
+            "title": "Is Abstract",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Code of the parent class; null for the root",
+            "title": "Parent"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "parent",
+          "is_abstract"
+        ],
+        "title": "CIClass",
+        "type": "object"
+      },
       "CIIn": {
         "additionalProperties": false,
         "description": "A CI to create. `attrs` must be defined by the class (or an ancestor) and well typed.",
@@ -107,6 +144,38 @@
           "name"
         ],
         "title": "CIIn",
+        "type": "object"
+      },
+      "CIPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CISummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Number of CIs that match, all pages together",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "CIPage",
         "type": "object"
       },
       "CIPatch": {
@@ -176,6 +245,89 @@
           "class"
         ],
         "title": "CIRef",
+        "type": "object"
+      },
+      "CIRelationship": {
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/CIRef",
+            "description": "The CI at the other end"
+          },
+          "direction": {
+            "description": "`outgoing`: this CI is the source; `incoming`: this CI is the target",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "The relationship read from this CI, e.g. `runs on` or `hosts`",
+            "title": "Label",
+            "type": "string"
+          },
+          "rel_type": {
+            "description": "Code of the relationship type, e.g. `runs_on`",
+            "title": "Rel Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rel_type",
+          "direction",
+          "label",
+          "ci"
+        ],
+        "title": "CIRelationship",
+        "type": "object"
+      },
+      "CISummary": {
+        "description": "A CI as one row of a list.",
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "class",
+          "name",
+          "lifecycle",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CISummary",
         "type": "object"
       },
       "ChangeSet": {
@@ -638,6 +790,92 @@
   "openapi": "3.1.0",
   "paths": {
     "/cis": {
+      "get": {
+        "description": "A page of CIs that are not deleted, sorted by name, with the total count.",
+        "operationId": "list_cis",
+        "parameters": [
+          {
+            "description": "Case-insensitive part of the name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive part of the name",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Class code; its subclasses are included",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Class code; its subclasses are included",
+              "title": "Class"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CIPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          }
+        },
+        "summary": "List Cis",
+        "tags": [
+          "cmdb"
+        ]
+      },
       "post": {
         "description": "Create a CI of any concrete class.",
         "operationId": "create_ci",
@@ -1097,6 +1335,83 @@
           }
         },
         "summary": "Impact",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/relationships": {
+      "get": {
+        "description": "The relationships of a CI in both directions, not deleted, each with the CI at the other end.",
+        "operationId": "ci_relationships",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CIRelationship"
+                  },
+                  "title": "Response Ci Relationships",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such item"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ci Relationships",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/classes": {
+      "get": {
+        "description": "The classes of the metamodel, parents before children.",
+        "operationId": "list_classes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CIClass"
+                  },
+                  "title": "Response List Classes",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Classes",
         "tags": [
           "cmdb"
         ]

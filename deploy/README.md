@@ -20,7 +20,11 @@ pipeline.
      volume);
    - installs the [Helm chart](helm/cairn/): a migration Job runs
      `python -m cairn.migrate` first, then the API rolls out; if it does not
-     become ready, Helm rolls back to the last good release;
+     become ready, Helm rolls back to the last good release. The image also
+     holds the web UI, served at `/ui/` (`/` redirects there);
+   - with the throwaway PostgreSQL (or `CAIRN_DEMO_DATA=true`), a Job loads a
+     small fictional estate (`demo-...` names) after the migrations. It is
+     off by default in the chart (`demoData.enabled`) and safe to run again;
    - calls `/readyz` through the Route and writes the URL in the run summary.
 
 Base images come from the Red Hat registry. When it refuses an anonymous
