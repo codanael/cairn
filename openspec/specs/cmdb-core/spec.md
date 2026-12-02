@@ -200,3 +200,18 @@ The system SHALL report an item as `unknown`, never as safe, when the HA data ne
 
 - **WHEN** the HA mode, the replicas, the VMware `ha_enabled` flag or the placement is not stored
 - **THEN** the outcome is `unknown`, in impact and in the report
+
+### Requirement: Failing a cluster
+
+The impact evaluation SHALL treat a failed cluster as losing all its member hosts. The single points of failure
+report SHALL also list application and database instances with no live host or cluster as `unknown`.
+
+#### Scenario: Review failed cluster
+
+- **WHEN** a cluster CI fails
+- **THEN** the instances running on it are `stops` or `keeps_working` from their HA data, not `unknown`
+
+#### Scenario: Review deleted host
+
+- **WHEN** the only host of an instance is deleted
+- **THEN** the report lists the instance as `unknown`
