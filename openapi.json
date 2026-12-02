@@ -154,6 +154,30 @@
         "title": "CIPatch",
         "type": "object"
       },
+      "CIRef": {
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class"
+        ],
+        "title": "CIRef",
+        "type": "object"
+      },
       "ChangeSet": {
         "properties": {
           "actor": {
@@ -287,6 +311,23 @@
             "title": "Name",
             "type": "string"
           },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "stops",
+                  "keeps_working",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For applications, instances and business services: from the stored HA data only. `unknown` when that data is missing, never safe. Null for other classes",
+            "title": "Outcome"
+          },
           "path": {
             "description": "CI ids from the failing CI to this one, both included",
             "items": {
@@ -295,6 +336,18 @@
             },
             "title": "Path",
             "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why, in words",
+            "title": "Reason"
           },
           "severity": {
             "description": "`down`: no working provider is left; `degraded`: a redundant provider still works",
@@ -422,6 +475,55 @@
           "target_id"
         ],
         "title": "RelationshipIn",
+        "type": "object"
+      },
+      "SinglePointOfFailure": {
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/CIRef",
+            "description": "The application or business service"
+          },
+          "outcome": {
+            "description": "`unknown`: HA data is missing, so it may stop",
+            "enum": [
+              "stops",
+              "unknown"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "path": {
+            "description": "From the item down to the single point of failure",
+            "items": {
+              "$ref": "#/components/schemas/CIRef"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "single_point_of_failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CIRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The host, node or datacenter that stops it alone; null when no placement is recorded"
+          }
+        },
+        "required": [
+          "ci",
+          "single_point_of_failure",
+          "outcome",
+          "reason",
+          "path"
+        ],
+        "title": "SinglePointOfFailure",
         "type": "object"
       },
       "ValidationError": {
@@ -1273,6 +1375,32 @@
           }
         },
         "summary": "Get Relationship",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/reports/single-points-of-failure": {
+      "get": {
+        "description": "Applications and business services that stop if one host, cluster node or datacenter fails.\n\nComputed from stored data in SQL. Items whose HA data is missing are listed as `unknown`, never as safe.",
+        "operationId": "single_points_of_failure",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SinglePointOfFailure"
+                  },
+                  "title": "Response Single Points Of Failure",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Single Points Of Failure",
         "tags": [
           "cmdb"
         ]

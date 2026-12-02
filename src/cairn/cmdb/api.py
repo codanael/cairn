@@ -83,6 +83,12 @@ class ImpactedCI(BaseModel):
     )
     path: list[uuid.UUID] = Field(description="CI ids from the failing CI to this one, both included")
     via: list[str] = Field(description="Relationship types crossed along the path")
+    outcome: Literal["stops", "keeps_working", "unknown"] | None = Field(
+        default=None,
+        description="For applications, instances and business services: from the stored HA data only. "
+        "`unknown` when that data is missing, never safe. Null for other classes",
+    )
+    reason: str | None = Field(default=None, description="Why, in words")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -91,6 +97,24 @@ class Impact(BaseModel):
     ci_id: uuid.UUID
     max_depth: int
     impacted: list[ImpactedCI]
+
+
+class CIRef(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class SinglePointOfFailure(BaseModel):
+    ci: CIRef = Field(description="The application or business service")
+    single_point_of_failure: CIRef | None = Field(
+        description="The host, node or datacenter that stops it alone; null when no placement is recorded"
+    )
+    outcome: Literal["stops", "unknown"] = Field(description="`unknown`: HA data is missing, so it may stop")
+    reason: str
+    path: list[CIRef] = Field(description="From the item down to the single point of failure")
 
 
 class ChangeSet(BaseModel):
@@ -252,6 +276,17 @@ async def impact(
     async with store.session(request) as s:
         row = await s.fetch("impact", store.IMPACT, {"id": ids, "max_depth": max_depth})
     return Impact.model_validate(_or_404(row, "CI"))
+
+
+@router.get("/reports/single-points-of-failure", operation_id="single_points_of_failure")
+async def single_points_of_failure(request: Request) -> list[SinglePointOfFailure]:
+    """Applications and business services that stop if one host, cluster node or datacenter fails.
+
+    Computed from stored data in SQL. Items whose HA data is missing are listed as `unknown`, never as safe.
+    """
+    async with store.session(request) as s:
+        row = await s.fetch("single points of failure", store.SPOF)
+    return [SinglePointOfFailure.model_validate(v) for v in _as_list(row)]
 
 
 @router.get("/cis/{ci_id}/history", operation_id="history", responses={404: _ERRORS[404]})
