@@ -71,8 +71,12 @@ cd_build_push() {
 	local engine="$1" dockerfile="$2" image="$3"
 	cd_info "building $image from $dockerfile"
 	cd_pull_bases "$engine" "$CD_ROOT/$dockerfile"
-	retry 3 "$engine" build --file "$CD_ROOT/$dockerfile" --tag "$image" \
-		--label "org.opencontainers.image.revision=${CAIRN_COMMIT:-${GITHUB_SHA:-}}" "$CD_ROOT"
+	# One plain image manifest, no attestations. Docker (BuildKit) adds a provenance attestation by default,
+	# which turns the push into a manifest list; the OpenShift registry answers 500 to that.
+	local -a plain=()
+	[[ "$engine" != docker ]] || plain=(--provenance=false --sbom=false)
+	BUILDX_NO_DEFAULT_ATTESTATIONS=1 retry 3 "$engine" build "${plain[@]}" --file "$CD_ROOT/$dockerfile" \
+		--tag "$image" --label "org.opencontainers.image.revision=${CAIRN_COMMIT:-${GITHUB_SHA:-}}" "$CD_ROOT"
 	retry 3 "$engine" push "$image"
 }
 
