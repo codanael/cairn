@@ -101,3 +101,23 @@ cd_install_helm() {
 	mv "$CD_TOOLS/$os-$arch/helm" "$CD_TOOLS/bin/helm"
 	export PATH="$CD_TOOLS/bin:$PATH"
 }
+
+# A cancelled job can leave a Helm release in a pending-* state; every later deploy then fails with
+# "another operation is in progress". Clear it: drop a half-done first install, roll back anything else.
+cd_helm_unstick() {
+	local release="$1" ns="$2" status
+	status="$(helm status "$release" --namespace "$ns" --output json 2>/dev/null |
+		grep -oE '"status":"[a-z-]+"' | head -n 1 | cut -d'"' -f4)" || true
+	case "$status" in
+	pending-install)
+		cd_info "release $release was left half-installed; removing it"
+		helm uninstall "$release" --namespace "$ns" --wait || cd_info "could not remove it; trying the install anyway"
+		;;
+	pending-upgrade | pending-rollback)
+		cd_info "release $release was left in $status; rolling back"
+		# No --wait: the upgrade that follows waits. If the rollback fails, the release is marked failed,
+		# and Helm can upgrade a failed release.
+		helm rollback "$release" --namespace "$ns" || cd_info "rollback failed; trying the upgrade anyway"
+		;;
+	esac
+}
