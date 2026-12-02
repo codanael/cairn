@@ -223,3 +223,16 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
     ) v)
 end
 """
+
+# --- Applications (migration 0006): every statement is one call to a SQL function -------------------------------
+
+DECLARE_APPLICATION = "select cmdb.declare_application(%(name)s, %(owner)s, %(criticality)s, %(envs)s)"
+
+APPLICATION_DETAIL = "select cmdb.application_detail(%(id)s)"
+
+# The application of a live instance, or null.
+INSTANCE_APPLICATION = "select cmdb.instance_application(%(id)s)"
+
+ATTACH_SERVERS = "select cmdb.attach_servers(%(instance)s, %(servers)s)"
+
+APPLY_SBOM = "select cmdb.apply_sbom(%(instance)s, %(bom)s)"

@@ -1,6 +1,96 @@
 {
   "components": {
     "schemas": {
+      "Application": {
+        "properties": {
+          "business_criticality": {
+            "title": "Business Criticality",
+            "type": "integer"
+          },
+          "business_services": {
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            },
+            "title": "Business Services",
+            "type": "array"
+          },
+          "environments": {
+            "items": {
+              "$ref": "#/components/schemas/Environment"
+            },
+            "title": "Environments",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "business_criticality",
+          "business_services",
+          "environments"
+        ],
+        "title": "Application",
+        "type": "object"
+      },
+      "ApplicationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "business_criticality": {
+            "description": "1 is the most critical, 4 the least",
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Business Criticality",
+            "type": "integer"
+          },
+          "environments": {
+            "description": "e.g. `prod`, `test`",
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Environments",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The product owner, as free text until sign-in exists (#12)",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "owner",
+          "business_criticality",
+          "environments"
+        ],
+        "title": "ApplicationIn",
+        "type": "object"
+      },
       "CI": {
         "properties": {
           "attrs": {
@@ -233,6 +323,75 @@
         "title": "ChangeSet",
         "type": "object"
       },
+      "Component": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purl": {
+            "title": "Purl",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "purl",
+          "version"
+        ],
+        "title": "Component",
+        "type": "object"
+      },
+      "Environment": {
+        "properties": {
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "instance": {
+            "$ref": "#/components/schemas/Named"
+          },
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/Host"
+            },
+            "title": "Servers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "environment",
+          "instance",
+          "servers",
+          "components"
+        ],
+        "title": "Environment",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -262,6 +421,30 @@
           "status"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "Host": {
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class"
+        ],
+        "title": "Host",
         "type": "object"
       },
       "Impact": {
@@ -380,6 +563,25 @@
         "type": "object"
       },
       "JsonValue": {},
+      "Named": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Named",
+        "type": "object"
+      },
       "Relationship": {
         "properties": {
           "attrs": {
@@ -475,6 +677,69 @@
           "target_id"
         ],
         "title": "RelationshipIn",
+        "type": "object"
+      },
+      "SbomResult": {
+        "properties": {
+          "components": {
+            "description": "Distinct components with a purl in the SBOM, nested ones included",
+            "title": "Components",
+            "type": "integer"
+          },
+          "linked": {
+            "description": "Links created to the instance",
+            "title": "Linked",
+            "type": "integer"
+          },
+          "skipped_without_purl": {
+            "description": "Components with no purl: they cannot be matched, so not recorded",
+            "title": "Skipped Without Purl",
+            "type": "integer"
+          },
+          "software_created": {
+            "title": "Software Created",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "unlinked": {
+            "description": "Links ended because the component is no longer in the SBOM (history kept)",
+            "title": "Unlinked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "components",
+          "software_created",
+          "linked",
+          "unlinked",
+          "unchanged",
+          "skipped_without_purl"
+        ],
+        "title": "SbomResult",
+        "type": "object"
+      },
+      "ServersIn": {
+        "additionalProperties": false,
+        "properties": {
+          "server_ids": {
+            "description": "Existing servers or VMs",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Server Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "server_ids"
+        ],
+        "title": "ServersIn",
         "type": "object"
       },
       "SinglePointOfFailure": {
@@ -637,6 +902,356 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/application-instances/{instance_id}/sbom": {
+      "post": {
+        "description": "Make the software of the instance equal to the components of a CycloneDX SBOM (JSON).\n\nEach component with a package URL becomes a software CI (one per purl) linked to the instance. Uploading the\nsame SBOM again changes nothing; a component that is gone has its link ended, and the history keeps it.",
+        "operationId": "upload_sbom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change (until sign-in exists)",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change (until sign-in exists)",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference",
+              "title": "X-Change-Ticket"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "CycloneDX 1.5 or 1.6",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SbomResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such application or application instance"
+          },
+          "413": {
+            "description": "SBOM too large"
+          },
+          "422": {
+            "description": "Invalid request, unknown server, or not a CycloneDX 1.5/1.6 JSON document"
+          }
+        },
+        "summary": "Upload Sbom",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
+    "/application-instances/{instance_id}/servers": {
+      "post": {
+        "description": "Make the instance run on these servers (`runs on`). Unknown servers fail the whole call with 422.",
+        "operationId": "attach_servers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instance_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Instance Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change (until sign-in exists)",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change (until sign-in exists)",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference",
+              "title": "X-Change-Ticket"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such application or application instance"
+          },
+          "422": {
+            "description": "Invalid request, unknown server, or not a CycloneDX 1.5/1.6 JSON document"
+          }
+        },
+        "summary": "Attach Servers",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
+    "/applications": {
+      "post": {
+        "description": "Create the application, its business service and one application instance per environment.",
+        "operationId": "declare_application",
+        "parameters": [
+          {
+            "description": "Who makes the change (until sign-in exists)",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change (until sign-in exists)",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference",
+              "title": "X-Change-Ticket"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Invalid request, unknown server, or not a CycloneDX 1.5/1.6 JSON document"
+          }
+        },
+        "summary": "Declare Application",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
+    "/applications/{app_id}": {
+      "get": {
+        "description": "The application with its environments, and for each its instance, servers and software components.",
+        "operationId": "get_application",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "App Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such application or application instance"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Application",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
     "/cis": {
       "post": {
         "description": "Create a CI of any concrete class.",
