@@ -1,0 +1,26 @@
+image:
+  # Image built from deploy/Dockerfile. Set by the deploy script.
+  repository: ""
+  tag: ""
+replicas: 1
+# Secret that holds the PostgreSQL connection URI (CAIRN_DATABASE_URL). Cairn does not run PostgreSQL.
+database:
+  secretName: cairn-database
+  secretKey: database-url
+logLevel: INFO
+# Optional OpenTelemetry collector, e.g. http://otel-collector:4318. Empty: no export.
+otlpEndpoint: ""
+route:
+  # OpenShift Route with TLS at the router. Set false on a cluster without Routes.
+  enabled: true
+  # Empty: OpenShift picks <name>-<namespace>.<apps domain>.
+  host: ""
+migrations:
+  # Run `python -m cairn.migrate` as a Job before each install or upgrade.
+  enabled: true
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi

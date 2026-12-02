@@ -7,3 +7,4 @@ rules:
   document-start: disable
 ignore: |
   .git/
+  deploy/helm/*/templates/
