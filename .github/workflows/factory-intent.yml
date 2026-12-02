@@ -52,14 +52,16 @@ jobs:
     runs-on: [self-hosted, linux, x64, docker]
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       # Tools go to a job-local prefix: nothing global on the persistent runner.
+      # The runner's tool cache keeps one copy per set of pinned versions.
       - run: .factory/bin/agent-setup
         env:
           FACTORY_TOOLS_PREFIX: ${{ runner.temp }}/factory-tools
+          FACTORY_TOOLS_CACHE: ${{ runner.tool_cache }}/factory-tools
       # With a GitHub App configured, mint a token limited to this repository.
       - id: app-token
         if: vars.FACTORY_APP_CLIENT_ID != ''
