@@ -85,10 +85,12 @@ helm_common=(--namespace "$ns" --history-max 5)
 if [[ -z "$db_secret" ]]; then
 	db_secret="$release-dev-postgres"
 	cd_info "deploying the throwaway PostgreSQL ($db_secret)"
+	cd_helm_unstick "$db_secret" "$ns"
 	helm upgrade --install "$db_secret" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
 		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" --wait --timeout 5m
 fi
 cd_info "deploying Cairn $version (migrations first)"
+cd_helm_unstick "$release" "$ns"
 helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn" "${helm_common[@]}" \
 	--set-string "image.repository=$pull_registry/$ns/cairn-api" \
 	--set-string "image.tag=$version" \
