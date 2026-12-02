@@ -18,6 +18,9 @@
 #   enforces the round cap.
 # - An owner's review or comment on an intent pull request starts a review
 #   round on its branch. Approvals (STATE approved) need no change.
+# - An owner's comment that starts with `/ask` or `/review` on any pull
+#   request of the repository makes the agent answer or review in a comment.
+#   Nothing on the branch changes.
 #
 # A comment body is read from FACTORY_COMMENT_BODY when the trigger has it.
 # Exit 0 when the event is ignored.
@@ -65,6 +68,11 @@ reviewed)
 	if [[ "${FACTORY_COMMENT_BODY:-}" == *"<!-- factory:"* ]]; then
 		ignore "comment was posted by the factory"
 	fi
+	# `/ask` and `/review` work on any pull request of this repository and change nothing.
+	case "$(printf '%s' "${FACTORY_COMMENT_BODY:-}" | sed -n '1s/^[[:space:]]*\(\/[a-z]*\).*/\1/p')" in
+	/ask) exec "$bin_dir/pr-assist" ask "$pr" ;;
+	/review) exec "$bin_dir/pr-assist" review "$pr" ;;
+	esac
 	[[ "$(printf '%s' "$state" | tr '[:upper:]' '[:lower:]')" != approved ]] || ignore "#$pr was approved"
 	head="$("$forge" pr-head "$pr")" || ignore "#$pr has no head branch in this repository"
 	[[ "$head" =~ ^intent/([0-9]+)-[a-z0-9-]+$ ]] || ignore "#$pr is not an intent pull request"

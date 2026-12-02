@@ -1,0 +1,72 @@
+# Keeps the factory kit up to date: once a day, or when run by hand, installs
+# the latest kit from the kit repository and opens (or refreshes) one pull
+# request with the changes. The owner reviews and merges it.
+#
+# Setup:
+# - Repository variable FACTORY_KIT_REPO: the kit repository, OWNER/NAME.
+#   Optional FACTORY_KIT_REF: branch or tag to follow (default main).
+# - The GitHub App of factory-intent.yml (FACTORY_APP_CLIENT_ID and
+#   FACTORY_APP_PRIVATE_KEY), installed on this repository and on the kit
+#   repository, with "Workflows: read and write" on top of contents and pull
+#   requests: an update changes files under .github/workflows.
+name: factory-update
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [factory-kit-updated]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: vars.FACTORY_KIT_REPO != '' && vars.FACTORY_APP_CLIENT_ID != ''
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 15
+    steps:
+      - id: names
+        run: |
+          echo "kit=${KIT_REPO#*/}" >> "$GITHUB_OUTPUT"
+          echo "self=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+        env:
+          KIT_REPO: ${{ vars.FACTORY_KIT_REPO }}
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.names.outputs.self }},${{ steps.names.outputs.kit }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+          permission-workflows: write
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - if: steps.app-token.outcome == 'success'
+        run: .factory/adapters/github/app-identity
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          FACTORY_APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+      # The kit goes outside the work tree, so it is never part of the update.
+      - name: Fetch the kit
+        run: |
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" clone -q --depth 50 \
+            --branch "$KIT_REF" "https://github.com/$KIT_REPO.git" "$RUNNER_TEMP/factory-kit"
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          KIT_REPO: ${{ vars.FACTORY_KIT_REPO }}
+          KIT_REF: ${{ vars.FACTORY_KIT_REF || 'main' }}
+      - run: '"$RUNNER_TEMP/factory-kit/kit/adapters/github/kit-update" "$RUNNER_TEMP/factory-kit"'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}

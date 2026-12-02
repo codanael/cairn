@@ -16,6 +16,7 @@
 #   forge assign N LOGIN
 #   forge pr-head N                   head branch of pull request N; fails when
 #                                     the head is in another repository (a fork)
+#   forge pr-base N                   base branch of pull request N
 #   forge pr-feedback N               one line per review, inline review comment
 #                                     and conversation comment on pull request N:
 #                                     LOGIN<TAB>BASE64(TEXT), oldest first
@@ -101,6 +102,9 @@ pr-open)
 	;;
 pr-head)
 	api "repos/$repo/pulls/$1" --jq "if .head.repo.full_name == \"$repo\" then .head.ref else error(\"fork\") end"
+	;;
+pr-base)
+	api "repos/$repo/pulls/$1" --jq '.base.ref'
 	;;
 pr-feedback)
 	{

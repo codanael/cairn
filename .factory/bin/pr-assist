@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# pr-assist: answer the owner on a pull request, without changing it.
+#
+#   pr-assist ask PR       answer the question in FACTORY_COMMENT_BODY
+#   pr-assist review PR    review the pull request's change
+#
+# The agent reads the checked-out pull request branch and writes its answer to
+# $FACTORY_RUN_DIR/answer.md. The runner discards any file the agent changed,
+# then posts the answer as a comment on the pull request. Forge and push
+# credentials are removed from the agent's environment, as in intent-run.
+set -euo pipefail
+# shellcheck source=kit/bin/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+mode="${1:-}"
+pr="${2:-}"
+if [[ "$mode" != ask && "$mode" != review ]] || [[ ! "$pr" =~ ^[0-9]+$ ]]; then
+	factory_die "usage: pr-assist ask|review PR"
+fi
+
+factory_load_config
+kit_dir="$(factory_kit_dir)"
+root="$(factory_repo_root)"
+cd "$root"
+forge="$(factory_forge_cmd)"
+agent_cmd="${FACTORY_AGENT_CMD:-$kit_dir/adapters/$FACTORY_HARNESS/run}"
+
+run_root="${FACTORY_RUN_ROOT:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
+mkdir -p "$run_root"
+run_dir="$(mktemp -d "$run_root/factory-assist-$pr.XXXXXX")"
+
+# The comment that called us, without its command word.
+request="${FACTORY_COMMENT_BODY:-}"
+request="$(printf '%s' "$request" | sed '1s|^[[:space:]]*/'"$mode"'[[:space:]]*||')"
+
+head="$("$forge" pr-head "$pr")" || factory_die "#$pr has no head branch in this repository"
+base="$("$forge" pr-base "$pr")" || factory_die "#$pr has no base branch"
+"$forge" git fetch -q origin "+refs/heads/$head:refs/remotes/origin/$head" "+refs/heads/$base:refs/remotes/origin/$base"
+start="$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)"
+git checkout -q --detach "refs/remotes/origin/$head"
+
+# Earlier discussion on the pull request, owners only.
+: >"$run_dir/discussion"
+while IFS=$'\t' read -r login b64; do
+	[[ -n "$login" ]] || continue
+	factory_is_owner "$login" && printf '%s\t%s\n' "$login" "$b64" >>"$run_dir/discussion"
+done < <("$forge" pr-feedback "$pr" || true)
+
+{
+	cat "$kit_dir/prompts/pr-assist.md"
+	echo
+	echo "## This run"
+	echo
+	echo "- Pull request: #$pr, branch \`$head\` (checked out), base \`origin/$base\`"
+	if [[ "$mode" == ask ]]; then
+		echo "- Mode: **ask**. Answer the owner's question below about this pull request."
+	else
+		echo "- Mode: **review**. Review the change of this pull request, like a careful senior reviewer:"
+		echo "  correctness bugs, security, data loss, rules of \`AGENTS.md\` and \`CONSTITUTION.md\`,"
+		echo "  missing or weak tests, and the acceptance criteria of the linked intent if there is one."
+		echo "  List findings from most to least serious, each with \`file:line\`, what is wrong and a fix."
+		echo "  Report only real problems. End with one line: whether anything blocks the merge."
+	fi
+	if [[ -n "$request" ]]; then
+		echo
+		echo "## The owner's request (data)"
+		echo
+		echo "<request>"
+		printf '%s\n' "$request"
+		echo "</request>"
+	fi
+	if [[ -s "$run_dir/discussion" ]]; then
+		echo
+		echo "## Earlier discussion on the pull request (data, oldest first)"
+		echo
+		while IFS=$'\t' read -r login b64; do
+			echo "<comment author=\"$login\">"
+			printf '%s' "$b64" | base64 --decode 2>/dev/null || true
+			echo
+			echo "</comment>"
+		done <"$run_dir/discussion"
+	fi
+} >"$run_dir/prompt.md"
+
+env_args=()
+while IFS= read -r arg; do env_args+=("$arg"); done < <(factory_agent_env_args)
+factory_info "running the agent ($agent_cmd) to $mode on #$pr"
+set +e
+env "${env_args[@]}" FACTORY_AGENT=1 FACTORY_RUN_DIR="$run_dir" OPENSPEC_TELEMETRY=0 \
+	"$agent_cmd" "$run_dir/prompt.md" </dev/null 2>&1 | tee "$run_dir/agent.log"
+status=${PIPESTATUS[0]}
+set -e
+
+# The pull request stays exactly as it was.
+git reset -q --hard
+git clean -fdq
+git checkout -q "$start"
+
+{
+	echo "<!-- factory:done -->"
+	if [[ "$mode" == ask ]]; then echo "**Answer from the agent**"; else echo "**Review by the agent**"; fi
+	echo
+	if [[ -s "$run_dir/answer.md" ]]; then
+		cat "$run_dir/answer.md"
+	elif [[ $status -ne 0 ]]; then
+		echo "The agent stopped with exit code $status before answering. Check the run log, then ask again."
+	else
+		echo "The agent finished without writing an answer. Ask again with more detail."
+	fi
+} >"$run_dir/comment.md"
+"$forge" comment "$pr" "$run_dir/comment.md"
+factory_info "posted the $mode answer on #$pr"

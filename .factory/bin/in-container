@@ -76,6 +76,16 @@ if [[ -z "$image" ]]; then
 			[[ -n "${!var:-}" ]] && build+=(--build-arg "$var")
 		done
 		"${build[@]}" "$context" >&2
+		# The check runs `make check-native` with the kit's bash scripts and git: fail early and clearly.
+		# shellcheck disable=SC2016 # $t expands inside the image's shell
+		if ! missing="$("$engine" run --rm --network none --entrypoint sh "$image" -c \
+			'for t in bash make git; do command -v "$t" >/dev/null || printf "%s " "$t"; done')"; then
+			missing="sh"
+		fi
+		if [[ -n "$missing" ]]; then
+			"$engine" image rm "$image" >/dev/null 2>&1 || true
+			factory_die "check image from $dockerfile lacks: ${missing% }. Install bash, make and git in it."
+		fi
 	fi
 fi
 
