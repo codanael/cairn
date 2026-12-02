@@ -79,15 +79,21 @@ in_head() {
 	git cat-file -e "$protect_base:$1" 2>/dev/null
 }
 
+# Sets $kind to "protected" or "append-only" (an existing file under a + pattern).
 is_protected() {
 	local p="$1" pat
+	kind=protected
 	# Fail closed on paths that try to climb out and back in.
 	[[ "/$p/" == */../* ]] && return 0
 	for pat in "${patterns[@]}"; do
-		if [[ "$pat" == +* ]]; then
-			matches "$p" "${pat#+}" && in_head "$p" && return 0
-		else
-			matches "$p" "$pat" && return 0
+		if [[ "$pat" != +* ]] && matches "$p" "$pat"; then
+			return 0
+		fi
+	done
+	for pat in "${patterns[@]}"; do
+		if [[ "$pat" == +* ]] && matches "$p" "${pat#+}" && in_head "$p"; then
+			kind=append-only
+			return 0
 		fi
 	done
 	return 1
@@ -97,7 +103,11 @@ hits=()
 for raw in "${paths[@]}"; do
 	rel="$(relativize "$raw")"
 	[[ -n "$rel" ]] || continue
-	if is_protected "$rel"; then hits+=("$rel"); fi
+	if is_protected "$rel"; then
+		hits+=("$rel")
+		# FACTORY_GUARD_REPORT: also write KIND<TAB>PATH per hit, for the intent runner.
+		[[ -z "${FACTORY_GUARD_REPORT:-}" ]] || printf '%s\t%s\n' "$kind" "$rel" >>"$FACTORY_GUARD_REPORT"
+	fi
 done
 
 [[ ${#hits[@]} -eq 0 ]] && exit 0

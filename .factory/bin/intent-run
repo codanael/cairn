@@ -108,7 +108,12 @@ commit_work() {
 	# Tests the agent added earlier on this branch stay editable; the base
 	# branch's tests do not. The pre-commit hook below sees the same base.
 	export FACTORY_PROTECT_BASE="refs/remotes/origin/$base"
-	if ! FACTORY_AGENT=1 "$bin_dir/guard-paths" --staged 2>"$run_dir/guard.log"; then
+	rm -f "$run_dir/guard-report"
+	if ! FACTORY_AGENT=1 FACTORY_GUARD_REPORT="$run_dir/guard-report" "$bin_dir/guard-paths" --staged 2>"$run_dir/guard.log"; then
+		# Only existing tests changed: offer the exact diff for the owner to approve.
+		if ! cut -f1 "$run_dir/guard-report" | grep -qvx append-only; then
+			propose_test_change
+		fi
 		git reset -q --hard "$before"
 		git clean -fdq
 		{
@@ -129,6 +134,111 @@ commit_work() {
 
 		Factory-Run: $kind
 	MSG
+}
+
+# The agent changed existing tests (append-only paths) and nothing else that is
+# protected. Post the exact diff; the owner approves it with
+# `/approve-test-change HASH`, and the next run applies exactly that diff.
+propose_test_change() {
+	local paths=() p hash
+	while IFS=$'\t' read -r _ p; do paths+=("$p"); done <"$run_dir/guard-report"
+	git diff --cached --no-renames --binary -- "${paths[@]}" >"$run_dir/test-change.patch"
+	[[ -s "$run_dir/test-change.patch" ]] || return 0
+	hash="$(git hash-object "$run_dir/test-change.patch" | cut -c1-12)"
+	git reset -q --hard "$before"
+	git clean -fdq
+	{
+		echo "<!-- factory:test-patch $hash -->"
+		echo "The agent needs to change existing tests. They are protected: agents may only add tests, so you decide:"
+		echo
+		# shellcheck disable=SC2016 # Markdown backticks
+		printf -- '- `%s`\n' "${paths[@]}"
+		echo
+		if [[ -s "$run_dir/test-change.md" ]]; then
+			echo "Why, in the agent's words:"
+			echo
+			cat "$run_dir/test-change.md"
+			echo
+		fi
+		echo "The exact change:"
+		echo
+		echo '```diff'
+		cat "$run_dir/test-change.patch"
+		echo '```'
+		echo
+		echo "To accept exactly this change, reply \`/approve-test-change $hash\`. The runner applies it as its own commit and the agent continues."
+		echo "To refuse, reply with what the agent should do instead."
+	} >"$run_dir/question.md"
+	ask_and_stop "$run_dir/question.md"
+}
+
+# Apply a test change the owner approved: the newest owner comment
+# `/approve-test-change HASH` names a patch the factory posted on this issue.
+# The patch must hash to HASH and touch only append-only paths.
+apply_approved_test_change() {
+	local login b64 text hash="" approver="" patch_b64="" applied_hash p bad=0
+	while IFS=$'\t' read -r login b64; do
+		[[ -n "$login" ]] || continue
+		text="$(printf '%s' "$b64" | base64 --decode 2>/dev/null || true)"
+		if factory_is_owner "$login" && [[ "$text" =~ ^[[:space:]]*/approve-test-change[[:space:]]+([0-9a-f]{12}) ]]; then
+			hash="${BASH_REMATCH[1]}" approver="$login"
+		fi
+	done <"$run_dir/comments"
+	[[ -n "$hash" ]] || return 0
+	# Applied already on this branch?
+	if git log --format='%(trailers:key=Test-Change,valueonly)' "origin/$base..HEAD" | grep -qx "$hash"; then
+		return 0
+	fi
+	while IFS=$'\t' read -r login b64; do
+		[[ -n "$login" ]] || continue
+		[[ -z "${FACTORY_GIT_NAME:-}" || "$login" == "$FACTORY_GIT_NAME" ]] || continue
+		text="$(printf '%s' "$b64" | base64 --decode 2>/dev/null || true)"
+		[[ "$text" == *"<!-- factory:test-patch $hash -->"* ]] && patch_b64="$b64"
+	done <"$run_dir/comments"
+	if [[ -z "$patch_b64" ]]; then
+		echo "No test change with hash \`$hash\` was proposed on this issue, so nothing was applied. Check the hash and reply again." >"$run_dir/question.md"
+		ask_and_stop "$run_dir/question.md"
+	fi
+	printf '%s' "$patch_b64" | base64 --decode | awk '
+		/^```diff$/ && !inside { inside = 1; next }
+		inside && /^```$/ { exit }
+		inside { print }' >"$run_dir/approved.patch"
+	applied_hash="$(git hash-object "$run_dir/approved.patch" | cut -c1-12)"
+	git apply --index "$run_dir/approved.patch" 2>"$run_dir/apply.log" || bad=1
+	if [[ $bad -eq 0 && "$applied_hash" == "$hash" ]]; then
+		rm -f "$run_dir/guard-report"
+		FACTORY_PROTECT_BASE="refs/remotes/origin/$base" FACTORY_GUARD_REPORT="$run_dir/guard-report" \
+			"$bin_dir/guard-paths" --staged 2>/dev/null || true
+		while IFS=$'\t' read -r p _; do [[ "$p" == append-only ]] || bad=1; done <"$run_dir/guard-report"
+		git diff --cached --name-only | grep -q . || bad=1
+	else
+		bad=1
+	fi
+	if [[ $bad -ne 0 ]]; then
+		git reset -q --hard HEAD
+		{
+			echo "The approved test change \`$hash\` could not be applied as posted, so nothing was changed."
+			echo
+			echo '```text'
+			cat "$run_dir/apply.log" 2>/dev/null || true
+			echo '```'
+			echo
+			echo "Apply it yourself with \`FACTORY_ALLOW_PROTECTED=1\`, or reply with guidance."
+		} >"$run_dir/question.md"
+		ask_and_stop "$run_dir/question.md"
+	fi
+	# The owner approved this exact diff: commit it as the owner's decision, not the agent's.
+	FACTORY_ALLOW_PROTECTED=1 git -c core.hooksPath=/dev/null commit -q -F - <<-MSG
+		test: apply the test change $approver approved
+
+		Refs #$issue
+
+		Factory-Run: approved-test-change
+		Test-Change: $hash
+		Approved-By: $approver
+	MSG
+	before="$(git rev-parse HEAD)"
+	factory_info "applied the test change $hash approved by $approver"
 }
 
 run_check() {
@@ -383,6 +493,8 @@ else
 	git checkout -q -B "$branch" "refs/remotes/origin/$base"
 fi
 before="$(git rev-parse HEAD)"
+
+apply_approved_test_change
 
 # A later round (review, fix, resume) gets a change id of its own: the first change is already archived.
 if [[ -d openspec/changes/archive ]]; then
