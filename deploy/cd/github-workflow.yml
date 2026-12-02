@@ -1,0 +1,47 @@
+# Continuous deployment: each commit on main that passes factory-check is deployed.
+# Install: cp deploy/cd/github-workflow.yml .github/workflows/deploy.yml (the owner does it: .github/ is protected).
+# Thin wrapper: all logic is in deploy/cd/deploy, so the same deploy runs from any CI or by hand.
+# Off until the repository variable CAIRN_DEPLOY_TARGET is set. Setup: deploy/README.md.
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [factory-check]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time. A newer commit waits, it never cuts a running Helm upgrade in half.
+concurrency:
+  group: deploy-${{ vars.CAIRN_DEPLOY_TARGET }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.CAIRN_DEPLOY_TARGET != '' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - run: deploy/cd/deploy
+        env:
+          CAIRN_DEPLOY_TARGET: ${{ vars.CAIRN_DEPLOY_TARGET }}
+          CAIRN_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+          OPENSHIFT_SERVER: ${{ vars.OPENSHIFT_SERVER }}
+          OPENSHIFT_NAMESPACE: ${{ vars.OPENSHIFT_NAMESPACE }}
+          OPENSHIFT_REGISTRY: ${{ vars.OPENSHIFT_REGISTRY }}
+          OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
+          CAIRN_DATABASE_SECRET: ${{ vars.CAIRN_DATABASE_SECRET }}
+          REDHAT_REGISTRY_USER: ${{ secrets.REDHAT_REGISTRY_USER }}
+          REDHAT_REGISTRY_TOKEN: ${{ secrets.REDHAT_REGISTRY_TOKEN }}

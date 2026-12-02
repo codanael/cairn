@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# OpenShift target: any OpenShift 4 cluster where we may push to the internal image registry and use Helm in
+# one namespace. Today: the Developer Sandbox. A company cluster later: same script, other variables.
+#
+# Required:
+#   OPENSHIFT_SERVER      API URL, e.g. https://api.rm2.thpm.p1.openshiftapps.com:6443
+#   OPENSHIFT_NAMESPACE   e.g. anael-l-dev
+#   OPENSHIFT_TOKEN       token of a service account with the edit and system:image-builder roles there
+# Optional:
+#   OPENSHIFT_REGISTRY        external host of the internal registry
+#                             (default: default-route-openshift-image-registry.<apps domain>)
+#   OPENSHIFT_PULL_REGISTRY   the same registry as pods see it
+#                             (default: image-registry.openshift-image-registry.svc:5000)
+#   CAIRN_DATABASE_SECRET     Secret with key database-url. Empty: run a throwaway PostgreSQL (dev only).
+#   CAIRN_RELEASE             Helm release name (default: cairn)
+#   REDHAT_REGISTRY_USER/TOKEN  log in to the Red Hat registry instead of pulling anonymously
+set -euo pipefail
+# shellcheck source=deploy/cd/lib.sh
+source "$CD_ROOT/deploy/cd/lib.sh"
+
+cd_need OPENSHIFT_SERVER
+cd_need OPENSHIFT_NAMESPACE
+cd_need OPENSHIFT_TOKEN
+server="${OPENSHIFT_SERVER%/}"
+ns="$OPENSHIFT_NAMESPACE"
+release="${CAIRN_RELEASE:-cairn}"
+if [[ -z "${OPENSHIFT_REGISTRY:-}" ]]; then
+	# https://api.<cluster domain>:6443 -> default-route-openshift-image-registry.apps.<cluster domain>
+	domain="${server#https://api.}"
+	domain="${domain%%:*}"
+	OPENSHIFT_REGISTRY="default-route-openshift-image-registry.apps.$domain"
+fi
+pull_registry="${OPENSHIFT_PULL_REGISTRY:-image-registry.openshift-image-registry.svc:5000}"
+version="$(cd_version)"
+
+CD_TOOLS="$(mktemp -d "${RUNNER_TEMP:-/tmp}/cairn-deploy.XXXXXX")"
+export CD_TOOLS
+trap 'rm -rf "$CD_TOOLS"' EXIT
+
+# Credentials stay in job-local files, never on a command line.
+export KUBECONFIG="$CD_TOOLS/kubeconfig"
+(
+	umask 077
+	cat >"$KUBECONFIG" <<KUBE
+apiVersion: v1
+kind: Config
+clusters:
+  - name: target
+    cluster:
+      server: $server
+users:
+  - name: deployer
+    user:
+      token: $OPENSHIFT_TOKEN
+contexts:
+  - name: target
+    context:
+      cluster: target
+      user: deployer
+      namespace: $ns
+current-context: target
+KUBE
+)
+engine="$(cd_engine)"
+export DOCKER_CONFIG="$CD_TOOLS/docker" REGISTRY_AUTH_FILE="$CD_TOOLS/auth.json"
+mkdir -p "$DOCKER_CONFIG"
+[[ -f "${HOME:-/nonexistent}/.docker/config.json" ]] && cp "$HOME/.docker/config.json" "$DOCKER_CONFIG/" || true
+
+# 1. Images: build on the runner, push to the cluster's own registry. The cluster then pulls nothing from
+#    the internet, so a refused anonymous pull from the Red Hat registry can only hit this step, which retries.
+cd_redhat_login "$engine"
+printf '%s' "$OPENSHIFT_TOKEN" | "$engine" login --username deployer --password-stdin "$OPENSHIFT_REGISTRY" >/dev/null ||
+	cd_die "cannot log in to $OPENSHIFT_REGISTRY. Check the token and its system:image-builder role."
+api_image="$OPENSHIFT_REGISTRY/$ns/cairn-api:$version"
+cd_build_push "$engine" deploy/Dockerfile "$api_image"
+db_secret="${CAIRN_DATABASE_SECRET:-}"
+if [[ -z "$db_secret" ]]; then
+	db_image="$OPENSHIFT_REGISTRY/$ns/cairn-dev-postgres:$version"
+	cd_build_push "$engine" deploy/dev-postgres/Dockerfile "$db_image"
+fi
+
+# 2. Helm.
+cd_install_helm
+helm_common=(--namespace "$ns" --history-max 5)
+if [[ -z "$db_secret" ]]; then
+	db_secret="$release-dev-postgres"
+	cd_info "deploying the throwaway PostgreSQL ($db_secret)"
+	helm upgrade --install "$db_secret" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
+		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" --wait --timeout 5m
+fi
+cd_info "deploying Cairn $version (migrations first)"
+helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn" "${helm_common[@]}" \
+	--set-string "image.repository=$pull_registry/$ns/cairn-api" \
+	--set-string "image.tag=$version" \
+	--set-string "database.secretName=$db_secret" \
+	--wait --timeout 10m --atomic
+
+# 3. Smoke test through the Route, as a user would call it.
+host="$(curl -fsS -H "Authorization: Bearer $OPENSHIFT_TOKEN" \
+	"$server/apis/route.openshift.io/v1/namespaces/$ns/routes/$release-api" |
+	grep -oE '"host": ?"[^"]+"' | head -n 1 | sed -E 's/.*"([^"]+)"$/\1/')" || true
+if [[ -n "$host" ]]; then
+	url="https://$host"
+	retry 5 curl -fsS -o /dev/null "$url/readyz" || cd_die "deployed, but $url/readyz does not answer 200"
+	cd_info "Cairn $version is live: $url"
+	if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+		# shellcheck disable=SC2016 # the backticks are Markdown
+		printf '### Cairn `%s` is live\n\n- API: %s\n- Contract: %s/openapi.json\n' "$version" "$url" "$url" >>"$GITHUB_STEP_SUMMARY"
+	fi
+	[[ -z "${GITHUB_OUTPUT:-}" ]] || echo "url=$url" >>"$GITHUB_OUTPUT"
+else
+	cd_info "Cairn $version is deployed (no Route found, smoke test skipped)"
+fi

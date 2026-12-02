@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# deploy: build Cairn and deploy it to one target. CI runs this on each push to main (after the checks pass);
+# you can run it by hand too. All target logic is in deploy/targets/<target>/deploy, so changing where Cairn
+# runs is a new target directory or new variables, never a new pipeline.
+#
+#   CAIRN_DEPLOY_TARGET   which target to use (default: openshift). See deploy/README.md.
+set -euo pipefail
+CD_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export CD_ROOT
+target="${CAIRN_DEPLOY_TARGET:-openshift}"
+[[ "$target" =~ ^[a-z0-9-]+$ ]] || {
+	echo "deploy: error: bad target name: $target" >&2
+	exit 1
+}
+script="$CD_ROOT/deploy/targets/$target/deploy"
+[[ -x "$script" ]] || {
+	echo "deploy: error: unknown target '$target' (no $script)" >&2
+	exit 1
+}
+exec "$script" "$@"
