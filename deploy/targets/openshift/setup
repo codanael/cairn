@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# One command to connect GitHub to an OpenShift namespace, or to reconnect it
+# after the Developer Sandbox was renewed (the sandbox ends every 30 days).
+#
+#   oc login ...                     # "Copy login command" in the web console
+#   deploy/targets/openshift/setup [OWNER/REPO]
+#
+# It creates (or keeps) the cairn-deployer service account with the edit and
+# system:image-builder roles in the current namespace, and a token that does
+# not expire. Then it saves the token as the OPENSHIFT_TOKEN secret and sets
+# OPENSHIFT_SERVER, OPENSHIFT_NAMESPACE and CAIRN_DEPLOY_TARGET on the GitHub
+# repository. The token goes from oc to gh through a pipe; it is never shown.
+# Safe to run again. Needs oc (logged in) and gh (logged in, admin on the repo).
+set -euo pipefail
+
+die() {
+	printf 'setup: %s\n' "$*" >&2
+	exit 1
+}
+info() { printf 'setup: %s\n' "$*" >&2; }
+
+command -v oc >/dev/null || die "oc is not installed"
+command -v gh >/dev/null || die "gh is not installed"
+oc whoami >/dev/null 2>&1 || die "not logged in to OpenShift. In the web console: user menu, Copy login command, run it, then run this again."
+
+repo="${1:-}"
+if [[ -z "$repo" ]]; then
+	url="$(git remote get-url origin 2>/dev/null || true)"
+	[[ "$url" =~ github\.com[:/]([^/]+/[^/]+)$ ]] || die "cannot tell the GitHub repository; pass OWNER/REPO"
+	repo="${BASH_REMATCH[1]%.git}"
+fi
+server="$(oc whoami --show-server)"
+ns="$(oc project -q)"
+sa=cairn-deployer
+info "namespace $ns on $server, repository $repo"
+
+oc get serviceaccount "$sa" >/dev/null 2>&1 || oc create serviceaccount "$sa" >/dev/null
+oc policy add-role-to-user edit -z "$sa" >/dev/null
+oc policy add-role-to-user system:image-builder -z "$sa" >/dev/null
+oc apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Secret
+metadata:
+  name: $sa-token
+  annotations:
+    kubernetes.io/service-account.name: $sa
+type: kubernetes.io/service-account-token
+YAML
+
+# The cluster fills in the token a moment after the Secret is created.
+token=""
+for _ in $(seq 1 30); do
+	token="$(oc get secret "$sa-token" -o jsonpath='{.data.token}' 2>/dev/null || true)"
+	[[ -n "$token" ]] && break
+	sleep 1
+done
+[[ -n "$token" ]] || die "the cluster did not create a token for $sa"
+printf '%s' "$token" | base64 -d | gh secret set OPENSHIFT_TOKEN --repo "$repo"
+unset token
+gh variable set OPENSHIFT_SERVER --repo "$repo" --body "$server"
+gh variable set OPENSHIFT_NAMESPACE --repo "$repo" --body "$ns"
+gh variable set CAIRN_DEPLOY_TARGET --repo "$repo" --body openshift
+info "done. Start a deploy now with: gh workflow run deploy --repo $repo"
