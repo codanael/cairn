@@ -68,6 +68,11 @@ always target the latest stable versions. Details and reasons:
   statement, view, function or stored procedure does the work, and Python
   only validates input and returns rows. Never load rows into Python to
   filter, join or aggregate. Check the plan with `EXPLAIN` on seed data.
+- **No ORM; follow [docs/data-access.md](docs/data-access.md).** Read it
+  before you change SQL, a `store.py` file or a migration. Its rules are
+  binding: one statement per request, values always as parameters, one
+  JSON result checked by one Pydantic model and one API test, full
+  definitions for changed functions, a plan check for heavy queries.
 - **Fully typed Python.** Strict type checking is a gate: no untyped
   definitions, no unchecked `Any`, no blanket `type: ignore`.
 - **OpenAPI is the contract.** Change the API and the committed spec
