@@ -87,3 +87,8 @@ always target the latest stable versions. Details and reasons:
   `docs/adr/`, numbered in sequence.
 - Commits and PR titles follow Conventional Commits, e.g.
   `feat(recon): match CIs by serial and scope`.
+
+## Tests
+
+A test checks what must be there, not the complete list. Use "contains", not
+"equals", unless the exact list is the requirement.

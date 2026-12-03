@@ -70,7 +70,7 @@ mkdir -p "$DOCKER_CONFIG"
 #    the internet, so a refused anonymous pull from the Red Hat registry can only hit this step, which retries.
 cd_redhat_login "$engine"
 printf '%s' "$OPENSHIFT_TOKEN" | "$engine" login --username deployer --password-stdin "$OPENSHIFT_REGISTRY" >/dev/null ||
-	cd_die "cannot log in to $OPENSHIFT_REGISTRY. Check the token and its system:image-builder role."
+	cd_die "cannot log in to $OPENSHIFT_REGISTRY. The token is wrong or expired (a renewed sandbox needs a new one): log in with oc and run deploy/targets/openshift/setup."
 api_image="$OPENSHIFT_REGISTRY/$ns/cairn-api:$version"
 cd_build_push "$engine" deploy/Dockerfile "$api_image"
 db_secret="${CAIRN_DATABASE_SECRET:-}"
