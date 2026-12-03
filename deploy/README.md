@@ -43,48 +43,23 @@ You do this once. You need `oc` and `gh` on your computer.
    oc project anael-l-dev
    ```
 
-2. Create a deploy account with a token that does not expire:
+2. Create the deploy account and give its token and the settings to GitHub,
+   in one command. The token goes straight from `oc` to `gh`, it is never
+   shown:
 
    ```sh
-   oc create serviceaccount cairn-deployer
-   oc policy add-role-to-user edit -z cairn-deployer
-   oc policy add-role-to-user system:image-builder -z cairn-deployer
-   oc apply -f - <<'YAML'
-   apiVersion: v1
-   kind: Secret
-   metadata:
-     name: cairn-deployer-token
-     annotations:
-       kubernetes.io/service-account.name: cairn-deployer
-   type: kubernetes.io/service-account-token
-   YAML
+   deploy/targets/openshift/setup codanael/cairn
    ```
 
-3. Give the token and the settings to GitHub. The token goes straight from
-   `oc` to `gh`, it is never shown:
+   The script creates the `cairn-deployer` service account with the `edit`
+   and `system:image-builder` roles, a token that does not expire, the
+   `OPENSHIFT_TOKEN` secret and the `OPENSHIFT_SERVER`,
+   `OPENSHIFT_NAMESPACE` and `CAIRN_DEPLOY_TARGET` variables. It is safe to
+   run again.
 
-   ```sh
-   oc get secret cairn-deployer-token -o jsonpath='{.data.token}' | base64 -d |
-     gh secret set OPENSHIFT_TOKEN --repo codanael/cairn
-   gh variable set OPENSHIFT_SERVER --repo codanael/cairn --body https://api.rm2.thpm.p1.openshiftapps.com:6443
-   gh variable set OPENSHIFT_NAMESPACE --repo codanael/cairn --body anael-l-dev
-   gh variable set CAIRN_DEPLOY_TARGET --repo codanael/cairn --body openshift
-   ```
-
-4. Install the workflow. `.github/` is protected, so agents cannot do this
-   step:
-
-   ```sh
-   git switch main && git pull
-   git switch -c ci/deploy-workflow
-   cp deploy/cd/github-workflow.yml .github/workflows/deploy.yml
-   git add .github/workflows/deploy.yml
-   git commit -m "ci: deploy main after the checks pass"
-   git push -u origin ci/deploy-workflow
-   ```
-
-   Then open and merge the pull request. The merge itself triggers the first
-   deploy.
+3. The workflow file is already installed (`.github/workflows/deploy.yml`).
+   On a new repository, copy `deploy/cd/github-workflow.yml` there in a pull
+   request.
 
 Optional: if anonymous pulls from the Red Hat registry fail too often, create
 a registry service account at <https://access.redhat.com/terms-based-registry/>
@@ -116,7 +91,9 @@ secrets.
 ## Limits of the sandbox
 
 - The Developer Sandbox scales deployments to zero after some hours without
-  use, and ends the account after 30 days. A deploy, or a click on "Scale
+  use, and ends the account after 30 days. After you renew it, log in with
+  `oc` again and run `deploy/targets/openshift/setup codanael/cairn`. That
+  is the only step. A deploy, or a click on "Scale
   up" in the console, brings Cairn back.
 - The throwaway PostgreSQL keeps its data across deploys, but it is not
   backed up. Delete it with
