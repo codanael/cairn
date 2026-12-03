@@ -348,6 +348,16 @@ def test_ac13_demo_data_is_visible_through_the_api(database: str) -> None:
     with_app(database, scenario)
 
 
+def test_ac13_demo_data_refuses_a_database_with_real_cis(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        await make(api, "application", "billing")
+
+    with_app(database, scenario)
+    with pytest.raises(demo.RealDataError):
+        demo.load(database)
+    assert scalar(database, "select count(*) from cmdb.ci where name like 'demo-%'") == 0
+
+
 def test_ac13_helm_demo_job_is_off_by_default_and_runs_after_migrations() -> None:
     values = (ROOT / "deploy" / "helm" / "cairn" / "values.yaml").read_text(encoding="utf-8")
     assert re.search(r"^demoData:\s*\n(\s+#.*\n)*\s+enabled: false", values, re.M)

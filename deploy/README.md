@@ -82,7 +82,10 @@ secrets.
 
 - **Another OpenShift cluster** (for example an on-prem one): change the
   `OPENSHIFT_*` values and set `CAIRN_DATABASE_SECRET` to a Secret that points
-  to the real PostgreSQL. No code change.
+  to the real PostgreSQL. No code change. If the migration role may not
+  create extensions there, the DBA first runs
+  `create extension ltree; create extension pg_trgm;` in the Cairn database
+  (see the [README](../README.md#database)).
 - **Something else** (plain Kubernetes, a VM with Podman, ...): add
   `targets/<name>/deploy` (it can reuse [cd/lib.sh](cd/lib.sh) and the Helm
   chart with `--set route.enabled=false`), then set `CAIRN_DEPLOY_TARGET` to
