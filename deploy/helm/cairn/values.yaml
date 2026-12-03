@@ -24,3 +24,6 @@ resources:
     memory: 128Mi
   limits:
     memory: 512Mi
+demoData:
+  # Load a small fictional estate (names start with `demo-`) after the migrations. Never on for real data.
+  enabled: false

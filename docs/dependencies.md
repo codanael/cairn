@@ -63,7 +63,17 @@ entry here, added by the pull request that introduces it. See
 | tzdata | Transitive runtime dependency (see `uv tree --package tzdata --invert`) | Apache-2.0 | not yet scanned (see above) | Transitive |
 | urllib3 | Transitive runtime dependency (see `uv tree --package urllib3 --invert`) | MIT | not yet scanned (see above) | Transitive |
 | uvicorn | ASGI server that runs the API | BSD-3-Clause | not yet scanned (no Trivy in the sandbox; the owner runs `trivy fs uv.lock`) | No stdlib ASGI server |
+| @angular/common, @angular/compiler, @angular/core, @angular/platform-browser, @angular/router | Angular framework of the web UI (ADR 0002); these ship in the UI bundle | MIT | `npm audit` on `ui/package-lock.json`, 2026-12-02: 0 vulns (Trivy not run in the sandbox) | The framework chosen in ADR 0002 |
+| rxjs | Angular's reactive core (peer of `@angular/core`, used by the router) | Apache-2.0 | `npm audit`, 2026-12-02: 0 vulns | Required by Angular |
+| tslib | TypeScript runtime helpers in the UI bundle | 0BSD | `npm audit`, 2026-12-02: 0 vulns | Required by Angular |
+| @angular/build, @angular/cli, @angular/compiler-cli | Build, test runner and CLI of the UI (dev only, never shipped) | MIT | `npm audit`, 2026-12-02: 0 vulns | Angular's own toolchain |
+| typescript | TypeScript compiler (dev only) | Apache-2.0 | `npm audit`, 2026-12-02: 0 vulns | Required by Angular |
+| vitest, jsdom | UI unit tests (dev only) | MIT | `npm audit`, 2026-12-02: 0 vulns | Angular's default test runner and DOM |
+| eslint, @eslint/js, typescript-eslint, angular-eslint | UI lint gate (dev only) | MIT | `npm audit`, 2026-12-02: 0 vulns | No alternative that Angular supports |
+| @hey-api/openapi-ts | Generates the TypeScript client of `openapi.json` into `ui/src/app/api` (dev only) | MIT | `npm audit`, 2026-12-02: 0 vulns, after pinning `cross-spawn` and `js-yaml` with `overrides` in `ui/package.json` | ADR 0002 asks for a generated client; writing a generator is more code than the dependency |
+| npm packages below those (about 590 in `ui/package-lock.json`) | Transitive dependencies of the above, pinned by the lock file | MIT, Apache-2.0, ISC, BSD, 0BSD, and: MPL-2.0 for `lightningcss` and its platform binaries (approved by the owner on PR #26: dev only, a build tool of Angular, used unmodified, never shipped), BlueOak-1.0.0 (`minimatch`, `lru-cache`, dev only), Python-2.0 (`argparse`, dev only), CC-BY-4.0 (`caniuse-lite`, browser data, dev only) | `npm audit`, 2026-12-02: 0 vulns | Transitive |
 
 Dev tools are listed first; the runtime dependencies are at the end of the table. Trivy could not run in the
-sandbox, so every row marked "not yet scanned" must be scanned before merge. `uv` itself (MIT OR Apache-2.0) is used
+sandbox, so every row marked "not yet scanned" must be scanned before merge. For the UI's npm packages, the owner
+accepted `npm audit` instead of Trivy on PR #26, until Trivy runs in CI. `uv` itself (MIT OR Apache-2.0) is used
 only on a developer machine to write `uv.lock`; it is not in the check image.

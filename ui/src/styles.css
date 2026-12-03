@@ -1,0 +1,46 @@
+/* Plain styles, system fonts only: nothing is loaded from outside. */
+:root {
+  --ink: #1b1f24;
+  --muted: #5b6570;
+  --line: #d0d7de;
+  --link: #0b5cad;
+  --error: #9b1c1c;
+  --error-bg: #fdecec;
+  --soft: #f4f6f8;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color: var(--ink);
+  line-height: 1.45;
+}
+body { margin: 0; background: #fff; }
+main { max-width: 70rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+main:focus { outline: none; }
+a { color: var(--link); }
+a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #f0a000; outline-offset: 2px; }
+h1 { font-size: 1.6rem; margin: 0.5rem 0 1rem; overflow-wrap: anywhere; }
+h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--line); padding-bottom: 0.25rem; }
+h3 { font-size: 1rem; margin: 0 0 0.25rem; }
+.top { display: flex; gap: 1rem; align-items: baseline; padding: 0.75rem 1.25rem; background: var(--ink); color: #fff; }
+.top .brand { color: #fff; font-weight: 700; font-size: 1.25rem; text-decoration: none; }
+.top .tagline { color: #c8d0d8; font-size: 0.9rem; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 0.5rem; top: 0.5rem; background: #fff; padding: 0.5rem; z-index: 10; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.filters { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
+.filters label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 0.9rem; }
+input, select { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid #8a949e; border-radius: 4px; min-width: 15rem; background: #fff; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { background: var(--soft); font-size: 0.9rem; }
+tbody th { font-weight: 600; }
+.muted { color: var(--muted); }
+.count { color: var(--muted); margin: 0.5rem 0; }
+.message { padding: 0.6rem 0.8rem; background: var(--soft); border-radius: 4px; }
+.message.error { background: var(--error-bg); color: var(--error); }
+.paging { display: flex; gap: 1.5rem; margin-top: 1rem; }
+.paging .disabled { color: var(--muted); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1.25rem; margin: 0.5rem 0; }
+.facts dt { font-weight: 600; color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.group { margin: 0.75rem 0; }
+.group ul { margin: 0; padding-left: 1.25rem; }
+.change-head { font-weight: 600; }

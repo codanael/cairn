@@ -107,6 +107,43 @@ class CIRef(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
+class CISummary(BaseModel):
+    """A CI as one row of a list."""
+
+    id: uuid.UUID
+    class_: str = Field(alias="class")
+    name: str
+    lifecycle: str
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class CIPage(BaseModel):
+    items: list[CISummary]
+    total: int = Field(description="Number of CIs that match, all pages together")
+    limit: int
+    offset: int
+
+
+class CIRelationship(BaseModel):
+    id: uuid.UUID
+    rel_type: str = Field(description="Code of the relationship type, e.g. `runs_on`")
+    direction: Literal["outgoing", "incoming"] = Field(
+        description="`outgoing`: this CI is the source; `incoming`: this CI is the target"
+    )
+    label: str = Field(description="The relationship read from this CI, e.g. `runs on` or `hosts`")
+    ci: CIRef = Field(description="The CI at the other end")
+
+
+class CIClass(BaseModel):
+    code: str
+    label: str
+    parent: str | None = Field(description="Code of the parent class; null for the root")
+    is_abstract: bool = Field(description="Abstract classes group others and have no CIs of their own")
+
+
 class SinglePointOfFailure(BaseModel):
     ci: CIRef = Field(
         description="The application or business service, or an instance with no live host or cluster recorded"
@@ -177,6 +214,26 @@ async def create_ci(
             },
         )
     return CI.model_validate(_or_422(row, "class"))
+
+
+@router.get("/cis", operation_id="list_cis", responses={422: _ERRORS[422]})
+async def list_cis(
+    request: Request,
+    q: Annotated[str | None, Query(description="Case-insensitive part of the name", max_length=200)] = None,
+    class_: Annotated[
+        str | None, Query(alias="class", description="Class code; its subclasses are included", max_length=100)
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> CIPage:
+    """A page of CIs that are not deleted, sorted by name, with the total count."""
+    async with store.session(request) as s:
+        row = await s.fetch(
+            "list cis",
+            store.LIST_CIS,
+            {"q": q or None, "class": class_ or None, "limit": limit, "offset": offset},
+        )
+    return CIPage.model_validate(_or_422(row, "class"))
 
 
 @router.get("/cis/{ci_id}", operation_id="get_ci", responses={404: _ERRORS[404]})
@@ -290,6 +347,22 @@ async def single_points_of_failure(request: Request) -> list[SinglePointOfFailur
     async with store.session(request) as s:
         row = await s.fetch("single points of failure", store.SPOF)
     return [SinglePointOfFailure.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/cis/{ci_id}/relationships", operation_id="ci_relationships", responses={404: _ERRORS[404]})
+async def ci_relationships(ci_id: uuid.UUID, request: Request) -> list[CIRelationship]:
+    """The relationships of a CI in both directions, not deleted, each with the CI at the other end."""
+    async with store.session(request) as s:
+        row = await s.fetch("ci relationships", store.CI_RELATIONSHIPS, {"id": ci_id})
+    return [CIRelationship.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+@router.get("/classes", operation_id="list_classes")
+async def list_classes(request: Request) -> list[CIClass]:
+    """The classes of the metamodel, parents before children."""
+    async with store.session(request) as s:
+        row = await s.fetch("list classes", store.LIST_CLASSES)
+    return [CIClass.model_validate(v) for v in _as_list(row)]
 
 
 @router.get("/cis/{ci_id}/history", operation_id="history", responses={404: _ERRORS[404]})

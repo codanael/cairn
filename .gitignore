@@ -2,3 +2,6 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .venv/
+ui/node_modules
+ui/dist
+ui/.angular

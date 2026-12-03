@@ -8,3 +8,6 @@ rules:
 ignore: |
   .git/
   deploy/helm/*/templates/
+  ui/node_modules/
+  ui/dist/
+  ui/.angular/

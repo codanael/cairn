@@ -12,6 +12,8 @@
 #   OPENSHIFT_PULL_REGISTRY   the same registry as pods see it
 #                             (default: image-registry.openshift-image-registry.svc:5000)
 #   CAIRN_DATABASE_SECRET     Secret with key database-url. Empty: run a throwaway PostgreSQL (dev only).
+#   CAIRN_DEMO_DATA           true loads the fictional demo estate, false does not
+#                             (default: true with the throwaway PostgreSQL, false with CAIRN_DATABASE_SECRET)
 #   CAIRN_RELEASE             Helm release name (default: cairn)
 #   REDHAT_REGISTRY_USER/TOKEN  log in to the Red Hat registry instead of pulling anonymously
 set -euo pipefail
@@ -74,6 +76,7 @@ printf '%s' "$OPENSHIFT_TOKEN" | "$engine" login --username deployer --password-
 api_image="$OPENSHIFT_REGISTRY/$ns/cairn-api:$version"
 cd_build_push "$engine" deploy/Dockerfile "$api_image"
 db_secret="${CAIRN_DATABASE_SECRET:-}"
+if [[ -n "$db_secret" ]]; then demo_data="${CAIRN_DEMO_DATA:-false}"; else demo_data="${CAIRN_DEMO_DATA:-true}"; fi
 if [[ -z "$db_secret" ]]; then
 	db_image="$OPENSHIFT_REGISTRY/$ns/cairn-dev-postgres:$version"
 	cd_build_push "$engine" deploy/dev-postgres/Dockerfile "$db_image"
@@ -95,6 +98,7 @@ helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn" "${helm_common[@]
 	--set-string "image.repository=$pull_registry/$ns/cairn-api" \
 	--set-string "image.tag=$version" \
 	--set-string "database.secretName=$db_secret" \
+	--set "demoData.enabled=$demo_data" \
 	--wait --timeout 10m --atomic
 
 # 3. Smoke test through the Route, as a user would call it.

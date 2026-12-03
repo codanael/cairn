@@ -20,8 +20,10 @@ tests, and `make check` gates every change.
 Cairn needs PostgreSQL 18 and an empty database. `python -m cairn.migrate` creates the schema from the versioned
 migrations. The first migration runs `create extension ltree` (class inheritance), which needs the
 CREATE privilege on the database for the migration role (`ltree` is a trusted extension, no superuser needed).
-On an external PostgreSQL where the role lacks it, the DBA runs `create extension ltree;` in the Cairn
-database beforehand: the migration then skips it.
+Migration 0006 does the same with `pg_trgm` (search of CIs by name, also a trusted extension). On an external
+PostgreSQL where the role lacks this privilege, the DBA runs `create extension ltree; create extension pg_trgm;` in
+the Cairn database beforehand: the migrations then skip them. If not, the migration Job fails and Helm keeps the
+previous release.
 
 The API keeps one connection pool per process, sized by `CAIRN_DB_POOL_MIN` (default 1) and `CAIRN_DB_POOL_MAX`
 (default 10); the sum over all replicas must stay under the PostgreSQL `max_connections`.

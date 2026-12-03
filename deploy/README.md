@@ -20,7 +20,11 @@ pipeline.
      volume);
    - installs the [Helm chart](helm/cairn/): a migration Job runs
      `python -m cairn.migrate` first, then the API rolls out; if it does not
-     become ready, Helm rolls back to the last good release;
+     become ready, Helm rolls back to the last good release. The image also
+     holds the web UI, served at `/ui/` (`/` redirects there);
+   - with the throwaway PostgreSQL (or `CAIRN_DEMO_DATA=true`), a Job loads a
+     small fictional estate (`demo-...` names) after the migrations. It is
+     off by default in the chart (`demoData.enabled`) and safe to run again;
    - calls `/readyz` through the Route and writes the URL in the run summary.
 
 Base images come from the Red Hat registry. When it refuses an anonymous
@@ -78,7 +82,10 @@ secrets.
 
 - **Another OpenShift cluster** (for example an on-prem one): change the
   `OPENSHIFT_*` values and set `CAIRN_DATABASE_SECRET` to a Secret that points
-  to the real PostgreSQL. No code change.
+  to the real PostgreSQL. No code change. If the migration role may not
+  create extensions there, the DBA first runs
+  `create extension ltree; create extension pg_trgm;` in the Cairn database
+  (see the [README](../README.md#database)).
 - **Something else** (plain Kubernetes, a VM with Podman, ...): add
   `targets/<name>/deploy` (it can reuse [cd/lib.sh](cd/lib.sh) and the Helm
   chart with `--set route.enabled=false`), then set `CAIRN_DEPLOY_TARGET` to

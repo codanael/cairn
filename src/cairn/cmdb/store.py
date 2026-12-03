@@ -223,3 +223,57 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
     ) v)
 end
 """
+
+# One page of live CIs, sorted by name, and the total count. `q` is a case-insensitive part of the name (served by
+# ci_name_trgm_idx); `class` is a class code and takes its subclasses too. Null when that class does not exist.
+LIST_CIS = """
+with cls as (select path from cmdb.ci_class where code = %(class)s::text),
+hit as (
+    select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id
+    from cmdb.ci c
+    where c.deleted_at is null
+      and (%(q)s::text is null
+           or lower(c.name) like '%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'),
+                                                  '_', '\\_') || '%%')
+      and (%(class)s::text is null or c.class_id in (
+               select k.id from cmdb.ci_class k, cls where k.path <@ cls.path))),
+page as (
+    select h.*, k.code as class_code from hit h join cmdb.ci_class k on k.id = h.class_id
+    order by lower(h.name), h.name, h.id limit %(limit)s offset %(offset)s)
+select case when %(class)s::text is null or exists (select 1 from cls) then
+    jsonb_build_object(
+        'total', (select count(*) from hit), 'limit', %(limit)s::int, 'offset', %(offset)s::int,
+        'items', (select coalesce(jsonb_agg(jsonb_build_object(
+            'id', p.id, 'class', p.class_code, 'name', p.name, 'lifecycle', p.lifecycle,
+            'created_at', p.created_at, 'updated_at', p.updated_at)
+            order by lower(p.name), p.name, p.id), '[]'::jsonb) from page p))
+end
+"""
+
+# Both directions of a CI's live relationships, with the other CI. `label` reads from this CI's side.
+# Null when the CI does not exist.
+CI_RELATIONSHIPS = """
+select case when exists (select 1 from cmdb.ci where id = %(id)s) then
+    (select coalesce(jsonb_agg(jsonb_build_object(
+        'id', x.id, 'rel_type', x.code, 'direction', x.direction, 'label', x.label,
+        'ci', jsonb_build_object('id', o.id, 'class', k.code, 'name', o.name))
+        order by x.code, x.direction, lower(o.name), o.id), '[]'::jsonb)
+     from (
+        select r.id, t.code, 'outgoing' as direction, t.forward_label as label, r.target_ci_id as other
+        from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id
+        where r.source_ci_id = %(id)s and r.deleted_at is null
+        union all
+        select r.id, t.code, 'incoming', t.reverse_label, r.source_ci_id
+        from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id
+        where r.target_ci_id = %(id)s and r.deleted_at is null) x
+     join cmdb.ci o on o.id = x.other and o.deleted_at is null
+     join cmdb.ci_class k on k.id = o.class_id)
+end
+"""
+
+# The classes of the metamodel, parents before children.
+LIST_CLASSES = """
+select coalesce(jsonb_agg(jsonb_build_object(
+    'code', k.code, 'label', k.label, 'parent', p.code, 'is_abstract', k.is_abstract) order by k.path), '[]'::jsonb)
+from cmdb.ci_class k left join cmdb.ci_class p on p.id = k.parent_id
+"""

@@ -1,5 +1,5 @@
 # Project check image: the gates of `make check` (docs lint, ruff, mypy --strict,
-# pytest) and a PostgreSQL 18 for tests that need a database.
+# pytest, the Angular lint, unit tests and build) and a PostgreSQL 18 for tests that need a database.
 #
 # The Python base is the -builder variant: the runtime one has no shell for RUN.
 # Every base is a Red Hat hardened image (ADR 0005), pulled through the internal
@@ -7,7 +7,13 @@
 # exported from uv.lock.
 FROM registry.access.redhat.com/hi/postgresql:18 AS pg
 
+FROM registry.access.redhat.com/hi/nodejs:24-builder AS node
+
 FROM registry.access.redhat.com/hi/python:3.14-builder
+# Node.js and npm for the Angular UI (ui/), copied from the hardened Node.js builder the same way as PostgreSQL.
+COPY --from=node /usr/bin/node-24 /usr/bin/node
+COPY --from=node /usr/lib64/libnode.so.137* /usr/lib64/libuv.so.1* /usr/lib64/libcares.so.2* /usr/lib64/
+COPY --from=node /usr/lib/node_modules /usr/lib/node_modules
 # PostgreSQL server, copied into its own prefix so the Python image's /usr is untouched and the
 # check run needs no network. The layout (bin, lib64/pgsql, share/pgsql) matches the original, so
 # PostgreSQL finds its files relative to its binary; the shared libraries it links to are found
@@ -38,11 +44,22 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 
+# The UI's npm packages, installed once here because the check run has no network. ui-package*.json are copies
+# of ui/package.json and ui/package-lock.json (a test fails when they differ). The npm registry is configurable
+# for an internal mirror: `--build-arg npm_config_registry=https://npm.example.internal/`.
+ARG npm_config_registry
+COPY ui-package.json /opt/ui-deps/package.json
+COPY ui-package-lock.json /opt/ui-deps/package-lock.json
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/bin/npx \
+    && cd /opt/ui-deps && npm ci --no-audit --no-fund && chmod -R a+rX /opt/ui-deps
+
 # initdb needs the running uid to have a passwd entry; the check run uses the
 # host uid, so the entrypoint adds one.
 COPY entrypoint.py /usr/local/bin/entrypoint.py
 RUN chmod 0666 /etc/passwd
 ENV CAIRN_CHECK_IMAGE=1 \
+    UI_DEPS=/opt/ui-deps/node_modules \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTEST_ADDOPTS="-p no:cacheprovider" \
     MYPY_CACHE_DIR=/tmp/mypy_cache \

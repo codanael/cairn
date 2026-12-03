@@ -1,0 +1,35 @@
+{{- if .Values.demoData.enabled }}
+# Loads the fictional demo estate once the migrations ran. Safe to run again: it adds nothing twice.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-demo-data
+  labels:
+    {{- include "cairn.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cairn-demo-data
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      restartPolicy: Never
+      securityContext:
+        {{- include "cairn.podSecurity" . | nindent 8 }}
+      containers:
+        - name: demo-data
+          image: {{ include "cairn.image" . | quote }}
+          command: [python3, -m, cairn.demo]
+          env:
+            {{- include "cairn.env" . | nindent 12 }}
+          securityContext:
+            {{- include "cairn.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+{{- end }}
