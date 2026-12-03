@@ -1,0 +1,80 @@
+# Data access
+
+Cairn has no ORM. Python talks to PostgreSQL with hand-written SQL through
+psycopg 3, and the heavy logic lives in the database. The decision is in
+[ADR 0002](adr/0002-tech-stack.md) and
+[ADR 0003](adr/0003-modular-monolith-sql-first.md). It was reviewed on
+2026-12-03 and kept: after 5 feature pull requests, an ORM would have
+prevented 1 of 5 real problems (the missing connection pool).
+
+Read this file before you change SQL, a `store.py` file or a migration.
+
+## How a request reaches the database
+
+1. FastAPI and Pydantic check the shape of the request (`<module>/api.py`).
+2. `store.session()` takes a pooled connection and opens one transaction.
+   For a write, it first calls `cmdb.begin_change()`, so every version gets
+   a change set.
+3. `Session.fetch()` runs one SQL statement and records a span, a metric and
+   a log line.
+4. Database triggers validate the data, bump `row_version` and write history.
+   `store.session()` maps database errors to HTTP codes.
+5. The statement returns one JSON document. A Pydantic model validates it.
+
+## Rules
+
+1. **No ORM.** No SQLAlchemy ORM, SQLModel, Django ORM, Tortoise or Peewee.
+   A query builder (SQLAlchemy Core) needs an ADR and the owner's approval
+   first.
+2. **One request, one statement.** An endpoint runs one SQL statement
+   through `store.session()` and `Session.fetch()`. SQL lives in the
+   module's `store.py` as named constants, or in a database function. No SQL
+   text in `api.py`.
+3. **Logic goes where it fits.** Set-based work, joins, aggregates, graph
+   walks and integrity rules go in SQL. Orchestration, connectors and HTTP go
+   in Python. Never load rows into Python to filter, join or aggregate them.
+4. **One JSON result, one model, one test.** The statement builds its result
+   with `jsonb_build_object` / `jsonb_agg`. A Pydantic model validates it.
+   Every query has at least one test through the API, against a real
+   PostgreSQL, that checks the keys the client uses. The type checker cannot
+   see SQL, so this test is the only check that SQL and model agree.
+5. **Values are always parameters.** Use named placeholders `%(name)s`. Only
+   constant SQL fragments may be put together with f-strings (mark them
+   `# noqa: S608` with a reason). When a part of the query depends on input
+   (a sort column, many optional filters), compose it with `psycopg.sql`.
+   Never format input into SQL.
+6. **A changed function or view is written in full.** The migration holds the
+   complete new definition, uses `create or replace` when the signature does
+   not change, and starts with a comment that names the migration it
+   replaces.
+7. **Heavy queries get a plan check.** A new graph walk, report, search or
+   full-table query gets an `EXPLAIN (ANALYZE)` on realistic seed data,
+   pasted in the pull request. If no large seed exists yet, say so in the
+   pull request instead of skipping silently.
+8. **Migrations go forward.** Never edit a merged migration; add a new one.
+   Each file runs in one transaction. A new extension needs a note for the
+   DBA in the migration and in `deploy/README.md`. Say in the pull request
+   how to undo a data change, or why it cannot be undone.
+9. **SQL is readable.** Each function starts with a comment: what it does and
+   why. Name every CTE after what it holds. Split a function that grows past
+   about 100 lines.
+10. **Business rule errors use SQLSTATE `CMD01`** with a plain message.
+    Endpoints do not catch database errors; `store.session()` maps them to
+    HTTP codes.
+11. **Every write has a change set.** Open the session with a `Change`
+    (actor, reason, ticket), so history says who and why.
+12. **Telemetry names, never data.** The `name` given to `Session.fetch()` is
+    a short, stable operation name. Never put SQL text, values or secrets in
+    spans, metrics or logs.
+
+## Known gaps
+
+These are open owner decisions, not rules yet:
+
+- Migrations have no down steps. Forward only, written in an ADR, is the
+  recommendation.
+- Functions and views are spread over migrations. Keeping one file per
+  object, re-applied on every deploy, needs a change to `cairn.migrate`.
+- There is no large seed (about 5,000 CIs) for plan checks.
+- `PATCH /cis/{id}` does not check `row_version`, so two editors can
+  overwrite each other.
