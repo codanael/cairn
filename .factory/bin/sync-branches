@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# sync-branches: keep the factory's open pull requests up to date with the
+# base branch, so the owner never has to click "Update branch".
+#
+#   sync-branches
+#
+# Run it after each push to the base branch, with the forge credentials of
+# the factory's identity. Only pull requests from branches the factory owns
+# are touched (FACTORY_SYNC_BRANCHES, default "intent/* factory/*"). Drafts
+# are skipped: they wait for the owner. A conflict is reported and left for
+# the agent or the owner; the run continues with the next pull request.
+set -euo pipefail
+# shellcheck source=kit/bin/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+factory_load_config
+cd "$(factory_repo_root)"
+forge="$(factory_forge_cmd)"
+base="${FACTORY_BASE_BRANCH:-$("$forge" default-branch)}"
+patterns="${FACTORY_SYNC_BRANCHES:-intent/* factory/*}"
+
+owned() {
+	local p
+	for p in $patterns; do
+		# shellcheck disable=SC2053 # $p is a glob on purpose
+		[[ "$1" == $p ]] && return 0
+	done
+	return 1
+}
+
+set -f
+"$forge" pr-list "$base" | while IFS=$'\t' read -r number head draft; do
+	[[ -n "$number" ]] || continue
+	if ! owned "$head"; then
+		continue
+	fi
+	if [[ "$draft" == 1 ]]; then
+		factory_info "#$number ($head): draft, left for the owner"
+		continue
+	fi
+	if result="$("$forge" pr-update "$number" 2>/dev/null)"; then
+		factory_info "#$number ($head): $result"
+	else
+		factory_info "#$number ($head): cannot be updated from $base (conflict?); left as it is"
+	fi
+done

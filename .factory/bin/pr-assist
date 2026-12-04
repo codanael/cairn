@@ -39,11 +39,12 @@ base="$("$forge" pr-base "$pr")" || factory_die "#$pr has no base branch"
 start="$(git symbolic-ref -q --short HEAD || git rev-parse HEAD)"
 git checkout -q --detach "refs/remotes/origin/$head"
 
-# Earlier discussion on the pull request, owners only.
+# Earlier discussion on the pull request: owners and the factory's own answers only.
 : >"$run_dir/discussion"
 while IFS=$'\t' read -r login b64; do
 	[[ -n "$login" ]] || continue
-	factory_is_owner "$login" && printf '%s\t%s\n' "$login" "$b64" >>"$run_dir/discussion"
+	text="$(printf '%s' "$b64" | base64 --decode 2>/dev/null || true)"
+	factory_is_trusted_feedback "$login" "$text" && printf '%s\t%s\n' "$login" "$b64" >>"$run_dir/discussion"
 done < <("$forge" pr-feedback "$pr" || true)
 
 {

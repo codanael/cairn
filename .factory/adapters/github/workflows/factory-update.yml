@@ -1,4 +1,4 @@
-# Keeps the factory kit up to date: once a day, or when run by hand, installs
+# Keeps the factory kit up to date: every hour, or when run by hand, installs
 # the latest kit from the kit repository and opens (or refreshes) one pull
 # request with the changes. The owner reviews and merges it.
 #
@@ -13,7 +13,9 @@ name: factory-update
 
 on:
   schedule:
-    - cron: '23 5 * * *'
+    # Hourly, so a merged kit change reaches the project the same hour. A run
+    # with nothing new stops after the clone, in seconds.
+    - cron: '23 * * * *'
   workflow_dispatch:
   repository_dispatch:
     types: [factory-kit-updated]

@@ -15,6 +15,9 @@
 #   FACTORY_EXTRA_CA             PEM file trusted while building (corporate proxy)
 #   FACTORY_BUILD_NETWORK        network mode for the build (e.g. host)
 #   FACTORY_CHECK_NETWORK        network mode for the run (default: none)
+#   FACTORY_BUILD_ATTEMPTS       tries for the image build (default 3): a slow
+#                                package mirror should not need a manual re-run
+#   FACTORY_BUILD_RETRY_DELAY    seconds before the first retry (default 30, doubles)
 #
 # Exit code 3 means no container engine is available.
 set -euo pipefail
@@ -75,7 +78,17 @@ if [[ -z "$image" ]]; then
 		for var in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
 			[[ -n "${!var:-}" ]] && build+=(--build-arg "$var")
 		done
-		"${build[@]}" "$context" >&2
+		attempts="${FACTORY_BUILD_ATTEMPTS:-3}"
+		delay="${FACTORY_BUILD_RETRY_DELAY:-30}"
+		for ((try = 1; ; try++)); do
+			"${build[@]}" "$context" >&2 && break
+			if ((try >= attempts)); then
+				factory_die "check image build failed $try times; see the build log above"
+			fi
+			factory_info "check image build failed (try $try of $attempts), often a slow package mirror; retrying in ${delay}s"
+			sleep "$delay"
+			delay=$((delay * 2))
+		done
 		# The check runs `make check-native` with the kit's bash scripts and git: fail early and clearly.
 		# shellcheck disable=SC2016 # $t expands inside the image's shell
 		if ! missing="$("$engine" run --rm --network none --entrypoint sh "$image" -c \
