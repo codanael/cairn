@@ -510,12 +510,13 @@ fi
 # --- 3-5. agent, commit, check ---------------------------------------------------
 
 if [[ "$mode" == review ]]; then
-	# Only owners' feedback reaches the agent; anyone else's is ignored.
+	# Only owners' feedback and the factory's own reviews reach the agent; anyone else's is ignored.
 	: >"$run_dir/review"
 	"$forge" pr-feedback "$review_pr" >"$run_dir/review-all"
 	while IFS=$'\t' read -r login b64; do
 		[[ -n "$login" ]] || continue
-		factory_is_owner "$login" && printf '%s\t%s\n' "$login" "$b64" >>"$run_dir/review"
+		text="$(printf '%s' "$b64" | base64 --decode 2>/dev/null || true)"
+		factory_is_trusted_feedback "$login" "$text" && printf '%s\t%s\n' "$login" "$b64" >>"$run_dir/review"
 	done <"$run_dir/review-all"
 	build_prompt review
 	run_agent

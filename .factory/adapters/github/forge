@@ -17,6 +17,11 @@
 #   forge pr-head N                   head branch of pull request N; fails when
 #                                     the head is in another repository (a fork)
 #   forge pr-base N                   base branch of pull request N
+#   forge pr-list BASE                open pull requests into BASE from this
+#                                     repository: NUMBER<TAB>HEAD<TAB>DRAFT(0|1)
+#   forge pr-update N                 merge the base branch into pull request N's
+#                                     branch; prints "updated" or "up to date",
+#                                     fails on a conflict
 #   forge pr-feedback N               one line per review, inline review comment
 #                                     and conversation comment on pull request N:
 #                                     LOGIN<TAB>BASE64(TEXT), oldest first
@@ -105,6 +110,20 @@ pr-head)
 	;;
 pr-base)
 	api "repos/$repo/pulls/$1" --jq '.base.ref'
+	;;
+pr-list)
+	api --paginate "repos/$repo/pulls?state=open&base=$(encode "$1")&per_page=100" \
+		--jq ".[] | select(.head.repo.full_name == \"$repo\") | [.number, .head.ref, (if .draft then 1 else 0 end)] | @tsv"
+	;;
+pr-update)
+	read -r head_sha base_ref < <(api "repos/$repo/pulls/$1" --jq '[.head.sha, .base.ref] | @tsv')
+	behind="$(api "repos/$repo/compare/$(encode "$base_ref")...$head_sha" --jq '.behind_by')"
+	if [[ "$behind" == 0 ]]; then
+		echo "up to date"
+	else
+		api -X PUT "repos/$repo/pulls/$1/update-branch" -f "expected_head_sha=$head_sha" --silent
+		echo "updated"
+	fi
 	;;
 pr-feedback)
 	{

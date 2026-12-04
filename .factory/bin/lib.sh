@@ -74,6 +74,17 @@ factory_is_owner() {
 	return 1
 }
 
+# True when a pull request comment may reach the agent as feedback: $1 is its author, $2 its decoded body.
+# Owners always; the factory's own answers (/review, /ask) too, so "fix what the review found" works. Those are
+# trusted only when FACTORY_GIT_NAME names the factory's forge login (set by the GitHub App adapter) and the
+# body starts with the factory's marker: a stranger who copies the marker is still ignored.
+factory_is_trusted_feedback() {
+	local login="${1#@}" body="$2"
+	factory_is_owner "$login" && return 0
+	[[ -n "${FACTORY_GIT_NAME:-}" && "$login" == "$FACTORY_GIT_NAME" ]] || return 1
+	[[ "$body" == "<!-- factory:done -->"* ]]
+}
+
 # The forge adapter command: FACTORY_FORGE_CMD, or the adapter for FACTORY_FORGE.
 factory_forge_cmd() {
 	if [[ -n "${FACTORY_FORGE_CMD:-}" ]]; then
