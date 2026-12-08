@@ -1,6 +1,5 @@
-# Thin wrapper: all logic is in `make check`. Keep it that way so the same
-# gate runs on any forge (Forgejo, GitLab, ...).
-name: factory-check
+# Thin wrapper: all logic is in `make check`, so the same check runs anywhere.
+name: ci
 
 on:
   pull_request:

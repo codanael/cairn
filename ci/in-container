@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# in-container: run a command inside the project check image (ci/Dockerfile).
+#
+#   ci/in-container make check-native
+#
+# The repository is mounted at the same absolute path as on the host, so paths
+# in tool output match. The run has no network. Works with podman or docker.
+#
+# Environment:
+#   CAIRN_NATIVE=1             run on the host instead (you provide the tools)
+#   CAIRN_CONTAINER_ENGINE     podman | docker (default: first one found)
+#   CAIRN_CHECK_IMAGE_TAG      use this prebuilt image, skip the build
+#   CAIRN_BUILD_NETWORK        network mode for the build (e.g. host)
+set -euo pipefail
+
+[[ $# -gt 0 ]] || { echo "usage: in-container COMMAND..." >&2; exit 2; }
+
+if [[ "${CAIRN_CHECK_IMAGE:-}" == "1" || "${CAIRN_NATIVE:-}" == "1" ]]; then
+	exec "$@"
+fi
+
+engine="${CAIRN_CONTAINER_ENGINE:-}"
+if [[ -z "$engine" ]]; then
+	for candidate in podman docker; do
+		if command -v "$candidate" >/dev/null 2>&1; then
+			engine="$candidate"
+			break
+		fi
+	done
+fi
+if [[ -z "$engine" ]] || ! "$engine" info >/dev/null 2>&1; then
+	echo "in-container: no working container engine (podman or docker)." >&2
+	echo "Start one, or use \`make check-native\` with the tools installed on this machine." >&2
+	exit 3
+fi
+
+root="$(git rev-parse --show-toplevel)"
+context="$root/ci"
+
+image="${CAIRN_CHECK_IMAGE_TAG:-}"
+if [[ -z "$image" ]]; then
+	# Tag by content, so a changed Dockerfile or requirements file rebuilds.
+	hash="$(cd "$context" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 cat | git hash-object --stdin)"
+	image="cairn-check:${hash:0:12}"
+	if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
+		echo "in-container: building check image $image (first run only)" >&2
+		build=("$engine" build -t "$image" -f "$context/Dockerfile")
+		[[ -n "${CAIRN_BUILD_NETWORK:-}" ]] && build+=(--network "$CAIRN_BUILD_NETWORK")
+		for var in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
+			[[ -n "${!var:-}" ]] && build+=(--build-arg "$var")
+		done
+		"${build[@]}" "$context" >&2
+	fi
+fi
+
+run=("$engine" run --rm -i
+	--network none
+	-v "$root:$root"
+	-w "$PWD"
+	-e HOME=/tmp
+	-e CI
+	-e GIT_CONFIG_COUNT=1
+	-e GIT_CONFIG_KEY_0=safe.directory
+	-e "GIT_CONFIG_VALUE_0=*")
+
+# Linked worktrees keep their git data outside the checkout: mount it too.
+common_dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+if [[ "$common_dir" != "$root"/* ]]; then
+	run+=(-v "$common_dir:$common_dir")
+fi
+
+if [[ "$engine" == podman ]]; then
+	run+=(--userns=keep-id)
+else
+	run+=(-u "$(id -u):$(id -g)")
+fi
+
+exec "${run[@]}" "$image" "$@"

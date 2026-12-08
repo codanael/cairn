@@ -11,9 +11,8 @@ drops: which business services are at risk, and what do we fix first?
 - [Dependencies](docs/dependencies.md)
 - [Rules for agents](AGENTS.md) and the [constitution](CONSTITUTION.md)
 
-Cairn is built with the [software factory kit](https://github.com/codanael/software-factory):
-the owner writes intents as issues, agents turn them into specs, code and
-tests, and `make check` gates every change.
+`make check` runs every check (lint, types, tests) in the check image, the
+same as CI. `make check-native` runs them with the tools of your machine.
 
 ## Database
 
@@ -30,5 +29,4 @@ The API keeps one connection pool per process, sized by `CAIRN_DB_POOL_MIN` (def
 
 ## Status
 
-Bootstrapping: context, decisions and the factory are in place; no
-application code yet.
+Early development: the API, the data model and a read-only web UI are in place.

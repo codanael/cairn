@@ -22,5 +22,3 @@ approved prefix, an earlier build stage, or `scratch`; `make test` runs it.
 - Adding a base image from another vendor needs a new ADR.
 - The prefix list must be corrected by the owner if the registry host
   differs from `registry.access.redhat.com/hi/` (confirmed by the owner).
-- The factory kit's own check image (`.factory/`) is protected and not
-  covered by this policy.

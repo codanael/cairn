@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# Install the pinned Claude Code CLI in a sandbox. Called by agent-setup.
-set -euo pipefail
-npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@${1:?version}"

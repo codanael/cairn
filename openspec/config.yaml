@@ -1,4 +1,4 @@
-# OpenSpec settings for this project, seeded by the factory kit. Lean specs:
+# OpenSpec settings for this project. Lean specs:
 # the owner reviews the intent and its acceptance criteria, not long documents.
 schema: spec-driven
 

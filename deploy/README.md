@@ -1,6 +1,6 @@
 # Deploying Cairn
 
-Each commit on `main` that passes `factory-check` is built and deployed. Today
+Each commit on `main` that passes the `ci` workflow is built and deployed. Today
 the target is the OpenShift Developer Sandbox, for quick prototyping. The
 final target is not chosen yet, so the target is a setting, not code in the
 pipeline.
@@ -8,8 +8,8 @@ pipeline.
 ## How it works
 
 1. GitHub runs `.github/workflows/deploy.yml` (a copy of
-   [cd/github-workflow.yml](cd/github-workflow.yml)) after `factory-check`
-   succeeds on `main`. You can also start it by hand ("Run workflow").
+   [cd/github-workflow.yml](cd/github-workflow.yml)) after the `ci`
+   workflow succeeds on `main`. You can also start it by hand ("Run workflow").
 2. The workflow only calls [cd/deploy](cd/deploy). It reads
    `CAIRN_DEPLOY_TARGET` and runs `targets/<target>/deploy`.
 3. The `openshift` target:
