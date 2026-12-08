@@ -79,19 +79,8 @@ in a separate CI job.
   `127.0.0.1`, and the tests reach the browser on `127.0.0.1:3000`
   (`CAIRN_E2E_WS`). When `CAIRN_E2E_WS` is set, a missing browser is a
   failure, never a skip.
-- The owner adds the job to `.github/workflows/ci.yml` (a protected file):
-
-  ```yaml
-    e2e:
-      runs-on: [self-hosted, linux, x64, docker]
-      timeout-minutes: 30
-      steps:
-        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-          with:
-            persist-credentials: false
-        - run: ci/e2e
-  ```
-
+- The job is `e2e` in `.github/workflows/ci.yml`, on the same self-hosted
+  runners as `check`. The owner asked for it on 2026-12-08.
 - Fixtures, once per test file (Playwright must stop before other test files
   run their own event loop):
   1. build the UI once (`npm run build`, into a temporary folder);
@@ -192,8 +181,8 @@ its end-to-end test in the same pull request.**
 ## Steps to build it
 
 1. Pull request 1: the harness, one smoke test (test 1 above) and `ci/e2e`.
-   Then the owner adds the e2e job to the CI file.
-2. Pull request 2: the other phase 1 tests.
+   Pull request 2 adds the e2e job to the CI file.
+2. Next pull request: the other phase 1 tests.
 3. Then: each create, edit or import pull request adds its own tests (phase 2).
 4. ADR 0009 records the choice of tool and where the browser comes from.
 

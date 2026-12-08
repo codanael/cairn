@@ -32,4 +32,5 @@ repositories (ADR 0005) do not have.
   mirrors of them (`CAIRN_PLAYWRIGHT_IMAGE`, `npm_config_registry`).
 - The browser image and the `playwright` package must keep the same
   major.minor version; `tests/test_e2e_ci.py` checks it.
-- The owner adds the job to `.github/workflows/ci.yml`, a protected file.
+- The job is `e2e` in `.github/workflows/ci.yml`, added at the owner's
+  request (CI is a protected path, CONSTITUTION rule 4).
