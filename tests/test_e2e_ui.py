@@ -58,7 +58,7 @@ def built_ui(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The production build of the UI, in a temporary folder (ui/dist is left to the build test)."""
     link = UI / "node_modules"
     made_link = False
-    if not link.exists():
+    if not (link.exists() or link.is_symlink()):
         deps = os.environ.get("UI_DEPS")
         if not deps:
             if in_project_image():
@@ -93,7 +93,7 @@ def base_url(demo_database: str, built_ui: Path) -> Iterator[str]:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, log_config=None))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     deadline = time.monotonic() + 20
@@ -147,12 +147,15 @@ def page(browser: Browser, base_url: str, request: pytest.FixtureRequest) -> Ite
     try:
         yield context.new_page()
     finally:
-        if request.session.testsfailed > failed_before:
-            RESULTS.mkdir(exist_ok=True)
-            context.tracing.stop(path=RESULTS / f"{request.node.name}.zip")
-        else:
-            context.tracing.stop()
-        context.close()
+        failed = request.session.testsfailed > failed_before or bool(outside)
+        try:
+            if failed:
+                RESULTS.mkdir(exist_ok=True)
+                context.tracing.stop(path=RESULTS / f"{request.node.name}.zip")
+            else:
+                context.tracing.stop()
+        finally:
+            context.close()
     assert outside == [], f"the UI tried to reach other hosts: {outside}"
 
 

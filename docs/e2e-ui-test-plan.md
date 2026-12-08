@@ -105,7 +105,7 @@ This changes `ci/Dockerfile`. CI and the `Makefile` stay as they are.
   `sleep`.
 - No retries. A flaky test is a bug: fix it or report it, never skip it
   (CONSTITUTION rule 5).
-- On failure, save a Playwright trace and a screenshot under
+- On failure, save a Playwright trace (with screenshots of each step) under
   `test-results/` (ignored by git). The owner can later add an upload step to
   CI, if wanted.
 
@@ -155,7 +155,8 @@ its end-to-end test in the same pull request.**
 
 ## Run time
 
-- Building the UI: already done by the build test; we reuse one build per run.
+- Building the UI: once per e2e test file, into a temporary folder (a few
+  seconds; the build test in `tests/test_ui_checks.py` makes its own).
 - Start of PostgreSQL and the API: a few seconds, once per run.
 - Each test: about 0.5 to 2 seconds in headless Chromium.
 - Goal: **phase 1 adds less than 1 minute** to `make check`, and the full

@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# install-browser.sh: install headless Chromium and its system libraries in the check image (ci/Dockerfile).
+#
+# Used only at image build time, as root. The end-to-end UI tests (tests/test_e2e_ui.py) need it; the shipped image
+# (deploy/Dockerfile) never contains it.
+#
+# 1. Libraries that the hardened image repositories have are installed with dnf, by soname.
+# 2. The others (atk, at-spi, some X11 libraries, libgbm) and one font are not in those repositories. They are
+#    installed from the Red Hat UBI 10 repositories into a separate root, and only the files the host lacks are
+#    copied: libraries to $BROWSER_LIBS (on LD_LIBRARY_PATH), fonts and their configuration to the usual places.
+# 3. Playwright downloads the browser (PLAYWRIGHT_DOWNLOAD_HOST can point to an internal mirror).
+# 4. The build fails if a library is still missing or too old, or if no font is found.
+set -euo pipefail
+
+: "${PLAYWRIGHT_BROWSERS_PATH:?}" "${BROWSER_LIBS:?}"
+UBI_URL="${UBI_URL:-https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64}"
+UBI_KEY="${UBI_KEY:-https://www.redhat.com/security/data/fd431d51.txt}"
+
+# Every library the browser binary links to (readelf -d ... | grep NEEDED, minus glibc and libgcc).
+needed=(
+	libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 libnss3.so libnssutil3.so libsmime3.so libnspr4.so
+	libatk-1.0.so.0 libatk-bridge-2.0.so.0 libatspi.so.0 libdbus-1.so.3 libX11.so.6 libXcomposite.so.1
+	libXdamage.so.1 libXext.so.6 libXfixes.so.3 libXrandr.so.2 libgbm.so.1 libexpat.so.1 libxcb.so.1
+	libxkbcommon.so.0 libudev.so.1 libasound.so.2
+)
+provides=()
+for so in "${needed[@]}"; do
+	provides+=("$so()(64bit)")
+done
+dnf_opts=(-y --setopt=install_weak_deps=False --setopt=retries=10 --setopt=timeout=60 --setopt=minrate=10k)
+
+# 1. From the hardened repositories: what they have.
+available=()
+for p in "${provides[@]}"; do
+	if dnf repoquery -q --whatprovides "$p" | grep -q .; then
+		available+=("$p")
+	fi
+done
+if ((${#available[@]})); then
+	dnf install "${dnf_opts[@]}" "${available[@]}"
+fi
+
+# 2. From UBI 10, in a separate root: the rest, and a font.
+root=/tmp/ubi-root
+repos=/tmp/ubi-repos
+mkdir -p "$root" "$repos"
+for repo in baseos appstream; do
+	cat >"$repos/ubi-10-$repo.repo" <<EOF
+[ubi-10-$repo]
+name=Red Hat UBI 10 $repo
+baseurl=$UBI_URL/$repo/os/
+gpgcheck=1
+gpgkey=$UBI_KEY
+EOF
+done
+dnf install "${dnf_opts[@]}" --installroot="$root" --releasever=10 --setopt=reposdir="$repos" \
+	"${provides[@]}" bash glibc-common fontconfig dejavu-sans-fonts
+
+mkdir -p "$BROWSER_LIBS"
+present() { [[ -e "/usr/lib64/$1" || -e "/lib64/$1" ]]; }
+for so in "${needed[@]}"; do
+	present "$so" && continue
+	# The library and what it links to, resolved inside the UBI root.
+	chroot "$root" ldd "/usr/lib64/$so" | awk -v so="$so" 'BEGIN { print "/usr/lib64/" so } /=> \// { print $3 }' |
+		while read -r path; do
+			name="${path##*/}"
+			present "$name" || cp -Ln "$root$path" "$BROWSER_LIBS/$name"
+		done
+done
+# The browser has its own copy of fontconfig: it needs only /etc/fonts and font files.
+if [[ ! -e /etc/fonts/fonts.conf ]]; then
+	mkdir -p /etc/fonts
+	cp -a "$root/etc/fonts/." /etc/fonts/
+fi
+if ! ls /usr/share/fonts/*/* >/dev/null 2>&1; then
+	mkdir -p /usr/share/fonts
+	cp -a "$root/usr/share/fonts/." /usr/share/fonts/
+fi
+rm -rf "$root" "$repos"
+dnf clean all
+
+# 3. The browser.
+python3 -m playwright install chromium-headless-shell
+chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH" "$BROWSER_LIBS"
+
+# 4. Checks, with the LD_LIBRARY_PATH the tests use.
+binary="$(echo "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell)"
+libs="$(ldd "$binary" 2>&1)"
+if grep -E 'not found|version' <<<"$libs"; then
+	echo "install-browser: the browser still lacks the libraries above" >&2
+	exit 1
+fi
+ls /usr/share/fonts/*/* >/dev/null
+echo "install-browser: $binary ready; extra libraries:" "$BROWSER_LIBS"/*
