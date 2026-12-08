@@ -1,5 +1,5 @@
-# Keycloak for prototype environments (ADR 0015). The deploy script sets image, route.host, cairnUrl and database.
-# Image of the Red Hat build of Keycloak, copied to the cluster's own registry by the deploy script.
+# Keycloak for prototype environments (ADR 0016). The deploy script sets image, route.host, cairnUrl and database.
+# Image of upstream Keycloak (quay.io/keycloak/keycloak), copied to the cluster's own registry by the deploy script.
 image: ""
 route:
   # Public host name of Keycloak, e.g. cairn-keycloak-<namespace>.apps.<cluster>. Required: Keycloak names itself

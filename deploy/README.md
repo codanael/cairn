@@ -71,18 +71,18 @@ You do this once. You need `oc` and `gh` on your computer.
    On a new repository, copy `deploy/cd/github-workflow.yml` there in a pull
    request.
 
-4. Create a registry service account at
-   <https://access.redhat.com/terms-based-registry/> and set
-   `REDHAT_REGISTRY_USER` and `REDHAT_REGISTRY_TOKEN` as repository secrets.
-   Keycloak comes from `registry.redhat.io`, which needs a login. They also
-   help when anonymous pulls from the Red Hat registry fail:
+Optional: if anonymous pulls from the Red Hat registry fail too often, create
+a registry service account at <https://access.redhat.com/terms-based-registry/>
+and set `REDHAT_REGISTRY_USER` and `REDHAT_REGISTRY_TOKEN` as repository
+secrets:
 
-   ```sh
-   gh secret set REDHAT_REGISTRY_USER --repo codanael/cairn
-   gh secret set REDHAT_REGISTRY_TOKEN --repo codanael/cairn
-   ```
+```sh
+gh secret set REDHAT_REGISTRY_USER --repo codanael/cairn
+gh secret set REDHAT_REGISTRY_TOKEN --repo codanael/cairn
+```
 
-   (`gh` asks for each value; paste it, it is not shown.)
+(`gh` asks for each value; paste it, it is not shown.) Keycloak does not need
+them: it comes from `quay.io`, which needs no login.
 
 ## Settings
 
@@ -94,7 +94,7 @@ You do this once. You need `oc` and `gh` on your computer.
 | `OPENSHIFT_TOKEN` | secret | Token with `edit` and `system:image-builder` in that namespace. |
 | `OPENSHIFT_REGISTRY` | variable | Registry host for pushes. Default: `default-route-openshift-image-registry.apps.<cluster>`. |
 | `CAIRN_DATABASE_SECRET` | variable | Secret with key `database-url` for a real PostgreSQL. Empty: throwaway PostgreSQL. |
-| `REDHAT_REGISTRY_USER`, `REDHAT_REGISTRY_TOKEN` | secrets | Login to the Red Hat registry. Required with sign-in on (Keycloak comes from `registry.redhat.io`). |
+| `REDHAT_REGISTRY_USER`, `REDHAT_REGISTRY_TOKEN` | secrets | Optional login to the Red Hat registry. |
 
 Only for a deploy by hand (the workflow does not pass them):
 
@@ -102,7 +102,7 @@ Only for a deploy by hand (the workflow does not pass them):
 | --- | --- |
 | `CAIRN_SIGN_IN` | `on` (default): deploy Keycloak, Cairn with sign-in. `off`: no Keycloak, no sign-in. |
 | `CAIRN_APPS_DOMAIN` | Domain of the Routes. Default: from `OPENSHIFT_REGISTRY`, else `apps.<cluster>`. |
-| `CAIRN_KEYCLOAK_SOURCE` | Another Keycloak image to copy to the cluster (default: the pinned Red Hat build of Keycloak). |
+| `CAIRN_KEYCLOAK_SOURCE` | Another Keycloak image to copy to the cluster (default: the pinned upstream Keycloak from `quay.io`). |
 
 ## Sign-in
 
@@ -123,10 +123,11 @@ with "auth.mode is required".
 ## Sign-in on the sandbox
 
 The sandbox has no company Keycloak, so the deploy runs its own
-([ADR 0015](../docs/adr/0015-keycloak-on-the-sandbox.md)), for prototyping
+([ADR 0016](../docs/adr/0016-keycloak-on-the-sandbox.md)), for prototyping
 only:
 
-- Keycloak: the Red Hat build of Keycloak, chart
+- Keycloak: the upstream image `quay.io/keycloak/keycloak` (pinned version
+  and digest; waits for the owner's approval, see the ADR), chart
   [helm/cairn-keycloak](helm/cairn-keycloak/), release `cairn-keycloak`, at
   `https://cairn-keycloak-<namespace>.<apps domain>`. Its data is in a
   second throwaway PostgreSQL, release `cairn-keycloak-db`.

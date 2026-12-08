@@ -18,7 +18,7 @@ spec:
       labels:
         {{- include "kc.labels" . | nindent 8 }}
     spec:
-      # Restricted-v2 friendly: OpenShift picks the uid (the image is group-0 writable).
+      # Restricted-v2 friendly: OpenShift picks the uid (the image gives group 0 write access to /opt/keycloak).
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -26,8 +26,8 @@ spec:
       containers:
         - name: keycloak
           image: {{ required "image is required" .Values.image | quote }}
-          # Production mode. Not --optimized: that needs an image built for this configuration, and we run Red
-          # Hat's image unchanged; Keycloak builds its configuration at start instead (about a minute).
+          # Production mode. Not --optimized: that needs an image built for this configuration, and we run the
+          # upstream image unchanged; Keycloak builds its configuration at start instead (about a minute).
           args: [start, --import-realm]
           ports:
             - name: http

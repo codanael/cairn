@@ -1,6 +1,7 @@
-# ADR 0015: A Keycloak of our own on the OpenShift sandbox
+# ADR 0016: A Keycloak of our own on the OpenShift sandbox
 
-- Status: proposed (the image needs the owner's approval, see below)
+- Status: proposed (the image is an exception to ADR 0005 and needs the
+  owner's approval, see below)
 - Date: 2026-12-08
 
 ## Context
@@ -19,8 +20,8 @@ Images found (December 2026):
 | Option | For | Against |
 |---|---|---|
 | Red Hat hardened image (`registry.access.redhat.com/hi/`) | Approved by [ADR 0005](0005-hardened-base-images.md). | There is none for Keycloak. The catalog (Project Hummingbird) has language runtimes, databases and web servers, no Keycloak. |
-| Red Hat build of Keycloak, `registry.redhat.io/rhbk/keycloak-rhel9` (chosen) | Made and patched by Red Hat on RHEL 9, with errata for each fix (26.6.8: RHSA-2026:95762). The same vendor as our other images. Runs on OpenShift with any uid. | Not under the approved prefix. `registry.redhat.io` needs a login (the deploy's `REDHAT_REGISTRY_*` secrets). A Red Hat subscription covers production use; the sandbox is development use. |
-| Upstream `quay.io/keycloak/keycloak` | No login. | Another vendor (community builds), no errata; further from ADR 0005. |
+| Red Hat build of Keycloak, `registry.redhat.io/rhbk/keycloak-rhel9` | Made and patched by Red Hat on RHEL 9, with errata for each fix. The same vendor as our other images. Runs on OpenShift with any uid. | Not under the approved prefix. `registry.redhat.io` needs a login, and the repository has no Red Hat registry account: its `REDHAT_REGISTRY_USER` and `REDHAT_REGISTRY_TOKEN` secrets are empty (seen in the deploy log), so the deploy cannot pull it. |
+| Upstream `quay.io/keycloak/keycloak` (chosen) | Apache-2.0, anonymous pull. Built by the Keycloak project on UBI 9 micro, rebuilt for base image fixes. Gives group 0 write access to `/opt/keycloak`, so it runs on OpenShift with any uid. | Not under the approved prefix. Community builds, no errata. |
 
 Storage:
 
@@ -32,19 +33,45 @@ Storage:
 
 ## Decision
 
-- **Image**: the Red Hat build of Keycloak, version 26.6.8, x86_64, pulled by
-  digest (`registry.redhat.io/rhbk/keycloak-rhel9:26.6@sha256:c5223e59...`,
-  pinned in `deploy/targets/openshift/deploy`). The deploy copies it
-  unchanged to the cluster's own registry, like our other images, so the
-  cluster pulls nothing from the internet. We build no image from it, so
-  `ci/check_base_images.py` is not involved. **This is an exception to ADR
-  0005 and needs the owner's approval.** It is for the sandbox only.
+- **Image**: upstream Keycloak 26.8.2, pulled anonymously by version and
+  digest of its multi-arch index
+  (`quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c2...`, pinned in
+  `deploy/targets/openshift/deploy`; the runner pulls linux/amd64). The
+  deploy copies it unchanged to the cluster's own registry, like our other
+  images, so the cluster pulls nothing from the internet. We build no image
+  from it, so `ci/check_base_images.py` is not involved. **This is an
+  exception to ADR 0005 and needs the owner's approval.** Why: no hardened
+  Keycloak image exists, and the Red Hat build of Keycloak needs a Red Hat
+  registry account that the repository does not have. It is for the sandbox
+  only. **When the owner adds the `REDHAT_REGISTRY_*` secrets, swap to the
+  Red Hat build of Keycloak** (`registry.redhat.io/rhbk/keycloak-rhel9`,
+  same settings): change the pinned image in the deploy script and the row
+  in `docs/dependencies.md`. Until then the Red Hat login stays optional.
 - **Chart** `deploy/helm/cairn-keycloak`: one pod (`Recreate`, local cache),
   production mode (`start`, not `start-dev`), `KC_HOSTNAME` set to the Route's
   URL, plain HTTP behind an edge TLS Route (`KC_PROXY_HEADERS=xforwarded`),
   health probes on the management port 9000. Not `--optimized`: that needs an
   image built for our options; Keycloak builds them at start instead (about a
   minute more). No fixed uid: it runs under OpenShift's restricted SCC.
+  The settings were checked against the Keycloak 26 server guides:
+  - `KC_BOOTSTRAP_ADMIN_USERNAME` and `KC_BOOTSTRAP_ADMIN_PASSWORD` make the
+    first administrator at the first start
+    (<https://www.keycloak.org/server/configuration>);
+  - `KC_HEALTH_ENABLED=true` puts `/health/started`, `/health/ready` and
+    `/health/live` on the management port 9000
+    (<https://www.keycloak.org/observability/health>); it is a build option,
+    which works here because `start` without `--optimized` builds first;
+  - `KC_HOSTNAME` may be a full URL (`https://<host>`)
+    (<https://www.keycloak.org/server/hostname>);
+  - TLS ends at the proxy, so `KC_HTTP_ENABLED=true` is required, with
+    `KC_PROXY_HEADERS=xforwarded` for the router's `X-Forwarded-*` headers
+    (<https://www.keycloak.org/server/reverseproxy>);
+  - `KC_DB=postgres` with `KC_DB_URL_HOST`, `KC_DB_URL_PORT`,
+    `KC_DB_URL_DATABASE`, `KC_DB_USERNAME` and `KC_DB_PASSWORD`
+    (<https://www.keycloak.org/server/db>);
+  - `start --import-realm` imports the `.json` files of
+    `/opt/keycloak/data/import` and skips a realm that already exists
+    (<https://www.keycloak.org/server/importExport>).
 - **Storage**: a second `cairn-dev-postgres` release, `<release>-keycloak-db`,
   user and database `keycloak`, 1 GiB volume, kept across deploys.
 - **Realm** `cairn`, imported at start (`--import-realm`) from a ConfigMap
@@ -65,7 +92,9 @@ Storage:
   install (random, 32 characters) and keeps them: `lookup` reads the existing
   value on upgrades, and `helm.sh/resource-policy: keep` keeps the Secret
   after an uninstall. The realm file holds only `${...}` placeholders, which
-  Keycloak fills from the pod's environment at import. Secrets:
+  Keycloak fills from the pod's environment at import ("You are able to use
+  placeholders to resolve values from environment variables for any realm
+  configuration", <https://www.keycloak.org/server/importExport>). Secrets:
   `<release>-admin` (admin console), `<release>-importer` (client secret),
   `<release>-demo-users` (one key per demo user).
 - **Host names**: the deploy sets both Route hosts itself, to the names
@@ -83,14 +112,16 @@ Storage:
 
 ## Consequences
 
-- The deploy needs `REDHAT_REGISTRY_USER` and `REDHAT_REGISTRY_TOKEN`
-  (no longer optional while sign-in is on).
+- The deploy needs no Red Hat registry account: `REDHAT_REGISTRY_USER` and
+  `REDHAT_REGISTRY_TOKEN` stay optional.
 - Keycloak adds about 1 GiB of memory limit and 1 to 2 minutes to a deploy.
 - A change to the realm file does not change an existing realm: the import
   skips it. Change the realm in the admin console, or delete the Keycloak
   release and its database to import it again.
 - Updates of the image are by hand (Renovate does not read the script):
-  check Red Hat's errata for `rhbk/keycloak-rhel9`.
+  check the Keycloak releases (<https://www.keycloak.org/downloads>) and the
+  tag's digest on quay.io. The project rebuilds a tag when its base image
+  gets fixes, so the same version can get a new digest.
 - This replaces the last consequence of ADR 0011 ("Until the deploy
   environment has a Keycloak URL, its deploy script passes `auth.mode=open`").
 - Production still uses the company's Keycloak (ADR 0007); this chart is not
