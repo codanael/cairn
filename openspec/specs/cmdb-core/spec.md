@@ -261,3 +261,74 @@ relationships. Running it again SHALL create no duplicates. The Helm chart SHALL
 
 - **WHEN** the demo job runs twice
 - **THEN** the second run creates no CI and no relationship
+
+### Requirement: Metamodel for edit forms
+
+`GET /classes/{code}/attributes` SHALL list the attributes a CI of the class may have, inherited ones included, with
+label, type, allowed values and whether they are required. `GET /classes/{code}/relationship-rules` SHALL list the
+relationships a CI of the class may have, in both directions, read from its side. `GET /lifecycle-states` SHALL list
+the lifecycle states in order. An unknown class SHALL be 404.
+
+#### Scenario: AC21 attributes and rules of a class
+
+- **WHEN** a client asks for the attributes and the relationship rules of `server`
+- **THEN** the attributes of `host` are included, and the rules on `host` are listed in both directions
+
+### Requirement: Edits do not overwrite each other
+
+`PATCH /cis/{id}` SHALL accept the `row_version` the client read. If the CI changed since, it SHALL answer 409 and
+change nothing.
+
+#### Scenario: AC22 stale edit
+
+- **WHEN** a client sends an old `row_version`
+- **THEN** the API answers 409 and the CI keeps its current values
+
+### Requirement: Symmetric relationships are stored once
+
+A live symmetric relationship (such as `connected_to`) SHALL NOT be stored again in the other direction.
+
+#### Scenario: AC23 reverse edge
+
+- **WHEN** A is connected to B and a client links B to A with the same type
+- **THEN** the API answers 422
+
+### Requirement: Change headers in any language
+
+`X-Actor`, `X-Change-Reason` and `X-Change-Ticket` MAY be percent-encoded UTF-8; the API SHALL store the decoded
+text.
+
+#### Scenario: AC24 encoded name
+
+- **WHEN** a client sends `X-Actor: %C5%81ukasz`
+- **THEN** the change set records `Łukasz`
+
+### Requirement: CSV import
+
+`POST /imports/cis` SHALL read a CSV file (UTF-8; comma, semicolon or tab) with the columns `class`, `name`, an
+optional `lifecycle` and one column per attribute code. A row SHALL update the live CI of its class with its name
+(case ignored) or create one; an empty cell SHALL change nothing. `POST /imports/relationships` SHALL read the columns
+`source_class`, `source_name`, `rel_type`, `target_class`, `target_name`, where a class may group others, and SHALL
+leave a live relationship unchanged. Without `apply`, nothing SHALL be written. With `apply`, all rows SHALL be
+written in one change set, or none when any row has an error (422). Every row SHALL be reported with its line, what
+it does and what is wrong with it. Matching by class and name is temporary, until reconciliation exists.
+
+#### Scenario: AC25 check
+
+- **WHEN** a client sends a file without `apply`
+- **THEN** each row says whether it creates, updates, changes nothing or has an error, and nothing is written
+
+#### Scenario: AC26 all or nothing
+
+- **WHEN** a client sends a file with `apply` and one row has an error
+- **THEN** the API answers 422 with every row's problems, and nothing is written
+
+#### Scenario: AC27 same file twice
+
+- **WHEN** the same file is imported twice
+- **THEN** the second import changes nothing and writes no new version
+
+#### Scenario: AC28 volume
+
+- **WHEN** a file of 5,000 CIs is imported
+- **THEN** it is checked and written in under 10 seconds

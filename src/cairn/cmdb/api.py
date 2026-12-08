@@ -7,16 +7,19 @@ Other modules import only this file. Validation of attributes and of class pairs
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from cairn.cmdb import store
+from cairn.cmdb import csv_rows, store
 
 router = APIRouter(tags=["cmdb"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
     404: {"description": "No such item"},
+    409: {"description": "The CI changed since `row_version`: read it again"},
     422: {"description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"},
 }
 
@@ -38,6 +41,9 @@ class CIPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1)
     lifecycle: str | None = None
     attrs: dict[str, JsonValue] | None = None
+    row_version: int | None = Field(
+        default=None, ge=1, le=2_147_483_647, description="Change the CI only if it is still at this version; else 409"
+    )
 
 
 class CI(BaseModel):
@@ -144,6 +150,34 @@ class CIClass(BaseModel):
     is_abstract: bool = Field(description="Abstract classes group others and have no CIs of their own")
 
 
+class AttributeDefinition(BaseModel):
+    code: str
+    label: str
+    data_type: Literal[
+        "string", "text", "int", "decimal", "bool", "date", "timestamp", "enum", "ip", "cidr", "mac", "ci_ref", "json"
+    ]
+    enum_values: list[str] | None = Field(description="The allowed values of an `enum`; null for other types")
+    ref_class: str | None = Field(description="For a `ci_ref`: the class the CI must be of; null means any")
+    is_required: bool
+
+
+class LifecycleState(BaseModel):
+    code: str
+    label: str
+    is_operational: bool = Field(description="Operational CIs carry and receive impact")
+
+
+class RelationshipRule(BaseModel):
+    rel_type: str = Field(description="Code of the relationship type, e.g. `runs_on`")
+    direction: Literal["outgoing", "incoming"] = Field(
+        description="`outgoing`: a CI of this class is the source; `incoming`: it is the target"
+    )
+    label: str = Field(description="The relationship read from this class, e.g. `runs on` or `hosts`")
+    other_class: str = Field(description="Code of the class at the other end; its subclasses are allowed too")
+    other_class_label: str
+    max_targets: int | None = Field(description="For `outgoing`: most targets per source; null means no limit")
+
+
 class SinglePointOfFailure(BaseModel):
     ci: CIRef = Field(
         description="The application or business service, or an instance with no live host or cluster recorded"
@@ -175,14 +209,27 @@ class Version(BaseModel):
     change_set: ChangeSet
 
 
+def _text(value: str | None) -> str | None:
+    """A change header as text: headers hold only Latin-1, so clients may percent-encode UTF-8 (`Lukasz` as is,
+    `%C5%81ukasz` for `Łukasz`)."""
+    return None if value is None else unquote(value, errors="strict") if "%" in value else value
+
+
 def _change(actor: str | None, reason: str | None, ticket: str | None) -> store.Change:
     # Until authentication (#12) the actor is whatever the caller declares.
+    try:
+        actor, reason, ticket = _text(actor), _text(reason), _text(ticket)
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "change headers must be UTF-8") from exc
     return store.Change(actor=actor or "anonymous", reason=reason, ticket=ticket)
 
 
-Actor = Annotated[str | None, Header(alias="X-Actor", description="Who makes the change (until sign-in exists)")]
-Reason = Annotated[str | None, Header(alias="X-Change-Reason", description="Why: stored in the change set")]
-Ticket = Annotated[str | None, Header(alias="X-Change-Ticket", description="Change or incident reference")]
+_ENCODED = "; may be percent-encoded UTF-8"
+Actor = Annotated[
+    str | None, Header(alias="X-Actor", description="Who makes the change (until sign-in exists)" + _ENCODED)
+]
+Reason = Annotated[str | None, Header(alias="X-Change-Reason", description="Why: stored in the change set" + _ENCODED)]
+Ticket = Annotated[str | None, Header(alias="X-Change-Ticket", description="Change or incident reference" + _ENCODED)]
 
 
 def _or_404(row: object | None, what: str) -> object:
@@ -244,7 +291,9 @@ async def get_ci(ci_id: uuid.UUID, request: Request) -> CI:
     return CI.model_validate(_or_404(row, "CI"))
 
 
-@router.patch("/cis/{ci_id}", operation_id="update_ci", responses={404: _ERRORS[404], 422: _ERRORS[422]})
+@router.patch(
+    "/cis/{ci_id}", operation_id="update_ci", responses={404: _ERRORS[404], 409: _ERRORS[409], 422: _ERRORS[422]}
+)
 async def update_ci(
     ci_id: uuid.UUID,
     body: CIPatch,
@@ -253,7 +302,10 @@ async def update_ci(
     x_reason: Reason = None,
     x_ticket: Ticket = None,
 ) -> CI:
-    """Change the name, lifecycle or attributes of a CI."""
+    """Change the name, lifecycle or attributes of a CI.
+
+    Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
+    """
     async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
         row = await s.fetch(
             "update ci",
@@ -263,8 +315,11 @@ async def update_ci(
                 "name": body.name,
                 "lifecycle": body.lifecycle,
                 "attrs": None if body.attrs is None else store.json_param(body.attrs),
+                "row_version": body.row_version,
             },
         )
+    if isinstance(row, dict) and row.get("conflict") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the CI was changed by someone else: read it again")
     return CI.model_validate(_or_404(row, "CI"))
 
 
@@ -365,12 +420,160 @@ async def list_classes(request: Request) -> list[CIClass]:
     return [CIClass.model_validate(v) for v in _as_list(row)]
 
 
+@router.get("/classes/{code}/attributes", operation_id="class_attributes", responses={404: _ERRORS[404]})
+async def class_attributes(code: str, request: Request) -> list[AttributeDefinition]:
+    """The attributes a CI of this class may have, inherited ones included, root class first."""
+    async with store.session(request) as s:
+        row = await s.fetch("class attributes", store.CLASS_ATTRIBUTES, {"class": code})
+    return [AttributeDefinition.model_validate(v) for v in _as_list(_or_404(row, "class"))]
+
+
+@router.get(
+    "/classes/{code}/relationship-rules", operation_id="class_relationship_rules", responses={404: _ERRORS[404]}
+)
+async def class_relationship_rules(code: str, request: Request) -> list[RelationshipRule]:
+    """The relationships a CI of this class may have, in both directions, read from its side."""
+    async with store.session(request) as s:
+        row = await s.fetch("class relationship rules", store.CLASS_RELATIONSHIP_RULES, {"class": code})
+    return [RelationshipRule.model_validate(v) for v in _as_list(_or_404(row, "class"))]
+
+
+@router.get("/lifecycle-states", operation_id="list_lifecycle_states")
+async def list_lifecycle_states(request: Request) -> list[LifecycleState]:
+    """The lifecycle states a CI can be in, in their natural order."""
+    async with store.session(request) as s:
+        row = await s.fetch("list lifecycle states", store.LIFECYCLE_STATES)
+    return [LifecycleState.model_validate(v) for v in _as_list(row)]
+
+
 @router.get("/cis/{ci_id}/history", operation_id="history", responses={404: _ERRORS[404]})
 async def history(ci_id: uuid.UUID, request: Request) -> list[Version]:
     """Versions of the CI and of its relationships, oldest first, each with its diff and change set."""
     async with store.session(request) as s:
         row = await s.fetch("history", store.HISTORY, {"id": ci_id})
     return [Version.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+class ImportRow(BaseModel):
+    line: int = Field(description="Line of the file, counted from 1 with the header")
+    action: Literal["create", "update", "unchanged", "error"]
+    id: uuid.UUID | None = Field(description="The CI or relationship, once it exists")
+    item: str = Field(description="The row in words, e.g. `server web01` or `app01 runs on web01`")
+    messages: list[str] = Field(description="What is wrong with the row; empty when nothing is")
+
+
+class ImportResult(BaseModel):
+    applied: bool = Field(description="True when the rows were written; never when a row has an error")
+    total: int
+    created: int
+    updated: int
+    unchanged: int
+    errors: int
+    rows: list[ImportRow] = Field(description="One per row of the file, in line order")
+
+
+_CSV_BODY: dict[str, object] = {
+    "requestBody": {
+        "required": True,
+        "content": {"text/csv": {"schema": {"type": "string"}}},
+        "description": f"The CSV file, UTF-8, comma, semicolon or tab separated, at most {csv_rows.MAX_ROWS} rows",
+    }
+}
+_IMPORT_ERRORS: dict[int | str, dict[str, object]] = {
+    200: {"model": ImportResult, "description": "What each row does, or would do without `apply`"},
+    413: {"description": f"The file is larger than {csv_rows.MAX_BYTES // (1024 * 1024)} MiB"},
+    422: {
+        "description": "The file cannot be read, or (with `apply`) a row has an error and nothing was written",
+        "content": {
+            "application/json": {
+                "schema": {
+                    "anyOf": [
+                        {"$ref": "#/components/schemas/ImportResult"},
+                        {"type": "object", "properties": {"detail": {"type": "string"}}},
+                    ]
+                }
+            }
+        },
+    },
+}
+Apply = Annotated[bool, Query(description="Write the rows. Without it, only check them and say what would happen")]
+
+
+async def _csv_table(request: Request) -> csv_rows.Table:
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > csv_rows.MAX_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the file is too large")
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > csv_rows.MAX_BYTES:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the file is too large")
+    try:
+        return csv_rows.read(csv_rows.decode(bytes(raw)))
+    except csv_rows.CsvError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+async def _run_import(
+    request: Request, name: str, sql: str, params: dict[str, object], apply: bool, change: store.Change
+) -> Response | ImportResult:
+    reason = change.reason or "CSV import"
+    async with store.session(request, store.Change(change.actor, reason, change.ticket) if apply else None) as s:
+        row = await s.fetch(name, sql, {**params, "apply": apply})
+    result = ImportResult.model_validate(row)
+    if apply and not result.applied:
+        return JSONResponse(result.model_dump(mode="json"), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
+    return result
+
+
+@router.post(
+    "/imports/cis", operation_id="import_cis", openapi_extra=_CSV_BODY, responses=_IMPORT_ERRORS, response_model=None
+)
+async def import_cis(
+    request: Request, apply: Apply = False, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+) -> Response | ImportResult:
+    """Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.
+
+    In a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).
+
+    A row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes
+    nothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing
+    when any row has an error.
+    """
+    change = _change(x_actor, x_reason, x_ticket)
+    table = await _csv_table(request)
+    try:
+        rows = csv_rows.ci_rows(table)
+    except csv_rows.CsvError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    params: dict[str, object] = {"rows": store.json_array_param(rows), "decimal_comma": table.decimal_comma}
+    return await _run_import(request, "import cis", store.IMPORT_CIS, params, apply, change)
+
+
+@router.post(
+    "/imports/relationships",
+    operation_id="import_relationships",
+    openapi_extra=_CSV_BODY,
+    responses=_IMPORT_ERRORS,
+    response_model=None,
+)
+async def import_relationships(
+    request: Request, apply: Apply = False, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+) -> Response | ImportResult:
+    """Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,
+    `target_name`. A class may be one that groups others, such as `host`.
+
+    A relationship that is already live is unchanged. Without `apply`, nothing is written. With it, everything is
+    written in one transaction, or nothing when any row has an error.
+    """
+    change = _change(x_actor, x_reason, x_ticket)
+    table = await _csv_table(request)
+    try:
+        rows = csv_rows.relationship_rows(table)
+    except csv_rows.CsvError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    params: dict[str, object] = {"rows": store.json_array_param(rows)}
+    return await _run_import(request, "import relationships", store.IMPORT_RELATIONSHIPS, params, apply, change)
 
 
 def _as_list(value: object) -> list[object]:

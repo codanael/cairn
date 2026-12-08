@@ -29,4 +29,5 @@ The API keeps one connection pool per process, sized by `CAIRN_DB_POOL_MIN` (def
 
 ## Status
 
-Early development: the API, the data model and a read-only web UI are in place.
+Early development: the API, the data model and a web UI to find, create and edit CIs and
+their relationships, and a CSV import, are in place.

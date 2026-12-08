@@ -5,6 +5,40 @@ export type ClientOptions = {
 };
 
 /**
+ * AttributeDefinition
+ */
+export type AttributeDefinition = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Data Type
+     */
+    data_type: 'string' | 'text' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json';
+    /**
+     * Enum Values
+     *
+     * The allowed values of an `enum`; null for other types
+     */
+    enum_values: Array<string> | null;
+    /**
+     * Is Required
+     */
+    is_required: boolean;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Ref Class
+     *
+     * For a `ci_ref`: the class the CI must be of; null means any
+     */
+    ref_class: string | null;
+};
+
+/**
  * CI
  */
 export type Ci = {
@@ -148,6 +182,12 @@ export type CiPatch = {
      * Name
      */
     name?: string | null;
+    /**
+     * Row Version
+     *
+     * Change the CI only if it is still at this version; else 409
+     */
+    row_version?: number | null;
 };
 
 /**
@@ -352,7 +392,99 @@ export type ImpactedCi = {
     via: Array<string>;
 };
 
+/**
+ * ImportResult
+ */
+export type ImportResult = {
+    /**
+     * Applied
+     *
+     * True when the rows were written; never when a row has an error
+     */
+    applied: boolean;
+    /**
+     * Created
+     */
+    created: number;
+    /**
+     * Errors
+     */
+    errors: number;
+    /**
+     * Rows
+     *
+     * One per row of the file, in line order
+     */
+    rows: Array<ImportRow>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Unchanged
+     */
+    unchanged: number;
+    /**
+     * Updated
+     */
+    updated: number;
+};
+
+/**
+ * ImportRow
+ */
+export type ImportRow = {
+    /**
+     * Action
+     */
+    action: 'create' | 'update' | 'unchanged' | 'error';
+    /**
+     * Id
+     *
+     * The CI or relationship, once it exists
+     */
+    id: string | null;
+    /**
+     * Item
+     *
+     * The row in words, e.g. `server web01` or `app01 runs on web01`
+     */
+    item: string;
+    /**
+     * Line
+     *
+     * Line of the file, counted from 1 with the header
+     */
+    line: number;
+    /**
+     * Messages
+     *
+     * What is wrong with the row; empty when nothing is
+     */
+    messages: Array<string>;
+};
+
 export type JsonValue = unknown;
+
+/**
+ * LifecycleState
+ */
+export type LifecycleState = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Is Operational
+     *
+     * Operational CIs carry and receive impact
+     */
+    is_operational: boolean;
+    /**
+     * Label
+     */
+    label: string;
+};
 
 /**
  * Relationship
@@ -418,6 +550,46 @@ export type RelationshipIn = {
      * Target Id
      */
     target_id: string;
+};
+
+/**
+ * RelationshipRule
+ */
+export type RelationshipRule = {
+    /**
+     * Direction
+     *
+     * `outgoing`: a CI of this class is the source; `incoming`: it is the target
+     */
+    direction: 'outgoing' | 'incoming';
+    /**
+     * Label
+     *
+     * The relationship read from this class, e.g. `runs on` or `hosts`
+     */
+    label: string;
+    /**
+     * Max Targets
+     *
+     * For `outgoing`: most targets per source; null means no limit
+     */
+    max_targets: number | null;
+    /**
+     * Other Class
+     *
+     * Code of the class at the other end; its subclasses are allowed too
+     */
+    other_class: string;
+    /**
+     * Other Class Label
+     */
+    other_class_label: string;
+    /**
+     * Rel Type
+     *
+     * Code of the relationship type, e.g. `runs_on`
+     */
+    rel_type: string;
 };
 
 /**
@@ -571,19 +743,19 @@ export type CreateCiData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };
@@ -614,19 +786,19 @@ export type DeleteCiData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };
@@ -702,19 +874,19 @@ export type UpdateCiData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };
@@ -733,6 +905,10 @@ export type UpdateCiErrors = {
      * No such item
      */
     404: unknown;
+    /**
+     * The CI changed since `row_version`: read it again
+     */
+    409: unknown;
     /**
      * Unknown attribute, wrong type, class pair no rule allows, or invalid request
      */
@@ -883,6 +1059,78 @@ export type ListClassesResponses = {
 
 export type ListClassesResponse = ListClassesResponses[keyof ListClassesResponses];
 
+export type ClassAttributesData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/classes/{code}/attributes';
+};
+
+export type ClassAttributesErrors = {
+    /**
+     * No such item
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ClassAttributesError = ClassAttributesErrors[keyof ClassAttributesErrors];
+
+export type ClassAttributesResponses = {
+    /**
+     * Response Class Attributes
+     *
+     * Successful Response
+     */
+    200: Array<AttributeDefinition>;
+};
+
+export type ClassAttributesResponse = ClassAttributesResponses[keyof ClassAttributesResponses];
+
+export type ClassRelationshipRulesData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/classes/{code}/relationship-rules';
+};
+
+export type ClassRelationshipRulesErrors = {
+    /**
+     * No such item
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ClassRelationshipRulesError = ClassRelationshipRulesErrors[keyof ClassRelationshipRulesErrors];
+
+export type ClassRelationshipRulesResponses = {
+    /**
+     * Response Class Relationship Rules
+     *
+     * Successful Response
+     */
+    200: Array<RelationshipRule>;
+};
+
+export type ClassRelationshipRulesResponse = ClassRelationshipRulesResponses[keyof ClassRelationshipRulesResponses];
+
 export type HealthzData = {
     body?: never;
     path?: never;
@@ -898,6 +1146,146 @@ export type HealthzResponses = {
 };
 
 export type HealthzResponse = HealthzResponses[keyof HealthzResponses];
+
+export type ImportCisData = {
+    /**
+     * The CSV file, UTF-8, comma, semicolon or tab separated, at most 20000 rows
+     */
+    body: string;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Apply
+         *
+         * Write the rows. Without it, only check them and say what would happen
+         */
+        apply?: boolean;
+    };
+    url: '/imports/cis';
+};
+
+export type ImportCisErrors = {
+    /**
+     * The file is larger than 10 MiB
+     */
+    413: unknown;
+    /**
+     * The file cannot be read, or (with `apply`) a row has an error and nothing was written
+     */
+    422: ImportResult | {
+        detail?: string;
+    };
+};
+
+export type ImportCisError = ImportCisErrors[keyof ImportCisErrors];
+
+export type ImportCisResponses = {
+    /**
+     * What each row does, or would do without `apply`
+     */
+    200: ImportResult;
+};
+
+export type ImportCisResponse = ImportCisResponses[keyof ImportCisResponses];
+
+export type ImportRelationshipsData = {
+    /**
+     * The CSV file, UTF-8, comma, semicolon or tab separated, at most 20000 rows
+     */
+    body: string;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Apply
+         *
+         * Write the rows. Without it, only check them and say what would happen
+         */
+        apply?: boolean;
+    };
+    url: '/imports/relationships';
+};
+
+export type ImportRelationshipsErrors = {
+    /**
+     * The file is larger than 10 MiB
+     */
+    413: unknown;
+    /**
+     * The file cannot be read, or (with `apply`) a row has an error and nothing was written
+     */
+    422: ImportResult | {
+        detail?: string;
+    };
+};
+
+export type ImportRelationshipsError = ImportRelationshipsErrors[keyof ImportRelationshipsErrors];
+
+export type ImportRelationshipsResponses = {
+    /**
+     * What each row does, or would do without `apply`
+     */
+    200: ImportResult;
+};
+
+export type ImportRelationshipsResponse = ImportRelationshipsResponses[keyof ImportRelationshipsResponses];
+
+export type ListLifecycleStatesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/lifecycle-states';
+};
+
+export type ListLifecycleStatesResponses = {
+    /**
+     * Response List Lifecycle States
+     *
+     * Successful Response
+     */
+    200: Array<LifecycleState>;
+};
+
+export type ListLifecycleStatesResponse = ListLifecycleStatesResponses[keyof ListLifecycleStatesResponses];
 
 export type ReadyzData = {
     body?: never;
@@ -930,19 +1318,19 @@ export type CreateRelationshipData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };
@@ -973,19 +1361,19 @@ export type DeleteRelationshipData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };

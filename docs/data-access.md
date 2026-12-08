@@ -76,5 +76,5 @@ These are open owner decisions, not rules yet:
 - Functions and views are spread over migrations. Keeping one file per
   object, re-applied on every deploy, needs a change to `cairn.migrate`.
 - There is no large seed (about 5,000 CIs) for plan checks.
-- `PATCH /cis/{id}` does not check `row_version`, so two editors can
-  overwrite each other.
+- `PATCH /cis/{id}` checks `row_version` only when the client sends it. The
+  web UI always sends it; other clients may not.

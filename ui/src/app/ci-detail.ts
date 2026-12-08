@@ -1,9 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Ci, CiRelationship, Version } from './api';
 import { ApiError, ApiService } from './api.service';
+import { Author } from './author';
+import { ChangeFields } from './change-fields';
+import { saveErrorText } from './edit';
+import { RelAdd } from './rel-add';
 import {
   RelationshipGroup,
   attributeList,
@@ -17,7 +21,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, RelAdd, ChangeFields],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -26,6 +30,28 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (ci(); as c) {
       <h1>{{ c.name }}</h1>
+      @if (!c.deleted_at) {
+        <div class="actions">
+          <a [routerLink]="['/cis', c.id, 'edit']">Edit</a>
+          @if (!confirmDelete()) {
+            <button type="button" id="delete-ci" (click)="askDelete()">Delete</button>
+          }
+        </div>
+        @if (confirmDelete()) {
+          <form class="edit confirm" (submit)="remove($event, c)" novalidate aria-labelledby="del-title">
+            <h2 id="del-title" tabindex="-1">Delete {{ c.name }}?</h2>
+            <p>The item and its relationships are no longer shown. Their history is kept.</p>
+            @if (deleteError(); as message) {
+              <p class="message error" role="alert">{{ message }}</p>
+            }
+            <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div class="actions">
+              <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+              <button type="button" (click)="cancelDelete()">Cancel</button>
+            </div>
+          </form>
+        }
+      }
       <dl class="facts">
         <dt>Class</dt>
         <dd>{{ classLabel(c.class) }}</dd>
@@ -73,12 +99,41 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
                   <li>
                     <a [routerLink]="['/cis', r.ci.id]">{{ r.ci.name }}</a>
                     <span class="muted"> · {{ classLabel(r.ci.class) }}</span>
+                    @if (!c.deleted_at) {
+                      @if (unlinking() === r.id) {
+                        <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
+                          <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
+                          @if (unlinkError(); as message) {
+                            <p class="message error" role="alert">{{ message }}</p>
+                          }
+                          <app-change-fields prefix="u" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                          <div class="actions">
+                            <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+                            <button type="button" (click)="cancelUnlink(r.id)">Cancel</button>
+                          </div>
+                        </form>
+                      } @else {
+                        <button
+                          type="button"
+                          class="link"
+                          [id]="'remove-' + r.id"
+                          (click)="askUnlink(r.id)"
+                          [attr.aria-label]="'Remove ' + g.label + ' ' + r.ci.name"
+                        >
+                          Remove
+                        </button>
+                      }
+                    }
                   </li>
                 }
               </ul>
             </section>
           }
         }
+      }
+
+      @if (!c.deleted_at) {
+        <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
       }
 
       <h2>History</h2>
@@ -139,6 +194,8 @@ export class CiDetail {
 
   private readonly api = inject(ApiService);
   private readonly title = inject(Title);
+  private readonly router = inject(Router);
+  private readonly writer = inject(Author);
 
   protected readonly ci = signal<Ci | null>(null);
   protected readonly failure = signal<string | null>(null);
@@ -148,12 +205,21 @@ export class CiDetail {
   protected readonly versions = signal<Version[]>([]);
   protected readonly attributes = signal<{ key: string; value: string }[]>([]);
   protected readonly words = words;
-  private labels = new Map<string, string>();
+  protected readonly labelMap = signal(new Map<string, string>());
+  protected readonly confirmDelete = signal(false);
+  protected readonly deleteError = signal<string | null>(null);
+  protected readonly unlinking = signal<string | null>(null);
+  protected readonly unlinkError = signal<string | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly author = signal(this.writer.name());
+  protected readonly reason = signal('');
+  protected readonly ticket = signal('');
+  protected readonly currentRels = signal<CiRelationship[]>([]);
   private latest = 0;
 
   constructor() {
     this.api.classes().then(
-      (classes) => (this.labels = new Map(classes.map((c) => [c.code, c.label]))),
+      (classes) => this.labelMap.set(new Map(classes.map((c) => [c.code, c.label]))),
       () => undefined,
     );
     effect(() => {
@@ -163,7 +229,7 @@ export class CiDetail {
   }
 
   protected classLabel(code: string): string {
-    return this.labels.get(code) ?? words(code);
+    return this.labelMap().get(code) ?? words(code);
   }
 
   protected describe(v: Version): string[] {
@@ -174,21 +240,116 @@ export class CiDetail {
     return section.state === 'error' ? section.message : '';
   }
 
+  protected askDelete(): void {
+    this.confirmDelete.set(true);
+    focusSoon('del-title');
+  }
+
+  protected cancelDelete(): void {
+    this.confirmDelete.set(false);
+    this.deleteError.set(null);
+    focusSoon('delete-ci');
+  }
+
+  protected askUnlink(id: string): void {
+    this.unlinking.set(id);
+    this.unlinkError.set(null);
+    focusSoon(`unlink-${id}`);
+  }
+
+  protected cancelUnlink(id: string): void {
+    this.unlinking.set(null);
+    this.unlinkError.set(null);
+    focusSoon(`remove-${id}`);
+  }
+
+  private change() {
+    this.writer.remember(this.author());
+    return { actor: this.author(), reason: this.reason(), ticket: this.ticket() };
+  }
+
+  protected async remove(event: Event, c: Ci): Promise<void> {
+    event.preventDefault();
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await this.api.deleteCi(c.id, this.change());
+      await this.router.navigate(['/']);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : null;
+      this.deleteError.set(saveErrorText(status, e instanceof ApiError ? e.message : '', 'The deletion'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async unlink(event: Event, r: CiRelationship): Promise<void> {
+    event.preventDefault();
+    const id = this.id();
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.unlinkError.set(null);
+    try {
+      await this.api.deleteRelationship(r.id, this.change());
+      this.unlinking.set(null);
+      this.reason.set('');
+      this.ticket.set('');
+      this.refresh(id);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : null;
+      this.unlinkError.set(saveErrorText(status, e instanceof ApiError ? e.message : '', 'The removal'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Load the relationships and the history again, after a change. */
+  protected refresh(id: string): void {
+    this.loadSections(id, this.latest);
+  }
+
   private async load(id: string): Promise<void> {
     const ticket = ++this.latest;
     const current = () => ticket === this.latest;
     this.ci.set(null);
     this.failure.set(null);
+    this.confirmDelete.set(false);
+    this.deleteError.set(null);
+    this.unlinking.set(null);
+    this.unlinkError.set(null);
     this.relationships.set({ state: 'loading' });
     this.history.set({ state: 'loading' });
     this.title.setTitle('Configuration item · Cairn');
 
     const failed = (e: unknown, what: string) => errorText(e instanceof ApiError ? e.status : null, what);
+    this.loadSections(id, ticket);
 
+    try {
+      const ci = await this.api.getCi(id);
+      if (current()) {
+        this.ci.set(ci);
+        this.attributes.set(attributeList(ci.attrs));
+        this.title.setTitle(`${ci.name} · Cairn`);
+      }
+    } catch (e) {
+      if (current()) {
+        this.failure.set(failed(e, e instanceof ApiError && e.status === 404 ? 'This configuration item' : 'The configuration item'));
+      }
+    }
+  }
+
+  private loadSections(id: string, ticket: number): void {
+    const current = () => ticket === this.latest;
+    const failed = (e: unknown, what: string) => errorText(e instanceof ApiError ? e.status : null, what);
     this.api.relationships(id).then(
       (rels) => {
         if (current()) {
           this.groups.set(groupRelationships(rels));
+          this.currentRels.set(rels);
           this.relationships.set({ state: 'ready', value: rels });
         }
       },
@@ -203,17 +364,10 @@ export class CiDetail {
       },
       (e: unknown) => current() && this.history.set({ state: 'error', message: failed(e, 'The history') }),
     );
-    try {
-      const ci = await this.api.getCi(id);
-      if (current()) {
-        this.ci.set(ci);
-        this.attributes.set(attributeList(ci.attrs));
-        this.title.setTitle(`${ci.name} · Cairn`);
-      }
-    } catch (e) {
-      if (current()) {
-        this.failure.set(failed(e, e instanceof ApiError && e.status === 404 ? 'This configuration item' : 'The configuration item'));
-      }
-    }
   }
+}
+
+/** Move the focus to an element once the view has drawn it. */
+function focusSoon(id: string): void {
+  setTimeout(() => document.getElementById(id)?.focus());
 }

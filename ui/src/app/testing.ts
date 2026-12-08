@@ -1,6 +1,6 @@
 import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { Ci, CiClass, CiPage, CiRelationship, Version } from './api';
-import { ApiError, ApiService } from './api.service';
+import { AttributeDefinition, Ci, CiClass, CiIn, ImportResult, CiPage, CiPatch, CiRelationship, LifecycleState, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
+import { ApiError, ApiService, Change } from './api.service';
 import { routes } from './app.routes';
 
 /** An ApiService stand-in; each test overrides what it needs. */
@@ -32,6 +32,66 @@ export class FakeApi implements Partial<ApiService> {
   }
   classes(): Promise<CiClass[]> {
     return Promise.resolve(this.classList);
+  }
+
+  attrDefs: AttributeDefinition[] = [];
+  rules: RelationshipRule[] = [];
+  states: LifecycleState[] = [
+    { code: 'planned', label: 'Planned', is_operational: false },
+    { code: 'active', label: 'Active', is_operational: true },
+  ];
+  /** Every write, in order: [operation, arguments...]. */
+  writes: unknown[][] = [];
+  /** The next write fails with this error. */
+  writeError: ApiError | null = null;
+
+  attributes(): Promise<AttributeDefinition[]> {
+    return Promise.resolve(this.attrDefs);
+  }
+  relationshipRules(): Promise<RelationshipRule[]> {
+    return Promise.resolve(this.rules);
+  }
+  lifecycleStates(): Promise<LifecycleState[]> {
+    return Promise.resolve(this.states);
+  }
+  createCi(body: CiIn, change: Change): Promise<Ci> {
+    return this.write(['createCi', body, change], { ...ci('new-id', body.name, body.class), attrs: body.attrs ?? {} });
+  }
+  updateCi(id: string, body: CiPatch, change: Change): Promise<Ci> {
+    return this.write(['updateCi', id, body, change], ci(id, body.name ?? 'x', 'server'));
+  }
+  deleteCi(id: string, change: Change): Promise<void> {
+    return this.write(['deleteCi', id, change], undefined);
+  }
+  createRelationship(body: RelationshipIn, change: Change): Promise<Relationship> {
+    return this.write(['createRelationship', body, change], {
+      id: 'r-new',
+      rel_type: body.rel_type,
+      source_id: body.source_id,
+      target_id: body.target_id,
+      attrs: {},
+      row_version: 1,
+      created_at: '2026-12-01T10:00:00Z',
+      deleted_at: null,
+    });
+  }
+  deleteRelationship(id: string, change: Change): Promise<void> {
+    return this.write(['deleteRelationship', id, change], undefined);
+  }
+
+  /** The answer to the next importCsv call. */
+  importAnswer: ImportResult | ApiError = { applied: false, total: 0, created: 0, updated: 0, unchanged: 0, errors: 0, rows: [] };
+  imports: unknown[][] = [];
+  importCsv(kind: string, csv: string, apply: boolean, change: Change): Promise<ImportResult> {
+    this.imports.push([kind, csv, apply, change]);
+    return settle(this.importAnswer);
+  }
+
+  private write<T>(call: unknown[], result: T): Promise<T> {
+    this.writes.push(call);
+    const error = this.writeError;
+    this.writeError = null;
+    return error ? Promise.reject(error) : Promise.resolve(result);
   }
 }
 

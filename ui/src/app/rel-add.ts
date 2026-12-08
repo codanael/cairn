@@ -1,0 +1,204 @@
+import { Component, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { CiSummary, RelationshipRule } from './api';
+import { ApiError, ApiService } from './api.service';
+import { Author } from './author';
+import { ChangeFields } from './change-fields';
+import { saveErrorText } from './edit';
+import { errorText } from './format';
+
+const MATCHES = 20;
+
+/** The form that links a CI to another one, with the relationship types its class allows. */
+@Component({
+  selector: 'app-rel-add',
+  imports: [ChangeFields],
+  template: `
+    @if (rulesError(); as message) {
+      <p class="message error" role="alert">{{ message }}</p>
+    } @else if (rules().length > 0) {
+      <form class="edit" (submit)="add($event)" novalidate aria-labelledby="rel-add-title">
+        <h3 id="rel-add-title">Add a relationship</h3>
+        @if (failure(); as message) {
+          <p class="message error" role="alert">{{ message }}</p>
+        }
+        <div class="field">
+          <label for="r-type">Relationship</label>
+          <select id="r-type" #rt (change)="chooseRule(rt.value)">
+            <option value="" [selected]="rule() === null">Choose a relationship</option>
+            @for (r of rules(); track $index) {
+              <option [value]="$index" [selected]="r === rule()">{{ r.label }} · {{ r.other_class_label }}</option>
+            }
+          </select>
+        </div>
+        @if (rule(); as r) {
+          <div class="field">
+            <label for="r-search">{{ r.other_class_label }}</label>
+            <input
+              id="r-search"
+              type="search"
+              #q
+              [value]="query()"
+              (input)="search(q.value)"
+              (keydown.enter)="$event.preventDefault()"
+              placeholder="Part of a name"
+            />
+          </div>
+          @if (matchError(); as message) {
+            <p class="message error" role="alert">{{ message }}</p>
+          } @else if (matches(); as found) {
+            @if (found.length === 0) {
+              <p class="muted">No item matches.</p>
+            } @else {
+              <fieldset class="choices">
+                <legend class="visually-hidden">Matching items</legend>
+                @for (m of found; track m.id) {
+                  <label>
+                    <input type="radio" name="r-other" [value]="m.id" [checked]="m.id === picked()" (change)="picked.set(m.id)" />
+                    {{ m.name }} <span class="muted">· {{ classLabel(m.class) }}</span>
+                  </label>
+                }
+              </fieldset>
+              @if (more()) {
+                <p class="muted">More items match. Type more of the name.</p>
+              }
+            }
+          }
+          <app-change-fields prefix="r" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+          <div class="actions">
+            <button type="submit" class="primary" [disabled]="!picked() || saving()">Add</button>
+          </div>
+        }
+      </form>
+    }
+  `,
+})
+export class RelAdd {
+  readonly ciId = input.required<string>();
+  readonly classCode = input.required<string>();
+  readonly labels = input<Map<string, string>>(new Map());
+  /** The live relationships of the CI: items already linked by a type are not offered again for it. */
+  readonly existing = input<{ rel_type: string; ci: { id: string } }[]>([]);
+  /** Emitted after a relationship was created. */
+  readonly added = output();
+
+  private readonly api = inject(ApiService);
+  private readonly writer = inject(Author);
+
+  protected readonly rules = signal<RelationshipRule[]>([]);
+  protected readonly rulesError = signal<string | null>(null);
+  protected readonly rule = signal<RelationshipRule | null>(null);
+  protected readonly matches = signal<CiSummary[] | null>(null);
+  protected readonly more = signal(false);
+  protected readonly matchError = signal<string | null>(null);
+  protected readonly picked = signal<string | null>(null);
+  protected readonly author = signal(this.writer.name());
+  protected readonly reason = signal('');
+  protected readonly ticket = signal('');
+  protected readonly failure = signal<string | null>(null);
+  protected readonly saving = signal(false);
+  protected readonly query = signal('');
+  private latest = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    effect(() => {
+      const code = this.classCode();
+      untracked(() => void this.loadRules(code));
+    });
+  }
+
+  protected classLabel(code: string): string {
+    return this.labels().get(code) ?? code;
+  }
+
+  private async loadRules(code: string): Promise<void> {
+    this.rule.set(null);
+    try {
+      this.rules.set(await this.api.relationshipRules(code));
+      this.rulesError.set(null);
+    } catch (e) {
+      this.rulesError.set(errorText(e instanceof ApiError ? e.status : null, 'The relationships this item can have'));
+    }
+  }
+
+  protected chooseRule(index: string): void {
+    clearTimeout(this.timer);
+    this.rule.set(index === '' ? null : (this.rules()[Number(index)] ?? null));
+    this.picked.set(null);
+    this.failure.set(null);
+    this.query.set('');
+    void this.find();
+  }
+
+  protected search(text: string): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.query.set(text.trim());
+      void this.find();
+    }, 250);
+  }
+
+  private async find(): Promise<void> {
+    const rule = this.rule();
+    const ticket = ++this.latest;
+    this.matches.set(null);
+    if (!rule) {
+      return;
+    }
+    try {
+      const linked = new Set(this.existing().filter((r) => r.rel_type === rule.rel_type).map((r) => r.ci.id));
+      linked.add(this.ciId());
+      const page = await this.api.listCis({
+        q: this.query() || undefined,
+        class: rule.other_class,
+        limit: Math.min(200, MATCHES + 1 + linked.size),
+      });
+      if (ticket === this.latest) {
+        const others = page.items.filter((c) => !linked.has(c.id));
+        this.more.set(others.length > MATCHES);
+        this.matches.set(others.slice(0, MATCHES));
+        this.matchError.set(null);
+        if (!others.some((c) => c.id === this.picked())) {
+          this.picked.set(null);
+        }
+      }
+    } catch (e) {
+      if (ticket === this.latest) {
+        this.matchError.set(errorText(e instanceof ApiError ? e.status : null, 'The matching items'));
+      }
+    }
+  }
+
+  protected async add(event: Event): Promise<void> {
+    event.preventDefault();
+    const rule = this.rule();
+    const other = this.picked();
+    if (!rule || !other || this.saving()) {
+      return;
+    }
+    const [source, target] = rule.direction === 'outgoing' ? [this.ciId(), other] : [other, this.ciId()];
+    this.writer.remember(this.author());
+    this.saving.set(true);
+    this.failure.set(null);
+    try {
+      await this.api.createRelationship(
+        { rel_type: rule.rel_type, source_id: source, target_id: target },
+        { actor: this.author(), reason: this.reason(), ticket: this.ticket() },
+      );
+      this.reason.set('');
+      this.ticket.set('');
+      this.picked.set(null);
+      this.added.emit();
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : null;
+      this.failure.set(
+        status === 409
+          ? 'These two items are already linked this way.'
+          : saveErrorText(status, e instanceof ApiError ? e.message : '', 'The relationship'),
+      );
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}
