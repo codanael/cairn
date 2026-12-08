@@ -67,9 +67,8 @@ done
 dnf install "${dnf_opts[@]}" --installroot="$root" --releasever=10 --setopt=reposdir="$repos" \
 	"${provides[@]}" bash glibc-common fontconfig dejavu-sans-fonts
 
-# The keys rpm imported must be the pinned ones (key ids: the last 8 hex digits of v4 fingerprints, and digits 9 to 16
-# of the v6 fingerprint of release key 4).
-pinned=" fd431d51 05707a62 5a6340b3 "
+# The keys rpm imported must be the pinned ones, by full fingerprint (rpm 6 gives it as the version of gpg-pubkey).
+pinned=" 567e347ad0044ade55ba8a5f199e2f91fd431d51 fcd355b305707a62da143ab6e422397e50fe8467a2a95343d246d6276afedf8f 7e4624258c406535d56d6f135054e4a45a6340b3 "
 for key in $(rpm --root "$root" -q gpg-pubkey --qf '%{version}\n'); do
 	if [[ "$pinned" != *" ${key,,} "* ]]; then
 		echo "install-browser: unexpected signing key $key" >&2
