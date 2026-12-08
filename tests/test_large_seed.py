@@ -205,6 +205,13 @@ def test_the_large_seed_is_refused_on_a_database_with_real_cis(postgres: Postgre
     assert _scalar(url, "select count(*) from cmdb.ci where name like 'demo-%'") == 0
 
 
+def test_the_large_seed_is_not_loaded_without_the_option(postgres: Postgres) -> None:
+    url = _fresh_database(postgres)
+    demo.load(url)
+    assert _scalar(url, "select count(*) from cmdb.ci where name like 'demo-big-%'") == 0
+    assert _scalar(url, "select count(*) from cmdb.ci where name = 'demo-app-billing'") == 1
+
+
 def test_the_command_offers_the_large_option() -> None:
     out = io.StringIO()
     with contextlib.redirect_stdout(out), pytest.raises(SystemExit) as stop:

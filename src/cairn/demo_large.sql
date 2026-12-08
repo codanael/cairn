@@ -15,7 +15,7 @@
 --   redhat_cluster     30    for database instances in `cluster` mode
 --   windows_cluster    10    2 Windows VMs each
 --   openshift_workload 50    3 OpenShift node VMs each (VMs 2041-2100); workloads 10, 20, ... have 1 replica
---   virtual_machine  2100    on the ESXi hosts, round robin; every third one is Windows
+--   virtual_machine  2100    on the ESXi hosts, round robin; every third one up to 2040 is Windows
 --   database_instance 500    0001-0060 cluster, 0061-0260 none (single server), 0261-0400 active_passive over
 --                            the 2 datacenters, 0401-0480 vm_restart, 0481-0500 HA mode not recorded
 --   application       400    each with a prod instance; 0001-0400 a test one; 0001-0200 a dev one too

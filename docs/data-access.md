@@ -104,6 +104,10 @@ Good CIs to start from: `demo-big-dc-1` (a datacenter, the widest walk),
 seed and checks that impact and the single points of failure report stay
 within a time limit.
 
+Note: the single points of failure report takes several seconds on the large
+seed (about 13 seconds on a developer machine), almost all of it in
+`cmdb.ha_eval`.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
@@ -112,8 +116,5 @@ These are open owner decisions, not rules yet:
   recommendation.
 - Functions and views are spread over migrations. Keeping one file per
   object, re-applied on every deploy, needs a change to `cairn.migrate`.
-- The single points of failure report takes several seconds on the large
-  seed (about 13 seconds on a developer machine), almost all of it in
-  `cmdb.ha_eval`.
 - `PATCH /cis/{id}` checks `row_version` only when the client sends it. The
   web UI always sends it; other clients may not.
