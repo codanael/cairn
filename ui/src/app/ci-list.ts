@@ -13,7 +13,10 @@ const PAGE_SIZE = 50;
   imports: [DatePipe, RouterLink],
   template: `
     <h1>Configuration items</h1>
-    <p class="actions"><a routerLink="/cis/new" [queryParams]="cls() ? { class: cls() } : {}">New configuration item</a></p>
+    <p class="actions">
+      <a routerLink="/cis/new" [queryParams]="cls() ? { class: cls() } : {}">New configuration item</a>
+      <a routerLink="/import">Import from a CSV file</a>
+    </p>
     <div class="filters" role="search">
       <label>
         Name

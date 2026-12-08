@@ -7,6 +7,7 @@ import {
   CiPage,
   CiPatch,
   CiRelationship,
+  ImportResult,
   LifecycleState,
   Relationship,
   RelationshipIn,
@@ -21,6 +22,8 @@ import {
   deleteRelationship,
   getCi,
   history_,
+  importCis,
+  importRelationships,
   listCis,
   listClasses,
   listLifecycleStates,
@@ -32,6 +35,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number | null,
     message: string,
+    /** The error body the server sent, if any. */
+    readonly body: unknown = null,
   ) {
     super(message);
   }
@@ -61,7 +66,7 @@ export async function unwrap<T>(run: () => Promise<Reply<T>>): Promise<T> {
   if (reply.response?.ok && reply.data !== undefined) {
     return reply.data;
   }
-  throw new ApiError(reply.response?.status ?? null, detail(reply.error));
+  throw new ApiError(reply.response?.status ?? null, detail(reply.error), reply.error ?? null);
 }
 
 export interface CiQuery {
@@ -69,6 +74,10 @@ export interface CiQuery {
   class?: string;
   limit?: number;
   offset?: number;
+}
+
+function isImportResult(value: unknown): value is ImportResult {
+  return typeof value === 'object' && value !== null && 'rows' in value && Array.isArray(value.rows);
 }
 
 /** Who makes a change and why: stored with every version it writes. */
@@ -145,5 +154,21 @@ export class ApiService {
 
   deleteRelationship(id: string, change: Change): Promise<void> {
     return unwrap(() => deleteRelationship({ path: { rel_id: id }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /**
+   * Check a CSV file, or with `apply` import it. A file whose rows have errors gives their list, never a throw;
+   * nothing is written then.
+   */
+  async importCsv(kind: 'cis' | 'relationships', csv: string, apply: boolean, change: Change): Promise<ImportResult> {
+    const run = kind === 'cis' ? importCis : importRelationships;
+    try {
+      return await unwrap(() => run({ body: csv, query: { apply }, headers: changeHeaders(change) }));
+    } catch (e) {
+      if (e instanceof ApiError && isImportResult(e.body)) {
+        return e.body;
+      }
+      throw e;
+    }
   }
 }

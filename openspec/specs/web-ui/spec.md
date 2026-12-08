@@ -107,3 +107,19 @@ Only the API service of the UI SHALL call the write operations of the API.
 
 - **WHEN** the UI sources are scanned
 - **THEN** no file other than the API service calls a write operation
+
+### Requirement: Import from a CSV file
+
+`/ui/import` SHALL send a CSV file of CIs or of relationships to be checked, show what each row would do with the
+errors first, and offer to import only after a check without errors. The import SHALL ask for the change details like
+any other change.
+
+#### Scenario: AC29 check then import
+
+- **WHEN** a user chooses a file and checks it, and no row has an error
+- **THEN** the page shows what each row does and an import button; after the import, each new item links to its page
+
+#### Scenario: AC30 errors
+
+- **WHEN** the check finds errors
+- **THEN** they are listed first, by line, and nothing can be imported

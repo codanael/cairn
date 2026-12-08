@@ -64,3 +64,5 @@ button.link { border: none; background: none; padding: 0 0.25rem; color: var(--l
 .confirm h2 { border: none; margin-top: 0.5rem; }
 .choices { border: none; padding: 0; margin: 0 0 0.9rem; display: flex; flex-direction: column; gap: 0.3rem; }
 .choices input { min-width: 0; }
+code { font-size: 0.9em; }
+.edit .choices .label, .edit legend.label { font-weight: 600; font-size: 0.95rem; margin-bottom: 0.25rem; }
