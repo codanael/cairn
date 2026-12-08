@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from cairn import db
 from cairn.cmdb.api import router as cmdb_router
 from cairn.config import Settings
+from cairn.jobs.api import router as jobs_router
 from cairn.observability import ObservabilityMiddleware
 from cairn.telemetry import Telemetry
 from cairn.ui import router as ui_router
@@ -60,6 +61,7 @@ def create_app(settings: Settings | None = None, telemetry: Telemetry | None = N
 
     app.add_middleware(ObservabilityMiddleware)
     app.include_router(cmdb_router)
+    app.include_router(jobs_router)
     app.include_router(ui_router)
 
     @app.get("/healthz", summary="Liveness", operation_id="healthz", response_model=Health)

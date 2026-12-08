@@ -7,7 +7,8 @@ drops: which business services are at risk, and what do we fix first?
 
 - [Vision and scope](docs/vision.md)
 - [Data model principles](docs/data-model.md)
-- [Decision records](docs/adr/): PostgreSQL core, tech stack, modular monolith with SQL first, dependency policy
+- [Decision records](docs/adr/): PostgreSQL core, tech stack, modular monolith with SQL first, dependency policy,
+  background jobs
 - [Dependencies](docs/dependencies.md)
 - [Rules for agents](AGENTS.md) and the [constitution](CONSTITUTION.md)
 
@@ -27,7 +28,13 @@ previous release.
 The API keeps one connection pool per process, sized by `CAIRN_DB_POOL_MIN` (default 1) and `CAIRN_DB_POOL_MAX`
 (default 10); the sum over all replicas must stay under the PostgreSQL `max_connections`.
 
+## Background jobs
+
+`python -m cairn.jobs.worker` runs background jobs and schedules (same image, another command; see
+[ADR 0010](docs/adr/0010-job-queue-in-postgresql.md)). Each worker uses up to 4 connections. The Jobs page of the
+web UI lists the schedules and the recent jobs.
+
 ## Status
 
 Early development: the API, the data model and a web UI to find, create and edit CIs and
-their relationships, and a CSV import, are in place.
+their relationships, a CSV import, and background jobs with schedules are in place.

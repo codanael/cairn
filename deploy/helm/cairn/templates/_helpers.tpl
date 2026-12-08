@@ -24,7 +24,8 @@ readOnlyRootFilesystem: true
 capabilities:
   drop: [ALL]
 {{- end }}
-{{- define "cairn.env" -}}
+{{- /* The environment of every Cairn process, without its service name. */ -}}
+{{- define "cairn.envCommon" -}}
 - name: CAIRN_DATABASE_URL
   valueFrom:
     secretKeyRef:
@@ -32,10 +33,13 @@ capabilities:
       key: {{ .Values.database.secretKey }}
 - name: CAIRN_LOG_LEVEL
   value: {{ .Values.logLevel | quote }}
-- name: OTEL_SERVICE_NAME
-  value: cairn-api
 {{- with .Values.otlpEndpoint }}
 - name: OTEL_EXPORTER_OTLP_ENDPOINT
   value: {{ . | quote }}
 {{- end }}
+{{- end }}
+{{- define "cairn.env" -}}
+{{ include "cairn.envCommon" . }}
+- name: OTEL_SERVICE_NAME
+  value: cairn-api
 {{- end }}

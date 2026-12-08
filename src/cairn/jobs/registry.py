@@ -1,0 +1,63 @@
+"""The job kinds a worker can run: a name and an async handler each.
+
+A module adds its kinds with `@REGISTRY.register("kind")` (through `cairn.jobs.api`) in a module that the worker
+imports (see `HANDLER_MODULES` in `cairn.jobs.worker`).
+"""
+
+import logging
+import re
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+
+from cairn.jobs import store
+
+_KIND = re.compile(r"^[a-z][a-z0-9_.]*$")  # same rule as the `kind` column
+
+
+@dataclass(frozen=True)
+class JobContext:
+    """What a handler gets besides its payload."""
+
+    job_id: int
+    kind: str
+    attempt: int
+    log: logging.Logger
+    _db: store.Db
+
+    async def fetch(self, name: str, sql: str, params: Mapping[str, object] | None = None) -> object | None:
+        """Run one statement in its own transaction (span, metric and log, like every SQL call)."""
+        return await self._db.fetch(name, sql, params)
+
+
+Payload = Mapping[str, object]
+Result = Mapping[str, object] | None
+Handler = Callable[[JobContext, Payload], Awaitable[Result]]
+
+
+class Registry:
+    """Job kinds and their handlers."""
+
+    def __init__(self) -> None:
+        self._handlers: dict[str, Handler] = {}
+
+    def register(self, kind: str) -> Callable[[Handler], Handler]:
+        """Decorator: `handler` runs the jobs of `kind`. A kind is registered once."""
+        if not _KIND.match(kind):
+            raise ValueError(f"bad job kind {kind!r}: lower-case letters, digits, `_` and `.`")
+
+        def add(handler: Handler) -> Handler:
+            if kind in self._handlers:
+                raise ValueError(f"job kind {kind!r} is already registered")
+            self._handlers[kind] = handler
+            return handler
+
+        return add
+
+    def get(self, kind: str) -> Handler | None:
+        return self._handlers.get(kind)
+
+    def kinds(self) -> list[str]:
+        return sorted(self._handlers)
+
+
+REGISTRY = Registry()

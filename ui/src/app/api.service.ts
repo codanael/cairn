@@ -8,10 +8,12 @@ import {
   CiPatch,
   CiRelationship,
   ImportResult,
+  Job,
   LifecycleState,
   Relationship,
   RelationshipIn,
   RelationshipRule,
+  Schedule,
   Version,
   ciRelationships,
   classAttributes,
@@ -26,8 +28,12 @@ import {
   importRelationships,
   listCis,
   listClasses,
+  listJobs,
   listLifecycleStates,
+  listSchedules,
+  runSchedule,
   updateCi,
+  updateSchedule,
 } from './api';
 
 /** An API call that failed. `status` is null when the server could not be reached at all. */
@@ -67,6 +73,12 @@ export async function unwrap<T>(run: () => Promise<Reply<T>>): Promise<T> {
     return reply.data;
   }
   throw new ApiError(reply.response?.status ?? null, detail(reply.error), reply.error ?? null);
+}
+
+export interface JobQuery {
+  state?: Job['state'];
+  kind?: string;
+  limit?: number;
 }
 
 export interface CiQuery {
@@ -170,5 +182,22 @@ export class ApiService {
       }
       throw e;
     }
+  }
+
+  jobs(query: JobQuery): Promise<Job[]> {
+    return unwrap(() => listJobs({ query }));
+  }
+
+  schedules(): Promise<Schedule[]> {
+    return unwrap(() => listSchedules());
+  }
+
+  /** Add a job of the schedule to the queue now. */
+  runSchedule(name: string, change: Change): Promise<Job> {
+    return unwrap(() => runSchedule({ path: { name }, headers: changeHeaders(change) }));
+  }
+
+  setScheduleEnabled(name: string, enabled: boolean, change: Change): Promise<Schedule> {
+    return unwrap(() => updateSchedule({ path: { name }, body: { enabled }, headers: changeHeaders(change) }));
   }
 }

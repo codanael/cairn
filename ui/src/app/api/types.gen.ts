@@ -464,7 +464,123 @@ export type ImportRow = {
     messages: Array<string>;
 };
 
+/**
+ * Job
+ */
+export type Job = {
+    /**
+     * Attempts
+     *
+     * Runs started so far
+     */
+    attempts: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     *
+     * `scheduler`, or who asked to run it
+     */
+    created_by: string;
+    /**
+     * Error
+     *
+     * The error of the last attempt that failed
+     */
+    error: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Heartbeat At
+     */
+    heartbeat_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     *
+     * What the job does, e.g. `cleanup_old_jobs`
+     */
+    kind: string;
+    /**
+     * Locked By
+     *
+     * The worker that runs it, while `running`
+     */
+    locked_by: string | null;
+    /**
+     * Max Attempts
+     */
+    max_attempts: number;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * What the job returned, when `done`
+     */
+    result: JsonValue;
+    /**
+     * Run After
+     *
+     * A queued job does not start before this time
+     */
+    run_after: string;
+    /**
+     * Schedule
+     *
+     * The schedule that made the job
+     */
+    schedule: string | null;
+    /**
+     * Started At
+     *
+     * Start of the last attempt
+     */
+    started_at: string | null;
+    /**
+     * State
+     *
+     * `queued` (waiting or waiting to retry), `running`, `done` or `failed`
+     */
+    state: 'queued' | 'running' | 'done' | 'failed';
+};
+
 export type JsonValue = unknown;
+
+/**
+ * LastJob
+ */
+export type LastJob = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * State
+     */
+    state: 'queued' | 'running' | 'done' | 'failed';
+};
 
 /**
  * LifecycleState
@@ -590,6 +706,118 @@ export type RelationshipRule = {
      * Code of the relationship type, e.g. `runs_on`
      */
     rel_type: string;
+};
+
+/**
+ * Schedule
+ */
+export type Schedule = {
+    /**
+     * Cron
+     *
+     * 5-field cron expression, UTC; null when `interval_seconds` is set
+     */
+    cron: string | null;
+    /**
+     * Description
+     */
+    description: string;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Interval Seconds
+     *
+     * Seconds between two runs; null when `cron` is set
+     */
+    interval_seconds: number | null;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Its most recent job, scheduled or run by hand
+     */
+    last_job: LastJob | null;
+    /**
+     * Last Run At
+     *
+     * The last time it fired on its own
+     */
+    last_run_at: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Next Run At
+     *
+     * The next time it runs; null when off or not computed yet
+     */
+    next_run_at: string | null;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string | null;
+};
+
+/**
+ * ScheduleEvent
+ */
+export type ScheduleEvent = {
+    /**
+     * Action
+     *
+     * `enabled` or `disabled` (turned on or off), `run_now` (a job was added by hand)
+     */
+    action: 'enabled' | 'disabled' | 'run_now';
+    /**
+     * Actor
+     *
+     * Who made the change
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Job Id
+     *
+     * The job a `run_now` added; null once that job is deleted
+     */
+    job_id: number | null;
+    /**
+     * Schedule
+     */
+    schedule: string;
+};
+
+/**
+ * SchedulePatch
+ */
+export type SchedulePatch = {
+    /**
+     * Enabled
+     *
+     * False: the schedule no longer starts jobs on its own
+     */
+    enabled: boolean;
 };
 
 /**
@@ -1268,6 +1496,193 @@ export type ImportRelationshipsResponses = {
 };
 
 export type ImportRelationshipsResponse = ImportRelationshipsResponses[keyof ImportRelationshipsResponses];
+
+export type ListJobsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * State
+         *
+         * Only jobs in this state
+         */
+        state?: 'queued' | 'running' | 'done' | 'failed' | null;
+        /**
+         * Kind
+         *
+         * Only jobs of this kind
+         */
+        kind?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/jobs';
+};
+
+export type ListJobsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListJobsError = ListJobsErrors[keyof ListJobsErrors];
+
+export type ListJobsResponses = {
+    /**
+     * Response List Jobs
+     *
+     * Successful Response
+     */
+    200: Array<Job>;
+};
+
+export type ListJobsResponse = ListJobsResponses[keyof ListJobsResponses];
+
+export type ListSchedulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/jobs/schedules';
+};
+
+export type ListSchedulesResponses = {
+    /**
+     * Response List Schedules
+     *
+     * Successful Response
+     */
+    200: Array<Schedule>;
+};
+
+export type ListSchedulesResponse = ListSchedulesResponses[keyof ListSchedulesResponses];
+
+export type UpdateScheduleData = {
+    body: SchedulePatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+    };
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/jobs/schedules/{name}';
+};
+
+export type UpdateScheduleErrors = {
+    /**
+     * No such schedule
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateScheduleError = UpdateScheduleErrors[keyof UpdateScheduleErrors];
+
+export type UpdateScheduleResponses = {
+    /**
+     * Successful Response
+     */
+    200: Schedule;
+};
+
+export type UpdateScheduleResponse = UpdateScheduleResponses[keyof UpdateScheduleResponses];
+
+export type ListScheduleEventsData = {
+    body?: never;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/jobs/schedules/{name}/events';
+};
+
+export type ListScheduleEventsErrors = {
+    /**
+     * No such schedule, and no history
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListScheduleEventsError = ListScheduleEventsErrors[keyof ListScheduleEventsErrors];
+
+export type ListScheduleEventsResponses = {
+    /**
+     * Response List Schedule Events
+     *
+     * Successful Response
+     */
+    200: Array<ScheduleEvent>;
+};
+
+export type ListScheduleEventsResponse = ListScheduleEventsResponses[keyof ListScheduleEventsResponses];
+
+export type RunScheduleData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+    };
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/jobs/schedules/{name}/run';
+};
+
+export type RunScheduleErrors = {
+    /**
+     * No such schedule
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RunScheduleError = RunScheduleErrors[keyof RunScheduleErrors];
+
+export type RunScheduleResponses = {
+    /**
+     * Successful Response
+     */
+    201: Job;
+};
+
+export type RunScheduleResponse = RunScheduleResponses[keyof RunScheduleResponses];
 
 export type ListLifecycleStatesData = {
     body?: never;

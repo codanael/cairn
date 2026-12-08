@@ -1,8 +1,9 @@
 # Cairn web UI
 
 An Angular UI: find a CI, open it, follow its relationships, create and edit
-CIs, add or remove relationships, and import CIs and relationships from CSV
-files. It is served by the API under `/ui/` (see
+CIs, add or remove relationships, import CIs and relationships from CSV
+files, and see background jobs and their schedules (turn one on or off, run
+one now). It is served by the API under `/ui/` (see
 [ADR 0008](../docs/adr/0008-web-ui-delivery.md)).
 
 ```text

@@ -3,6 +3,7 @@ import { CiDetail } from './ci-detail';
 import { CiForm } from './ci-form';
 import { CsvImport } from './csv-import';
 import { CiList } from './ci-list';
+import { Jobs } from './jobs';
 import { NotFound } from './not-found';
 
 export const routes: Routes = [
@@ -11,5 +12,6 @@ export const routes: Routes = [
   { path: 'cis/:id', component: CiDetail },
   { path: 'import', component: CsvImport, title: 'Import from a CSV file · Cairn' },
   { path: 'cis/:id/edit', component: CiForm },
+  { path: 'jobs', component: Jobs, title: 'Jobs · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];

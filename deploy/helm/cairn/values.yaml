@@ -24,6 +24,17 @@ resources:
     memory: 128Mi
   limits:
     memory: 512Mi
+worker:
+  # Runs background jobs and schedules (`python -m cairn.jobs.worker`). On by default: without a worker, no
+  # scheduled job runs and "Run now" only adds jobs that wait. Several replicas are safe: they share the work.
+  enabled: true
+  replicas: 1
+  resources:
+    requests:
+      cpu: 20m
+      memory: 96Mi
+    limits:
+      memory: 384Mi
 demoData:
   # Load a small fictional estate (names start with `demo-`) after the migrations. Never on for real data.
   enabled: false
