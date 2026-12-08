@@ -831,6 +831,609 @@ export type Me = {
 };
 
 /**
+ * Membership
+ */
+export type Membership = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Person Id
+     */
+    person_id: string;
+    /**
+     * Role
+     */
+    role: 'member' | 'lead';
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Team Id
+     */
+    team_id: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * MembershipIn
+ */
+export type MembershipIn = {
+    /**
+     * Person Id
+     */
+    person_id: string;
+    /**
+     * Role
+     */
+    role?: 'member' | 'lead';
+};
+
+/**
+ * MembershipPatch
+ */
+export type MembershipPatch = {
+    /**
+     * Role
+     */
+    role: 'member' | 'lead';
+    /**
+     * Row Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+};
+
+/**
+ * Organization
+ */
+export type Organization = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * External Id
+     */
+    external_id: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Parent Id
+     */
+    parent_id: string | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * OrganizationDetail
+ */
+export type OrganizationDetail = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Ancestors
+     *
+     * From the root down to the parent
+     */
+    ancestors: Array<PartyRef>;
+    /**
+     * Children
+     *
+     * Sub-organizations, by name, inactive ones included
+     */
+    children: Array<PartyRef>;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * External Id
+     */
+    external_id: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Parent Id
+     */
+    parent_id: string | null;
+    /**
+     * People Count
+     *
+     * Active people who belong to the organization
+     */
+    people_count: number;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Teams
+     *
+     * Teams of the organization, by name, inactive ones included
+     */
+    teams: Array<PartyRef>;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * OrganizationIn
+ */
+export type OrganizationIn = {
+    /**
+     * External Id
+     */
+    external_id?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Parent Id
+     *
+     * The parent organization; null for a root
+     */
+    parent_id?: string | null;
+};
+
+/**
+ * OrganizationNode
+ *
+ * One organization of the tree.
+ */
+export type OrganizationNode = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Children
+     *
+     * Sub-organizations in this list
+     */
+    children: number;
+    /**
+     * Depth
+     *
+     * 0 for a root, 1 for its sub-organizations, and so on
+     */
+    depth: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Parent Id
+     */
+    parent_id: string | null;
+    /**
+     * People
+     *
+     * Active people who belong to the organization
+     */
+    people: number;
+    /**
+     * Teams
+     *
+     * Active teams of the organization
+     */
+    teams: number;
+};
+
+/**
+ * OrganizationPatch
+ *
+ * Changes to an organization: only the fields sent change; `parent_id: null` makes it a root.
+ */
+export type OrganizationPatch = {
+    /**
+     * Active
+     *
+     * `false` deactivates it, `true` makes it active again
+     */
+    active?: boolean | null;
+    /**
+     * External Id
+     */
+    external_id?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Parent Id
+     */
+    parent_id?: string | null;
+    /**
+     * Row Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+};
+
+/**
+ * PartyRef
+ *
+ * An organization, a team or a person, in short.
+ */
+export type PartyRef = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * PartyVersion
+ */
+export type PartyVersion = {
+    /**
+     * At
+     */
+    at: string;
+    change_set: ChangeSet;
+    /**
+     * Diff
+     *
+     * `{"field": [old, new]}`
+     */
+    diff: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Entity
+     *
+     * `party`, or `team_member` for a membership
+     */
+    entity: 'party' | 'team_member';
+    /**
+     * Entity Id
+     */
+    entity_id: string;
+    /**
+     * Op
+     *
+     * `I` insert, `U` update, `D` delete (a removed member)
+     */
+    op: 'I' | 'U' | 'D';
+    /**
+     * Refs
+     *
+     * Names of the parties whose ids appear in `diff`, by id
+     */
+    refs: {
+        [key: string]: string;
+    };
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * Person
+ */
+export type Person = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * External Id
+     */
+    external_id: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Keycloak Subject
+     */
+    keycloak_subject: string | null;
+    /**
+     * Manager Id
+     */
+    manager_id: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id: string | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Username
+     */
+    username: string | null;
+};
+
+/**
+ * PersonDetail
+ */
+export type PersonDetail = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * External Id
+     */
+    external_id: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Keycloak Subject
+     */
+    keycloak_subject: string | null;
+    manager: PartyRef | null;
+    /**
+     * Manager Id
+     */
+    manager_id: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    organization: PartyRef | null;
+    /**
+     * Organization Id
+     */
+    organization_id: string | null;
+    /**
+     * Reports
+     *
+     * The active people this person manages, by name
+     */
+    reports: Array<PartyRef>;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Teams
+     *
+     * The teams the person is in, by name
+     */
+    teams: Array<PersonTeam>;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Username
+     */
+    username: string | null;
+};
+
+/**
+ * PersonIn
+ */
+export type PersonIn = {
+    /**
+     * Email
+     */
+    email?: string | null;
+    /**
+     * External Id
+     */
+    external_id?: string | null;
+    /**
+     * Keycloak Subject
+     */
+    keycloak_subject?: string | null;
+    /**
+     * Manager Id
+     *
+     * The person's manager
+     */
+    manager_id?: string | null;
+    /**
+     * Name
+     *
+     * Display name. Personal data
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * The organization the person belongs to
+     */
+    organization_id?: string | null;
+    /**
+     * Username
+     */
+    username?: string | null;
+};
+
+/**
+ * PersonPage
+ */
+export type PersonPage = {
+    /**
+     * Items
+     */
+    items: Array<PersonSummary>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     *
+     * Number of people that match, all pages together
+     */
+    total: number;
+};
+
+/**
+ * PersonPatch
+ *
+ * Changes to a person: only the fields sent change; a field sent as null is cleared.
+ */
+export type PersonPatch = {
+    /**
+     * Active
+     *
+     * `false` deactivates the person, `true` makes them active
+     */
+    active?: boolean | null;
+    /**
+     * Email
+     */
+    email?: string | null;
+    /**
+     * External Id
+     */
+    external_id?: string | null;
+    /**
+     * Keycloak Subject
+     */
+    keycloak_subject?: string | null;
+    /**
+     * Manager Id
+     */
+    manager_id?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Row Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+    /**
+     * Username
+     */
+    username?: string | null;
+};
+
+/**
+ * PersonSummary
+ */
+export type PersonSummary = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Email
+     */
+    email: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    organization: PartyRef | null;
+};
+
+/**
+ * PersonTeam
+ */
+export type PersonTeam = {
+    /**
+     * The organization of the team
+     */
+    organization: PartyRef;
+    /**
+     * Role
+     */
+    role: 'member' | 'lead';
+    team: PartyRef;
+};
+
+/**
  * Relationship
  */
 export type Relationship = {
@@ -1266,6 +1869,207 @@ export type SinglePointOfFailure = {
      * The host, node or datacenter that stops it alone; null when no placement is recorded
      */
     single_point_of_failure: CiRef | null;
+};
+
+/**
+ * Team
+ */
+export type Team = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * External Id
+     */
+    external_id: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id: string;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * TeamDetail
+ */
+export type TeamDetail = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * External Id
+     */
+    external_id: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Members
+     *
+     * Leads first, then by name
+     */
+    members: Array<TeamMember>;
+    /**
+     * Name
+     */
+    name: string;
+    organization: PartyRef;
+    /**
+     * Organization Id
+     */
+    organization_id: string;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * TeamIn
+ */
+export type TeamIn = {
+    /**
+     * External Id
+     */
+    external_id?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * The organization the team belongs to
+     */
+    organization_id: string;
+};
+
+/**
+ * TeamMember
+ */
+export type TeamMember = {
+    /**
+     * Id
+     */
+    id: string;
+    person: PartyRef;
+    /**
+     * Role
+     */
+    role: 'member' | 'lead';
+    /**
+     * Row Version
+     */
+    row_version: number;
+};
+
+/**
+ * TeamPage
+ */
+export type TeamPage = {
+    /**
+     * Items
+     */
+    items: Array<TeamSummary>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     *
+     * Number of teams that match, all pages together
+     */
+    total: number;
+};
+
+/**
+ * TeamPatch
+ */
+export type TeamPatch = {
+    /**
+     * Active
+     *
+     * `false` deactivates it, `true` makes it active again
+     */
+    active?: boolean | null;
+    /**
+     * External Id
+     */
+    external_id?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Row Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+};
+
+/**
+ * TeamSummary
+ */
+export type TeamSummary = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Members
+     *
+     * Number of members
+     */
+    members: number;
+    /**
+     * Name
+     */
+    name: string;
+    organization: PartyRef;
 };
 
 /**
@@ -2527,6 +3331,676 @@ export type MyRightsResponses = {
 
 export type MyRightsResponse = MyRightsResponses[keyof MyRightsResponses];
 
+export type CreateOrganizationData = {
+    body: OrganizationIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/organizations';
+};
+
+export type CreateOrganizationErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * It changed since `row_version` (read it again), or the name, account or id is taken
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateOrganizationResponses = {
+    /**
+     * Successful Response
+     */
+    201: Organization;
+};
+
+export type CreateOrganizationResponse = CreateOrganizationResponses[keyof CreateOrganizationResponses];
+
+export type OrganizationTreeData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Include Inactive
+         *
+         * Also list inactive (deactivated) ones
+         */
+        include_inactive?: boolean;
+    };
+    url: '/organizations/tree';
+};
+
+export type OrganizationTreeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type OrganizationTreeError = OrganizationTreeErrors[keyof OrganizationTreeErrors];
+
+export type OrganizationTreeResponses = {
+    /**
+     * Response Organization Tree
+     *
+     * Successful Response
+     */
+    200: Array<OrganizationNode>;
+};
+
+export type OrganizationTreeResponse = OrganizationTreeResponses[keyof OrganizationTreeResponses];
+
+export type DeactivateOrganizationData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/organizations/{organization_id}';
+};
+
+export type DeactivateOrganizationErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeactivateOrganizationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeactivateOrganizationResponse = DeactivateOrganizationResponses[keyof DeactivateOrganizationResponses];
+
+export type GetOrganizationData = {
+    body?: never;
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/organizations/{organization_id}';
+};
+
+export type GetOrganizationErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetOrganizationError = GetOrganizationErrors[keyof GetOrganizationErrors];
+
+export type GetOrganizationResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrganizationDetail;
+};
+
+export type GetOrganizationResponse = GetOrganizationResponses[keyof GetOrganizationResponses];
+
+export type UpdateOrganizationData = {
+    body: OrganizationPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Organization Id
+         */
+        organization_id: string;
+    };
+    query?: never;
+    url: '/organizations/{organization_id}';
+};
+
+export type UpdateOrganizationErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * It changed since `row_version` (read it again), or the name, account or id is taken
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateOrganizationResponses = {
+    /**
+     * Successful Response
+     */
+    200: Organization;
+};
+
+export type UpdateOrganizationResponse = UpdateOrganizationResponses[keyof UpdateOrganizationResponses];
+
+export type PartyHistoryData = {
+    body?: never;
+    path: {
+        /**
+         * Party Id
+         */
+        party_id: string;
+    };
+    query?: never;
+    url: '/parties/{party_id}/history';
+};
+
+export type PartyHistoryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type PartyHistoryError = PartyHistoryErrors[keyof PartyHistoryErrors];
+
+export type PartyHistoryResponses = {
+    /**
+     * Response Party History
+     *
+     * Successful Response
+     */
+    200: Array<PartyVersion>;
+};
+
+export type PartyHistoryResponse = PartyHistoryResponses[keyof PartyHistoryResponses];
+
+export type ListPeopleData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         *
+         * Case-insensitive part of the name
+         */
+        q?: string | null;
+        /**
+         * Organization
+         *
+         * Only the people of this organization
+         */
+        organization?: string | null;
+        /**
+         * Include Inactive
+         *
+         * Also list inactive (deactivated) ones
+         */
+        include_inactive?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/people';
+};
+
+export type ListPeopleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListPeopleError = ListPeopleErrors[keyof ListPeopleErrors];
+
+export type ListPeopleResponses = {
+    /**
+     * Successful Response
+     */
+    200: PersonPage;
+};
+
+export type ListPeopleResponse = ListPeopleResponses[keyof ListPeopleResponses];
+
+export type CreatePersonData = {
+    body: PersonIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/people';
+};
+
+export type CreatePersonErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * It changed since `row_version` (read it again), or the name, account or id is taken
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreatePersonResponses = {
+    /**
+     * Successful Response
+     */
+    201: Person;
+};
+
+export type CreatePersonResponse = CreatePersonResponses[keyof CreatePersonResponses];
+
+export type DeactivatePersonData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Person Id
+         */
+        person_id: string;
+    };
+    query?: never;
+    url: '/people/{person_id}';
+};
+
+export type DeactivatePersonErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeactivatePersonError = DeactivatePersonErrors[keyof DeactivatePersonErrors];
+
+export type DeactivatePersonResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeactivatePersonResponse = DeactivatePersonResponses[keyof DeactivatePersonResponses];
+
+export type GetPersonData = {
+    body?: never;
+    path: {
+        /**
+         * Person Id
+         */
+        person_id: string;
+    };
+    query?: never;
+    url: '/people/{person_id}';
+};
+
+export type GetPersonErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetPersonError = GetPersonErrors[keyof GetPersonErrors];
+
+export type GetPersonResponses = {
+    /**
+     * Successful Response
+     */
+    200: PersonDetail;
+};
+
+export type GetPersonResponse = GetPersonResponses[keyof GetPersonResponses];
+
+export type UpdatePersonData = {
+    body: PersonPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Person Id
+         */
+        person_id: string;
+    };
+    query?: never;
+    url: '/people/{person_id}';
+};
+
+export type UpdatePersonErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * It changed since `row_version` (read it again), or the name, account or id is taken
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdatePersonResponses = {
+    /**
+     * Successful Response
+     */
+    200: Person;
+};
+
+export type UpdatePersonResponse = UpdatePersonResponses[keyof UpdatePersonResponses];
+
 export type ReadyzData = {
     body?: never;
     path?: never;
@@ -2903,3 +4377,548 @@ export type RightsHistoryResponses = {
 };
 
 export type RightsHistoryResponse = RightsHistoryResponses[keyof RightsHistoryResponses];
+
+export type ListTeamsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         *
+         * Case-insensitive part of the name
+         */
+        q?: string | null;
+        /**
+         * Organization
+         *
+         * Only the teams of this organization
+         */
+        organization?: string | null;
+        /**
+         * Include Inactive
+         *
+         * Also list inactive (deactivated) ones
+         */
+        include_inactive?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/teams';
+};
+
+export type ListTeamsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListTeamsError = ListTeamsErrors[keyof ListTeamsErrors];
+
+export type ListTeamsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TeamPage;
+};
+
+export type ListTeamsResponse = ListTeamsResponses[keyof ListTeamsResponses];
+
+export type CreateTeamData = {
+    body: TeamIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/teams';
+};
+
+export type CreateTeamErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * It changed since `row_version` (read it again), or the name, account or id is taken
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateTeamResponses = {
+    /**
+     * Successful Response
+     */
+    201: Team;
+};
+
+export type CreateTeamResponse = CreateTeamResponses[keyof CreateTeamResponses];
+
+export type DeactivateTeamData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Team Id
+         */
+        team_id: string;
+    };
+    query?: never;
+    url: '/teams/{team_id}';
+};
+
+export type DeactivateTeamErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeactivateTeamError = DeactivateTeamErrors[keyof DeactivateTeamErrors];
+
+export type DeactivateTeamResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeactivateTeamResponse = DeactivateTeamResponses[keyof DeactivateTeamResponses];
+
+export type GetTeamData = {
+    body?: never;
+    path: {
+        /**
+         * Team Id
+         */
+        team_id: string;
+    };
+    query?: never;
+    url: '/teams/{team_id}';
+};
+
+export type GetTeamErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetTeamError = GetTeamErrors[keyof GetTeamErrors];
+
+export type GetTeamResponses = {
+    /**
+     * Successful Response
+     */
+    200: TeamDetail;
+};
+
+export type GetTeamResponse = GetTeamResponses[keyof GetTeamResponses];
+
+export type UpdateTeamData = {
+    body: TeamPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Team Id
+         */
+        team_id: string;
+    };
+    query?: never;
+    url: '/teams/{team_id}';
+};
+
+export type UpdateTeamErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * It changed since `row_version` (read it again), or the name, account or id is taken
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateTeamResponses = {
+    /**
+     * Successful Response
+     */
+    200: Team;
+};
+
+export type UpdateTeamResponse = UpdateTeamResponses[keyof UpdateTeamResponses];
+
+export type AddTeamMemberData = {
+    body: MembershipIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Team Id
+         */
+        team_id: string;
+    };
+    query?: never;
+    url: '/teams/{team_id}/members';
+};
+
+export type AddTeamMemberErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * It changed since `row_version` (read it again), or the name, account or id is taken
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddTeamMemberResponses = {
+    /**
+     * Successful Response
+     */
+    201: Membership;
+};
+
+export type AddTeamMemberResponse = AddTeamMemberResponses[keyof AddTeamMemberResponses];
+
+export type RemoveTeamMemberData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Team Id
+         */
+        team_id: string;
+        /**
+         * Person Id
+         */
+        person_id: string;
+    };
+    query?: never;
+    url: '/teams/{team_id}/members/{person_id}';
+};
+
+export type RemoveTeamMemberErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveTeamMemberError = RemoveTeamMemberErrors[keyof RemoveTeamMemberErrors];
+
+export type RemoveTeamMemberResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemoveTeamMemberResponse = RemoveTeamMemberResponses[keyof RemoveTeamMemberResponses];
+
+export type UpdateTeamMemberData = {
+    body: MembershipPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Team Id
+         */
+        team_id: string;
+        /**
+         * Person Id
+         */
+        person_id: string;
+    };
+    query?: never;
+    url: '/teams/{team_id}/members/{person_id}';
+};
+
+export type UpdateTeamMemberErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators and importers change organizations, teams and people
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
+     * It changed since `row_version` (read it again), or the name, account or id is taken
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateTeamMemberResponses = {
+    /**
+     * Successful Response
+     */
+    200: Membership;
+};
+
+export type UpdateTeamMemberResponse = UpdateTeamMemberResponses[keyof UpdateTeamMemberResponses];

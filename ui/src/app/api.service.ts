@@ -42,6 +42,43 @@ import {
   listSchedules,
   me,
   myRights,
+  Membership,
+  MembershipIn,
+  Organization,
+  OrganizationDetail,
+  OrganizationIn,
+  OrganizationNode,
+  OrganizationPatch,
+  PartyVersion,
+  Person,
+  PersonDetail,
+  PersonIn,
+  PersonPage,
+  PersonPatch,
+  Team,
+  TeamDetail,
+  TeamIn,
+  TeamPage,
+  TeamPatch,
+  addTeamMember,
+  createOrganization,
+  createPerson,
+  createTeam,
+  deactivateOrganization,
+  deactivatePerson,
+  deactivateTeam,
+  getOrganization,
+  getPerson,
+  getTeam,
+  listPeople,
+  listTeams,
+  organizationTree,
+  partyHistory,
+  removeTeamMember,
+  updateOrganization,
+  updatePerson,
+  updateTeam,
+  updateTeamMember,
   rightsHistory,
   getRights,
   setRights,
@@ -99,6 +136,16 @@ export interface JobQuery {
 export interface CiQuery {
   q?: string;
   class?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** A search of people or teams. */
+export interface PartyQuery {
+  q?: string;
+  /** Only those of this organization. */
+  organization?: string;
+  include_inactive?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -277,6 +324,92 @@ export class ApiService {
       }
       throw e;
     }
+  }
+
+  /** Every organization, depth first. */
+  organizationTree(includeInactive = false): Promise<OrganizationNode[]> {
+    return unwrap(() => organizationTree({ query: { include_inactive: includeInactive } }));
+  }
+
+  getOrganization(id: string): Promise<OrganizationDetail> {
+    return unwrap(() => getOrganization({ path: { organization_id: id } }));
+  }
+
+  createOrganization(body: OrganizationIn, change: Change): Promise<Organization> {
+    return unwrap(() => createOrganization({ body, headers: changeHeaders(change) }));
+  }
+
+  updateOrganization(id: string, body: OrganizationPatch, change: Change): Promise<Organization> {
+    return unwrap(() => updateOrganization({ path: { organization_id: id }, body, headers: changeHeaders(change) }));
+  }
+
+  deactivateOrganization(id: string, change: Change): Promise<void> {
+    return unwrap(() => deactivateOrganization({ path: { organization_id: id }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  listTeams(query: PartyQuery): Promise<TeamPage> {
+    return unwrap(() => listTeams({ query }));
+  }
+
+  getTeam(id: string): Promise<TeamDetail> {
+    return unwrap(() => getTeam({ path: { team_id: id } }));
+  }
+
+  createTeam(body: TeamIn, change: Change): Promise<Team> {
+    return unwrap(() => createTeam({ body, headers: changeHeaders(change) }));
+  }
+
+  updateTeam(id: string, body: TeamPatch, change: Change): Promise<Team> {
+    return unwrap(() => updateTeam({ path: { team_id: id }, body, headers: changeHeaders(change) }));
+  }
+
+  deactivateTeam(id: string, change: Change): Promise<void> {
+    return unwrap(() => deactivateTeam({ path: { team_id: id }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  addTeamMember(teamId: string, body: MembershipIn, change: Change): Promise<Membership> {
+    return unwrap(() => addTeamMember({ path: { team_id: teamId }, body, headers: changeHeaders(change) }));
+  }
+
+  setTeamRole(teamId: string, personId: string, role: Membership['role'], rowVersion: number, change: Change): Promise<Membership> {
+    return unwrap(() =>
+      updateTeamMember({
+        path: { team_id: teamId, person_id: personId },
+        body: { role, row_version: rowVersion },
+        headers: changeHeaders(change),
+      }),
+    );
+  }
+
+  removeTeamMember(teamId: string, personId: string, change: Change): Promise<void> {
+    return unwrap(() =>
+      removeTeamMember({ path: { team_id: teamId, person_id: personId }, headers: changeHeaders(change) }),
+    ).then(() => undefined);
+  }
+
+  listPeople(query: PartyQuery): Promise<PersonPage> {
+    return unwrap(() => listPeople({ query }));
+  }
+
+  getPerson(id: string): Promise<PersonDetail> {
+    return unwrap(() => getPerson({ path: { person_id: id } }));
+  }
+
+  createPerson(body: PersonIn, change: Change): Promise<Person> {
+    return unwrap(() => createPerson({ body, headers: changeHeaders(change) }));
+  }
+
+  updatePerson(id: string, body: PersonPatch, change: Change): Promise<Person> {
+    return unwrap(() => updatePerson({ path: { person_id: id }, body, headers: changeHeaders(change) }));
+  }
+
+  deactivatePerson(id: string, change: Change): Promise<void> {
+    return unwrap(() => deactivatePerson({ path: { person_id: id }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /** Versions of an organization, team or person and of its memberships, oldest first. */
+  partyHistory(id: string): Promise<PartyVersion[]> {
+    return unwrap(() => partyHistory({ path: { party_id: id } }));
   }
 
   /** Write calls and refused calls, newest first (administrators and the RSSI). */

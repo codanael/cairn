@@ -1,0 +1,203 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Title } from '@angular/platform-browser';
+import { RouterLink } from '@angular/router';
+import { OrganizationDetail as Detail } from './api';
+import { ApiError, ApiService } from './api.service';
+import { Auth } from './auth';
+import { Author } from './author';
+import { ChangeFields } from './change-fields';
+import { saveErrorText } from './edit';
+import { errorText } from './format';
+import { mayChangeParties } from './party';
+import { PartyHistory } from './party-history';
+
+/** An organization: where it sits in the tree, its sub-organizations, teams and people, and its history. */
+@Component({
+  selector: 'app-organization-detail',
+  imports: [DatePipe, RouterLink, ChangeFields, PartyHistory],
+  template: `
+    <p><a routerLink="/organizations">← All organizations</a></p>
+    @if (failure(); as message) {
+      <h1>Organization</h1>
+      <p class="message error" role="alert">{{ message }}</p>
+    } @else if (org(); as o) {
+      @if (o.ancestors.length > 0) {
+        <nav aria-label="Belongs to" class="crumbs">
+          @for (a of o.ancestors; track a.id) {
+            <a [routerLink]="['/organizations', a.id]">{{ a.name }}</a>
+            <span aria-hidden="true"> › </span>
+          }
+        </nav>
+      }
+      <h1>{{ o.name }}</h1>
+      @if (canWrite()) {
+        <div class="actions">
+          <a [routerLink]="['/organizations', o.id, 'edit']">Edit</a>
+          <a routerLink="/organizations/new" [queryParams]="{ parent: o.id }">New sub-organization</a>
+          <a routerLink="/teams/new" [queryParams]="{ organization: o.id }">New team</a>
+          @if (o.active && !confirming()) {
+            <button type="button" id="deactivate" (click)="ask()">Deactivate</button>
+          }
+          @if (!o.active) {
+            <button type="button" (click)="setActive(o, true)" [disabled]="busy()">Activate</button>
+          }
+        </div>
+        @if (confirming()) {
+          <form class="edit confirm" (submit)="deactivate($event, o)" novalidate aria-labelledby="deact-title">
+            <h2 id="deact-title" tabindex="-1">Deactivate {{ o.name }}?</h2>
+            <p>It is no longer shown in the tree. Its history is kept, and it can be activated again.</p>
+            <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div class="actions">
+              <button type="submit" class="danger" [disabled]="busy()">Deactivate</button>
+              <button type="button" (click)="cancel()">Cancel</button>
+            </div>
+          </form>
+        }
+        @if (actionError(); as message) {
+          <p class="message error" role="alert">{{ message }}</p>
+        }
+      }
+      <dl class="facts">
+        @if (!o.active) {
+          <dt>Status</dt>
+          <dd>Inactive</dd>
+        }
+        <dt>People</dt>
+        <dd>
+          <a routerLink="/people" [queryParams]="{ organization: o.id }">{{ o.people_count }} {{ o.people_count === 1 ? 'person' : 'people' }}</a>
+        </dd>
+        @if (o.external_id) {
+          <dt>Directory id</dt>
+          <dd>{{ o.external_id }}</dd>
+        }
+        <dt>Last update</dt>
+        <dd>{{ o.updated_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
+      </dl>
+
+      <h2>Sub-organizations</h2>
+      @if (o.children.length === 0) {
+        <p class="muted">None.</p>
+      } @else {
+        <ul>
+          @for (c of o.children; track c.id) {
+            <li>
+              <a [routerLink]="['/organizations', c.id]">{{ c.name }}</a>
+              @if (!c.active) {
+                <span class="muted"> (inactive)</span>
+              }
+            </li>
+          }
+        </ul>
+      }
+
+      <h2>Teams</h2>
+      @if (o.teams.length === 0) {
+        <p class="muted">None.</p>
+      } @else {
+        <ul>
+          @for (t of o.teams; track t.id) {
+            <li>
+              <a [routerLink]="['/teams', t.id]">{{ t.name }}</a>
+              @if (!t.active) {
+                <span class="muted"> (inactive)</span>
+              }
+            </li>
+          }
+        </ul>
+      }
+
+      <app-party-history [partyId]="o.id" [version]="o.row_version" caption="History of this organization, newest first" />
+    } @else {
+      <p class="message" role="status">Loading…</p>
+    }
+  `,
+})
+export class OrganizationDetail {
+  readonly id = input.required<string>();
+
+  private readonly api = inject(ApiService);
+  private readonly title = inject(Title);
+  private readonly auth = inject(Auth);
+  private readonly writer = inject(Author);
+  protected readonly canWrite = computed(() => mayChangeParties(this.auth));
+
+  protected readonly org = signal<Detail | null>(null);
+  protected readonly failure = signal<string | null>(null);
+  protected readonly confirming = signal(false);
+  protected readonly actionError = signal<string | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly author = signal(this.writer.name());
+  protected readonly reason = signal('');
+  protected readonly ticket = signal('');
+  private latest = 0;
+
+  constructor() {
+    effect(() => {
+      const id = this.id();
+      untracked(() => void this.load(id));
+    });
+  }
+
+  protected ask(): void {
+    this.confirming.set(true);
+    this.actionError.set(null);
+    setTimeout(() => document.getElementById('deact-title')?.focus());
+  }
+
+  protected cancel(): void {
+    this.confirming.set(false);
+    setTimeout(() => document.getElementById('deactivate')?.focus());
+  }
+
+  private change() {
+    this.writer.remember(this.author());
+    return { actor: this.author(), reason: this.reason(), ticket: this.ticket() };
+  }
+
+  protected async deactivate(event: Event, o: Detail): Promise<void> {
+    event.preventDefault();
+    await this.run(() => this.api.deactivateOrganization(o.id, this.change()), 'The deactivation');
+  }
+
+  protected async setActive(o: Detail, active: boolean): Promise<void> {
+    await this.run(() => this.api.updateOrganization(o.id, { active, row_version: o.row_version }, this.change()), 'The organization');
+  }
+
+  private async run(action: () => Promise<unknown>, what: string): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.actionError.set(null);
+    try {
+      await action();
+      this.confirming.set(false);
+      this.reason.set('');
+      this.ticket.set('');
+      await this.load(this.id());
+    } catch (e) {
+      this.actionError.set(saveErrorText(e instanceof ApiError ? e.status : null, e instanceof ApiError ? e.message : '', what));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async load(id: string): Promise<void> {
+    const ticket = ++this.latest;
+    this.title.setTitle('Organization · Cairn');
+    try {
+      const org = await this.api.getOrganization(id);
+      if (ticket === this.latest) {
+        this.org.set(org);
+        this.failure.set(null);
+        this.title.setTitle(`${org.name} · Cairn`);
+      }
+    } catch (e) {
+      if (ticket === this.latest) {
+        this.org.set(null);
+        this.failure.set(errorText(e instanceof ApiError ? e.status : null, 'This organization'));
+      }
+    }
+  }
+}

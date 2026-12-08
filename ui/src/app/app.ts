@@ -16,6 +16,9 @@ import { statusTitle } from './title';
       @if (auth.status() === 'ready') {
         <nav aria-label="Main">
           <a routerLink="/" routerLinkActive="current" [routerLinkActiveOptions]="rootMatch" ariaCurrentWhenActive="page">Configuration items</a>
+          <a routerLink="/organizations" routerLinkActive="current" ariaCurrentWhenActive="page">Organizations</a>
+          <a routerLink="/teams" routerLinkActive="current" ariaCurrentWhenActive="page">Teams</a>
+          <a routerLink="/people" routerLinkActive="current" ariaCurrentWhenActive="page">People</a>
           <a routerLink="/jobs" routerLinkActive="current" ariaCurrentWhenActive="page">Jobs</a>
           <a routerLink="/rights" routerLinkActive="current" ariaCurrentWhenActive="page">Rights</a>
           @if (apiLog()) {
