@@ -503,6 +503,35 @@
         "title": "ChangeSet",
         "type": "object"
       },
+      "ClassRights": {
+        "properties": {
+          "actions": {
+            "description": "What the caller may do on items of this class",
+            "items": {
+              "enum": [
+                "create",
+                "update",
+                "delete",
+                "link",
+                "import"
+              ],
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "class": {
+            "title": "Class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class",
+          "actions"
+        ],
+        "title": "ClassRights",
+        "type": "object"
+      },
       "ClientConfig": {
         "description": "What the web UI needs to sign in. Public: the UI reads it before anyone signs in.",
         "properties": {
@@ -545,6 +574,40 @@
           "client_id"
         ],
         "title": "ClientConfig",
+        "type": "object"
+      },
+      "EffectiveRights": {
+        "properties": {
+          "actions": {
+            "description": "What the role may do on items of this class, inheritance applied",
+            "items": {
+              "enum": [
+                "create",
+                "update",
+                "delete",
+                "link",
+                "import"
+              ],
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "class",
+          "actions"
+        ],
+        "title": "EffectiveRights",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1244,6 +1307,309 @@
         "title": "RelationshipRule",
         "type": "object"
       },
+      "Right": {
+        "additionalProperties": false,
+        "description": "One stored right. It covers the class and its subclasses, unless a subclass has its own right.",
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "delete",
+              "link",
+              "import"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "class": {
+            "description": "Code of the class, e.g. `application` or `ci` for every class",
+            "title": "Class",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "class",
+          "action",
+          "allowed"
+        ],
+        "title": "Right",
+        "type": "object"
+      },
+      "RightActionInfo": {
+        "properties": {
+          "code": {
+            "enum": [
+              "create",
+              "update",
+              "delete",
+              "link",
+              "import"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "RightActionInfo",
+        "type": "object"
+      },
+      "RightChange": {
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "delete",
+              "link",
+              "import"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "actor_subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Subject"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "new_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the right was removed: the class inherits again",
+            "title": "New Allowed"
+          },
+          "old_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the class had no right of its own before",
+            "title": "Old Allowed"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "role",
+          "class",
+          "action",
+          "old_allowed",
+          "new_allowed",
+          "actor",
+          "actor_subject",
+          "reason"
+        ],
+        "title": "RightChange",
+        "type": "object"
+      },
+      "RightClass": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "depth": {
+            "description": "0 for the root class, 1 for its children, and so on",
+            "title": "Depth",
+            "type": "integer"
+          },
+          "is_abstract": {
+            "title": "Is Abstract",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "parent",
+          "depth",
+          "is_abstract"
+        ],
+        "title": "RightClass",
+        "type": "object"
+      },
+      "RightsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "description": "Every stored right: the ones left out are removed",
+            "items": {
+              "$ref": "#/components/schemas/Right"
+            },
+            "maxItems": 5000,
+            "title": "Rules",
+            "type": "array"
+          },
+          "version": {
+            "description": "The `version` of the rights you read; if someone changed them since, nothing is written: 409",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rules",
+          "version"
+        ],
+        "title": "RightsIn",
+        "type": "object"
+      },
+      "RightsMatrix": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/RightActionInfo"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "classes": {
+            "description": "Every class, parents before children",
+            "items": {
+              "$ref": "#/components/schemas/RightClass"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "effective": {
+            "description": "For every role and class, the actions allowed",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveRights"
+            },
+            "title": "Effective",
+            "type": "array"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleInfo"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "rules": {
+            "description": "The stored rights",
+            "items": {
+              "$ref": "#/components/schemas/Right"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "version": {
+            "description": "Version of the stored rights: send it back with `PUT /rights`",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "actions",
+          "roles",
+          "classes",
+          "rules",
+          "effective"
+        ],
+        "title": "RightsMatrix",
+        "type": "object"
+      },
+      "RoleInfo": {
+        "properties": {
+          "can_write": {
+            "description": "False for roles that only read: they have no rights to change anything",
+            "title": "Can Write",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "can_write"
+        ],
+        "title": "RoleInfo",
+        "type": "object"
+      },
       "Schedule": {
         "properties": {
           "cron": {
@@ -1808,7 +2174,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "The token has no role that allows this (sign-in on)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
@@ -1928,7 +2294,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "The token has no role that allows this (sign-in on)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
           },
           "404": {
             "description": "No such item"
@@ -2132,7 +2498,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "The token has no role that allows this (sign-in on)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
           },
           "404": {
             "description": "No such item"
@@ -3341,6 +3707,46 @@
         ]
       }
     },
+    "/me/rights": {
+      "get": {
+        "description": "What the caller may do on each class, parents first. With sign-in off, everything.",
+        "operationId": "my_rights",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClassRights"
+                  },
+                  "title": "Response My Rights",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My Rights",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/readyz": {
       "get": {
         "description": "200 only if PostgreSQL answers within a second, 503 otherwise.",
@@ -3477,7 +3883,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "The token has no role that allows this (sign-in on)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
@@ -3597,7 +4003,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "The token has no role that allows this (sign-in on)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
           },
           "404": {
             "description": "No such item"
@@ -3721,6 +4127,234 @@
           }
         ],
         "summary": "Single Points Of Failure",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/rights": {
+      "get": {
+        "description": "The rights of every role on every class: stored rights and their effect. Any role may read them.",
+        "operationId": "get_rights",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RightsMatrix"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Rights",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "put": {
+        "description": "Replace the stored rights (administrators only). Each change is kept with who made it and when.\n\nSend the `version` you read with `GET /rights`: if the rights changed in the meantime, nothing is written (409).",
+        "operationId": "set_rights",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RightsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RightsMatrix"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator can change the rights"
+          },
+          "409": {
+            "description": "The rights changed since `version`: read them again"
+          },
+          "422": {
+            "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Rights",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/rights/history": {
+      "get": {
+        "description": "The latest changes of rights, newest first, with who made them.",
+        "operationId": "rights_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RightChange"
+                  },
+                  "title": "Response Rights History",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rights History",
         "tags": [
           "cmdb"
         ]

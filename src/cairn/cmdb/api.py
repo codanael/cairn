@@ -20,6 +20,7 @@ from cairn.cmdb import csv_rows, store
 router = APIRouter(tags=["cmdb"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Your roles do not allow this action on this class (see `GET /me/rights`)"},
     404: {"description": "No such item"},
     409: {"description": "The CI changed since `row_version`: read it again"},
     422: {"description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"},
@@ -237,8 +238,19 @@ def _change(
     if who.signed_in:
         actor = who.actor
     return store.Change(
-        actor=actor or "anonymous", reason=reason, ticket=ticket, origin=origin or "api", actor_subject=who.subject
+        actor=actor or "anonymous",
+        reason=reason,
+        ticket=ticket,
+        origin=origin or "api",
+        actor_subject=who.subject,
+        roles=_roles(request),
     )
+
+
+def _roles(request: Request) -> tuple[str, ...] | None:
+    """The caller's roles, for the rights checks of the database; None with sign-in off (everything allowed)."""
+    who = identity(request)
+    return None if who.mode == "open" else tuple(sorted(who.roles))
 
 
 _ENCODED = "; may be percent-encoded UTF-8"
@@ -266,7 +278,7 @@ def _or_422(row: object | None, what: str) -> object:
     return row
 
 
-@router.post("/cis", operation_id="create_ci", status_code=201, responses={422: _ERRORS[422]})
+@router.post("/cis", operation_id="create_ci", status_code=201, responses={403: _ERRORS[403], 422: _ERRORS[422]})
 async def create_ci(
     body: CIIn,
     request: Request,
@@ -319,7 +331,9 @@ async def get_ci(ci_id: uuid.UUID, request: Request) -> CI:
 
 
 @router.patch(
-    "/cis/{ci_id}", operation_id="update_ci", responses={404: _ERRORS[404], 409: _ERRORS[409], 422: _ERRORS[422]}
+    "/cis/{ci_id}",
+    operation_id="update_ci",
+    responses={403: _ERRORS[403], 404: _ERRORS[404], 409: _ERRORS[409], 422: _ERRORS[422]},
 )
 async def update_ci(
     ci_id: uuid.UUID,
@@ -351,7 +365,9 @@ async def update_ci(
     return CI.model_validate(_or_404(row, "CI"))
 
 
-@router.delete("/cis/{ci_id}", operation_id="delete_ci", status_code=204, responses={404: _ERRORS[404]})
+@router.delete(
+    "/cis/{ci_id}", operation_id="delete_ci", status_code=204, responses={403: _ERRORS[403], 404: _ERRORS[404]}
+)
 async def delete_ci(
     ci_id: uuid.UUID,
     request: Request,
@@ -366,7 +382,12 @@ async def delete_ci(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/relationships", operation_id="create_relationship", status_code=201, responses={422: _ERRORS[422]})
+@router.post(
+    "/relationships",
+    operation_id="create_relationship",
+    status_code=201,
+    responses={403: _ERRORS[403], 422: _ERRORS[422]},
+)
 async def create_relationship(
     body: RelationshipIn,
     request: Request,
@@ -399,7 +420,10 @@ async def get_relationship(rel_id: uuid.UUID, request: Request) -> Relationship:
 
 
 @router.delete(
-    "/relationships/{rel_id}", operation_id="delete_relationship", status_code=204, responses={404: _ERRORS[404]}
+    "/relationships/{rel_id}",
+    operation_id="delete_relationship",
+    status_code=204,
+    responses={403: _ERRORS[403], 404: _ERRORS[404]},
 )
 async def delete_relationship(
     rel_id: uuid.UUID,
@@ -561,7 +585,7 @@ async def _run_import(
     request: Request, name: str, sql: str, params: dict[str, object], apply: bool, change: store.Change
 ) -> Response | ImportResult:
     reason = change.reason or "CSV import"
-    async with store.session(request, replace(change, reason=reason) if apply else None) as s:
+    async with store.session(request, replace(change, reason=reason) if apply else None, roles=change.roles) as s:
         row = await s.fetch(name, sql, {**params, "apply": apply})
     result = ImportResult.model_validate(row)
     if apply and not result.applied:
@@ -617,6 +641,140 @@ async def import_relationships(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     params: dict[str, object] = {"rows": store.json_array_param(rows)}
     return await _run_import(request, "import relationships", store.IMPORT_RELATIONSHIPS, params, apply, change)
+
+
+# --- Rights per role, class and action (migration 0011, ADR 0013) ---------------------------------------------------
+
+RightAction = Literal["create", "update", "delete", "link", "import"]
+
+
+class RightActionInfo(BaseModel):
+    code: RightAction
+    label: str
+
+
+class RoleInfo(BaseModel):
+    code: str
+    label: str
+    can_write: bool = Field(description="False for roles that only read: they have no rights to change anything")
+
+
+class RightClass(BaseModel):
+    code: str
+    label: str
+    parent: str | None
+    depth: int = Field(description="0 for the root class, 1 for its children, and so on")
+    is_abstract: bool
+
+
+class Right(BaseModel):
+    """One stored right. It covers the class and its subclasses, unless a subclass has its own right."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    role: str
+    class_: str = Field(alias="class", description="Code of the class, e.g. `application` or `ci` for every class")
+    action: RightAction
+    allowed: bool
+
+
+class EffectiveRights(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    role: str
+    class_: str = Field(alias="class")
+    actions: list[RightAction] = Field(description="What the role may do on items of this class, inheritance applied")
+
+
+class RightsMatrix(BaseModel):
+    version: int = Field(description="Version of the stored rights: send it back with `PUT /rights`")
+    actions: list[RightActionInfo]
+    roles: list[RoleInfo]
+    classes: list[RightClass] = Field(description="Every class, parents before children")
+    rules: list[Right] = Field(description="The stored rights")
+    effective: list[EffectiveRights] = Field(description="For every role and class, the actions allowed")
+
+
+class RightsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rules: list[Right] = Field(max_length=5000, description="Every stored right: the ones left out are removed")
+    version: int = Field(
+        ge=0,
+        le=9_223_372_036_854_775_807,
+        description="The `version` of the rights you read; if someone changed them since, nothing is written: 409",
+    )
+
+
+class RightChange(BaseModel):
+    at: datetime
+    role: str
+    class_: str = Field(alias="class")
+    action: RightAction
+    old_allowed: bool | None = Field(description="Null when the class had no right of its own before")
+    new_allowed: bool | None = Field(description="Null when the right was removed: the class inherits again")
+    actor: str
+    actor_subject: str | None
+    reason: str | None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ClassRights(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    class_: str = Field(alias="class")
+    actions: list[RightAction] = Field(description="What the caller may do on items of this class")
+
+
+@router.get("/rights", operation_id="get_rights")
+async def get_rights(request: Request) -> RightsMatrix:
+    """The rights of every role on every class: stored rights and their effect. Any role may read them."""
+    async with store.session(request) as s:
+        row = await s.fetch("rights", store.RIGHTS)
+    return RightsMatrix.model_validate(row)
+
+
+@router.put(
+    "/rights",
+    operation_id="set_rights",
+    responses={
+        403: {"description": "Only an administrator can change the rights"},
+        409: {"description": "The rights changed since `version`: read them again"},
+        422: _ERRORS[422],
+    },
+)
+async def set_rights(
+    body: RightsIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> RightsMatrix:
+    """Replace the stored rights (administrators only). Each change is kept with who made it and when.
+
+    Send the `version` you read with `GET /rights`: if the rights changed in the meantime, nothing is written (409).
+    """
+    rules = [r.model_dump(by_alias=True) for r in body.rules]
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "set rights", store.SET_RIGHTS, {"rules": store.json_array_param(rules), "version": body.version}
+        )
+    return RightsMatrix.model_validate(row)
+
+
+@router.get("/rights/history", operation_id="rights_history")
+async def rights_history(request: Request, limit: Annotated[int, Query(ge=1, le=1000)] = 100) -> list[RightChange]:
+    """The latest changes of rights, newest first, with who made them."""
+    async with store.session(request) as s:
+        row = await s.fetch("rights history", store.RIGHTS_HISTORY, {"limit": limit})
+    return [RightChange.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/me/rights", operation_id="my_rights")
+async def my_rights(request: Request) -> list[ClassRights]:
+    """What the caller may do on each class, parents first. With sign-in off, everything."""
+    roles = _roles(request)
+    async with store.session(request) as s:
+        row = await s.fetch("my rights", store.RIGHTS_OF, {"roles": None if roles is None else list(roles)})
+    return [ClassRights.model_validate(v) for v in _as_list(row)]
 
 
 def _as_list(value: object) -> list[object]:

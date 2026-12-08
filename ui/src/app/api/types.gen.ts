@@ -313,6 +313,22 @@ export type ChangeSet = {
 };
 
 /**
+ * ClassRights
+ */
+export type ClassRights = {
+    /**
+     * Actions
+     *
+     * What the caller may do on items of this class
+     */
+    actions: Array<'create' | 'update' | 'delete' | 'link' | 'import'>;
+    /**
+     * Class
+     */
+    class: string;
+};
+
+/**
  * ClientConfig
  *
  * What the web UI needs to sign in. Public: the UI reads it before anyone signs in.
@@ -334,6 +350,26 @@ export type ClientConfig = {
      * URL of the OIDC issuer (Keycloak realm); null when sign-in is off
      */
     issuer: string | null;
+};
+
+/**
+ * EffectiveRights
+ */
+export type EffectiveRights = {
+    /**
+     * Actions
+     *
+     * What the role may do on items of this class, inheritance applied
+     */
+    actions: Array<'create' | 'update' | 'delete' | 'link' | 'import'>;
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Role
+     */
+    role: string;
 };
 
 /**
@@ -781,6 +817,196 @@ export type RelationshipRule = {
 };
 
 /**
+ * Right
+ *
+ * One stored right. It covers the class and its subclasses, unless a subclass has its own right.
+ */
+export type Right = {
+    /**
+     * Action
+     */
+    action: 'create' | 'update' | 'delete' | 'link' | 'import';
+    /**
+     * Allowed
+     */
+    allowed: boolean;
+    /**
+     * Class
+     *
+     * Code of the class, e.g. `application` or `ci` for every class
+     */
+    class: string;
+    /**
+     * Role
+     */
+    role: string;
+};
+
+/**
+ * RightActionInfo
+ */
+export type RightActionInfo = {
+    /**
+     * Code
+     */
+    code: 'create' | 'update' | 'delete' | 'link' | 'import';
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * RightChange
+ */
+export type RightChange = {
+    /**
+     * Action
+     */
+    action: 'create' | 'update' | 'delete' | 'link' | 'import';
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * Actor Subject
+     */
+    actor_subject: string | null;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * New Allowed
+     *
+     * Null when the right was removed: the class inherits again
+     */
+    new_allowed: boolean | null;
+    /**
+     * Old Allowed
+     *
+     * Null when the class had no right of its own before
+     */
+    old_allowed: boolean | null;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Role
+     */
+    role: string;
+};
+
+/**
+ * RightClass
+ */
+export type RightClass = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Depth
+     *
+     * 0 for the root class, 1 for its children, and so on
+     */
+    depth: number;
+    /**
+     * Is Abstract
+     */
+    is_abstract: boolean;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Parent
+     */
+    parent: string | null;
+};
+
+/**
+ * RightsIn
+ */
+export type RightsIn = {
+    /**
+     * Rules
+     *
+     * Every stored right: the ones left out are removed
+     */
+    rules: Array<Right>;
+    /**
+     * Version
+     *
+     * The `version` of the rights you read; if someone changed them since, nothing is written: 409
+     */
+    version: number;
+};
+
+/**
+ * RightsMatrix
+ */
+export type RightsMatrix = {
+    /**
+     * Actions
+     */
+    actions: Array<RightActionInfo>;
+    /**
+     * Classes
+     *
+     * Every class, parents before children
+     */
+    classes: Array<RightClass>;
+    /**
+     * Effective
+     *
+     * For every role and class, the actions allowed
+     */
+    effective: Array<EffectiveRights>;
+    /**
+     * Roles
+     */
+    roles: Array<RoleInfo>;
+    /**
+     * Rules
+     *
+     * The stored rights
+     */
+    rules: Array<Right>;
+    /**
+     * Version
+     *
+     * Version of the stored rights: send it back with `PUT /rights`
+     */
+    version: number;
+};
+
+/**
+ * RoleInfo
+ */
+export type RoleInfo = {
+    /**
+     * Can Write
+     *
+     * False for roles that only read: they have no rights to change anything
+     */
+    can_write: boolean;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
  * Schedule
  */
 export type Schedule = {
@@ -1088,7 +1314,7 @@ export type CreateCiErrors = {
      */
     401: unknown;
     /**
-     * The token has no role that allows this (sign-in on)
+     * Your roles do not allow this action on this class (see `GET /me/rights`)
      */
     403: unknown;
     /**
@@ -1154,7 +1380,7 @@ export type DeleteCiErrors = {
      */
     401: unknown;
     /**
-     * The token has no role that allows this (sign-in on)
+     * Your roles do not allow this action on this class (see `GET /me/rights`)
      */
     403: unknown;
     /**
@@ -1272,7 +1498,7 @@ export type UpdateCiErrors = {
      */
     401: unknown;
     /**
-     * The token has no role that allows this (sign-in on)
+     * Your roles do not allow this action on this class (see `GET /me/rights`)
      */
     403: unknown;
     /**
@@ -2072,6 +2298,39 @@ export type MeResponses = {
 
 export type MeResponse = MeResponses[keyof MeResponses];
 
+export type MyRightsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/me/rights';
+};
+
+export type MyRightsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type MyRightsResponses = {
+    /**
+     * Response My Rights
+     *
+     * Successful Response
+     */
+    200: Array<ClassRights>;
+};
+
+export type MyRightsResponse = MyRightsResponses[keyof MyRightsResponses];
+
 export type ReadyzData = {
     body?: never;
     path?: never;
@@ -2136,7 +2395,7 @@ export type CreateRelationshipErrors = {
      */
     401: unknown;
     /**
-     * The token has no role that allows this (sign-in on)
+     * Your roles do not allow this action on this class (see `GET /me/rights`)
      */
     403: unknown;
     /**
@@ -2202,7 +2461,7 @@ export type DeleteRelationshipErrors = {
      */
     401: unknown;
     /**
-     * The token has no role that allows this (sign-in on)
+     * Your roles do not allow this action on this class (see `GET /me/rights`)
      */
     403: unknown;
     /**
@@ -2308,3 +2567,143 @@ export type SinglePointsOfFailureResponses = {
 };
 
 export type SinglePointsOfFailureResponse = SinglePointsOfFailureResponses[keyof SinglePointsOfFailureResponses];
+
+export type GetRightsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/rights';
+};
+
+export type GetRightsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetRightsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RightsMatrix;
+};
+
+export type GetRightsResponse = GetRightsResponses[keyof GetRightsResponses];
+
+export type SetRightsData = {
+    body: RightsIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/rights';
+};
+
+export type SetRightsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator can change the rights
+     */
+    403: unknown;
+    /**
+     * The rights changed since `version`: read them again
+     */
+    409: unknown;
+    /**
+     * Unknown attribute, wrong type, class pair no rule allows, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetRightsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RightsMatrix;
+};
+
+export type SetRightsResponse = SetRightsResponses[keyof SetRightsResponses];
+
+export type RightsHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/rights/history';
+};
+
+export type RightsHistoryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RightsHistoryError = RightsHistoryErrors[keyof RightsHistoryErrors];
+
+export type RightsHistoryResponses = {
+    /**
+     * Response Rights History
+     *
+     * Successful Response
+     */
+    200: Array<RightChange>;
+};
+
+export type RightsHistoryResponse = RightsHistoryResponses[keyof RightsHistoryResponses];

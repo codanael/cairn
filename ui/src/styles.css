@@ -74,3 +74,6 @@ code { font-size: 0.9em; }
 .top nav + .user { margin-left: 1.5rem; }
 .top .user .roles { color: #c8d0d8; font-size: 0.9rem; }
 .top .user button.link { color: #fff; }
+/* The rights matrix: one compact choice per cell. */
+.rights td { padding: 0.25rem 0.4rem; }
+.rights select { min-width: 0; padding: 0.2rem 0.3rem; }
