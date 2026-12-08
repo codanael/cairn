@@ -14,7 +14,10 @@ set -euo pipefail
 
 : "${PLAYWRIGHT_BROWSERS_PATH:?}" "${BROWSER_LIBS:?}"
 UBI_URL="${UBI_URL:-https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64}"
-UBI_KEY="${UBI_KEY:-https://www.redhat.com/security/data/fd431d51.txt}"
+# Red Hat release key 2, release key 4 (post-quantum, signs RHEL 10.1 and later) and auxiliary key 3, from
+# https://access.redhat.com/security/team/key/. Packages are signed with several keys; rpm checks every signature.
+keys=https://www.redhat.com/security/data
+UBI_KEYS="${UBI_KEYS:-$keys/fd431d51.txt $keys/6afedf8f.txt $keys/5a6340b3.txt}"
 
 # Every library the browser binary links to (readelf -d ... | grep NEEDED, minus glibc and libgcc).
 needed=(
@@ -50,7 +53,7 @@ for repo in baseos appstream; do
 name=Red Hat UBI 10 $repo
 baseurl=$UBI_URL/$repo/os/
 gpgcheck=1
-gpgkey=$UBI_KEY
+gpgkey=$UBI_KEYS
 EOF
 done
 dnf install "${dnf_opts[@]}" --installroot="$root" --releasever=10 --setopt=reposdir="$repos" \
