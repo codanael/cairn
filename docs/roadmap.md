@@ -1,0 +1,227 @@
+# Roadmap: feature parity with iTop
+
+- Date: 2026-12-08
+- Status: proposed
+- Input: the iTop gap analysis in `docs/research/itop-feature-comparison.md`
+  (PR #38). It lists 131 iTop features: 25 Have, 17 Partial, 68 Missing,
+  21 Out of scope.
+
+This page orders the Missing and Partial features into phases. Each
+numbered item is one pull request with its back end (migration, API,
+OpenAPI), its screens, integration tests and end-to-end UI tests. Items in
+brackets are the rows of the gap analysis that the item covers.
+
+The order follows Cairn's goal in [vision.md](vision.md): answer "which
+business services are at risk from this CVE, and who owns them?" Parity is the
+target, but the vision decides the order.
+
+## Scope
+
+- **In scope:** every Missing and Partial row, except the rows listed under
+  "Not planned" below.
+- **Out of scope:** the ITSM rows (tickets, service desk, changes, SLAs,
+  portal). [vision.md](vision.md) says Cairn links to tickets and does not
+  replace the ticketing tool. We keep this.
+
+### Not planned
+
+| Row | Why |
+|---|---|
+| Multi-language data (translated values) | One estate, one working language. Paid in iTop. |
+| Kanban, Gantt and calendar views | Views for tickets and projects, which are out of scope. |
+| AI / LLM connection base | Not in the vision, and it risks a call to a cloud service. |
+| Full query language (OQL) as text | Replaced by structured filters (item 6.1), which cover the same questions with less risk. |
+| Password, file and image attribute types | Secrets do not belong in the CMDB. Files come as attachments (item 7.1). |
+| Actions on a state change (state machine actions) | Covered by triggers and webhooks (item 7.2). |
+| Chat connectors for Slack, Teams, Google Chat | Cloud services. A generic webhook (item 7.2) reaches an on-prem chat. |
+| DNS and DHCP management | Cairn records IP addresses and subnets (item 3.5); it does not run network services. |
+
+## Phases
+
+### Phase 0: enablers
+
+No gap row, but later phases need them.
+
+- 0.1 A large seed (about 5,000 CIs) to check query plans, as
+  [data-access.md](data-access.md) asks.
+- 0.2 A `jobs` module: a job queue in PostgreSQL, a worker process and
+  schedules stored as data [Scheduled background jobs].
+
+### Phase 1: sign-in and roles
+
+- 1.1 The API checks bearer tokens from Keycloak, maps roles, offers
+  `GET /me`, and stores the origin of each change (UI, CSV, sync, API)
+  [Single sign-on; LDAP / AD sign-in through Keycloak; API users with tokens;
+  Check credentials; Origin of a change].
+- 1.2 The UI signs in with the code flow and PKCE. It replaces the typed name.
+- 1.3 Rights per role, class and action, checked in the database
+  [Profiles; Read-only console access].
+- 1.4 A log of write calls to the API [Log of API calls].
+
+### Phase 2: owners and impact on screen
+
+- 2.1 A `party` module with organizations as a tree, and a tree view
+  [Organizations; Hierarchical keys].
+- 2.2 People and teams, with a manager [People and teams].
+- 2.3 Contacts with a role on a CI (owner, support team), and a business
+  criticality attribute [Contacts with a role; Business criticality].
+- 2.4 A product owner may change only the applications they own
+  [Rights limited to some organizations].
+- 2.5 Dependency analysis and a graph view of impact and dependencies, with a
+  print layout [Dependency analysis; Graphical impact view; Print a CI page].
+- 2.6 Site, building and room classes [Locations].
+
+### Phase 3: a richer model
+
+- 3.1 An API and screens to change the metamodel; new types URL, email,
+  phone, duration and Markdown text [Change the data model without code;
+  Typed attributes].
+- 3.2 Lookup lists, product models (brand, model) and end-of-life dates
+  [Lookup lists; Brand and model; End-of-life dates].
+- 3.3 Identifiers (`ci_identifier`), uniqueness rules and a duplicates report
+  [Uniqueness rules; Duplicate detection].
+- 3.4 Attributes on relationships, such as protocol and port
+  [Links with attributes; Data flows; Cable management].
+- 3.5 Class packs, one small PR each: containers and images; database
+  schemas; network devices, subnets and IP addresses; storage; racks and
+  power; end-user devices; CI groups [Containers; Database schemas; Network
+  devices; IP address management (inventory only); Storage; Racks;
+  End-user devices; CI groups].
+- 3.6 Allowed lifecycle transitions, retired items hidden by default, and a
+  view of deleted items with restore [State machine; Obsolescence flag;
+  Archive mode].
+
+### Phase 4: reconciliation from several sources
+
+- 4.1 Sources, raw records (`source_record`), runs and identification rules
+  [Data synchronization engine; Choose the matching keys; Import of linked
+  objects by an attribute].
+- 4.2 Each source's claims (`ci_attr_claim`), "which source wins" rules
+  (`recon_rule`), manual edits as a lock, and a panel that explains where a
+  value comes from [Per-field policy; Explain where a value comes from].
+- 4.3 Policy for missing items, stale items and a safety stop [Missing items;
+  Safety stop; Stale items].
+- 4.4 CSV import moves onto the engine, with a column mapping step; a JSON
+  bundle loader [XML data loader, as JSON].
+- 4.5 A connector toolkit and the LDAP connector [Collector toolkit; Import
+  people and teams from LDAP].
+- 4.6 vCenter connector (tested with `vcsim`) [Ready-made collectors].
+- 4.7 OpenShift connector [Ready-made collectors].
+- 4.8 A page that lists sync runs [Data synchronization dashboard].
+
+Tanium, Qualys and Jira Assets connectors come after this roadmap, when the
+owner has access details.
+
+### Phase 5: software inventory and CVEs
+
+This is Cairn's main use case. It can start right after 4.2 if the owner
+wants it sooner.
+
+- 5.1 Software products, versions, installs on hosts and components inside
+  applications, with CycloneDX SBOM upload [Software and software
+  instances].
+- 5.2 Feed import from the internal mirror: OSV, NVD, CISA KEV, EPSS, then
+  Red Hat CSAF ([ADR 0006](adr/0006-cve-feeds.md)).
+- 5.3 Matching, a CVE page ranked by business impact, and exposure over time.
+- 5.4 Fixed versions and patches; licences as a simple class [Patches;
+  Software licences].
+
+### Phase 6: search, data quality and reporting
+
+- 6.1 Filters on any attribute, an advanced search screen, search inside
+  attributes [Advanced search; Global search; Query language, as filters].
+- 6.2 Export to CSV and Excel, also by URL [Export; Export from a URL].
+- 6.3 Saved queries and favourites [Saved queries; Favourite searches].
+- 6.4 Audit rules with results and error lists [Audit rules].
+- 6.5 The state of the CMDB at a past date [State at a past date].
+- 6.6 Dashboards with counts and charts [Dashboards].
+- 6.7 Bulk modify and delete, copy an object, templates, and a preview before
+  delete [Bulk modify and delete; Copy an object; Create from templates;
+  Delete preview].
+
+### Phase 7: collaboration and notifications
+
+- 7.1 Attachments and web links, dated notes [Attachments; Rich text and case
+  logs].
+- 7.2 Events, triggers and webhooks [Triggers; Webhooks].
+- 7.3 Email and in-app notifications, mentions, alerts before a date
+  [Email notifications; In-app notifications; Mentions; Alerts before a date].
+- 7.4 Links to tickets in an external tool, with a URL template [Link a CI
+  to a ticket].
+- 7.5 French user interface and a dark theme [Translated user interface;
+  Themes].
+
+## Dependencies
+
+- 1.1 comes before every other write feature: changes need a real actor, and
+  rights need roles.
+- 2.4 needs 1.3 and 2.3: a signed-in user maps to a person who is a contact
+  of the CI.
+- 3.3 comes before 4.1: identification rules read `ci_identifier`.
+- 0.2 comes before 4.x, 5.2, 6.4 and 7.x: sync runs, feed imports, audits
+  and notifications run as jobs.
+- 2.2 comes before 4.5: LDAP needs the people and team tables.
+- 3.2 comes before 5.1: software products reuse product models for end of
+  life.
+- 2.3, 5.1 and 5.2 come before 5.3: ranking needs criticality, inventory and
+  feeds.
+- 6.1 comes before 6.2, 6.3, 6.4 and 6.6: they all use the same filters.
+- 7.2 comes before 7.3.
+
+## Main design choices
+
+These are directions. Each big item gets its own ADR when it starts.
+
+- **Sign-in.** One FastAPI dependency checks tokens against the realm's keys
+  ([ADR 0007](adr/0007-authentication.md)). Tests sign their own tokens with
+  a test key. End-to-end tests use a small test issuer inside the test app,
+  so the real code flow runs without Keycloak in CI. A setting turns
+  authentication on; production refuses to start without an issuer. The
+  existing tests keep running in the open mode, because test files are
+  append-only.
+- **Rights in the database.** Each request tells PostgreSQL the actor and
+  roles; write functions check them and fail with one error code that the
+  API turns into 403.
+- **People are not CIs.** Organizations, teams and people live in their own
+  `party` module and tables. They have no lifecycle and no impact, and
+  people are personal data. Locations stay CIs, because a datacenter failure
+  has impact.
+- **Reconciliation is set-based SQL.** Connectors only write raw records. One
+  SQL function applies a run: identify, store claims, choose winners, write
+  CIs in one change set. Ambiguous matches go to a review queue and are never
+  merged on their own.
+- **Installed software is not a CI.** Thousands of hosts with hundreds of
+  packages would flood the CI table. A `vuln` module keeps products,
+  versions, installs and components keyed by purl or CPE. Versions are
+  turned into sortable keys per ecosystem (Maven, PEP 440, semver, RPM), so
+  matching is one SQL join.
+- **One filter engine.** Search, saved queries, audit rules, dashboards and
+  export all use the same JSON filter, checked against the metamodel and
+  turned into one SQL statement.
+- **Jobs without a new service.** A job table claimed with
+  `FOR UPDATE SKIP LOCKED`, schedules stored as data, and a worker that is
+  the same image with another command.
+
+## Default answers to open questions
+
+Work goes on with these defaults. The owner can change any of them.
+
+1. **What does "owns an application" cover?** The owner contact (a person,
+   or a team the person is in) on the application and on its instances.
+2. **Low-priority rows with no persona (storage, racks, IP inventory,
+   licences)?** Built as small, data-only class packs, late in phase 3.
+3. **CVE scenario before the connectors?** Yes: phase 5 may start after 4.2.
+4. **Attachments?** Stored in PostgreSQL with a 10 MB limit per file.
+5. **Qualys is hosted by Qualys.** Not imported until the owner decides how
+   the no-cloud rule applies.
+
+## Risks
+
+- About 55 pull requests. Keep class packs and small UI items small.
+- Sign-in arrives in a code base built without it. Every endpoint changes.
+- Wrong version comparison gives wrong CVE answers, the worst failure for
+  Cairn. Each ecosystem needs a test set of versions.
+- Reconciliation mistakes can merge or retire real CIs. The review queue and
+  the safety stop are required, not optional.
+- Parity can push out the vision. Phases 3.5, 6.6 and 7 serve the iTop list
+  more than the four personas, so they come last.
