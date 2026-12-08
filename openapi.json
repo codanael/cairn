@@ -1,6 +1,191 @@
 {
   "components": {
     "schemas": {
+      "ApiCall": {
+        "description": "One write call or refused call. Never the body, the token or the query string.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user (or machine client) of the token, or the declared `X-Actor` with sign-in off; null when the token was refused",
+            "title": "Actor"
+          },
+          "actor_subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Keycloak subject of the actor; null with sign-in off",
+            "title": "Actor Subject"
+          },
+          "at": {
+            "description": "When the call came in",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "change_set_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The change set the call wrote, when it wrote one",
+            "title": "Change Set Id"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client the token was issued to (`azp`)",
+            "title": "Client Id"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "method": {
+            "enum": [
+              "GET",
+              "HEAD",
+              "OPTIONS",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "origin": {
+            "description": "`ui` when the web UI made the call",
+            "enum": [
+              "ui",
+              "api"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "path_params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The values of the route's parameters, e.g. `ci_id`",
+            "title": "Path Params",
+            "type": "object"
+          },
+          "request_id": {
+            "description": "Also the `request_id` of the change set the call wrote",
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "roles": {
+            "description": "Cairn's roles of the caller, sorted",
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "route": {
+            "description": "The route template, e.g. `/cis/{ci_id}`",
+            "title": "Route",
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status of the answer",
+            "title": "Status",
+            "type": "integer"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The OpenTelemetry trace of the call",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "method",
+          "route",
+          "path_params",
+          "status",
+          "actor",
+          "actor_subject",
+          "roles",
+          "origin",
+          "client_id",
+          "request_id",
+          "trace_id",
+          "duration_ms",
+          "change_set_id"
+        ],
+        "title": "ApiCall",
+        "type": "object"
+      },
+      "ApiCallPage": {
+        "properties": {
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/ApiCall"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "more": {
+            "description": "True when older calls match too: ask again with `offset` + `limit`",
+            "title": "More",
+            "type": "boolean"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "more"
+        ],
+        "title": "ApiCallPage",
+        "type": "object"
+      },
       "AttributeDefinition": {
         "properties": {
           "code": {
@@ -1967,6 +2152,178 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/audit/calls": {
+      "get": {
+        "description": "Write calls and refused calls, newest first (administrators and the RSSI only).",
+        "operationId": "list_api_calls",
+        "parameters": [
+          {
+            "description": "Only the calls of this actor",
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the calls of this actor",
+              "title": "Actor"
+            }
+          },
+          {
+            "description": "Only these statuses (repeat it: `status=401&status=403`)",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 599,
+                    "minimum": 100,
+                    "type": "integer"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these statuses (repeat it: `status=401&status=403`)",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Only this route template, e.g. `/cis/{ci_id}`",
+            "in": "query",
+            "name": "route",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this route template, e.g. `/cis/{ci_id}`",
+              "title": "Route"
+            }
+          },
+          {
+            "description": "From this time on (included)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From this time on (included)",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Before this time (excluded)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Before this time (excluded)",
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiCallPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "only an administrator or the RSSI can read the log of API calls"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Api Calls",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/cis": {
       "get": {
         "description": "A page of CIs that are not deleted, sorted by name, with the total count.",

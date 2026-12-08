@@ -100,17 +100,19 @@ async def session(
     503.
     """
     pool: AsyncConnectionPool = request.app.state.pool
+    change_set: object | None = None
     try:
         async with pool.connection(timeout=5) as conn, conn.transaction():
             s = Session(conn, request)
             if change is not None:
-                await s.fetch(
+                change_set = await s.fetch(
                     "begin_change",
                     BEGIN_CHANGE,
                     {
                         "actor": change.actor,
                         "reason": change.reason,
-                        "request": uuid.uuid4(),
+                        # The id the log of API calls gives the request (ADR 0014), so both can be matched.
+                        "request": getattr(request.state, "request_id", None) or uuid.uuid4(),
                         "ticket": change.ticket,
                         "origin": change.origin,
                         "subject": change.actor_subject,
@@ -120,6 +122,9 @@ async def session(
             elif roles is not None:
                 await s.fetch("set_roles", SET_ROLES, {"roles": list(roles)})
             yield s
+        # Committed: the log of API calls records the change set of the call.
+        if isinstance(change_set, int):
+            request.state.change_set_id = change_set
     except (PoolTimeout, psycopg.Error) as exc:
         if isinstance(exc, psycopg.Error) and exc.sqlstate == _RIGHT_REFUSED:
             raise HTTPException(status.HTTP_403_FORBIDDEN, exc.diag.message_primary) from exc

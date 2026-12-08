@@ -28,6 +28,11 @@ previous release.
 The API keeps one connection pool per process, sized by `CAIRN_DB_POOL_MIN` (default 1) and `CAIRN_DB_POOL_MAX`
 (default 10); the sum over all replicas must stay under the PostgreSQL `max_connections`.
 
+Every write call and every refused call (401, 403) is kept in the log of API calls (schema `audit`, page "API log"
+for administrators and the RSSI). It is written after the response; `CAIRN_API_LOG_BUFFER` (default 10000) calls
+can wait in memory, more are dropped and counted (`cairn.api_log.dropped`). The schedule `cleanup_api_log` deletes
+entries older than 365 days. Details: [ADR 0014](docs/adr/0014-log-of-api-calls.md).
+
 ## Sign-in
 
 The API server needs `CAIRN_AUTH_MODE`. With `oidc` it checks Keycloak bearer tokens and needs

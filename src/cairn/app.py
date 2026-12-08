@@ -10,6 +10,8 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 
 from cairn import db
+from cairn.audit.api import ApiLog, ApiLogMiddleware
+from cairn.audit.api import router as audit_router
 from cairn.auth.api import (
     AUTH_RESPONSES,
     SIGN_IN_RESPONSES,
@@ -71,7 +73,13 @@ def create_app(
                 kwargs={"connect_timeout": 5},
             ) as pool:
                 app.state.pool = pool
-                yield
+                # The log of API calls is written by one background task, after the responses (ADR 0014).
+                app.state.api_log = ApiLog(pool, app.state.telemetry, capacity=app.state.settings.api_log_buffer)
+                app.state.api_log.start()
+                try:
+                    yield
+                finally:
+                    await app.state.api_log.stop()
         finally:
             if owned:
                 app.state.telemetry.shutdown()
@@ -85,11 +93,13 @@ def create_app(
         redoc_url=None,
     )
 
+    # Added first, so it runs inside the span of ObservabilityMiddleware and the log of API calls has the trace id.
+    app.add_middleware(ApiLogMiddleware)
     app.add_middleware(ObservabilityMiddleware)
     # Every router with data is behind the one authentication dependency, which also checks the roles. `/me` needs
     # a sign-in but no role, so the UI can show "no access". Public: the probes below, `/config` (the UI reads it
     # before sign-in) and the web UI files (they hold no data).
-    for protected in (cmdb_router, jobs_router):
+    for protected in (cmdb_router, jobs_router, audit_router):
         app.include_router(protected, dependencies=[Depends(authenticate)], responses=AUTH_RESPONSES)
     app.include_router(auth_router, dependencies=[Depends(sign_in)], responses=SIGN_IN_RESPONSES)
     app.include_router(public_router)

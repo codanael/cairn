@@ -1,6 +1,7 @@
-import { Component, effect, inject } from '@angular/core';
+import { Component, computed, effect, inject } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { mayReadApiLog } from './api-log';
 import { Auth } from './auth';
 import { statusTitle } from './title';
 
@@ -17,6 +18,9 @@ import { statusTitle } from './title';
           <a routerLink="/" routerLinkActive="current" [routerLinkActiveOptions]="rootMatch" ariaCurrentWhenActive="page">Configuration items</a>
           <a routerLink="/jobs" routerLinkActive="current" ariaCurrentWhenActive="page">Jobs</a>
           <a routerLink="/rights" routerLinkActive="current" ariaCurrentWhenActive="page">Rights</a>
+          @if (apiLog()) {
+            <a routerLink="/api-log" routerLinkActive="current" ariaCurrentWhenActive="page">API log</a>
+          }
         </nav>
       }
       @if (auth.user(); as me) {
@@ -56,6 +60,8 @@ import { statusTitle } from './title';
 })
 export class App {
   protected readonly auth = inject(Auth);
+  /** The API log is for administrators and the RSSI (and everyone with sign-in off). */
+  protected readonly apiLog = computed(() => mayReadApiLog(this.auth));
   /** The list is the current page also with a search or a filter. */
   protected readonly rootMatch: IsActiveMatchOptions = {
     paths: 'exact',
