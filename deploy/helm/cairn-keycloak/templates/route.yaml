@@ -1,0 +1,18 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "kc.labels" . | nindent 4 }}
+spec:
+  # The same host as KC_HOSTNAME, so the issuer and every URL Keycloak writes use it.
+  host: {{ required "route.host is required" .Values.route.host | quote }}
+  to:
+    kind: Service
+    name: {{ .Release.Name }}
+  port:
+    targetPort: http
+  # TLS ends at the router (edge); Keycloak serves plain HTTP behind it and trusts X-Forwarded-* headers.
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

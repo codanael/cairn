@@ -1,0 +1,227 @@
+{
+  "realm": "cairn",
+  "displayName": "Cairn (sandbox)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "product-owner",
+        "description": "IT product owner: reads everything, changes the applications they own"
+      },
+      {
+        "name": "risk-manager",
+        "description": "IT risk manager: reads everything"
+      },
+      {
+        "name": "rssi",
+        "description": "RSSI (CISO): reads everything"
+      },
+      {
+        "name": "it-manager",
+        "description": "IT manager: reads everything"
+      },
+      {
+        "name": "admin",
+        "description": "Operator of Cairn: reads and changes everything"
+      },
+      {
+        "name": "importer",
+        "description": "Import jobs and scripts"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "cairn-ui",
+      "name": "Cairn web UI",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "redirectUris": [
+        "${CAIRN_URL}/ui/signed-in"
+      ],
+      "webOrigins": [
+        "${CAIRN_URL}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${CAIRN_URL}/ui/signed-out"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience cairn-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "cairn-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "cairn-importer",
+      "name": "Cairn import jobs",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${CAIRN_IMPORTER_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "audience cairn-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "cairn-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-cairn-importer",
+      "enabled": true,
+      "serviceAccountClientId": "cairn-importer",
+      "realmRoles": [
+        "importer"
+      ]
+    },
+    {
+      "username": "demo-admin",
+      "enabled": true,
+      "email": "demo-admin@example.org",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAIRN_DEMO_ADMIN_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ]
+    },
+    {
+      "username": "demo-po",
+      "enabled": true,
+      "email": "demo-po@example.org",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Product owner",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAIRN_DEMO_PO_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "product-owner"
+      ]
+    },
+    {
+      "username": "demo-risk",
+      "enabled": true,
+      "email": "demo-risk@example.org",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Risk manager",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAIRN_DEMO_RISK_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "risk-manager"
+      ]
+    },
+    {
+      "username": "demo-rssi",
+      "enabled": true,
+      "email": "demo-rssi@example.org",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "RSSI",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAIRN_DEMO_RSSI_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "rssi"
+      ]
+    },
+    {
+      "username": "demo-it",
+      "enabled": true,
+      "email": "demo-it@example.org",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "IT manager",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAIRN_DEMO_IT_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "it-manager"
+      ]
+    },
+    {
+      "username": "demo-importer",
+      "enabled": true,
+      "email": "demo-importer@example.org",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Importer",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAIRN_DEMO_IMPORTER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "importer"
+      ]
+    }
+  ]
+}

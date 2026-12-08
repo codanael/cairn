@@ -1,0 +1,254 @@
+"""Keycloak on the OpenShift sandbox (ADR 0015): static checks of the chart, the realm and the deploy script.
+
+The cluster cannot be reached from the tests, so these read the files, like the other Helm tests do.
+"""
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+CHART = ROOT / "deploy" / "helm" / "cairn-keycloak"
+DEPLOY = ROOT / "deploy" / "targets" / "openshift" / "deploy"
+ROLES = {"product-owner", "risk-manager", "rssi", "it-manager", "admin", "importer"}
+PLACEHOLDER = re.compile(r"^\$\{[A-Z0-9_]+\}$")
+
+
+def text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def realm() -> dict[str, Any]:
+    doc: dict[str, Any] = json.loads(text(CHART / "files" / "cairn-realm.json"))
+    return doc
+
+
+def client(client_id: str) -> dict[str, Any]:
+    (found,) = [c for c in realm()["clients"] if c["clientId"] == client_id]
+    return found
+
+
+def audiences(c: dict[str, Any]) -> set[str]:
+    return {
+        m["config"]["included.custom.audience"]
+        for m in c.get("protocolMappers", [])
+        if m["protocolMapper"] == "oidc-audience-mapper" and m["config"].get("access.token.claim") == "true"
+    }
+
+
+def demo_users_of_chart() -> dict[str, str]:
+    helpers = text(CHART / "templates" / "_helpers.tpl")
+    block = helpers.split('define "kc.demoUsers"')[1].split("{{- end }}")[0].split("-}}", 1)[1]
+    users: dict[str, str] = yaml.safe_load(block)
+    return users
+
+
+def placeholders(value: object) -> set[str]:
+    return set(re.findall(r"\$\{([A-Za-z0-9_]+)\}", json.dumps(value)))
+
+
+# --- Realm --------------------------------------------------------------------------------------------------------
+
+
+def test_the_realm_has_the_six_cairn_roles() -> None:
+    doc = realm()
+    assert doc["realm"] == "cairn" and doc["enabled"] is True
+    assert {r["name"] for r in doc["roles"]["realm"]} >= ROLES
+    assert doc.get("registrationAllowed") is False
+
+
+def test_the_web_ui_client_is_public_with_pkce_and_the_redirects_of_adr_0012() -> None:
+    ui = client("cairn-ui")
+    assert ui["publicClient"] is True and ui["standardFlowEnabled"] is True
+    assert ui["implicitFlowEnabled"] is False and ui["directAccessGrantsEnabled"] is False
+    assert ui["attributes"]["pkce.code.challenge.method"] == "S256"
+    assert ui["redirectUris"] == ["${CAIRN_URL}/ui/signed-in"]
+    assert ui["attributes"]["post.logout.redirect.uris"] == "${CAIRN_URL}/ui/signed-out"
+    assert ui["webOrigins"] == ["${CAIRN_URL}"]
+    assert "cairn-api" in audiences(ui)
+
+
+def test_the_import_client_is_confidential_with_a_service_account_that_has_the_importer_role() -> None:
+    importer = client("cairn-importer")
+    assert importer["publicClient"] is False and importer["serviceAccountsEnabled"] is True
+    assert importer["standardFlowEnabled"] is False and importer["directAccessGrantsEnabled"] is False
+    assert PLACEHOLDER.match(importer["secret"])  # the secret comes from the pod's environment, not from git
+    assert "cairn-api" in audiences(importer)
+    (account,) = [u for u in realm()["users"] if u.get("serviceAccountClientId") == "cairn-importer"]
+    assert account["username"] == "service-account-cairn-importer"  # Cairn's rule for machines (ADR 0011)
+    assert "importer" in account["realmRoles"]
+
+
+def test_one_demo_user_per_role_with_a_password_from_the_environment() -> None:
+    people = [u for u in realm()["users"] if "serviceAccountClientId" not in u]
+    roles = {role for u in people for role in u["realmRoles"]}
+    assert roles >= ROLES
+    chart_users = demo_users_of_chart()
+    for user in people:
+        assert user["username"].startswith("demo-") and user["enabled"] is True
+        assert user["emailVerified"] is True and user["firstName"] and user["lastName"]  # no profile form at sign-in
+        (password,) = user["credentials"]
+        assert password["type"] == "password" and password["temporary"] is False
+        env = "CAIRN_" + user["username"].upper().replace("-", "_") + "_PASSWORD"
+        assert password["value"] == "${" + env + "}"
+        assert chart_users[user["username"]] in user["realmRoles"]
+    assert set(chart_users) == {u["username"] for u in people}
+
+
+def test_no_secret_value_is_written_in_the_realm_file() -> None:
+    def walk(value: object, key: str = "") -> None:
+        if isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, k)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v, key)
+        elif key in {"secret", "value", "password"}:
+            assert isinstance(value, str) and PLACEHOLDER.match(value), key
+
+    walk(realm())
+
+
+# --- Chart --------------------------------------------------------------------------------------------------------
+
+
+def test_every_placeholder_of_the_realm_is_set_on_the_pod() -> None:
+    deployment = text(CHART / "templates" / "deployment.yaml")
+    helpers = text(CHART / "templates" / "_helpers.tpl")
+    demo_envs = {"CAIRN_" + u.upper().replace("-", "_") + "_PASSWORD" for u in demo_users_of_chart()}
+    assert 'CAIRN_{{ . | upper | replace "-" "_" }}_PASSWORD' in helpers
+    assert 'include "kc.demoEnv"' in deployment
+    for name in placeholders(realm()) - demo_envs:
+        assert f"- name: {name}\n" in deployment, name
+
+
+def test_secrets_are_random_kept_across_upgrades_and_never_in_values() -> None:
+    secrets = text(CHART / "templates" / "secrets.yaml")
+    helpers = text(CHART / "templates" / "_helpers.tpl")
+    assert 'lookup "v1" "Secret"' in helpers and "randAlphaNum 32" in helpers
+    assert secrets.count("helm.sh/resource-policy: keep") == 3
+    for name in ("-admin", "-importer", "-demo-users"):
+        assert f'printf "%s{name}" .Release.Name' in secrets
+    assert secrets.count('include "kc.keep"') == 3
+    values = text(CHART / "values.yaml")
+    assert "password:" not in values and "secret:" not in values
+
+
+def test_keycloak_runs_in_production_mode_behind_the_edge_route() -> None:
+    deployment = text(CHART / "templates" / "deployment.yaml")
+    assert "args: [start, --import-realm]" in deployment and "start-dev" not in deployment
+    assert "/opt/keycloak/data/import" in deployment
+    for env, value in {
+        "KC_HOSTNAME": '{{ printf "https://%s" $host | quote }}',
+        "KC_PROXY_HEADERS": "xforwarded",
+        "KC_HTTP_ENABLED": '"true"',
+        "KC_HEALTH_ENABLED": '"true"',
+        "KC_DB": "postgres",
+    }.items():
+        assert re.search(rf"- name: {env}\n\s+value: {re.escape(value)}\n", deployment), env
+    assert "KC_BOOTSTRAP_ADMIN_PASSWORD" in deployment
+    route = text(CHART / "templates" / "route.yaml")
+    assert 'required "route.host is required" .Values.route.host' in route
+    assert "termination: edge" in route and "insecureEdgeTerminationPolicy: Redirect" in route
+    assert "targetPort: http" in route
+
+
+def test_probes_use_the_management_port_and_the_pod_fits_the_restricted_scc() -> None:
+    deployment = text(CHART / "templates" / "deployment.yaml")
+    for probe, path in (
+        ("startupProbe", "/health/started"),
+        ("readinessProbe", "/health/ready"),
+        ("livenessProbe", "/health/live"),
+    ):
+        assert re.search(rf"{probe}:\n\s+httpGet:\n\s+path: {path}\n\s+port: management\n", deployment), probe
+    assert "containerPort: 9000" in deployment
+    assert "runAsUser" not in deployment and "fsGroup:" not in deployment  # OpenShift picks the uid
+    assert "runAsNonRoot: true" in deployment and "allowPrivilegeEscalation: false" in deployment
+    assert "drop: [ALL]" in deployment and "type: Recreate" in deployment
+    resources = yaml.safe_load(text(CHART / "values.yaml"))["resources"]
+    assert resources["limits"]["memory"] == "1Gi" and resources["requests"]["cpu"] == "100m"
+
+
+def test_the_chart_values_need_the_deploy_settings() -> None:
+    values = yaml.safe_load(text(CHART / "values.yaml"))
+    assert values["image"] == "" and values["route"]["host"] == "" and values["cairnUrl"] == ""
+    assert values["database"]["secretName"] == "" and values["database"]["name"] == "keycloak"
+    chart = yaml.safe_load(text(CHART / "Chart.yaml"))
+    assert chart["name"] == "cairn-keycloak"
+
+
+# --- Deploy script ------------------------------------------------------------------------------------------------
+
+
+def test_the_deploy_installs_keycloak_before_cairn_and_cairn_signs_in_with_it() -> None:
+    script = text(DEPLOY)
+    keycloak = script.index('helm upgrade --install "$kc_release" "$CD_ROOT/deploy/helm/cairn-keycloak"')
+    database = script.index('helm upgrade --install "$kc_release-db" "$CD_ROOT/deploy/helm/cairn-dev-postgres"')
+    cairn = script.index('helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn"')
+    assert database < keycloak < cairn
+    assert "--wait --timeout 10m --atomic" in script[keycloak:cairn]
+    assert '.well-known/openid-configuration")' in script[keycloak:cairn]  # waits for the realm before Cairn
+    assert 'issuer="https://$kc_host/realms/cairn"' in script
+    for setting in (
+        '"auth.mode=oidc"',
+        '"auth.issuer=$issuer"',
+        '"auth.audience=cairn-api"',
+        '"auth.clientId=cairn-ui"',
+    ):
+        assert f"--set-string {setting}" in script
+    assert '"${auth_args[@]}"' in script[cairn:]
+    # The audience and the client match the realm.
+    assert "cairn-api" in audiences(client("cairn-ui")) and "cairn-api" in audiences(client("cairn-importer"))
+
+
+def test_sign_in_is_on_by_default_and_can_be_turned_off() -> None:
+    script = text(DEPLOY)
+    assert 'sign_in="${CAIRN_SIGN_IN:-on}"' in script
+    off = script.split("else\n\t# CAIRN_SIGN_IN=off")[1].split("fi\n")[0]
+    assert '--set-string "auth.mode=open"' in off
+    assert "Sign-in is off (auth.mode=open) on purpose" not in script
+
+
+def test_the_route_hosts_agree_with_keycloak_and_the_realm() -> None:
+    script = text(DEPLOY)
+    assert 'kc_host="$kc_release-$ns.$apps_domain"' in script
+    assert 'cairn_host="$release-api-$ns.$apps_domain"' in script
+    assert '--set-string "route.host=$kc_host"' in script
+    assert '--set-string "cairnUrl=https://$cairn_host"' in script
+    assert '--set-string "route.host=$cairn_host"' in script
+
+
+def test_the_keycloak_image_is_pinned_by_digest_and_copied_to_the_cluster_registry() -> None:
+    script = text(DEPLOY)
+    match = re.search(
+        r'KEYCLOAK_SOURCE_DEFAULT="(registry\.redhat\.io/rhbk/keycloak-rhel9:[\w.]+@sha256:[0-9a-f]{64})"', script
+    )
+    assert match
+    assert 'pull --quiet "$keycloak_source"' in script and 'push "$keycloak_image"' in script
+    assert '--set-string "image=$pull_registry/$ns/cairn-keycloak:$KEYCLOAK_VERSION"' in script
+    # ADR 0004: the image is recorded, with the same digest, and flagged for the owner (ADR 0005 exception).
+    deps = text(ROOT / "docs" / "dependencies.md")
+    row = next(line for line in deps.splitlines() if "rhbk/keycloak-rhel9" in line)
+    assert match.group(1) in row and "Needs owner approval" in row
+    assert (ROOT / "docs" / "adr" / "0015-keycloak-on-the-sandbox.md").is_file()
+
+
+def test_the_smoke_test_checks_sign_in_without_printing_secrets() -> None:
+    script = text(DEPLOY)
+    assert '"$url/readyz"' in script and '"$url/config"' in script and 'check_sign_in "$url"' in script
+    body = script.split("check_sign_in() {")[1].split("\n}\n")[0]
+    assert "grant_type=client_credentials" in body and '"$url/me"' in body
+    assert "umask 077" in body and '-K "$cfg"' in body  # secrets reach curl through a private file
+    assert not re.search(r"(echo|cd_info|cd_die)[^\n]*\$(secret|token)\b", body)
+    assert "set -x" not in script
+
+
+def test_the_readme_tells_the_owner_how_to_read_the_passwords() -> None:
+    readme = text(ROOT / "deploy" / "README.md")
+    assert "## Sign-in on the sandbox" in readme
+    assert "oc extract secret/cairn-keycloak-demo-users --to=-" in readme
+    assert "oc extract secret/cairn-keycloak-admin --to=-" in readme
+    assert "CAIRN_SIGN_IN" in readme
