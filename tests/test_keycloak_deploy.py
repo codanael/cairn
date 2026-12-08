@@ -1,4 +1,4 @@
-"""Keycloak on the OpenShift sandbox (ADR 0015): static checks of the chart, the realm and the deploy script.
+"""Keycloak on the OpenShift sandbox (ADR 0016): static checks of the chart, the realm and the deploy script.
 
 The cluster cannot be reached from the tests, so these read the files, like the other Helm tests do.
 """
@@ -223,17 +223,24 @@ def test_the_route_hosts_agree_with_keycloak_and_the_realm() -> None:
 
 def test_the_keycloak_image_is_pinned_by_digest_and_copied_to_the_cluster_registry() -> None:
     script = text(DEPLOY)
-    match = re.search(
-        r'KEYCLOAK_SOURCE_DEFAULT="(registry\.redhat\.io/rhbk/keycloak-rhel9:[\w.]+@sha256:[0-9a-f]{64})"', script
-    )
+    match = re.search(r'KEYCLOAK_SOURCE_DEFAULT="(quay\.io/keycloak/keycloak:([\w.]+)@sha256:[0-9a-f]{64})"', script)
     assert match
+    assert f"KEYCLOAK_VERSION={match.group(2)}\n" in script  # the pushed tag names the pinned version
     assert 'pull --quiet "$keycloak_source"' in script and 'push "$keycloak_image"' in script
     assert '--set-string "image=$pull_registry/$ns/cairn-keycloak:$KEYCLOAK_VERSION"' in script
     # ADR 0004: the image is recorded, with the same digest, and flagged for the owner (ADR 0005 exception).
     deps = text(ROOT / "docs" / "dependencies.md")
-    row = next(line for line in deps.splitlines() if "rhbk/keycloak-rhel9" in line)
-    assert match.group(1) in row and "Needs owner approval" in row
-    assert (ROOT / "docs" / "adr" / "0015-keycloak-on-the-sandbox.md").is_file()
+    row = next(line for line in deps.splitlines() if "quay.io/keycloak/keycloak" in line)
+    assert match.group(1) in row and "Needs owner approval" in row and "ADR 0005" in row
+    assert (ROOT / "docs" / "adr" / "0016-keycloak-on-the-sandbox.md").is_file()
+
+
+def test_the_deploy_does_not_need_a_red_hat_registry_account() -> None:
+    script = text(DEPLOY)
+    assert "registry.redhat.io" not in script.split("KEYCLOAK_SOURCE_DEFAULT=")[1].split("\n")[0]
+    assert "REDHAT_REGISTRY_TOKEN" not in script  # only the optional login of deploy/cd/lib.sh reads it
+    lib = text(ROOT / "deploy" / "cd" / "lib.sh")
+    assert '[[ -n "${REDHAT_REGISTRY_USER:-}" && -n "${REDHAT_REGISTRY_TOKEN:-}" ]] || return 0' in lib
 
 
 def test_the_smoke_test_checks_sign_in_without_printing_secrets() -> None:
