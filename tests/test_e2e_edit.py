@@ -74,7 +74,7 @@ def test_e2e_create_an_item_and_find_it_in_the_list(page: Page, demo_database: s
     page.get_by_label(_attr_label(demo_database, "cpu_count")).fill("6")
     page.get_by_label("Reason").fill("e2e test")
     page.get_by_role("button", name="Create").click()
-    expect(page.get_by_role("heading", level=1, name="e2e-create-vm")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="e2e-create-vm", exact=True)).to_be_visible()
     expect(page).to_have_url(re.compile(r"/ui/cis/[0-9a-f-]{36}$"))
     expect(page.get_by_role("definition").filter(has_text=re.compile(r"^\s*6\s*$"))).to_be_visible()
     page.get_by_role("link", name="← All configuration items").click()
@@ -112,7 +112,7 @@ def test_e2e_edit_an_item_and_see_the_change_in_its_history(page: Page, demo_dat
     cpu.fill("8")
     page.get_by_label("Reason").fill("e2e: more CPUs")
     page.get_by_role("button", name="Save").click()
-    expect(page.get_by_role("heading", level=1, name="e2e-edit-vm")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="e2e-edit-vm", exact=True)).to_be_visible()
     expect(page.get_by_role("definition").filter(has_text=re.compile(r"^\s*8\s*$"))).to_be_visible()
     expect(history).to_have_count(3)
     expect(page.get_by_role("table", name="History of this item, newest first")).to_contain_text("e2e: more CPUs")
@@ -159,7 +159,7 @@ def test_e2e_import_a_csv_file_after_checking_it(page: Page, demo_database: str)
     page.get_by_role("button", name="Import 2 rows").click()
     expect(page.get_by_role("heading", level=2, name="Imported")).to_be_visible()
     page.get_by_role("link", name=re.compile(r"\be2e-import-vm-2$")).click()
-    expect(page.get_by_role("heading", level=1, name="e2e-import-vm-2")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="e2e-import-vm-2", exact=True)).to_be_visible()
     assert _count(demo_database, "e2e-import-vm-1") == 1
 
 
@@ -179,11 +179,12 @@ def test_e2e_add_and_remove_a_relationship(page: Page) -> None:
     page.goto("/ui/cis/new?class=virtual_machine")
     page.get_by_label("Name", exact=True).fill("e2e-link-vm")
     page.get_by_role("button", name="Create").click()
-    expect(page.get_by_role("heading", level=1, name="e2e-link-vm")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="e2e-link-vm", exact=True)).to_be_visible()
     expect(page.get_by_text("This item has no relationships.")).to_be_visible()
     form = page.get_by_role("form", name="Add a relationship")
     form.get_by_label("Relationship", exact=True).select_option(label="runs on · Server")
     form.get_by_role("searchbox").fill("demo-esx-02")
+    expect(form.get_by_role("radio")).to_have_count(1)  # the search ran: only the match is left
     form.get_by_role("radio", name=re.compile(r"demo-esx-02")).check()
     form.get_by_role("button", name="Add").click()
     expect(page.get_by_role("link", name="demo-esx-02", exact=True)).to_be_visible()
@@ -201,12 +202,14 @@ def test_e2e_a_second_save_of_the_same_version_is_refused(
     page.goto(f"/ui/cis/{ci_id}/edit")
     expect(page.get_by_label(cpu_label)).to_have_value("4")
     other = browser.new_context(base_url=base_url)  # a second person, with the same form open
+    other.route(re.compile(rf"^(?!{re.escape(base_url)}/)"), lambda route: route.abort())
     try:
         theirs = other.new_page()
         theirs.goto(f"/ui/cis/{ci_id}/edit")
         theirs.get_by_label(cpu_label).fill("6")
         theirs.get_by_role("button", name="Save").click()
-        expect(theirs.get_by_role("heading", level=1, name="e2e-conflict-vm")).to_be_visible()
+        expect(theirs).to_have_url(re.compile(rf"/ui/cis/{ci_id}$"))  # saved: the form went back to the item
+        expect(theirs.get_by_role("heading", level=1, name="e2e-conflict-vm", exact=True)).to_be_visible()
     finally:
         other.close()
     page.get_by_label(cpu_label).fill("8")
