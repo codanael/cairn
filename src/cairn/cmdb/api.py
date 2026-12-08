@@ -685,6 +685,7 @@ class EffectiveRights(BaseModel):
 
 
 class RightsMatrix(BaseModel):
+    version: int = Field(description="Version of the stored rights: send it back with `PUT /rights`")
     actions: list[RightActionInfo]
     roles: list[RoleInfo]
     classes: list[RightClass] = Field(description="Every class, parents before children")
@@ -695,6 +696,11 @@ class RightsMatrix(BaseModel):
 class RightsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     rules: list[Right] = Field(max_length=5000, description="Every stored right: the ones left out are removed")
+    version: int = Field(
+        ge=0,
+        le=9_223_372_036_854_775_807,
+        description="The `version` of the rights you read; if someone changed them since, nothing is written: 409",
+    )
 
 
 class RightChange(BaseModel):
@@ -728,7 +734,11 @@ async def get_rights(request: Request) -> RightsMatrix:
 @router.put(
     "/rights",
     operation_id="set_rights",
-    responses={403: {"description": "Only an administrator can change the rights"}, 422: _ERRORS[422]},
+    responses={
+        403: {"description": "Only an administrator can change the rights"},
+        409: {"description": "The rights changed since `version`: read them again"},
+        422: _ERRORS[422],
+    },
 )
 async def set_rights(
     body: RightsIn,
@@ -738,10 +748,15 @@ async def set_rights(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> RightsMatrix:
-    """Replace the stored rights (administrators only). Each change is kept with who made it and when."""
+    """Replace the stored rights (administrators only). Each change is kept with who made it and when.
+
+    Send the `version` you read with `GET /rights`: if the rights changed in the meantime, nothing is written (409).
+    """
     rules = [r.model_dump(by_alias=True) for r in body.rules]
     async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
-        row = await s.fetch("set rights", store.SET_RIGHTS, {"rules": store.json_array_param(rules)})
+        row = await s.fetch(
+            "set rights", store.SET_RIGHTS, {"rules": store.json_array_param(rules), "version": body.version}
+        )
     return RightsMatrix.model_validate(row)
 
 

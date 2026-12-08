@@ -22,8 +22,9 @@ delete and link on `application`, `application_instance`, `business_service`, `d
 
 With sign-in on, the API SHALL give the caller's roles to the database in the transaction of every write. Triggers
 SHALL check every insert, update and delete of a CI (`create`, `update`, `delete`) and of a relationship (`link` on
-the class of either end), and raise SQLSTATE `CMD03` with a plain message when the roles do not allow it. A
-transaction without roles (sign-in off, migrations, the worker) SHALL NOT be checked.
+the class of either end; a change of the ends needs it on the old and the new ends), and raise SQLSTATE `CMD03` with a
+plain message when the roles do not allow it. Writes made by another trigger (deleting a CI deletes its relationships)
+SHALL NOT be checked again. A transaction without roles (sign-in off, migrations, the worker) SHALL NOT be checked.
 
 #### Scenario: AC2 per role, class and action
 
@@ -49,7 +50,9 @@ caller may not import, create or change (or link, for relationships), and write 
 `GET /rights` SHALL give the actions, roles, classes, stored rights and effective rights, to any role. `PUT /rights`
 SHALL replace the stored rights, for administrators only (403 otherwise, checked in the database), refusing unknown
 roles, classes or actions, duplicates and rights for read-only roles (422). Each changed right SHALL be kept with its
-change set (actor, subject, time, reason) and shown by `GET /rights/history`, newest first.
+change set (actor, subject, time, reason) and shown by `GET /rights/history`, newest first. `GET /rights` SHALL give a
+`version`; `PUT /rights` SHALL require it and answer 409, writing nothing, when the rights changed since. Two changes
+at the same time SHALL run one after the other, so the stored rights never mix two lists.
 
 #### Scenario: AC4 admin edits the matrix
 
@@ -57,6 +60,11 @@ change set (actor, subject, time, reason) and shown by `GET /rights/history`, ne
   `server`
 - **THEN** the first get 403; after the admin's change the importer deletes a server but not a VM, and the history
   holds one change by the admin with the reason
+
+#### Scenario: AC4b changes from an old version
+
+- **WHEN** two admins read the rights and both save, one after the other or at the same time
+- **THEN** the first change is saved and the second gets 409 (`CMD04` in the database) and writes nothing
 
 ### Requirement: The caller's rights
 

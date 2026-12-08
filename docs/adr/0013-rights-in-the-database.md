@@ -41,7 +41,9 @@ turns into 403."
 - **Triggers check every write.** A `before` trigger on `cmdb.ci` checks
   `create`, `update` or `delete`; one on `cmdb.ci_rel` checks `link` on the
   class of either end, so a product owner can place their application
-  instance on a server. A refused write raises SQLSTATE `CMD03` with a plain
+  instance on a server; a change of the ends needs it on the old ends too.
+  Writes made by another trigger are not checked again: deleting a CI
+  soft-deletes its relationships, and the delete was checked. A refused write raises SQLSTATE `CMD03` with a plain
   message ("your roles do not allow deleting items of class Server"); the API
   answers 403 with that message. The CSV import reports a refused row as a row
   error (`import` and `create` or `update` on the class; `import` and `link`
@@ -53,7 +55,10 @@ turns into 403."
   nothing.
 - **Only an administrator changes the rights** (`PUT /rights`, checked in
   the database too). Each change is a row of `rights.class_right_history`
-  with its change set: who, when, why.
+  with its change set: who, when, why. The id of the latest row is the
+  `version` of the rights: `PUT /rights` sends the version it read and gets
+  409 if it is stale; a table lock makes two changes at the same time run
+  one after the other.
 - **Defaults** (migration 0011): `admin` everything on every class;
   `importer` create, update, link and import on every class; `product-owner`
   create, update, delete and link on `application`, `application_instance`,

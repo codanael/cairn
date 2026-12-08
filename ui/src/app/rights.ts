@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { ClassRights } from './api';
+import { CanActivateFn, Router } from '@angular/router';
+import { Ci, ClassRights } from './api';
 import { ApiService } from './api.service';
 import { Auth } from './auth';
 
@@ -17,6 +18,7 @@ export class Rights {
   private readonly api = inject(ApiService);
   private readonly loaded = signal<State>({ state: 'none' });
   private latest = 0;
+  private pending: Promise<void> = Promise.resolve();
 
   /** True for an administrator, or for everyone with sign-in off: they may change the rights. */
   readonly isAdmin = computed(() => this.auth.mode() === 'open' || (this.auth.user()?.roles ?? []).includes('admin'));
@@ -25,7 +27,7 @@ export class Rights {
     effect(() => {
       const open = this.auth.mode() === 'open';
       const user = this.auth.user();
-      untracked(() => void this.load(open ? null : (user?.roles ?? [])));
+      untracked(() => (this.pending = this.load(open ? null : (user?.roles ?? []))));
     });
   }
 
@@ -52,8 +54,22 @@ export class Rights {
 
   /** Read the rights again, after an administrator changed them. */
   reload(): void {
-    const roles = this.auth.mode() === 'open' ? null : (this.auth.user()?.roles ?? []);
-    void this.load(roles);
+    this.pending = this.load(this.roles());
+  }
+
+  /** Resolves once the user's rights are read, or could not be read, so `can()` gives its final answer. */
+  async settled(): Promise<void> {
+    const roles = this.roles();
+    if (roles !== null && roles.length > 0 && this.loaded().state === 'none') {
+      this.reload(); // the effect has not run yet
+    }
+    while (this.loaded().state === 'loading') {
+      await this.pending;
+    }
+  }
+
+  private roles(): string[] | null {
+    return this.auth.mode() === 'open' ? null : (this.auth.user()?.roles ?? []);
   }
 
   private async load(roles: string[] | null): Promise<void> {
@@ -75,3 +91,22 @@ export class Rights {
     }
   }
 }
+
+/**
+ * Guard of `/cis/:id/edit`: users who may not change items of the CI's class go to the CI page instead. When the CI
+ * cannot be read, the form opens and says why.
+ */
+export const mayUpdateCi: CanActivateFn = async (route) => {
+  const rights = inject(Rights);
+  const api = inject(ApiService);
+  const router = inject(Router);
+  const id = route.paramMap.get('id') ?? '';
+  let ci: Ci;
+  try {
+    ci = await api.getCi(id);
+  } catch {
+    return true;
+  }
+  await rights.settled();
+  return rights.can('update', ci.class) || router.createUrlTree(['/cis', id]);
+};

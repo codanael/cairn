@@ -231,7 +231,8 @@ export class RightsPage {
     });
     this.writer.remember(this.author());
     try {
-      const matrix = await this.api.setRights(rules, { actor: this.author(), reason: this.reason(), ticket: this.ticket() });
+      const version = this.matrix()?.version ?? 0;
+      const matrix = await this.api.setRights(rules, version, { actor: this.author(), reason: this.reason(), ticket: this.ticket() });
       this.show(matrix);
       this.saved.set(true);
       this.reason.set('');
@@ -240,7 +241,11 @@ export class RightsPage {
       void this.loadHistory();
     } catch (e) {
       const status = e instanceof ApiError ? e.status : null;
-      this.saveError.set(saveErrorText(status, e instanceof ApiError ? e.message : '', 'The rights'));
+      this.saveError.set(
+        status === 409
+          ? 'Someone else changed the rights since you opened this page. Your changes are not saved. Reload the page to see the new rights.'
+          : saveErrorText(status, e instanceof ApiError ? e.message : '', 'The rights'),
+      );
     } finally {
       this.saving.set(false);
     }

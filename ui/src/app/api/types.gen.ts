@@ -940,6 +940,12 @@ export type RightsIn = {
      * Every stored right: the ones left out are removed
      */
     rules: Array<Right>;
+    /**
+     * Version
+     *
+     * The `version` of the rights you read; if someone changed them since, nothing is written: 409
+     */
+    version: number;
 };
 
 /**
@@ -972,6 +978,12 @@ export type RightsMatrix = {
      * The stored rights
      */
     rules: Array<Right>;
+    /**
+     * Version
+     *
+     * Version of the stored rights: send it back with `PUT /rights`
+     */
+    version: number;
 };
 
 /**
@@ -2629,6 +2641,10 @@ export type SetRightsErrors = {
      * Only an administrator can change the rights
      */
     403: unknown;
+    /**
+     * The rights changed since `version`: read them again
+     */
+    409: unknown;
     /**
      * Unknown attribute, wrong type, class pair no rule allows, or invalid request
      */

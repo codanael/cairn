@@ -58,7 +58,8 @@ Read this file before you change SQL, a `store.py` file or a migration.
    why. Name every CTE after what it holds. Split a function that grows past
    about 100 lines.
 10. **Business rule errors use SQLSTATE `CMD01`** with a plain message.
-    A write the caller's rights do not allow uses `CMD03` (403, ADR 0013).
+    A write the caller's rights do not allow uses `CMD03` (403, ADR 0013);
+    a change of the rights from a stale version uses `CMD04` (409).
     Endpoints do not catch database errors; `store.session()` maps them to
     HTTP codes.
 11. **Every write has a change set.** Open the session with a `Change`

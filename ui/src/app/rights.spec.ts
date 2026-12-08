@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { ClassRights, Me, Right, RightChange, RightsMatrix } from './api';
 import { ApiError } from './api.service';
@@ -34,6 +35,7 @@ class RightsApi extends FakeApi {
     { class: 'application', actions: ['create', 'update', 'delete', 'link'] },
   ];
   matrix: RightsMatrix = {
+    version: 7,
     actions: [
       { code: 'create', label: 'Create' },
       { code: 'update', label: 'Change' },
@@ -71,6 +73,7 @@ class RightsApi extends FakeApi {
     },
   ];
   saves: Right[][] = [];
+  sentVersions: number[] = [];
   saveError: ApiError | null = null;
 
   myRights(): Promise<ClassRights[]> {
@@ -79,8 +82,9 @@ class RightsApi extends FakeApi {
   rights(): Promise<RightsMatrix> {
     return Promise.resolve(this.matrix);
   }
-  setRights(rules: Right[]): Promise<RightsMatrix> {
+  setRights(rules: Right[], version: number): Promise<RightsMatrix> {
     this.saves.push(rules);
+    this.sentVersions.push(version);
     if (this.saveError) {
       return Promise.reject(this.saveError);
     }
@@ -161,6 +165,22 @@ describe('write actions per class', () => {
     expect(buttons(page, 'Delete')).toBe(0);
   });
 
+  it('opens the edit form only for a class the user may change, else the item page', async () => {
+    const api = setUp(['product-owner']);
+    api.ci = ci('2', 'demo-srv-1', 'server');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/cis/2/edit');
+    await settled(harness.fixture);
+    const page = harness.routeNativeElement as HTMLElement;
+    expect(TestBed.inject(Router).url).toBe('/cis/2');
+    expect(page.querySelector('h1')?.textContent).toBe('demo-srv-1');
+
+    api.ci = ci('1', 'demo-app-billing', 'application');
+    await harness.navigateByUrl('/cis/1/edit');
+    await settled(harness.fixture);
+    expect(TestBed.inject(Router).url).toBe('/cis/1/edit');
+  });
+
   it('shows the CSV import only to users who may import', async () => {
     const api = new RightsApi();
     api.mine = [{ class: 'application', actions: ['create', 'update'] }];
@@ -210,7 +230,21 @@ describe('the rights page', () => {
     expect(api.saves.length).toBe(1);
     expect(api.saves[0]).toContainEqual({ role: 'product-owner', class: 'server', action: 'update', allowed: false });
     expect(api.saves[0]).toContainEqual({ role: 'admin', class: 'ci', action: 'delete', allowed: true });
+    expect(api.sentVersions).toEqual([7]); // the version read with the rights
     expect(text(page)).toContain('The rights are saved.');
+  });
+
+  it('says plainly when someone else changed the rights in the meantime', async () => {
+    const api = new RightsApi();
+    api.saveError = new ApiError(409, 'the rights were changed by someone else: read them again');
+    setUp(['admin'], api);
+    const fixture = TestBed.createComponent(RightsPage);
+    await settled(fixture);
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLButtonElement>('button[type=submit]')?.click();
+    await settled(fixture);
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('Someone else changed the rights since you opened this page.');
+    expect(text(page)).not.toContain('The rights are saved.');
   });
 
   it('says why a save failed', async () => {

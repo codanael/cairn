@@ -19,7 +19,9 @@ The page SHALL list the roles that only read, and the recent changes (when, role
 
 The UI SHALL read `GET /me/rights` after sign-in and show Edit, Delete, relationship and import actions only when the
 user's rights allow them for the class of the item. While the rights load nothing is shown; if they cannot be read,
-the writer roles decide as before.
+the writer roles decide as before. Opening `/cis/:id/edit` without the right to change items of that class SHALL lead
+to the item page. The Rights page SHALL send the version it read and, on 409, say plainly that someone else changed
+the rights and that the page must be reloaded.
 
 #### Scenario: AC8 product owner and server
 

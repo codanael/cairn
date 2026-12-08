@@ -187,9 +187,9 @@ export class ApiService {
     return unwrap(() => getRights());
   }
 
-  /** Replace the stored rights (administrators only). */
-  setRights(rules: Right[], change: Change): Promise<RightsMatrix> {
-    return unwrap(() => setRights({ body: { rules }, headers: changeHeaders(change) }));
+  /** Replace the stored rights (administrators only); `version` is the one read: 409 if they changed since. */
+  setRights(rules: Right[], version: number, change: Change): Promise<RightsMatrix> {
+    return unwrap(() => setRights({ body: { rules, version }, headers: changeHeaders(change) }));
   }
 
   /** The latest changes of rights, newest first. */

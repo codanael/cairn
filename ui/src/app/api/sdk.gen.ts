@@ -374,6 +374,8 @@ export const getRights = <ThrowOnError extends boolean = false>(options?: Option
  * Set Rights
  *
  * Replace the stored rights (administrators only). Each change is kept with who made it and when.
+ *
+ * Send the `version` you read with `GET /rights`: if the rights changed in the meantime, nothing is written (409).
  */
 export const setRights = <ThrowOnError extends boolean = false>(options: Options<SetRightsData, ThrowOnError>): RequestResult<SetRightsResponses, SetRightsErrors, ThrowOnError> => (options.client ?? client).put<SetRightsResponses, SetRightsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

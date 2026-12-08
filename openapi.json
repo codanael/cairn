@@ -1513,10 +1513,18 @@
             "maxItems": 5000,
             "title": "Rules",
             "type": "array"
+          },
+          "version": {
+            "description": "The `version` of the rights you read; if someone changed them since, nothing is written: 409",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
-          "rules"
+          "rules",
+          "version"
         ],
         "title": "RightsIn",
         "type": "object"
@@ -1560,9 +1568,15 @@
             },
             "title": "Rules",
             "type": "array"
+          },
+          "version": {
+            "description": "Version of the stored rights: send it back with `PUT /rights`",
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
+          "version",
           "actions",
           "roles",
           "classes",
@@ -4154,7 +4168,7 @@
         ]
       },
       "put": {
-        "description": "Replace the stored rights (administrators only). Each change is kept with who made it and when.",
+        "description": "Replace the stored rights (administrators only). Each change is kept with who made it and when.\n\nSend the `version` you read with `GET /rights`: if the rights changed in the meantime, nothing is written (409).",
         "operationId": "set_rights",
         "parameters": [
           {
@@ -4260,6 +4274,9 @@
           },
           "403": {
             "description": "Only an administrator can change the rights"
+          },
+          "409": {
+            "description": "The rights changed since `version`: read them again"
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"

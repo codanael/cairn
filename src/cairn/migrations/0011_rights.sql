@@ -202,37 +202,41 @@ end $$;
 create trigger ci_0_rights before insert or update or delete on cmdb.ci
     for each row execute function trg_ci_rights();
 
+-- Raise CMD03 unless the caller may link the class of one of the two CIs. A missing CI is reported by
+-- ci_rel_validate (CMD01).
+create function check_link(p_source uuid, p_target uuid) returns void
+language plpgsql stable set search_path = rights, cmdb, public as $$
+declare
+    src smallint := (select class_id from ci where id = p_source);
+    tgt smallint := (select class_id from ci where id = p_target);
+begin
+    if src is not null and tgt is not null and not (may(src, 'link') or may(tgt, 'link')) then
+        raise exception 'your roles do not allow linking items of class % and %',
+            (select label from ci_class where id = src), (select label from ci_class where id = tgt)
+            using errcode = 'CMD03';
+    end if;
+end $$;
+
 -- Writes to relationships (create, change, delete) are `link`: allowed when the caller may link the class of either
--- end, so a product owner can place an application instance on a server.
+-- end, so a product owner can place an application instance on a server. A change of the ends needs that right on the
+-- old ends and on the new ends. Writes made by another trigger are not checked here: deleting a CI soft-deletes its
+-- relationships (ci_3_delete_cascade, migration 0004), and the delete of the CI was checked already.
 create function trg_ci_rel_rights()
 returns trigger language plpgsql set search_path = rights, cmdb, public as $$
-declare
-    v_source uuid;
-    v_target uuid;
-    src smallint;
-    tgt smallint;
 begin
-    if tg_op = 'DELETE' then
-        v_source := old.source_ci_id;
-        v_target := old.target_ci_id;
-    else
-        v_source := new.source_ci_id;
-        v_target := new.target_ci_id;
+    if pg_trigger_depth() > 1 then
+        return coalesce(new, old);
     end if;
     if current_roles() is not null then
-        select class_id into src from ci where id = v_source;
-        select class_id into tgt from ci where id = v_target;
-        -- A missing end is reported by ci_rel_validate (CMD01).
-        if src is not null and tgt is not null and not (may(src, 'link') or may(tgt, 'link')) then
-            raise exception 'your roles do not allow linking items of class % and %',
-                (select label from ci_class where id = src), (select label from ci_class where id = tgt)
-                using errcode = 'CMD03';
+        if tg_op in ('UPDATE', 'DELETE') then
+            perform check_link(old.source_ci_id, old.target_ci_id);
+        end if;
+        if tg_op = 'INSERT' or (tg_op = 'UPDATE' and (new.source_ci_id, new.target_ci_id)
+                                                  is distinct from (old.source_ci_id, old.target_ci_id)) then
+            perform check_link(new.source_ci_id, new.target_ci_id);
         end if;
     end if;
-    if tg_op = 'DELETE' then
-        return old;
-    end if;
-    return new;
+    return coalesce(new, old);
 end $$;
 -- Named to run before ci_rel_validate.
 create trigger ci_rel_0_rights before insert or update or delete on cmdb.ci_rel
@@ -262,8 +266,15 @@ end $$;
 
 -- 4. Reading and changing the rights -------------------------------------------------------------------------------
 
--- The whole matrix: actions, roles, classes (parents first), the stored rights, and for every role and class the
--- actions it allows once inheritance is applied.
+-- The version of the stored rights: the id of their latest change, 0 before any change. It grows with every change,
+-- so a client that sends back the version it read learns when someone changed the rights in the meantime.
+create function rights_version()
+returns bigint language sql stable set search_path = rights, cmdb, public as $$
+    select coalesce(max(id), 0) from class_right_history
+$$;
+
+-- The whole matrix: its version, actions, roles, classes (parents first), the stored rights, and for every role and
+-- class the actions it allows once inheritance is applied.
 create function rights_matrix()
 returns jsonb language sql stable set search_path = rights, cmdb, public as $$
     with effective as (
@@ -273,6 +284,7 @@ returns jsonb language sql stable set search_path = rights, cmdb, public as $$
         from user_role ro cross join ci_class k cross join right_action a
         group by ro.code, k.code, ro.sort_order, k.path)
     select jsonb_build_object(
+        'version', rights_version(),
         'actions', (select jsonb_agg(jsonb_build_object('code', a.code, 'label', a.label) order by a.sort_order)
                     from right_action a),
         'roles', (select jsonb_agg(jsonb_build_object('code', ro.code, 'label', ro.label, 'can_write', ro.can_write)
@@ -307,9 +319,11 @@ returns jsonb language sql stable set search_path = rights, cmdb, public as $$
 $$;
 
 -- Replace the stored rights with p_rules: [{"role", "class", "action", "allowed"}]. Only an administrator may (CMD03);
--- with sign-in off everyone may. Rows that do not change are not touched, so the history holds real changes only.
--- Needs a change set. Returns the new matrix.
-create function set_rights(p_rules jsonb)
+-- with sign-in off everyone may. p_version is the version the caller read (rights_version): when the rights changed
+-- since, nothing is written (CMD04, the API answers 409). Two changes at the same time run one after the other (table
+-- lock), so the second one sees the new version and is refused: the stored rights never mix two lists. Rows that do
+-- not change are not touched, so the history holds real changes only. Needs a change set. Returns the new matrix.
+create function set_rights(p_rules jsonb, p_version bigint)
 returns jsonb language plpgsql set search_path = rights, cmdb, public as $$
 declare
     roles text[] := current_roles();
@@ -350,6 +364,13 @@ begin
     end if;
     if bad is not null then
         raise exception '%', bad using errcode = 'CMD01';
+    end if;
+
+    -- Blocks other changes of the rights (and waits for them) until this transaction ends; reads still go on. The
+    -- version is read after the lock, so it includes a change that was committed while this one waited.
+    lock table class_right in share row exclusive mode;
+    if p_version is distinct from rights_version() then
+        raise exception 'the rights were changed by someone else: read them again' using errcode = 'CMD04';
     end if;
 
     delete from class_right cr

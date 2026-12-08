@@ -1,7 +1,8 @@
 """End-to-end UI tests of rights per role, class and action (roadmap 1.3).
 
-The harness of tests/test_e2e_sign_in.py (the app in oidc mode, a stub issuer on the app's own origin, a browser
-that may only reach the app), with one more test user: `ada`, an administrator. `ci/e2e` runs this file.
+The harness of tests/test_e2e_sign_in.py (the app in oidc mode, a stub issuer on a second origin as a real Keycloak
+is, a browser that may only reach these two origins), with one more test user: `ada`, an administrator. `ci/e2e` runs
+this file.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
@@ -74,6 +75,11 @@ def test_e2e_a_product_owner_edits_an_application_but_not_a_server(
     expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Delete")).to_have_count(0)
+    # Typing the address of the edit form leads back to the item page.
+    item_url = page.url
+    page.goto(f"{item_url}/edit")
+    expect(page).to_have_url(item_url)
+    expect(page.get_by_role("heading", level=1, name="demo-srv-db-01")).to_be_visible()
 
     page.get_by_role("link", name="All configuration items").click()
     page.get_by_role("link", name="demo-app-portal", exact=True).click()

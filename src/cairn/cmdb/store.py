@@ -24,6 +24,7 @@ log = logging.getLogger(f"{LOGGER_NAME}.db")
 
 _RULE_VIOLATION = "CMD01"  # raised by the cmdb triggers: attribute, class pair or lifecycle rule broken
 _RIGHT_REFUSED = "CMD03"  # raised by the rights checks (migration 0011): the caller's roles do not allow the write
+_RIGHTS_STALE = "CMD04"  # raised by rights.set_rights (migration 0011): the rights changed since the caller read them
 
 
 def json_param(value: Mapping[str, object]) -> Jsonb:
@@ -95,7 +96,8 @@ async def session(
     every write. Without a change, `roles` does the same for a statement that checks rights but writes nothing (a
     CSV check). This first statement is the session's set-up: the request still runs one statement of its own.
 
-    Refused rights become 403, database rule violations 422, duplicates 409, an unreachable database 503.
+    Refused rights become 403, database rule violations 422, duplicates and stale rights 409, an unreachable database
+    503.
     """
     pool: AsyncConnectionPool = request.app.state.pool
     try:
@@ -121,6 +123,8 @@ async def session(
     except (PoolTimeout, psycopg.Error) as exc:
         if isinstance(exc, psycopg.Error) and exc.sqlstate == _RIGHT_REFUSED:
             raise HTTPException(status.HTTP_403_FORBIDDEN, exc.diag.message_primary) from exc
+        if isinstance(exc, psycopg.Error) and exc.sqlstate == _RIGHTS_STALE:
+            raise HTTPException(status.HTTP_409_CONFLICT, exc.diag.message_primary) from exc
         answer = http_error(exc, (_RULE_VIOLATION,))
         if answer is None:
             raise
@@ -371,9 +375,10 @@ end
 IMPORT_CIS = "select cmdb.import_cis(%(rows)s, %(apply)s, %(decimal_comma)s)"
 IMPORT_RELATIONSHIPS = "select cmdb.import_relationships(%(rows)s, %(apply)s)"
 
-# Rights (migration 0011): the matrix, a change of it (admin only, checked in the database), its history, and the
-# actions a caller's roles allow per class (null roles: sign-in off, everything).
+# Rights (migration 0011): the matrix, a change of it (admin only, checked in the database; refused when the rights
+# changed since `version`), its history, and the actions a caller's roles allow per class (null roles: sign-in off,
+# everything).
 RIGHTS = "select rights.rights_matrix()"
-SET_RIGHTS = "select rights.set_rights(%(rules)s)"
+SET_RIGHTS = "select rights.set_rights(%(rules)s, %(version)s)"
 RIGHTS_HISTORY = "select rights.rights_history(%(limit)s)"
 RIGHTS_OF = "select rights.rights_of(%(roles)s::text[])"
