@@ -99,9 +99,12 @@ export interface Change {
   ticket?: string;
 }
 
-/** The change headers. Headers hold only Latin-1, so the values are sent percent-encoded (UTF-8). */
+/**
+ * The change headers. Headers hold only Latin-1, so the values are sent percent-encoded (UTF-8).
+ * `X-Cairn-Origin: ui` marks the change sets of the web UI (CSV imports are always `csv`).
+ */
 function changeHeaders(change: Change): Record<string, string> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { 'X-Cairn-Origin': 'ui' };
   const put = (name: string, value: string | undefined) => {
     if (value?.trim()) {
       headers[name] = encodeURIComponent(value.trim());

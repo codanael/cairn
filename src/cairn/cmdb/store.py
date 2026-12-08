@@ -42,6 +42,8 @@ class Change:
     actor: str
     reason: str | None = None
     ticket: str | None = None
+    origin: str = "api"  # ui, api, csv, sync or job (checked by the database)
+    actor_subject: str | None = None  # Keycloak subject of the actor; None when sign-in is off
 
 
 class Session:
@@ -88,8 +90,15 @@ async def session(request: Request, change: Change | None = None) -> AsyncIterat
             if change is not None:
                 await s.fetch(
                     "begin_change",
-                    "select cmdb.begin_change(%(actor)s, %(reason)s, %(request)s, %(ticket)s)",
-                    {"actor": change.actor, "reason": change.reason, "request": uuid.uuid4(), "ticket": change.ticket},
+                    "select cmdb.begin_change(%(actor)s, %(reason)s, %(request)s, %(ticket)s, %(origin)s, %(subject)s)",
+                    {
+                        "actor": change.actor,
+                        "reason": change.reason,
+                        "request": uuid.uuid4(),
+                        "ticket": change.ticket,
+                        "origin": change.origin,
+                        "subject": change.actor_subject,
+                    },
                 )
             yield s
     except (PoolTimeout, psycopg.Error) as exc:
@@ -211,7 +220,8 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
         select h.valid_from as at, h.row_version as version, jsonb_build_object(
             'kind', 'ci', 'entity_id', h.ci_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
             'rel_type', null, 'diff', h.diff,
-            'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'reason', cs.reason,
+            'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'actor_subject', cs.actor_subject,
+                                             'origin', cs.origin, 'reason', cs.reason,
                                              'ticket_ref', cs.ticket_ref, 'request_id', cs.request_id)) as item
         from cmdb.ci_history h join cmdb.change_set cs on cs.id = h.change_set_id
         where h.ci_id = %(id)s
@@ -220,7 +230,8 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
             'kind', 'relationship', 'entity_id', h.rel_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
             'rel_type', (select t.code from cmdb.rel_type t where t.id = (h.snapshot ->> 'rel_type_id')::smallint),
             'diff', h.diff,
-            'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'reason', cs.reason,
+            'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'actor_subject', cs.actor_subject,
+                                             'origin', cs.origin, 'reason', cs.reason,
                                              'ticket_ref', cs.ticket_ref, 'request_id', cs.request_id))
         from cmdb.ci_rel_history h join cmdb.change_set cs on cs.id = h.change_set_id
         where h.snapshot ->> 'source_ci_id' = %(id)s::text or h.snapshot ->> 'target_ci_id' = %(id)s::text

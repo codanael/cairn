@@ -8,6 +8,18 @@ database:
   secretName: cairn-database
   secretKey: database-url
 logLevel: INFO
+auth:
+  # Sign-in of the API (ADR 0007, ADR 0011): `oidc` checks Keycloak bearer tokens, `open` has no sign-in (anyone
+  # who reaches the API can read and change everything; the API logs a warning at start).
+  # Kept `open` for now: the owner has not given the Keycloak URL of the deploy environment yet, and the web UI
+  # cannot sign in before roadmap item 1.2. Switch to `oidc` with issuer and audience as soon as both exist.
+  mode: open
+  # URL of the Keycloak realm, e.g. https://sso.example.org/realms/cairn. Required with `oidc`.
+  issuer: ""
+  # Client id that access tokens must name in `aud` (or `azp`). Required with `oidc`.
+  audience: ""
+  # Public client of the web UI. Empty: the audience.
+  clientId: ""
 # Optional OpenTelemetry collector, e.g. http://otel-collector:4318. Empty: no export.
 otlpEndpoint: ""
 route:

@@ -278,12 +278,26 @@ export type CiSummary = {
 export type ChangeSet = {
     /**
      * Actor
+     *
+     * Who: the preferred username of the token, or the declared `X-Actor` when sign-in is off
      */
     actor: string;
+    /**
+     * Actor Subject
+     *
+     * Keycloak subject of the actor; null when sign-in was off
+     */
+    actor_subject?: string | null;
     /**
      * Id
      */
     id: number;
+    /**
+     * Origin
+     *
+     * Where the change comes from; null for changes made before origins were recorded
+     */
+    origin?: 'ui' | 'api' | 'csv' | 'sync' | 'job' | null;
     /**
      * Reason
      */
@@ -296,6 +310,30 @@ export type ChangeSet = {
      * Ticket Ref
      */
     ticket_ref: string | null;
+};
+
+/**
+ * ClientConfig
+ *
+ * What the web UI needs to sign in. Public: the UI reads it before anyone signs in.
+ */
+export type ClientConfig = {
+    /**
+     * Auth Mode
+     */
+    auth_mode: 'oidc' | 'open';
+    /**
+     * Client Id
+     *
+     * OIDC client of the web UI; null when sign-in is off
+     */
+    client_id: string | null;
+    /**
+     * Issuer
+     *
+     * URL of the OIDC issuer (Keycloak realm); null when sign-in is off
+     */
+    issuer: string | null;
 };
 
 /**
@@ -600,6 +638,40 @@ export type LifecycleState = {
      * Label
      */
     label: string;
+};
+
+/**
+ * Me
+ *
+ * The caller, as the token says.
+ */
+export type Me = {
+    /**
+     * Auth Mode
+     *
+     * `oidc`: signed in with a token; `open`: sign-in is off
+     */
+    auth_mode: 'oidc' | 'open';
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Preferred Username
+     */
+    preferred_username: string | null;
+    /**
+     * Roles
+     *
+     * Cairn's roles of the caller, sorted; empty when sign-in is off
+     */
+    roles: Array<string>;
+    /**
+     * Subject
+     *
+     * Stable id of the user or machine in Keycloak; null when sign-in is off
+     */
+    subject: string | null;
 };
 
 /**
@@ -951,9 +1023,21 @@ export type ListCisData = {
 
 export type ListCisErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * Unknown attribute, wrong type, class pair no rule allows, or invalid request
      */
     422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type ListCisResponses = {
@@ -971,7 +1055,7 @@ export type CreateCiData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
@@ -986,6 +1070,12 @@ export type CreateCiData = {
          * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
     };
     path?: never;
     query?: never;
@@ -994,9 +1084,21 @@ export type CreateCiData = {
 
 export type CreateCiErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * Unknown attribute, wrong type, class pair no rule allows, or invalid request
      */
     422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type CreateCiResponses = {
@@ -1014,7 +1116,7 @@ export type DeleteCiData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
@@ -1029,6 +1131,12 @@ export type DeleteCiData = {
          * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
     };
     path: {
         /**
@@ -1042,6 +1150,14 @@ export type DeleteCiData = {
 
 export type DeleteCiErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1049,6 +1165,10 @@ export type DeleteCiErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type DeleteCiError = DeleteCiErrors[keyof DeleteCiErrors];
@@ -1076,6 +1196,14 @@ export type GetCiData = {
 
 export type GetCiErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1083,6 +1211,10 @@ export type GetCiErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type GetCiError = GetCiErrors[keyof GetCiErrors];
@@ -1102,7 +1234,7 @@ export type UpdateCiData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
@@ -1117,6 +1249,12 @@ export type UpdateCiData = {
          * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
     };
     path: {
         /**
@@ -1130,6 +1268,14 @@ export type UpdateCiData = {
 
 export type UpdateCiErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1141,6 +1287,10 @@ export type UpdateCiErrors = {
      * Unknown attribute, wrong type, class pair no rule allows, or invalid request
      */
     422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type UpdateCiResponses = {
@@ -1166,6 +1316,14 @@ export type HistoryData = {
 
 export type HistoryErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1173,6 +1331,10 @@ export type HistoryErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type HistoryError = HistoryErrors[keyof HistoryErrors];
@@ -1213,6 +1375,14 @@ export type ImpactData = {
 
 export type ImpactErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1220,6 +1390,10 @@ export type ImpactErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type ImpactError = ImpactErrors[keyof ImpactErrors];
@@ -1247,6 +1421,14 @@ export type CiRelationshipsData = {
 
 export type CiRelationshipsErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1254,6 +1436,10 @@ export type CiRelationshipsErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type CiRelationshipsError = CiRelationshipsErrors[keyof CiRelationshipsErrors];
@@ -1274,6 +1460,21 @@ export type ListClassesData = {
     path?: never;
     query?: never;
     url: '/classes';
+};
+
+export type ListClassesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type ListClassesResponses = {
@@ -1301,6 +1502,14 @@ export type ClassAttributesData = {
 
 export type ClassAttributesErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1308,6 +1517,10 @@ export type ClassAttributesErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type ClassAttributesError = ClassAttributesErrors[keyof ClassAttributesErrors];
@@ -1337,6 +1550,14 @@ export type ClassRelationshipRulesData = {
 
 export type ClassRelationshipRulesErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1344,6 +1565,10 @@ export type ClassRelationshipRulesErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type ClassRelationshipRulesError = ClassRelationshipRulesErrors[keyof ClassRelationshipRulesErrors];
@@ -1358,6 +1583,22 @@ export type ClassRelationshipRulesResponses = {
 };
 
 export type ClassRelationshipRulesResponse = ClassRelationshipRulesResponses[keyof ClassRelationshipRulesResponses];
+
+export type ClientConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/config';
+};
+
+export type ClientConfigResponses = {
+    /**
+     * Successful Response
+     */
+    200: ClientConfig;
+};
+
+export type ClientConfigResponse = ClientConfigResponses[keyof ClientConfigResponses];
 
 export type HealthzData = {
     body?: never;
@@ -1384,7 +1625,7 @@ export type ImportCisData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
@@ -1414,6 +1655,14 @@ export type ImportCisData = {
 
 export type ImportCisErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * The file is larger than 10 MiB
      */
     413: unknown;
@@ -1423,6 +1672,10 @@ export type ImportCisErrors = {
     422: ImportResult | {
         detail?: string;
     };
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type ImportCisError = ImportCisErrors[keyof ImportCisErrors];
@@ -1445,7 +1698,7 @@ export type ImportRelationshipsData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
@@ -1475,6 +1728,14 @@ export type ImportRelationshipsData = {
 
 export type ImportRelationshipsErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * The file is larger than 10 MiB
      */
     413: unknown;
@@ -1484,6 +1745,10 @@ export type ImportRelationshipsErrors = {
     422: ImportResult | {
         detail?: string;
     };
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type ImportRelationshipsError = ImportRelationshipsErrors[keyof ImportRelationshipsErrors];
@@ -1523,9 +1788,21 @@ export type ListJobsData = {
 
 export type ListJobsErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type ListJobsError = ListJobsErrors[keyof ListJobsErrors];
@@ -1548,6 +1825,21 @@ export type ListSchedulesData = {
     url: '/jobs/schedules';
 };
 
+export type ListSchedulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
 export type ListSchedulesResponses = {
     /**
      * Response List Schedules
@@ -1565,7 +1857,7 @@ export type UpdateScheduleData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
     };
@@ -1581,6 +1873,14 @@ export type UpdateScheduleData = {
 
 export type UpdateScheduleErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such schedule
      */
     404: unknown;
@@ -1588,6 +1888,10 @@ export type UpdateScheduleErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type UpdateScheduleError = UpdateScheduleErrors[keyof UpdateScheduleErrors];
@@ -1620,6 +1924,14 @@ export type ListScheduleEventsData = {
 
 export type ListScheduleEventsErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such schedule, and no history
      */
     404: unknown;
@@ -1627,6 +1939,10 @@ export type ListScheduleEventsErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type ListScheduleEventsError = ListScheduleEventsErrors[keyof ListScheduleEventsErrors];
@@ -1648,7 +1964,7 @@ export type RunScheduleData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
     };
@@ -1664,6 +1980,14 @@ export type RunScheduleData = {
 
 export type RunScheduleErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such schedule
      */
     404: unknown;
@@ -1671,6 +1995,10 @@ export type RunScheduleErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type RunScheduleError = RunScheduleErrors[keyof RunScheduleErrors];
@@ -1691,6 +2019,21 @@ export type ListLifecycleStatesData = {
     url: '/lifecycle-states';
 };
 
+export type ListLifecycleStatesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
 export type ListLifecycleStatesResponses = {
     /**
      * Response List Lifecycle States
@@ -1701,6 +2044,37 @@ export type ListLifecycleStatesResponses = {
 };
 
 export type ListLifecycleStatesResponse = ListLifecycleStatesResponses[keyof ListLifecycleStatesResponses];
+
+export type MeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/me';
+};
+
+export type MeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type MeResponses = {
+    /**
+     * Successful Response
+     */
+    200: Me;
+};
+
+export type MeResponse = MeResponses[keyof MeResponses];
 
 export type ReadyzData = {
     body?: never;
@@ -1733,7 +2107,7 @@ export type CreateRelationshipData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
@@ -1748,6 +2122,12 @@ export type CreateRelationshipData = {
          * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
     };
     path?: never;
     query?: never;
@@ -1756,9 +2136,21 @@ export type CreateRelationshipData = {
 
 export type CreateRelationshipErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * Unknown attribute, wrong type, class pair no rule allows, or invalid request
      */
     422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type CreateRelationshipResponses = {
@@ -1776,7 +2168,7 @@ export type DeleteRelationshipData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
@@ -1791,6 +2183,12 @@ export type DeleteRelationshipData = {
          * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
     };
     path: {
         /**
@@ -1804,6 +2202,14 @@ export type DeleteRelationshipData = {
 
 export type DeleteRelationshipErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1811,6 +2217,10 @@ export type DeleteRelationshipErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type DeleteRelationshipError = DeleteRelationshipErrors[keyof DeleteRelationshipErrors];
@@ -1838,6 +2248,14 @@ export type GetRelationshipData = {
 
 export type GetRelationshipErrors = {
     /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
      * No such item
      */
     404: unknown;
@@ -1845,6 +2263,10 @@ export type GetRelationshipErrors = {
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type GetRelationshipError = GetRelationshipErrors[keyof GetRelationshipErrors];
@@ -1863,6 +2285,21 @@ export type SinglePointsOfFailureData = {
     path?: never;
     query?: never;
     url: '/reports/single-points-of-failure';
+};
+
+export type SinglePointsOfFailureErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
 };
 
 export type SinglePointsOfFailureResponses = {

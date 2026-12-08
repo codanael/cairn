@@ -1,0 +1,213 @@
+"""Public interface of sign-in (ADR 0007, ADR 0011): the dependency that authenticates requests, the caller's
+identity, and the `/me` and `/config` endpoints.
+
+Every router of the app except the probes, `/config` and the web UI files is included with
+`dependencies=[Depends(authenticate)]`. In `oidc` mode the dependency checks the bearer token itself against the
+realm's keys (no call to Keycloak per request) and the roles: any signed-in user may read, writes need one of
+`WRITER_ROLES`. In `open` mode nobody signs in, everyone may do everything, and the caller declares a name
+(`X-Actor`). Other modules read the caller with `identity(request)`.
+"""
+
+import logging
+import time
+from dataclasses import dataclass
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from opentelemetry import trace
+from pydantic import BaseModel, Field
+
+from cairn.auth import tokens
+from cairn.auth.keys import HttpGet, KeySet, KeysUnavailable, urllib_get
+from cairn.config import AuthMode, Settings
+from cairn.telemetry import LOGGER_NAME
+
+__all__ = [
+    "AUTH_RESPONSES",
+    "ROLES",
+    "WRITER_ROLES",
+    "Authenticator",
+    "HttpGet",
+    "Identity",
+    "authenticate",
+    "identity",
+    "public_router",
+    "router",
+]
+
+log = logging.getLogger(f"{LOGGER_NAME}.auth")
+
+ROLES = frozenset({"product-owner", "risk-manager", "rssi", "it-manager", "admin", "importer"})
+WRITER_ROLES = frozenset({"admin", "importer", "product-owner"})
+LEEWAY_SECONDS = 30.0
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+AUTH_RESPONSES: dict[int | str, dict[str, object]] = {
+    401: {"description": "No bearer token, or the token is not valid (sign-in on)"},
+    403: {"description": "The token has no role that allows this (sign-in on)"},
+    503: {"description": "The signing keys of the sign-in service cannot be read (sign-in on)"},
+}
+
+
+@dataclass(frozen=True)
+class Identity:
+    """Who calls. In `open` mode nobody is signed in: every field but `mode` is empty."""
+
+    mode: AuthMode
+    subject: str | None = None
+    username: str | None = None
+    name: str | None = None
+    client_id: str | None = None
+    roles: frozenset[str] = frozenset()
+
+    @property
+    def signed_in(self) -> bool:
+        return self.subject is not None
+
+    @property
+    def actor(self) -> str | None:
+        """The name stored in change sets: preferred username, else the client id of a machine, else the subject."""
+        return self.username or self.client_id or self.subject
+
+
+OPEN = Identity(mode="open")
+
+
+def _text(claims: dict[str, object], name: str) -> str | None:
+    value = claims.get(name)
+    return value if isinstance(value, str) and value else None
+
+
+def _roles(holder: object) -> set[str]:
+    roles = holder.get("roles") if isinstance(holder, dict) else None
+    return {r for r in roles if isinstance(r, str)} if isinstance(roles, list) else set()
+
+
+def roles_of(claims: dict[str, object], clients: set[str]) -> frozenset[str]:
+    """Cairn's roles in a Keycloak token: realm roles and the client roles of Cairn's own clients, known ones only."""
+    found = _roles(claims.get("realm_access"))
+    resource_access = claims.get("resource_access")
+    if isinstance(resource_access, dict):
+        for client in clients:
+            found |= _roles(resource_access.get(client))
+    return frozenset(found & ROLES)
+
+
+class Authenticator:
+    """Checks bearer tokens of one issuer and audience, with the realm's keys kept in memory."""
+
+    def __init__(self, settings: Settings, http_get: HttpGet = urllib_get) -> None:
+        if settings.oidc_issuer is None or settings.oidc_audience is None:
+            raise ValueError("an issuer and an audience are needed")
+        self.issuer = settings.oidc_issuer
+        self.audience = settings.oidc_audience
+        self._clients = {c for c in (settings.oidc_audience, settings.oidc_client_id) if c}
+        self.keys = KeySet(settings.oidc_issuer, http_get)
+
+    async def identify(self, token: str) -> Identity:
+        """The identity in a valid token. Raises `TokenError` (401) or `KeysUnavailable` (503)."""
+        signed = tokens.parse(token)
+        signed.verify(await self.keys.key(signed.kid))
+        claims = signed.claims
+        tokens.check_claims(claims, issuer=self.issuer, audience=self.audience, now=time.time(), leeway=LEEWAY_SECONDS)
+        return Identity(
+            mode="oidc",
+            subject=_text(claims, "sub"),
+            username=_text(claims, "preferred_username"),
+            name=_text(claims, "name"),
+            client_id=_text(claims, "azp") or _text(claims, "client_id"),
+            roles=roles_of(claims, self._clients),
+        )
+
+
+_bearer = HTTPBearer(
+    auto_error=False,
+    scheme_name="bearer",
+    bearerFormat="JWT",
+    description="An access token of the Keycloak realm (`GET /config` gives the issuer). Needed when sign-in is on.",
+)
+
+
+def _refuse(code: int, error: str, description: str) -> HTTPException:
+    challenge = f'Bearer realm="cairn", error="{error}", error_description="{description}"'
+    return HTTPException(code, description, headers={"WWW-Authenticate": challenge})
+
+
+async def authenticate(
+    request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
+) -> Identity:
+    """The one dependency that authenticates and authorizes a request. Never logs the token."""
+    settings: Settings = request.app.state.settings
+    if settings.auth_mode == "open":
+        request.state.identity = OPEN
+        return OPEN
+    if credentials is None:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "sign-in required", headers={"WWW-Authenticate": 'Bearer realm="cairn"'}
+        )
+    authenticator: Authenticator = request.app.state.authenticator
+    try:
+        who = await authenticator.identify(credentials.credentials)
+    except tokens.TokenError as exc:
+        log.info("token refused", extra={"auth_reason": str(exc)})
+        raise _refuse(status.HTTP_401_UNAUTHORIZED, "invalid_token", str(exc)) from None
+    except KeysUnavailable:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "the sign-in service cannot be reached") from None
+    # The subject only: names and emails are personal data and stay out of telemetry.
+    trace.get_current_span().set_attribute("enduser.id", who.subject or "")
+    if request.method not in _READ_METHODS and not who.roles & WRITER_ROLES:
+        raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "your roles do not allow changes")
+    request.state.identity = who
+    return who
+
+
+def identity(request: Request) -> Identity:
+    """The caller of a request that went through `authenticate`."""
+    who = getattr(request.state, "identity", None)
+    if not isinstance(who, Identity):
+        raise RuntimeError("the request was not authenticated: include its router with Depends(authenticate)")
+    return who
+
+
+class Me(BaseModel):
+    """The caller, as the token says."""
+
+    auth_mode: AuthMode = Field(description="`oidc`: signed in with a token; `open`: sign-in is off")
+    subject: str | None = Field(description="Stable id of the user or machine in Keycloak; null when sign-in is off")
+    preferred_username: str | None
+    name: str | None
+    roles: list[str] = Field(description="Cairn's roles of the caller, sorted; empty when sign-in is off")
+
+
+class ClientConfig(BaseModel):
+    """What the web UI needs to sign in. Public: the UI reads it before anyone signs in."""
+
+    auth_mode: AuthMode
+    issuer: str | None = Field(description="URL of the OIDC issuer (Keycloak realm); null when sign-in is off")
+    client_id: str | None = Field(description="OIDC client of the web UI; null when sign-in is off")
+
+
+router = APIRouter(tags=["auth"])
+public_router = APIRouter(tags=["auth"])
+
+
+@router.get("/me", operation_id="me")
+async def me(who: Annotated[Identity, Depends(authenticate)]) -> Me:
+    """Who the caller is and their roles."""
+    return Me(
+        auth_mode=who.mode,
+        subject=who.subject,
+        preferred_username=who.username,
+        name=who.name,
+        roles=sorted(who.roles),
+    )
+
+
+@public_router.get("/config", operation_id="client_config")
+async def client_config(request: Request) -> ClientConfig:
+    """The sign-in settings for the web UI. Needs no token."""
+    settings: Settings = request.app.state.settings
+    if settings.auth_mode == "open":
+        return ClientConfig(auth_mode="open", issuer=None, client_id=None)
+    return ClientConfig(auth_mode="oidc", issuer=settings.oidc_issuer, client_id=settings.ui_client_id)

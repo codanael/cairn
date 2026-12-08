@@ -4,11 +4,17 @@ The OpenTelemetry exporter reads its own standard variables (`OTEL_EXPORTER_OTLP
 `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, ...); this class holds the Cairn ones.
 """
 
+import ipaddress
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal, get_args
+from urllib.parse import urlsplit
 
 _LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+
+AuthMode = Literal["oidc", "open"]
+AUTH_MODES: tuple[str, ...] = get_args(AuthMode)
 
 
 class ConfigError(ValueError):
@@ -28,9 +34,31 @@ def _positive_int(env: Mapping[str, str], name: str, default: int) -> int:
     return value
 
 
+def _loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def check_issuer_url(url: str) -> None:
+    """An OIDC issuer must be an https URL; plain http is allowed only on this machine (tests, local development)."""
+    parts = urlsplit(url)
+    if not parts.hostname or parts.query or parts.fragment:
+        raise ConfigError("CAIRN_OIDC_ISSUER must be an absolute URL without query or fragment")
+    if parts.scheme != "https" and not (parts.scheme == "http" and _loopback(parts.hostname)):
+        raise ConfigError("CAIRN_OIDC_ISSUER must use https")
+
+
 @dataclass(frozen=True)
 class Settings:
-    """Everything the service needs to run. Immutable once read."""
+    """Everything the service needs to run. Immutable once read.
+
+    Built directly (tests), authentication defaults to `open`. The server entry point (`cairn.main`) reads the
+    environment with `require_auth_mode=True`, so a deployment must choose `oidc` or `open` itself (ADR 0011).
+    """
 
     database_url: str
     log_level: str = "INFO"
@@ -40,10 +68,33 @@ class Settings:
     db_pool_min_size: int = 1
     db_pool_max_size: int = 10
     ui_dir: str | None = None
+    auth_mode: AuthMode = "open"
+    oidc_issuer: str | None = None
+    oidc_audience: str | None = None
+    oidc_client_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.auth_mode not in AUTH_MODES:
+            raise ConfigError(f"CAIRN_AUTH_MODE must be one of {list(AUTH_MODES)}")
+        if self.auth_mode == "oidc":
+            if not self.oidc_issuer:
+                raise ConfigError("CAIRN_OIDC_ISSUER is required when CAIRN_AUTH_MODE is oidc")
+            if not self.oidc_audience:
+                raise ConfigError("CAIRN_OIDC_AUDIENCE is required when CAIRN_AUTH_MODE is oidc")
+            check_issuer_url(self.oidc_issuer)
+
+    @property
+    def ui_client_id(self) -> str | None:
+        """The OIDC client the web UI signs in with: `CAIRN_OIDC_CLIENT_ID`, else the audience."""
+        return self.oidc_client_id or self.oidc_audience
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
-        """Build settings from `env` (default: the process environment)."""
+    def from_env(cls, env: Mapping[str, str] | None = None, *, require_auth_mode: bool = False) -> Settings:
+        """Build settings from `env` (default: the process environment).
+
+        With `require_auth_mode` (the API server), `CAIRN_AUTH_MODE` must be set. Without it (the migrate command,
+        the worker, tests), a missing `CAIRN_AUTH_MODE` means `open`: these never serve HTTP requests.
+        """
         e = os.environ if env is None else env
         url = e.get("CAIRN_DATABASE_URL", "").strip()
         if not url:
@@ -55,6 +106,13 @@ class Settings:
         pool_max = _positive_int(e, "CAIRN_DB_POOL_MAX", 10)
         if pool_min > pool_max:
             raise ConfigError("CAIRN_DB_POOL_MIN must not exceed CAIRN_DB_POOL_MAX")
+        mode = e.get("CAIRN_AUTH_MODE", "").strip().lower()
+        if not mode:
+            if require_auth_mode:
+                raise ConfigError("CAIRN_AUTH_MODE is required: oidc (sign-in with Keycloak) or open (no sign-in)")
+            mode = "open"
+        if mode not in AUTH_MODES:
+            raise ConfigError(f"CAIRN_AUTH_MODE must be one of {list(AUTH_MODES)}")
         return cls(
             database_url=url,
             db_pool_min_size=pool_min,
@@ -63,4 +121,8 @@ class Settings:
             otlp_endpoint=e.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip() or None,
             service_name=e.get("OTEL_SERVICE_NAME", "").strip() or "cairn-api",
             ui_dir=e.get("CAIRN_UI_DIR", "").strip() or None,
+            auth_mode="oidc" if mode == "oidc" else "open",
+            oidc_issuer=e.get("CAIRN_OIDC_ISSUER", "").strip() or None,
+            oidc_audience=e.get("CAIRN_OIDC_AUDIENCE", "").strip() or None,
+            oidc_client_id=e.get("CAIRN_OIDC_CLIENT_ID", "").strip() or None,
         )

@@ -82,6 +82,22 @@ secrets.
 | `CAIRN_DATABASE_SECRET` | variable | Secret with key `database-url` for a real PostgreSQL. Empty: throwaway PostgreSQL. |
 | `REDHAT_REGISTRY_USER`, `REDHAT_REGISTRY_TOKEN` | secrets | Optional login to the Red Hat registry. |
 
+## Sign-in
+
+The API reads `CAIRN_AUTH_MODE` and does not start without it
+([ADR 0011](../docs/adr/0011-bearer-token-checks.md)). The chart sets it from
+`auth.mode`:
+
+- `open` (the chart default for now): no sign-in. Anyone who reaches the API
+  can read and change everything, and the API logs a warning at start. It
+  stays the default until the deploy environment has a Keycloak URL and the
+  web UI can sign in (roadmap item 1.2).
+- `oidc`: the API checks Keycloak bearer tokens. Set `auth.issuer` (the realm
+  URL, e.g. `https://sso.example.org/realms/cairn`), `auth.audience` (the
+  client id that tokens must name in `aud`, or in `azp`) and, if the web UI
+  uses another client, `auth.clientId`. If Keycloak uses an internal CA, give
+  the pod its bundle and set `SSL_CERT_FILE`.
+
 ## Changing the target
 
 - **Another OpenShift cluster** (for example an on-prem one): change the
