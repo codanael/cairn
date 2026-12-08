@@ -47,9 +47,13 @@ const OPERATIONS: Record<string, string> = { I: 'Created', U: 'Changed', D: 'Del
 export function describeChange(version: Version): string[] {
   const what = version.kind === 'relationship' ? `Relationship ${words(version.rel_type ?? '').toLowerCase()}` : 'CI';
   const head = `${OPERATIONS[version.op] ?? version.op}: ${what}`;
+  const refs = version.refs ?? {};
   const lines = Object.entries(version.diff).map(([field, change]) => {
     const [before, after] = Array.isArray(change) ? change : [null, change];
-    return version.op === 'U' ? `${field}: ${show(before)} → ${show(after)}` : `${field}: ${show(after ?? before)}`;
+    // The owner is stored as an id: show the organization's name, as the history gives it.
+    const label = field === 'org_id' ? 'organization' : field;
+    const text = (value: unknown) => (field === 'org_id' && typeof value === 'string' && refs[value] ? refs[value] : show(value));
+    return version.op === 'U' ? `${label}: ${text(before)} → ${text(after)}` : `${label}: ${text(after ?? before)}`;
   });
   return [head, ...lines];
 }

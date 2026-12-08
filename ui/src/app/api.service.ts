@@ -136,6 +136,10 @@ export interface JobQuery {
 export interface CiQuery {
   q?: string;
   class?: string;
+  /** Only the items this organization owns. */
+  organization?: string;
+  /** With `organization`: also those of its sub-organizations. */
+  include_sub_organizations?: boolean;
   limit?: number;
   offset?: number;
 }

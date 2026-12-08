@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { OrganizationNode, PartyVersion } from './api';
-import { ApiError } from './api.service';
+import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { saveErrorText } from './edit';
 import { show } from './format';
@@ -66,6 +66,24 @@ export function initiallyExpanded(nodes: OrganizationNode[]): Set<string> {
   return new Set(nodes.filter((n) => n.parent_id === null && n.children > 0).map((n) => n.id));
 }
 
+/** An organization as a choice of a drop-down: its id and its name, indented by its depth. */
+export interface OrganizationChoice {
+  id: string;
+  label: string;
+}
+
+/**
+ * The active organizations as choices, depth first, for the owner of a configuration item. Empty when they cannot be
+ * read: the choice is then left out, and the API gives the default organization.
+ */
+export async function organizationChoices(api: Pick<ApiService, 'organizationTree'>): Promise<OrganizationChoice[]> {
+  try {
+    return organizationOptions((await api.organizationTree()).filter((n) => n.active));
+  } catch {
+    return [];
+  }
+}
+
 /** Organizations as choices of a drop-down, indented by depth. */
 export function organizationOptions(nodes: OrganizationNode[]): { id: string; label: string }[] {
   return nodes.map((n) => ({ id: n.id, label: `${' '.repeat(n.depth)}${n.name}${n.active ? '' : ' (inactive)'}` }));
@@ -83,8 +101,14 @@ const FIELDS: Record<string, string> = {
   role: 'Role',
   team_id: 'Team',
   person_id: 'Person',
+  shared_read: 'Shared with every organization',
 };
 const HIDDEN = new Set(['id', 'kind', 'created_at']);
+
+/** The new value of a change `[old, new]`. */
+function lastOf(change: unknown): unknown {
+  return Array.isArray(change) ? change[change.length - 1] : change;
+}
 
 function shown(field: string, value: unknown, refs: Record<string, string>): string {
   if (typeof value === 'boolean') {
@@ -105,7 +129,7 @@ export function describePartyChange(v: PartyVersion): string[] {
     head = { I: 'Created', U: 'Changed', D: 'Deleted' }[v.op];
   }
   const lines = Object.entries(v.diff)
-    .filter(([field]) => !HIDDEN.has(field))
+    .filter(([field, change]) => !HIDDEN.has(field) && !(field === 'shared_read' && v.op === 'I' && !lastOf(change)))
     .map(([field, change]) => {
       const [before, after] = Array.isArray(change) ? change : [null, change];
       const label = FIELDS[field] ?? field;

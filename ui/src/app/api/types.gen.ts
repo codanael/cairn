@@ -193,6 +193,18 @@ export type Ci = {
      */
     name: string;
     /**
+     * Organization Id
+     *
+     * The organization that owns the CI (ADR 0017); always set in answers
+     */
+    organization_id?: string | null;
+    /**
+     * Organization Name
+     *
+     * The name of that organization
+     */
+    organization_name?: string | null;
+    /**
      * Row Version
      */
     row_version: number;
@@ -256,6 +268,12 @@ export type CiIn = {
      * Name
      */
     name: string;
+    /**
+     * Organization Id
+     *
+     * The active organization that owns the CI (ADR 0017); without it, the default organization
+     */
+    organization_id?: string | null;
 };
 
 /**
@@ -302,6 +320,12 @@ export type CiPatch = {
      * Name
      */
     name?: string | null;
+    /**
+     * Organization Id
+     *
+     * Move the CI to this active organization (ADR 0017)
+     */
+    organization_id?: string | null;
     /**
      * Row Version
      *
@@ -386,6 +410,18 @@ export type CiSummary = {
      * Name
      */
     name: string;
+    /**
+     * Organization Id
+     *
+     * The organization that owns the CI (ADR 0017); always set in answers
+     */
+    organization_id?: string | null;
+    /**
+     * Organization Name
+     *
+     * The name of that organization
+     */
+    organization_name?: string | null;
     /**
      * Updated At
      */
@@ -2134,6 +2170,14 @@ export type Version = {
      */
     op: string;
     /**
+     * Refs
+     *
+     * Names of the organizations whose ids are in the diff (`org_id`), by id
+     */
+    refs?: {
+        [key: string]: string;
+    };
+    /**
      * Rel Type
      */
     rel_type: string | null;
@@ -2235,6 +2279,18 @@ export type ListCisData = {
          * Class code; its subclasses are included
          */
         class?: string | null;
+        /**
+         * Organization
+         *
+         * Only the CIs this organization owns (ADR 0017)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the CIs of its sub-organizations, at any depth
+         */
+        include_sub_organizations?: boolean;
         /**
          * Limit
          */

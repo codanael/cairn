@@ -405,7 +405,10 @@ async def deactivate_organization(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> Response:
-    """Deactivate an organization (it and its history stay). Refused while it has active parties under it."""
+    """Deactivate an organization (it and its history stay).
+
+    Refused while it has active parties under it, owns configuration items, or is their default owner.
+    """
     change = change_of(request, x_actor, x_reason, x_ticket, x_origin)
     return await _deactivate(request, "organization", organization_id, change)
 

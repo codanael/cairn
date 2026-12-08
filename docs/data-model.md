@@ -67,3 +67,15 @@ module, with their own tables, history and rights
 ([ADR 0015](adr/0015-people-are-not-cis.md)). People are personal data:
 Cairn keeps only a name, an email, the directory account and the sign-in
 subject.
+
+## Tenancy
+
+Every CI belongs to one organization of the party tree, its owner
+(`ci.org_id`, [ADR 0017](adr/0017-tenancy-every-ci-belongs-to-one-organization.md)).
+A tenant is an organization with its sub-organizations; the IT department
+that runs the shared infrastructure is an organization too, and its
+organizations can be marked `shared_read`. A CI written without an owner
+gets the default organization. The owner is checked by triggers through
+functions the two modules publish, not by a foreign key across modules. Who
+may change and see the CIs of an organization (grants, then row level
+security) comes in the next steps of the tenancy plan.
