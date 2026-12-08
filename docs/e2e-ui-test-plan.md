@@ -12,8 +12,8 @@ soon create, edit and import CIs. Today the checks test the API and the
 Angular code in parts (unit tests in jsdom). Nothing opens the real UI,
 served by the real API, on a real PostgreSQL. This plan fills that gap.
 
-Step 1 (the harness and one smoke test) is in `tests/test_e2e_ui.py` and
-`ci/e2e`.
+Phase 1 is built: the harness and the 10 tests below are in
+`tests/test_e2e_ui.py`, and the `e2e` CI job runs them with `ci/e2e`.
 
 ## What we have today
 

@@ -179,3 +179,116 @@ def test_e2e_home_opens_the_list_of_configuration_items(page: Page) -> None:
     expect(page.get_by_text(re.compile(r"Showing 1–\d+ of \d+"))).to_be_visible()
     for name in ("demo-app-billing", "demo-svc-invoicing", "demo-dc-north"):
         expect(page.get_by_role("link", name=name, exact=True)).to_be_visible()
+
+
+def _scalar(url: str, sql: str, *params: object) -> object:
+    with psycopg.connect(url) as conn:
+        row = conn.execute(sql.encode(), params).fetchone()
+        assert row is not None
+        return row[0]
+
+
+def _ci_id(url: str, name: str) -> str:
+    return str(_scalar(url, "select id from cmdb.ci where name = %s and deleted_at is null", name))
+
+
+def test_e2e_search_by_part_of_a_name_filters_the_list(page: Page) -> None:
+    page.goto("/ui/")
+    expect(page.get_by_role("link", name="demo-dc-north", exact=True)).to_be_visible()
+    page.get_by_label("Name").fill("billing")
+    expect(page).to_have_url(re.compile(r"[?&]q=billing"))
+    expect(page.get_by_role("link", name="demo-app-billing", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="demo-dc-north", exact=True)).to_have_count(0)
+    page.get_by_label("Name").fill("no-such-item")
+    expect(page.get_by_text("No configuration items match.")).to_be_visible()
+
+
+def test_e2e_class_filter_keeps_only_that_class(page: Page, demo_database: str) -> None:
+    label = str(_scalar(demo_database, "select label from cmdb.ci_class where code = 'database_instance'"))
+    page.goto("/ui/")
+    expect(page.get_by_role("link", name="demo-app-billing", exact=True)).to_be_visible()
+    page.get_by_label("Class").select_option(label=label)
+    expect(page).to_have_url(re.compile(r"[?&]class=database_instance"))
+    expect(page.get_by_role("link", name="demo-db-billing", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="demo-app-billing", exact=True)).to_have_count(0)
+
+
+def test_e2e_search_stays_in_the_url_after_reload_and_back(page: Page) -> None:
+    page.goto("/ui/?q=portal")
+    expect(page.get_by_label("Name")).to_have_value("portal")
+    expect(page.get_by_role("link", name="demo-app-portal", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="demo-app-crm", exact=True)).to_have_count(0)
+    page.reload()
+    expect(page.get_by_label("Name")).to_have_value("portal")
+    page.get_by_role("link", name="demo-app-portal", exact=True).click()
+    expect(page.get_by_role("heading", level=1, name="demo-app-portal")).to_be_visible()
+    page.go_back()
+    expect(page).to_have_url(re.compile(r"[?&]q=portal"))
+    expect(page.get_by_role("link", name="demo-app-crm", exact=True)).to_have_count(0)
+
+
+def test_e2e_paging_shows_50_items_per_page(page: Page, demo_database: str) -> None:
+    with psycopg.connect(demo_database) as conn:  # one transaction: every write needs a change set
+        conn.execute(b"select cmdb.begin_change('e2e', 'Rows for the paging test', gen_random_uuid(), null)")
+        conn.execute(
+            b"insert into cmdb.ci (class_id, name, lifecycle)"
+            b" select k.id, 'e2e-page-' || lpad(n::text, 2, '0'), 'active'"
+            b" from cmdb.ci_class k, generate_series(1, 60) n where k.code = 'server'"
+        )
+    page.goto("/ui/?q=e2e-page")
+    expect(page.get_by_text("Showing 1–50 of 60")).to_be_visible()
+    expect(page.get_by_role("row")).to_have_count(51)  # the header row and 50 items
+    page.get_by_role("link", name="Next").click()
+    expect(page.get_by_text("Showing 51–60 of 60")).to_be_visible()
+    expect(page.get_by_role("row")).to_have_count(11)
+    page.get_by_role("link", name="Previous").click()
+    expect(page.get_by_text("Showing 1–50 of 60")).to_be_visible()
+
+
+def test_e2e_detail_page_shows_attributes_relationships_and_history(page: Page) -> None:
+    page.goto("/ui/?q=demo-db-billing")
+    page.get_by_role("link", name="demo-db-billing", exact=True).click()
+    expect(page.get_by_role("heading", level=1, name="demo-db-billing")).to_be_visible()
+    expect(page.get_by_role("heading", level=2, name="Attributes")).to_be_visible()
+    expect(page.get_by_text("PostgreSQL", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", level=2, name="Relationships")).to_be_visible()
+    expect(page.get_by_role("link", name="demo-srv-db-01", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="demo-app-billing-prod", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
+    expect(page.get_by_text("No history is recorded.")).to_have_count(0)
+    expect(page.get_by_role("alert")).to_have_count(0)
+
+
+def test_e2e_related_item_link_opens_its_page_and_back_link_returns_to_the_list(page: Page) -> None:
+    page.goto("/ui/?q=demo-db-billing")
+    page.get_by_role("link", name="demo-db-billing", exact=True).click()
+    page.get_by_role("link", name="demo-srv-db-01", exact=True).click()
+    expect(page.get_by_role("heading", level=1, name="demo-srv-db-01")).to_be_visible()
+    expect(page.get_by_role("link", name="demo-db-billing", exact=True)).to_be_visible()  # the way back
+    page.get_by_role("link", name="← All configuration items").click()
+    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+
+
+def test_e2e_deep_link_to_an_item_survives_a_reload(page: Page, demo_database: str) -> None:
+    page.goto(f"/ui/cis/{_ci_id(demo_database, 'demo-svc-invoicing')}")
+    expect(page.get_by_role("heading", level=1, name="demo-svc-invoicing")).to_be_visible()
+    page.reload()
+    expect(page.get_by_role("heading", level=1, name="demo-svc-invoicing")).to_be_visible()
+    expect(page.get_by_role("link", name="demo-app-billing", exact=True)).to_be_visible()
+
+
+def test_e2e_unknown_page_and_unknown_item_show_a_clear_message(page: Page) -> None:
+    page.goto("/ui/no/such/page")
+    expect(page.get_by_role("heading", level=1, name="Page not found")).to_be_visible()
+    expect(page).to_have_title("Page not found · Cairn")
+    page.get_by_role("link", name="Go to the list of configuration items.").click()
+    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    page.goto("/ui/cis/00000000-0000-4000-8000-000000000000")
+    expect(page.get_by_role("alert")).to_contain_text("was not found")
+
+
+def test_e2e_a_server_error_shows_a_message_not_a_blank_page(page: Page, base_url: str) -> None:
+    page.route(re.compile(rf"^{re.escape(base_url)}/cis(\?|$)"), lambda route: route.fulfill(status=500))
+    page.goto("/ui/")
+    expect(page.get_by_role("alert")).to_contain_text("the server answered with an error (500)")
+    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
