@@ -49,7 +49,10 @@ RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes -r /tm
 # from the Red Hat UBI 10 repositories, into /opt/browser-libs only (see the script). Neither is ever in the shipped
 # image. The browser download host is configurable for an internal mirror:
 # `--build-arg PLAYWRIGHT_DOWNLOAD_HOST=https://playwright.example.internal`.
-ARG PLAYWRIGHT_DOWNLOAD_HOST
+# The UBI repositories and keys: `--build-arg UBI_URL=... --build-arg UBI_KEYS=...` (defaults in the script).
+# Only sonames missing from /usr/lib64 go to /opt/browser-libs. If a later step installs one of them with dnf, delete
+# it from /opt/browser-libs, or the older UBI copy shadows it.
+ARG PLAYWRIGHT_DOWNLOAD_HOST UBI_URL UBI_KEYS
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
     BROWSER_LIBS=/opt/browser-libs \
     LD_LIBRARY_PATH=${PG_HOME}/lib64:/opt/browser-libs

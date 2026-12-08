@@ -14,8 +14,13 @@ set -euo pipefail
 
 : "${PLAYWRIGHT_BROWSERS_PATH:?}" "${BROWSER_LIBS:?}"
 UBI_URL="${UBI_URL:-https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/x86_64}"
-# Red Hat release key 2, release key 4 (post-quantum, signs RHEL 10.1 and later) and auxiliary key 3, from
+# Red Hat release key 2, release key 4 (post-quantum, signs RHEL 10.1 and later) and auxiliary key 3, as listed on
 # https://access.redhat.com/security/team/key/. Packages are signed with several keys; rpm checks every signature.
+# After the install, the imported keys must be exactly these (see `pinned` below). Fingerprints:
+#   release key 2   567E347AD0044ADE55BA8A5F199E2F91FD431D51
+#   release key 4   FCD355B305707A62DA143AB6E422397E50FE8467A2A95343D246D6276AFEDF8F
+#   auxiliary key 3 7E4624258C406535D56D6F135054E4A45A6340B3
+# UBI_URL and UBI_KEYS are build arguments, so an internal mirror can serve both.
 keys=https://www.redhat.com/security/data
 UBI_KEYS="${UBI_KEYS:-$keys/fd431d51.txt $keys/6afedf8f.txt $keys/5a6340b3.txt}"
 
@@ -37,7 +42,8 @@ dnf_opts=(-y --setopt=install_weak_deps=False --setopt=retries=10 --setopt=timeo
 # 1. From the hardened repositories: what they have.
 available=()
 for p in "${provides[@]}"; do
-	if dnf repoquery -q --whatprovides "$p" | grep -q .; then
+	found="$(dnf repoquery -q --whatprovides "$p")" # a dnf failure stops the build here
+	if [[ -n "$found" ]]; then
 		available+=("$p")
 	fi
 done
@@ -60,6 +66,16 @@ EOF
 done
 dnf install "${dnf_opts[@]}" --installroot="$root" --releasever=10 --setopt=reposdir="$repos" \
 	"${provides[@]}" bash glibc-common fontconfig dejavu-sans-fonts
+
+# The keys rpm imported must be the pinned ones (key ids: the last 8 hex digits of v4 fingerprints, and digits 9 to 16
+# of the v6 fingerprint of release key 4).
+pinned=" fd431d51 05707a62 5a6340b3 "
+for key in $(rpm --root "$root" -q gpg-pubkey --qf '%{version}\n'); do
+	if [[ "$pinned" != *" ${key,,} "* ]]; then
+		echo "install-browser: unexpected signing key $key" >&2
+		exit 1
+	fi
+done
 
 mkdir -p "$BROWSER_LIBS"
 present() { [[ -e "/usr/lib64/$1" || -e "/lib64/$1" ]]; }
@@ -94,7 +110,12 @@ python3 -m playwright install chromium-headless-shell
 chmod -R a+rX "$PLAYWRIGHT_BROWSERS_PATH" "$BROWSER_LIBS"
 
 # 4. Checks, with the LD_LIBRARY_PATH the tests use.
-binary="$(echo "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell)"
+binaries=("$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell)
+if ((${#binaries[@]} != 1)) || [[ ! -x "${binaries[0]}" ]]; then
+	echo "install-browser: expected one browser, found: ${binaries[*]}" >&2
+	exit 1
+fi
+binary="${binaries[0]}"
 libs="$(ldd "$binary" 2>&1)"
 if grep -E 'not found|version' <<<"$libs"; then
 	echo "install-browser: the browser still lacks the libraries above" >&2

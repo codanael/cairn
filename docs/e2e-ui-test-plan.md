@@ -55,10 +55,10 @@ The check run has no network, so the browser must be in the check image.
   like `npm_config_registry` does for npm today.
 - `ci/install-browser.sh` adds the system libraries Chromium needs, named
   by library file (for example `libnss3.so()(64bit)`). The hardened image
-  repositories have most of them. The others (atk, at-spi, some X11
-  libraries, libgbm), a font, and `libatomic` for the Playwright driver come
-  from the Red Hat UBI 10 repositories (signed, checked with the Red Hat
-  release keys). They are installed into a separate root, and only the
+  repositories have most of them, and `libatomic` for the Playwright
+  driver. The others (atk, at-spi, some X11 libraries, libdrm, libgbm) and
+  a font come from the Red Hat UBI 10 repositories (signed, checked with
+  pinned Red Hat release keys). They are installed into a separate root, and only the
   missing files are copied to `/opt/browser-libs`, which is on
   `LD_LIBRARY_PATH`. The base image stays the hardened one, and none of this
   is in the shipped image. The build fails if `ldd` still finds a missing
