@@ -12,8 +12,8 @@ soon create, edit and import CIs. Today the checks test the API and the
 Angular code in parts (unit tests in jsdom). Nothing opens the real UI,
 served by the real API, on a real PostgreSQL. This plan fills that gap.
 
-Step 1 (the harness and one smoke test) is in `tests/test_e2e_ui.py` and
-`ci/e2e`.
+Phase 1 is built: the harness and the 10 tests below are in
+`tests/test_e2e_ui.py`, and the `e2e` CI job runs them with `ci/e2e`.
 
 ## What we have today
 
@@ -27,9 +27,10 @@ Step 1 (the harness and one smoke test) is in `tests/test_e2e_ui.py` and
   already apply every migration and can load `src/cairn/demo_data.sql`.
 - The API serves the built UI under `/ui/` (ADR 0008). So one process gives
   the full app on one origin.
-- The UI is read-only today: list with name search and class filter, CI
-  detail with attributes, relationships and history, and a "not found" page.
-  Another thread is adding create, edit and CSV import.
+- When the plan was written, the UI was read-only: list with name search and
+  class filter, CI detail with attributes, relationships and history, and a
+  "not found" page. Create, edit, delete and CSV import came next; phase 2
+  covers them.
 
 ## Decision 1: the tool
 
@@ -131,7 +132,7 @@ in a separate CI job.
    demo data.
 2. Search by part of a name filters the list; a name with no match shows
    "No configuration items match."
-3. The class filter keeps only CIs of that class (and its sub-classes).
+3. The class filter keeps only CIs of that class.
 4. Search and filter stay in the URL: reload and the back button keep them.
 5. Paging: with more than 50 CIs, the count and the next page are right.
 6. Click a CI: the detail page shows its name, attributes, relationships and
