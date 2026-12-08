@@ -15,7 +15,9 @@ give its ancestors (root first), sub-organizations and teams.
 
 - **WHEN** an admin builds Group > IT > Infrastructure, then moves Group under Infrastructure or under itself
 - **THEN** the tree lists Group, its children by name, then Infrastructure at depth 2; the moves are refused
-  with 422 and a plain message; two moves at the same time that would make a cycle together leave one refused
+  with 422 and a plain message; two opposite moves started at the same instant leave exactly one refused with
+  422 (CMD01) and never fail with a deadlock; a move under an organization and its deactivation at the same instant
+  never both succeed
 
 ### Requirement: Teams, people and memberships
 
@@ -30,7 +32,8 @@ page.
 
 - **WHEN** an admin adds a person with a manager to two teams, as lead in one
 - **THEN** the person page shows both teams with the roles and the manager; the manager shows the person; adding the
-  same member twice is 409; a manager cycle, a team as manager, or a person as organization is 422
+  same member twice is 409; adding a member to an unknown team is 404; an unknown person as member, a manager cycle,
+  a team as manager, or a person as organization is 422
 
 ### Requirement: Deactivate, never delete
 
@@ -48,7 +51,9 @@ placed under, managed by or added to an inactive party. `PATCH` with `active: tr
 
 Every insert, update and delete of a party or membership SHALL write a version (diff) with the change set of the
 request (actor, subject, origin, reason, ticket). `GET /parties/{id}/history` SHALL give the versions of the party
-and of its memberships, oldest first, with the names of the parties named in each diff.
+and of its memberships, oldest first, with the names of the parties named in each diff. The party module SHALL read
+change sets only through the view `cmdb.change_set_info` that the cmdb module publishes, with no foreign key to the
+cmdb schema (ADR 0003).
 
 #### Scenario: AC4 history
 

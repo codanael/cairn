@@ -4747,6 +4747,10 @@ export type AddTeamMemberErrors = {
      */
     403: unknown;
     /**
+     * No such organization, team or person
+     */
+    404: unknown;
+    /**
      * It changed since `row_version` (read it again), or the name, account or id is taken
      */
     409: unknown;

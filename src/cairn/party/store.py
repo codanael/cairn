@@ -71,9 +71,13 @@ _MEMBER_COLUMNS = """jsonb_build_object(
     'id', m.id, 'team_id', m.team_id, 'person_id', m.person_id, 'role', m.role, 'row_version', m.row_version,
     'created_at', m.created_at, 'updated_at', m.updated_at)"""
 
+# Null when no team has this id (404). An inactive team, or a person that is unknown or inactive, is a rule broken
+# (CMD01, 422): the trigger checks them.
 ADD_MEMBER = f"""
 with new as (
-    insert into party.team_member (team_id, person_id, role) values (%(team_id)s, %(person_id)s, %(role)s)
+    insert into party.team_member (team_id, person_id, role)
+    select %(team_id)s::uuid, %(person_id)s::uuid, %(role)s::text
+    where exists (select 1 from party.party t where t.id = %(team_id)s::uuid and t.kind = 'team')
     returning *)
 select {_MEMBER_COLUMNS} from new m
 """  # noqa: S608
@@ -211,9 +215,10 @@ select {_columns("p")} || jsonb_build_object(
 from party.party p where p.id = %(id)s and p.kind = 'person'
 """  # noqa: S608
 
-# Versions of the party and of the memberships it is part of, oldest first, each with its change set. `refs` names
-# the parties whose ids appear in the diff (parent, manager, team, person), so a client can show names. Null when the
-# party does not exist.
+# Versions of the party and of the memberships it is part of, oldest first, each with its change set (read through
+# `cmdb.change_set_info`, the view the cmdb module publishes for other modules, ADR 0003). `refs` names the parties
+# whose ids appear in the diff (parent, manager, team, person), so a client can show names. Null when the party does
+# not exist.
 HISTORY = """
 select case when exists (select 1 from party.party where id = %(id)s) then
     (select coalesce(jsonb_agg(jsonb_build_object(
@@ -229,7 +234,7 @@ select case when exists (select 1 from party.party where id = %(id)s) then
                                          'origin', cs.origin, 'reason', cs.reason, 'ticket_ref', cs.ticket_ref,
                                          'request_id', cs.request_id))
         order by h.valid_from, h.entity_id, h.row_version), '[]'::jsonb)
-     from party.history h join cmdb.change_set cs on cs.id = h.change_set_id
+     from party.history h join cmdb.change_set_info cs on cs.id = h.change_set_id
      where h.parties @> array[%(id)s::uuid])
 end
 """

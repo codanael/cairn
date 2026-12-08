@@ -359,6 +359,28 @@ describe('Team page', () => {
     expect(api.writes[1]).toEqual(['removeTeamMember', 't-1', 'p-ben', { actor: '', reason: '', ticket: '' }]);
   });
 
+  it('keeps the chosen person as a checked choice after a new search', async () => {
+    const api = new PartyApi();
+    const { harness, el } = await open(api, '/teams/t-1', TeamPage_);
+    type(el, '#m-person-search', 'dan');
+    await new Promise((r) => setTimeout(r, 300));
+    await settled(harness.fixture);
+    Array.from(el.querySelectorAll<HTMLInputElement>('input[name=m-person]'))[0].click();
+    await settled(harness.fixture);
+    api.people = { items: [], total: 0, limit: 10, offset: 0 };
+    type(el, '#m-person-search', 'nobody like this');
+    await new Promise((r) => setTimeout(r, 300));
+    await settled(harness.fixture);
+    expect(el.textContent).toContain('Nobody matches.');
+    const radios = Array.from(el.querySelectorAll<HTMLInputElement>('input[name=m-person]'));
+    expect(radios.length).toBe(1);
+    expect(radios[0].parentElement?.textContent).toContain('Dan Testcase');
+    expect(radios[0].checked).toBe(true);
+    el.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settled(harness.fixture);
+    expect(api.writes[0]).toEqual(['addTeamMember', 't-1', { person_id: 'p-dan', role: 'member' }, { actor: '', reason: '', ticket: '' }]);
+  });
+
   it('shows no member actions to a product owner', async () => {
     const { el } = await open(new PartyApi(), '/teams/t-1', TeamPage_, ['product-owner']);
     expect(el.textContent).toContain('Ben Example');

@@ -490,7 +490,7 @@ async def deactivate_team(
     return await _deactivate(request, "team", team_id, change_of(request, x_actor, x_reason, x_ticket, x_origin))
 
 
-@router.post("/teams/{team_id}/members", operation_id="add_team_member", status_code=201, responses=_WRITE)
+@router.post("/teams/{team_id}/members", operation_id="add_team_member", status_code=201, responses=_CHANGE)
 async def add_team_member(
     team_id: uuid.UUID,
     body: MembershipIn,
@@ -500,14 +500,15 @@ async def add_team_member(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> Membership:
-    """Add an active person to an active team, as a member or a lead. 409 when they are in the team already."""
+    """Add an active person to an active team, as a member or a lead. 404 when there is no such team, 409 when the
+    person is in the team already, 422 for an unknown or inactive person or an inactive team."""
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch(
             "insert team member",
             store.ADD_MEMBER,
             {"team_id": team_id, "person_id": body.person_id, "role": body.role},
         )
-    return Membership.model_validate(row)
+    return Membership.model_validate(_or_404(row, "team"))
 
 
 @router.patch("/teams/{team_id}/members/{person_id}", operation_id="update_team_member", responses=_CHANGE)

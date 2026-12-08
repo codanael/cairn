@@ -6,7 +6,8 @@
 -- One table `party.party` holds the three kinds, as `cmdb.ci` holds every class: a later `party.ci_contact (ci_id,
 -- party_id, role)` (roadmap 2.3) then needs one foreign key for an owner that is a person or a team.
 -- - An organization may belong to a parent organization (`parent_id`): the organizations form a tree. A trigger
---   refuses a cycle; an advisory lock makes two moves at the same time run one after the other.
+--   refuses a cycle; an advisory lock (taken before any row lock on another party) makes two moves at the same time
+--   run one after the other.
 -- - A team belongs to one organization (`parent_id`, required).
 -- - A person may belong to one organization (`parent_id`) and have a manager (`manager_id`, a person, no cycle).
 -- - `party.team_member` says who is in a team, as a member or a lead.
@@ -14,13 +15,27 @@
 --
 -- History: every insert, update and delete writes a version to `party.history`, with the change set of the request
 -- (cmdb.begin_change, docs/data-access.md rule 11): who, when, why, from where. The change set table belongs to the
--- cmdb module; `party.history.change_set_id` is the one foreign key across modules besides the CI supertable
--- (ADR 0015 explains why).
+-- cmdb module, so (ADR 0003) `party.history.change_set_id` has no foreign key, as `audit.api_call.change_set_id`
+-- (migration 0012), and the party module reads change sets only through the view `cmdb.change_set_info` that the
+-- cmdb module publishes below (section 0).
 -- Rights: with sign-in on (transaction setting `cairn.roles`, ADR 0013), only `admin` and `importer` may write here;
 -- other roles get SQLSTATE CMD03 (403). Without roles (sign-in off, migrations, demo loader) nothing is checked.
 -- Rule violations raise CMD01 (422).
 --
--- Undo: `drop schema party cascade;` (every organization, team, person and their history is lost).
+-- Undo: `drop schema party cascade; drop view cmdb.change_set_info;` (every organization, team, person and their
+-- history is lost).
+
+-- 0. Published by the cmdb module ------------------------------------------------------------------------------------
+
+-- The change sets as other modules may read them (ADR 0003: other modules read a module's tables only through its
+-- interface or the views it publishes). This view is part of the public interface of the cmdb module, like
+-- `cairn.cmdb.api`: its columns only grow, and a change to `cmdb.change_set` keeps them.
+create view cmdb.change_set_info as
+select cs.id, cs.at, cs.actor, cs.actor_subject, cs.origin, cs.reason, cs.ticket_ref, cs.request_id
+from cmdb.change_set cs;
+comment on view cmdb.change_set_info is
+    'Published interface of the cmdb module: who, when, why and from where of a change set, for other modules';
+
 create schema party;
 set local search_path = party, public;
 
@@ -89,7 +104,7 @@ create table history (
     valid_from    timestamptz not null,
     valid_to      timestamptz not null default 'infinity',
     op            char(1) not null check (op in ('I', 'U', 'D')),
-    change_set_id bigint not null references cmdb.change_set,
+    change_set_id bigint not null,  -- a cmdb.change_set_info; no foreign key across modules (ADR 0003)
     snapshot      jsonb not null,
     diff          jsonb not null,
     primary key (entity_id, row_version)
@@ -128,6 +143,7 @@ returns trigger language plpgsql set search_path = party, public as $$
 declare
     is_insert boolean := tg_op = 'INSERT';
     waking boolean := false;  -- an inactive party becomes active again
+    moving_org boolean := false;  -- an organization gets another parent
     ref_kind text;
     ref_active boolean;
 begin
@@ -140,8 +156,18 @@ begin
     new.name := btrim(new.name);
 
     if new.parent_id is not null and (is_insert or waking or new.parent_id is distinct from old.parent_id) then
-        -- `for share`: waits for a deactivation of that organization running at the same time, then sees it.
-        select p.kind, p.active into ref_kind, ref_active from party p where p.id = new.parent_id for share;
+        moving_org := not is_insert and new.kind = 'organization' and new.parent_id is distinct from old.parent_id;
+        if moving_org then
+            -- A move in the tree takes the tree lock first, then reads the parent without a row lock: the read has a
+            -- fresh snapshot, so it sees what a move or a deactivation that held the lock before has committed. A
+            -- row lock on the parent here would wait for a move of that parent, which may itself wait for this row:
+            -- two opposite moves at the same time would deadlock (40P01) instead of one of them seeing the cycle.
+            perform pg_advisory_xact_lock(tree_lock_key());
+            select p.kind, p.active into ref_kind, ref_active from party p where p.id = new.parent_id;
+        else
+            -- `for share`: waits for a deactivation of that organization running at the same time, then sees it.
+            select p.kind, p.active into ref_kind, ref_active from party p where p.id = new.parent_id for share;
+        end if;
         if ref_kind is null then
             raise exception 'unknown organization' using errcode = 'CMD01';
         elsif ref_kind <> 'organization' then
@@ -149,8 +175,7 @@ begin
         elsif new.active and not ref_active then
             raise exception 'the organization is inactive' using errcode = 'CMD01';
         end if;
-        if not is_insert and new.kind = 'organization' and new.parent_id is distinct from old.parent_id then
-            perform pg_advisory_xact_lock(tree_lock_key());
+        if moving_org then
             if exists (
                 with recursive above(id) as (
                     select new.parent_id
@@ -186,10 +211,14 @@ begin
         end if;
     end if;
 
-    if not is_insert and new.kind = 'organization' and old.active and not new.active
-       and exists (select 1 from party c where c.parent_id = new.id and c.active) then
-        raise exception 'the organization still has active sub-organizations, teams or people: move or deactivate them '
-                        'first' using errcode = 'CMD01';
+    if not is_insert and new.kind = 'organization' and old.active and not new.active then
+        -- The tree lock first: a move of an organization under this one, running at the same time, has then committed
+        -- (and the check below sees it) or waits and then sees this organization inactive.
+        perform pg_advisory_xact_lock(tree_lock_key());
+        if exists (select 1 from party c where c.parent_id = new.id and c.active) then
+            raise exception 'the organization still has active sub-organizations, teams or people: move or deactivate '
+                            'them first' using errcode = 'CMD01';
+        end if;
     end if;
     return new;
 end $$;

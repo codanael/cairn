@@ -7948,7 +7948,7 @@
     },
     "/teams/{team_id}/members": {
       "post": {
-        "description": "Add an active person to an active team, as a member or a lead. 409 when they are in the team already.",
+        "description": "Add an active person to an active team, as a member or a lead. 404 when there is no such team, 409 when the\nperson is in the team already, 422 for an unknown or inactive person or an inactive team.",
         "operationId": "add_team_member",
         "parameters": [
           {
@@ -8064,6 +8064,9 @@
           },
           "403": {
             "description": "Only administrators and importers change organizations, teams and people"
+          },
+          "404": {
+            "description": "No such organization, team or person"
           },
           "409": {
             "description": "It changed since `row_version` (read it again), or the name, account or id is taken"

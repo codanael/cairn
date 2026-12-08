@@ -36,11 +36,17 @@ async def ping(database_url: str, timeout_seconds: float, tracer: Tracer) -> boo
 def http_error(exc: BaseException, rule_sqlstates: Collection[str] = ()) -> HTTPException | None:
     """The HTTP answer for a database error, or None when it has none (the error is then a bug: 500).
 
-    Duplicates are 409, unknown references 422, an unreachable database 503. An error raised with one of
-    `rule_sqlstates` (a module's own rule, with a message written for people) is 422 with that message.
+    Duplicates are 409, unknown references 422, an unreachable database 503. A deadlock (40P01) or a serialization
+    failure (40001) is 409 too: another change ran at the same time, and the same request sent again may work. An
+    error raised with one of `rule_sqlstates` (a module's own rule, with a message written for people) is 422 with that
+    message.
     """
     if isinstance(exc, PoolTimeout):
         return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable")
+    if isinstance(exc, psycopg.errors.DeadlockDetected | psycopg.errors.SerializationFailure):
+        return HTTPException(
+            status.HTTP_409_CONFLICT, "another change was made at the same time: read the data again and retry"
+        )
     if isinstance(exc, psycopg.errors.UniqueViolation):
         return HTTPException(status.HTTP_409_CONFLICT, "already exists")
     if isinstance(exc, psycopg.errors.ForeignKeyViolation):

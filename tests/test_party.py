@@ -25,6 +25,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from cairn import demo, migrate
 from cairn.config import Settings
+from cairn.db import http_error
 from cairn.telemetry import Telemetry
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, claims, mint, oidc, run
 
@@ -184,6 +185,72 @@ def test_ac1_two_moves_at_the_same_time_cannot_build_a_cycle(database: str) -> N
     assert errors and errors[0].startswith("CMD01 an organization cannot be placed under itself")
 
 
+def _at_once(url: str, *moves: tuple[bytes, tuple[object, ...]]) -> list[str | None]:
+    """Run each statement in its own transaction, all released together by a barrier; the SQLSTATE of each (None when
+    it committed)."""
+    barrier = threading.Barrier(len(moves))
+    results: list[str | None] = [None] * len(moves)
+
+    def run_one(i: int) -> None:
+        sql, params = moves[i]
+        try:
+            with psycopg.connect(url) as conn:
+                conn.execute(b"select cmdb.begin_change('race')")
+                barrier.wait(timeout=10)
+                conn.execute(sql, params)
+        except psycopg.Error as exc:
+            results[i] = exc.sqlstate
+
+    threads = [threading.Thread(target=run_one, args=(i,)) for i in range(len(moves))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert not any(t.is_alive() for t in threads)
+    return results
+
+
+def _new_org(url: str, name: str, parent: str | None = None) -> str:
+    with psycopg.connect(url) as conn:
+        conn.execute(b"select cmdb.begin_change('setup')")
+        row = conn.execute(
+            b"insert into party.party (kind, name, parent_id) values ('organization', %s, %s) returning id",
+            (name, parent),
+        ).fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def test_ac1_two_opposite_moves_released_together_never_deadlock(database: str) -> None:
+    # A under B and B under A at the same instant: one move wins, the other sees the cycle (CMD01, 422). Before the
+    # fix, each took a row lock on the other's parent and PostgreSQL killed one with a deadlock (40P01, a 500).
+    for round_ in range(8):
+        a, b = _new_org(database, f"A{round_}"), _new_org(database, f"B{round_}")
+        results = _at_once(database, (MOVE, (b, a)), (MOVE, (a, b)))
+        assert "40P01" not in results and "40001" not in results, results
+        assert sorted(results, key=str) == ["CMD01", None], results
+
+
+def test_ac1_a_move_under_an_organization_and_its_deactivation_at_once(database: str) -> None:
+    # Never both: an active organization under an inactive one.
+    for round_ in range(8):
+        parent, child = _new_org(database, f"P{round_}"), _new_org(database, f"C{round_}")
+        results = _at_once(
+            database,
+            (MOVE, (parent, child)),
+            (b"update party.party set active = false where id = %s", (parent,)),
+        )
+        assert "40P01" not in results, results
+        assert sorted(results, key=str) == ["CMD01", None], results
+        with psycopg.connect(database) as conn:
+            row = conn.execute(
+                b"select p.active, coalesce(c.parent_id = p.id, false) from party.party p, party.party c"
+                b" where p.id = %s and c.id = %s",
+                (parent, child),
+            ).fetchone()
+        assert row in ((True, True), (False, False)), row
+
+
 def test_ac1_the_database_refuses_bad_parents_without_the_api(database: str) -> None:
     a, _ = _make_orgs(database)
     with psycopg.connect(database) as conn:
@@ -290,8 +357,11 @@ def test_ac2_a_cycle_of_managers_and_wrong_kinds_are_refused(database: str) -> N
         assert reply.status == 422 and as_dict(reply.body)["detail"] == "a manager must be a person"
         reply = await api("POST", "/teams", body={"name": "T", "organization_id": a}, headers=ACTOR)
         assert reply.status == 422 and "only belong to an organization" in as_dict(reply.body)["detail"]
+        # An unknown team in the path is 404 (an organization is not a team); an unknown person in the body is 422.
         reply = await api("POST", f"/teams/{it}/members", body={"person_id": a})
-        assert reply.status == 422 and as_dict(reply.body)["detail"] == "unknown team"
+        assert reply.status == 404 and as_dict(reply.body)["detail"] == "team not found"
+        reply = await api("POST", "/teams/00000000-0000-4000-8000-000000000000/members", body={"person_id": a})
+        assert reply.status == 404, reply.body
         reply = await api("POST", f"/teams/{linux}/members", body={"person_id": it})
         assert reply.status == 422 and as_dict(reply.body)["detail"] == "unknown person"
         assert (await api("PATCH", f"/teams/{linux}", body={"organization_id": None})).status == 422
@@ -526,3 +596,22 @@ def test_party_tables_are_not_cis(database: str) -> None:
         assert ok(await api("GET", "/cis?q=IT"))["total"] == 0
 
     run(open_mode(database), scenario)
+
+
+def test_a_deadlock_or_serialization_failure_is_409_not_500() -> None:
+    # A safety net: should two writes still deadlock (or fail to serialize), the caller gets 409 and may retry.
+    for exc in (psycopg.errors.DeadlockDetected(), psycopg.errors.SerializationFailure()):
+        answer = http_error(exc, ("CMD01",))
+        assert answer is not None and answer.status_code == 409, exc
+
+
+def test_history_reads_change_sets_through_the_view_the_cmdb_module_publishes(database: str) -> None:
+    # ADR 0003: no foreign key from party to cmdb, and the cmdb module publishes cmdb.change_set_info.
+    with psycopg.connect(database) as conn:
+        fks = conn.execute(
+            b"""select count(*) from pg_constraint c
+                where c.contype = 'f' and c.conrelid::regclass::text like 'party.%'
+                  and c.confrelid::regclass::text not like 'party.%'"""
+        ).fetchone()
+        view = conn.execute(b"select to_regclass('cmdb.change_set_info') is not null").fetchone()
+    assert fks == (0,) and view == (True,)

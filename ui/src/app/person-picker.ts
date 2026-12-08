@@ -4,9 +4,16 @@ import { ApiService } from './api.service';
 
 const RESULTS = 10;
 
+interface Choice {
+  id: string;
+  name: string;
+  note: string;
+}
+
 /**
  * Choose one active person: type part of a name, then pick one of the people found. `value` is the chosen id; with
- * `allowNone` the first choice is "Nobody" (null). `current` is the person chosen before, shown as a choice.
+ * `allowNone` the first choice is "Nobody" (null). `current` is the person chosen before, shown as a choice. The person
+ * picked from a search stays a choice (still checked) after a new search, until another choice is made.
  */
 @Component({
   selector: 'app-person-picker',
@@ -20,7 +27,7 @@ const RESULTS = 10;
       }
       @for (p of choices(); track p.id) {
         <label>
-          <input type="radio" [name]="prefix()" [checked]="value() === p.id" (change)="value.set(p.id)" />
+          <input type="radio" [name]="prefix()" [checked]="value() === p.id" (change)="pick(p)" />
           {{ p.name }}
           @if (p.note) {
             <span class="muted"> · {{ p.note }}</span>
@@ -43,17 +50,24 @@ export class PersonPicker {
 
   private readonly api = inject(ApiService);
   private readonly found = signal<PersonSummary[]>([]);
+  /** The last person picked from a search, kept as a choice while it is the value. */
+  private readonly picked = signal<Choice | null>(null);
   protected readonly status = signal('');
   private timer: ReturnType<typeof setTimeout> | undefined;
   private latest = 0;
 
   protected readonly choices = computed(() => {
-    const out: { id: string; name: string; note: string }[] = [];
+    const out: Choice[] = [];
     const current = this.current();
     if (current) {
       out.push({ id: current.id, name: current.name, note: 'current' });
     }
-    for (const p of this.found()) {
+    const picked = this.picked();
+    const found = this.found();
+    if (picked && picked.id === this.value() && picked.id !== current?.id && !found.some((p) => p.id === picked.id)) {
+      out.push(picked);
+    }
+    for (const p of found) {
       if (!this.exclude().includes(p.id) && p.id !== current?.id) {
         out.push({ id: p.id, name: p.name, note: p.organization?.name ?? '' });
       }
@@ -63,6 +77,11 @@ export class PersonPicker {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+  }
+
+  protected pick(choice: Choice): void {
+    this.picked.set(choice);
+    this.value.set(choice.id);
   }
 
   protected onSearch(text: string): void {

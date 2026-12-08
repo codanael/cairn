@@ -614,7 +614,8 @@ export const updateTeam = <ThrowOnError extends boolean = false>(options: Option
 /**
  * Add Team Member
  *
- * Add an active person to an active team, as a member or a lead. 409 when they are in the team already.
+ * Add an active person to an active team, as a member or a lead. 404 when there is no such team, 409 when the
+ * person is in the team already, 422 for an unknown or inactive person or an inactive team.
  */
 export const addTeamMember = <ThrowOnError extends boolean = false>(options: Options<AddTeamMemberData, ThrowOnError>): RequestResult<AddTeamMemberResponses, AddTeamMemberErrors, ThrowOnError> => (options.client ?? client).post<AddTeamMemberResponses, AddTeamMemberErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

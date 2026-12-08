@@ -36,7 +36,11 @@ them.
   organization under itself or under one of its sub-organizations, and a
   person managed, directly or not, by someone they manage. The check takes a
   transaction advisory lock, so two moves at the same time cannot build a
-  cycle together. `parent_id` with a recursive query is enough for a few
+  cycle together. A move of an organization takes that lock before it reads
+  the new parent, and takes no row lock on it, so two opposite moves run one
+  after the other (one sees the cycle) and never deadlock. Deactivating an
+  organization takes the same lock before it looks for active parties
+  under it. `parent_id` with a recursive query is enough for a few
   hundred organizations; `ltree` would need every path of a subtree
   rewritten on each move.
 - **Deactivate, never delete.** `DELETE` sets `active` to false; `PATCH`
@@ -53,11 +57,20 @@ them.
   (ADR 0014) also has. A history table with its own actor columns would
   copy the change set and would not match the API log or a future request
   that changes CIs and contacts in one transaction.
-  `party.history.change_set_id` references `cmdb.change_set`: the one
-  foreign key across modules besides the CI supertable that
-  [ADR 0003](0003-modular-monolith-sql-first.md) allows. The change set is
-  the "who and why" of every write in Cairn; if it moves to its own module
-  later, this key moves with it.
+  [ADR 0003](0003-modular-monolith-sql-first.md) allows no foreign key
+  across modules except to the CI supertable, so
+  `party.history.change_set_id` has no foreign key to `cmdb.change_set`,
+  as `audit.api_call.change_set_id` (migration 0012). The party module
+  reads change sets only through the view `cmdb.change_set_info`, which
+  the cmdb module publishes for other modules (created in migration 0013,
+  in a section owned by the cmdb module). The view is part of the public
+  interface of the cmdb module: its columns only grow.
+- **The transaction helper is shared through `cairn.cmdb.api`.** The cmdb
+  module re-exports `session`, `Change`, `json_param` and `change_of` in
+  its public interface, so the party module opens its transactions and
+  change sets the same way as CIs, and maps database errors to the same
+  HTTP answers, without importing cmdb internals. If the change set moves
+  to its own module later, these names move with it.
 - **Rights: `admin` and `importer` write, every Cairn role reads.** The
   rights of [ADR 0013](0013-rights-in-the-database.md) are per CI class, and
   parties have no class, so they do not fit. People data is managed by
