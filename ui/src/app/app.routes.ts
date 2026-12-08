@@ -1,11 +1,12 @@
 import { Routes } from '@angular/router';
-import { writersOnly } from './auth';
+import { CALLBACK_PAGE, SIGNED_OUT_PAGE, writersOnly } from './auth';
 import { CiDetail } from './ci-detail';
 import { CiForm } from './ci-form';
 import { CsvImport } from './csv-import';
 import { CiList } from './ci-list';
 import { Jobs } from './jobs';
 import { NotFound } from './not-found';
+import { SignInPage } from './title';
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -14,5 +15,7 @@ export const routes: Routes = [
   { path: 'import', component: CsvImport, canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
   { path: 'cis/:id/edit', component: CiForm, canActivate: [writersOnly] },
   { path: 'jobs', component: Jobs, title: 'Jobs · Cairn' },
+  { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
+  { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];

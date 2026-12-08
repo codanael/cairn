@@ -1,10 +1,13 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
+import { TitleStrategy } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Me } from './api';
 import { App } from './app';
 import { Auth, AuthStatus, WRITER_ROLES } from './auth';
 import { FakeApi, ci, providers, settled } from './testing';
+import { CairnTitleStrategy } from './title';
 
 /** An Auth stand-in with the state of a signed-in user. */
 function fakeAuth(roles: string[] | null, status: AuthStatus = 'ready') {
@@ -76,6 +79,38 @@ describe('sign-in in the page', () => {
     auth.status.set('error');
     await settled(fixture);
     expect(page.querySelector('[role=alert]')?.textContent).toContain('did not accept');
+  });
+
+  it('gives the sign-in pages their own title', async () => {
+    const auth = fakeAuth([], 'no-role');
+    setUp(auth);
+    const fixture = TestBed.createComponent(App);
+    await settled(fixture);
+    const title = TestBed.inject(Title);
+    expect(title.getTitle()).toBe('No access · Cairn');
+    auth.status.set('error');
+    await settled(fixture);
+    expect(title.getTitle()).toBe('Sign-in failed · Cairn');
+    auth.status.set('signed-out');
+    await settled(fixture);
+    expect(title.getTitle()).toBe('Signed out · Cairn');
+  });
+
+  it('keeps the sign-in title over the route title, and has routes for the callback and signed-out pages', async () => {
+    const auth = fakeAuth([], 'no-role');
+    setUp(auth);
+    TestBed.configureTestingModule({ providers: [{ provide: TitleStrategy, useExisting: CairnTitleStrategy }] });
+    const harness = await RouterTestingHarness.create('/');
+    await settled(harness.fixture);
+    const title = TestBed.inject(Title);
+    expect(title.getTitle()).toBe('No access · Cairn');
+    auth.status.set('ready');
+    await harness.navigateByUrl('/signed-in');
+    expect(title.getTitle()).toBe('Signing in · Cairn');
+    await harness.navigateByUrl('/signed-out');
+    expect(title.getTitle()).toBe('Signed out · Cairn');
+    await harness.navigateByUrl('/jobs');
+    expect(title.getTitle()).toBe('Jobs · Cairn');
   });
 
   it('hides the write actions of the list and the detail page from a reader', async () => {

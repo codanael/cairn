@@ -6,5 +6,5 @@
 - [x] Header, no-role, signed-out and error pages; write actions by role (AC5 to AC7, `ui/src/app/sign-in-ui.spec.ts`)
 - [x] Callback pages served by the API, CSP rule, no token in localStorage, no new package (AC1, AC2,
   `tests/test_ui_sign_in.py`)
-- [x] End-to-end tests with a stub issuer on the app's origin (AC1 to AC7, `tests/test_e2e_sign_in.py`)
+- [x] End-to-end tests with a stub issuer on another origin (CORS) (AC1 to AC7, `tests/test_e2e_sign_in.py`)
 - [x] ADR 0012

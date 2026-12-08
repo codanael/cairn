@@ -208,7 +208,8 @@ export class Auth {
 
   /** The API answered 401: the token is no longer accepted. Sign in again, unless that just happened. */
   unauthorized(): void {
-    if (this.mode() !== 'oidc' || this.status() === 'redirecting') {
+    const status = this.status();
+    if (this.mode() !== 'oidc' || status === 'redirecting' || status === 'signed-out') {
       return;
     }
     this.forget();
@@ -234,10 +235,15 @@ export class Auth {
     }
     try {
       const answer = await this.post({ grant_type: 'refresh_token', refresh_token: current.refresh, client_id: this.clientId });
+      if (this.tokens !== current) {
+        return; // signed out (or signed in again) while the refresh ran: do not bring the old session back
+      }
       const tokens = checkTokens(answer, this.issuer, this.clientId, null);
       this.keep({ ...tokens, refresh_token: tokens.refresh_token ?? current.refresh, id_token: tokens.id_token ?? current.id ?? undefined });
     } catch {
-      this.unauthorized();
+      if (this.tokens === current) {
+        this.unauthorized();
+      }
     }
   }
 
@@ -262,6 +268,7 @@ export class Auth {
     const pending = this.takePending();
     const callback = readCallback(params, pending, this.issuer);
     if (!callback.ok || !pending || !this.discovery) {
+      this.dropCallback();
       this.fail(callback.ok ? NOT_COMPLETED : callback.error === 'access_denied' ? 'The sign-in was cancelled.' : NOT_COMPLETED);
       return;
     }
@@ -275,6 +282,7 @@ export class Auth {
       });
       this.keep(checkTokens(answer, this.issuer, this.clientId, pending.nonce));
     } catch {
+      this.dropCallback();
       this.fail(NOT_COMPLETED);
       return;
     }
@@ -333,6 +341,11 @@ export class Auth {
   private post(form: Record<string, string>): Promise<unknown> {
     const endpoint = this.discovery?.token_endpoint ?? '';
     return firstValueFrom(this.http.post<unknown>(endpoint, new HttpParams({ fromObject: form })));
+  }
+
+  /** Take the code and state out of the URL of a failed callback: they are of no use, and should not stay in the history. */
+  private dropCallback(): void {
+    this.browser.replace(this.browser.base() + CALLBACK_PAGE);
   }
 
   private redirectUri(): string {

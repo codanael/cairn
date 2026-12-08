@@ -216,6 +216,21 @@ describe('Auth', () => {
     expect(auth.status()).toBe('error');
     expect(await auth.accessToken()).toBeNull();
     expect(browser.store.has(PENDING_KEY)).toBe(false);
+    expect(browser.replaced).toEqual(['/ui/signed-in']);
+  });
+
+  it('takes the code and state out of the URL when the token request fails', async () => {
+    await start();
+    const sent = pending();
+    browser.href = `http://cairn.test/ui/signed-in?code=c-1&state=${sent.state}`;
+    const finished = auth.start();
+    await flush();
+    http.expectOne(DISCOVERY_URL).flush(DISCOVERY);
+    await flush();
+    http.expectOne(TOKEN_URL).flush({ error: 'invalid_grant' }, { status: 400, statusText: 'Bad Request' });
+    await finished;
+    expect(auth.status()).toBe('error');
+    expect(browser.replaced).toEqual(['/ui/signed-in']);
   });
 
   it('refuses tokens whose ID token has another nonce', async () => {
@@ -316,6 +331,54 @@ describe('Auth', () => {
     auth.unauthorized();
     await flush();
     expect(browser.went.length).toBe(2);
+  });
+
+  it('does not bring the tokens back when the user signs out while a refresh runs', async () => {
+    await signIn(300);
+    browser.timer()?.run();
+    await flush();
+    const refresh = http.expectOne(TOKEN_URL);
+    auth.signOut();
+    refresh.flush({ access_token: 'access-2', token_type: 'Bearer', expires_in: 300, refresh_token: 'refresh-2' });
+    await flush();
+    expect(await auth.accessToken()).toBeNull();
+    expect(browser.timers.filter((t) => !t.cancelled)).toEqual([]);
+  });
+
+  it('does not sign in again when a refresh fails after the user signed out', async () => {
+    await signIn(300);
+    browser.timer()?.run();
+    await flush();
+    const refresh = http.expectOne(TOKEN_URL);
+    auth.signOut();
+    auth.status.set('signed-out'); // as on the signed-out page
+    browser.went = [];
+    refresh.flush({ error: 'invalid_grant' }, { status: 400, statusText: 'Bad Request' });
+    await flush();
+    expect(auth.status()).toBe('signed-out');
+    expect(browser.went).toEqual([]);
+    expect(browser.store.has(PENDING_KEY)).toBe(false);
+  });
+
+  it('ignores a 401 on the signed-out page', async () => {
+    browser.href = 'http://cairn.test/ui/signed-out';
+    await start();
+    auth.unauthorized();
+    await flush();
+    expect(auth.status()).toBe('signed-out');
+    expect(browser.went).toEqual([]);
+  });
+
+  it('signs in again when a refreshed ID token is not for this client', async () => {
+    await signIn(300);
+    browser.went = [];
+    browser.timer()?.run();
+    await flush();
+    http.expectOne(TOKEN_URL).flush({ access_token: 'access-2', token_type: 'Bearer', id_token: jwt({ iss: ISSUER, aud: 'other' }) });
+    await flush();
+    await flush();
+    expect(auth.status()).toBe('redirecting');
+    expect(browser.went[0]).toContain(DISCOVERY.authorization_endpoint);
   });
 
   it('signs out at the issuer with the ID token and comes back to the signed-out page', async () => {

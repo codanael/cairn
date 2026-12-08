@@ -1,6 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Auth } from './auth';
+import { statusTitle } from './title';
 
 @Component({
   selector: 'app-root',
@@ -60,4 +62,15 @@ export class App {
     fragment: 'ignored',
     matrixParams: 'ignored',
   };
+
+  constructor() {
+    // The sign-in pages are not routes of their own: give them a title. Routes set theirs (see CairnTitleStrategy).
+    const title = inject(Title);
+    effect(() => {
+      const own = statusTitle(this.auth.status());
+      if (own) {
+        title.setTitle(own);
+      }
+    });
+  }
 }

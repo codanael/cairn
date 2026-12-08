@@ -27,8 +27,9 @@ records how.
   hidden from users without `admin`, `importer` or `product-owner`, and the
   write pages send them to the list.
 - Tests: Angular unit tests, `tests/test_ui_sign_in.py`, and
-  `tests/test_e2e_sign_in.py`, whose app serves a stub OIDC issuer on its own
-  origin (the e2e browser may not reach other hosts).
+  `tests/test_e2e_sign_in.py`, with a stub OIDC issuer on a second port of
+  127.0.0.1 (another origin, called with CORS); the e2e browser may reach
+  only the app and that issuer.
 
 ## Out of scope
 

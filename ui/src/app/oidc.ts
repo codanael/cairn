@@ -163,9 +163,28 @@ export function jwtClaims(token: string): Record<string, unknown> {
 }
 
 /**
+ * Check the claims of an ID token: our issuer, our client in the audience, and, when the audience has other values
+ * too or an `azp` is given, `azp` must be our client (OIDC Core section 3.1.3.7, rules 2 to 5).
+ */
+function checkIdToken(idToken: string, issuer: string, clientId: string): Record<string, unknown> {
+  const claims = jwtClaims(idToken);
+  const aud = claims['aud'];
+  const audiences = Array.isArray(aud) ? aud : [aud];
+  const azp = claims['azp'];
+  if (claims['iss'] !== issuer || !audiences.includes(clientId)) {
+    throw new Error('the ID token is not for this client');
+  }
+  if ((audiences.length > 1 || azp !== undefined) && azp !== clientId) {
+    throw new Error('the ID token was issued to another client');
+  }
+  return claims;
+}
+
+/**
  * Check an answer of the token endpoint. The ID token comes straight from the issuer over TLS, so its signature is
- * not checked here (OIDC Core section 3.1.3.7, rule 6); its issuer, audience and nonce are. The API checks every
- * access token itself (ADR 0011).
+ * not checked here (OIDC Core section 3.1.3.7, rule 6); its issuer, audience and nonce are. With `nonce` null (a
+ * refresh), an ID token is optional, but when there is one its issuer and audience are checked too (section 12.2).
+ * The API checks every access token itself (ADR 0011).
  */
 export function checkTokens(answer: unknown, issuer: string, clientId: string, nonce: string | null): TokenAnswer {
   if (typeof answer !== 'object' || answer === null) {
@@ -185,15 +204,13 @@ export function checkTokens(answer: unknown, issuer: string, clientId: string, n
   if (isText(a['id_token'])) {
     tokens.id_token = a['id_token'];
   }
-  if (nonce !== null) {
+  if (nonce !== null && !tokens.id_token) {
     // The answer to a code: it must hold an ID token for this sign-in.
-    if (!tokens.id_token) {
-      throw new Error('the token answer has no ID token');
-    }
-    const claims = jwtClaims(tokens.id_token);
-    const aud = claims['aud'];
-    const audiences = Array.isArray(aud) ? aud : [aud];
-    if (claims['iss'] !== issuer || !audiences.includes(clientId) || claims['nonce'] !== nonce) {
+    throw new Error('the token answer has no ID token');
+  }
+  if (tokens.id_token) {
+    const claims = checkIdToken(tokens.id_token, issuer, clientId);
+    if (nonce !== null && claims['nonce'] !== nonce) {
       throw new Error('the ID token is not for this sign-in');
     }
   }

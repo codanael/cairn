@@ -104,7 +104,22 @@ describe('tokens', () => {
 
   it('accepts an answer whose ID token is for this client, issuer and nonce', () => {
     expect(checkTokens(answer(id({})), ISSUER, 'cairn-ui', 'no-1')).toEqual(answer(id({})));
-    expect(checkTokens(answer(id({ aud: ['account', 'cairn-ui'] })), ISSUER, 'cairn-ui', 'no-1').access_token).toBe('acc');
+    expect(checkTokens(answer(id({ aud: ['account', 'cairn-ui'], azp: 'cairn-ui' })), ISSUER, 'cairn-ui', 'no-1').access_token).toBe('acc');
+    expect(checkTokens(answer(id({ azp: 'cairn-ui' })), ISSUER, 'cairn-ui', 'no-1').access_token).toBe('acc');
+  });
+
+  it('with several audiences, or any azp, requires azp to be this client', () => {
+    expect(() => checkTokens(answer(id({ aud: ['account', 'cairn-ui'] })), ISSUER, 'cairn-ui', 'no-1')).toThrow();
+    expect(() => checkTokens(answer(id({ aud: ['account', 'cairn-ui'], azp: 'account' })), ISSUER, 'cairn-ui', 'no-1')).toThrow();
+    expect(() => checkTokens(answer(id({ azp: 'other' })), ISSUER, 'cairn-ui', 'no-1')).toThrow();
+  });
+
+  it('checks the issuer and audience of an ID token given with a refresh, which needs no nonce', () => {
+    const refreshed = (claims: Record<string, unknown>) => answer(jwt({ iss: ISSUER, aud: 'cairn-ui', ...claims }));
+    expect(checkTokens(refreshed({}), ISSUER, 'cairn-ui', null).id_token).toContain('.');
+    expect(() => checkTokens(refreshed({ iss: 'https://evil.test' }), ISSUER, 'cairn-ui', null)).toThrow();
+    expect(() => checkTokens(refreshed({ aud: 'other' }), ISSUER, 'cairn-ui', null)).toThrow();
+    expect(() => checkTokens(refreshed({ aud: ['other', 'cairn-ui'] }), ISSUER, 'cairn-ui', null)).toThrow();
   });
 
   it('refuses a wrong nonce, audience or issuer, a missing ID token, or no bearer token', () => {

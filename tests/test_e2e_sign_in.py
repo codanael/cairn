@@ -1,10 +1,15 @@
 """End-to-end UI tests of sign-in (roadmap 1.2): the code flow with PKCE, roles in the page, refresh and sign-out.
 
-Same harness as tests/test_e2e_ui.py (built UI, real API, real PostgreSQL, a browser that may only reach the app),
-but the app runs with `CAIRN_AUTH_MODE=oidc`. The browser fails every request to another host (ADR 0009), so the
-OIDC issuer is a small stub served by the app itself under `/test-issuer`, for these tests only. It signs RS256
-tokens with a key made by `tests/test_auth.py`'s code, approves at once the user named by the `test-user` cookie,
-and checks the PKCE verifier. `ci/e2e` runs this file.
+Same harness as tests/test_e2e_ui.py (built UI, real API, real PostgreSQL), but the app runs with
+`CAIRN_AUTH_MODE=oidc`, and the OIDC issuer is a small stub on a second port of 127.0.0.1: another origin, as a
+real Keycloak is, so the browser calls its discovery and token endpoints across origins, with CORS. The browser may
+reach exactly these two origins; any other request fails the test (ADR 0009). The stub signs RS256 tokens with a
+key made by `tests/test_auth.py`'s code, approves at once the user named by the `test-user` cookie, and checks the
+PKCE verifier. The API reads the issuer's keys in process (`StubIssuer.http_get`). `ci/e2e` runs this file.
+
+Other e2e files may reuse this harness, as tests/test_e2e_edit.py reuses tests/test_e2e_ui.py: import the fixtures
+`demo_database`, `built_ui`, `browser`, `issuer`, `base_url` and `page` (all of them: `page` needs `issuer`), and use
+`sign_in_as(page, base_url, user)` with a user of `USERS` (a module may add its own `User` there).
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
@@ -17,7 +22,8 @@ import secrets
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -34,25 +40,25 @@ import psycopg
 import uvicorn
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Browser, Page, Route, expect
 
 import test_e2e_ui
 from cairn.app import create_app
 from cairn.config import Settings
 from test_auth import TestKey, mint
 
-# The harness of tests/test_e2e_ui.py, except `base_url`: this file runs the app in oidc mode (below).
+# The harness of tests/test_e2e_ui.py, except `base_url` and `page`: the app runs in oidc mode, and the browser may
+# also reach the stub issuer (below).
 demo_database = test_e2e_ui.demo_database
 built_ui = test_e2e_ui.built_ui
 browser = test_e2e_ui.browser
-page = test_e2e_ui.page
 
 AUDIENCE = "cairn"
 CLIENT_ID = "cairn-ui"
 PREFIX = "/test-issuer"
 
 
-# --- A stub OIDC issuer, served from the app's origin ----------------------------------------------------------------
+# --- A stub OIDC issuer, on its own origin ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -87,7 +93,9 @@ class StubIssuer:
     """Discovery, authorize (approves at once), token (code with PKCE, refresh), JWKS and end session."""
 
     key: TestKey
-    issuer: str = ""
+    issuer: str = ""  # its URL, set when its server starts
+    app_origin: str = ""  # the origin of the app, set when the app starts: CORS and redirect URIs
+    no_cors: set[str] = field(default_factory=set)  # paths (after PREFIX) that send no CORS header, for a test
     codes: dict[str, Grant] = field(default_factory=dict)
     refresh_tokens: dict[str, Grant] = field(default_factory=dict)
     id_tokens: dict[str, str] = field(default_factory=dict)  # ID token -> username
@@ -150,11 +158,45 @@ class StubIssuer:
             answer["id_token"] = id_token
         return answer
 
-    def router(self, app_origin: str) -> APIRouter:
+    @property
+    def origin(self) -> str:
+        parts = urlsplit(self.issuer)
+        return f"{parts.scheme}://{parts.netloc}"
+
+    def app(self) -> FastAPI:
+        """The issuer's own web app. The browser calls discovery, token and JWKS from the app's origin: CORS."""
+        app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+        app.include_router(self.router())
+        cors_paths = {f"{PREFIX}/.well-known/openid-configuration", f"{PREFIX}/token", f"{PREFIX}/jwks"}
+
+        @app.middleware("http")
+        async def cors(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+            path = request.url.path
+            allowed = (
+                path in cors_paths
+                and path.removeprefix(PREFIX) not in self.no_cors
+                and request.headers.get("origin") == self.app_origin
+            )
+            if request.method == "OPTIONS" and path in cors_paths:  # a preflight
+                response = Response(status_code=204)
+                if allowed:
+                    response.headers["Access-Control-Allow-Methods"] = "GET, POST"
+                    response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+                    response.headers["Access-Control-Max-Age"] = "60"
+            else:
+                response = await call_next(request)
+            if allowed:
+                response.headers["Access-Control-Allow-Origin"] = self.app_origin
+            response.headers["Vary"] = "Origin"
+            return response
+
+        return app
+
+    def router(self) -> APIRouter:
         router = APIRouter(prefix=PREFIX, include_in_schema=False)
 
         def check_redirect(uri: str) -> None:
-            if not uri.startswith(f"{app_origin}/ui/"):
+            if not uri.startswith(f"{self.app_origin}/ui/"):
                 raise HTTPException(400, "redirect_uri not allowed")
 
         @router.get("/.well-known/openid-configuration")
@@ -226,18 +268,43 @@ class StubIssuer:
         return router
 
 
+@contextmanager
+def _serve(app: FastAPI) -> Iterator[str]:
+    """Run `app` with uvicorn on a free port of 127.0.0.1, in a thread; give its origin."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, log_config=None))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 20
+    while not server.started:
+        assert thread.is_alive(), "the server stopped during start-up"
+        assert time.monotonic() < deadline, "the server did not start within 20 seconds"
+        time.sleep(0.05)
+    try:
+        yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        sock.close()
+
+
+# The stub issuer of each app origin, for `sign_in_as` (which keeps the same arguments as before).
+_ISSUERS: dict[str, StubIssuer] = {}
+
+
 @pytest.fixture(scope="module")
-def issuer() -> StubIssuer:
-    return StubIssuer(TestKey.make("e2e-key-1"))
+def issuer() -> Iterator[StubIssuer]:
+    """The stub issuer, on its own port (so its own origin). http is allowed on the loopback address (ADR 0011)."""
+    stub = StubIssuer(TestKey.make("e2e-key-1"))
+    with _serve(stub.app()) as origin:
+        stub.issuer = origin + PREFIX
+        yield stub
 
 
 @pytest.fixture(scope="module")
 def base_url(demo_database: str, built_ui: Path, issuer: StubIssuer) -> Iterator[str]:
-    """The app in oidc mode, with the stub issuer on its own origin. Like test_e2e_ui.base_url otherwise."""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.bind(("127.0.0.1", 0))
-    origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
-    issuer.issuer = origin + PREFIX  # http is allowed on the loopback address (ADR 0011)
+    """The app in oidc mode, signing in at the stub issuer. Like test_e2e_ui.base_url otherwise."""
     settings = Settings(
         database_url=demo_database,
         ui_dir=str(built_ui),
@@ -246,30 +313,51 @@ def base_url(demo_database: str, built_ui: Path, issuer: StubIssuer) -> Iterator
         oidc_audience=AUDIENCE,
         oidc_client_id=CLIENT_ID,
     )
-    app: FastAPI = create_app(settings, http_get=issuer.http_get)
-    app.include_router(issuer.router(origin))
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False, log_config=None))
-    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 20
-    while not server.started:
-        assert thread.is_alive(), "the API server stopped during start-up"
-        assert time.monotonic() < deadline, "the API server did not start within 20 seconds"
-        time.sleep(0.05)
+    with _serve(create_app(settings, http_get=issuer.http_get)) as origin:
+        issuer.app_origin = origin
+        _ISSUERS[origin] = issuer
+        try:
+            yield origin
+        finally:
+            del _ISSUERS[origin]
+
+
+@pytest.fixture
+def page(browser: Browser, base_url: str, issuer: StubIssuer, request: pytest.FixtureRequest) -> Iterator[Page]:
+    """Like test_e2e_ui.page, but the browser may reach exactly two origins: the app and the stub issuer."""
+    context = browser.new_context(base_url=base_url)
+    outside: list[str] = []
+
+    def block(route: Route) -> None:
+        outside.append(route.request.url)
+        route.abort()
+
+    allowed = "|".join(re.escape(o) for o in (base_url, issuer.origin))
+    context.route(re.compile(rf"^(?!(?:{allowed})/)"), block)
+    context.tracing.start(screenshots=True, snapshots=True)
+    failed_before = request.session.testsfailed
     try:
-        yield origin
+        yield context.new_page()
     finally:
-        server.should_exit = True
-        thread.join(timeout=10)
-        sock.close()
+        failed = request.session.testsfailed > failed_before or bool(outside)
+        try:
+            if failed:
+                test_e2e_ui.RESULTS.mkdir(exist_ok=True)
+                context.tracing.stop(path=test_e2e_ui.RESULTS / f"{request.node.name}.zip")
+            else:
+                context.tracing.stop()
+        finally:
+            context.close()
+    assert outside == [], f"the UI tried to reach other hosts: {outside}"
 
 
 def sign_in_as(page: Page, base_url: str, user: str, ttl: int = 300) -> None:
-    """Choose the user the stub issuer approves, then open the home page, which signs in."""
+    """Choose the user the stub issuer approves (a cookie of the issuer), then open the home page, which signs in."""
+    at = _ISSUERS[base_url].issuer + "/"
     page.context.add_cookies(
         [
-            {"name": "test-user", "value": user, "url": base_url + PREFIX + "/"},
-            {"name": "test-ttl", "value": str(ttl), "url": base_url + PREFIX + "/"},
+            {"name": "test-user", "value": user, "url": at},
+            {"name": "test-ttl", "value": str(ttl), "url": at},
         ]
     )
     page.goto("/ui/")
@@ -301,8 +389,8 @@ def test_e2e_sign_in_shows_the_user_and_keeps_no_token_in_storage(
     assert storage[0] == 0 and storage[1] == 0, "tokens and the sign-in state must not stay in the browser's storage"
 
 
-def test_e2e_sign_in_comes_back_to_the_page_asked_for(page: Page, base_url: str) -> None:
-    page.context.add_cookies([{"name": "test-user", "value": "ana", "url": base_url + PREFIX + "/"}])
+def test_e2e_sign_in_comes_back_to_the_page_asked_for(page: Page, base_url: str, issuer: StubIssuer) -> None:
+    page.context.add_cookies([{"name": "test-user", "value": "ana", "url": issuer.issuer + "/"}])
     page.goto("/ui/jobs")
     expect(page.get_by_role("heading", level=1, name="Jobs")).to_be_visible()
     expect(page).to_have_url(f"{base_url}/ui/jobs")
@@ -370,6 +458,7 @@ def test_e2e_sign_out_ends_the_session_at_the_issuer(page: Page, base_url: str, 
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("heading", level=1, name="You are signed out")).to_be_visible()
     expect(page).to_have_url(f"{base_url}/ui/signed-out")
+    expect(page).to_have_title("Signed out · Cairn")
     expect(page.get_by_role("banner")).not_to_contain_text("Ana Example")
     ended = issuer.ended[-1]
     assert issuer.id_tokens.get(ended.get("id_token_hint", "")) == "ana"
@@ -382,6 +471,7 @@ def test_e2e_sign_out_ends_the_session_at_the_issuer(page: Page, base_url: str, 
 def test_e2e_a_user_without_a_role_sees_the_no_role_page(page: Page, base_url: str) -> None:
     sign_in_as(page, base_url, "nora")
     expect(page.get_by_role("heading", level=1, name="You have no role in Cairn")).to_be_visible()
+    expect(page).to_have_title("No access · Cairn")
     expect(page.get_by_role("banner")).to_contain_text("Nora Nobody")
     expect(page.get_by_role("navigation", name="Main")).to_have_count(0)
     expect(page.get_by_role("button", name="Sign out")).to_be_visible()
@@ -403,3 +493,60 @@ def test_e2e_a_401_from_the_api_starts_the_sign_in_again(page: Page, base_url: s
     expect(page.get_by_role("button", name=re.compile(r"now$")).first).to_be_visible()
     expect(page).to_have_url(f"{base_url}/ui/jobs")
     assert issuer.count("authorize") == before + 1
+
+
+def test_e2e_a_second_401_right_after_signing_in_again_shows_an_error(
+    page: Page, base_url: str, issuer: StubIssuer
+) -> None:
+    sign_in_as(page, base_url, "ana")
+    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    before = issuer.count("authorize")
+    # The API keeps refusing the token: one new sign-in, then an error, not a loop of redirects.
+    page.route(
+        re.compile(r"/jobs/schedules$"),
+        lambda route: route.fulfill(
+            status=401, json={"detail": "token expired"}, headers={"WWW-Authenticate": 'Bearer realm="cairn"'}
+        ),
+    )
+    page.get_by_role("link", name="Jobs").click()
+    expect(page.get_by_role("alert")).to_contain_text("Cairn did not accept your sign-in")
+    expect(page.get_by_role("button", name="Sign in again")).to_be_visible()
+    expect(page).to_have_title("Sign-in failed · Cairn")
+    page.wait_for_timeout(500)  # no other redirect comes later
+    assert issuer.count("authorize") == before + 1
+
+
+def test_e2e_a_callback_with_another_state_shows_an_error_and_asks_for_no_token(
+    page: Page, base_url: str, issuer: StubIssuer
+) -> None:
+    before = issuer.count("token:authorization_code")
+    page.goto("/ui/signed-in?code=x&state=wrong")
+    expect(page.get_by_role("alert")).to_contain_text("could not be completed")
+    expect(page).to_have_url(f"{base_url}/ui/signed-in")  # the code and state are gone from the URL
+    expect(page).to_have_title("Sign-in failed · Cairn")
+    assert issuer.count("token:authorization_code") == before
+
+
+def test_e2e_without_cors_at_the_issuer_the_token_request_fails_with_an_error(
+    page: Page, base_url: str, issuer: StubIssuer
+) -> None:
+    """The browser calls the token endpoint across origins: an issuer that does not allow Cairn's origin fails."""
+    before = issuer.count("token:authorization_code")
+    issuer.no_cors.add("/token")
+    try:
+        sign_in_as(page, base_url, "ana")
+        expect(page.get_by_role("alert")).to_contain_text("could not be completed")
+        expect(page).to_have_url(f"{base_url}/ui/signed-in")
+        expect(page.get_by_role("banner")).not_to_contain_text("Ana Example")
+    finally:
+        issuer.no_cors.discard("/token")
+    assert issuer.count("token:authorization_code") == before + 1  # sent, but the browser hides the answer
+
+
+def test_e2e_a_reader_who_opens_the_new_item_page_lands_on_the_list(page: Page, base_url: str) -> None:
+    sign_in_as(page, base_url, "rita")
+    expect(page.get_by_role("banner")).to_contain_text("Rita Reader")
+    page.goto("/ui/cis/new")
+    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    expect(page).to_have_url(f"{base_url}/ui/")
+    expect(page.get_by_role("heading", level=1, name="New configuration item")).to_have_count(0)
