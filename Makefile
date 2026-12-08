@@ -1,19 +1,18 @@
-# Project Makefile. The factory contract (check, check-native, hooks, gate)
-# comes from the kit; this file only says how to lint and test this project.
-FACTORY_DIR := .factory
-include $(FACTORY_DIR)/factory.mk
+# Project Makefile.
+#
+#   make check          all checks, inside the check image (ci/Dockerfile), same as CI
+#   make check-native   all checks, with the tools of the current machine
 
-# Add more gates here as code lands, e.g. FACTORY_CHECK_TARGETS := lint typecheck test
-FACTORY_CHECK_TARGETS := lint typecheck test
+.PHONY: check check-native lint typecheck test
 
-# When the backend lands, point the kit at the project toolchain image:
-export FACTORY_DOCKERFILE := ci/Dockerfile
+check:
+	@ci/in-container $(MAKE) --no-print-directory check-native
 
-.PHONY: lint typecheck test
+check-native: lint typecheck test
 
 lint:
 	yamllint --strict .
-	pymarkdown --config .pymarkdown.json scan -r --exclude .git --exclude .factory .
+	pymarkdown --config .pymarkdown.json scan -r --exclude .git .
 	ruff check src tests ci
 	ruff format --check src tests ci
 

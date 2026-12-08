@@ -1,12 +1,12 @@
-# Continuous deployment: each commit on main that passes factory-check is deployed.
-# Install: cp deploy/cd/github-workflow.yml .github/workflows/deploy.yml (the owner does it: .github/ is protected).
+# Continuous deployment: each commit on main that passes ci is deployed.
+# Install: cp deploy/cd/github-workflow.yml .github/workflows/deploy.yml.
 # Thin wrapper: all logic is in deploy/cd/deploy, so the same deploy runs from any CI or by hand.
 # Off until the repository variable CAIRN_DEPLOY_TARGET is set. Setup: deploy/README.md.
 name: deploy
 
 on:
   workflow_run:
-    workflows: [factory-check]
+    workflows: [ci]
     types: [completed]
     branches: [main]
   workflow_dispatch:

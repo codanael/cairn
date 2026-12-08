@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# Enforce Conventional Commits on every commit, from any harness or human.
-set -euo pipefail
-exec "$(dirname "${BASH_SOURCE[0]}")/../bin/check-commit-msg" "$1"

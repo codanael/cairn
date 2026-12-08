@@ -34,11 +34,8 @@ Project rules on top of it:
 
 - Check everything: `make check` (runs in a container, same as CI).
 - Faster loop while coding: `make check-native` if your machine has the tools.
-- Enable the git hooks once per clone: `make hooks`.
-- Intents arrive as issues labelled `factory:run`; specs live in
-  `openspec/` (living specs in `openspec/specs/`, work in progress in
-  `openspec/changes/`). See the factory's intent pipeline docs.
-- Running the app locally: not available yet. The first code intent adds it.
+- Specs live in `openspec/` (living specs in `openspec/specs/`, work in
+  progress in `openspec/changes/`).
 
 ## Tech stack
 
@@ -54,9 +51,11 @@ always target the latest stable versions. Details and reasons:
 - `docs/`: vision, data model, decision records (`docs/adr/`), and research
   material (`docs/research/`, reference only, never imported by code).
 - `openspec/`: living specs and in-flight changes.
-- `.factory/`: the software factory kit. Protected; do not edit.
-- Application code directories are created by the first code intent and
-  listed here then.
+- `src/cairn/`: the API (Python, FastAPI), one package per module.
+- `ui/`: the web UI (Angular).
+- `tests/`: Python tests, run against a real PostgreSQL 18.
+- `ci/`: the check image and its helper scripts.
+- `deploy/`: container image, Helm chart and deploy scripts.
 
 ## Conventions
 
@@ -73,6 +72,10 @@ always target the latest stable versions. Details and reasons:
   binding: one statement per request, values always as parameters, one
   JSON result checked by one Pydantic model and one API test, full
   definitions for changed functions, a plan check for heavy queries.
+- **UI follows [docs/ui-design.md](docs/ui-design.md).** Read it before you
+  change anything under `ui/`. Plain, quiet screens: no decoration without
+  a reason, no badges for normal states, no emoji, no marketing copy, no
+  stack details in user-facing text. Run its checklist on every UI change.
 - **Fully typed Python.** Strict type checking is a gate: no untyped
   definitions, no unchecked `Any`, no blanket `type: ignore`.
 - **OpenAPI is the contract.** Change the API and the committed spec

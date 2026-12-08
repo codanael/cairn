@@ -29,7 +29,7 @@ image listed in `ci/approved-base-images.txt`.
 #### Scenario: AC1 repository scan
 
 - **WHEN** `make test` runs
-- **THEN** every project Dockerfile or Containerfile (outside `.factory/`) is checked
+- **THEN** every project Dockerfile or Containerfile is checked
 
 ### Requirement: UI in the API image
 
