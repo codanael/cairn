@@ -153,7 +153,7 @@ export function saveErrorText(status: number | null, detail: string, what: strin
   if (status === 404) {
     return `${what} was not found. It may have been deleted.`;
   }
-  if (status === 422 && detail) {
+  if ((status === 422 || status === 403) && detail) {
     return `${what} could not be saved: ${detail}.`;
   }
   return `${what} could not be saved: the server answered with an error (${status}).`;

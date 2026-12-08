@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import psycopg
-from fastapi import Request
+from fastapi import HTTPException, Request, status
 from opentelemetry.trace import Status, StatusCode
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool, PoolTimeout
@@ -23,6 +23,7 @@ from cairn.telemetry import LOGGER_NAME, Telemetry
 log = logging.getLogger(f"{LOGGER_NAME}.db")
 
 _RULE_VIOLATION = "CMD01"  # raised by the cmdb triggers: attribute, class pair or lifecycle rule broken
+_RIGHT_REFUSED = "CMD03"  # raised by the rights checks (migration 0011): the caller's roles do not allow the write
 
 
 def json_param(value: Mapping[str, object]) -> Jsonb:
@@ -44,6 +45,7 @@ class Change:
     ticket: str | None = None
     origin: str = "api"  # ui, api, csv, sync or job (checked by the database)
     actor_subject: str | None = None  # Keycloak subject of the actor; None when sign-in is off
+    roles: tuple[str, ...] | None = None  # the caller's roles, checked by the database; None when sign-in is off
 
 
 class Session:
@@ -77,11 +79,23 @@ class Session:
         return None if row is None else row[0]
 
 
+BEGIN_CHANGE = """
+select cmdb.begin_change(%(actor)s, %(reason)s, %(request)s, %(ticket)s, %(origin)s, %(subject)s, %(roles)s::text[])
+"""
+SET_ROLES = "select rights.set_roles(%(roles)s::text[])"
+
+
 @asynccontextmanager
-async def session(request: Request, change: Change | None = None) -> AsyncIterator[Session]:
+async def session(
+    request: Request, change: Change | None = None, *, roles: tuple[str, ...] | None = None
+) -> AsyncIterator[Session]:
     """A transaction on a pooled connection; with `change`, its change set is opened first.
 
-    Database rule violations become 422, duplicates 409, an unreachable database 503.
+    The change set also tells the database the caller's roles (`change.roles`), so its triggers check the rights of
+    every write. Without a change, `roles` does the same for a statement that checks rights but writes nothing (a
+    CSV check). This first statement is the session's set-up: the request still runs one statement of its own.
+
+    Refused rights become 403, database rule violations 422, duplicates 409, an unreachable database 503.
     """
     pool: AsyncConnectionPool = request.app.state.pool
     try:
@@ -90,7 +104,7 @@ async def session(request: Request, change: Change | None = None) -> AsyncIterat
             if change is not None:
                 await s.fetch(
                     "begin_change",
-                    "select cmdb.begin_change(%(actor)s, %(reason)s, %(request)s, %(ticket)s, %(origin)s, %(subject)s)",
+                    BEGIN_CHANGE,
                     {
                         "actor": change.actor,
                         "reason": change.reason,
@@ -98,10 +112,15 @@ async def session(request: Request, change: Change | None = None) -> AsyncIterat
                         "ticket": change.ticket,
                         "origin": change.origin,
                         "subject": change.actor_subject,
+                        "roles": None if change.roles is None else list(change.roles),
                     },
                 )
+            elif roles is not None:
+                await s.fetch("set_roles", SET_ROLES, {"roles": list(roles)})
             yield s
     except (PoolTimeout, psycopg.Error) as exc:
+        if isinstance(exc, psycopg.Error) and exc.sqlstate == _RIGHT_REFUSED:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, exc.diag.message_primary) from exc
         answer = http_error(exc, (_RULE_VIOLATION,))
         if answer is None:
             raise
@@ -351,3 +370,10 @@ end
 # error. They return the outcome of each row.
 IMPORT_CIS = "select cmdb.import_cis(%(rows)s, %(apply)s, %(decimal_comma)s)"
 IMPORT_RELATIONSHIPS = "select cmdb.import_relationships(%(rows)s, %(apply)s)"
+
+# Rights (migration 0011): the matrix, a change of it (admin only, checked in the database), its history, and the
+# actions a caller's roles allow per class (null roles: sign-in off, everything).
+RIGHTS = "select rights.rights_matrix()"
+SET_RIGHTS = "select rights.set_rights(%(rules)s)"
+RIGHTS_HISTORY = "select rights.rights_history(%(limit)s)"
+RIGHTS_OF = "select rights.rights_of(%(roles)s::text[])"

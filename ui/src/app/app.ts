@@ -16,6 +16,7 @@ import { statusTitle } from './title';
         <nav aria-label="Main">
           <a routerLink="/" routerLinkActive="current" [routerLinkActiveOptions]="rootMatch" ariaCurrentWhenActive="page">Configuration items</a>
           <a routerLink="/jobs" routerLinkActive="current" ariaCurrentWhenActive="page">Jobs</a>
+          <a routerLink="/rights" routerLinkActive="current" ariaCurrentWhenActive="page">Rights</a>
         </nav>
       }
       @if (auth.user(); as me) {

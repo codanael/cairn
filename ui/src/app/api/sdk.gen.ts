@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, MeData, MeErrors, MeResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
+import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetRightsData, GetRightsErrors, GetRightsResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, MeData, MeErrors, MeResponses, MyRightsData, MyRightsErrors, MyRightsResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RightsHistoryData, RightsHistoryErrors, RightsHistoryResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SetRightsData, SetRightsErrors, SetRightsResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -291,6 +291,17 @@ export const me = <ThrowOnError extends boolean = false>(options?: Options<MeDat
 });
 
 /**
+ * My Rights
+ *
+ * What the caller may do on each class, parents first. With sign-in off, everything.
+ */
+export const myRights = <ThrowOnError extends boolean = false>(options?: Options<MyRightsData, ThrowOnError>): RequestResult<MyRightsResponses, MyRightsErrors, ThrowOnError> => (options?.client ?? client).get<MyRightsResponses, MyRightsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/me/rights',
+    ...options
+});
+
+/**
  * Readiness
  *
  * 200 only if PostgreSQL answers within a second, 503 otherwise.
@@ -345,5 +356,42 @@ export const getRelationship = <ThrowOnError extends boolean = false>(options: O
 export const singlePointsOfFailure = <ThrowOnError extends boolean = false>(options?: Options<SinglePointsOfFailureData, ThrowOnError>): RequestResult<SinglePointsOfFailureResponses, SinglePointsOfFailureErrors, ThrowOnError> => (options?.client ?? client).get<SinglePointsOfFailureResponses, SinglePointsOfFailureErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/reports/single-points-of-failure',
+    ...options
+});
+
+/**
+ * Get Rights
+ *
+ * The rights of every role on every class: stored rights and their effect. Any role may read them.
+ */
+export const getRights = <ThrowOnError extends boolean = false>(options?: Options<GetRightsData, ThrowOnError>): RequestResult<GetRightsResponses, GetRightsErrors, ThrowOnError> => (options?.client ?? client).get<GetRightsResponses, GetRightsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/rights',
+    ...options
+});
+
+/**
+ * Set Rights
+ *
+ * Replace the stored rights (administrators only). Each change is kept with who made it and when.
+ */
+export const setRights = <ThrowOnError extends boolean = false>(options: Options<SetRightsData, ThrowOnError>): RequestResult<SetRightsResponses, SetRightsErrors, ThrowOnError> => (options.client ?? client).put<SetRightsResponses, SetRightsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/rights',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Rights History
+ *
+ * The latest changes of rights, newest first, with who made them.
+ */
+export const rightsHistory = <ThrowOnError extends boolean = false>(options?: Options<RightsHistoryData, ThrowOnError>): RequestResult<RightsHistoryResponses, RightsHistoryErrors, ThrowOnError> => (options?.client ?? client).get<RightsHistoryResponses, RightsHistoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/rights/history',
     ...options
 });

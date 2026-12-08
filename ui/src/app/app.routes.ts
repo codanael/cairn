@@ -7,6 +7,7 @@ import { CiList } from './ci-list';
 import { Jobs } from './jobs';
 import { NotFound } from './not-found';
 import { SignInPage } from './title';
+import { RightsPage } from './rights-page';
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -17,5 +18,6 @@ export const routes: Routes = [
   { path: 'jobs', component: Jobs, title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },
+  { path: 'rights', component: RightsPage, title: 'Rights · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];

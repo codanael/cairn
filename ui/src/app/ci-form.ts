@@ -7,6 +7,7 @@ import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, saveErrorText } from './edit';
 import { errorText, words } from './format';
+import { Rights } from './rights';
 
 /** Create a configuration item (`/cis/new`) or edit one (`/cis/:id/edit`). */
 @Component({
@@ -179,6 +180,7 @@ export class CiForm {
   private readonly router = inject(Router);
   private readonly writer = inject(Author);
   private readonly title = inject(Title);
+  private readonly rights = inject(Rights);
 
   protected readonly classChoices = signal<{ code: string; label: string }[]>([]);
   private readonly labels = signal(new Map<string, string>());
@@ -228,7 +230,7 @@ export class CiForm {
     try {
       const [classes, states] = await Promise.all([this.api.classes(), this.api.lifecycleStates()]);
       this.labels.set(new Map(classes.map((c) => [c.code, c.label])));
-      this.classChoices.set(concreteClasses(classes));
+      this.classChoices.set(concreteClasses(classes).filter((c) => id || this.rights.can('create', c.code)));
       this.states.set(states);
       if (id) {
         const ci = await this.api.getCi(id);

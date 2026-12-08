@@ -58,10 +58,14 @@ Read this file before you change SQL, a `store.py` file or a migration.
    why. Name every CTE after what it holds. Split a function that grows past
    about 100 lines.
 10. **Business rule errors use SQLSTATE `CMD01`** with a plain message.
+    A write the caller's rights do not allow uses `CMD03` (403, ADR 0013).
     Endpoints do not catch database errors; `store.session()` maps them to
     HTTP codes.
 11. **Every write has a change set.** Open the session with a `Change`
-    (actor, reason, ticket), so history says who and why.
+    (actor, reason, ticket, roles), so history says who and why, and the
+    database checks the rights of the roles. The change set (or, for a check
+    that writes nothing, `rights.set_roles()`) is the session's set-up
+    statement; the request still runs one statement of its own.
 12. **Telemetry names, never data.** The `name` given to `Session.fetch()` is
     a short, stable operation name. Never put SQL text, values or secrets in
     spans, metrics or logs.

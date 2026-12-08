@@ -7,6 +7,7 @@ import {
   CiPage,
   CiPatch,
   CiRelationship,
+  ClassRights,
   ClientConfig,
   ImportResult,
   Job,
@@ -15,6 +16,9 @@ import {
   Relationship,
   RelationshipIn,
   RelationshipRule,
+  Right,
+  RightChange,
+  RightsMatrix,
   Schedule,
   Version,
   ciRelationships,
@@ -35,6 +39,10 @@ import {
   listLifecycleStates,
   listSchedules,
   me,
+  myRights,
+  rightsHistory,
+  getRights,
+  setRights,
   runSchedule,
   updateCi,
   updateSchedule,
@@ -167,6 +175,26 @@ export class ApiService {
   /** The signed-in user and their roles in Cairn. */
   me(): Promise<Me> {
     return unwrap(() => me());
+  }
+
+  /** What the signed-in user may do on each class. */
+  myRights(): Promise<ClassRights[]> {
+    return unwrap(() => myRights());
+  }
+
+  /** The rights of every role on every class. */
+  rights(): Promise<RightsMatrix> {
+    return unwrap(() => getRights());
+  }
+
+  /** Replace the stored rights (administrators only). */
+  setRights(rules: Right[], change: Change): Promise<RightsMatrix> {
+    return unwrap(() => setRights({ body: { rules }, headers: changeHeaders(change) }));
+  }
+
+  /** The latest changes of rights, newest first. */
+  rightsHistory(limit = 20): Promise<RightChange[]> {
+    return unwrap(() => rightsHistory({ query: { limit } }));
   }
 
   listCis(query: CiQuery): Promise<CiPage> {

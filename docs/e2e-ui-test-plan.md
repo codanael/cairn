@@ -18,6 +18,8 @@ Phases 1 and 2 are built: `tests/test_e2e_ui.py` (read) and
 issuer on a second port of 127.0.0.1, for these tests only. The issuer is
 another origin, as in production, so the browser calls it with CORS. There,
 the browser may reach exactly the app and the stub issuer.
+`tests/test_e2e_rights.py` reuses that harness for rights per class
+(roadmap 1.3).
 
 ## What we have today
 
