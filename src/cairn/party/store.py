@@ -1,0 +1,240 @@
+"""SQL of the party module (schema `party`, migration 0013): one statement per operation, rows come back as JSON.
+
+The rules (tree without cycles, kinds, rights, history) live in the database. The transaction, its change set and the
+mapping of database errors to HTTP statuses come from the cmdb module (`cairn.cmdb.api.session`).
+"""
+
+
+def _ref(alias: str) -> str:
+    """A party as a short reference (`PartyRef`). `alias` is a constant table alias, never input."""
+    return f"jsonb_build_object('id', {alias}.id, 'name', {alias}.name, 'active', {alias}.active)"
+
+
+def _columns(alias: str) -> str:
+    """Every column of a party. A team or a person shows its organization (`parent_id`) as `organization_id`."""
+    return f"""jsonb_build_object(
+        'id', {alias}.id, 'kind', {alias}.kind, 'name', {alias}.name, 'parent_id', {alias}.parent_id,
+        'organization_id', {alias}.parent_id, 'manager_id', {alias}.manager_id, 'email', {alias}.email,
+        'username', {alias}.username, 'keycloak_subject', {alias}.keycloak_subject,
+        'external_id', {alias}.external_id, 'active', {alias}.active, 'row_version', {alias}.row_version,
+        'created_at', {alias}.created_at, 'updated_at', {alias}.updated_at)"""
+
+
+# `q` as a LIKE pattern for "contains", with %, _ and \ taken literally.
+_CONTAINS = "'%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'), '_', '\\_') || '%%'"
+
+# --- Writes ------------------------------------------------------------------------------------------------------
+
+# A new party of `kind`. The fields a kind does not have are null (the API does not send them).
+CREATE_PARTY = f"""
+with new as (
+    insert into party.party (kind, name, parent_id, manager_id, email, username, keycloak_subject, external_id)
+    values (%(kind)s, %(name)s, %(parent_id)s, %(manager_id)s, %(email)s, %(username)s, %(keycloak_subject)s,
+            %(external_id)s)
+    returning *)
+select {_columns("p")} from new p
+"""  # noqa: S608 (constant fragments only, no values)
+
+# `patch` holds only the fields to change (a field set to null clears it). With `row_version`, the party changes only
+# if it is still at that version. Null when no party of that kind has this id; `{"conflict": true}` when its version
+# moved on.
+UPDATE_PARTY = f"""
+with upd as (
+    update party.party p set
+        name = case when %(patch)s::jsonb ? 'name' then %(patch)s::jsonb ->> 'name' else p.name end,
+        parent_id = case when %(patch)s::jsonb ? 'parent_id' then (%(patch)s::jsonb ->> 'parent_id')::uuid
+                         else p.parent_id end,
+        manager_id = case when %(patch)s::jsonb ? 'manager_id' then (%(patch)s::jsonb ->> 'manager_id')::uuid
+                          else p.manager_id end,
+        email = case when %(patch)s::jsonb ? 'email' then %(patch)s::jsonb ->> 'email' else p.email end,
+        username = case when %(patch)s::jsonb ? 'username' then %(patch)s::jsonb ->> 'username' else p.username end,
+        keycloak_subject = case when %(patch)s::jsonb ? 'keycloak_subject' then %(patch)s::jsonb ->> 'keycloak_subject'
+                                else p.keycloak_subject end,
+        external_id = case when %(patch)s::jsonb ? 'external_id' then %(patch)s::jsonb ->> 'external_id'
+                           else p.external_id end,
+        active = case when %(patch)s::jsonb ? 'active' then (%(patch)s::jsonb ->> 'active')::boolean else p.active end
+    where p.id = %(id)s and p.kind = %(kind)s
+      and (%(row_version)s::int is null or p.row_version = %(row_version)s::int)
+    returning p.*)
+select coalesce(
+    (select {_columns("p")} from upd p),
+    case when exists (select 1 from party.party where id = %(id)s and kind = %(kind)s)
+         then jsonb_build_object('conflict', true) end)
+"""  # noqa: S608
+
+# Soft delete: the party stays, inactive, with its history. Deactivating an inactive party changes nothing.
+DEACTIVATE_PARTY = """
+update party.party set active = false where id = %(id)s and kind = %(kind)s returning id
+"""
+
+_MEMBER_COLUMNS = """jsonb_build_object(
+    'id', m.id, 'team_id', m.team_id, 'person_id', m.person_id, 'role', m.role, 'row_version', m.row_version,
+    'created_at', m.created_at, 'updated_at', m.updated_at)"""
+
+# Null when no team has this id (404). An inactive team, or a person that is unknown or inactive, is a rule broken
+# (CMD01, 422): the trigger checks them.
+ADD_MEMBER = f"""
+with new as (
+    insert into party.team_member (team_id, person_id, role)
+    select %(team_id)s::uuid, %(person_id)s::uuid, %(role)s::text
+    where exists (select 1 from party.party t where t.id = %(team_id)s::uuid and t.kind = 'team')
+    returning *)
+select {_MEMBER_COLUMNS} from new m
+"""  # noqa: S608
+
+# Null when the person is not in the team; `{"conflict": true}` when the membership changed since `row_version`.
+UPDATE_MEMBER = f"""
+with upd as (
+    update party.team_member set role = %(role)s
+    where team_id = %(team_id)s and person_id = %(person_id)s
+      and (%(row_version)s::int is null or row_version = %(row_version)s::int)
+    returning *)
+select coalesce(
+    (select {_MEMBER_COLUMNS} from upd m),
+    case when exists (select 1 from party.team_member where team_id = %(team_id)s and person_id = %(person_id)s)
+         then jsonb_build_object('conflict', true) end)
+"""  # noqa: S608
+
+REMOVE_MEMBER = """
+delete from party.team_member where team_id = %(team_id)s and person_id = %(person_id)s returning id
+"""
+
+# --- Reads -------------------------------------------------------------------------------------------------------
+
+# The organization tree, depth first, siblings by name: each organization with its parent, depth, number of
+# sub-organizations shown, and of active teams and people. Inactive organizations only with `all`.
+ORGANIZATION_TREE = """
+with recursive tree as (
+    select o.id, o.name, o.parent_id, o.active, 0 as depth, array[lower(o.name), o.id::text] as sort_key
+    from party.party o
+    where o.kind = 'organization' and o.parent_id is null and (%(all)s or o.active)
+    union all
+    select o.id, o.name, o.parent_id, o.active, t.depth + 1, t.sort_key || array[lower(o.name), o.id::text]
+    from party.party o join tree t on o.parent_id = t.id
+    where o.kind = 'organization' and (%(all)s or o.active)),
+children as (select parent_id, count(*) as n from tree where parent_id is not null group by parent_id),
+members as (
+    select parent_id, count(*) filter (where kind = 'team') as teams, count(*) filter (where kind = 'person') as people
+    from party.party
+    where kind in ('team', 'person') and active and parent_id is not null
+    group by parent_id)
+select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'name', t.name, 'parent_id', t.parent_id, 'depth', t.depth, 'active', t.active,
+    'children', coalesce(c.n, 0), 'teams', coalesce(m.teams, 0), 'people', coalesce(m.people, 0))
+    order by t.sort_key), '[]'::jsonb)
+from tree t
+left join children c on c.parent_id = t.id
+left join members m on m.parent_id = t.id
+"""
+
+# An organization with its ancestors (root first), sub-organizations, teams and number of active people. Null when
+# there is no organization with this id.
+GET_ORGANIZATION = f"""
+with recursive org as (select * from party.party where id = %(id)s and kind = 'organization'),
+above(id, depth) as (
+    select parent_id, 1 from org where parent_id is not null
+    union all
+    select p.parent_id, a.depth + 1 from party.party p join above a on p.id = a.id
+    where p.parent_id is not null and a.depth < 1000)
+select {_columns("o")} || jsonb_build_object(
+    'ancestors', (select coalesce(jsonb_agg({_ref("x")} order by a.depth desc), '[]'::jsonb)
+                  from above a join party.party x on x.id = a.id),
+    'children', (select coalesce(jsonb_agg({_ref("c")} order by lower(c.name), c.id), '[]'::jsonb)
+                 from party.party c where c.parent_id = o.id and c.kind = 'organization'),
+    'teams', (select coalesce(jsonb_agg({_ref("c")} order by lower(c.name), c.id), '[]'::jsonb)
+              from party.party c where c.parent_id = o.id and c.kind = 'team'),
+    'people_count', (select count(*) from party.party c where c.parent_id = o.id and c.kind = 'person' and c.active))
+from org o
+"""  # noqa: S608
+
+# One page of teams sorted by name, with their organization and number of members, and the total count. `q` is a
+# case-insensitive part of the name; `organization` keeps the teams of one organization.
+LIST_TEAMS = f"""
+with hit as (
+    select t.id, t.name, t.active, t.parent_id
+    from party.party t
+    where t.kind = 'team' and (%(all)s or t.active)
+      and (%(q)s::text is null or lower(t.name) like {_CONTAINS})
+      and (%(organization)s::uuid is null or t.parent_id = %(organization)s::uuid)),
+page as (select * from hit order by lower(name), name, id limit %(limit)s offset %(offset)s)
+select jsonb_build_object(
+    'total', (select count(*) from hit), 'limit', %(limit)s::int, 'offset', %(offset)s::int,
+    'items', (select coalesce(jsonb_agg(jsonb_build_object(
+        'id', p.id, 'name', p.name, 'active', p.active, 'organization', {_ref("o")},
+        'members', (select count(*) from party.team_member m where m.team_id = p.id))
+        order by lower(p.name), p.name, p.id), '[]'::jsonb)
+              from page p join party.party o on o.id = p.parent_id))
+"""  # noqa: S608
+
+# A team with its organization and members (leads first, then by name). Null when there is no team with this id.
+GET_TEAM = f"""
+select {_columns("t")} || jsonb_build_object(
+    'organization', (select {_ref("o")} from party.party o where o.id = t.parent_id),
+    'members', (select coalesce(jsonb_agg(jsonb_build_object(
+                    'id', m.id, 'person', {_ref("p")}, 'role', m.role, 'row_version', m.row_version)
+                    order by m.role = 'lead' desc, lower(p.name), p.id), '[]'::jsonb)
+                from party.team_member m join party.party p on p.id = m.person_id
+                where m.team_id = t.id))
+from party.party t where t.id = %(id)s and t.kind = 'team'
+"""  # noqa: S608
+
+# One page of people sorted by name, with their organization, and the total count. `q` is a case-insensitive part of
+# the name (served by party_name_trgm); `organization` keeps the people of one organization.
+LIST_PEOPLE = f"""
+with hit as (
+    select p.id, p.name, p.email, p.active, p.parent_id
+    from party.party p
+    where p.kind = 'person' and (%(all)s or p.active)
+      and (%(q)s::text is null or lower(p.name) like {_CONTAINS})
+      and (%(organization)s::uuid is null or p.parent_id = %(organization)s::uuid)),
+page as (select * from hit order by lower(name), name, id limit %(limit)s offset %(offset)s)
+select jsonb_build_object(
+    'total', (select count(*) from hit), 'limit', %(limit)s::int, 'offset', %(offset)s::int,
+    'items', (select coalesce(jsonb_agg(jsonb_build_object(
+        'id', p.id, 'name', p.name, 'email', p.email, 'active', p.active,
+        'organization', case when o.id is not null then {_ref("o")} end)
+        order by lower(p.name), p.name, p.id), '[]'::jsonb)
+              from page p left join party.party o on o.id = p.parent_id))
+"""  # noqa: S608
+
+# A person with their organization, manager, teams (with the team's organization and the person's role) and the
+# active people they manage. Null when there is no person with this id.
+GET_PERSON = f"""
+select {_columns("p")} || jsonb_build_object(
+    'organization', (select {_ref("o")} from party.party o where o.id = p.parent_id),
+    'manager', (select {_ref("b")} from party.party b where b.id = p.manager_id),
+    'teams', (select coalesce(jsonb_agg(jsonb_build_object(
+                  'team', {_ref("t")}, 'organization', {_ref("o")}, 'role', m.role)
+                  order by lower(t.name), t.id), '[]'::jsonb)
+              from party.team_member m
+              join party.party t on t.id = m.team_id
+              join party.party o on o.id = t.parent_id
+              where m.person_id = p.id),
+    'reports', (select coalesce(jsonb_agg({_ref("r")} order by lower(r.name), r.id), '[]'::jsonb)
+                from party.party r where r.manager_id = p.id and r.active))
+from party.party p where p.id = %(id)s and p.kind = 'person'
+"""  # noqa: S608
+
+# Versions of the party and of the memberships it is part of, oldest first, each with its change set (read through
+# `cmdb.change_set_info`, the view the cmdb module publishes for other modules, ADR 0003). `refs` names the parties
+# whose ids appear in the diff (parent, manager, team, person), so a client can show names. Null when the party does
+# not exist.
+HISTORY = """
+select case when exists (select 1 from party.party where id = %(id)s) then
+    (select coalesce(jsonb_agg(jsonb_build_object(
+        'entity', h.entity, 'entity_id', h.entity_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
+        'diff', h.diff,
+        'refs', (select coalesce(jsonb_object_agg(r.id, r.name), '{}'::jsonb)
+                 from party.party r
+                 where r.id in (select v.value::uuid
+                                from jsonb_each(h.diff) d, jsonb_array_elements_text(d.value) v
+                                where d.key in ('parent_id', 'manager_id', 'team_id', 'person_id')
+                                  and v.value is not null)),
+        'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'actor_subject', cs.actor_subject,
+                                         'origin', cs.origin, 'reason', cs.reason, 'ticket_ref', cs.ticket_ref,
+                                         'request_id', cs.request_id))
+        order by h.valid_from, h.entity_id, h.row_version), '[]'::jsonb)
+     from party.history h join cmdb.change_set_info cs on cs.id = h.change_set_id
+     where h.parties @> array[%(id)s::uuid])
+end
+"""

@@ -84,3 +84,80 @@ join cmdb.ci g on g.name = v.target and g.deleted_at is null
 where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Organizations, teams and people (module `party`). The names are made up; emails end with `.invalid`. Every
+-- external id starts with `demo-`. Parents are inserted before their children, one level per statement.
+insert into party.party (kind, name, external_id)
+select 'organization', 'Demo Group', 'demo-org-group'
+where not exists (select 1 from party.party where kind = 'organization' and external_id = 'demo-org-group');
+
+insert into party.party (kind, name, parent_id, external_id)
+select 'organization', v.name, p.id, v.ext
+from (values
+    ('Demo IT', 'demo-org-it', 'demo-org-group'),
+    ('Demo Finance', 'demo-org-finance', 'demo-org-group')
+) as v(name, ext, parent)
+join party.party p on p.kind = 'organization' and p.external_id = v.parent
+where not exists (select 1 from party.party x where x.kind = 'organization' and x.external_id = v.ext);
+
+insert into party.party (kind, name, parent_id, external_id)
+select 'organization', v.name, p.id, v.ext
+from (values
+    ('Demo Infrastructure', 'demo-org-infra', 'demo-org-it'),
+    ('Demo Applications', 'demo-org-apps', 'demo-org-it')
+) as v(name, ext, parent)
+join party.party p on p.kind = 'organization' and p.external_id = v.parent
+where not exists (select 1 from party.party x where x.kind = 'organization' and x.external_id = v.ext);
+
+insert into party.party (kind, name, parent_id, external_id)
+select 'team', v.name, p.id, v.ext
+from (values
+    ('Demo Linux team', 'demo-team-linux', 'demo-org-infra'),
+    ('Demo Database team', 'demo-team-db', 'demo-org-infra'),
+    ('Demo Billing team', 'demo-team-billing', 'demo-org-apps'),
+    ('Demo Portal team', 'demo-team-portal', 'demo-org-apps')
+) as v(name, ext, parent)
+join party.party p on p.kind = 'organization' and p.external_id = v.parent
+where not exists (select 1 from party.party x where x.kind = 'team' and x.external_id = v.ext);
+
+-- People, then their managers (a manager must exist first).
+insert into party.party (kind, name, email, username, parent_id, external_id)
+select 'person', v.name, v.username || '@demo.invalid', v.username, p.id, 'demo-person-' || v.username
+from (values
+    ('Ada Sample', 'ada.sample', 'demo-org-it'),
+    ('Ben Example', 'ben.example', 'demo-org-infra'),
+    ('Cleo Placeholder', 'cleo.placeholder', 'demo-org-apps'),
+    ('Dan Testcase', 'dan.testcase', 'demo-org-infra'),
+    ('Eve Fictional', 'eve.fictional', 'demo-org-infra'),
+    ('Finn Mockup', 'finn.mockup', 'demo-org-apps'),
+    ('Gus Dummy', 'gus.dummy', 'demo-org-finance')
+) as v(name, username, org)
+join party.party p on p.kind = 'organization' and p.external_id = v.org
+where not exists (
+    select 1 from party.party x where x.kind = 'person' and x.external_id = 'demo-person-' || v.username);
+
+update party.party p set manager_id = b.id
+from (values
+    ('ben.example', 'ada.sample'),
+    ('cleo.placeholder', 'ada.sample'),
+    ('dan.testcase', 'ben.example'),
+    ('eve.fictional', 'ben.example'),
+    ('finn.mockup', 'cleo.placeholder')
+) as v(username, boss)
+join party.party b on b.kind = 'person' and b.external_id = 'demo-person-' || v.boss
+where p.kind = 'person' and p.external_id = 'demo-person-' || v.username and p.manager_id is null;
+
+insert into party.team_member (team_id, person_id, role)
+select t.id, p.id, v.role
+from (values
+    ('demo-team-linux', 'ben.example', 'lead'),
+    ('demo-team-linux', 'dan.testcase', 'member'),
+    ('demo-team-db', 'eve.fictional', 'lead'),
+    ('demo-team-db', 'dan.testcase', 'member'),
+    ('demo-team-billing', 'cleo.placeholder', 'lead'),
+    ('demo-team-billing', 'finn.mockup', 'member'),
+    ('demo-team-portal', 'finn.mockup', 'lead')
+) as v(team, username, role)
+join party.party t on t.kind = 'team' and t.external_id = v.team
+join party.party p on p.kind = 'person' and p.external_id = 'demo-person-' || v.username
+where not exists (select 1 from party.team_member m where m.team_id = t.id and m.person_id = p.id);

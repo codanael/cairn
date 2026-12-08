@@ -10,6 +10,15 @@ import { NotFound } from './not-found';
 import { SignInPage } from './title';
 import { RightsPage } from './rights-page';
 import { mayUpdateCi } from './rights';
+import { OrganizationDetail } from './organization-detail';
+import { OrganizationForm } from './organization-form';
+import { Organizations } from './organizations';
+import { partyWriters } from './party';
+import { PeopleList, TeamList } from './party-lists';
+import { PersonDetail } from './person-detail';
+import { PersonForm } from './person-form';
+import { TeamDetail } from './team-detail';
+import { TeamForm } from './team-form';
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -17,6 +26,18 @@ export const routes: Routes = [
   { path: 'cis/:id', component: CiDetail },
   { path: 'import', component: CsvImport, canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
   { path: 'cis/:id/edit', component: CiForm, canActivate: [writersOnly, mayUpdateCi] },
+  { path: 'organizations', component: Organizations, title: 'Organizations · Cairn' },
+  { path: 'organizations/new', component: OrganizationForm, canActivate: [partyWriters], title: 'New organization · Cairn' },
+  { path: 'organizations/:id', component: OrganizationDetail },
+  { path: 'organizations/:id/edit', component: OrganizationForm, canActivate: [partyWriters] },
+  { path: 'teams', component: TeamList, title: 'Teams · Cairn' },
+  { path: 'teams/new', component: TeamForm, canActivate: [partyWriters], title: 'New team · Cairn' },
+  { path: 'teams/:id', component: TeamDetail },
+  { path: 'teams/:id/edit', component: TeamForm, canActivate: [partyWriters] },
+  { path: 'people', component: PeopleList, title: 'People · Cairn' },
+  { path: 'people/new', component: PersonForm, canActivate: [partyWriters], title: 'New person · Cairn' },
+  { path: 'people/:id', component: PersonDetail },
+  { path: 'people/:id/edit', component: PersonForm, canActivate: [partyWriters] },
   { path: 'jobs', component: Jobs, title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },

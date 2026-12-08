@@ -59,3 +59,11 @@ Software inventory needs its own classes (software product, version,
 installed instance, library inside an application) and a link to CVEs
 through package identifiers (CPE, purl). That part of the model is not in the
 starter schema yet; it is the first design task once the stack is set.
+
+## People and organizations
+
+Organizations, teams and people are not CIs. They live in the `party`
+module, with their own tables, history and rights
+([ADR 0015](adr/0015-people-are-not-cis.md)). People are personal data:
+Cairn keeps only a name, an email, the directory account and the sign-in
+subject.
