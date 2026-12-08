@@ -1,0 +1,160 @@
+import { AttributeDefinition, CiClass } from './api';
+
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+
+/** A field's text as typed, or a reason why it cannot be saved. */
+export type Parsed = { ok: true; value: Json } | { ok: false; error: string };
+
+/** The kind of form control an attribute needs. */
+export function controlFor(def: AttributeDefinition): 'select' | 'textarea' | 'date' | 'input' {
+  switch (def.data_type) {
+    case 'bool':
+    case 'enum':
+      return 'select';
+    case 'text':
+    case 'json':
+      return 'textarea';
+    case 'date':
+      return 'date';
+    default:
+      return 'input';
+  }
+}
+
+/** Choices of a select control: the empty choice comes first and means "not set". */
+export function choicesFor(def: AttributeDefinition): { value: string; label: string }[] {
+  if (def.data_type === 'bool') {
+    return [
+      { value: 'true', label: 'Yes' },
+      { value: 'false', label: 'No' },
+    ];
+  }
+  return (def.enum_values ?? []).map((v) => ({ value: v, label: v }));
+}
+
+/** A short example of what to type, for types where the format is not obvious. */
+export function exampleFor(def: AttributeDefinition): string {
+  switch (def.data_type) {
+    case 'timestamp':
+      return '2026-12-31T14:30:00Z';
+    case 'ip':
+      return '10.0.0.12';
+    case 'cidr':
+      return '10.0.0.0/24';
+    case 'mac':
+      return '00:1a:2b:3c:4d:5e';
+    case 'ci_ref':
+      return 'ID of a configuration item';
+    default:
+      return '';
+  }
+}
+
+/** A stored value as the text of its form field. */
+export function fieldText(def: AttributeDefinition, value: unknown): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  if (def.data_type === 'json') {
+    return JSON.stringify(value, null, 2);
+  }
+  if (typeof value === 'object') {
+    return JSON.stringify(value);
+  }
+  return String(value as string | number | boolean);
+}
+
+/** The value to store for the text of a field. Empty means "not set" (`null`). */
+export function parseField(def: AttributeDefinition, text: string): Parsed {
+  const raw = def.data_type === 'text' || def.data_type === 'json' ? text : text.trim();
+  if (raw.trim() === '') {
+    return def.is_required ? { ok: false, error: `${def.label} is required.` } : { ok: true, value: null };
+  }
+  switch (def.data_type) {
+    case 'int':
+      return /^[-+]?\d+$/.test(raw) && Number.isSafeInteger(Number(raw))
+        ? { ok: true, value: Number(raw) }
+        : { ok: false, error: `${def.label} must be a whole number.` };
+    case 'decimal': {
+      const n = Number(raw);
+      return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(raw) && Number.isFinite(n)
+        ? { ok: true, value: n }
+        : { ok: false, error: `${def.label} must be a number, for example 12.5.` };
+    }
+    case 'bool':
+      return raw === 'true' || raw === 'false' ? { ok: true, value: raw === 'true' } : { ok: false, error: `Choose Yes or No for ${def.label}.` };
+    case 'enum':
+      return (def.enum_values ?? []).includes(raw) ? { ok: true, value: raw } : { ok: false, error: `Choose a value for ${def.label}.` };
+    case 'date':
+      return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? { ok: true, value: raw } : { ok: false, error: `${def.label} must be a date, for example 2026-12-31.` };
+    case 'json':
+      try {
+        return { ok: true, value: JSON.parse(raw) as Json };
+      } catch {
+        return { ok: false, error: `${def.label} is not valid JSON.` };
+      }
+    default:
+      return { ok: true, value: raw };
+  }
+}
+
+/** The result of reading every attribute field of a form. */
+export interface AttributeChanges {
+  /** Attributes to send: for a new CI, the ones set; for an edit, only the changed ones (`null` removes one). */
+  attrs: Record<string, Json>;
+  /** Field errors by attribute code. Nothing is sent while there are some. */
+  errors: Record<string, string>;
+}
+
+/**
+ * Read the attribute fields. With `stored` (an edit), only changes are kept, as a merge patch; without it (a new
+ * CI), every attribute that is set is kept.
+ */
+export function attributeChanges(
+  defs: AttributeDefinition[],
+  texts: Record<string, string>,
+  stored?: Record<string, unknown>,
+): AttributeChanges {
+  const attrs: Record<string, Json> = {};
+  const errors: Record<string, string> = {};
+  for (const def of defs) {
+    const parsed = parseField(def, texts[def.code] ?? '');
+    if (!parsed.ok) {
+      errors[def.code] = parsed.error;
+      continue;
+    }
+    if (stored === undefined) {
+      if (parsed.value !== null) {
+        attrs[def.code] = parsed.value;
+      }
+      continue;
+    }
+    const before = stored[def.code] ?? null;
+    if (JSON.stringify(before) !== JSON.stringify(parsed.value)) {
+      attrs[def.code] = parsed.value;
+    }
+  }
+  return { attrs, errors };
+}
+
+/** Classes a CI can be created in (not abstract), in tree order, with their depth for indenting. */
+export function concreteClasses(classes: CiClass[]): { code: string; label: string }[] {
+  return classes.filter((c) => !c.is_abstract).map((c) => ({ code: c.code, label: c.label }));
+}
+
+/** A failed save, in words. `detail` is the server's own message, if any. */
+export function saveErrorText(status: number | null, detail: string, what: string): string {
+  if (status === null) {
+    return `${what} could not be saved: the server cannot be reached.`;
+  }
+  if (status === 409) {
+    return `${what} was changed by someone else since you opened it. Your changes are not saved. Open it again to see the new version.`;
+  }
+  if (status === 404) {
+    return `${what} was not found. It may have been deleted.`;
+  }
+  if (status === 422 && detail) {
+    return `${what} could not be saved: ${detail}.`;
+  }
+  return `${what} could not be saved: the server answered with an error (${status}).`;
+}

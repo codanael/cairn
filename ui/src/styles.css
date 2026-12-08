@@ -15,7 +15,7 @@ body { margin: 0; background: #fff; }
 main { max-width: 70rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
 main:focus { outline: none; }
 a { color: var(--link); }
-a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #f0a000; outline-offset: 2px; }
+a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid #f0a000; outline-offset: 2px; }
 h1 { font-size: 1.6rem; margin: 0.5rem 0 1rem; overflow-wrap: anywhere; }
 h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--line); padding-bottom: 0.25rem; }
 h3 { font-size: 1rem; margin: 0 0 0.25rem; }
@@ -27,7 +27,7 @@ h3 { font-size: 1rem; margin: 0 0 0.25rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .filters { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
 .filters label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 0.9rem; }
-input, select { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid #8a949e; border-radius: 4px; min-width: 15rem; background: #fff; }
+input, select, textarea { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid #8a949e; border-radius: 4px; min-width: 15rem; background: #fff; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 thead th { background: var(--soft); font-size: 0.9rem; }
@@ -44,3 +44,23 @@ tbody th { font-weight: 600; }
 .group { margin: 0.75rem 0; }
 .group ul { margin: 0; padding-left: 1.25rem; }
 .change-head { font-weight: 600; }
+textarea { width: 100%; max-width: 40rem; box-sizing: border-box; }
+button { font: inherit; padding: 0.35rem 0.9rem; border: 1px solid #8a949e; border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; }
+button:disabled { color: var(--muted); cursor: default; }
+button.primary { background: var(--link); border-color: var(--link); color: #fff; }
+button.primary:disabled { opacity: 0.6; }
+/* Red only where the click removes something. */
+button.danger { border-color: var(--error); color: var(--error); }
+button.link { border: none; background: none; padding: 0 0.25rem; color: var(--link); text-decoration: underline; font-size: 0.9rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 0.5rem 0 1rem; }
+.edit { max-width: 40rem; }
+.edit .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.9rem; }
+.edit .field label, .edit .field .label { font-weight: 600; font-size: 0.95rem; }
+.edit .field .value { margin: 0; }
+.edit .field input:not([type=radio]), .edit .field select { box-sizing: border-box; width: 100%; max-width: 25rem; }
+.field-error { color: var(--error); margin: 0; font-size: 0.9rem; }
+[aria-invalid='true'] { border-color: var(--error); }
+.confirm { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 0.5rem 0 0.75rem; margin-bottom: 1rem; }
+.confirm h2 { border: none; margin-top: 0.5rem; }
+.choices { border: none; padding: 0; margin: 0 0 0.9rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.choices input { min-width: 0; }

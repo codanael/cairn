@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesResponses, ReadyzData, ReadyzErrors, ReadyzResponses, SinglePointsOfFailureData, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses } from './types.gen';
+import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesResponses, ListLifecycleStatesData, ListLifecycleStatesResponses, ReadyzData, ReadyzErrors, ReadyzResponses, SinglePointsOfFailureData, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -57,6 +57,8 @@ export const getCi = <ThrowOnError extends boolean = false>(options: Options<Get
  * Update Ci
  *
  * Change the name, lifecycle or attributes of a CI.
+ *
+ * Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
  */
 export const updateCi = <ThrowOnError extends boolean = false>(options: Options<UpdateCiData, ThrowOnError>): RequestResult<UpdateCiResponses, UpdateCiErrors, ThrowOnError> => (options.client ?? client).patch<UpdateCiResponses, UpdateCiErrors, ThrowOnError>({
     url: '/cis/{ci_id}',
@@ -98,11 +100,32 @@ export const ciRelationships = <ThrowOnError extends boolean = false>(options: O
 export const listClasses = <ThrowOnError extends boolean = false>(options?: Options<ListClassesData, ThrowOnError>): RequestResult<ListClassesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListClassesResponses, unknown, ThrowOnError>({ url: '/classes', ...options });
 
 /**
+ * Class Attributes
+ *
+ * The attributes a CI of this class may have, inherited ones included, root class first.
+ */
+export const classAttributes = <ThrowOnError extends boolean = false>(options: Options<ClassAttributesData, ThrowOnError>): RequestResult<ClassAttributesResponses, ClassAttributesErrors, ThrowOnError> => (options.client ?? client).get<ClassAttributesResponses, ClassAttributesErrors, ThrowOnError>({ url: '/classes/{code}/attributes', ...options });
+
+/**
+ * Class Relationship Rules
+ *
+ * The relationships a CI of this class may have, in both directions, read from its side.
+ */
+export const classRelationshipRules = <ThrowOnError extends boolean = false>(options: Options<ClassRelationshipRulesData, ThrowOnError>): RequestResult<ClassRelationshipRulesResponses, ClassRelationshipRulesErrors, ThrowOnError> => (options.client ?? client).get<ClassRelationshipRulesResponses, ClassRelationshipRulesErrors, ThrowOnError>({ url: '/classes/{code}/relationship-rules', ...options });
+
+/**
  * Liveness
  *
  * 200 while the process is alive. Never touches PostgreSQL.
  */
 export const healthz = <ThrowOnError extends boolean = false>(options?: Options<HealthzData, ThrowOnError>): RequestResult<HealthzResponses, unknown, ThrowOnError> => (options?.client ?? client).get<HealthzResponses, unknown, ThrowOnError>({ url: '/healthz', ...options });
+
+/**
+ * List Lifecycle States
+ *
+ * The lifecycle states a CI can be in, in their natural order.
+ */
+export const listLifecycleStates = <ThrowOnError extends boolean = false>(options?: Options<ListLifecycleStatesData, ThrowOnError>): RequestResult<ListLifecycleStatesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListLifecycleStatesResponses, unknown, ThrowOnError>({ url: '/lifecycle-states', ...options });
 
 /**
  * Readiness

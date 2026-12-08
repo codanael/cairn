@@ -1,0 +1,328 @@
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Title } from '@angular/platform-browser';
+import { Router, RouterLink } from '@angular/router';
+import { AttributeDefinition, Ci, LifecycleState } from './api';
+import { ApiError, ApiService } from './api.service';
+import { Author } from './author';
+import { ChangeFields } from './change-fields';
+import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, saveErrorText } from './edit';
+import { errorText, words } from './format';
+
+/** Create a configuration item (`/cis/new`) or edit one (`/cis/:id/edit`). */
+@Component({
+  selector: 'app-ci-form',
+  imports: [RouterLink, ChangeFields],
+  template: `
+    @if (id(); as ciId) {
+      <p><a [routerLink]="['/cis', ciId]">← Back to the item</a></p>
+      <h1>Edit {{ original()?.name ?? 'configuration item' }}</h1>
+    } @else {
+      <p><a routerLink="/">← All configuration items</a></p>
+      <h1>New configuration item</h1>
+    }
+
+    @if (loadError(); as message) {
+      <p class="message error" role="alert">{{ message }}</p>
+    } @else if (ready()) {
+      <form class="edit" (submit)="save($event)" novalidate>
+        @if (failure(); as message) {
+          <p class="message error" role="alert">{{ message }}</p>
+        }
+        <div class="field">
+          @if (id()) {
+            <span class="label">Class</span>
+            <p class="value">{{ classLabel() }}</p>
+          } @else {
+            <label for="f-class">Class</label>
+            <select
+              id="f-class"
+              #cls
+              aria-required="true"
+              (change)="chooseClass(cls.value)"
+              [attr.aria-invalid]="!!errors()['class']"
+              [attr.aria-describedby]="errors()['class'] ? 'e-class' : null"
+            >
+              <option value="" [selected]="!classCode()">Choose a class</option>
+              @for (c of classChoices(); track c.code) {
+                <option [value]="c.code" [selected]="c.code === classCode()">{{ c.label }}</option>
+              }
+            </select>
+            @if (errors()['class']; as e) {
+              <p class="field-error" id="e-class">{{ e }}</p>
+            }
+          }
+        </div>
+
+        <div class="field">
+          <label for="f-name">Name</label>
+          <input
+            id="f-name"
+            #nm
+            aria-required="true"
+            [value]="name()"
+            (input)="name.set(nm.value)"
+            [attr.aria-invalid]="!!errors()['name']"
+            [attr.aria-describedby]="errors()['name'] ? 'e-name' : null"
+          />
+          @if (errors()['name']; as e) {
+            <p class="field-error" id="e-name">{{ e }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <label for="f-lifecycle">Lifecycle</label>
+          <select id="f-lifecycle" #lc (change)="lifecycle.set(lc.value)">
+            @for (s of states(); track s.code) {
+              <option [value]="s.code" [selected]="s.code === lifecycle()">{{ s.label }}</option>
+            }
+          </select>
+        </div>
+
+        @if (classCode()) {
+          <h2>Attributes</h2>
+          @if (defsLoading()) {
+            <p class="message" role="status">Loading…</p>
+          } @else if (defs().length === 0) {
+            <p class="muted">This class has no attributes.</p>
+          }
+          @for (d of defs(); track d.code) {
+            <div class="field">
+              <label [for]="'a-' + d.code">
+                {{ d.label }}
+                @if (!d.is_required) {
+                  <span class="muted">(optional)</span>
+                }
+              </label>
+              @switch (control(d)) {
+                @case ('select') {
+                  <select [id]="'a-' + d.code" #sel (change)="setText(d.code, sel.value)" [attr.aria-invalid]="!!errors()[d.code]"
+                    [attr.aria-required]="d.is_required || null"
+                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null">
+                    <option value="" [selected]="!texts()[d.code]">Not set</option>
+                    @for (c of choices(d); track c.value) {
+                      <option [value]="c.value" [selected]="c.value === texts()[d.code]">{{ c.label }}</option>
+                    }
+                  </select>
+                }
+                @case ('textarea') {
+                  <textarea
+                    [id]="'a-' + d.code"
+                    #ta
+                    rows="4"
+                    [value]="texts()[d.code] ?? ''"
+                    (input)="setText(d.code, ta.value)"
+                    [attr.aria-invalid]="!!errors()[d.code]"
+                    [attr.aria-required]="d.is_required || null"
+                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"
+                  ></textarea>
+                }
+                @case ('date') {
+                  <input
+                    type="date"
+                    [id]="'a-' + d.code"
+                    #dt
+                    [value]="texts()[d.code] ?? ''"
+                    (input)="setText(d.code, dt.value)"
+                    [attr.aria-invalid]="!!errors()[d.code]"
+                    [attr.aria-required]="d.is_required || null"
+                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"
+                  />
+                }
+                @default {
+                  <input
+                    [id]="'a-' + d.code"
+                    #tx
+                    [value]="texts()[d.code] ?? ''"
+                    [attr.placeholder]="example(d) || null"
+                    [attr.inputmode]="d.data_type === 'int' || d.data_type === 'decimal' ? 'decimal' : null"
+                    (input)="setText(d.code, tx.value)"
+                    [attr.aria-invalid]="!!errors()[d.code]"
+                    [attr.aria-required]="d.is_required || null"
+                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"
+                  />
+                }
+              }
+              @if (errors()[d.code]; as e) {
+                <p class="field-error" [id]="'e-' + d.code">{{ e }}</p>
+              }
+            </div>
+          }
+        }
+
+        <h2>About this change</h2>
+        <app-change-fields prefix="f" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="saving()">{{ id() ? 'Save' : 'Create' }}</button>
+          @if (id(); as ciId) {
+            <a [routerLink]="['/cis', ciId]">Cancel</a>
+          } @else {
+            <a routerLink="/">Cancel</a>
+          }
+        </div>
+        @if (unchanged()) {
+          <p class="message" role="status">There are no changes to save.</p>
+        }
+      </form>
+    } @else {
+      <p class="message" role="status">Loading…</p>
+    }
+  `,
+})
+export class CiForm {
+  /** The `:id` of the route when editing; empty when creating. */
+  readonly id = input<string>();
+  /** `?class=` preselects a class when creating. */
+  readonly class = input<string>();
+
+  private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
+  private readonly writer = inject(Author);
+  private readonly title = inject(Title);
+
+  protected readonly classChoices = signal<{ code: string; label: string }[]>([]);
+  private readonly labels = signal(new Map<string, string>());
+  protected readonly states = signal<LifecycleState[]>([]);
+  protected readonly original = signal<Ci | null>(null);
+  protected readonly classCode = signal('');
+  protected readonly defs = signal<AttributeDefinition[]>([]);
+  protected readonly defsLoading = signal(false);
+  protected readonly name = signal('');
+  protected readonly lifecycle = signal('planned');
+  protected readonly texts = signal<Record<string, string>>({});
+  protected readonly author = signal(this.writer.name());
+  protected readonly reason = signal('');
+  protected readonly ticket = signal('');
+  protected readonly errors = signal<Record<string, string>>({});
+  protected readonly failure = signal<string | null>(null);
+  protected readonly loadError = signal<string | null>(null);
+  protected readonly saving = signal(false);
+  protected readonly unchanged = signal(false);
+  protected readonly ready = signal(false);
+  protected readonly classLabel = computed(() => this.labels().get(this.classCode()) ?? words(this.classCode()));
+  private latestDefs = 0;
+
+  constructor() {
+    effect(() => {
+      const id = this.id();
+      const preset = this.class();
+      untracked(() => void this.load(id, preset));
+    });
+  }
+
+  protected control = controlFor;
+  protected choices = choicesFor;
+  protected example = exampleFor;
+
+  protected setText(code: string, value: string): void {
+    this.texts.update((t) => ({ ...t, [code]: value }));
+  }
+
+  protected chooseClass(code: string): void {
+    this.classCode.set(code);
+    void this.loadDefs(code, {});
+  }
+
+  private async load(id: string | undefined, preset: string | undefined): Promise<void> {
+    this.title.setTitle(id ? 'Edit configuration item · Cairn' : 'New configuration item · Cairn');
+    try {
+      const [classes, states] = await Promise.all([this.api.classes(), this.api.lifecycleStates()]);
+      this.labels.set(new Map(classes.map((c) => [c.code, c.label])));
+      this.classChoices.set(concreteClasses(classes));
+      this.states.set(states);
+      if (id) {
+        const ci = await this.api.getCi(id);
+        if (ci.deleted_at) {
+          this.loadError.set('This configuration item is deleted and cannot be changed.');
+          return;
+        }
+        this.original.set(ci);
+        this.classCode.set(ci.class);
+        this.name.set(ci.name);
+        this.lifecycle.set(ci.lifecycle);
+        this.title.setTitle(`Edit ${ci.name} · Cairn`);
+        await this.loadDefs(ci.class, ci.attrs);
+      } else if (preset && classes.some((c) => c.code === preset && !c.is_abstract)) {
+        this.classCode.set(preset);
+        await this.loadDefs(preset, {});
+      }
+      this.ready.set(true);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : null;
+      this.loadError.set(errorText(status, id ? 'This configuration item' : 'The form'));
+    }
+  }
+
+  private async loadDefs(code: string, attrs: Record<string, unknown>): Promise<void> {
+    const ticket = ++this.latestDefs;
+    this.defs.set([]);
+    if (!code) {
+      return;
+    }
+    this.defsLoading.set(true);
+    try {
+      const defs = await this.api.attributes(code);
+      if (ticket === this.latestDefs) {
+        this.defs.set(defs);
+        this.texts.set(Object.fromEntries(defs.map((d) => [d.code, fieldText(d, attrs[d.code])])));
+      }
+    } catch (e) {
+      if (ticket === this.latestDefs) {
+        this.failure.set(errorText(e instanceof ApiError ? e.status : null, 'The attributes of this class'));
+      }
+    } finally {
+      if (ticket === this.latestDefs) {
+        this.defsLoading.set(false);
+      }
+    }
+  }
+
+  protected async save(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.saving()) {
+      return;
+    }
+    this.failure.set(null);
+    this.unchanged.set(false);
+    const original = this.original();
+    const { attrs, errors } = attributeChanges(this.defs(), this.texts(), original?.attrs);
+    const name = this.name().trim();
+    if (!name) {
+      errors['name'] = 'Name is required.';
+    }
+    if (!original && !this.classCode()) {
+      errors['class'] = 'Choose a class.';
+    }
+    this.errors.set(errors);
+    if (Object.keys(errors).length > 0) {
+      this.failure.set('Some fields need a fix before saving.');
+      return;
+    }
+    const change = { actor: this.author(), reason: this.reason(), ticket: this.ticket() };
+    this.writer.remember(this.author());
+    this.saving.set(true);
+    try {
+      let saved: Ci;
+      if (original) {
+        const patch = {
+          ...(name !== original.name ? { name } : {}),
+          ...(this.lifecycle() !== original.lifecycle ? { lifecycle: this.lifecycle() } : {}),
+          ...(Object.keys(attrs).length > 0 ? { attrs } : {}),
+        };
+        if (Object.keys(patch).length === 0) {
+          this.unchanged.set(true);
+          return;
+        }
+        saved = await this.api.updateCi(original.id, { ...patch, row_version: original.row_version }, change);
+      } else {
+        saved = await this.api.createCi({ class: this.classCode(), name, lifecycle: this.lifecycle(), attrs }, change);
+      }
+      await this.router.navigate(['/cis', saved.id]);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : null;
+      this.failure.set(saveErrorText(status, e instanceof ApiError ? e.message : '', original ? 'The item' : 'The new item'));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}

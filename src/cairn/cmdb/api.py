@@ -7,6 +7,7 @@ Other modules import only this file. Validation of attributes and of class pairs
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -17,6 +18,7 @@ router = APIRouter(tags=["cmdb"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
     404: {"description": "No such item"},
+    409: {"description": "The CI changed since `row_version`: read it again"},
     422: {"description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"},
 }
 
@@ -38,6 +40,9 @@ class CIPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1)
     lifecycle: str | None = None
     attrs: dict[str, JsonValue] | None = None
+    row_version: int | None = Field(
+        default=None, ge=1, le=2_147_483_647, description="Change the CI only if it is still at this version; else 409"
+    )
 
 
 class CI(BaseModel):
@@ -144,6 +149,34 @@ class CIClass(BaseModel):
     is_abstract: bool = Field(description="Abstract classes group others and have no CIs of their own")
 
 
+class AttributeDefinition(BaseModel):
+    code: str
+    label: str
+    data_type: Literal[
+        "string", "text", "int", "decimal", "bool", "date", "timestamp", "enum", "ip", "cidr", "mac", "ci_ref", "json"
+    ]
+    enum_values: list[str] | None = Field(description="The allowed values of an `enum`; null for other types")
+    ref_class: str | None = Field(description="For a `ci_ref`: the class the CI must be of; null means any")
+    is_required: bool
+
+
+class LifecycleState(BaseModel):
+    code: str
+    label: str
+    is_operational: bool = Field(description="Operational CIs carry and receive impact")
+
+
+class RelationshipRule(BaseModel):
+    rel_type: str = Field(description="Code of the relationship type, e.g. `runs_on`")
+    direction: Literal["outgoing", "incoming"] = Field(
+        description="`outgoing`: a CI of this class is the source; `incoming`: it is the target"
+    )
+    label: str = Field(description="The relationship read from this class, e.g. `runs on` or `hosts`")
+    other_class: str = Field(description="Code of the class at the other end; its subclasses are allowed too")
+    other_class_label: str
+    max_targets: int | None = Field(description="For `outgoing`: most targets per source; null means no limit")
+
+
 class SinglePointOfFailure(BaseModel):
     ci: CIRef = Field(
         description="The application or business service, or an instance with no live host or cluster recorded"
@@ -175,14 +208,27 @@ class Version(BaseModel):
     change_set: ChangeSet
 
 
+def _text(value: str | None) -> str | None:
+    """A change header as text: headers hold only Latin-1, so clients may percent-encode UTF-8 (`Lukasz` as is,
+    `%C5%81ukasz` for `Łukasz`)."""
+    return None if value is None else unquote(value, errors="strict") if "%" in value else value
+
+
 def _change(actor: str | None, reason: str | None, ticket: str | None) -> store.Change:
     # Until authentication (#12) the actor is whatever the caller declares.
+    try:
+        actor, reason, ticket = _text(actor), _text(reason), _text(ticket)
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "change headers must be UTF-8") from exc
     return store.Change(actor=actor or "anonymous", reason=reason, ticket=ticket)
 
 
-Actor = Annotated[str | None, Header(alias="X-Actor", description="Who makes the change (until sign-in exists)")]
-Reason = Annotated[str | None, Header(alias="X-Change-Reason", description="Why: stored in the change set")]
-Ticket = Annotated[str | None, Header(alias="X-Change-Ticket", description="Change or incident reference")]
+_ENCODED = "; may be percent-encoded UTF-8"
+Actor = Annotated[
+    str | None, Header(alias="X-Actor", description="Who makes the change (until sign-in exists)" + _ENCODED)
+]
+Reason = Annotated[str | None, Header(alias="X-Change-Reason", description="Why: stored in the change set" + _ENCODED)]
+Ticket = Annotated[str | None, Header(alias="X-Change-Ticket", description="Change or incident reference" + _ENCODED)]
 
 
 def _or_404(row: object | None, what: str) -> object:
@@ -244,7 +290,9 @@ async def get_ci(ci_id: uuid.UUID, request: Request) -> CI:
     return CI.model_validate(_or_404(row, "CI"))
 
 
-@router.patch("/cis/{ci_id}", operation_id="update_ci", responses={404: _ERRORS[404], 422: _ERRORS[422]})
+@router.patch(
+    "/cis/{ci_id}", operation_id="update_ci", responses={404: _ERRORS[404], 409: _ERRORS[409], 422: _ERRORS[422]}
+)
 async def update_ci(
     ci_id: uuid.UUID,
     body: CIPatch,
@@ -253,7 +301,10 @@ async def update_ci(
     x_reason: Reason = None,
     x_ticket: Ticket = None,
 ) -> CI:
-    """Change the name, lifecycle or attributes of a CI."""
+    """Change the name, lifecycle or attributes of a CI.
+
+    Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
+    """
     async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
         row = await s.fetch(
             "update ci",
@@ -263,8 +314,11 @@ async def update_ci(
                 "name": body.name,
                 "lifecycle": body.lifecycle,
                 "attrs": None if body.attrs is None else store.json_param(body.attrs),
+                "row_version": body.row_version,
             },
         )
+    if isinstance(row, dict) and row.get("conflict") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the CI was changed by someone else: read it again")
     return CI.model_validate(_or_404(row, "CI"))
 
 
@@ -363,6 +417,32 @@ async def list_classes(request: Request) -> list[CIClass]:
     async with store.session(request) as s:
         row = await s.fetch("list classes", store.LIST_CLASSES)
     return [CIClass.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/classes/{code}/attributes", operation_id="class_attributes", responses={404: _ERRORS[404]})
+async def class_attributes(code: str, request: Request) -> list[AttributeDefinition]:
+    """The attributes a CI of this class may have, inherited ones included, root class first."""
+    async with store.session(request) as s:
+        row = await s.fetch("class attributes", store.CLASS_ATTRIBUTES, {"class": code})
+    return [AttributeDefinition.model_validate(v) for v in _as_list(_or_404(row, "class"))]
+
+
+@router.get(
+    "/classes/{code}/relationship-rules", operation_id="class_relationship_rules", responses={404: _ERRORS[404]}
+)
+async def class_relationship_rules(code: str, request: Request) -> list[RelationshipRule]:
+    """The relationships a CI of this class may have, in both directions, read from its side."""
+    async with store.session(request) as s:
+        row = await s.fetch("class relationship rules", store.CLASS_RELATIONSHIP_RULES, {"class": code})
+    return [RelationshipRule.model_validate(v) for v in _as_list(_or_404(row, "class"))]
+
+
+@router.get("/lifecycle-states", operation_id="list_lifecycle_states")
+async def list_lifecycle_states(request: Request) -> list[LifecycleState]:
+    """The lifecycle states a CI can be in, in their natural order."""
+    async with store.session(request) as s:
+        row = await s.fetch("list lifecycle states", store.LIFECYCLE_STATES)
+    return [LifecycleState.model_validate(v) for v in _as_list(row)]
 
 
 @router.get("/cis/{ci_id}/history", operation_id="history", responses={404: _ERRORS[404]})

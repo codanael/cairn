@@ -1,6 +1,78 @@
 {
   "components": {
     "schemas": {
+      "AttributeDefinition": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "data_type": {
+            "enum": [
+              "string",
+              "text",
+              "int",
+              "decimal",
+              "bool",
+              "date",
+              "timestamp",
+              "enum",
+              "ip",
+              "cidr",
+              "mac",
+              "ci_ref",
+              "json"
+            ],
+            "title": "Data Type",
+            "type": "string"
+          },
+          "enum_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The allowed values of an `enum`; null for other types",
+            "title": "Enum Values"
+          },
+          "is_required": {
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ref_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `ci_ref`: the class the CI must be of; null means any",
+            "title": "Ref Class"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "data_type",
+          "enum_values",
+          "ref_class",
+          "is_required"
+        ],
+        "title": "AttributeDefinition",
+        "type": "object"
+      },
       "CI": {
         "properties": {
           "attrs": {
@@ -218,6 +290,20 @@
               }
             ],
             "title": "Name"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change the CI only if it is still at this version; else 409",
+            "title": "Row Version"
           }
         },
         "title": "CIPatch",
@@ -532,6 +618,30 @@
         "type": "object"
       },
       "JsonValue": {},
+      "LifecycleState": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "is_operational": {
+            "description": "Operational CIs carry and receive impact",
+            "title": "Is Operational",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "is_operational"
+        ],
+        "title": "LifecycleState",
+        "type": "object"
+      },
       "Relationship": {
         "properties": {
           "attrs": {
@@ -627,6 +737,60 @@
           "target_id"
         ],
         "title": "RelationshipIn",
+        "type": "object"
+      },
+      "RelationshipRule": {
+        "properties": {
+          "direction": {
+            "description": "`outgoing`: a CI of this class is the source; `incoming`: it is the target",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "label": {
+            "description": "The relationship read from this class, e.g. `runs on` or `hosts`",
+            "title": "Label",
+            "type": "string"
+          },
+          "max_targets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `outgoing`: most targets per source; null means no limit",
+            "title": "Max Targets"
+          },
+          "other_class": {
+            "description": "Code of the class at the other end; its subclasses are allowed too",
+            "title": "Other Class",
+            "type": "string"
+          },
+          "other_class_label": {
+            "title": "Other Class Label",
+            "type": "string"
+          },
+          "rel_type": {
+            "description": "Code of the relationship type, e.g. `runs_on`",
+            "title": "Rel Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rel_type",
+          "direction",
+          "label",
+          "other_class",
+          "other_class_label",
+          "max_targets"
+        ],
+        "title": "RelationshipRule",
         "type": "object"
       },
       "SinglePointOfFailure": {
@@ -881,7 +1045,7 @@
         "operationId": "create_ci",
         "parameters": [
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -894,12 +1058,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -912,12 +1076,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -930,7 +1094,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }
@@ -982,7 +1146,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -995,12 +1159,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -1013,12 +1177,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -1031,7 +1195,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }
@@ -1105,7 +1269,7 @@
         ]
       },
       "patch": {
-        "description": "Change the name, lifecycle or attributes of a CI.",
+        "description": "Change the name, lifecycle or attributes of a CI.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
         "operationId": "update_ci",
         "parameters": [
           {
@@ -1119,7 +1283,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1132,12 +1296,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -1150,12 +1314,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -1168,7 +1332,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }
@@ -1196,6 +1360,9 @@
           },
           "404": {
             "description": "No such item"
+          },
+          "409": {
+            "description": "The CI changed since `row_version`: read it again"
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
@@ -1417,6 +1584,106 @@
         ]
       }
     },
+    "/classes/{code}/attributes": {
+      "get": {
+        "description": "The attributes a CI of this class may have, inherited ones included, root class first.",
+        "operationId": "class_attributes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AttributeDefinition"
+                  },
+                  "title": "Response Class Attributes",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such item"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Class Attributes",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/classes/{code}/relationship-rules": {
+      "get": {
+        "description": "The relationships a CI of this class may have, in both directions, read from its side.",
+        "operationId": "class_relationship_rules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RelationshipRule"
+                  },
+                  "title": "Response Class Relationship Rules",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such item"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Class Relationship Rules",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/healthz": {
       "get": {
         "description": "200 while the process is alive. Never touches PostgreSQL.",
@@ -1434,6 +1701,32 @@
           }
         },
         "summary": "Liveness"
+      }
+    },
+    "/lifecycle-states": {
+      "get": {
+        "description": "The lifecycle states a CI can be in, in their natural order.",
+        "operationId": "list_lifecycle_states",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LifecycleState"
+                  },
+                  "title": "Response List Lifecycle States",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Lifecycle States",
+        "tags": [
+          "cmdb"
+        ]
       }
     },
     "/readyz": {
@@ -1471,7 +1764,7 @@
         "operationId": "create_relationship",
         "parameters": [
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1484,12 +1777,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -1502,12 +1795,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -1520,7 +1813,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }
@@ -1572,7 +1865,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1585,12 +1878,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -1603,12 +1896,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -1621,7 +1914,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }
