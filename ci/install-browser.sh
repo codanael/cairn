@@ -64,11 +64,16 @@ present() { [[ -e "/usr/lib64/$1" || -e "/lib64/$1" ]]; }
 for so in "${needed[@]}"; do
 	present "$so" && continue
 	# The library and what it links to, resolved inside the UBI root.
-	chroot "$root" ldd "/usr/lib64/$so" | awk -v so="$so" 'BEGIN { print "/usr/lib64/" so } /=> \// { print $3 }' |
-		while read -r path; do
-			name="${path##*/}"
-			present "$name" || cp -Ln "$root$path" "$BROWSER_LIBS/$name"
-		done
+	paths=("/usr/lib64/$so")
+	while read -r line; do
+		if [[ "$line" =~ "=> "(/[^ ]+) ]]; then
+			paths+=("${BASH_REMATCH[1]}")
+		fi
+	done < <(chroot "$root" ldd "/usr/lib64/$so")
+	for path in "${paths[@]}"; do
+		name="${path##*/}"
+		present "$name" || cp -Ln "$root$path" "$BROWSER_LIBS/$name"
+	done
 done
 # The browser has its own copy of fontconfig: it needs only /etc/fonts and font files.
 if [[ ! -e /etc/fonts/fonts.conf ]]; then
