@@ -163,7 +163,7 @@ describe('Auth', () => {
   it('sends the browser to the issuer with PKCE S256, a random state and nonce, kept in sessionStorage only', async () => {
     await start();
     expect(auth.status()).toBe('redirecting');
-    expect(browser.went.length).toBe(1);
+    await vi.waitFor(() => expect(browser.went.length).toBe(1));
     const url = new URL(browser.went[0]);
     expect(url.origin + url.pathname).toBe(DISCOVERY.authorization_endpoint);
     const sent = pending();
@@ -298,6 +298,7 @@ describe('Auth', () => {
     http.expectOne(TOKEN_URL).flush({ error: 'invalid_grant' }, { status: 400, statusText: 'Bad Request' });
     await flush();
     expect(auth.status()).toBe('redirecting');
+    await vi.waitFor(() => expect(browser.went.length).toBeGreaterThan(0));
     expect(browser.went[0]).toContain(DISCOVERY.authorization_endpoint);
   });
 
@@ -307,7 +308,7 @@ describe('Auth', () => {
     browser.went = [];
     auth.unauthorized();
     await flush();
-    expect(browser.went.length).toBe(1);
+    await vi.waitFor(() => expect(browser.went.length).toBe(1));
     expect(pending().retry).toBe(true);
     expect(pending().returnTo).toBe('/ui/jobs');
 
@@ -322,7 +323,7 @@ describe('Auth', () => {
     await finished;
     auth.unauthorized();
     await flush();
-    expect(browser.went.length).toBe(1);
+    await vi.waitFor(() => expect(browser.went.length).toBe(1));
     expect(auth.status()).toBe('error');
 
     // Later, a 401 signs in again.
@@ -330,7 +331,7 @@ describe('Auth', () => {
     browser.time += RETRY_WINDOW_MS + 1;
     auth.unauthorized();
     await flush();
-    expect(browser.went.length).toBe(2);
+    await vi.waitFor(() => expect(browser.went.length).toBe(2));
   });
 
   it('does not bring the tokens back when the user signs out while a refresh runs', async () => {
@@ -378,6 +379,7 @@ describe('Auth', () => {
     await flush();
     await flush();
     expect(auth.status()).toBe('redirecting');
+    await vi.waitFor(() => expect(browser.went.length).toBeGreaterThan(0));
     expect(browser.went[0]).toContain(DISCOVERY.authorization_endpoint);
   });
 
@@ -400,7 +402,7 @@ describe('Auth', () => {
     expect(browser.went).toEqual([]);
     await auth.signInAgain();
     expect(pending().returnTo).toBe('/ui/');
-    expect(browser.went.length).toBe(1);
+    await vi.waitFor(() => expect(browser.went.length).toBe(1));
   });
 });
 
