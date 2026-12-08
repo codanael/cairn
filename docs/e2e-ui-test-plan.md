@@ -99,7 +99,8 @@ in a separate CI job.
   3. start the API with uvicorn on `127.0.0.1` and a free port, in a
      background thread, with the built UI;
   4. give each test a fresh browser page on `http://127.0.0.1:<port>/ui/`.
-- On your machine: run `ci/e2e`. Or, without containers: `npm ci` in `ui/`,
+- On your machine: run `ci/e2e` (tested with docker; podman should work
+  but is untested). Or, without containers: `npm ci` in `ui/`,
   `uv sync`, `uv run playwright install chromium-headless-shell`, then
   `uv run pytest tests/test_e2e_ui.py` (with `PG_BIN` set). Set
   `CAIRN_E2E_BROWSER` to use another Chromium binary.

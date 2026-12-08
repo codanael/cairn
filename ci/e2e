@@ -15,7 +15,7 @@
 # The browser container fetches the playwright npm package once at start, so it needs the npm registry.
 #
 # Environment:
-#   CAIRN_CONTAINER_ENGINE     podman | docker (default: first one found)
+#   CAIRN_CONTAINER_ENGINE     podman | docker (default: first one found; CI uses docker, podman is untested)
 #   CAIRN_PLAYWRIGHT_IMAGE     the browser image, e.g. from an internal mirror (default: below)
 #   npm_config_registry        npm registry for the playwright npm package (internal mirror)
 #   CAIRN_CHECK_IMAGE_TAG      passed on to ci/in-container
@@ -41,6 +41,8 @@ fi
 export CAIRN_CONTAINER_ENGINE="$engine"
 
 cd "$(git rev-parse --show-toplevel)"
+# The tests must run in the check image, inside the browser's network namespace.
+unset CAIRN_NATIVE CAIRN_CHECK_IMAGE
 
 name="cairn-e2e-browser-$$"
 run=("$engine" run -d --init --name "$name" --user pwuser --workdir /home/pwuser)
@@ -49,11 +51,13 @@ for var in npm_config_registry HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_
 		run+=(-e "$var")
 	fi
 done
-trap '"$engine" rm -f "$name" >/dev/null 2>&1 || true' EXIT
+remove=("$engine" rm -f)
+[[ "$engine" == podman ]] && remove+=(--depend) # podman also removes a check container still in this namespace
+trap '"${remove[@]}" "$name" >/dev/null 2>&1 || true' EXIT
 "${run[@]}" "$image" npx -y "playwright@$PLAYWRIGHT_VERSION" run-server --port 3000 --host 127.0.0.1 >/dev/null
 
 deadline=$((SECONDS + 180))
-until "$engine" logs "$name" 2>&1 | grep -q 'Listening on'; do
+until [[ "$("$engine" logs "$name" 2>&1)" == *"Listening on"* ]]; do
 	running="$("$engine" container inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo false)"
 	if [[ "$running" != true ]] || ((SECONDS > deadline)); then
 		echo "e2e: the browser server did not start:" >&2
