@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Job, Schedule } from './api';
 import { ApiError, ApiService } from './api.service';
+import { Auth } from './auth';
 import { Author } from './author';
 import { errorText } from './format';
 
@@ -74,7 +75,9 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
               <th scope="col">On</th>
               <th scope="col">Next run (UTC)</th>
               <th scope="col">Last job (UTC)</th>
-              <th scope="col"><span class="visually-hidden">Actions</span></th>
+              @if (auth.canWrite()) {
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -97,14 +100,16 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
                     —
                   }
                 </td>
-                <td>
-                  <div class="actions">
-                    <button type="button" [disabled]="busy()" [attr.aria-label]="(s.enabled ? 'Turn off ' : 'Turn on ') + s.name" (click)="toggle(s)">
-                      {{ s.enabled ? 'Turn off' : 'Turn on' }}
-                    </button>
-                    <button type="button" [disabled]="busy()" [attr.aria-label]="'Run ' + s.name + ' now'" (click)="run(s)">Run now</button>
-                  </div>
-                </td>
+                @if (auth.canWrite()) {
+                  <td>
+                    <div class="actions">
+                      <button type="button" [disabled]="busy()" [attr.aria-label]="(s.enabled ? 'Turn off ' : 'Turn on ') + s.name" (click)="toggle(s)">
+                        {{ s.enabled ? 'Turn off' : 'Turn on' }}
+                      </button>
+                      <button type="button" [disabled]="busy()" [attr.aria-label]="'Run ' + s.name + ' now'" (click)="run(s)">Run now</button>
+                    </div>
+                  </td>
+                }
               </tr>
             }
           </tbody>
@@ -185,6 +190,7 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
 export class Jobs {
   private readonly api = inject(ApiService);
   private readonly author = inject(Author);
+  protected readonly auth = inject(Auth);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 

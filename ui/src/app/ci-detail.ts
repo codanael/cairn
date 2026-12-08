@@ -4,6 +4,7 @@ import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Ci, CiRelationship, Version } from './api';
 import { ApiError, ApiService } from './api.service';
+import { Auth } from './auth';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
@@ -30,7 +31,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (ci(); as c) {
       <h1>{{ c.name }}</h1>
-      @if (!c.deleted_at) {
+      @if (!c.deleted_at && auth.canWrite()) {
         <div class="actions">
           <a [routerLink]="['/cis', c.id, 'edit']">Edit</a>
           @if (!confirmDelete()) {
@@ -99,7 +100,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
                   <li>
                     <a [routerLink]="['/cis', r.ci.id]">{{ r.ci.name }}</a>
                     <span class="muted"> · {{ classLabel(r.ci.class) }}</span>
-                    @if (!c.deleted_at) {
+                    @if (!c.deleted_at && auth.canWrite()) {
                       @if (unlinking() === r.id) {
                         <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
                           <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
@@ -132,7 +133,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
         }
       }
 
-      @if (!c.deleted_at) {
+      @if (!c.deleted_at && auth.canWrite()) {
         <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
       }
 
@@ -196,6 +197,7 @@ export class CiDetail {
   private readonly title = inject(Title);
   private readonly router = inject(Router);
   private readonly writer = inject(Author);
+  protected readonly auth = inject(Auth);
 
   protected readonly ci = signal<Ci | null>(null);
   protected readonly failure = signal<string | null>(null);

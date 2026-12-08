@@ -14,6 +14,9 @@ served by the real API, on a real PostgreSQL. This plan fills that gap.
 
 Phases 1 and 2 are built: `tests/test_e2e_ui.py` (read) and
 `tests/test_e2e_edit.py` (write). The `e2e` CI job runs them with `ci/e2e`.
+`tests/test_e2e_sign_in.py` runs the app with sign-in on. The browser may
+not reach another host, so that app also serves a stub OIDC issuer under
+`/test-issuer`, for these tests only.
 
 ## What we have today
 

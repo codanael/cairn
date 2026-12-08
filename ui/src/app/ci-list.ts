@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, CiPage } from './api';
 import { ApiError, ApiService } from './api.service';
+import { Auth } from './auth';
 import { classOptions, errorText, words } from './format';
 
 const PAGE_SIZE = 50;
@@ -13,10 +14,12 @@ const PAGE_SIZE = 50;
   imports: [DatePipe, RouterLink],
   template: `
     <h1>Configuration items</h1>
-    <p class="actions">
-      <a routerLink="/cis/new" [queryParams]="cls() ? { class: cls() } : {}">New configuration item</a>
-      <a routerLink="/import">Import from a CSV file</a>
-    </p>
+    @if (auth.canWrite()) {
+      <p class="actions">
+        <a routerLink="/cis/new" [queryParams]="cls() ? { class: cls() } : {}">New configuration item</a>
+        <a routerLink="/import">Import from a CSV file</a>
+      </p>
+    }
     <div class="filters" role="search">
       <label>
         Name
@@ -94,6 +97,7 @@ const PAGE_SIZE = 50;
   `,
 })
 export class CiList {
+  protected readonly auth = inject(Auth);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
