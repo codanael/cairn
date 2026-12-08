@@ -38,8 +38,21 @@ capabilities:
   value: {{ . | quote }}
 {{- end }}
 {{- end }}
+{{- /* The API and its Jobs. The worker serves no HTTP, so it gets no sign-in settings. */ -}}
 {{- define "cairn.env" -}}
 {{ include "cairn.envCommon" . }}
 - name: OTEL_SERVICE_NAME
   value: cairn-api
+- name: CAIRN_AUTH_MODE
+  value: {{ required "auth.mode is required: oidc or open" .Values.auth.mode | quote }}
+{{- if eq .Values.auth.mode "oidc" }}
+- name: CAIRN_OIDC_ISSUER
+  value: {{ required "auth.issuer is required with auth.mode oidc" .Values.auth.issuer | quote }}
+- name: CAIRN_OIDC_AUDIENCE
+  value: {{ required "auth.audience is required with auth.mode oidc" .Values.auth.audience | quote }}
+{{- with .Values.auth.clientId }}
+- name: CAIRN_OIDC_CLIENT_ID
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
 {{- end }}

@@ -419,12 +419,44 @@
       "ChangeSet": {
         "properties": {
           "actor": {
+            "description": "Who: the preferred username of the token, or the declared `X-Actor` when sign-in is off",
             "title": "Actor",
             "type": "string"
+          },
+          "actor_subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Keycloak subject of the actor; null when sign-in was off",
+            "title": "Actor Subject"
           },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ui",
+                  "api",
+                  "csv",
+                  "sync",
+                  "job"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the change comes from; null for changes made before origins were recorded",
+            "title": "Origin"
           },
           "reason": {
             "anyOf": [
@@ -469,6 +501,50 @@
           "request_id"
         ],
         "title": "ChangeSet",
+        "type": "object"
+      },
+      "ClientConfig": {
+        "description": "What the web UI needs to sign in. Public: the UI reads it before anyone signs in.",
+        "properties": {
+          "auth_mode": {
+            "enum": [
+              "oidc",
+              "open"
+            ],
+            "title": "Auth Mode",
+            "type": "string"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "OIDC client of the web UI; null when sign-in is off",
+            "title": "Client Id"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "URL of the OIDC issuer (Keycloak realm); null when sign-in is off",
+            "title": "Issuer"
+          }
+        },
+        "required": [
+          "auth_mode",
+          "issuer",
+          "client_id"
+        ],
+        "title": "ClientConfig",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -950,6 +1026,71 @@
           "is_operational"
         ],
         "title": "LifecycleState",
+        "type": "object"
+      },
+      "Me": {
+        "description": "The caller, as the token says.",
+        "properties": {
+          "auth_mode": {
+            "description": "`oidc`: signed in with a token; `open`: sign-in is off",
+            "enum": [
+              "oidc",
+              "open"
+            ],
+            "title": "Auth Mode",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "preferred_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Username"
+          },
+          "roles": {
+            "description": "Cairn's roles of the caller, sorted; empty when sign-in is off",
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stable id of the user or machine in Keycloak; null when sign-in is off",
+            "title": "Subject"
+          }
+        },
+        "required": [
+          "auth_mode",
+          "subject",
+          "preferred_username",
+          "name",
+          "roles"
+        ],
+        "title": "Me",
         "type": "object"
       },
       "Relationship": {
@@ -1443,6 +1584,14 @@
         "title": "Version",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "bearerFormat": "JWT",
+        "description": "An access token of the Keycloak realm (`GET /config` gives the issuer). Needed when sign-in is on.",
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -1530,10 +1679,24 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List Cis",
         "tags": [
           "cmdb"
@@ -1544,7 +1707,7 @@
         "operationId": "create_ci",
         "parameters": [
           {
-            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1557,7 +1720,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
@@ -1595,6 +1758,28 @@
               ],
               "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
             }
           }
         ],
@@ -1619,10 +1804,24 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Create Ci",
         "tags": [
           "cmdb"
@@ -1645,7 +1844,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1658,7 +1857,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
@@ -1697,11 +1896,39 @@
               "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
             "description": "No such item"
@@ -1715,8 +1942,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Delete Ci",
         "tags": [
           "cmdb"
@@ -1748,6 +1983,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such item"
           },
@@ -1760,8 +2001,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get Ci",
         "tags": [
           "cmdb"
@@ -1782,7 +2031,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1795,7 +2044,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
@@ -1834,6 +2083,28 @@
               "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
           }
         ],
         "requestBody": {
@@ -1857,6 +2128,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such item"
           },
@@ -1865,8 +2142,16 @@
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Update Ci",
         "tags": [
           "cmdb"
@@ -1904,6 +2189,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such item"
           },
@@ -1916,8 +2207,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "History",
         "tags": [
           "cmdb"
@@ -1986,6 +2285,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such item"
           },
@@ -1998,8 +2303,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Impact",
         "tags": [
           "cmdb"
@@ -2037,6 +2350,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such item"
           },
@@ -2049,8 +2368,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Ci Relationships",
         "tags": [
           "cmdb"
@@ -2075,8 +2402,22 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List Classes",
         "tags": [
           "cmdb"
@@ -2113,6 +2454,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such item"
           },
@@ -2125,8 +2472,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Class Attributes",
         "tags": [
           "cmdb"
@@ -2163,6 +2518,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such item"
           },
@@ -2175,11 +2536,41 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Class Relationship Rules",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/config": {
+      "get": {
+        "description": "The sign-in settings for the web UI. Needs no token.",
+        "operationId": "client_config",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Client Config",
+        "tags": [
+          "auth"
         ]
       }
     },
@@ -2220,7 +2611,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -2233,7 +2624,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
@@ -2296,6 +2687,12 @@
             },
             "description": "What each row does, or would do without `apply`"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "413": {
             "description": "The file is larger than 10 MiB"
           },
@@ -2320,8 +2717,16 @@
               }
             },
             "description": "The file cannot be read, or (with `apply`) a row has an error and nothing was written"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Import Cis",
         "tags": [
           "cmdb"
@@ -2346,7 +2751,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -2359,7 +2764,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
@@ -2422,6 +2827,12 @@
             },
             "description": "What each row does, or would do without `apply`"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "413": {
             "description": "The file is larger than 10 MiB"
           },
@@ -2446,8 +2857,16 @@
               }
             },
             "description": "The file cannot be read, or (with `apply`) a row has an error and nothing was written"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Import Relationships",
         "tags": [
           "cmdb"
@@ -2530,6 +2949,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2539,8 +2964,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List Jobs",
         "tags": [
           "jobs"
@@ -2565,8 +2998,22 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List Schedules",
         "tags": [
           "jobs"
@@ -2590,7 +3037,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -2603,7 +3050,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           }
@@ -2629,6 +3076,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such schedule"
           },
@@ -2641,8 +3094,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Update Schedule",
         "tags": [
           "jobs"
@@ -2693,6 +3154,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such schedule, and no history"
           },
@@ -2705,8 +3172,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List Schedule Events",
         "tags": [
           "jobs"
@@ -2730,7 +3205,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -2743,7 +3218,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           }
@@ -2759,6 +3234,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such schedule"
           },
@@ -2771,8 +3252,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Run Schedule",
         "tags": [
           "jobs"
@@ -2797,11 +3286,58 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List Lifecycle States",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/me": {
+      "get": {
+        "description": "Who the caller is and their roles. Needs no role: `roles` is empty for a user without access.",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Me",
+        "tags": [
+          "auth"
         ]
       }
     },
@@ -2840,7 +3376,7 @@
         "operationId": "create_relationship",
         "parameters": [
           {
-            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -2853,7 +3389,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
@@ -2891,6 +3427,28 @@
               ],
               "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
             }
           }
         ],
@@ -2915,10 +3473,24 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Create Relationship",
         "tags": [
           "cmdb"
@@ -2941,7 +3513,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -2954,7 +3526,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
@@ -2993,11 +3565,39 @@
               "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
             "description": "No such item"
@@ -3011,8 +3611,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Delete Relationship",
         "tags": [
           "cmdb"
@@ -3044,6 +3652,12 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
           "404": {
             "description": "No such item"
           },
@@ -3056,8 +3670,16 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get Relationship",
         "tags": [
           "cmdb"
@@ -3082,8 +3704,22 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Single Points Of Failure",
         "tags": [
           "cmdb"

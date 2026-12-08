@@ -94,10 +94,13 @@ if [[ -z "$db_secret" ]]; then
 fi
 cd_info "deploying Cairn $version (migrations first)"
 cd_helm_unstick "$release" "$ns"
+# Sign-in is off (auth.mode=open) on purpose: this environment has no Keycloak URL yet (ADR 0011). Switch to
+# --set-string auth.mode=oidc with auth.issuer and auth.audience as soon as it has one.
 helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn" "${helm_common[@]}" \
 	--set-string "image.repository=$pull_registry/$ns/cairn-api" \
 	--set-string "image.tag=$version" \
 	--set-string "database.secretName=$db_secret" \
+	--set-string "auth.mode=open" \
 	--set "demoData.enabled=$demo_data" \
 	--wait --timeout 10m --atomic
 

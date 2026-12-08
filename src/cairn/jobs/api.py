@@ -21,6 +21,7 @@ from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, stat
 from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from cairn.auth.api import identity
 from cairn.db import http_error
 from cairn.jobs import store
 from cairn.jobs.registry import REGISTRY, Handler, JobContext, Payload, Registry, Result
@@ -97,13 +98,19 @@ _ERRORS: dict[int | str, dict[str, object]] = {404: {"description": "No such sch
 
 Actor = Annotated[
     str | None,
-    Header(alias="X-Actor", description="Who makes the change (until sign-in exists); may be percent-encoded UTF-8"),
+    Header(
+        alias="X-Actor",
+        description="Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+    ),
 ]
 ScheduleName = Annotated[str, Path(max_length=100, pattern=_NAME_PATTERN)]
 
 
-def _actor(value: str | None) -> str:
-    """Until authentication (#12) the actor is whatever the caller declares, as in the CMDB module."""
+def _actor(request: Request, value: str | None) -> str:
+    """Signed in, the actor is the token's user; with sign-in off, whatever the caller declares (CMDB module too)."""
+    who = identity(request).actor
+    if who is not None:
+        return who
     if value is None or not value.strip():
         return "anonymous"
     try:
@@ -160,7 +167,7 @@ async def list_schedules(request: Request) -> list[Schedule]:
 @router.post("/jobs/schedules/{name}/run", operation_id="run_schedule", status_code=201, responses=_ERRORS)
 async def run_schedule(name: ScheduleName, request: Request, x_actor: Actor = None) -> Job:
     """Add a job of this schedule to the queue now, also when the schedule is off. Its next run does not change."""
-    actor = _actor(x_actor)
+    actor = _actor(request, x_actor)
     async with _db(request) as db:
         row = await db.fetch("run schedule", store.RUN_SCHEDULE, {"name": name, "actor": actor})
     return Job.model_validate(_or_404(row))
@@ -169,7 +176,7 @@ async def run_schedule(name: ScheduleName, request: Request, x_actor: Actor = No
 @router.patch("/jobs/schedules/{name}", operation_id="update_schedule", responses=_ERRORS)
 async def update_schedule(name: ScheduleName, body: SchedulePatch, request: Request, x_actor: Actor = None) -> Schedule:
     """Turn a schedule on or off. Turned on again, it runs at its next time from now; missed runs are skipped."""
-    actor = _actor(x_actor)
+    actor = _actor(request, x_actor)
     async with _db(request) as db:
         row = await db.fetch(
             "update schedule", store.SET_SCHEDULE_ENABLED, {"name": name, "enabled": body.enabled, "actor": actor}

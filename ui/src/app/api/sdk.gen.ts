@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SinglePointsOfFailureData, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
+import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, MeData, MeErrors, MeResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -23,7 +23,11 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  *
  * A page of CIs that are not deleted, sorted by name, with the total count.
  */
-export const listCis = <ThrowOnError extends boolean = false>(options?: Options<ListCisData, ThrowOnError>): RequestResult<ListCisResponses, ListCisErrors, ThrowOnError> => (options?.client ?? client).get<ListCisResponses, ListCisErrors, ThrowOnError>({ url: '/cis', ...options });
+export const listCis = <ThrowOnError extends boolean = false>(options?: Options<ListCisData, ThrowOnError>): RequestResult<ListCisResponses, ListCisErrors, ThrowOnError> => (options?.client ?? client).get<ListCisResponses, ListCisErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis',
+    ...options
+});
 
 /**
  * Create Ci
@@ -31,6 +35,7 @@ export const listCis = <ThrowOnError extends boolean = false>(options?: Options<
  * Create a CI of any concrete class.
  */
 export const createCi = <ThrowOnError extends boolean = false>(options: Options<CreateCiData, ThrowOnError>): RequestResult<CreateCiResponses, CreateCiErrors, ThrowOnError> => (options.client ?? client).post<CreateCiResponses, CreateCiErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/cis',
     ...options,
     headers: {
@@ -44,14 +49,22 @@ export const createCi = <ThrowOnError extends boolean = false>(options: Options<
  *
  * Soft delete: the CI and its history stay.
  */
-export const deleteCi = <ThrowOnError extends boolean = false>(options: Options<DeleteCiData, ThrowOnError>): RequestResult<DeleteCiResponses, DeleteCiErrors, ThrowOnError> => (options.client ?? client).delete<DeleteCiResponses, DeleteCiErrors, ThrowOnError>({ url: '/cis/{ci_id}', ...options });
+export const deleteCi = <ThrowOnError extends boolean = false>(options: Options<DeleteCiData, ThrowOnError>): RequestResult<DeleteCiResponses, DeleteCiErrors, ThrowOnError> => (options.client ?? client).delete<DeleteCiResponses, DeleteCiErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}',
+    ...options
+});
 
 /**
  * Get Ci
  *
  * A CI, deleted or not.
  */
-export const getCi = <ThrowOnError extends boolean = false>(options: Options<GetCiData, ThrowOnError>): RequestResult<GetCiResponses, GetCiErrors, ThrowOnError> => (options.client ?? client).get<GetCiResponses, GetCiErrors, ThrowOnError>({ url: '/cis/{ci_id}', ...options });
+export const getCi = <ThrowOnError extends boolean = false>(options: Options<GetCiData, ThrowOnError>): RequestResult<GetCiResponses, GetCiErrors, ThrowOnError> => (options.client ?? client).get<GetCiResponses, GetCiErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}',
+    ...options
+});
 
 /**
  * Update Ci
@@ -61,6 +74,7 @@ export const getCi = <ThrowOnError extends boolean = false>(options: Options<Get
  * Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
  */
 export const updateCi = <ThrowOnError extends boolean = false>(options: Options<UpdateCiData, ThrowOnError>): RequestResult<UpdateCiResponses, UpdateCiErrors, ThrowOnError> => (options.client ?? client).patch<UpdateCiResponses, UpdateCiErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/cis/{ci_id}',
     ...options,
     headers: {
@@ -74,7 +88,11 @@ export const updateCi = <ThrowOnError extends boolean = false>(options: Options<
  *
  * Versions of the CI and of its relationships, oldest first, each with its diff and change set.
  */
-export const history_ = <ThrowOnError extends boolean = false>(options: Options<HistoryData, ThrowOnError>): RequestResult<HistoryResponses, HistoryErrors, ThrowOnError> => (options.client ?? client).get<HistoryResponses, HistoryErrors, ThrowOnError>({ url: '/cis/{ci_id}/history', ...options });
+export const history_ = <ThrowOnError extends boolean = false>(options: Options<HistoryData, ThrowOnError>): RequestResult<HistoryResponses, HistoryErrors, ThrowOnError> => (options.client ?? client).get<HistoryResponses, HistoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}/history',
+    ...options
+});
 
 /**
  * Impact
@@ -83,35 +101,62 @@ export const history_ = <ThrowOnError extends boolean = false>(options: Options<
  *
  * A CI is `down` when it has no working provider left and `degraded` when a redundant provider still works.
  */
-export const impact = <ThrowOnError extends boolean = false>(options: Options<ImpactData, ThrowOnError>): RequestResult<ImpactResponses, ImpactErrors, ThrowOnError> => (options.client ?? client).get<ImpactResponses, ImpactErrors, ThrowOnError>({ url: '/cis/{ci_id}/impact', ...options });
+export const impact = <ThrowOnError extends boolean = false>(options: Options<ImpactData, ThrowOnError>): RequestResult<ImpactResponses, ImpactErrors, ThrowOnError> => (options.client ?? client).get<ImpactResponses, ImpactErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}/impact',
+    ...options
+});
 
 /**
  * Ci Relationships
  *
  * The relationships of a CI in both directions, not deleted, each with the CI at the other end.
  */
-export const ciRelationships = <ThrowOnError extends boolean = false>(options: Options<CiRelationshipsData, ThrowOnError>): RequestResult<CiRelationshipsResponses, CiRelationshipsErrors, ThrowOnError> => (options.client ?? client).get<CiRelationshipsResponses, CiRelationshipsErrors, ThrowOnError>({ url: '/cis/{ci_id}/relationships', ...options });
+export const ciRelationships = <ThrowOnError extends boolean = false>(options: Options<CiRelationshipsData, ThrowOnError>): RequestResult<CiRelationshipsResponses, CiRelationshipsErrors, ThrowOnError> => (options.client ?? client).get<CiRelationshipsResponses, CiRelationshipsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}/relationships',
+    ...options
+});
 
 /**
  * List Classes
  *
  * The classes of the metamodel, parents before children.
  */
-export const listClasses = <ThrowOnError extends boolean = false>(options?: Options<ListClassesData, ThrowOnError>): RequestResult<ListClassesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListClassesResponses, unknown, ThrowOnError>({ url: '/classes', ...options });
+export const listClasses = <ThrowOnError extends boolean = false>(options?: Options<ListClassesData, ThrowOnError>): RequestResult<ListClassesResponses, ListClassesErrors, ThrowOnError> => (options?.client ?? client).get<ListClassesResponses, ListClassesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/classes',
+    ...options
+});
 
 /**
  * Class Attributes
  *
  * The attributes a CI of this class may have, inherited ones included, root class first.
  */
-export const classAttributes = <ThrowOnError extends boolean = false>(options: Options<ClassAttributesData, ThrowOnError>): RequestResult<ClassAttributesResponses, ClassAttributesErrors, ThrowOnError> => (options.client ?? client).get<ClassAttributesResponses, ClassAttributesErrors, ThrowOnError>({ url: '/classes/{code}/attributes', ...options });
+export const classAttributes = <ThrowOnError extends boolean = false>(options: Options<ClassAttributesData, ThrowOnError>): RequestResult<ClassAttributesResponses, ClassAttributesErrors, ThrowOnError> => (options.client ?? client).get<ClassAttributesResponses, ClassAttributesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/classes/{code}/attributes',
+    ...options
+});
 
 /**
  * Class Relationship Rules
  *
  * The relationships a CI of this class may have, in both directions, read from its side.
  */
-export const classRelationshipRules = <ThrowOnError extends boolean = false>(options: Options<ClassRelationshipRulesData, ThrowOnError>): RequestResult<ClassRelationshipRulesResponses, ClassRelationshipRulesErrors, ThrowOnError> => (options.client ?? client).get<ClassRelationshipRulesResponses, ClassRelationshipRulesErrors, ThrowOnError>({ url: '/classes/{code}/relationship-rules', ...options });
+export const classRelationshipRules = <ThrowOnError extends boolean = false>(options: Options<ClassRelationshipRulesData, ThrowOnError>): RequestResult<ClassRelationshipRulesResponses, ClassRelationshipRulesErrors, ThrowOnError> => (options.client ?? client).get<ClassRelationshipRulesResponses, ClassRelationshipRulesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/classes/{code}/relationship-rules',
+    ...options
+});
+
+/**
+ * Client Config
+ *
+ * The sign-in settings for the web UI. Needs no token.
+ */
+export const clientConfig = <ThrowOnError extends boolean = false>(options?: Options<ClientConfigData, ThrowOnError>): RequestResult<ClientConfigResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ClientConfigResponses, unknown, ThrowOnError>({ url: '/config', ...options });
 
 /**
  * Liveness
@@ -133,6 +178,7 @@ export const healthz = <ThrowOnError extends boolean = false>(options?: Options<
  */
 export const importCis = <ThrowOnError extends boolean = false>(options: Options<ImportCisData, ThrowOnError>): RequestResult<ImportCisResponses, ImportCisErrors, ThrowOnError> => (options.client ?? client).post<ImportCisResponses, ImportCisErrors, ThrowOnError>({
     bodySerializer: null,
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/imports/cis',
     ...options,
     headers: {
@@ -152,6 +198,7 @@ export const importCis = <ThrowOnError extends boolean = false>(options: Options
  */
 export const importRelationships = <ThrowOnError extends boolean = false>(options: Options<ImportRelationshipsData, ThrowOnError>): RequestResult<ImportRelationshipsResponses, ImportRelationshipsErrors, ThrowOnError> => (options.client ?? client).post<ImportRelationshipsResponses, ImportRelationshipsErrors, ThrowOnError>({
     bodySerializer: null,
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/imports/relationships',
     ...options,
     headers: {
@@ -165,14 +212,22 @@ export const importRelationships = <ThrowOnError extends boolean = false>(option
  *
  * The most recent jobs, newest first.
  */
-export const listJobs = <ThrowOnError extends boolean = false>(options?: Options<ListJobsData, ThrowOnError>): RequestResult<ListJobsResponses, ListJobsErrors, ThrowOnError> => (options?.client ?? client).get<ListJobsResponses, ListJobsErrors, ThrowOnError>({ url: '/jobs', ...options });
+export const listJobs = <ThrowOnError extends boolean = false>(options?: Options<ListJobsData, ThrowOnError>): RequestResult<ListJobsResponses, ListJobsErrors, ThrowOnError> => (options?.client ?? client).get<ListJobsResponses, ListJobsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/jobs',
+    ...options
+});
 
 /**
  * List Schedules
  *
  * Every schedule, by name, each with its most recent job.
  */
-export const listSchedules = <ThrowOnError extends boolean = false>(options?: Options<ListSchedulesData, ThrowOnError>): RequestResult<ListSchedulesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListSchedulesResponses, unknown, ThrowOnError>({ url: '/jobs/schedules', ...options });
+export const listSchedules = <ThrowOnError extends boolean = false>(options?: Options<ListSchedulesData, ThrowOnError>): RequestResult<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError> => (options?.client ?? client).get<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/jobs/schedules',
+    ...options
+});
 
 /**
  * Update Schedule
@@ -180,6 +235,7 @@ export const listSchedules = <ThrowOnError extends boolean = false>(options?: Op
  * Turn a schedule on or off. Turned on again, it runs at its next time from now; missed runs are skipped.
  */
 export const updateSchedule = <ThrowOnError extends boolean = false>(options: Options<UpdateScheduleData, ThrowOnError>): RequestResult<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/jobs/schedules/{name}',
     ...options,
     headers: {
@@ -195,21 +251,44 @@ export const updateSchedule = <ThrowOnError extends boolean = false>(options: Op
  *
  * The history stays after the schedule is deleted.
  */
-export const listScheduleEvents = <ThrowOnError extends boolean = false>(options: Options<ListScheduleEventsData, ThrowOnError>): RequestResult<ListScheduleEventsResponses, ListScheduleEventsErrors, ThrowOnError> => (options.client ?? client).get<ListScheduleEventsResponses, ListScheduleEventsErrors, ThrowOnError>({ url: '/jobs/schedules/{name}/events', ...options });
+export const listScheduleEvents = <ThrowOnError extends boolean = false>(options: Options<ListScheduleEventsData, ThrowOnError>): RequestResult<ListScheduleEventsResponses, ListScheduleEventsErrors, ThrowOnError> => (options.client ?? client).get<ListScheduleEventsResponses, ListScheduleEventsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/jobs/schedules/{name}/events',
+    ...options
+});
 
 /**
  * Run Schedule
  *
  * Add a job of this schedule to the queue now, also when the schedule is off. Its next run does not change.
  */
-export const runSchedule = <ThrowOnError extends boolean = false>(options: Options<RunScheduleData, ThrowOnError>): RequestResult<RunScheduleResponses, RunScheduleErrors, ThrowOnError> => (options.client ?? client).post<RunScheduleResponses, RunScheduleErrors, ThrowOnError>({ url: '/jobs/schedules/{name}/run', ...options });
+export const runSchedule = <ThrowOnError extends boolean = false>(options: Options<RunScheduleData, ThrowOnError>): RequestResult<RunScheduleResponses, RunScheduleErrors, ThrowOnError> => (options.client ?? client).post<RunScheduleResponses, RunScheduleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/jobs/schedules/{name}/run',
+    ...options
+});
 
 /**
  * List Lifecycle States
  *
  * The lifecycle states a CI can be in, in their natural order.
  */
-export const listLifecycleStates = <ThrowOnError extends boolean = false>(options?: Options<ListLifecycleStatesData, ThrowOnError>): RequestResult<ListLifecycleStatesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListLifecycleStatesResponses, unknown, ThrowOnError>({ url: '/lifecycle-states', ...options });
+export const listLifecycleStates = <ThrowOnError extends boolean = false>(options?: Options<ListLifecycleStatesData, ThrowOnError>): RequestResult<ListLifecycleStatesResponses, ListLifecycleStatesErrors, ThrowOnError> => (options?.client ?? client).get<ListLifecycleStatesResponses, ListLifecycleStatesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/lifecycle-states',
+    ...options
+});
+
+/**
+ * Me
+ *
+ * Who the caller is and their roles. Needs no role: `roles` is empty for a user without access.
+ */
+export const me = <ThrowOnError extends boolean = false>(options?: Options<MeData, ThrowOnError>): RequestResult<MeResponses, MeErrors, ThrowOnError> => (options?.client ?? client).get<MeResponses, MeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/me',
+    ...options
+});
 
 /**
  * Readiness
@@ -224,6 +303,7 @@ export const readyz = <ThrowOnError extends boolean = false>(options?: Options<R
  * Link two CIs; a rule must allow the type between their classes.
  */
 export const createRelationship = <ThrowOnError extends boolean = false>(options: Options<CreateRelationshipData, ThrowOnError>): RequestResult<CreateRelationshipResponses, CreateRelationshipErrors, ThrowOnError> => (options.client ?? client).post<CreateRelationshipResponses, CreateRelationshipErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/relationships',
     ...options,
     headers: {
@@ -237,14 +317,22 @@ export const createRelationship = <ThrowOnError extends boolean = false>(options
  *
  * Soft delete: the relationship and its history stay.
  */
-export const deleteRelationship = <ThrowOnError extends boolean = false>(options: Options<DeleteRelationshipData, ThrowOnError>): RequestResult<DeleteRelationshipResponses, DeleteRelationshipErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRelationshipResponses, DeleteRelationshipErrors, ThrowOnError>({ url: '/relationships/{rel_id}', ...options });
+export const deleteRelationship = <ThrowOnError extends boolean = false>(options: Options<DeleteRelationshipData, ThrowOnError>): RequestResult<DeleteRelationshipResponses, DeleteRelationshipErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRelationshipResponses, DeleteRelationshipErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/relationships/{rel_id}',
+    ...options
+});
 
 /**
  * Get Relationship
  *
  * A relationship, deleted or not.
  */
-export const getRelationship = <ThrowOnError extends boolean = false>(options: Options<GetRelationshipData, ThrowOnError>): RequestResult<GetRelationshipResponses, GetRelationshipErrors, ThrowOnError> => (options.client ?? client).get<GetRelationshipResponses, GetRelationshipErrors, ThrowOnError>({ url: '/relationships/{rel_id}', ...options });
+export const getRelationship = <ThrowOnError extends boolean = false>(options: Options<GetRelationshipData, ThrowOnError>): RequestResult<GetRelationshipResponses, GetRelationshipErrors, ThrowOnError> => (options.client ?? client).get<GetRelationshipResponses, GetRelationshipErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/relationships/{rel_id}',
+    ...options
+});
 
 /**
  * Single Points Of Failure
@@ -254,4 +342,8 @@ export const getRelationship = <ThrowOnError extends boolean = false>(options: O
  * Instances with no live host or cluster recorded are listed too, as `unknown`.
  * Computed from stored data in SQL. Items whose HA data is missing are listed as `unknown`, never as safe.
  */
-export const singlePointsOfFailure = <ThrowOnError extends boolean = false>(options?: Options<SinglePointsOfFailureData, ThrowOnError>): RequestResult<SinglePointsOfFailureResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SinglePointsOfFailureResponses, unknown, ThrowOnError>({ url: '/reports/single-points-of-failure', ...options });
+export const singlePointsOfFailure = <ThrowOnError extends boolean = false>(options?: Options<SinglePointsOfFailureData, ThrowOnError>): RequestResult<SinglePointsOfFailureResponses, SinglePointsOfFailureErrors, ThrowOnError> => (options?.client ?? client).get<SinglePointsOfFailureResponses, SinglePointsOfFailureErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/reports/single-points-of-failure',
+    ...options
+});

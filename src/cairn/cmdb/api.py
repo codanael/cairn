@@ -5,6 +5,7 @@ Other modules import only this file. Validation of attributes and of class pairs
 """
 
 import uuid
+from dataclasses import replace
 from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import unquote
@@ -13,6 +14,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, 
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from cairn.auth.api import identity
 from cairn.cmdb import csv_rows, store
 
 router = APIRouter(tags=["cmdb"])
@@ -192,7 +194,15 @@ class SinglePointOfFailure(BaseModel):
 
 class ChangeSet(BaseModel):
     id: int
-    actor: str
+    actor: str = Field(
+        description="Who: the preferred username of the token, or the declared `X-Actor` when sign-in is off"
+    )
+    actor_subject: str | None = Field(
+        default=None, description="Keycloak subject of the actor; null when sign-in was off"
+    )
+    origin: Literal["ui", "api", "csv", "sync", "job"] | None = Field(
+        default=None, description="Where the change comes from; null for changes made before origins were recorded"
+    )
     reason: str | None
     ticket_ref: str | None
     request_id: uuid.UUID | None
@@ -215,18 +225,30 @@ def _text(value: str | None) -> str | None:
     return None if value is None else unquote(value, errors="strict") if "%" in value else value
 
 
-def _change(actor: str | None, reason: str | None, ticket: str | None) -> store.Change:
-    # Until authentication (#12) the actor is whatever the caller declares.
+def _change(
+    request: Request, actor: str | None, reason: str | None, ticket: str | None, origin: str | None
+) -> store.Change:
+    """The change set of a write. Signed in, the actor is the token's user; with sign-in off, the declared one."""
     try:
         actor, reason, ticket = _text(actor), _text(reason), _text(ticket)
     except UnicodeDecodeError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "change headers must be UTF-8") from exc
-    return store.Change(actor=actor or "anonymous", reason=reason, ticket=ticket)
+    who = identity(request)
+    if who.signed_in:
+        actor = who.actor
+    return store.Change(
+        actor=actor or "anonymous", reason=reason, ticket=ticket, origin=origin or "api", actor_subject=who.subject
+    )
 
 
 _ENCODED = "; may be percent-encoded UTF-8"
 Actor = Annotated[
-    str | None, Header(alias="X-Actor", description="Who makes the change (until sign-in exists)" + _ENCODED)
+    str | None,
+    Header(alias="X-Actor", description="Who makes the change, when sign-in is off (ignored when on)" + _ENCODED),
+]
+Origin = Annotated[
+    Literal["ui", "api"] | None,
+    Header(alias="X-Cairn-Origin", description="`ui` when the web UI makes the change; default `api`"),
 ]
 Reason = Annotated[str | None, Header(alias="X-Change-Reason", description="Why: stored in the change set" + _ENCODED)]
 Ticket = Annotated[str | None, Header(alias="X-Change-Ticket", description="Change or incident reference" + _ENCODED)]
@@ -246,10 +268,15 @@ def _or_422(row: object | None, what: str) -> object:
 
 @router.post("/cis", operation_id="create_ci", status_code=201, responses={422: _ERRORS[422]})
 async def create_ci(
-    body: CIIn, request: Request, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+    body: CIIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
 ) -> CI:
     """Create a CI of any concrete class."""
-    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch(
             "insert ci",
             store.CREATE_CI,
@@ -301,12 +328,13 @@ async def update_ci(
     x_actor: Actor = None,
     x_reason: Reason = None,
     x_ticket: Ticket = None,
+    x_origin: Origin = None,
 ) -> CI:
     """Change the name, lifecycle or attributes of a CI.
 
     Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
     """
-    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch(
             "update ci",
             store.UPDATE_CI,
@@ -325,20 +353,30 @@ async def update_ci(
 
 @router.delete("/cis/{ci_id}", operation_id="delete_ci", status_code=204, responses={404: _ERRORS[404]})
 async def delete_ci(
-    ci_id: uuid.UUID, request: Request, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+    ci_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
 ) -> Response:
     """Soft delete: the CI and its history stay."""
-    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         _or_404(await s.fetch("delete ci", store.DELETE_CI, {"id": ci_id}), "CI")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/relationships", operation_id="create_relationship", status_code=201, responses={422: _ERRORS[422]})
 async def create_relationship(
-    body: RelationshipIn, request: Request, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+    body: RelationshipIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
 ) -> Relationship:
     """Link two CIs; a rule must allow the type between their classes."""
-    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch(
             "insert relationship",
             store.CREATE_REL,
@@ -364,10 +402,15 @@ async def get_relationship(rel_id: uuid.UUID, request: Request) -> Relationship:
     "/relationships/{rel_id}", operation_id="delete_relationship", status_code=204, responses={404: _ERRORS[404]}
 )
 async def delete_relationship(
-    rel_id: uuid.UUID, request: Request, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+    rel_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
 ) -> Response:
     """Soft delete: the relationship and its history stay."""
-    async with store.session(request, _change(x_actor, x_reason, x_ticket)) as s:
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         _or_404(await s.fetch("delete relationship", store.DELETE_REL, {"id": rel_id}), "relationship")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -518,7 +561,7 @@ async def _run_import(
     request: Request, name: str, sql: str, params: dict[str, object], apply: bool, change: store.Change
 ) -> Response | ImportResult:
     reason = change.reason or "CSV import"
-    async with store.session(request, store.Change(change.actor, reason, change.ticket) if apply else None) as s:
+    async with store.session(request, replace(change, reason=reason) if apply else None) as s:
         row = await s.fetch(name, sql, {**params, "apply": apply})
     result = ImportResult.model_validate(row)
     if apply and not result.applied:
@@ -540,7 +583,7 @@ async def import_cis(
     nothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing
     when any row has an error.
     """
-    change = _change(x_actor, x_reason, x_ticket)
+    change = _change(request, x_actor, x_reason, x_ticket, "csv")  # a CSV import is always `csv`, from any client
     table = await _csv_table(request)
     try:
         rows = csv_rows.ci_rows(table)
@@ -566,7 +609,7 @@ async def import_relationships(
     A relationship that is already live is unchanged. Without `apply`, nothing is written. With it, everything is
     written in one transaction, or nothing when any row has an error.
     """
-    change = _change(x_actor, x_reason, x_ticket)
+    change = _change(request, x_actor, x_reason, x_ticket, "csv")  # a CSV import is always `csv`, from any client
     table = await _csv_table(request)
     try:
         rows = csv_rows.relationship_rows(table)

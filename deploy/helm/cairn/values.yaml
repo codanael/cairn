@@ -8,6 +8,18 @@ database:
   secretName: cairn-database
   secretKey: database-url
 logLevel: INFO
+auth:
+  # Sign-in of the API (ADR 0007, ADR 0011): `oidc` checks Keycloak bearer tokens, `open` has no sign-in (anyone
+  # who reaches the API can read and change everything; the API logs a warning at start).
+  # No default: an install must choose, else Helm stops with "auth.mode is required". The OpenShift deploy script
+  # passes `open` for now (no Keycloak URL there yet); switch it to `oidc` with issuer and audience when one exists.
+  mode: ""
+  # URL of the Keycloak realm, e.g. https://sso.example.org/realms/cairn. Required with `oidc`.
+  issuer: ""
+  # Client id that access tokens must name in `aud` (or `azp`). Required with `oidc`.
+  audience: ""
+  # Public client of the web UI. Empty: the audience.
+  clientId: ""
 # Optional OpenTelemetry collector, e.g. http://otel-collector:4318. Empty: no export.
 otlpEndpoint: ""
 route:

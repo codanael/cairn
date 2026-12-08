@@ -2,7 +2,9 @@
 #   docker build -f deploy/Dockerfile -t cairn-api .
 #
 # Run it with a read-only root filesystem, as OpenShift's restricted policy expects:
-#   docker run --read-only --cap-drop ALL -e CAIRN_DATABASE_URL=... cairn-api
+#   docker run --read-only --cap-drop ALL -e CAIRN_DATABASE_URL=... -e CAIRN_AUTH_MODE=oidc
+#     -e CAIRN_OIDC_ISSUER=https://sso.example.org/realms/cairn -e CAIRN_OIDC_AUDIENCE=cairn cairn-api
+# The API does not start without CAIRN_AUTH_MODE (oidc, or open for no sign-in: ADR 0011).
 # The service writes nothing to disk (bytecode writing is off, no temp files, no state).
 # Migrations run from the same image as a one-off job: `python -m cairn.migrate`.
 # The runtime base has no shell, so dependencies are installed in the builder stage and copied over.
