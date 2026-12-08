@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# e2e: run the end-to-end UI tests (tests/test_e2e_ui.py) against a browser from the official Playwright image.
+# e2e: run the end-to-end UI tests (tests/test_e2e_*.py: tests/test_e2e_ui.py, tests/test_e2e_edit.py and more)
+# against a browser from the official Playwright image.
 #
 #   ci/e2e [PYTEST ARGS...]
 #
@@ -69,4 +70,5 @@ done
 
 export CAIRN_CONTAINER_NETWORK="container:$name"
 export CAIRN_E2E_WS="ws://127.0.0.1:3000/"
-ci/in-container python3 -m pytest -q tests/test_e2e_ui.py "$@"
+# Every end-to-end test file: a new feature adds its own tests/test_e2e_<feature>.py, with no change here.
+ci/in-container python3 -m pytest -q tests/test_e2e_*.py "$@"

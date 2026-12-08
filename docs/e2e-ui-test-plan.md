@@ -12,8 +12,8 @@ soon create, edit and import CIs. Today the checks test the API and the
 Angular code in parts (unit tests in jsdom). Nothing opens the real UI,
 served by the real API, on a real PostgreSQL. This plan fills that gap.
 
-Phase 1 is built: the harness and the 10 tests below are in
-`tests/test_e2e_ui.py`, and the `e2e` CI job runs them with `ci/e2e`.
+Phases 1 and 2 are built: `tests/test_e2e_ui.py` (read) and
+`tests/test_e2e_edit.py` (write). The `e2e` CI job runs them with `ci/e2e`.
 
 ## What we have today
 
@@ -104,10 +104,11 @@ in a separate CI job.
   every name starts with `demo-`.
 - Tests that need more rows (for example paging, more than 50 CIs) add them
   with their own SQL, with names like `e2e-<test name>-<n>`.
-- Write tests (create, edit, import) get their own empty database, made fast
-  from a PostgreSQL template database (`create database ... template ...`),
-  so one test never sees what another test wrote. Order of tests does not
-  matter.
+- Write tests (create, edit, delete, import) live in their own file,
+  `tests/test_e2e_edit.py`, so they get their own database (the fixtures are
+  per file), and the read tests never see what they write. Each write test
+  uses names that start with `e2e-` and its own word, so the write tests do
+  not see each other's items either. Order of tests does not matter.
 - Tests check what must be there, not the full page ("contains", not
   "equals"), as `AGENTS.md` asks.
 
@@ -145,7 +146,7 @@ in a separate CI job.
 10. When the API fails (the test makes it answer 500), the page shows an
     error message, not a blank page.
 
-### Phase 2: create, edit and CSV import (added with those features)
+### Phase 2: create, edit, delete and CSV import (built, `tests/test_e2e_edit.py`)
 
 Rule for every UI pull request from now on: **a new screen or flow comes with
 its end-to-end test in the same pull request.**
@@ -155,10 +156,13 @@ its end-to-end test in the same pull request.**
   saves nothing.
 - Edit a CI: change a value, save, see the new value and a new history line.
 - CSV import: upload a good file, see the summary, find the new CIs in the
-  list. Upload a file with bad rows: see which rows failed and why, and that
-  nothing half-done was saved (if that is the rule the feature defines).
-- Two people edit the same CI: the second save shows a conflict message, if
-  the feature handles it.
+  list. Upload a file with bad rows: see which rows failed, and that nothing
+  was saved.
+- Two people edit the same CI: the second save shows a conflict message and
+  saves nothing.
+- Save without a change: the form says there is nothing to save.
+- Delete a CI after a confirmation (Cancel keeps it).
+- Add a relationship from the detail page, then remove it.
 
 ### Later, if wanted
 
