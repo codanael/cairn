@@ -37,27 +37,13 @@ ENV PG_BIN=${PG_HOME}/bin \
     PATH=${PG_HOME}/bin:${PATH}
 
 USER 0
-# `make check` runs `make check-native` here; it needs bash, make and git.
+# `make check` runs `make check-native` here; it needs bash, make and git. libatomic is for the Node.js runtime
+# bundled in the playwright package, which ci/e2e uses to drive a remote browser.
 # More retries and a minimum speed, so a slow packages.redhat.com retries instead of hanging.
-RUN dnf install -y --setopt=install_weak_deps=False --setopt=retries=10 --setopt=timeout=60 --setopt=minrate=10k make git-core bash diffutils findutils && dnf clean all
+RUN dnf install -y --setopt=install_weak_deps=False --setopt=retries=10 --setopt=timeout=60 --setopt=minrate=10k make git-core bash diffutils findutils libatomic && dnf clean all
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
-
-# Headless Chromium for the end-to-end UI tests (tests/test_e2e_ui.py, docs/e2e-ui-test-plan.md), downloaded here
-# because the check run has no network. Some of its libraries are not in the hardened image repositories: they come
-# from the Red Hat UBI 10 repositories, into /opt/browser-libs only (see the script). Neither is ever in the shipped
-# image. The browser download host is configurable for an internal mirror:
-# `--build-arg PLAYWRIGHT_DOWNLOAD_HOST=https://playwright.example.internal`.
-# The UBI repositories and keys: `--build-arg UBI_URL=... --build-arg UBI_KEYS=...` (defaults in the script).
-# Only sonames missing from /usr/lib64 go to /opt/browser-libs. If a later step installs one of them with dnf, delete
-# it from /opt/browser-libs, or the older UBI copy shadows it.
-ARG PLAYWRIGHT_DOWNLOAD_HOST UBI_URL UBI_KEYS
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
-    BROWSER_LIBS=/opt/browser-libs \
-    LD_LIBRARY_PATH=${PG_HOME}/lib64:/opt/browser-libs
-COPY install-browser.sh /tmp/install-browser.sh
-RUN bash /tmp/install-browser.sh && rm /tmp/install-browser.sh
 
 # The UI's npm packages, installed once here because the check run has no network. ui-package*.json are copies
 # of ui/package.json and ui/package-lock.json (a test fails when they differ). The npm registry is configurable

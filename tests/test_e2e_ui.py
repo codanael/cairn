@@ -1,8 +1,12 @@
 """End-to-end UI tests: a real browser opens the built UI, served by the real API, on a real PostgreSQL.
 
-Plan: docs/e2e-ui-test-plan.md. The project check image (make check) has headless Chromium, so these tests run
-there with no network. Elsewhere they skip unless Playwright, a browser and the UI's npm packages are present.
-Set CAIRN_E2E_BROWSER to the path of a Chromium binary to use another browser than Playwright's own.
+Plan: docs/e2e-ui-test-plan.md. The browser is not in the check image, so `make check` skips these tests. They run
+in their own CI job, `ci/e2e`: it starts a Playwright browser server from the official Playwright image and runs
+these tests in the check image, which reaches it through CAIRN_E2E_WS (a ws:// address). The two containers share
+one network namespace, so the browser opens the app on 127.0.0.1.
+
+On a developer machine, either set CAIRN_E2E_WS, or install a browser (`playwright install chromium-headless-shell`)
+and, if wanted, set CAIRN_E2E_BROWSER to the path of another Chromium binary.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
@@ -114,18 +118,23 @@ def base_url(demo_database: str, built_ui: Path) -> Iterator[str]:
 
 @pytest.fixture(scope="module")
 def browser() -> Iterator[Browser]:
-    """Headless Chromium. Module scope: Playwright's sync API must stop before other tests run their own event loop."""
+    """Chromium. Module scope: Playwright's sync API must stop before other tests run their own event loop."""
     with sync_playwright() as pw:
-        yield _launch(pw)
+        browser = _connect_or_launch(pw)
+        try:
+            yield browser
+        finally:
+            browser.close()
 
 
-def _launch(pw: Playwright) -> Browser:
+def _connect_or_launch(pw: Playwright) -> Browser:
+    remote = os.environ.get("CAIRN_E2E_WS")
+    if remote:  # the e2e CI job: a browser that is not there is a failure, never a skip
+        return pw.chromium.connect(remote, timeout=60_000)
     try:
         return pw.chromium.launch(executable_path=os.environ.get("CAIRN_E2E_BROWSER") or None)
     except Error as exc:
-        if in_project_image():
-            raise
-        pytest.skip(f"no browser for Playwright ({exc.message.splitlines()[0]}); run make check")
+        pytest.skip(f"no browser ({exc.message.splitlines()[0]}); the e2e CI job runs these tests: ci/e2e")
 
 
 @pytest.fixture

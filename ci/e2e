@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# e2e: run the end-to-end UI tests (tests/test_e2e_ui.py) against a browser from the official Playwright image.
+#
+#   ci/e2e [PYTEST ARGS...]
+#
+# The browser is not in the check image (its libraries are not in the hardened image repositories), so `make check`
+# skips these tests and the e2e CI job runs this script:
+#
+# 1. Start a Playwright browser server in the Playwright image (Ubuntu, with Chromium and its libraries). Its
+#    major.minor version must match the playwright package in uv.lock (tests/test_e2e_ci.py checks it).
+# 2. Run the tests in the project check image (ci/in-container), in the network namespace of that container: the
+#    browser opens the app on 127.0.0.1, and the tests reach the browser on 127.0.0.1:3000. The tests make every
+#    request of the browser to another host fail.
+#
+# The browser container fetches the playwright npm package once at start, so it needs the npm registry.
+#
+# Environment:
+#   CAIRN_CONTAINER_ENGINE     podman | docker (default: first one found)
+#   CAIRN_PLAYWRIGHT_IMAGE     the browser image, e.g. from an internal mirror (default: below)
+#   npm_config_registry        npm registry for the playwright npm package (internal mirror)
+#   CAIRN_CHECK_IMAGE_TAG      passed on to ci/in-container
+set -euo pipefail
+
+PLAYWRIGHT_VERSION=1.65.2
+DEFAULT_IMAGE="mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5"
+image="${CAIRN_PLAYWRIGHT_IMAGE:-$DEFAULT_IMAGE}"
+
+engine="${CAIRN_CONTAINER_ENGINE:-}"
+if [[ -z "$engine" ]]; then
+	for candidate in podman docker; do
+		if command -v "$candidate" >/dev/null 2>&1; then
+			engine="$candidate"
+			break
+		fi
+	done
+fi
+[[ -n "$engine" ]] || {
+	echo "e2e: no container engine (podman or docker)" >&2
+	exit 3
+}
+export CAIRN_CONTAINER_ENGINE="$engine"
+
+cd "$(git rev-parse --show-toplevel)"
+
+name="cairn-e2e-browser-$$"
+run=("$engine" run -d --init --name "$name" --user pwuser --workdir /home/pwuser)
+for var in npm_config_registry HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
+	if [[ -n "${!var:-}" ]]; then
+		run+=(-e "$var")
+	fi
+done
+trap '"$engine" rm -f "$name" >/dev/null 2>&1 || true' EXIT
+"${run[@]}" "$image" npx -y "playwright@$PLAYWRIGHT_VERSION" run-server --port 3000 --host 127.0.0.1 >/dev/null
+
+deadline=$((SECONDS + 180))
+until "$engine" logs "$name" 2>&1 | grep -q 'Listening on'; do
+	running="$("$engine" container inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo false)"
+	if [[ "$running" != true ]] || ((SECONDS > deadline)); then
+		echo "e2e: the browser server did not start:" >&2
+		"$engine" logs "$name" >&2 || true
+		exit 1
+	fi
+	sleep 1
+done
+
+export CAIRN_CONTAINER_NETWORK="container:$name"
+export CAIRN_E2E_WS="ws://127.0.0.1:3000/"
+ci/in-container python3 -m pytest -q tests/test_e2e_ui.py "$@"

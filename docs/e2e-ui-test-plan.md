@@ -1,6 +1,7 @@
 # Plan: end-to-end UI tests
 
-- Status: approved by the owner on 2026-12-08; step 1 is built and green in CI
+- Status: approved by the owner on 2026-12-08; step 1 is built. The owner
+  chose a separate CI job with the Playwright image for the browser.
 - Date: 2026-12-08
 
 ## Goal
@@ -11,7 +12,8 @@ soon create, edit and import CIs. Today the checks test the API and the
 Angular code in parts (unit tests in jsdom). Nothing opens the real UI,
 served by the real API, on a real PostgreSQL. This plan fills that gap.
 
-Step 1 (the harness and one smoke test) is in `tests/test_e2e_ui.py`.
+Step 1 (the harness and one smoke test) is in `tests/test_e2e_ui.py` and
+`ci/e2e`.
 
 ## What we have today
 
@@ -35,8 +37,8 @@ We recommend **Playwright for Python**, driven by **pytest**.
 
 | Option | For | Against |
 |---|---|---|
-| Playwright for Python (recommended) | Same runner as all other tests (pytest). Reuses the `postgres` fixture and the app factory. Data setup in plain SQL, like the other tests. Auto-wait, so few flaky tests. Apache-2.0. | Playwright supports Debian and Ubuntu officially. Our image is Red Hat (UBI); Chromium works there, but we must install its system libraries with `dnf` ourselves. |
-| Playwright for TypeScript (`@playwright/test`) | Same language as the UI. Best tooling (trace viewer, code generator). | A second test runner. It must start PostgreSQL and the API by itself, so we write the setup twice. Same browser problem on UBI. |
+| Playwright for Python (recommended) | Same runner as all other tests (pytest). Reuses the `postgres` fixture and the app factory. Data setup in plain SQL, like the other tests. Auto-wait, so few flaky tests. Apache-2.0. | Playwright supports Debian and Ubuntu officially, not our hardened Red Hat image, so the browser runs in the official Playwright image (Decision 2). |
+| Playwright for TypeScript (`@playwright/test`) | Same language as the UI. Best tooling (trace viewer, code generator). | A second test runner. It must start PostgreSQL and the API by itself, so we write the setup twice. Same browser problem. |
 | Cypress | Known by many people. | Runs only in a browser it controls, weaker for multi-page flows. Some features are paid cloud services. We do not want that on-prem. |
 | Selenium | Mature, many browsers. | No auto-wait: more sleeps, more flaky tests. More code for the same test. |
 
@@ -48,46 +50,62 @@ tools only: they are never in the runtime image.
 
 ## Decision 2: where the browser comes from
 
-The check run has no network, so the browser must be in the check image.
+We first tried to put Chromium in the check image. Its libraries (atk,
+at-spi, some X11 libraries, libgbm) are not in the hardened image
+repositories. The owner chose (2026-12-08) to keep the check image as it is
+and to take the browser from the official Playwright image instead
+(`mcr.microsoft.com/playwright`, Ubuntu, with Chromium and its libraries),
+in a separate CI job.
 
-- At image build time, `playwright install chromium-headless-shell` downloads
-  the browser into `/opt/pw-browsers`. `PLAYWRIGHT_DOWNLOAD_HOST` points it to an internal mirror,
-  like `npm_config_registry` does for npm today.
-- `ci/install-browser.sh` adds the system libraries Chromium needs, named
-  by library file (for example `libnss3.so()(64bit)`). The hardened image
-  repositories have most of them, and `libatomic` for the Playwright
-  driver. The others (atk, at-spi, some X11 libraries, libdrm, libgbm) and
-  a font come from the Red Hat UBI 10 repositories (signed, checked with
-  pinned Red Hat release keys). They are installed into a separate root, and only the
-  missing files are copied to `/opt/browser-libs`, which is on
-  `LD_LIBRARY_PATH`. The base image stays the hardened one, and none of this
-  is in the shipped image. The build fails if `ldd` still finds a missing
-  library.
-- The image grows by about 150 to 250 MB.
-- Only Chromium at first. Firefox can be added later if users need it (see
-  open questions).
-
-This changes `ci/Dockerfile`. CI and the `Makefile` stay as they are.
+- `ci/e2e` starts a Playwright browser server (`playwright run-server`) in
+  that image, pinned by version and digest. Its major.minor version must
+  match the `playwright` package in `uv.lock`; `tests/test_e2e_ci.py`
+  checks it.
+- The check image only gets `libatomic`, for the Node.js runtime inside the
+  `playwright` Python package.
+- `CAIRN_PLAYWRIGHT_IMAGE` and `npm_config_registry` point `ci/e2e` to
+  internal mirrors. The browser container fetches the `playwright` npm
+  package once at start.
+- Only Chromium at first. The same image also has Firefox and WebKit, so we
+  can add them later if users need them (see open questions).
 
 ## Decision 3: how the tests run
 
-- New test files `tests/test_e2e_*.py`, run by `pytest` inside `make check`,
-  like the Angular checks. No new CI job and no `Makefile` change.
+- Test files `tests/test_e2e_*.py`. `make check` skips them: the check image
+  has no browser.
+- The e2e CI job runs `ci/e2e`. It starts the browser container, then runs
+  the tests in the check image (`ci/in-container`) inside the browser
+  container's network namespace. So the browser opens the app on
+  `127.0.0.1`, and the tests reach the browser on `127.0.0.1:3000`
+  (`CAIRN_E2E_WS`). When `CAIRN_E2E_WS` is set, a missing browser is a
+  failure, never a skip.
+- The owner adds the job to `.github/workflows/ci.yml` (a protected file):
+
+  ```yaml
+    e2e:
+      runs-on: [self-hosted, linux, x64, docker]
+      timeout-minutes: 30
+      steps:
+        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+          with:
+            persist-credentials: false
+        - run: ci/e2e
+  ```
+
 - Fixtures, once per test file (Playwright must stop before other test files
   run their own event loop):
-  1. build the UI once (`npm run build`, same as the build test today);
+  1. build the UI once (`npm run build`, into a temporary folder);
   2. start the throwaway PostgreSQL, apply the migrations, load the demo data;
   3. start the API with uvicorn on `127.0.0.1` and a free port, in a
      background thread, with the built UI;
   4. give each test a fresh browser page on `http://127.0.0.1:<port>/ui/`.
-- Outside the check image the tests skip, like the Angular checks do today.
-  To run them on your machine: `npm ci` in `ui/`, `uv sync`,
-  `uv run playwright install chromium-headless-shell`, then
+- On your machine: run `ci/e2e`. Or, without containers: `npm ci` in `ui/`,
+  `uv sync`, `uv run playwright install chromium-headless-shell`, then
   `uv run pytest tests/test_e2e_ui.py` (with `PG_BIN` set). Set
   `CAIRN_E2E_BROWSER` to use another Chromium binary.
-- No external calls: the browser only talks to `127.0.0.1`. A route rule
-  blocks every other host, so a test fails if the UI ever loads something
-  from outside (this also guards the on-prem rule).
+- No external calls: a route rule makes every request of the browser to
+  another host than the app fail, and the test fails with it (this also
+  guards the on-prem rule).
 
 ## Decision 4: test data
 
@@ -165,27 +183,22 @@ its end-to-end test in the same pull request.**
   seconds; the build test in `tests/test_ui_checks.py` makes its own).
 - Start of PostgreSQL and the API: a few seconds, once per run.
 - Each test: about 0.5 to 2 seconds in headless Chromium.
-- Goal: **phase 1 adds less than 1 minute** to `make check`, and the full
-  suite stays under 3 minutes added when phase 2 is done. If it grows past
-  that, we run tests in parallel (`pytest-xdist`), one database per worker.
+- Goal: the e2e job takes **less than 5 minutes** in phase 1 (most of it is
+  starting the containers and building the UI), and `make check` does not
+  get slower. If the job grows past 10 minutes, we run tests in parallel
+  (`pytest-xdist`), one database per worker.
 
-## Steps to build it (after approval)
+## Steps to build it
 
-1. Pull request 1: the check image gets Playwright, Chromium and its system
-   libraries; dependencies recorded in `docs/dependencies.md`; one smoke test
-   (test 1 above) to prove the harness works in `make check` on the
-   self-hosted runner.
+1. Pull request 1: the harness, one smoke test (test 1 above) and `ci/e2e`.
+   Then the owner adds the e2e job to the CI file.
 2. Pull request 2: the other phase 1 tests.
 3. Then: each create, edit or import pull request adds its own tests (phase 2).
-4. An ADR records the choice of tool and the browser rules, once pull
-   request 1 is green.
+4. ADR 0009 records the choice of tool and where the browser comes from.
 
 ## Open questions for the owner
 
-1. Do you agree with Playwright for Python inside `make check`?
-2. Do you have an internal mirror for the Playwright browser download (like
-   the one for npm)? If not, the image build downloads it from Microsoft's
-   public CDN at build time only; the test run itself stays offline.
-3. Which browsers do your users have (Chromium-based only, or Firefox too)?
+1. Do you have internal mirrors for the Playwright image and the npm
+   registry? `ci/e2e` uses the public ones by default.
+2. Which browsers do your users have (Chromium-based only, or Firefox too)?
    We start with Chromium.
-4. Is it OK that the check image grows by about 200 MB?
