@@ -10,7 +10,15 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 
 from cairn import db
-from cairn.auth.api import AUTH_RESPONSES, Authenticator, HttpGet, authenticate, public_router
+from cairn.auth.api import (
+    AUTH_RESPONSES,
+    SIGN_IN_RESPONSES,
+    Authenticator,
+    HttpGet,
+    authenticate,
+    public_router,
+    sign_in,
+)
 from cairn.auth.api import router as auth_router
 from cairn.auth.keys import urllib_get
 from cairn.cmdb.api import router as cmdb_router
@@ -78,10 +86,12 @@ def create_app(
     )
 
     app.add_middleware(ObservabilityMiddleware)
-    # Every router with data is behind the one authentication dependency. Public: the probes below, `/config`
-    # (the UI reads it before sign-in) and the web UI files (they hold no data).
-    for protected in (cmdb_router, jobs_router, auth_router):
+    # Every router with data is behind the one authentication dependency, which also checks the roles. `/me` needs
+    # a sign-in but no role, so the UI can show "no access". Public: the probes below, `/config` (the UI reads it
+    # before sign-in) and the web UI files (they hold no data).
+    for protected in (cmdb_router, jobs_router):
         app.include_router(protected, dependencies=[Depends(authenticate)], responses=AUTH_RESPONSES)
+    app.include_router(auth_router, dependencies=[Depends(sign_in)], responses=SIGN_IN_RESPONSES)
     app.include_router(public_router)
     app.include_router(ui_router)
 

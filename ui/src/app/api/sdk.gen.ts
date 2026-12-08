@@ -282,7 +282,7 @@ export const listLifecycleStates = <ThrowOnError extends boolean = false>(option
 /**
  * Me
  *
- * Who the caller is and their roles.
+ * Who the caller is and their roles. Needs no role: `roles` is empty for a user without access.
  */
 export const me = <ThrowOnError extends boolean = false>(options?: Options<MeData, ThrowOnError>): RequestResult<MeResponses, MeErrors, ThrowOnError> => (options?.client ?? client).get<MeResponses, MeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

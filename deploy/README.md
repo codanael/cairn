@@ -86,12 +86,14 @@ secrets.
 
 The API reads `CAIRN_AUTH_MODE` and does not start without it
 ([ADR 0011](../docs/adr/0011-bearer-token-checks.md)). The chart sets it from
-`auth.mode`:
+`auth.mode`, which has no default: an install that does not choose fails
+with "auth.mode is required".
 
-- `open` (the chart default for now): no sign-in. Anyone who reaches the API
-  can read and change everything, and the API logs a warning at start. It
-  stays the default until the deploy environment has a Keycloak URL and the
-  web UI can sign in (roadmap item 1.2).
+- `open`: no sign-in. Anyone who reaches the API can read and change
+  everything, and the API logs a warning at start. The OpenShift deploy
+  script passes `--set-string auth.mode=open` for now, because that
+  environment has no Keycloak URL yet and the web UI cannot sign in before
+  roadmap item 1.2.
 - `oidc`: the API checks Keycloak bearer tokens. Set `auth.issuer` (the realm
   URL, e.g. `https://sso.example.org/realms/cairn`), `auth.audience` (the
   client id that tokens must name in `aud`, or in `azp`) and, if the web UI

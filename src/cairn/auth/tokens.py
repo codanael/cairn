@@ -97,8 +97,11 @@ def _json_object(raw: bytes) -> dict[str, object]:
             raise TokenError("malformed token")
         return doc
 
+    def no_constants(name: str) -> object:
+        raise TokenError("malformed token")  # NaN, Infinity, -Infinity: not JSON (RFC 8259)
+
     try:
-        doc = json.loads(raw, object_pairs_hook=no_duplicates)
+        doc = json.loads(raw, object_pairs_hook=no_duplicates, parse_constant=no_constants)
     except ValueError, RecursionError:
         raise TokenError("malformed token") from None
     if not isinstance(doc, dict):
@@ -173,7 +176,7 @@ def check_claims(claims: Mapping[str, object], *, issuer: str, audience: str, no
     if not isinstance(sub, str) or not sub:
         raise TokenError("token has no subject")
     # Keycloak marks its tokens: `Bearer` for access tokens, `ID` and `Refresh` for the others, which must not
-    # open the API.
+    # open the API. A token without `typ` is refused too: it is not a Keycloak access token.
     typ = claims.get("typ")
-    if typ is not None and (not isinstance(typ, str) or typ.lower() != "bearer"):
+    if not isinstance(typ, str) or typ.lower() != "bearer":
         raise TokenError("not an access token")

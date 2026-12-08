@@ -2058,10 +2058,6 @@ export type MeErrors = {
      */
     401: unknown;
     /**
-     * The token has no role that allows this (sign-in on)
-     */
-    403: unknown;
-    /**
      * The signing keys of the sign-in service cannot be read (sign-in on)
      */
     503: unknown;

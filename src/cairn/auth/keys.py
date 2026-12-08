@@ -62,6 +62,14 @@ def _json(raw: bytes) -> dict[str, object]:
     return doc
 
 
+def _origin(url: str) -> tuple[str, str, int | None]:
+    """Scheme, host and port of a URL, the port made explicit, so `https://h` and `https://h:443` are equal."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    port = parts.port or {"https": 443, "http": 80}.get(scheme)
+    return scheme, (parts.hostname or "").lower(), port
+
+
 def parse_jwks(doc: dict[str, object]) -> dict[str, RsaKey]:
     """The usable signing keys of a JWKS by key id: RSA, for signatures, RS256, 2048 bits or more."""
     keys: dict[str, RsaKey] = {}
@@ -143,6 +151,8 @@ class KeySet:
         if not isinstance(jwks_uri, str) or not urlsplit(jwks_uri).hostname:
             raise ValueError("the discovery document has no jwks_uri")
         check_issuer_url(jwks_uri)  # https, or http on this machine only
+        if _origin(jwks_uri) != _origin(self.issuer):
+            raise ValueError("the jwks_uri is not on the issuer's scheme, host and port")
         keys = parse_jwks(_json(await self._get(jwks_uri)))
         if not keys:
             raise ValueError("the JWKS has no usable signing key")

@@ -28,7 +28,6 @@ if not in_project_image():
 
 import psycopg
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from starlette.types import Message
@@ -36,8 +35,8 @@ from starlette.types import Message
 from cairn import main, migrate
 from cairn.app import create_app
 from cairn.auth import tokens
-from cairn.auth.api import authenticate
-from cairn.auth.keys import KeySet
+from cairn.auth.api import Identity, is_machine
+from cairn.auth.keys import KeySet, KeysUnavailable
 from cairn.config import ConfigError, Settings
 from cairn.telemetry import Telemetry
 
@@ -338,6 +337,10 @@ def _forged_tokens(key: TestKey, other_key: TestKey) -> dict[str, str]:
         "wrong issuer": mint(key, claims(iss="https://sso.example.test/realms/other")),
         "wrong audience": mint(key, claims(aud="account", azp="other-app")),
         "id token": mint(key, claims(typ="ID")),
+        "no typ": mint(key, claims(typ=None)),
+        "typ not a string": mint(key, claims(typ=["Bearer"])),
+        "NaN expiry": mint(key, claims(exp=math.nan)),
+        "Infinity expiry": mint(key, claims(exp=math.inf)),
         "no subject": mint(key, claims(sub=None)),
         "bad signature": f"{head}.{_segment(claims(preferred_username='admin'))}.{sig}",
         "signed by an unknown key that says it is key-1": mint(
@@ -487,15 +490,63 @@ def test_ac3_a_discovery_document_of_another_issuer_is_refused(key: TestKey) -> 
     asyncio.run(scenario())
 
 
+def test_ac3_a_jwks_uri_on_another_host_scheme_or_port_is_refused(key: TestKey) -> None:
+    for jwks_uri in (
+        "https://evil.test/realms/cairn/protocol/openid-connect/certs",
+        "https://sso.example.test:8443/realms/cairn/protocol/openid-connect/certs",
+        "http://sso.example.test/realms/cairn/protocol/openid-connect/certs",
+    ):
+
+        async def elsewhere(url: str, jwks_uri: str = jwks_uri) -> bytes:
+            if url == DISCOVERY:
+                return json.dumps({"issuer": ISSUER, "jwks_uri": jwks_uri}).encode()
+            return await FakeIssuer([key]).get(JWKS_URI)  # the keys are fine: the place is not
+
+        async def scenario(get: Callable[[str], Awaitable[bytes]] = elsewhere) -> None:
+            with pytest.raises(KeysUnavailable):
+                await KeySet(ISSUER, get).key("key-1")
+
+        asyncio.run(scenario())
+
+    async def explicit_port(url: str) -> bytes:  # the same place, the default port written out
+        if url == DISCOVERY:
+            return json.dumps({"issuer": ISSUER, "jwks_uri": JWKS_URI.replace(".test/", ".test:443/")}).encode()
+        return await FakeIssuer([key]).get(JWKS_URI)
+
+    async def accepted() -> None:
+        assert (await KeySet(ISSUER, explicit_port).key("key-1")).n == key.n
+
+    asyncio.run(accepted())
+
+
+def test_ac2_json_constants_are_refused(key: TestKey) -> None:
+    for constant in ("NaN", "Infinity", "-Infinity"):
+        body = tokens.b64url_encode(f'{{"sub": "x", "exp": {constant}}}'.encode())
+        head = _segment({"alg": "RS256", "kid": key.kid})
+        with pytest.raises(tokens.TokenError, match="malformed"):
+            tokens.parse(f"{head}.{body}.")
+
+
 # --- AC4: roles ----------------------------------------------------------------------------------------------------
 
 
-def test_ac4_any_signed_in_user_reads_but_writes_need_a_writer_role(key: TestKey) -> None:
+def test_ac4_reads_need_a_cairn_role_and_writes_need_a_writer_role(key: TestKey) -> None:
     reader = mint(key, claims(realm_access={"roles": ["risk-manager", "rssi", "it-manager"]}))
-    nobody = mint(key, claims(realm_access={"roles": []}))
+    nobody = mint(key, claims(realm_access={"roles": ["offline_access"]}, resource_access={"x": {"roles": ["admin"]}}))
 
     async def scenario(api: Api) -> None:
-        assert (await api("GET", "/me", token=nobody)).status == 200
+        # /me needs no role, so the UI can say "no access"; every other route needs one of Cairn's roles.
+        me = await api("GET", "/me", token=nobody)
+        assert me.status == 200 and as_dict(me.body)["roles"] == []
+        for path in ("/cis", "/classes", "/jobs", "/reports/single-points-of-failure"):
+            refused = await api("GET", path, token=nobody)
+            assert refused.status == 403, path
+            assert 'error="insufficient_scope"' in refused.headers["www-authenticate"]
+            # A reader passes the role check (the database is not reachable here, so the answer is not 200).
+            assert (await api("GET", path, token=reader)).status not in (401, 403), path
+        for role in ("risk-manager", "rssi", "it-manager", "admin", "importer", "product-owner"):
+            one = mint(key, claims(realm_access={"roles": [role]}))
+            assert (await api("GET", "/classes", token=one)).status not in (401, 403), role
         writes = [
             ("POST", "/cis", {"class": "server", "name": "x"}),
             ("PATCH", "/cis/00000000-0000-0000-0000-000000000001", {"name": "y"}),
@@ -514,19 +565,44 @@ def test_ac4_any_signed_in_user_reads_but_writes_need_a_writer_role(key: TestKey
     run(oidc(), scenario, FakeIssuer([key]))
 
 
+PUBLIC_PATHS = {"/config", "/healthz", "/readyz"}
+
+
+def _operations(app: FastAPI) -> list[tuple[str, str, dict[str, object]]]:
+    paths = app.openapi()["paths"]
+    return [(path, method, op) for path, ops in paths.items() for method, op in ops.items()]
+
+
 def test_ac4_every_data_route_is_behind_the_dependency() -> None:
     app = create_app()
-    public = {"/healthz", "/readyz", "/config", "/", "/ui", "/ui/{path:path}"}
-    for route in app.routes:
-        if not isinstance(route, APIRoute) or route.path in public:
-            continue
-        calls = [d.call for d in route.dependant.dependencies]
-        assert authenticate in calls, route.path
     doc = app.openapi()
     assert "bearer" in doc["components"]["securitySchemes"]
-    assert doc["paths"]["/cis"]["get"]["security"] == [{"bearer": []}]
-    assert "security" not in doc["paths"]["/config"]["get"]
-    assert "security" not in doc["paths"]["/healthz"]["get"]
+    operations = _operations(app)
+    assert len(operations) > 20  # the loop below really checks the routes
+    for path, method, op in operations:
+        if path in PUBLIC_PATHS:
+            assert "security" not in op, path
+            continue
+        assert op.get("security") == [{"bearer": []}], (method, path)
+        responses = op["responses"]
+        assert isinstance(responses, dict) and "401" in responses, (method, path)
+        assert ("403" in responses) == (path != "/me"), (method, path)
+    assert {path for path, _, _ in operations} >= PUBLIC_PATHS
+
+
+def test_ac4_every_operation_answers_401_without_a_token(key: TestKey) -> None:
+    app = create_app(oidc(), http_get=FakeIssuer([key]).get)
+    operations = [(path, method) for path, method, _ in _operations(app) if path not in PUBLIC_PATHS]
+
+    async def scenario() -> None:
+        async with app.router.lifespan_context(app):
+            for path, method in operations:
+                concrete = re.sub(r"\{[^}]+\}", "00000000-0000-0000-0000-000000000001", path)
+                reply = await call(app, method.upper(), concrete)
+                assert reply.status == 401, (method, path, reply.status)
+                assert reply.headers["www-authenticate"].startswith("Bearer"), (method, path)
+
+    asyncio.run(scenario())
 
 
 def test_ac4_the_span_carries_the_subject_and_no_personal_data(key: TestKey) -> None:
@@ -627,15 +703,20 @@ def test_ac6_the_server_entry_point_refuses_to_start_without_a_mode(
     assert isinstance(main.create_app(), FastAPI)
 
 
-def test_ac6_helm_chart_chooses_the_mode_and_keeps_open_for_now() -> None:
+def test_ac6_helm_chart_has_no_default_mode_and_the_deploy_chooses_open() -> None:
     chart = ROOT / "deploy" / "helm" / "cairn"
     values = (chart / "values.yaml").read_text(encoding="utf-8")
-    assert re.search(r"^auth:\s*\n(\s+#.*\n|\s+\w+:.*\n)*\s+mode: open", values, re.M)
+    # No default: `required` in the template stops an install that does not choose.
+    assert re.search(r'^auth:\s*\n(\s+#.*\n|\s+\w+:.*\n)*\s+mode: ""\n', values, re.M)
     for name in ("issuer:", "audience:", "clientId:"):
         assert name in values.split("auth:")[1]
     helpers = (chart / "templates" / "_helpers.tpl").read_text(encoding="utf-8")
     for env in ("CAIRN_AUTH_MODE", "CAIRN_OIDC_ISSUER", "CAIRN_OIDC_AUDIENCE", "CAIRN_OIDC_CLIENT_ID"):
         assert env in helpers
+    assert 'required "auth.mode is required' in helpers
+    # The OpenShift deploy chooses `open` on purpose, for now.
+    deploy = (ROOT / "deploy" / "targets" / "openshift" / "deploy").read_text(encoding="utf-8")
+    assert '--set-string "auth.mode=open"' in deploy
 
 
 # --- AC7: actor and origin on change sets (PostgreSQL) -------------------------------------------------------------
@@ -694,6 +775,7 @@ def test_ac7_a_machine_client_is_the_actor_by_its_name(database: str, key: TestK
         claims(
             sub="svc-0001",
             azp="cairn-importer",
+            client_id="cairn-importer",  # Keycloak adds it to client-credentials tokens
             preferred_username=None,
             name=None,
             realm_access={"roles": ["importer"]},
@@ -708,6 +790,33 @@ def test_ac7_a_machine_client_is_the_actor_by_its_name(database: str, key: TestK
     assert rows(database, "select actor, actor_subject, origin from cmdb.change_set") == [
         ("cairn-importer", "svc-0001", "api")
     ]
+
+
+def test_ac7_a_person_without_a_username_is_the_actor_by_subject_not_by_the_ui_client(
+    database: str, key: TestKey
+) -> None:
+    token = mint(key, claims(sub="5f0c2d1e-zoe", preferred_username=None, azp="cairn-ui"))
+
+    async def scenario(api: Api) -> None:
+        reply = await api("POST", "/cis", token=token, body={"class": "server", "name": "web01"})
+        assert reply.status == 201, reply.body
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+    assert rows(database, "select actor, actor_subject from cmdb.change_set") == [("5f0c2d1e-zoe", "5f0c2d1e-zoe")]
+
+
+def test_ac7_actor_rules_for_people_and_machines() -> None:
+    person = claims(preferred_username=None)
+    assert not is_machine(person)
+    assert is_machine(claims(client_id="cairn-importer", preferred_username=None))
+    assert is_machine(claims(preferred_username="service-account-cairn-importer"))
+    assert Identity(mode="oidc", subject="s", client_id="cairn-ui").actor == "s"
+    assert Identity(mode="oidc", subject="s", client_id="cairn-importer", machine=True).actor == "cairn-importer"
+    machine_with_name = Identity(
+        mode="oidc", subject="s", username="service-account-cairn-importer", client_id="cairn-importer", machine=True
+    )
+    assert machine_with_name.actor == "service-account-cairn-importer"
+    assert Identity(mode="oidc", subject="s", username="ana", client_id="cairn-ui").actor == "ana"
 
 
 def test_ac7_jobs_record_the_signed_in_actor(database: str, key: TestKey) -> None:

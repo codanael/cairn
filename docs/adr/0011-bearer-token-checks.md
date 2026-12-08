@@ -36,12 +36,15 @@ Options for the signature check:
   - neither `aud` contains the configured audience nor `azp` equals it;
   - `exp` is missing or past, `nbf` or `iat` is in the future, with 30
     seconds of leeway;
-  - `sub` is missing, or Keycloak's `typ` claim is not `Bearer` (ID and
-    refresh tokens do not open the API);
+  - `sub` is missing, or Keycloak's `typ` claim is missing or not `Bearer`
+    (case ignored; ID and refresh tokens do not open the API);
   - it is longer than 16 KiB, is not three base64url parts, or its JSON has
-    duplicate keys.
+    duplicate keys or `NaN` / `Infinity` (not valid JSON).
 - **Keys.** The JWKS URL comes from the issuer's discovery document, whose
-  `issuer` must equal ours. Keys are kept in memory, fetched on the first
+  `issuer` must equal ours, and it must have the same scheme, host and port
+  as the issuer, so a changed discovery document cannot send Cairn to
+  another server.
+  Keys are kept in memory, fetched on the first
   token, again on an unknown `kid` or after one hour, at most once every 30
   seconds. If a fetch fails, the known keys stay in use; with no key at all
   the API answers 503. Fetches use `urllib` with a 5 second timeout, no
@@ -49,11 +52,18 @@ Options for the signature check:
   internal CA is given with the standard `SSL_CERT_FILE` variable.
 - **Roles.** From `realm_access.roles` and `resource_access.<client>.roles`
   for Cairn's own clients (the audience and the UI client id), keeping only
-  Cairn's roles. Until item 1.3, any signed-in user may read; writes (any
+  Cairn's roles. Until item 1.3, reads need one of the six roles of
+  [ADR 0007](0007-authentication.md) (`product-owner`, `risk-manager`,
+  `rssi`, `it-manager`, `admin`, `importer`), else 403: a user of the
+  company realm with no Cairn role reads nothing. `GET /me` needs no role, so
+  the web UI can tell such a user that they have no access. Writes (any
   method but GET, HEAD and OPTIONS) need `admin`, `importer` or
   `product-owner`, else 403. Machine clients (client credentials) follow the
-  same rules; their actor name is their client id when the token has no
-  preferred username.
+  same rules. A token is a machine's when it has a `client_id` claim or its
+  preferred username starts with `service-account-` (Keycloak's rules).
+- **Actor name.** The preferred username; without one, the client id
+  (`azp`) for a machine and the subject for a person. `azp` is never the
+  actor of a person: it names the web UI, the same for every user.
 - **Actor and origin.** A change set stores the token's preferred username
   as `actor` and its subject as `actor_subject`, and an `origin`: `ui`
   (header `X-Cairn-Origin: ui`), `api` (default), `csv` (CSV imports), `sync`
@@ -64,7 +74,8 @@ Options for the signature check:
   at every start. `Settings(...)` built in code, and `Settings.from_env()`
   without `require_auth_mode`, default to `open`: the existing tests (which
   cannot change) build the app that way, and the migrate command and the
-  worker serve no HTTP. The Helm chart sets the mode explicitly.
+  worker serve no HTTP. The Helm chart has no default mode (`auth.mode: ""`
+  is refused by `required`), so every install chooses.
 - **Telemetry.** The server span gets `enduser.id` (the subject) only. Tokens,
   names and emails are never logged; a refused token logs only the reason.
 
@@ -76,6 +87,6 @@ Options for the signature check:
   in `aud`, or tokens must be issued to Cairn's client itself (`azp`).
 - A new signing key is accepted at most 30 seconds after the previous fetch.
   Keycloak publishes a new key before it uses it, so this is rarely seen.
-- Until the deploy environment has a Keycloak URL, the chart runs in `open`
-  mode, and the API says so in its logs.
+- Until the deploy environment has a Keycloak URL, its deploy script passes
+  `auth.mode=open`, and the API says so in its logs.
 - Adding an algorithm (for example ES256) needs a change to this ADR.

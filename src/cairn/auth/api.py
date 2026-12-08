@@ -1,11 +1,12 @@
 """Public interface of sign-in (ADR 0007, ADR 0011): the dependency that authenticates requests, the caller's
 identity, and the `/me` and `/config` endpoints.
 
-Every router of the app except the probes, `/config` and the web UI files is included with
-`dependencies=[Depends(authenticate)]`. In `oidc` mode the dependency checks the bearer token itself against the
-realm's keys (no call to Keycloak per request) and the roles: any signed-in user may read, writes need one of
-`WRITER_ROLES`. In `open` mode nobody signs in, everyone may do everything, and the caller declares a name
-(`X-Actor`). Other modules read the caller with `identity(request)`.
+Every data router of the app is included with `dependencies=[Depends(authenticate)]`; the router of `GET /me` with
+`Depends(sign_in)`. The probes, `/config` and the web UI files are public. In `oidc` mode `sign_in` checks the
+bearer token itself against the realm's keys (no call to Keycloak per request); `authenticate` also checks the
+roles: reads need one of Cairn's `ROLES`, writes one of `WRITER_ROLES`. `GET /me` needs no role, so the web UI can
+tell a signed-in user without a role that they have no access. In `open` mode nobody signs in, everyone may do
+everything, and the caller declares a name (`X-Actor`). Other modules read the caller with `identity(request)`.
 """
 
 import logging
@@ -25,6 +26,7 @@ from cairn.telemetry import LOGGER_NAME
 
 __all__ = [
     "AUTH_RESPONSES",
+    "SIGN_IN_RESPONSES",
     "ROLES",
     "WRITER_ROLES",
     "Authenticator",
@@ -34,6 +36,7 @@ __all__ = [
     "identity",
     "public_router",
     "router",
+    "sign_in",
 ]
 
 log = logging.getLogger(f"{LOGGER_NAME}.auth")
@@ -43,10 +46,13 @@ WRITER_ROLES = frozenset({"admin", "importer", "product-owner"})
 LEEWAY_SECONDS = 30.0
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
-AUTH_RESPONSES: dict[int | str, dict[str, object]] = {
+SIGN_IN_RESPONSES: dict[int | str, dict[str, object]] = {
     401: {"description": "No bearer token, or the token is not valid (sign-in on)"},
-    403: {"description": "The token has no role that allows this (sign-in on)"},
     503: {"description": "The signing keys of the sign-in service cannot be read (sign-in on)"},
+}
+AUTH_RESPONSES: dict[int | str, dict[str, object]] = {
+    **SIGN_IN_RESPONSES,
+    403: {"description": "The token has no role that allows this (sign-in on)"},
 }
 
 
@@ -59,6 +65,7 @@ class Identity:
     username: str | None = None
     name: str | None = None
     client_id: str | None = None
+    machine: bool = False
     roles: frozenset[str] = frozenset()
 
     @property
@@ -67,8 +74,12 @@ class Identity:
 
     @property
     def actor(self) -> str | None:
-        """The name stored in change sets: preferred username, else the client id of a machine, else the subject."""
-        return self.username or self.client_id or self.subject
+        """The name stored in change sets: preferred username, else the client id of a machine, else the subject.
+
+        A person's token without a username gets the subject, never `azp`: that is the web UI's client id, the
+        same for every user.
+        """
+        return self.username or (self.client_id if self.machine else None) or self.subject
 
 
 OPEN = Identity(mode="open")
@@ -82,6 +93,12 @@ def _text(claims: dict[str, object], name: str) -> str | None:
 def _roles(holder: object) -> set[str]:
     roles = holder.get("roles") if isinstance(holder, dict) else None
     return {r for r in roles if isinstance(r, str)} if isinstance(roles, list) else set()
+
+
+def is_machine(claims: dict[str, object]) -> bool:
+    """A client-credentials token: Keycloak adds `client_id`, and names the user `service-account-<client>`."""
+    username = _text(claims, "preferred_username") or ""
+    return "client_id" in claims or username.startswith("service-account-")
 
 
 def roles_of(claims: dict[str, object], clients: set[str]) -> frozenset[str]:
@@ -117,6 +134,7 @@ class Authenticator:
             username=_text(claims, "preferred_username"),
             name=_text(claims, "name"),
             client_id=_text(claims, "azp") or _text(claims, "client_id"),
+            machine=is_machine(claims),
             roles=roles_of(claims, self._clients),
         )
 
@@ -134,10 +152,10 @@ def _refuse(code: int, error: str, description: str) -> HTTPException:
     return HTTPException(code, description, headers={"WWW-Authenticate": challenge})
 
 
-async def authenticate(
+async def sign_in(
     request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 ) -> Identity:
-    """The one dependency that authenticates and authorizes a request. Never logs the token."""
+    """Authenticates a request, with no role needed. Never logs the token. Data routes use `authenticate`."""
     settings: Settings = request.app.state.settings
     if settings.auth_mode == "open":
         request.state.identity = OPEN
@@ -156,9 +174,18 @@ async def authenticate(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "the sign-in service cannot be reached") from None
     # The subject only: names and emails are personal data and stay out of telemetry.
     trace.get_current_span().set_attribute("enduser.id", who.subject or "")
+    request.state.identity = who
+    return who
+
+
+async def authenticate(request: Request, who: Annotated[Identity, Depends(sign_in)]) -> Identity:
+    """The one dependency of every data route: authenticates, then checks the roles (ADR 0007)."""
+    if who.mode == "open":
+        return who
+    if not who.roles:
+        raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "you have no role in Cairn")
     if request.method not in _READ_METHODS and not who.roles & WRITER_ROLES:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "your roles do not allow changes")
-    request.state.identity = who
     return who
 
 
@@ -193,8 +220,8 @@ public_router = APIRouter(tags=["auth"])
 
 
 @router.get("/me", operation_id="me")
-async def me(who: Annotated[Identity, Depends(authenticate)]) -> Me:
-    """Who the caller is and their roles."""
+async def me(who: Annotated[Identity, Depends(sign_in)]) -> Me:
+    """Who the caller is and their roles. Needs no role: `roles` is empty for a user without access."""
     return Me(
         auth_mode=who.mode,
         subject=who.subject,

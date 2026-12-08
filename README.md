@@ -33,8 +33,8 @@ The API keeps one connection pool per process, sized by `CAIRN_DB_POOL_MIN` (def
 The API server needs `CAIRN_AUTH_MODE`. With `oidc` it checks Keycloak bearer tokens and needs
 `CAIRN_OIDC_ISSUER` (the realm URL) and `CAIRN_OIDC_AUDIENCE` (the client id tokens must name);
 `CAIRN_OIDC_CLIENT_ID` is the web UI's client, by default the audience. With `open` nobody signs in and the API logs a
-warning at start: only for tests, local development or a demo. Reading needs any signed-in user; changes need the
-role `admin`, `importer` or `product-owner`. `GET /me` shows who you are. Details:
+warning at start: only for tests, local development or a demo. Reading needs one of Cairn's six roles; changes need
+the role `admin`, `importer` or `product-owner`. `GET /me` shows who you are and needs no role. Details:
 [ADR 0011](docs/adr/0011-bearer-token-checks.md).
 
 ## Background jobs

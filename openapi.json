@@ -3310,7 +3310,7 @@
     },
     "/me": {
       "get": {
-        "description": "Who the caller is and their roles.",
+        "description": "Who the caller is and their roles. Needs no role: `roles` is empty for a user without access.",
         "operationId": "me",
         "responses": {
           "200": {
@@ -3325,9 +3325,6 @@
           },
           "401": {
             "description": "No bearer token, or the token is not valid (sign-in on)"
-          },
-          "403": {
-            "description": "The token has no role that allows this (sign-in on)"
           },
           "503": {
             "description": "The signing keys of the sign-in service cannot be read (sign-in on)"

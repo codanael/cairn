@@ -23,7 +23,8 @@ dependency).
   writes (run now, on/off) record the actor too.
 - `CAIRN_AUTH_MODE` (`oidc` or `open`), `CAIRN_OIDC_ISSUER`,
   `CAIRN_OIDC_AUDIENCE`, `CAIRN_OIDC_CLIENT_ID`. The server refuses to start
-  without a mode; `open` logs a warning. Helm values `auth.*`, `open` for now.
+  without a mode; `open` logs a warning. Helm values `auth.*`, with no default
+  mode; the OpenShift deploy script chooses `open` for now.
 - OpenAPI: a bearer security scheme; `openapi.json` and the UI client are
   regenerated. The UI sends `X-Cairn-Origin: ui`.
 
