@@ -19,8 +19,10 @@ UBI_URL="${UBI_URL:-https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi10/10/
 keys=https://www.redhat.com/security/data
 UBI_KEYS="${UBI_KEYS:-$keys/fd431d51.txt $keys/6afedf8f.txt $keys/5a6340b3.txt}"
 
-# Every library the browser binary links to (readelf -d ... | grep NEEDED, minus glibc and libgcc).
+# Every library the browser binary links to (readelf -d ... | grep NEEDED, minus glibc and libgcc), and libatomic,
+# which the Node.js runtime bundled in the playwright package needs.
 needed=(
+	libatomic.so.1
 	libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 libnss3.so libnssutil3.so libsmime3.so libnspr4.so
 	libatk-1.0.so.0 libatk-bridge-2.0.so.0 libatspi.so.0 libdbus-1.so.3 libX11.so.6 libXcomposite.so.1
 	libXdamage.so.1 libXext.so.6 libXfixes.so.3 libXrandr.so.2 libgbm.so.1 libexpat.so.1 libxcb.so.1
