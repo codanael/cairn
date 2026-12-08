@@ -28,14 +28,23 @@ class CsvError(ValueError):
 class Table:
     header: list[str]
     rows: list[tuple[int, list[str]]]  # (line number in the file, cells)
+    separator: str
+
+    @property
+    def decimal_comma(self) -> bool:
+        """In a file separated by `;` or tab, `12,5` is a decimal number; with `,` it is not."""
+        return self.separator != ","
 
 
 def decode(raw: bytes) -> str:
     """The text of the file: UTF-8, with or without a byte order mark."""
     try:
-        return raw.decode("utf-8-sig")
+        text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise CsvError('the file is not UTF-8 text: save it as "CSV UTF-8" and try again') from exc
+    if "\x00" in text:
+        raise CsvError("the file has a NUL character: it is not a text file")
+    return text
 
 
 def _separator(first_line: str) -> str:
@@ -51,29 +60,49 @@ def read(text: str) -> Table:
     first = next((line for line in lines if line.strip()), None)
     if first is None:
         raise CsvError("the file is empty")
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter=_separator(first), strict=False)
+    separator = _separator(first)
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=separator, strict=True)
     header: list[str] | None = None
     rows: list[tuple[int, list[str]]] = []
     start = 1
-    for cells in reader:
-        line = start
-        start = reader.line_num + 1
-        if not any(c.strip() for c in cells):
-            continue
-        if header is None:
-            header = [c.strip().lower() for c in cells]
-            continue
-        rows.append((line, cells))
-        if len(rows) > MAX_ROWS:
-            raise CsvError(f"the file has more than {MAX_ROWS} rows: split it")
+    try:
+        for cells in reader:
+            line = start
+            start = reader.line_num + 1
+            if not any(c.strip() for c in cells):
+                continue
+            if header is None:
+                header = [c.strip().lower() for c in cells]
+                continue
+            rows.append((line, cells))
+            if len(rows) > MAX_ROWS:
+                raise CsvError(f"the file has more than {MAX_ROWS} rows: split it")
+    except csv.Error as exc:
+        raise CsvError(f"line {start}: the file is not valid CSV ({exc}); check the quotes") from exc
     if header is None:
         raise CsvError("the file is empty")
+    header, rows = _drop_empty_trailing_columns(header, rows)
+    unnamed = [str(n + 1) for n, h in enumerate(header) if not h]
+    if unnamed:
+        raise CsvError(f"these columns have no name in the header: column {', '.join(unnamed)}")
     duplicates = sorted({h for h in header if header.count(h) > 1})
     if duplicates:
         raise CsvError(f"the header has these columns more than once: {', '.join(duplicates)}")
     if not rows:
         raise CsvError("the file has a header but no rows")
-    return Table(header, rows)
+    return Table(header, rows, separator)
+
+
+def _drop_empty_trailing_columns(
+    header: list[str], rows: list[tuple[int, list[str]]]
+) -> tuple[list[str], list[tuple[int, list[str]]]]:
+    """Spreadsheets often save empty columns after the last one (`class,name,,`): drop them when they hold nothing."""
+    keep = len(header)
+    while keep > 0 and not header[keep - 1] and all(not "".join(c[keep - 1 : keep]).strip() for _, c in rows):
+        keep -= 1
+    if keep == len(header):
+        return header, rows
+    return header[:keep], [(line, cells[:keep] + [c for c in cells[keep:] if c.strip()]) for line, cells in rows]
 
 
 def _shape_error(header: Sequence[str], cells: Sequence[str]) -> str | None:
@@ -98,9 +127,9 @@ def ci_rows(table: Table) -> list[dict[str, object]]:
         value = dict(zip(header, cells, strict=False))
         row: dict[str, object] = {
             "line": line,
-            "class": value.get("class", ""),
+            "class": value.get("class", "").strip().lower(),
             "name": value.get("name", ""),
-            "lifecycle": value.get("lifecycle", ""),
+            "lifecycle": value.get("lifecycle", "").strip().lower(),
             "attrs": {h: v for h, v in value.items() if h not in CI_FIXED and v.strip()},
         }
         error = _shape_error(header, cells)
@@ -122,6 +151,8 @@ def relationship_rows(table: Table) -> list[dict[str, object]]:
     for line, cells in table.rows:
         value = dict(zip(table.header, cells, strict=False))
         row: dict[str, object] = {"line": line, **{c: value.get(c, "") for c in REL_COLUMNS}}
+        for code in ("source_class", "rel_type", "target_class"):
+            row[code] = str(row[code]).strip().lower()
         error = _shape_error(table.header, cells)
         if error:
             row["error"] = error

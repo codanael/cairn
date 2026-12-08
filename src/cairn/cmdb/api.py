@@ -515,11 +515,11 @@ async def _csv_table(request: Request) -> csv_rows.Table:
 
 
 async def _run_import(
-    request: Request, name: str, sql: str, rows: list[dict[str, object]], apply: bool, change: store.Change
+    request: Request, name: str, sql: str, params: dict[str, object], apply: bool, change: store.Change
 ) -> Response | ImportResult:
     reason = change.reason or "CSV import"
     async with store.session(request, store.Change(change.actor, reason, change.ticket) if apply else None) as s:
-        row = await s.fetch(name, sql, {"rows": store.json_array_param(rows), "apply": apply})
+        row = await s.fetch(name, sql, {**params, "apply": apply})
     result = ImportResult.model_validate(row)
     if apply and not result.applied:
         return JSONResponse(result.model_dump(mode="json"), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
@@ -534,6 +534,8 @@ async def import_cis(
 ) -> Response | ImportResult:
     """Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.
 
+    In a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).
+
     A row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes
     nothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing
     when any row has an error.
@@ -544,7 +546,8 @@ async def import_cis(
         rows = csv_rows.ci_rows(table)
     except csv_rows.CsvError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-    return await _run_import(request, "import cis", store.IMPORT_CIS, rows, apply, change)
+    params: dict[str, object] = {"rows": store.json_array_param(rows), "decimal_comma": table.decimal_comma}
+    return await _run_import(request, "import cis", store.IMPORT_CIS, params, apply, change)
 
 
 @router.post(
@@ -569,7 +572,8 @@ async def import_relationships(
         rows = csv_rows.relationship_rows(table)
     except csv_rows.CsvError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-    return await _run_import(request, "import relationships", store.IMPORT_RELATIONSHIPS, rows, apply, change)
+    params: dict[str, object] = {"rows": store.json_array_param(rows)}
+    return await _run_import(request, "import relationships", store.IMPORT_RELATIONSHIPS, params, apply, change)
 
 
 def _as_list(value: object) -> list[object]:

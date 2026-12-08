@@ -1807,7 +1807,7 @@
     },
     "/imports/cis": {
       "post": {
-        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
+        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
         "operationId": "import_cis",
         "parameters": [
           {

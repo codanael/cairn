@@ -100,7 +100,7 @@ const ACTIONS: Record<ImportRow['action'], string> = {
         <app-change-fields prefix="i" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
         <div class="actions">
           @if (ready()) {
-            <button type="submit" class="primary" [disabled]="busy()">Import {{ changes() }} rows</button>
+            <button type="submit" class="primary" [disabled]="busy()">Import {{ changes() }} {{ changes() === 1 ? 'row' : 'rows' }}</button>
           } @else {
             <button type="submit" [disabled]="busy()">Check the file</button>
           }
@@ -114,7 +114,7 @@ export class CsvImport {
   private readonly writer = inject(Author);
 
   protected readonly kind = signal<Kind>('cis');
-  protected readonly text = signal<string | null>(null);
+  protected readonly file = signal<File | null>(null);
   protected readonly result = signal<ImportResult | null>(null);
   protected readonly failure = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -164,10 +164,9 @@ export class CsvImport {
     this.reset();
   }
 
-  protected async choose(files: FileList | null): Promise<void> {
+  protected choose(files: FileList | null): void {
     this.reset();
-    const file = files?.item(0);
-    this.text.set(file ? await file.text() : null);
+    this.file.set(files?.item(0) ?? null);
   }
 
   private reset(): void {
@@ -177,12 +176,19 @@ export class CsvImport {
 
   protected async run(event: Event): Promise<void> {
     event.preventDefault();
-    const csv = this.text();
+    const file = this.file();
     if (this.busy()) {
       return;
     }
-    if (csv === null) {
+    if (file === null) {
       this.failure.set('Choose a file first.');
+      return;
+    }
+    // Read the file at each click, so a file fixed after a check is read again.
+    const csv = await readText(file);
+    if (typeof csv !== 'string') {
+      this.result.set(null);
+      this.failure.set(csv.problem);
       return;
     }
     const apply = this.ready();
@@ -218,4 +224,19 @@ function importErrorText(e: unknown): string {
     return `The file could not be imported: ${e.message}.`;
   }
   return `The file could not be imported: the server answered with an error (${e.status}).`;
+}
+
+/** The text of the file, or why it cannot be used. Only UTF-8 is accepted, so no character is changed silently. */
+export async function readText(file: Blob): Promise<string | { problem: string }> {
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch {
+    return { problem: 'The file cannot be read. It may have changed: choose it again.' };
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return { problem: 'The file is not UTF-8 text. Save it as "CSV UTF-8" and choose it again.' };
+  }
 }

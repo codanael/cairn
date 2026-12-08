@@ -344,5 +344,5 @@ end
 
 # CSV import (migration 0008): the functions check every row set-based and write only when `apply` and no row has an
 # error. They return the outcome of each row.
-IMPORT_CIS = "select cmdb.import_cis(%(rows)s, %(apply)s)"
+IMPORT_CIS = "select cmdb.import_cis(%(rows)s, %(apply)s, %(decimal_comma)s)"
 IMPORT_RELATIONSHIPS = "select cmdb.import_relationships(%(rows)s, %(apply)s)"

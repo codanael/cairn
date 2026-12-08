@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { ImportResult } from './api';
 import { ApiError } from './api.service';
-import { CsvImport } from './csv-import';
+import { CsvImport, readText } from './csv-import';
 import { FakeApi, providers, settled } from './testing';
 
 async function open(api: FakeApi) {
@@ -15,9 +15,9 @@ async function open(api: FakeApi) {
   return { harness, el };
 }
 
-async function pick(harness: RouterTestingHarness, el: HTMLElement, csv: string): Promise<void> {
+async function pick(harness: RouterTestingHarness, el: HTMLElement, csv: string | Uint8Array): Promise<void> {
   const input = el.querySelector('#i-file') as HTMLInputElement;
-  const file = new File([csv], 'items.csv', { type: 'text/csv' });
+  const file = new File([typeof csv === 'string' ? csv : (csv as Uint8Array<ArrayBuffer>)], 'items.csv', { type: 'text/csv' });
   Object.defineProperty(input, 'files', { value: { length: 1, item: () => file, 0: file }, configurable: true });
   input.dispatchEvent(new Event('change'));
   await new Promise((r) => setTimeout(r, 10));
@@ -104,5 +104,27 @@ describe('CSV import', () => {
     await submit(harness, el);
     expect(api.imports).toEqual([]);
     expect(el.textContent).toContain('Choose a file first.');
+  });
+
+  it('refuses a file that is not UTF-8 instead of changing its characters', async () => {
+    const api = new FakeApi();
+    const { harness, el } = await open(api);
+    await pick(harness, el, new Uint8Array([0x63, 0x61, 0x66, 0xe9])); // "café" in Windows-1252
+    await submit(harness, el);
+    expect(api.imports).toEqual([]);
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('not UTF-8');
+  });
+
+  it('reads UTF-8 with or without a byte order mark', async () => {
+    expect(await readText(new Blob(['\ufeffclass,name\nserver,café\n']))).toBe('class,name\nserver,café\n');
+  });
+
+  it('says "1 row" for a single row', async () => {
+    const api = new FakeApi();
+    const { harness, el } = await open(api);
+    await pick(harness, el, 'class,name\nserver,web01\n');
+    api.importAnswer = { ...clean, total: 1, updated: 0, rows: [clean.rows[0]] };
+    await submit(harness, el);
+    expect(el.querySelector('button[type=submit]')?.textContent?.trim()).toBe('Import 1 row');
   });
 });

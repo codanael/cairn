@@ -125,6 +125,8 @@ export const healthz = <ThrowOnError extends boolean = false>(options?: Options<
  *
  * Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.
  *
+ * In a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).
+ *
  * A row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes
  * nothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing
  * when any row has an error.

@@ -2,12 +2,13 @@
 -- check every row in one pass (set-based), report each problem by file line, and write only when no row has one.
 -- Until reconciliation exists (docs/data-model.md principle 5 and 6), a row matches a live CI by class and name,
 -- case ignored. The writes go through the usual triggers, so history and rules stay as for any other write.
--- Undo: drop the three functions; no data is changed.
+-- Undo: drop the five functions; no data is changed.
 set local search_path = cmdb, public;
 
 -- The JSON value an attribute of type p_type stores for the text of a CSV cell; null when the text does not fit.
--- Numbers may use a decimal comma (12,5), as spreadsheets in many languages write them.
-create function csv_value(p_type text, p_text text) returns jsonb
+-- With p_decimal_comma (files separated by `;` or tab, as spreadsheets in many languages write them), a decimal
+-- number may use a comma (12,5). In comma-separated files `1,234` is a thousands separator, so it is refused there.
+create function csv_value(p_type text, p_text text, p_decimal_comma boolean default false) returns jsonb
 language plpgsql immutable set search_path = cmdb, public as $$
 declare
     t text := btrim(p_text);
@@ -16,7 +17,7 @@ begin
         when 'int' then
             return case when t ~ '^[-+]?\d+$' then to_jsonb(t::numeric) end;
         when 'decimal' then
-            t := case when t ~ '^[-+]?\d+,\d+$' then replace(t, ',', '.') else t end;
+            t := case when p_decimal_comma and t ~ '^[-+]?\d+,\d+$' then replace(t, ',', '.') else t end;
             return case when t ~ '^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$' then to_jsonb(t::numeric) end;
         when 'bool' then
             return case when lower(t) in ('true', 'yes', 'y', '1') then 'true'::jsonb
@@ -32,10 +33,78 @@ exception when others then
     return null;
 end $$;
 
+-- The checks of import_cis() on its temp table `imp`: duplicates in the file, the live CI of each row, the attribute
+-- values and the required attributes. Each problem is added to the row's messages.
+create function import_cis_check(p_decimal_comma boolean)
+returns void language plpgsql set search_path = cmdb, public as $$
+begin
+    -- The same item twice in the file.
+    update imp i set messages = i.messages || format('the file has this item more than once (lines %s)', d.lines)
+    from (select class_id, lower(name) as lname, string_agg(line::text, ', ' order by line) as lines
+          from imp where class_id is not null and name <> ''
+          group by class_id, lower(name) having count(*) > 1) d
+    where i.class_id = d.class_id and lower(i.name) = d.lname;
+
+    -- The live CI each row is about, if any.
+    update imp i set ci_id = case when m.n = 1 then m.ids[1] end,
+                     old_attrs = case when m.n = 1 then m.attrs end,
+                     old_lifecycle = case when m.n = 1 then m.lifecycle end,
+                     messages = i.messages || case when m.n > 1
+                         then array[format('%s live items of this class have this name', m.n)] else '{}' end
+    from (select i2.line, count(c.id) as n, array_agg(c.id) as ids, min(c.attrs::text)::jsonb as attrs,
+                 min(c.lifecycle) as lifecycle
+          from imp i2 join ci c on c.class_id = i2.class_id and lower(c.name) = lower(i2.name)
+                                and c.deleted_at is null
+          group by i2.line) m
+    where i.line = m.line;
+
+    -- Cells to attribute values: unknown attributes and values that do not fit their type are errors.
+    update imp i set attrs = coalesce(v.attrs, '{}'), messages = i.messages || coalesce(v.errors, '{}')
+    from (select x.line,
+                 jsonb_object_agg(x.key, x.val) filter (where x.problem is null) as attrs,
+                 array_agg(x.problem order by x.key) filter (where x.problem is not null) as errors
+          from (select y.line, y.key, y.val,
+                       case when y.code is null then format('class "%s" has no attribute "%s"', y.class_code, y.key)
+                            when y.val is null or not attr_value_ok(y.data_type, y.enum_values, y.ref_class_id, y.val)
+                            then format('%s: "%s" is not %s', y.label, y.cell_text, case y.data_type
+                                    when 'int' then 'a whole number'
+                                    when 'decimal' then 'a number'
+                                    when 'bool' then 'yes or no'
+                                    when 'date' then 'a date (YYYY-MM-DD)'
+                                    when 'timestamp' then 'a date and time (YYYY-MM-DDTHH:MM:SSZ)'
+                                    when 'ip' then 'an IP address'
+                                    when 'cidr' then 'a network (for example 10.0.0.0/24)'
+                                    when 'mac' then 'a MAC address'
+                                    when 'ci_ref' then 'the ID of a live item of the right class'
+                                    when 'json' then 'valid JSON'
+                                    when 'enum' then 'one of: ' || array_to_string(y.enum_values, ', ')
+                                    else 'valid' end)
+                       end as problem
+                from (select i2.line, i2.class_code, cell.key, cell.value as cell_text, e.code, e.label, e.data_type,
+                             e.enum_values, e.ref_class_id,
+                             case when e.code is not null
+                                  then csv_value(e.data_type, cell.value, p_decimal_comma) end as val
+                      from imp i2
+                      cross join lateral jsonb_each_text(i2.cells) cell
+                      left join class_attr_effective e on e.class_id = i2.class_id and e.code = cell.key
+                      where i2.class_id is not null and btrim(cell.value) <> ''
+                      offset 0) y) x  -- offset 0: compute csv_value once per cell
+          group by x.line) v
+    where i.line = v.line;
+
+    -- Required attributes, once the row is applied: every missing one is named.
+    update imp i set messages = i.messages || m.missing
+    from (select i2.line, array_agg(format('%s is required', e.label) order by e.code) as missing
+          from imp i2 join class_attr_effective e on e.class_id = i2.class_id
+          where e.is_required and not (coalesce(i2.old_attrs, '{}') || i2.attrs) ? e.code
+          group by i2.line) m
+    where i.line = m.line;
+end $$;
+
 -- Check, and with p_apply write, CIs from CSV rows: [{"line", "class", "name", "lifecycle", "attrs": {code: text},
--- "error"}]. An empty or missing cell changes nothing. A row creates a CI when no live CI of its class has its name,
+-- "error"}]. Codes are lower case. An empty or missing cell changes nothing. A row creates a CI when no live CI of its class has its name,
 -- updates it when one has, and is an error when several have. Returns the outcome of every row, in line order.
-create function import_cis(p_rows jsonb, p_apply boolean)
+create function import_cis(p_rows jsonb, p_apply boolean, p_decimal_comma boolean)
 returns jsonb language plpgsql set search_path = cmdb, public as $$
 declare
     failed boolean;
@@ -63,62 +132,7 @@ begin
     left join ci_class k on k.code = btrim(r ->> 'class');
     analyze imp;  -- temp tables are never analyzed on their own: give the planner row counts
 
-    -- The same item twice in the file.
-    update imp i set messages = i.messages || format('the file has this item more than once (lines %s)', d.lines)
-    from (select class_id, lower(name) as lname, string_agg(line::text, ', ' order by line) as lines
-          from imp where class_id is not null and name <> ''
-          group by class_id, lower(name) having count(*) > 1) d
-    where i.class_id = d.class_id and lower(i.name) = d.lname;
-
-    -- The live CI each row is about, if any.
-    update imp i set ci_id = case when m.n = 1 then m.ids[1] end,
-                     old_attrs = case when m.n = 1 then m.attrs end,
-                     old_lifecycle = case when m.n = 1 then m.lifecycle end,
-                     messages = i.messages || case when m.n > 1
-                         then array[format('%s live items of this class have this name', m.n)] else '{}' end
-    from (select i2.line, count(c.id) as n, array_agg(c.id) as ids, min(c.attrs::text)::jsonb as attrs,
-                 min(c.lifecycle) as lifecycle
-          from imp i2 join ci c on c.class_id = i2.class_id and lower(c.name) = lower(i2.name)
-                                and c.deleted_at is null
-          group by i2.line) m
-    where i.line = m.line;
-
-    -- Cells to attribute values: unknown attributes and values that do not fit their type are errors.
-    update imp i set attrs = coalesce(v.attrs, '{}'), messages = i.messages || coalesce(v.errors, '{}')
-    from (select x.line,
-                 jsonb_object_agg(x.key, x.val) filter (where x.problem is null) as attrs,
-                 array_agg(x.problem order by x.key) filter (where x.problem is not null) as errors
-          from (select i2.line, cell.key, csv_value(e.data_type, cell.value) as val,
-                       case when e.code is null then format('class "%s" has no attribute "%s"', i2.class_code, cell.key)
-                            when csv_value(e.data_type, cell.value) is null
-                                 or not attr_value_ok(e.data_type, e.enum_values, e.ref_class_id,
-                                                      csv_value(e.data_type, cell.value))
-                            then format('%s: "%s" is not %s', e.label, cell.value, case e.data_type
-                                    when 'int' then 'a whole number'
-                                    when 'decimal' then 'a number'
-                                    when 'bool' then 'yes or no'
-                                    when 'date' then 'a date (YYYY-MM-DD)'
-                                    when 'timestamp' then 'a date and time (YYYY-MM-DDTHH:MM:SSZ)'
-                                    when 'ip' then 'an IP address'
-                                    when 'cidr' then 'a network (for example 10.0.0.0/24)'
-                                    when 'mac' then 'a MAC address'
-                                    when 'ci_ref' then 'the ID of a live item of the right class'
-                                    when 'json' then 'valid JSON'
-                                    when 'enum' then 'one of: ' || array_to_string(e.enum_values, ', ')
-                                    else 'valid' end)
-                       end as problem
-                from imp i2
-                cross join lateral jsonb_each_text(i2.cells) cell
-                left join class_attr_effective e on e.class_id = i2.class_id and e.code = cell.key
-                where i2.class_id is not null and btrim(cell.value) <> '') x
-          group by x.line) v
-    where i.line = v.line;
-
-    -- Required attributes, once the row is applied.
-    update imp i set messages = i.messages || format('%s is required', e.label)
-    from class_attr_effective e
-    where e.class_id = i.class_id and e.is_required
-      and not (coalesce(i.old_attrs, '{}') || i.attrs) ? e.code;
+    perform import_cis_check(p_decimal_comma);
 
     update imp set action = case
         when cardinality(messages) > 0 then 'error'
@@ -153,30 +167,11 @@ begin
     from imp);
 end $$;
 
--- Check, and with p_apply write, relationships from CSV rows: [{"line", "source_class", "source_name", "rel_type",
--- "target_class", "target_name", "error"}]. A class may be one that groups others (`host`). A relationship that is
--- already live, in either direction for a symmetric type, is unchanged. Returns the outcome of every row.
-create function import_relationships(p_rows jsonb, p_apply boolean)
-returns jsonb language plpgsql set search_path = cmdb, public as $$
-declare
-    failed boolean;
+-- The checks of import_relationships() on its temp table `imp_rel`: both ends, the rules, duplicates in the file,
+-- relationships already live, and max_targets. Each problem is added to the row's messages.
+create function import_relationships_check()
+returns void language plpgsql set search_path = cmdb, public as $$
 begin
-    create temp table imp_rel (
-        line int primary key, source_class text, source_name text, rel_code text, target_class text,
-        target_name text, rel_type_id smallint, is_symmetric boolean, source_id uuid, target_id uuid, rel_id uuid,
-        action text, messages text[] not null default '{}'
-    ) on commit drop;
-
-    insert into imp_rel (line, source_class, source_name, rel_code, target_class, target_name, rel_type_id,
-                         is_symmetric, messages)
-    select (r ->> 'line')::int, btrim(r ->> 'source_class'), btrim(r ->> 'source_name'), btrim(r ->> 'rel_type'),
-           btrim(r ->> 'target_class'), btrim(r ->> 'target_name'), t.id, t.is_symmetric,
-           case when r ->> 'error' is not null then array[r ->> 'error'] else '{}' end
-           || case when t.id is null then array[format('unknown relationship type "%s"', btrim(r ->> 'rel_type'))]
-                   else '{}' end
-    from jsonb_array_elements(p_rows) r
-    left join rel_type t on t.code = btrim(r ->> 'rel_type');
-
     -- Find each end: a live CI of the class (or of a class under it) with that name, case ignored.
     update imp_rel i set source_id = s.id, target_id = g.id,
                          messages = i.messages || s.problem || g.problem
@@ -266,6 +261,33 @@ begin
                    and cardinality(m.messages) = 0 and m.target_id <> n.target_id)
               >= cap.v) c
     where i.line = c.line;
+end $$;
+
+-- Check, and with p_apply write, relationships from CSV rows: [{"line", "source_class", "source_name", "rel_type",
+-- "target_class", "target_name", "error"}]. A class may be one that groups others (`host`). A relationship that is
+-- already live, in either direction for a symmetric type, is unchanged. Returns the outcome of every row.
+create function import_relationships(p_rows jsonb, p_apply boolean)
+returns jsonb language plpgsql set search_path = cmdb, public as $$
+declare
+    failed boolean;
+begin
+    create temp table imp_rel (
+        line int primary key, source_class text, source_name text, rel_code text, target_class text,
+        target_name text, rel_type_id smallint, is_symmetric boolean, source_id uuid, target_id uuid, rel_id uuid,
+        action text, messages text[] not null default '{}'
+    ) on commit drop;
+
+    insert into imp_rel (line, source_class, source_name, rel_code, target_class, target_name, rel_type_id,
+                         is_symmetric, messages)
+    select (r ->> 'line')::int, btrim(r ->> 'source_class'), btrim(r ->> 'source_name'), btrim(r ->> 'rel_type'),
+           btrim(r ->> 'target_class'), btrim(r ->> 'target_name'), t.id, t.is_symmetric,
+           case when r ->> 'error' is not null then array[r ->> 'error'] else '{}' end
+           || case when t.id is null then array[format('unknown relationship type "%s"', btrim(r ->> 'rel_type'))]
+                   else '{}' end
+    from jsonb_array_elements(p_rows) r
+    left join rel_type t on t.code = btrim(r ->> 'rel_type');
+
+    perform import_relationships_check();
 
     update imp_rel set action = case when cardinality(messages) > 0 then 'error'
                                      when rel_id is not null then 'unchanged' else 'create' end;

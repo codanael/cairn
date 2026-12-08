@@ -16,6 +16,7 @@ if not in_project_image():
     for _module in ("fastapi", "psycopg", "opentelemetry.sdk"):
         pytest.importorskip(_module)
 
+import psycopg
 from fastapi import FastAPI
 from starlette.types import Message
 
@@ -34,8 +35,13 @@ Api = Callable[..., Awaitable[Reply]]
 
 async def send(api: Api, kind: str, csv: str, apply: bool = False, headers: dict[str, str] | None = None) -> Reply:
     """POST a CSV file as a text/csv body (the shared test client only sends JSON)."""
+    return await send_bytes(api, kind, csv.encode(), apply, headers)
+
+
+async def send_bytes(
+    api: Api, kind: str, raw: bytes, apply: bool = False, headers: dict[str, str] | None = None
+) -> Reply:
     app = _APP[0]
-    raw = csv.encode()
     head = [(b"content-type", b"text/csv"), (b"content-length", str(len(raw)).encode())]
     head += [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()]
     path = f"/imports/{kind}"
@@ -118,6 +124,30 @@ def test_reading_accepts_semicolons_a_byte_order_mark_and_quoted_newlines() -> N
     found = csv_rows.ci_rows(table)
     assert found[0]["attrs"] == {"fqdn": "a\nb"}
     assert found[1]["attrs"] == {}  # an empty cell changes nothing
+
+
+def test_reading_refuses_broken_quotes_nul_and_unnamed_columns_and_drops_empty_trailing_ones() -> None:
+    with pytest.raises(csv_rows.CsvError, match="line 3: .*quotes"):
+        csv_rows.read('class,name,fqdn\nserver,a,ok\nserver,b,"never closed\nserver,c,x\n')
+    with pytest.raises(csv_rows.CsvError, match="NUL"):
+        csv_rows.decode(b"class,name\nserver,a\x00\n")
+    with pytest.raises(csv_rows.CsvError, match="column 2"):
+        csv_rows.read("class,,name\nserver,x,a\n")
+    table = csv_rows.read("class,name,,\nserver,a,,\nserver,b\n")
+    assert table.header == ["class", "name"]
+    assert [cells for _, cells in table.rows] == [["server", "a"], ["server", "b"]]
+
+
+def test_codes_are_read_in_any_case_and_the_separator_decides_the_decimal_comma() -> None:
+    found = csv_rows.ci_rows(csv_rows.read("Class;Name;Lifecycle\nServer;Web01;Active\n"))
+    assert (found[0]["class"], found[0]["name"], found[0]["lifecycle"]) == ("server", "Web01", "active")
+    assert csv_rows.read("a;b\n1;2\n").decimal_comma is True
+    assert csv_rows.read("a\tb\n1\t2\n").decimal_comma is True
+    assert csv_rows.read("a,b\n1,2\n").decimal_comma is False
+    rels = csv_rows.relationship_rows(
+        csv_rows.read("source_class,source_name,rel_type,target_class,target_name\nHost,A,Runs_On,Server,B\n")
+    )
+    assert (rels[0]["source_class"], rels[0]["rel_type"], rels[0]["target_class"]) == ("host", "runs_on", "server")
 
 
 def test_reading_refuses_what_it_cannot_understand() -> None:
@@ -238,8 +268,10 @@ def as_list(value: object) -> list[object]:
 
 def test_values_are_read_by_type(database: str) -> None:
     async def scenario(api: Api) -> None:
-        csv = "class,name,cpu_count,ha_mode\ndatabase_instance,db1,,active_passive\n"
-        assert (await send(api, "cis", csv)).status == 422  # cpu_count is a host attribute
+        csv = "class,name,cpu_count,ha_mode\ndatabase_instance,db1,4,active_passive\n"
+        wrong = by_line(await send(api, "cis", csv))[2]
+        assert wrong["action"] == "error"
+        assert 'class "database_instance" has no attribute "cpu_count"' in as_list(wrong["messages"])
         csv = "class,name,port,ha_mode\ndatabase_instance,db1, 5432 ,active_passive\n"
         reply = await send(api, "cis", csv, apply=True)
         assert reply.status == 200, reply.body
@@ -258,6 +290,56 @@ def test_a_file_that_cannot_be_read_is_422_with_a_reason(database: str) -> None:
         reply = await send(api, "cis", "name\nweb01\n")
         assert reply.status == 422
         assert "class" in str(as_dict(reply.body)["detail"])
+        latin1 = await send_bytes(api, "cis", "class,name\nserver,café\n".encode("latin-1"))
+        assert latin1.status == 422 and "UTF-8" in str(as_dict(latin1.body)["detail"])
+
+    with_app(database, scenario)
+
+
+def test_a_file_over_the_size_limit_is_413(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        big = b"class,name\n" + b"server," + b"x" * csv_rows.MAX_BYTES + b"\n"
+        assert (await send_bytes(api, "cis", big)).status == 413
+
+    with_app(database, scenario)
+
+
+def test_a_row_with_extra_cells_is_an_error_row(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        line = by_line(await send(api, "cis", "class,name\nserver,a,surprise\nserver,b\n"))
+        assert line[2]["action"] == "error" and "cells" in str(line[2]["messages"])
+        assert line[3]["action"] == "create"
+
+    with_app(database, scenario)
+
+
+def test_every_missing_required_attribute_is_named(database: str) -> None:
+    with psycopg.connect(database) as conn:
+        conn.execute(b"update cmdb.attr_def set is_required = true where code in ('fqdn', 'cpu_count')")
+
+    async def scenario(api: Api) -> None:
+        line = by_line(await send(api, "cis", "class,name,os_family\nserver,a,linux\nserver,b,linux\n"))
+        text = " ".join(str(m) for m in as_list(line[2]["messages"]))
+        assert "CPU count is required" in text and "FQDN is required" in text
+        ok = by_line(await send(api, "cis", "class,name,fqdn,cpu_count\nserver,a,a.example,2\n"))
+        assert ok[2]["action"] == "create"
+
+    with_app(database, scenario)
+
+
+def test_decimal_comma_only_in_files_not_separated_by_commas(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        # No seeded attribute is a decimal: add one for the test.
+        with psycopg.connect(database) as conn:
+            conn.execute(
+                b"insert into cmdb.attr_def (class_id, code, label, data_type)"
+                b" select id, 'load', 'Load', 'decimal' from cmdb.ci_class where code = 'server'"
+            )
+        semi = by_line(await send(api, "cis", "class;name;load\nserver;a;12,5\n", apply=True))
+        ci = as_dict((await api("GET", f"/cis/{semi[2]['id']}")).body)
+        assert as_dict(ci["attrs"])["load"] == 12.5
+        comma = by_line(await send(api, "cis", 'class,name,load\nserver,b,"1,234"\n'))
+        assert comma[2]["action"] == "error"  # 1,234 is a thousands separator here: refused, never 1.234
 
     with_app(database, scenario)
 
