@@ -12,11 +12,12 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import psycopg
-from fastapi import HTTPException, Request, status
+from fastapi import Request
 from opentelemetry.trace import Status, StatusCode
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool, PoolTimeout
 
+from cairn.db import http_error
 from cairn.telemetry import LOGGER_NAME, Telemetry
 
 log = logging.getLogger(f"{LOGGER_NAME}.db")
@@ -91,18 +92,11 @@ async def session(request: Request, change: Change | None = None) -> AsyncIterat
                     {"actor": change.actor, "reason": change.reason, "request": uuid.uuid4(), "ticket": change.ticket},
                 )
             yield s
-    except PoolTimeout as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
-    except psycopg.errors.UniqueViolation as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, "already exists") from exc
-    except psycopg.errors.ForeignKeyViolation as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown reference") from exc
-    except psycopg.Error as exc:
-        if exc.sqlstate == _RULE_VIOLATION:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, exc.diag.message_primary) from exc
-        if isinstance(exc, psycopg.OperationalError):
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
-        raise
+    except (PoolTimeout, psycopg.Error) as exc:
+        answer = http_error(exc, (_RULE_VIOLATION,))
+        if answer is None:
+            raise
+        raise answer from exc
 
 
 CI_COLUMNS = """

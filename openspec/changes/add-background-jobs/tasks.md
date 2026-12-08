@@ -7,4 +7,7 @@
 - [x] API endpoints, `openapi.json`, UI client (AC8, `tests/test_jobs.py`)
 - [x] Jobs page and main navigation (AC10, `ui/src/app/jobs.spec.ts`, `tests/test_e2e_jobs.py`)
 - [x] Helm worker Deployment (AC11, `tests/test_jobs.py`)
+- [x] A bad result or an unexpected error never stops the worker (AC12, `tests/test_jobs.py`)
+- [x] Deleting a schedule keeps its jobs (AC13, `tests/test_jobs.py`)
+- [x] History of schedule changes, `GET /jobs/schedules/{name}/events` (AC14, `tests/test_jobs.py`)
 - [x] ADR 0010

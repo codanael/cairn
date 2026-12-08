@@ -128,17 +128,22 @@ LIST_SCHEDULES = f"""
 select coalesce(jsonb_agg({SCHEDULE_COLUMNS} order by s.name), '[]'::jsonb) from jobs.job_schedule s
 """  # noqa: S608
 
-# A job of the schedule, to run now (also when the schedule is off). Null when the schedule does not exist.
+# A job of the schedule, to run now (also when the schedule is off), and its `run_now` event. Null when the schedule
+# does not exist.
 RUN_SCHEDULE = f"""
 with new as (
     insert into jobs.job (kind, payload, schedule_name, created_by)
     select s.kind, s.payload, s.name, %(actor)s from jobs.job_schedule s where s.name = %(name)s
-    returning *)
+    returning *),
+event as (
+    insert into jobs.schedule_event (schedule_name, action, actor, job_id)
+    select j.schedule_name, 'run_now', %(actor)s, j.id from new j)
 select {JOB_COLUMNS} from new j
 """  # noqa: S608
 
-# Turn a schedule on or off. Its next slot is kept only while it stays on: turned on again, it starts from now and
-# never fires a slot it missed while off. Null when the schedule does not exist.
+# Turn a schedule on or off, and add its `enabled` or `disabled` event. Its next slot is kept only while it stays on:
+# turned on again, it starts from now and never fires a slot it missed while off. Null when the schedule does not
+# exist.
 SET_SCHEDULE_ENABLED = f"""
 with s as (
     update jobs.job_schedule set
@@ -147,9 +152,26 @@ with s as (
         updated_by = %(actor)s,
         updated_at = now()
     where name = %(name)s
-    returning *)
+    returning *),
+event as (
+    insert into jobs.schedule_event (schedule_name, action, actor)
+    select s.name, case when s.enabled then 'enabled' else 'disabled' end, %(actor)s from s)
 select {SCHEDULE_COLUMNS} from s
 """  # noqa: S608
+
+# The history of one schedule, newest first. Null when the schedule does not exist and has no history.
+LIST_SCHEDULE_EVENTS = """
+select case when exists (select 1 from jobs.job_schedule where name = %(name)s)
+                 or exists (select 1 from jobs.schedule_event where schedule_name = %(name)s) then
+    coalesce((select jsonb_agg(x.doc order by x.at desc, x.id desc) from (
+        select e.id, e.at, jsonb_build_object('id', e.id, 'schedule', e.schedule_name, 'action', e.action,
+                                              'actor', e.actor, 'at', e.at, 'job_id', e.job_id) as doc
+        from jobs.schedule_event e
+        where e.schedule_name = %(name)s
+        order by e.at desc, e.id desc
+        limit %(limit)s) x), '[]'::jsonb)
+end
+"""
 
 # --- Worker ---------------------------------------------------------------------------------------------------------
 

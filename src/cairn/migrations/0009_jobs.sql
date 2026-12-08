@@ -42,12 +42,12 @@ create table job (
     result        jsonb,
     error         text,
     -- The schedule that made this job, and for a scheduled run the slot it fired. A run started by hand has no slot.
+    -- When the schedule is deleted, its jobs stay: the name becomes null, the slot stays as history.
     schedule_name text references job_schedule (name) on delete set null,
     slot          timestamptz,
     created_by    text not null,
     created_at    timestamptz not null default now(),
     constraint job_schedule_slot_key unique (schedule_name, slot),
-    check (slot is null or schedule_name is not null),
     check ((state = 'running') = (locked_by is not null))
 );
 -- The queue: what a worker may take next.
@@ -59,6 +59,23 @@ create index job_created_idx on job (created_at desc, id desc);
 create index job_schedule_created_idx on job (schedule_name, created_at desc, id desc);
 -- Clean-up of old finished jobs.
 create index job_finished_idx on job (finished_at) where state = 'done';
+
+-- History of the changes people make to schedules (turn on, turn off, run now), written by the same statement as
+-- the change. Append-only: the code only inserts. It has no link to job_schedule, so it stays when a schedule is
+-- deleted. ADR 0010: jobs data uses this history instead of CMDB change sets.
+create table schedule_event (
+    id            bigint generated always as identity primary key,
+    schedule_name text not null,
+    action        text not null check (action in ('enabled', 'disabled', 'run_now')),
+    actor         text not null,
+    at            timestamptz not null default now(),
+    -- The job a `run_now` added; null for other actions, or once the clean-up deleted that job.
+    job_id        bigint references job (id) on delete set null,
+    check (action = 'run_now' or job_id is null)
+);
+create index schedule_event_schedule_idx on schedule_event (schedule_name, at desc, id desc);
+-- For the foreign key: deleting old jobs looks up their events.
+create index schedule_event_job_idx on schedule_event (job_id) where job_id is not null;
 
 -- Built-in schedule: delete finished jobs older than 30 days, every day at 03:00 UTC.
 insert into job_schedule (name, kind, description, payload, cron, updated_by)

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesResponses, ListSchedulesData, ListSchedulesResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SinglePointsOfFailureData, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
+import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SinglePointsOfFailureData, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -187,6 +187,15 @@ export const updateSchedule = <ThrowOnError extends boolean = false>(options: Op
         ...options.headers
     }
 });
+
+/**
+ * List Schedule Events
+ *
+ * The history of a schedule, newest first: who turned it on or off, and who ran it by hand.
+ *
+ * The history stays after the schedule is deleted.
+ */
+export const listScheduleEvents = <ThrowOnError extends boolean = false>(options: Options<ListScheduleEventsData, ThrowOnError>): RequestResult<ListScheduleEventsResponses, ListScheduleEventsErrors, ThrowOnError> => (options.client ?? client).get<ListScheduleEventsResponses, ListScheduleEventsErrors, ThrowOnError>({ url: '/jobs/schedules/{name}/events', ...options });
 
 /**
  * Run Schedule

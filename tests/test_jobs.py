@@ -7,6 +7,7 @@ import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -25,6 +26,7 @@ from psycopg_pool import AsyncConnectionPool
 
 import test_cmdb
 from cairn.config import Settings
+from cairn.db import http_error
 from cairn.jobs import builtin, store, worker
 from cairn.jobs.api import REGISTRY
 from cairn.jobs.cron import Cron, CronError, next_run
@@ -143,7 +145,9 @@ def make_registry() -> Registry:
     return registry
 
 
-FAST = worker.WorkerSettings(poll_seconds=0.05, tick_seconds=0.05, heartbeat_seconds=0.05, backoff_seconds=30)
+FAST = worker.WorkerSettings(
+    poll_seconds=0.05, tick_seconds=0.05, heartbeat_seconds=0.05, backoff_seconds=30, error_seconds=0.05
+)
 
 
 def with_worker[T](
@@ -185,7 +189,7 @@ def test_migration_creates_the_jobs_schema_and_the_cleanup_schedule(database: st
             " where table_schema = 'jobs'",
         )
     )
-    assert {"job", "job_schedule"} <= set(tables.split(","))
+    assert {"job", "job_schedule", "schedule_event"} <= set(tables.split(","))
     assert scalar(database, "select cron from jobs.job_schedule where name = 'cleanup_old_jobs'") == "0 3 * * *"
     assert scalar(database, "select payload from jobs.job_schedule where name = 'cleanup_old_jobs'") == {"days": 30}
 
@@ -344,6 +348,78 @@ def test_the_worker_loop_runs_queued_jobs_and_stops_when_asked(database: str) ->
     assert {job_row(database, i)["state"] for i in ids} == {"done"}
 
 
+def test_a_result_that_is_not_json_fails_the_job_and_the_worker_goes_on(database: str) -> None:
+    registry = make_registry()
+
+    @registry.register("test.datetime")
+    async def returns_a_datetime(ctx: JobContext, payload: Payload) -> Result:
+        return {"at": datetime.now(UTC)}
+
+    @registry.register("test.list")
+    async def returns_a_list(ctx: JobContext, payload: Payload) -> Result:
+        return cast(Result, [1, 2])
+
+    @registry.register("test.nan")
+    async def returns_nan(ctx: JobContext, payload: Payload) -> Result:
+        return {"ratio": float("nan")}
+
+    bad_time = enqueue(database, "test.datetime", max_attempts=2)
+    bad_list = enqueue(database, "test.list", max_attempts=1)
+    bad_nan = enqueue(database, "test.nan", max_attempts=1)
+    good = enqueue(database, "test.ok")
+
+    async def scenario(w: worker.Worker) -> bool:
+        stop = asyncio.Event()
+        task = asyncio.create_task(w.run(stop))
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            if job_row(database, good)["state"] == "done":
+                break
+        alive = not task.done()
+        stop.set()
+        await asyncio.wait_for(task, 5)
+        return alive
+
+    assert with_worker(database, scenario, registry=registry) is True
+    row = job_row(database, bad_time)
+    assert row["state"] == "queued" and row["attempts"] == 1 and row["locked_by"] is None  # retried later
+    assert "TypeError: the job result is not a JSON object: bad value at `at`" in str(row["error"])
+    row = job_row(database, bad_list)
+    assert row["state"] == "failed" and "must return a mapping or None, not list" in str(row["error"])
+    row = job_row(database, bad_nan)
+    assert row["state"] == "failed" and "not a JSON object" in str(row["error"])
+    assert job_row(database, good)["state"] == "done"
+
+
+def test_the_worker_loop_goes_on_after_an_unexpected_error(database: str) -> None:
+    job_id = enqueue(database, "test.ok")
+
+    async def scenario(w: worker.Worker) -> int:
+        calls = 0
+        reclaim = w.reclaim
+
+        async def broken_once() -> int:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("a bug, with data in its message")
+            return await reclaim()
+
+        w.reclaim = broken_once  # type: ignore[method-assign]
+        stop = asyncio.Event()
+        task = asyncio.create_task(w.run(stop))
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            if job_row(database, job_id)["state"] == "done":
+                break
+        stop.set()
+        await asyncio.wait_for(task, 5)
+        return calls
+
+    assert with_worker(database, scenario) >= 2
+    assert job_row(database, job_id)["state"] == "done"
+
+
 def test_cleanup_old_jobs_deletes_only_old_finished_jobs(database: str) -> None:
     old = datetime.now(UTC) - timedelta(days=40)
     old_done = enqueue(database, "noop", state="done", finished_at=old)
@@ -471,6 +547,26 @@ def test_new_disabled_interval_and_broken_schedules(database: str) -> None:
     assert float(str(rhythm)) == 600
 
 
+def test_deleting_a_schedule_keeps_its_jobs_and_its_history(database: str) -> None:
+    add_schedule(database, "every_minute", cron="* * * * *")
+
+    async def fire(w: worker.Worker) -> int:
+        return await w.tick()
+
+    assert with_worker(database, fire) == 1
+    slot = scalar(database, "select slot from jobs.job where schedule_name = 'every_minute'")
+    assert slot is not None
+    execute(database, "insert into jobs.job (kind, created_by, schedule_name) values ('noop', 't', 'every_minute')")
+    execute(
+        database,
+        "insert into jobs.schedule_event (schedule_name, action, actor) values ('every_minute', 'disabled', 'ana')",
+    )
+    execute(database, "delete from jobs.job_schedule where name = 'every_minute'")
+    assert scalar(database, "select count(*) from jobs.job where schedule_name is null") == 2
+    assert scalar(database, "select slot from jobs.job where slot is not null") == slot  # kept as history
+    assert scalar(database, "select count(*) from jobs.schedule_event where schedule_name = 'every_minute'") == 1
+
+
 def test_the_worker_emits_a_span_metric_and_logs_per_job(database: str, capsys: pytest.CaptureFixture[str]) -> None:
     from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
@@ -594,11 +690,84 @@ def test_api_lists_recent_jobs_newest_first_with_filters(database: str) -> None:
     with_app(database, scenario)
 
 
+def test_api_keeps_the_history_of_schedule_changes(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        url = "/jobs/schedules/cleanup_old_jobs"
+        assert as_list(await api("GET", f"{url}/events")) == []
+        assert (await api("PATCH", url, {"enabled": False}, headers={"X-Actor": "ana"})).status == 200
+        assert (await api("PATCH", url, {"enabled": True}, headers={"X-Actor": "%C5%81ukasz"})).status == 200
+        ran = as_dict((await api("POST", f"{url}/run", headers={"X-Actor": "bo"})).body)
+        events = as_list(await api("GET", f"{url}/events"))
+        assert [(e["action"], e["actor"], e["job_id"]) for e in events] == [
+            ("run_now", "bo", ran["id"]),
+            ("enabled", "Łukasz", None),
+            ("disabled", "ana", None),
+        ]
+        assert all(e["schedule"] == "cleanup_old_jobs" and e["at"] for e in events)
+        assert len(as_list(await api("GET", f"{url}/events", query="limit=1"))) == 1
+        assert (await api("GET", f"{url}/events", query="limit=0")).status == 422
+        assert (await api("GET", "/jobs/schedules/no_such_schedule/events")).status == 404
+        # A refused change leaves no event.
+        assert (await api("PATCH", "/jobs/schedules/no_such_schedule", {"enabled": False})).status == 404
+        assert (await api("POST", "/jobs/schedules/no_such_schedule/run")).status == 404
+
+    with_app(database, scenario)
+    assert scalar(database, "select count(*) from jobs.schedule_event") == 3
+    # The history stays when the job is cleaned up, and when the schedule is deleted.
+    execute(database, "delete from jobs.job")
+    execute(database, "delete from jobs.job_schedule where name = 'cleanup_old_jobs'")
+    assert scalar(database, "select count(*) from jobs.schedule_event where job_id is null") == 3
+
+    async def after(api: Api) -> None:
+        events = as_list(await api("GET", "/jobs/schedules/cleanup_old_jobs/events"))
+        assert [e["action"] for e in events] == ["run_now", "enabled", "disabled"]
+
+    with_app(database, after)
+
+
+def test_database_errors_become_the_same_http_answers_as_in_the_cmdb_module() -> None:
+    from psycopg_pool import PoolTimeout
+
+    def answer(exc: BaseException, rules: tuple[str, ...] = ()) -> int | None:
+        mapped = http_error(exc, rules)
+        return None if mapped is None else mapped.status_code
+
+    assert answer(psycopg.errors.UniqueViolation()) == 409
+    assert answer(psycopg.errors.ForeignKeyViolation()) == 422
+    assert answer(psycopg.OperationalError()) == 503
+    assert answer(PoolTimeout()) == 503
+    assert answer(psycopg.errors.CheckViolation()) is None  # a bug: 500
+    assert answer(psycopg.errors.RaiseException()) is None
+    assert answer(ValueError()) is None
+
+
+@pytest.mark.parametrize(("errcode", "expected"), [("unique_violation", 409), ("foreign_key_violation", 422)])
+def test_the_jobs_api_maps_database_errors_like_the_cmdb_module(database: str, errcode: str, expected: int) -> None:
+    execute(
+        database,
+        "create function jobs.test_refuse() returns trigger language plpgsql as $$ begin"
+        f" raise exception 'refused by the test' using errcode = '{errcode}'; end $$",
+    )
+    execute(
+        database,
+        "create trigger test_refuse before insert on jobs.schedule_event"
+        " for each row execute function jobs.test_refuse()",
+    )
+
+    async def scenario(api: Api) -> None:
+        reply = await api("POST", "/jobs/schedules/cleanup_old_jobs/run")
+        assert reply.status == expected, reply.body
+
+    with_app(database, scenario)
+    assert scalar(database, "select count(*) from jobs.job") == 0  # the job and its event are one statement
+
+
 def test_openapi_describes_the_jobs_endpoints() -> None:
     doc = json.loads((ROOT / "openapi.json").read_text(encoding="utf-8"))
     paths = doc["paths"]
     assert "get" in paths["/jobs"] and "get" in paths["/jobs/schedules"]
     assert "post" in paths["/jobs/schedules/{name}/run"] and "patch" in paths["/jobs/schedules/{name}"]
+    assert "get" in paths["/jobs/schedules/{name}/events"]
 
 
 # --- Deployment -----------------------------------------------------------------------------------------------------

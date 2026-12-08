@@ -1223,6 +1223,60 @@
         "title": "Schedule",
         "type": "object"
       },
+      "ScheduleEvent": {
+        "properties": {
+          "action": {
+            "description": "`enabled` or `disabled` (turned on or off), `run_now` (a job was added by hand)",
+            "enum": [
+              "enabled",
+              "disabled",
+              "run_now"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "description": "Who made the change",
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job a `run_now` added; null once that job is deleted",
+            "title": "Job Id"
+          },
+          "schedule": {
+            "title": "Schedule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "schedule",
+          "action",
+          "actor",
+          "at",
+          "job_id"
+        ],
+        "title": "ScheduleEvent",
+        "type": "object"
+      },
       "SchedulePatch": {
         "additionalProperties": false,
         "properties": {
@@ -2590,6 +2644,70 @@
           }
         },
         "summary": "Update Schedule",
+        "tags": [
+          "jobs"
+        ]
+      }
+    },
+    "/jobs/schedules/{name}/events": {
+      "get": {
+        "description": "The history of a schedule, newest first: who turned it on or off, and who ran it by hand.\n\nThe history stays after the schedule is deleted.",
+        "operationId": "list_schedule_events",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduleEvent"
+                  },
+                  "title": "Response List Schedule Events",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such schedule, and no history"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Schedule Events",
         "tags": [
           "jobs"
         ]

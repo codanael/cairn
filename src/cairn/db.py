@@ -1,9 +1,12 @@
 """PostgreSQL access shared by the API and the migrate command."""
 
 import asyncio
+from collections.abc import Collection
 
 import psycopg
+from fastapi import HTTPException, status
 from opentelemetry.trace import Status, StatusCode, Tracer
+from psycopg_pool import PoolTimeout
 
 
 async def ping(database_url: str, timeout_seconds: float, tracer: Tracer) -> bool:
@@ -28,3 +31,23 @@ async def ping(database_url: str, timeout_seconds: float, tracer: Tracer) -> boo
         if not ok:
             span.set_status(Status(StatusCode.ERROR))
         return ok
+
+
+def http_error(exc: BaseException, rule_sqlstates: Collection[str] = ()) -> HTTPException | None:
+    """The HTTP answer for a database error, or None when it has none (the error is then a bug: 500).
+
+    Duplicates are 409, unknown references 422, an unreachable database 503. An error raised with one of
+    `rule_sqlstates` (a module's own rule, with a message written for people) is 422 with that message.
+    """
+    if isinstance(exc, PoolTimeout):
+        return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable")
+    if isinstance(exc, psycopg.errors.UniqueViolation):
+        return HTTPException(status.HTTP_409_CONFLICT, "already exists")
+    if isinstance(exc, psycopg.errors.ForeignKeyViolation):
+        return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown reference")
+    if isinstance(exc, psycopg.Error):
+        if exc.sqlstate is not None and exc.sqlstate in rule_sqlstates:
+            return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, exc.diag.message_primary)
+        if isinstance(exc, psycopg.OperationalError):
+            return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable")
+    return None

@@ -773,6 +773,42 @@ export type Schedule = {
 };
 
 /**
+ * ScheduleEvent
+ */
+export type ScheduleEvent = {
+    /**
+     * Action
+     *
+     * `enabled` or `disabled` (turned on or off), `run_now` (a job was added by hand)
+     */
+    action: 'enabled' | 'disabled' | 'run_now';
+    /**
+     * Actor
+     *
+     * Who made the change
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Job Id
+     *
+     * The job a `run_now` added; null once that job is deleted
+     */
+    job_id: number | null;
+    /**
+     * Schedule
+     */
+    schedule: string;
+};
+
+/**
  * SchedulePatch
  */
 export type SchedulePatch = {
@@ -1564,6 +1600,47 @@ export type UpdateScheduleResponses = {
 };
 
 export type UpdateScheduleResponse = UpdateScheduleResponses[keyof UpdateScheduleResponses];
+
+export type ListScheduleEventsData = {
+    body?: never;
+    path: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/jobs/schedules/{name}/events';
+};
+
+export type ListScheduleEventsErrors = {
+    /**
+     * No such schedule, and no history
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListScheduleEventsError = ListScheduleEventsErrors[keyof ListScheduleEventsErrors];
+
+export type ListScheduleEventsResponses = {
+    /**
+     * Response List Schedule Events
+     *
+     * Successful Response
+     */
+    200: Array<ScheduleEvent>;
+};
+
+export type ListScheduleEventsResponse = ListScheduleEventsResponses[keyof ListScheduleEventsResponses];
 
 export type RunScheduleData = {
     body?: never;

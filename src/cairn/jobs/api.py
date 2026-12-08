@@ -21,6 +21,7 @@ from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, stat
 from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from cairn.db import http_error
 from cairn.jobs import store
 from cairn.jobs.registry import REGISTRY, Handler, JobContext, Payload, Registry, Result
 
@@ -76,6 +77,17 @@ class Schedule(BaseModel):
     last_job: LastJob | None = Field(description="Its most recent job, scheduled or run by hand")
 
 
+class ScheduleEvent(BaseModel):
+    id: int
+    schedule: str
+    action: Literal["enabled", "disabled", "run_now"] = Field(
+        description="`enabled` or `disabled` (turned on or off), `run_now` (a job was added by hand)"
+    )
+    actor: str = Field(description="Who made the change")
+    at: datetime
+    job_id: int | None = Field(description="The job a `run_now` added; null once that job is deleted")
+
+
 class SchedulePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = Field(description="False: the schedule no longer starts jobs on its own")
@@ -102,13 +114,14 @@ def _actor(value: str | None) -> str:
 
 @asynccontextmanager
 async def _db(request: Request) -> AsyncIterator[store.Db]:
-    """The statement runner of this app; an unreachable database answers 503."""
+    """The statement runner of this app. Database errors become HTTP answers as in the CMDB module (`http_error`)."""
     try:
         yield store.Db(request.app.state.pool, request.app.state.telemetry)
-    except PoolTimeout as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
-    except psycopg.OperationalError as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
+    except (PoolTimeout, psycopg.Error) as exc:
+        answer = http_error(exc)
+        if answer is None:
+            raise
+        raise answer from exc
 
 
 def _or_404(row: object | None) -> object:
@@ -162,3 +175,20 @@ async def update_schedule(name: ScheduleName, body: SchedulePatch, request: Requ
             "update schedule", store.SET_SCHEDULE_ENABLED, {"name": name, "enabled": body.enabled, "actor": actor}
         )
     return Schedule.model_validate(_or_404(row))
+
+
+@router.get(
+    "/jobs/schedules/{name}/events",
+    operation_id="list_schedule_events",
+    responses={404: {"description": "No such schedule, and no history"}},
+)
+async def list_schedule_events(
+    name: ScheduleName, request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 20
+) -> list[ScheduleEvent]:
+    """The history of a schedule, newest first: who turned it on or off, and who ran it by hand.
+
+    The history stays after the schedule is deleted.
+    """
+    async with _db(request) as db:
+        row = await db.fetch("list schedule events", store.LIST_SCHEDULE_EVENTS, {"name": name, "limit": limit})
+    return [ScheduleEvent.model_validate(v) for v in _as_list(_or_404(row))]

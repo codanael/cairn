@@ -38,6 +38,14 @@ Options:
   `(schedule_name, slot)` makes sure one slot gives one job, even if two
   workers fire it. Missed slots are not run one by one: a schedule runs once,
   then waits for its next time.
+- **History of schedule changes, not CMDB change sets.** Rule 11 of
+  docs/data-access.md says every write has a change set, so that history says
+  who and why. Jobs and schedules are not configuration items, so jobs data
+  meets this rule with its own history, not with `cmdb.change_set`: every
+  turn on, turn off and run now adds a row to the append-only table `jobs.schedule_event`
+  (schedule, action, actor, time, job), in the same SQL statement as the
+  change. `GET /jobs/schedules/{name}/events` shows it. Jobs carry their own
+  history: who made them (`created_by`), their attempts, result and error.
 - **No new dependency.** The cron parser is about 100 lines of our own code.
 
 ## Consequences

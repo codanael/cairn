@@ -8,19 +8,21 @@ ends the job it runs, then stops; a job cut short is taken back by another worke
 import asyncio
 import contextlib
 import importlib
+import json
 import logging
 import os
 import signal
 import socket
 import sys
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
 import psycopg
 from opentelemetry.trace import SpanKind, Status, StatusCode
 from psycopg_pool import AsyncConnectionPool, PoolTimeout
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 
 from cairn.config import ConfigError, Settings
 from cairn.jobs import cron, store
@@ -34,6 +36,7 @@ HANDLER_MODULES = ("cairn.jobs.builtin",)
 
 SCHEDULER_LOCK = 0x4A4F4253  # "JOBS": one advisory lock for the scheduler tick of all workers
 _ERROR_MAX = 2000  # characters of an error kept in the job row
+_RESULT = TypeAdapter(dict[str, JsonValue])
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,7 @@ class WorkerSettings:
     heartbeat_seconds: float = 15.0  # how often a running job says it is alive
     stale_seconds: float = 120.0  # a running job without a heartbeat for this long is taken back
     backoff_seconds: float = 30.0  # wait before the first retry; doubles at each attempt, at most one hour
+    error_seconds: float = 5.0  # wait after an unexpected error in the loop, before the next try
 
 
 class _Claimed(BaseModel):
@@ -70,6 +74,24 @@ class _DueList(BaseModel):
 def worker_id() -> str:
     """The pod name (the host name on OpenShift) and the process id."""
     return f"{socket.gethostname()}:{os.getpid()}"
+
+
+def _checked_result(result: object) -> dict[str, JsonValue]:
+    """The result of a handler as a JSON object; a TypeError or ValueError when it is not one."""
+    if result is None:
+        return {}
+    if not isinstance(result, Mapping):
+        raise TypeError(f"a job must return a mapping or None, not {type(result).__name__}")
+    try:
+        checked = _RESULT.validate_python(dict(result), strict=True)
+        json.dumps(checked, allow_nan=False)  # NaN and infinity are not JSON: PostgreSQL would refuse them
+    except (ValidationError, ValueError) as exc:
+        where = ""
+        if isinstance(exc, ValidationError) and exc.errors():
+            path = [str(p) for p in exc.errors()[0]["loc"] if p not in ("dict", "list")]
+            where = f": bad value at `{'.'.join(path)}`" if path else ""
+        raise TypeError(f"the job result is not a JSON object{where}") from None
+    return checked
 
 
 def _error_text(exc: BaseException) -> str:
@@ -154,7 +176,8 @@ class Worker:
                 if handler is None:  # only claimed kinds are known, but the registry may change in tests
                     raise LookupError(f"no handler for job kind {job.kind!r}")
                 ctx = JobContext(job.id, job.kind, job.attempts, log, self.db)
-                result = await handler(ctx, job.payload)
+                # Checked here, so that a result that is not JSON fails the job like an error of the handler.
+                result = _checked_result(await handler(ctx, job.payload))
             except Exception as exc:
                 span.set_status(Status(StatusCode.ERROR))
                 span.set_attribute("error.type", type(exc).__name__)
@@ -175,7 +198,7 @@ class Worker:
                 state = await self.db.fetch(
                     "finish job",
                     store.FINISH_JOB,
-                    {"id": job.id, "worker": self.name, "result": store.json_param(dict(result or {}))},
+                    {"id": job.id, "worker": self.name, "result": store.json_param(result)},
                 )
                 outcome = str(state) if state is not None else "lost"
                 log.info("job done", extra={**extra, "job_state": outcome})
@@ -205,11 +228,12 @@ class Worker:
                 return
 
     async def run(self, stop: asyncio.Event) -> None:
-        """Loop until `stop` is set. Database errors are logged and retried; they never end the loop."""
+        """Loop until `stop` is set. Errors are logged and the loop waits, then goes on: they never end the loop."""
         log.info("worker started", extra={"worker": self.name, "job_kinds": self.registry.kinds()})
         next_tick = 0.0
         while not stop.is_set():
             ran = False
+            wait = self.settings.poll_seconds
             try:
                 if time.monotonic() >= next_tick:
                     next_tick = time.monotonic() + self.settings.tick_seconds
@@ -218,9 +242,14 @@ class Worker:
                 ran = await self.run_once()
             except (psycopg.Error, PoolTimeout) as exc:
                 log.error("database error in the worker loop", extra={"error_type": type(exc).__name__})
+                wait = self.settings.error_seconds
+            except Exception as exc:  # noqa: BLE001 (one bad job or bug must not stop the worker)
+                # Only the type is logged: the message may hold data.
+                log.error("unexpected error in the worker loop", extra={"error_type": type(exc).__name__})
+                wait = self.settings.error_seconds
             if not ran:
                 with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(stop.wait(), self.settings.poll_seconds)
+                    await asyncio.wait_for(stop.wait(), wait)
         log.info("worker stopped", extra={"worker": self.name})
 
 

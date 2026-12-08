@@ -57,6 +57,17 @@ which deletes `done` jobs older than `days` (payload, default 30) and keeps fail
 - **WHEN** a worker runs a queued job, and later `cleanup_old_jobs`
 - **THEN** the job is `done` with its result, and only old done jobs are deleted
 
+### Requirement: A bad job never stops the worker
+
+A handler result that is not a JSON object (for example a date, a list, or NaN) SHALL fail the job like an error of
+the handler: it is retried, then `failed`. Any unexpected error in the worker loop SHALL be logged with its type only,
+and the loop SHALL wait a little and go on.
+
+#### Scenario: AC12 bad result
+
+- **WHEN** a handler returns `{"at": <a datetime>}`, and the loop meets an unexpected error once
+- **THEN** that job waits to retry with a clear error, and the worker keeps running and runs the next jobs
+
 ### Requirement: Cron expressions
 
 The cron parser SHALL accept the standard 5 fields with `*`, numbers, ranges, lists, steps, and month and day names,
@@ -77,17 +88,32 @@ a unique key on (schedule, slot). A new or re-enabled schedule SHALL start from 
 - **WHEN** several workers fire the same due slot at the same time, or fire it again from an old read
 - **THEN** exactly one job exists for that slot, and the schedule's next time is in the future
 
+#### Scenario: AC13 schedule deleted
+
+- **WHEN** a schedule that already has jobs is deleted
+- **THEN** the delete works, its jobs stay (without the schedule name, with their slot) and so does its history
+
 ### Requirement: Jobs API
 
 `GET /jobs` SHALL list recent jobs, newest first, filtered by `state` and `kind`. `GET /jobs/schedules` SHALL list the
 schedules with their last job. `POST /jobs/schedules/{name}/run` SHALL queue a job of the schedule now, made by the
 `X-Actor` of the request. `PATCH /jobs/schedules/{name}` SHALL turn a schedule on or off. An unknown schedule is 404.
+Database errors SHALL map to HTTP as in the CMDB module (duplicate 409, unknown reference 422, no database 503).
+
+Every turn on, turn off and run now SHALL add a row to the append-only history `jobs.schedule_event` (schedule,
+action, actor, time, job), in the same statement as the change. `GET /jobs/schedules/{name}/events` SHALL list it,
+newest first; the history stays after the schedule or the job is deleted.
 
 #### Scenario: AC8 API
 
 - **WHEN** a client runs a schedule now, turns it off and lists the jobs by state
 - **THEN** a queued job made by that actor is returned (201), the schedule is off with no next time, and only jobs in
   that state are listed
+
+#### Scenario: AC14 schedule history
+
+- **WHEN** a client turns a schedule off, on, and runs it now
+- **THEN** its events list `run_now` (with the job), `enabled` and `disabled`, newest first, each with its actor
 
 ### Requirement: Observable jobs
 

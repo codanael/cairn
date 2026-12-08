@@ -120,6 +120,25 @@ describe('Jobs page', () => {
     expect(api.queries[0]).toEqual({ state: undefined, kind: undefined, limit: 50 });
   });
 
+  it('shows every time in UTC, as the cron expressions, and says so', async () => {
+    const api = new FakeJobsApi();
+    api.scheduleList = [
+      schedule('cleanup_old_jobs', {
+        next_run_at: '2026-12-09T03:00:00Z',
+        last_job: { id: 7, state: 'done', created_at: '2026-12-08T23:30:00Z', finished_at: null, error: null },
+      }),
+    ];
+    api.jobList = [job(7, { created_at: '2026-12-08T23:30:05Z', finished_at: '2026-12-08T23:59:59Z' })];
+    const { el } = await open(api);
+    const [schedules, jobs] = Array.from(el.querySelectorAll('table'));
+    const texts = (t: HTMLTableElement, cells: string) => Array.from(t.querySelectorAll(cells)).map((c) => c.textContent?.trim());
+    expect(texts(schedules, 'thead th')).toEqual(expect.arrayContaining(['Next run (UTC)', 'Last job (UTC)']));
+    expect(texts(jobs, 'thead th')).toEqual(expect.arrayContaining(['Created (UTC)', 'Finished (UTC)']));
+    expect(texts(schedules, 'tbody td')).toContain('2026-12-09 03:00');
+    expect(schedules.textContent).toContain('2026-12-08 23:30');
+    expect(texts(jobs, 'tbody td')).toEqual(expect.arrayContaining(['2026-12-08 23:30:05', '2026-12-08 23:59:59']));
+  });
+
   it('turns a schedule off with the name given in this browser', async () => {
     const api = new FakeJobsApi();
     const { harness, el } = await open(api);

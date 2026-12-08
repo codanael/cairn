@@ -42,7 +42,7 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
   return STATES.find((s) => s.value === job.state)?.label ?? job.state;
 }
 
-/** Schedules (turn on or off, run now) and the most recent jobs, with their state and error. */
+/** Schedules (turn on or off, run now) and the most recent jobs, with their state and error. Times are in UTC, as cron. */
 @Component({
   selector: 'app-jobs',
   imports: [DatePipe],
@@ -72,8 +72,8 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
               <th scope="col">Name</th>
               <th scope="col">Runs</th>
               <th scope="col">On</th>
-              <th scope="col">Next run</th>
-              <th scope="col">Last job</th>
+              <th scope="col">Next run (UTC)</th>
+              <th scope="col">Last job (UTC)</th>
               <th scope="col"><span class="visually-hidden">Actions</span></th>
             </tr>
           </thead>
@@ -88,11 +88,11 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
                 </th>
                 <td>{{ runs(s) }}</td>
                 <td>{{ s.enabled ? 'On' : 'Off' }}</td>
-                <td>{{ s.enabled && s.next_run_at ? (s.next_run_at | date: 'yyyy-MM-dd HH:mm') : '—' }}</td>
+                <td>{{ s.enabled && s.next_run_at ? (s.next_run_at | date: 'yyyy-MM-dd HH:mm' : 'UTC') : '—' }}</td>
                 <td>
                   @if (s.last_job; as j) {
                     <span [class.field-error]="j.state === 'failed'">{{ state(j) }}</span>
-                    <div class="muted">{{ j.created_at | date: 'yyyy-MM-dd HH:mm' }}</div>
+                    <div class="muted">{{ j.created_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</div>
                   } @else {
                     —
                   }
@@ -153,8 +153,8 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
               <th scope="col">State</th>
               <th scope="col">Attempts</th>
               <th scope="col">Started by</th>
-              <th scope="col">Created</th>
-              <th scope="col">Finished</th>
+              <th scope="col">Created (UTC)</th>
+              <th scope="col">Finished (UTC)</th>
               <th scope="col">Error</th>
             </tr>
           </thead>
@@ -166,8 +166,8 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
                 <td [class.field-error]="j.state === 'failed'">{{ state(j) }}</td>
                 <td>{{ j.attempts }} of {{ j.max_attempts }}</td>
                 <td>{{ j.created_by }}</td>
-                <td>{{ j.created_at | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
-                <td>{{ j.finished_at ? (j.finished_at | date: 'yyyy-MM-dd HH:mm:ss') : '—' }}</td>
+                <td>{{ j.created_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+                <td>{{ j.finished_at ? (j.finished_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC') : '—' }}</td>
                 <td class="error-text">{{ j.error ?? '' }}</td>
               </tr>
             }
