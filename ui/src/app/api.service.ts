@@ -7,9 +7,11 @@ import {
   CiPage,
   CiPatch,
   CiRelationship,
+  ClientConfig,
   ImportResult,
   Job,
   LifecycleState,
+  Me,
   Relationship,
   RelationshipIn,
   RelationshipRule,
@@ -18,6 +20,7 @@ import {
   ciRelationships,
   classAttributes,
   classRelationshipRules,
+  clientConfig,
   createCi,
   createRelationship,
   deleteCi,
@@ -31,10 +34,12 @@ import {
   listJobs,
   listLifecycleStates,
   listSchedules,
+  me,
   runSchedule,
   updateCi,
   updateSchedule,
 } from './api';
+import { client } from './api/client.gen';
 
 /** An API call that failed. `status` is null when the server could not be reached at all. */
 export class ApiError extends Error {
@@ -116,9 +121,54 @@ function changeHeaders(change: Change): Record<string, string> {
   return headers;
 }
 
+/** What the sign-in gives the API calls (see `auth.ts`). */
+export interface AuthHooks {
+  /** The access token to send, or null when sign-in is off. May refresh the token first. */
+  token(): Promise<string | null>;
+  /** The API refused the token (401): sign in again. */
+  unauthorized(): void;
+}
+
+let hooks: AuthHooks | null = null;
+let installed = false;
+
+/**
+ * Add the bearer token to every API call, and report a 401. The interceptors are added once; `useAuth` only
+ * changes which hooks they call (tests call it again).
+ */
+export function useAuth(next: AuthHooks | null): void {
+  if (next !== null && !installed) {
+    installed = true;
+    client.interceptors.request.use(async (request) => {
+      const token = hooks ? await hooks.token() : null;
+      if (token) {
+        request.headers.set('Authorization', `Bearer ${token}`);
+      }
+      return request;
+    });
+    client.interceptors.response.use((response) => {
+      if (response.status === 401 && hooks) {
+        hooks.unauthorized();
+      }
+      return response;
+    });
+  }
+  hooks = next;
+}
+
 /** Access to the Cairn API (same origin). */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
+  /** The sign-in settings. Public: read before anyone signs in. */
+  config(): Promise<ClientConfig> {
+    return unwrap(() => clientConfig());
+  }
+
+  /** The signed-in user and their roles in Cairn. */
+  me(): Promise<Me> {
+    return unwrap(() => me());
+  }
+
   listCis(query: CiQuery): Promise<CiPage> {
     return unwrap(() => listCis({ query }));
   }
