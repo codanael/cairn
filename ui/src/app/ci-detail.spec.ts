@@ -87,9 +87,79 @@ describe('CI detail', () => {
     expect(el.querySelector('h1')?.textContent).toBe('demo-app-billing');
     expect(el.querySelector('[role=alert]')?.textContent).toContain('relationships');
   });
+});
 
-  it('AC10 has no form and no button', async () => {
+describe('CI detail changes', () => {
+  it('links to the edit page', async () => {
     const el = await open(new FakeApi());
-    expect(el.querySelectorAll('form, button, input[type=submit]').length).toBe(0);
+    const edit = Array.from(el.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Edit');
+    expect(edit?.getAttribute('href')).toBe('/cis/1/edit');
+  });
+
+  it('deletes the item after a confirmation, with the reason', async () => {
+    const api = new FakeApi();
+    TestBed.configureTestingModule({ providers: providers(api) });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/cis/1', CiDetail);
+    await settled(harness.fixture);
+    const el = harness.routeNativeElement as HTMLElement;
+    const button = (label: string) => Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === label);
+    button('Delete')?.click();
+    await settled(harness.fixture);
+    expect(api.writes).toEqual([]);
+    const reason = el.querySelector('#d-reason') as HTMLInputElement;
+    reason.value = 'retired';
+    reason.dispatchEvent(new Event('input'));
+    el.querySelector('form.confirm')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settled(harness.fixture);
+    expect(api.writes[0]).toEqual(['deleteCi', '1', expect.objectContaining({ reason: 'retired' })]);
+  });
+
+  it('removes a relationship after a confirmation', async () => {
+    const api = new FakeApi();
+    api.rels = [{ id: 'r1', rel_type: 'runs_on', direction: 'outgoing', label: 'runs on', ci: { id: '2', name: 'vm-01', class: 'server' } }];
+    TestBed.configureTestingModule({ providers: providers(api) });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/cis/1', CiDetail);
+    await settled(harness.fixture);
+    const el = harness.routeNativeElement as HTMLElement;
+    const button = (label: string) =>
+      Array.from(el.querySelectorAll('section.group button')).find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+    button('Remove').click();
+    await settled(harness.fixture);
+    expect(api.writes).toEqual([]);
+    expect(el.textContent).toContain('Remove this relationship?');
+    api.rels = [];
+    button('Remove').click();
+    await settled(harness.fixture);
+    expect(api.writes[0]).toEqual(['deleteRelationship', 'r1', expect.anything()]);
+    expect(el.textContent).toContain('This item has no relationships.');
+  });
+
+  it('adds a relationship of a type the class allows', async () => {
+    const api = new FakeApi();
+    api.ci = ci('1', 'app-01', 'application');
+    api.rules = [
+      { rel_type: 'depends_on', direction: 'outgoing', label: 'depends on', other_class: 'database_instance', other_class_label: 'Database instance', max_targets: null },
+    ];
+    api.page = { items: [{ id: '9', class: 'database_instance', name: 'db-01', lifecycle: 'active', created_at: '', updated_at: '' }], total: 1, limit: 21, offset: 0 };
+    TestBed.configureTestingModule({ providers: providers(api) });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/cis/1', CiDetail);
+    await settled(harness.fixture);
+    const el = harness.routeNativeElement as HTMLElement;
+    const type = el.querySelector('#r-type') as HTMLSelectElement;
+    expect(Array.from(type.options).map((o) => o.textContent?.trim())).toContain('depends on · Database instance');
+    type.value = '0';
+    type.dispatchEvent(new Event('change'));
+    await settled(harness.fixture);
+    expect(api.lastQuery).toEqual(expect.objectContaining({ class: 'database_instance' }));
+    const radio = el.querySelector('input[name=r-other]') as HTMLInputElement;
+    radio.checked = true;
+    radio.dispatchEvent(new Event('change'));
+    await settled(harness.fixture);
+    el.querySelector('app-rel-add form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settled(harness.fixture);
+    expect(api.writes[0]).toEqual(['createRelationship', { rel_type: 'depends_on', source_id: '1', target_id: '9' }, expect.anything()]);
   });
 });

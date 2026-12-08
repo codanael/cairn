@@ -1,4 +1,4 @@
-"""Intent #25: the Angular UI is checked by `make check` (lint, unit tests, build) and stays read-only."""
+"""Intent #25: the Angular UI is checked by `make check` (lint, unit tests, build)."""
 
 import os
 import re
@@ -32,18 +32,18 @@ def test_ac12_node_is_in_the_check_image_and_the_hardened_node_image_builds_the_
     assert "npm run build" in image
 
 
-def test_ac10_ui_sources_cannot_change_data() -> None:
+def test_ui_writes_go_through_the_api_service_only() -> None:
+    """The owner asked for editing in the UI (it was read-only before): writes stay in one reviewed place."""
     assert SOURCES, "no UI sources found"
-    forbidden_calls = re.compile(
-        r"\.(post|put|patch|delete)\(|createCi|updateCi|deleteCi|createRelationship|deleteRelationship"
-    )
-    forbidden_markup = re.compile(r"<form|<button|type=\"submit\"", re.I)
+    write_calls = re.compile(r"(?<![.\w])(createCi|updateCi|deleteCi|createRelationship|deleteRelationship)\(\{")
+    raw_calls = re.compile(r"\bfetch\(|\.(post|put|patch|delete)\(")
     for path in SOURCES:
-        if path.suffix not in {".ts", ".html"} or path.name.endswith(".spec.ts"):
+        if path.suffix != ".ts" or path.name.endswith(".spec.ts"):
             continue
         text = path.read_text()
-        assert not forbidden_calls.search(text), path
-        assert not forbidden_markup.search(text), path
+        assert not raw_calls.search(text), path
+        if path.name != "api.service.ts":
+            assert not write_calls.search(text), path
 
 
 def test_ac11_ui_does_not_load_anything_from_outside() -> None:

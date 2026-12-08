@@ -119,7 +119,8 @@ GET_CI = f"""
 select {CI_COLUMNS} from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id where c.id = %(id)s
 """  # noqa: S608
 
-# `attrs` is a merge patch: a key set to null is removed.
+# `attrs` is a merge patch: a key set to null is removed. With `row_version`, the CI changes only if it is still at
+# that version. Null when the CI does not exist or is deleted; `{"conflict": true}` when its version moved on.
 UPDATE_CI = f"""
 with upd as (
     update cmdb.ci set
@@ -130,8 +131,12 @@ with upd as (
                           - array(select e.key from jsonb_each(%(attrs)s::jsonb) e where e.value = 'null'::jsonb)
                 end
     where id = %(id)s and deleted_at is null
+      and (%(row_version)s::int is null or row_version = %(row_version)s::int)
     returning *)
-select {CI_COLUMNS} from upd c join cmdb.ci_class k on k.id = c.class_id
+select coalesce(
+    (select {CI_COLUMNS} from upd c join cmdb.ci_class k on k.id = c.class_id),
+    case when exists (select 1 from cmdb.ci where id = %(id)s and deleted_at is null)
+         then jsonb_build_object('conflict', true) end)
 """  # noqa: S608
 
 DELETE_CI = "update cmdb.ci set deleted_at = now() where id = %(id)s and deleted_at is null returning id"
@@ -276,4 +281,53 @@ LIST_CLASSES = """
 select coalesce(jsonb_agg(jsonb_build_object(
     'code', k.code, 'label', k.label, 'parent', p.code, 'is_abstract', k.is_abstract) order by k.path), '[]'::jsonb)
 from cmdb.ci_class k left join cmdb.ci_class p on p.id = k.parent_id
+"""
+
+# The attributes a CI of this class may have: its own and those of its ancestors, root first.
+# Null when the class does not exist.
+CLASS_ATTRIBUTES = """
+with cls as (select id from cmdb.ci_class where code = %(class)s::text)
+select case when exists (select 1 from cls) then
+    (select coalesce(jsonb_agg(jsonb_build_object(
+        'code', e.code, 'label', e.label, 'data_type', e.data_type, 'enum_values', to_jsonb(e.enum_values),
+        'ref_class', rc.code, 'is_required', e.is_required)
+        order by nlevel(d.path), e.code), '[]'::jsonb)
+     from cmdb.class_attr_effective e
+     join cls on cls.id = e.class_id
+     join cmdb.ci_class d on d.id = e.defined_on
+     left join cmdb.ci_class rc on rc.id = e.ref_class_id)
+end
+"""
+
+# The lifecycle states, in their natural order.
+LIFECYCLE_STATES = """
+select coalesce(jsonb_agg(jsonb_build_object(
+    'code', s.code, 'label', s.label, 'is_operational', s.is_operational) order by s.sort_order), '[]'::jsonb)
+from cmdb.lifecycle_state s
+"""
+
+# The relationships a CI of this class may have, read from its side: each rule whose source (outgoing) or target
+# (incoming) class is this class or an ancestor. A symmetric type between one class and itself is listed once.
+# Null when the class does not exist.
+CLASS_RELATIONSHIP_RULES = """
+with cls as (select id, path from cmdb.ci_class where code = %(class)s::text),
+allowed as (
+    select r.rel_type_id, 'outgoing' as direction, r.target_class_id as other_class_id, r.max_targets
+    from cmdb.rel_rule r join cmdb.ci_class s on s.id = r.source_class_id, cls
+    where s.path @> cls.path
+    union all
+    select r.rel_type_id, 'incoming', r.source_class_id, null::int
+    from cmdb.rel_rule r join cmdb.ci_class g on g.id = r.target_class_id
+                         join cmdb.rel_type t on t.id = r.rel_type_id, cls
+    where g.path @> cls.path and not (t.is_symmetric and r.source_class_id = r.target_class_id))
+select case when exists (select 1 from cls) then
+    (select coalesce(jsonb_agg(jsonb_build_object(
+        'rel_type', t.code, 'direction', a.direction,
+        'label', case a.direction when 'outgoing' then t.forward_label else t.reverse_label end,
+        'other_class', o.code, 'other_class_label', o.label, 'max_targets', a.max_targets)
+        order by t.code, a.direction desc, o.label), '[]'::jsonb)
+     from allowed a
+     join cmdb.rel_type t on t.id = a.rel_type_id
+     join cmdb.ci_class o on o.id = a.other_class_id)
+end
 """

@@ -13,6 +13,7 @@ const PAGE_SIZE = 50;
   imports: [DatePipe, RouterLink],
   template: `
     <h1>Configuration items</h1>
+    <p class="actions"><a routerLink="/cis/new" [queryParams]="cls() ? { class: cls() } : {}">New configuration item</a></p>
     <div class="filters" role="search">
       <label>
         Name

@@ -1,15 +1,30 @@
 import { Injectable } from '@angular/core';
 import {
+  AttributeDefinition,
   Ci,
   CiClass,
+  CiIn,
   CiPage,
+  CiPatch,
   CiRelationship,
+  LifecycleState,
+  Relationship,
+  RelationshipIn,
+  RelationshipRule,
   Version,
   ciRelationships,
+  classAttributes,
+  classRelationshipRules,
+  createCi,
+  createRelationship,
+  deleteCi,
+  deleteRelationship,
   getCi,
   history_,
   listCis,
   listClasses,
+  listLifecycleStates,
+  updateCi,
 } from './api';
 
 /** An API call that failed. `status` is null when the server could not be reached at all. */
@@ -43,8 +58,8 @@ export async function unwrap<T>(run: () => Promise<Reply<T>>): Promise<T> {
   } catch {
     throw new ApiError(null, 'The server cannot be reached.');
   }
-  if (reply.response?.ok && reply.data !== undefined) {
-    return reply.data;
+  if (reply.response?.ok && (reply.data !== undefined || reply.response.status === 204)) {
+    return reply.data as T;
   }
   throw new ApiError(reply.response?.status ?? null, detail(reply.error));
 }
@@ -56,7 +71,27 @@ export interface CiQuery {
   offset?: number;
 }
 
-/** Read-only access to the Cairn API (same origin). */
+/** Who makes a change and why: stored with every version it writes. */
+export interface Change {
+  actor: string;
+  reason?: string;
+  ticket?: string;
+}
+
+function changeHeaders(change: Change): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const put = (name: string, value: string | undefined) => {
+    if (value?.trim()) {
+      headers[name] = value.trim();
+    }
+  };
+  put('X-Actor', change.actor);
+  put('X-Change-Reason', change.reason);
+  put('X-Change-Ticket', change.ticket);
+  return headers;
+}
+
+/** Access to the Cairn API (same origin). */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   listCis(query: CiQuery): Promise<CiPage> {
@@ -77,5 +112,37 @@ export class ApiService {
 
   classes(): Promise<CiClass[]> {
     return unwrap(() => listClasses());
+  }
+
+  attributes(classCode: string): Promise<AttributeDefinition[]> {
+    return unwrap(() => classAttributes({ path: { code: classCode } }));
+  }
+
+  relationshipRules(classCode: string): Promise<RelationshipRule[]> {
+    return unwrap(() => classRelationshipRules({ path: { code: classCode } }));
+  }
+
+  lifecycleStates(): Promise<LifecycleState[]> {
+    return unwrap(() => listLifecycleStates());
+  }
+
+  createCi(body: CiIn, change: Change): Promise<Ci> {
+    return unwrap(() => createCi({ body, headers: changeHeaders(change) }));
+  }
+
+  updateCi(id: string, body: CiPatch, change: Change): Promise<Ci> {
+    return unwrap(() => updateCi({ path: { ci_id: id }, body, headers: changeHeaders(change) }));
+  }
+
+  deleteCi(id: string, change: Change): Promise<void> {
+    return unwrap(() => deleteCi({ path: { ci_id: id }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  createRelationship(body: RelationshipIn, change: Change): Promise<Relationship> {
+    return unwrap(() => createRelationship({ body, headers: changeHeaders(change) }));
+  }
+
+  deleteRelationship(id: string, change: Change): Promise<void> {
+    return unwrap(() => deleteRelationship({ path: { rel_id: id }, headers: changeHeaders(change) })).then(() => undefined);
   }
 }
