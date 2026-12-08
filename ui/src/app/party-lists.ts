@@ -29,7 +29,7 @@ interface Page {
 abstract class PartyList {
   /** A getter, not a field: the constructor of this class already needs it. */
   protected abstract get what(): { title: string; none: string; extra: string; link: string; newLabel: string };
-  protected abstract fetch(query: PartyQuery): Promise<Page>;
+  protected abstract read(query: PartyQuery): Promise<Page>;
 
   protected readonly api = inject(ApiService);
   private readonly auth = inject(Auth);
@@ -79,7 +79,7 @@ abstract class PartyList {
   private async load(offset: number): Promise<void> {
     const ticket = ++this.latest;
     try {
-      const page = await this.fetch({
+      const page = await this.read({
         q: this.q() || undefined,
         organization: this.organization() || undefined,
         include_inactive: this.inactive() || undefined,
@@ -184,7 +184,7 @@ export class TeamList extends PartyList {
     return { title: 'Teams', none: 'No teams match.', extra: 'Members', link: '/teams', newLabel: 'New team' };
   }
 
-  protected async fetch(query: PartyQuery): Promise<Page> {
+  protected async read(query: PartyQuery): Promise<Page> {
     const page = await this.api.listTeams(query);
     return { ...page, rows: page.items.map((t) => ({ ...t, extra: String(t.members) })) };
   }
@@ -197,7 +197,7 @@ export class PeopleList extends PartyList {
     return { title: 'People', none: 'Nobody matches.', extra: 'Email', link: '/people', newLabel: 'New person' };
   }
 
-  protected async fetch(query: PartyQuery): Promise<Page> {
+  protected async read(query: PartyQuery): Promise<Page> {
     const page = await this.api.listPeople(query);
     return { ...page, rows: page.items.map((p) => ({ ...p, extra: p.email ?? '—' })) };
   }
