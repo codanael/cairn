@@ -1,0 +1,244 @@
+-- A large fictional estate for query plan checks (docs/data-access.md rule 7): about 5,000 CIs and 13,000
+-- relationships over 2 datacenters. Every name starts with `demo-big-`. Loaded on demand by
+-- `python -m cairn.demo --large`, after the small demo estate. Not a migration: never part of production.
+--
+-- Set-based and deterministic: every CI and relationship comes from generate_series and modular arithmetic, no
+-- random(). Only the ids (uuidv7) and timestamps differ between two loads. The triggers stay on, so every row is
+-- validated against the metamodel and gets its history, as real data would. Safe to run again: a CI or a
+-- relationship that exists is skipped.
+--
+-- The shape (n is the number in the name):
+--   datacenter          2    demo-big-dc-1, demo-big-dc-2
+--   server            400    0001-0240 ESXi hosts (12 per VMware cluster), 0241-0340 database servers,
+--                            0341-0400 Red Hat cluster nodes (2 per cluster, one in each datacenter)
+--   vmware_cluster     20    HA on, except 10 and 20 (off) and 05 and 15 (not recorded)
+--   redhat_cluster     30    for database instances in `cluster` mode
+--   windows_cluster    10    2 Windows VMs each
+--   openshift_workload 50    3 OpenShift node VMs each (VMs 2041-2100); workloads 10, 20, ... have 1 replica
+--   virtual_machine  2100    on the ESXi hosts, round robin; every third one is Windows
+--   database_instance 500    0001-0060 cluster, 0061-0260 none (single server), 0261-0400 active_passive over
+--                            the 2 datacenters, 0401-0480 vm_restart, 0481-0500 HA mode not recorded
+--   application       400    each with a prod instance; 0001-0400 a test one; 0001-0200 a dev one too
+--   application_instance 1000 prod: active_active, vm_restart, container_replicas, cluster or none (app n mod 5);
+--                            HA mode not recorded for apps 0050, 0100, ...; test and dev: none
+--   business_service  100    each depends on 4 applications; 001-010 also depend on 2 other services
+--   software          400    each installed on (runs on) 8 hosts; prod instances depend on one of 001-040
+select cmdb.begin_change('demo-data', 'Load the large fictional demo estate', gen_random_uuid(), null);
+
+insert into cmdb.ci (class_id, name, lifecycle, attrs)
+with
+datacenters as (
+    select 'datacenter' as class_code, 'demo-big-dc-' || n as name, 'active' as lifecycle, '{}'::jsonb as attrs
+    from generate_series(1, 2) as n),
+servers as (
+    select 'server', 'demo-big-srv-' || to_char(n, 'FM0000'),
+           case when n % 50 = 0 then 'maintenance' else 'active' end,
+           jsonb_build_object(
+               'fqdn', 'demo-big-srv-' || to_char(n, 'FM0000') || '.demo.invalid', 'os_family', 'linux',
+               'cpu_count', case when n <= 240 then 64 when n <= 340 then 32 else 16 end,
+               'memory_mb', case when n <= 240 then 524288 when n <= 340 then 262144 else 131072 end)
+    from generate_series(1, 400) as n),
+vmware_clusters as (
+    select 'vmware_cluster', 'demo-big-vmw-' || to_char(n, 'FM00'), 'active',
+           case when n % 10 = 0 then '{"ha_enabled": false}'::jsonb
+                when n % 10 = 5 then '{}'::jsonb
+                else '{"ha_enabled": true}'::jsonb end
+    from generate_series(1, 20) as n),
+redhat_clusters as (
+    select 'redhat_cluster', 'demo-big-rhc-' || to_char(n, 'FM00'), 'active', '{}'::jsonb
+    from generate_series(1, 30) as n),
+windows_clusters as (
+    select 'windows_cluster', 'demo-big-wsc-' || to_char(n, 'FM00'), 'active', '{}'::jsonb
+    from generate_series(1, 10) as n),
+openshift_workloads as (
+    select 'openshift_workload', 'demo-big-ocp-' || to_char(n, 'FM00'), 'active',
+           jsonb_build_object('replicas', case when n % 10 = 0 then 1 else 2 + n % 3 end)
+    from generate_series(1, 50) as n),
+vms as (
+    select 'virtual_machine', 'demo-big-vm-' || to_char(n, 'FM0000'), 'active',
+           jsonb_build_object(
+               'fqdn', 'demo-big-vm-' || to_char(n, 'FM0000') || '.demo.invalid',
+               'os_family', case when n % 3 = 0 and n <= 2040 then 'windows' else 'linux' end,
+               'cpu_count', 2 << (n % 3), 'memory_mb', 4096 << (n % 3))
+    from generate_series(1, 2100) as n),
+databases as (
+    select 'database_instance', 'demo-big-db-' || to_char(n, 'FM0000'), 'active',
+           jsonb_build_object(
+               'engine', (array['PostgreSQL', 'Oracle', 'SQL Server', 'MariaDB'])[1 + n % 4],
+               'version', (array['17', '19c', '2022', '11.4'])[1 + n % 4],
+               'port', (array[5432, 1521, 1433, 3306])[1 + n % 4])
+           || case when n <= 60 then '{"ha_mode": "cluster"}'::jsonb
+                   when n <= 260 then '{"ha_mode": "none"}'::jsonb
+                   when n <= 400 then '{"ha_mode": "active_passive"}'::jsonb
+                   when n <= 480 then '{"ha_mode": "vm_restart"}'::jsonb
+                   else '{}'::jsonb end
+    from generate_series(1, 500) as n),
+applications as (
+    select 'application', 'demo-big-app-' || to_char(n, 'FM0000'), 'active', '{}'::jsonb
+    from generate_series(1, 400) as n),
+-- instance n: application ((n - 1) % 400) + 1; 1-400 prod, 401-800 test, 801-1000 dev
+instances as (
+    select 'application_instance',
+           'demo-big-app-' || to_char((n - 1) % 400 + 1, 'FM0000') || '-' || (array['prod', 'test', 'dev'])[(n - 1) / 400 + 1],
+           'active',
+           jsonb_build_object('environment', (array['production', 'test', 'development'])[(n - 1) / 400 + 1])
+           || case when n > 400 then '{"ha_mode": "none"}'::jsonb
+                   when n % 50 = 0 then '{}'::jsonb
+                   else jsonb_build_object('ha_mode', (array['active_active', 'vm_restart', 'container_replicas',
+                                                             'cluster', 'none'])[n % 5 + 1]) end
+    from generate_series(1, 1000) as n),
+services as (
+    select 'business_service', 'demo-big-svc-' || to_char(n, 'FM000'), 'active', '{}'::jsonb
+    from generate_series(1, 100) as n),
+software as (
+    select 'software', 'demo-big-sw-' || to_char(n, 'FM000'), 'active',
+           jsonb_build_object(
+               'vendor', (array['Red Hat', 'Microsoft', 'Oracle', 'Apache', 'VMware', 'OpenSSL', 'Eclipse',
+                                'Nginx'])[1 + n % 8],
+               'version', (1 + n % 9) || '.' || (n % 13))
+    from generate_series(1, 400) as n),
+all_cis as (
+    select * from datacenters
+    union all select * from servers
+    union all select * from vmware_clusters
+    union all select * from redhat_clusters
+    union all select * from windows_clusters
+    union all select * from openshift_workloads
+    union all select * from vms
+    union all select * from databases
+    union all select * from applications
+    union all select * from instances
+    union all select * from services
+    union all select * from software)
+select k.id, a.name, a.lifecycle, a.attrs
+from all_cis a
+join cmdb.ci_class k on k.code = a.class_code
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = a.name and c.deleted_at is null);
+
+-- Statistics for the 5,000 new rows: without them the relationship triggers below plan a scan of the whole ci table
+-- for each new relationship, and the load takes 10 times longer.
+analyze cmdb.ci;
+
+-- Relationships, by name. Numbers follow the shape described at the top of this file.
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
+with
+-- an ESXi host is in VMware cluster ((n - 1) / 12) + 1; odd clusters are in dc-1, even ones in dc-2
+esx_placement as (
+    select n, (n - 1) / 12 + 1 as cluster, (n - 1) / 12 % 2 + 1 as dc from generate_series(1, 240) as n),
+vm_placement as (
+    select v.n, e.n as server, e.dc
+    from generate_series(1, 2100) as v(n)
+    join esx_placement e on e.n = (v.n - 1) % 240 + 1),
+server_links as (
+    select 'located_in' as rel, 'demo-big-srv-' || to_char(n, 'FM0000') as source, 'demo-big-dc-' || dc as target
+    from esx_placement
+    union all
+    select 'member_of', 'demo-big-srv-' || to_char(n, 'FM0000'), 'demo-big-vmw-' || to_char(cluster, 'FM00')
+    from esx_placement
+    union all
+    select 'located_in', 'demo-big-srv-' || to_char(n, 'FM0000'), 'demo-big-dc-' || (n % 2 + 1)
+    from generate_series(241, 400) as n
+    union all
+    select 'member_of', 'demo-big-srv-' || to_char(n, 'FM0000'), 'demo-big-rhc-' || to_char((n - 341) / 2 + 1, 'FM00')
+    from generate_series(341, 400) as n),
+vm_links as (
+    select 'runs_on' as rel, 'demo-big-vm-' || to_char(n, 'FM0000') as source,
+           'demo-big-srv-' || to_char(server, 'FM0000') as target
+    from vm_placement
+    union all
+    select 'located_in', 'demo-big-vm-' || to_char(n, 'FM0000'), 'demo-big-dc-' || dc
+    from vm_placement
+    union all
+    -- Windows cluster w: VMs 6w - 3 and 6w (both Windows)
+    select 'member_of', 'demo-big-vm-' || to_char(6 * w - j, 'FM0000'), 'demo-big-wsc-' || to_char(w, 'FM00')
+    from generate_series(1, 10) as w, (values (0), (3)) as p(j)
+    union all
+    -- OpenShift workload o: 3 of the 60 node VMs 2041-2100
+    select 'member_of', 'demo-big-vm-' || to_char(2041 + ((o - 1) * 3 + j) % 60, 'FM0000'),
+           'demo-big-ocp-' || to_char(o, 'FM00')
+    from generate_series(1, 50) as o, generate_series(0, 2) as j),
+database_links as (
+    select 'runs_on' as rel, 'demo-big-db-' || to_char(n, 'FM0000') as source,
+           case when n <= 60 then 'demo-big-rhc-' || to_char((n - 1) % 30 + 1, 'FM00')
+                when n <= 260 then 'demo-big-srv-' || to_char(241 + (n - 61) % 100, 'FM0000')
+                when n <= 400 then 'demo-big-srv-' || to_char(241 + (n - 261) % 100, 'FM0000')
+                when n <= 480 then 'demo-big-vm-' || to_char(100 + (n - 401) * 10 + 1, 'FM0000')
+                else 'demo-big-srv-' || to_char(241 + n % 100, 'FM0000') end as target
+    from generate_series(1, 500) as n
+    union all
+    -- the passive node of an active_passive database, in the other datacenter
+    select 'runs_on', 'demo-big-db-' || to_char(n, 'FM0000'), 'demo-big-srv-' || to_char(241 + (n - 261 + 51) % 100, 'FM0000')
+    from generate_series(261, 400) as n),
+-- prod instance of application a, by HA mode (a % 5): 0 active_active on 2 VMs in 2 datacenters, 1 vm_restart,
+-- 2 container_replicas on an OpenShift workload, 3 cluster on a Windows cluster, 4 none on one VM
+instance_links as (
+    select 'runs_on' as rel, 'demo-big-app-' || to_char(a, 'FM0000') || '-prod' as source,
+           case a % 5
+               when 0 then 'demo-big-vm-' || to_char(a * 5 % 2040 + 1, 'FM0000')
+               when 1 then 'demo-big-vm-' || to_char((a * 5 + 2) % 2040 + 1, 'FM0000')
+               when 2 then 'demo-big-ocp-' || to_char((a - 1) / 5 % 50 + 1, 'FM00')
+               when 3 then 'demo-big-wsc-' || to_char((a - 1) / 5 % 10 + 1, 'FM00')
+               else 'demo-big-vm-' || to_char((a * 5 + 3) % 2040 + 1, 'FM0000') end as target
+    from generate_series(1, 400) as a
+    union all
+    select 'runs_on', 'demo-big-app-' || to_char(a, 'FM0000') || '-prod',
+           'demo-big-vm-' || to_char((a * 5 + 1020) % 2040 + 1, 'FM0000')
+    from generate_series(5, 400, 5) as a
+    union all
+    select 'runs_on',
+           'demo-big-app-' || to_char((n - 1) % 400 + 1, 'FM0000') || (array['-test', '-dev'])[(n - 1) / 400],
+           'demo-big-vm-' || to_char(n * 7 % 2040 + 1, 'FM0000')
+    from generate_series(401, 1000) as n
+    union all
+    select 'contains', 'demo-big-app-' || to_char((n - 1) % 400 + 1, 'FM0000'),
+           'demo-big-app-' || to_char((n - 1) % 400 + 1, 'FM0000') || (array['-prod', '-test', '-dev'])[(n - 1) / 400 + 1]
+    from generate_series(1, 1000) as n
+    union all
+    select 'depends_on',
+           'demo-big-app-' || to_char((n - 1) % 400 + 1, 'FM0000') || (array['-prod', '-test', '-dev'])[(n - 1) / 400 + 1],
+           'demo-big-db-' || to_char((n - 1) % 500 + 1, 'FM0000')
+    from generate_series(1, 1000) as n
+    union all
+    -- every seventh prod instance calls the prod instance of the next application
+    select 'depends_on', 'demo-big-app-' || to_char(a, 'FM0000') || '-prod',
+           'demo-big-app-' || to_char(a % 400 + 1, 'FM0000') || '-prod'
+    from generate_series(7, 400, 7) as a
+    union all
+    select 'depends_on', 'demo-big-app-' || to_char(a, 'FM0000') || '-prod', 'demo-big-sw-' || to_char(a % 40 + 1, 'FM000')
+    from generate_series(1, 400) as a),
+service_links as (
+    select 'depends_on' as rel, 'demo-big-svc-' || to_char(s, 'FM000') as source,
+           'demo-big-app-' || to_char((s - 1) * 4 + j, 'FM0000') as target
+    from generate_series(1, 100) as s, generate_series(1, 4) as j
+    union all
+    select 'depends_on', 'demo-big-svc-' || to_char(s, 'FM000'), 'demo-big-svc-' || to_char(s + j, 'FM000')
+    from generate_series(1, 10) as s, (values (10), (20)) as p(j)),
+-- software k on 8 hosts out of 2,500: 1-400 are the servers, 401-2500 the VMs
+software_links as (
+    select 'runs_on' as rel, 'demo-big-sw-' || to_char(k, 'FM000') as source,
+           case when h <= 400 then 'demo-big-srv-' || to_char(h, 'FM0000')
+                else 'demo-big-vm-' || to_char(h - 400, 'FM0000') end as target
+    from generate_series(1, 400) as k, generate_series(0, 7) as j,
+         lateral (select (k * 37 + j * 311) % 2500 + 1 as h) as host),
+all_links as (
+    select * from server_links
+    union all select * from vm_links
+    union all select * from database_links
+    union all select * from instance_links
+    union all select * from service_links
+    union all select * from software_links),
+-- the CIs of this estate, by name (names are unique within `demo-big-`)
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id
+from all_links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Fresh statistics, so a plan check right after the load sees the real table sizes.
+analyze cmdb.ci_rel;
+analyze cmdb.ci_history;
+analyze cmdb.ci_rel_history;

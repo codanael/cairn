@@ -49,8 +49,7 @@ Read this file before you change SQL, a `store.py` file or a migration.
    replaces.
 7. **Heavy queries get a plan check.** A new graph walk, report, search or
    full-table query gets an `EXPLAIN (ANALYZE)` on realistic seed data,
-   pasted in the pull request. If no large seed exists yet, say so in the
-   pull request instead of skipping silently.
+   pasted in the pull request. Use the large seed (see below).
 8. **Migrations go forward.** Never edit a merged migration; add a new one.
    Each file runs in one transaction. A new extension needs a note for the
    DBA in the migration and in `deploy/README.md`. Say in the pull request
@@ -67,6 +66,44 @@ Read this file before you change SQL, a `store.py` file or a migration.
     a short, stable operation name. Never put SQL text, values or secrets in
     spans, metrics or logs.
 
+## Large seed for plan checks
+
+`src/cairn/demo_large.sql` is a fictional estate of about 5,000 CIs and
+13,000 relationships over 2 datacenters: servers, VMs, clusters, OpenShift
+workloads, databases, applications, instances, business services and
+software, with every HA mode and some missing HA data. Every name starts with
+`demo-big-`. It is built with `generate_series`, without random values, so
+every load gives the same data. No migration loads it.
+
+Load it into a throwaway database, after the migrations:
+
+```sh
+export CAIRN_DATABASE_URL=postgresql://...  # a throwaway database, never a real one
+python -m cairn.migrate
+python -m cairn.demo --large
+```
+
+It also loads the small demo estate. Like `python -m cairn.demo`, it refuses
+a database that holds CIs that are not demo data, and running it again adds
+nothing. The load takes about 10 seconds and ends with `analyze`.
+
+Then check the plan in `psql`. A SQL function that PostgreSQL does not inline
+hides its plan: then explain the statement of `store.py` with real values,
+or paste the body of the function with the parameters replaced by values.
+For example:
+
+```sql
+explain (analyze, buffers)
+select * from cmdb.impacted_by_set(
+    array[(select id from cmdb.ci where name = 'demo-big-srv-0001')], 10);
+```
+
+Good CIs to start from: `demo-big-dc-1` (a datacenter, the widest walk),
+`demo-big-srv-0001` (an ESXi host), `demo-big-srv-0241` (a database server),
+`demo-big-app-0001` (an application). `tests/test_large_seed.py` loads the
+seed and checks that impact and the single points of failure report stay
+within a time limit.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
@@ -75,6 +112,8 @@ These are open owner decisions, not rules yet:
   recommendation.
 - Functions and views are spread over migrations. Keeping one file per
   object, re-applied on every deploy, needs a change to `cairn.migrate`.
-- There is no large seed (about 5,000 CIs) for plan checks.
+- The single points of failure report takes several seconds on the large
+  seed (about 13 seconds on a developer machine), almost all of it in
+  `cmdb.ha_eval`.
 - `PATCH /cis/{id}` checks `row_version` only when the client sends it. The
   web UI always sends it; other clients may not.
