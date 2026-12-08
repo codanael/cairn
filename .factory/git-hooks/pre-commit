@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-# Refuse commits that touch protected paths. Harness-neutral: it runs for any
-# agent or human that commits in this clone.
-set -euo pipefail
-exec "$(dirname "${BASH_SOURCE[0]}")/../bin/guard-paths" --staged

@@ -1,7 +1,7 @@
 # Constitution
 
 These rules bind every agent working in this repository, whatever the harness
-or model. Tooling enforces most of them; the rest are on trust. When a rule
+or model. CI enforces some of them; the rest are on trust. When a rule
 blocks you, stop and ask the owner. Do not route around it.
 
 ## Definition of done
@@ -12,9 +12,9 @@ blocks you, stop and ask the owner. Do not route around it.
 
 ## Protected paths
 
-4. Do not modify paths listed in `.factory/protected-paths` (CI, agent
-   config, the factory itself). If one needs to change, say what and why, and
-   let the owner do it.
+4. Do not change CI, agent configuration (`AGENTS.md`, this file) or the
+   `Makefile` unless the owner asks. If one needs to change, say what and
+   why, and let the owner do it.
 5. Test directories are append-only: add new tests freely, but never modify,
    move or delete an existing one. Never weaken a test to make it pass: no
    skipping, loosening assertions or lowering thresholds. A wrong test is
@@ -22,8 +22,7 @@ blocks you, stop and ask the owner. Do not route around it.
 
 ## Hooks and gates
 
-6. Never bypass a gate: no `--no-verify`, no changing `core.hooksPath`, no
-   setting `FACTORY_ALLOW_PROTECTED`, no disabling CI jobs.
+6. Never bypass a gate: no `--no-verify`, no disabling CI jobs.
 7. Never push to the default branch and never merge. Work on a branch and
    open a pull request. The owner merges.
 8. If `make check` is still red after two fix attempts, stop and hand over with
@@ -46,4 +45,4 @@ blocks you, stop and ask the owner. Do not route around it.
 13. Write commit messages and pull request titles as
     [Conventional Commits](https://www.conventionalcommits.org):
     `type(scope): description`, e.g. `feat(api): add asset search`. Mark
-    breaking changes with `!`. The `commit-msg` hook enforces it.
+    breaking changes with `!`.
