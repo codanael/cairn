@@ -1,6 +1,6 @@
 # Plan: end-to-end UI tests
 
-- Status: approved by the owner on 2026-12-08; step 1 is built
+- Status: approved by the owner on 2026-12-08; step 1 is built and green in CI
 - Date: 2026-12-08
 
 ## Goal
@@ -53,10 +53,16 @@ The check run has no network, so the browser must be in the check image.
 - At image build time, `playwright install chromium-headless-shell` downloads
   the browser into `/opt/pw-browsers`. `PLAYWRIGHT_DOWNLOAD_HOST` points it to an internal mirror,
   like `npm_config_registry` does for npm today.
-- `dnf install` adds the system libraries Chromium needs (`nss`, `atk`,
-  `mesa-libgbm`, and a few more). The Dockerfile names them by library file
-  (for example `libnss3.so()(64bit)`), so the list works on every RHEL
-  release, and the build fails if `ldd` still finds a missing library.
+- `ci/install-browser.sh` adds the system libraries Chromium needs, named
+  by library file (for example `libnss3.so()(64bit)`). The hardened image
+  repositories have most of them. The others (atk, at-spi, some X11
+  libraries, libgbm), a font, and `libatomic` for the Playwright driver come
+  from the Red Hat UBI 10 repositories (signed, checked with the Red Hat
+  release keys). They are installed into a separate root, and only the
+  missing files are copied to `/opt/browser-libs`, which is on
+  `LD_LIBRARY_PATH`. The base image stays the hardened one, and none of this
+  is in the shipped image. The build fails if `ldd` still finds a missing
+  library.
 - The image grows by about 150 to 250 MB.
 - Only Chromium at first. Firefox can be added later if users need it (see
   open questions).
