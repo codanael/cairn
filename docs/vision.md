@@ -80,9 +80,9 @@ personas mostly read and report. Access rights follow these roles.
   [ADR 0002](adr/0002-tech-stack.md). Few, vetted dependencies: see
   [ADR 0004](adr/0004-dependency-policy.md).
 - **Open source preferred** for every dependency.
-- **Built by agents, owned by a human.** Work flows through the software
-  factory: the owner writes intents, agents write specs and code, gates
-  enforce the rules. See [AGENTS.md](../AGENTS.md).
+- **Built by agents, owned by a human.** Agents write specs and code, the
+  owner reviews, and `make check` gates every change. See
+  [AGENTS.md](../AGENTS.md).
 
 ## Decided with the owner
 

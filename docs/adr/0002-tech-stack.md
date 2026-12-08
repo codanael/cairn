@@ -48,8 +48,7 @@ Alternatives considered for the backend:
 
 Python was chosen because it is already used in-house, has the strongest
 libraries for our sources (pyVmomi, ldap3, python-oracledb, the Kubernetes
-client, HTTP APIs), is where coding agents perform best, and matches the
-factory's check image.
+client, HTTP APIs), and is where coding agents perform best.
 
 ## Consequences
 
@@ -58,7 +57,7 @@ factory's check image.
 - Performance-critical logic (impact analysis, reconciliation, search,
   reporting) is SQL, tested in the database.
 - The project needs its own check image (Python 3.14, Node.js for Angular,
-  PostgreSQL 18 for tests), set through `FACTORY_DOCKERFILE`.
+  PostgreSQL 18 for tests): `ci/Dockerfile`.
 - Upgrades are continuous and small rather than rare and large.
 - Statelessness rules out in-process caches that must be consistent, local
   file storage and sticky sessions; background jobs must be safe when
