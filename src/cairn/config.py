@@ -72,6 +72,7 @@ class Settings:
     oidc_issuer: str | None = None
     oidc_audience: str | None = None
     oidc_client_id: str | None = None
+    api_log_buffer: int = 10_000  # calls waiting to be written to the log of API calls; more are dropped and counted
 
     def __post_init__(self) -> None:
         if self.auth_mode not in AUTH_MODES:
@@ -104,6 +105,7 @@ class Settings:
             raise ConfigError(f"CAIRN_LOG_LEVEL must be one of {sorted(_LOG_LEVELS)}")
         pool_min = _positive_int(e, "CAIRN_DB_POOL_MIN", 1)
         pool_max = _positive_int(e, "CAIRN_DB_POOL_MAX", 10)
+        api_log_buffer = _positive_int(e, "CAIRN_API_LOG_BUFFER", 10_000)
         if pool_min > pool_max:
             raise ConfigError("CAIRN_DB_POOL_MIN must not exceed CAIRN_DB_POOL_MAX")
         mode = e.get("CAIRN_AUTH_MODE", "").strip().lower()
@@ -125,4 +127,5 @@ class Settings:
             oidc_issuer=e.get("CAIRN_OIDC_ISSUER", "").strip() or None,
             oidc_audience=e.get("CAIRN_OIDC_AUDIENCE", "").strip() or None,
             oidc_client_id=e.get("CAIRN_OIDC_CLIENT_ID", "").strip() or None,
+            api_log_buffer=api_log_buffer,
         )

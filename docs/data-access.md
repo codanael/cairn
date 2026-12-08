@@ -30,6 +30,9 @@ Read this file before you change SQL, a `store.py` file or a migration.
    through `store.session()` and `Session.fetch()`. SQL lives in the
    module's `store.py` as named constants, or in a database function. No SQL
    text in `api.py`.
+   The log of API calls ([ADR 0014](adr/0014-log-of-api-calls.md)) is not a
+   statement of the request: a background writer stores it after the
+   response, in its own transaction.
 3. **Logic goes where it fits.** Set-based work, joins, aggregates, graph
    walks and integrity rules go in SQL. Orchestration, connectors and HTTP go
    in Python. Never load rows into Python to filter, join or aggregate them.

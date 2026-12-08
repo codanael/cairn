@@ -5,6 +5,126 @@ export type ClientOptions = {
 };
 
 /**
+ * ApiCall
+ *
+ * One write call or refused call. Never the body, the token or the query string.
+ */
+export type ApiCall = {
+    /**
+     * Actor
+     *
+     * The user (or machine client) of the token, or the declared `X-Actor` with sign-in off; null when the token was refused
+     */
+    actor: string | null;
+    /**
+     * Actor Subject
+     *
+     * Keycloak subject of the actor; null with sign-in off
+     */
+    actor_subject: string | null;
+    /**
+     * At
+     *
+     * When the call came in
+     */
+    at: string;
+    /**
+     * Change Set Id
+     *
+     * The change set the call wrote, when it wrote one
+     */
+    change_set_id: number | null;
+    /**
+     * Client Id
+     *
+     * The client the token was issued to (`azp`)
+     */
+    client_id: string | null;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Method
+     */
+    method: 'GET' | 'HEAD' | 'OPTIONS' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+    /**
+     * Origin
+     *
+     * `ui` when the web UI made the call
+     */
+    origin: 'ui' | 'api';
+    /**
+     * Path Params
+     *
+     * The values of the route's parameters, e.g. `ci_id`
+     */
+    path_params: {
+        [key: string]: string;
+    };
+    /**
+     * Request Id
+     *
+     * Also the `request_id` of the change set the call wrote
+     */
+    request_id: string;
+    /**
+     * Roles
+     *
+     * Cairn's roles of the caller, sorted
+     */
+    roles: Array<string>;
+    /**
+     * Route
+     *
+     * The route template, e.g. `/cis/{ci_id}`
+     */
+    route: string;
+    /**
+     * Status
+     *
+     * The HTTP status of the answer
+     */
+    status: number;
+    /**
+     * Trace Id
+     *
+     * The OpenTelemetry trace of the call
+     */
+    trace_id: string | null;
+};
+
+/**
+ * ApiCallPage
+ */
+export type ApiCallPage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<ApiCall>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     *
+     * True when older calls match too: ask again with `offset` + `limit`
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
  * AttributeDefinition
  */
 export type AttributeDefinition = {
@@ -1218,6 +1338,82 @@ export type Version = {
      */
     version: number;
 };
+
+export type ListApiCallsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Actor
+         *
+         * Only the calls of this actor
+         */
+        actor?: string | null;
+        /**
+         * Status
+         *
+         * Only these statuses (repeat it: `status=401&status=403`)
+         */
+        status?: Array<number> | null;
+        /**
+         * Route
+         *
+         * Only this route template, e.g. `/cis/{ci_id}`
+         */
+        route?: string | null;
+        /**
+         * From
+         *
+         * From this time on (included)
+         */
+        from?: string | null;
+        /**
+         * To
+         *
+         * Before this time (excluded)
+         */
+        to?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/audit/calls';
+};
+
+export type ListApiCallsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * only an administrator or the RSSI can read the log of API calls
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListApiCallsError = ListApiCallsErrors[keyof ListApiCallsErrors];
+
+export type ListApiCallsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApiCallPage;
+};
+
+export type ListApiCallsResponse = ListApiCallsResponses[keyof ListApiCallsResponses];
 
 export type ListCisData = {
     body?: never;

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import {
+  ApiCallPage,
   AttributeDefinition,
   Ci,
   CiClass,
@@ -33,6 +34,7 @@ import {
   history_,
   importCis,
   importRelationships,
+  listApiCalls,
   listCis,
   listClasses,
   listJobs,
@@ -97,6 +99,18 @@ export interface JobQuery {
 export interface CiQuery {
   q?: string;
   class?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ApiCallQuery {
+  actor?: string;
+  status?: number[];
+  route?: string;
+  /** ISO time with a time zone, included. */
+  from?: string;
+  /** ISO time with a time zone, excluded. */
+  to?: string;
   limit?: number;
   offset?: number;
 }
@@ -263,6 +277,11 @@ export class ApiService {
       }
       throw e;
     }
+  }
+
+  /** Write calls and refused calls, newest first (administrators and the RSSI). */
+  apiCalls(query: ApiCallQuery): Promise<ApiCallPage> {
+    return unwrap(() => listApiCalls({ query }));
   }
 
   jobs(query: JobQuery): Promise<Job[]> {
