@@ -102,7 +102,7 @@ Only for a deploy by hand (the workflow does not pass them):
 | --- | --- |
 | `CAIRN_SIGN_IN` | `on` (default): deploy Keycloak, Cairn with sign-in. `off`: no Keycloak, no sign-in. |
 | `CAIRN_APPS_DOMAIN` | Domain of the Routes. Default: from `OPENSHIFT_REGISTRY`, else `apps.<cluster>`. |
-| `CAIRN_KEYCLOAK_SOURCE` | Another Keycloak image to copy to the cluster (default: the pinned upstream Keycloak from `quay.io`). |
+| `CAIRN_KEYCLOAK_SOURCE` | Another Keycloak image to copy to the cluster, pinned by digest (`<image>@sha256:<digest>`, linux/amd64; default: the pinned upstream Keycloak from `quay.io`). |
 
 ## Sign-in
 
@@ -126,8 +126,10 @@ The sandbox has no company Keycloak, so the deploy runs its own
 ([ADR 0016](../docs/adr/0016-keycloak-on-the-sandbox.md)), for prototyping
 only:
 
-- Keycloak: the upstream image `quay.io/keycloak/keycloak` (pinned version
-  and digest; waits for the owner's approval, see the ADR), chart
+- Keycloak: the upstream image `quay.io/keycloak/keycloak` (version 26.8.2,
+  pinned by the digest of its linux/amd64 image; waits for the owner's
+  approval, see the ADR), copied to the cluster as
+  `cairn-keycloak:<version>-<first 8 characters of the digest>`, chart
   [helm/cairn-keycloak](helm/cairn-keycloak/), release `cairn-keycloak`, at
   `https://cairn-keycloak-<namespace>.<apps domain>`. Its data is in a
   second throwaway PostgreSQL, release `cairn-keycloak-db`.
@@ -166,6 +168,13 @@ Good to know:
   `oc delete pvc,secret -l app.kubernetes.io/instance=cairn-keycloak-db` and
   `oc delete secret -l app.kubernetes.io/instance=cairn-keycloak`.
   The next deploy makes new passwords.
+- The first deploy with Keycloak is the slowest: Keycloak creates its
+  database, imports the realm and builds its configuration (Helm waits up
+  to 10 minutes for it). With the image builds and Cairn's own rollout, the
+  job may come close to `timeout-minutes: 30` of
+  `.github/workflows/deploy.yml`. If the first deploy times out, run it
+  again (Keycloak's data is kept), or the owner may raise that timeout (the
+  workflow file is protected; only the owner changes it).
 - To deploy by hand without sign-in: `CAIRN_SIGN_IN=off deploy/cd/deploy`.
   The workflow cannot do this without a change to
   `.github/workflows/deploy.yml`.
