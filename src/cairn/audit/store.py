@@ -8,9 +8,11 @@ name (never SQL or values).
 import logging
 import time
 from collections.abc import Mapping
+from datetime import datetime
 
 import psycopg
 from opentelemetry.trace import Status, StatusCode
+from psycopg import sql
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
@@ -35,15 +37,17 @@ class Db:
             "db.client.operation.duration", unit="s", description="Duration of PostgreSQL statements"
         )
 
-    async def fetch(self, name: str, sql: str, params: Mapping[str, object] | None = None) -> object | None:
-        """Run `sql` (named placeholders) and return the first column of the first row, or None."""
+    async def fetch(
+        self, name: str, query: str | sql.Composed, params: Mapping[str, object] | None = None
+    ) -> object | None:
+        """Run `query` (named placeholders) and return the first column of the first row, or None."""
         start = time.perf_counter()
         with self._tracer.start_as_current_span(f"postgresql {name}") as span:
             span.set_attribute("db.system.name", "postgresql")
             span.set_attribute("db.operation.name", name)
             try:
                 async with self.pool.connection(timeout=self._timeout) as conn, conn.transaction():
-                    cur = await conn.execute(sql.encode(), params)
+                    cur = await conn.execute(query.encode() if isinstance(query, str) else query, params)
                     row = await cur.fetchone()
             except psycopg.Error as exc:
                 span.set_status(Status(StatusCode.ERROR))
@@ -73,16 +77,21 @@ with new as (
 select count(*) from new
 """
 
-# A page of calls, newest first, with filters. One row more than `limit` is read to tell whether older ones exist.
-LIST_CALLS = """
+# A page of calls, newest first, with only the filters given (docs/data-access.md rule 5). One row more than `limit`
+# is read to tell whether older ones exist. The filters on time, actor and status use the indexes of migration 0012.
+_FILTERS = {
+    "actor": sql.SQL("c.actor = %(actor)s::text"),
+    "statuses": sql.SQL("c.status = any (%(statuses)s::smallint[])"),
+    "route": sql.SQL("c.route = %(route)s::text"),
+    "since": sql.SQL("c.at >= %(since)s::timestamptz"),
+    "until": sql.SQL("c.at < %(until)s::timestamptz"),
+}
+
+_LIST_CALLS = sql.SQL("""
 with hit as (
     select c.*
     from audit.api_call c
-    where (%(actor)s::text is null or c.actor = %(actor)s::text)
-      and (%(statuses)s::int[] is null or c.status = any (%(statuses)s::int[]))
-      and (%(route)s::text is null or c.route = %(route)s::text)
-      and (%(since)s::timestamptz is null or c.at >= %(since)s::timestamptz)
-      and (%(until)s::timestamptz is null or c.at < %(until)s::timestamptz)
+    where {where}
     order by c.at desc, c.id desc
     limit %(limit)s::int + 1 offset %(offset)s::int),
 page as (select * from hit order by at desc, id desc limit %(limit)s::int)
@@ -95,7 +104,33 @@ select jsonb_build_object(
         'origin', p.origin, 'client_id', p.client_id, 'request_id', p.request_id, 'trace_id', p.trace_id,
         'duration_ms', p.duration_ms, 'change_set_id', p.change_set_id)
         order by p.at desc, p.id desc), '[]'::jsonb) from page p))
-"""
+""")
+
+
+def list_calls(
+    *,
+    actor: str | None,
+    statuses: list[int] | None,
+    route: str | None,
+    since: datetime | None,
+    until: datetime | None,
+    limit: int,
+    offset: int,
+) -> tuple[sql.Composed, dict[str, object]]:
+    """The statement and the parameters of a page of calls. Only the filters given are in the statement, so the
+    planner sees each query shape on its own and can use the index that fits it."""
+    params: dict[str, object] = {
+        "actor": actor,
+        "statuses": statuses,
+        "route": route,
+        "since": since,
+        "until": until,
+    }
+    given = {name: value for name, value in params.items() if value is not None and value != []}
+    conditions = [_FILTERS[name] for name in given] or [sql.SQL("true")]
+    query = _LIST_CALLS.format(where=sql.SQL(" and ").join(conditions))
+    return query, {**given, "limit": limit, "offset": offset}
+
 
 # Retention: delete the calls older than `days`. Returns `{"deleted": n}`.
 CLEANUP_CALLS = """

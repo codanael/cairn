@@ -10,6 +10,7 @@ import asyncio
 import json
 import time
 from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import replace
 
 import pytest
 
@@ -318,6 +319,7 @@ def test_ac4_a_full_queue_drops_and_counts_without_waiting() -> None:
             status=201,
             request_id="00000000-0000-0000-0000-000000000001",
             duration_ms=1,
+            actor="ada",  # a known caller: anonymous calls are dropped earlier, see the test below
         )
         for _ in range(5):
             api_log.record(call_)  # never raises, never waits
@@ -510,3 +512,174 @@ def test_ac1_a_machine_client_is_logged_with_its_client_id(database: str, key: T
     run_app(oidc(database), scenario, key)
     (row,) = logged(database)
     assert row["client_id"] == AUDIENCE and row["actor"] == "service-account-cairn"
+
+
+# --- Review fixes: bad values, partial matches, floods, shutdown -----------------------------------------------------
+
+
+def _calls(n: int, **fields: object) -> list[ApiCall]:
+    base: dict[str, object] = {"at": "2026-12-08T10:00:00+00:00", "method": "POST", "route": "/cis", "status": 201}
+    base.update(fields)
+    return [
+        ApiCall(request_id=f"00000000-0000-0000-0000-{i:012d}", duration_ms=i, **base)  # type: ignore[arg-type]
+        for i in range(n)
+    ]
+
+
+def _written(reader: InMemoryMetricReader) -> int:
+    data = reader.get_metrics_data()
+    return sum(
+        int(point.value)  # type: ignore[union-attr]
+        for rm in (data.resource_metrics if data else [])
+        for sm in rm.scope_metrics
+        for metric in sm.metrics
+        if metric.name == "cairn.api_log.written"
+        for point in metric.data.data_points
+    )
+
+
+def run_log[T](url: str, scenario: Callable[[ApiLog], Awaitable[T]], **log_args: int) -> tuple[T, dict[str, int], int]:
+    """An `ApiLog` on its own pool (connected), not started: the scenario starts it. Returns what was dropped, by
+    reason, and how many calls were written."""
+    reader = InMemoryMetricReader()
+    telemetry = Telemetry.create(Settings(database_url=url), metric_readers=[reader])
+
+    async def go() -> T:
+        async with AsyncConnectionPool(url, min_size=1, max_size=2, open=False) as pool:
+            await pool.wait()
+            return await scenario(ApiLog(pool, telemetry, **log_args))
+
+    try:
+        result = asyncio.run(go())
+        return result, _dropped(reader), _written(reader)
+    finally:
+        telemetry.shutdown()
+
+
+def test_control_characters_in_a_path_parameter_or_x_actor_are_stored_as_replacement_characters(database: str) -> None:
+    """A NUL cannot be stored in jsonb or text: it must not cost the entry, nor the other entries of its batch."""
+
+    async def scenario(api: Client) -> None:
+        assert (await api("POST", "/cis", body={"class": "server", "name": "fine"})).status == 201
+        bad = await api("PATCH", "/cis/a\x00b\x1bc", body={"name": "x"}, headers={"X-Actor": "%00bob%1Bx"})
+        assert bad.status == 422
+        await api.flush()
+
+    run_app(open_mode(database), scenario)
+    rows = logged(database)
+    assert len(rows) == 2
+    bad_row = next(r for r in rows if r["method"] == "PATCH")
+    assert bad_row["path_params"] == {"ci_id": "a\ufffdb\ufffdc"} and bad_row["actor"] == "\ufffdbob\ufffdx"
+
+
+def test_a_batch_the_database_refuses_is_split_so_one_bad_call_costs_one_entry(database: str) -> None:
+    good = _calls(7)
+    bad_uuid = replace(good[0], request_id="not-a-uuid")  # DataError
+    bad_trace = replace(good[1], trace_id="not-hex")  # IntegrityError (check constraint)
+    batch = [*good[:3], bad_uuid, *good[3:], bad_trace]
+
+    async def scenario(api_log: ApiLog) -> None:
+        for call_ in batch:
+            api_log.record(call_)
+        api_log.start()  # after the records: one batch
+        await api_log.flush()
+        await api_log.stop()
+
+    _, dropped, written = run_log(database, scenario)
+    assert dropped == {"error": 2} and written == 7
+    assert sorted(int(str(r["duration_ms"])) for r in logged(database)) == list(range(7))
+
+
+def test_a_wrong_method_on_a_known_path_is_not_logged(database: str, key: TestKey) -> None:
+    """`POST /ui/x` matches `/ui/{path:path}` only by its path; the answer is 405 and nothing was routed."""
+    admin = token(key, "admin")
+
+    async def scenario(api: Client) -> None:
+        for who in (admin, None):
+            for path in ("/ui/x", "/ui/anything/goes", "/healthz", "/config", "/readyz"):
+                assert (await api("POST", path, token=who)).status == 405, path
+            assert (await api("PUT", "/cis", token=who)).status == 405
+        assert (await api("POST", "/cis", token=admin, body={"class": "server", "name": "real"})).status == 201
+        await api.flush()
+
+    run_app(oidc(database), scenario, key)
+    assert [(r["method"], r["route"], r["status"]) for r in logged(database)] == [("POST", "/cis", 201)]
+
+
+def test_anonymous_calls_are_dropped_first_once_the_queue_is_half_full() -> None:
+    reader = InMemoryMetricReader()
+    url = "postgresql://nobody@127.0.0.1:1/none"
+    telemetry = Telemetry.create(Settings(database_url=url), metric_readers=[reader])
+    (anonymous,) = _calls(1, status=401)
+    (known,) = _calls(1, actor="ada")
+
+    async def scenario() -> int:
+        api_log = ApiLog(AsyncConnectionPool(url, open=False), telemetry, capacity=4)  # not started
+        api_log.record(anonymous)
+        api_log.record(anonymous)  # half full now
+        api_log.record(anonymous)  # dropped: room is kept for known callers
+        api_log.record(known)
+        api_log.record(known)  # full
+        api_log.record(known)  # dropped: full
+        return api_log._queue.qsize()  # noqa: SLF001
+
+    try:
+        assert asyncio.run(scenario()) == 4
+        assert _dropped(reader) == {"full_anonymous": 1, "full": 1}
+    finally:
+        telemetry.shutdown()
+
+
+def test_stop_writes_what_is_queued(database: str) -> None:
+    async def scenario(api_log: ApiLog) -> None:
+        api_log.start()
+        for call_ in _calls(450):  # more than two batches
+            api_log.record(call_)
+        await api_log.stop()  # no flush before: stop writes the queue
+        api_log.record(_calls(1)[0])  # after stop: dropped and counted
+
+    _, dropped, written = run_log(database, scenario)
+    assert written == 450 and dropped == {"shutdown": 1}
+    assert scalar(database, "select count(*) from audit.api_call") == 450
+
+
+def test_stop_counts_what_it_cannot_write_in_time(database: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("cairn.audit.log.STOP_SECONDS", 0.5)
+    with psycopg.connect(database) as lock:
+        lock.execute(b"lock table audit.api_call in access exclusive mode")  # the writer waits on it
+
+        async def scenario(api_log: ApiLog) -> float:
+            api_log.start()
+            for call_ in _calls(250):  # one batch in flight, the rest in the queue
+                api_log.record(call_)
+            began = time.monotonic()
+            await api_log.stop()
+            return time.monotonic() - began
+
+        took, dropped, written = run_log(database, scenario)
+        lock.rollback()
+    assert 0.5 <= took < 2.5
+    assert dropped == {"shutdown": 250} and written == 0
+    assert scalar(database, "select count(*) from audit.api_call") == 0
+
+
+def test_stop_does_not_wait_when_the_database_was_never_reached() -> None:
+    url = "postgresql://nobody@127.0.0.1:1/none?connect_timeout=1"
+    reader = InMemoryMetricReader()
+    telemetry = Telemetry.create(Settings(database_url=url), metric_readers=[reader])
+
+    async def scenario() -> float:
+        async with AsyncConnectionPool(url, min_size=1, open=False) as pool:
+            api_log = ApiLog(pool, telemetry)
+            api_log.start()
+            api_log.record(_calls(1)[0])
+            await asyncio.sleep(0.2)  # the writer is waiting for a connection
+            began = time.monotonic()
+            await api_log.stop()
+            return time.monotonic() - began
+
+    try:
+        assert asyncio.run(scenario()) < 0.5
+        assert _dropped(reader) == {"shutdown": 1}
+    finally:
+        telemetry.shutdown()

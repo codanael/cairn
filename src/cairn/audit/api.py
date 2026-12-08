@@ -98,17 +98,14 @@ async def list_api_calls(
     """Write calls and refused calls, newest first (administrators and the RSSI only)."""
     _check_reader(request)
     async with _db(request) as db:
-        row = await db.fetch(
-            "list api calls",
-            store.LIST_CALLS,
-            {
-                "actor": actor or None,
-                "statuses": status_ or None,
-                "route": route or None,
-                "since": since,
-                "until": until,
-                "limit": limit,
-                "offset": offset,
-            },
+        query, params = store.list_calls(
+            actor=actor or None,
+            statuses=status_ or None,
+            route=route or None,
+            since=since,
+            until=until,
+            limit=limit,
+            offset=offset,
         )
+        row = await db.fetch("list api calls", query, params)
     return ApiCallPage.model_validate(row)

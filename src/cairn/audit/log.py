@@ -2,25 +2,32 @@
 writer that stores them in batches, after the response, in its own transactions.
 
 The request never waits for the log and never fails because of it. The middleware puts the call in a bounded
-in-memory queue; when the queue is full, the call is dropped and counted. The writer takes up to `BATCH` calls at a
-time and writes them with one statement. When a batch cannot be written (database down, a bug), its calls are
+in-memory queue; when the queue is full, the call is dropped and counted. Once the queue is half full, calls without a
+known caller (refused tokens, mostly) are dropped first, so a flood of anonymous 401s cannot push out the write calls.
+The writer takes up to `BATCH` calls at a time and writes them with one statement. When the database refuses a batch
+for its data (a value it cannot store), the writer splits it in halves and tries again, down to single calls, so one
+bad call costs one entry. When a batch cannot be written for another reason (database down, a bug), its calls are
 dropped and counted too. Every loss is visible: the counter `cairn.api_log.dropped` (attribute `reason`: `full`,
-`error` or `shutdown`) and an error log line `api log entries lost` (at most one per `LOSS_LOG_SECONDS` for a full
-queue). Calls still in the queue when the process stops are written first, for up to `STOP_SECONDS`.
+`full_anonymous`, `error` or `shutdown`) and an error log line `api log entries lost` (for a full queue at most one
+per `LOSS_LOG_SECONDS`). Calls still in the queue when the process stops are written first, for up to
+`STOP_SECONDS` (not when the database was never reached).
 
 What is kept: time, method, route template, path parameters, status, actor, subject, roles, origin, client id,
 request id, trace id, duration and the change set. Never the body, the token, other headers or the query string.
+Control characters in texts (a NUL in a path parameter or in `X-Actor`) are stored as U+FFFD.
 """
 
 import asyncio
 import contextlib
 import logging
+import re
 import time
 import uuid
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from urllib.parse import unquote
 
+import psycopg
 from opentelemetry import trace
 from psycopg_pool import AsyncConnectionPool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -60,8 +67,18 @@ class ApiCall:
     change_set_id: int | None = None
 
 
+# Characters PostgreSQL cannot store in text or jsonb (NUL), or that only hide things in a log: control characters,
+# and lone surrogates (not valid UTF-8).
+_UNSAFE = re.compile("[\x00-\x1f\x7f-\x9f\ud800-\udfff]")
+
+
+def clean(value: str) -> str:
+    """A text as it goes into the log: control characters become U+FFFD, and it is cut to `_MAX_TEXT` characters."""
+    return _UNSAFE.sub("\ufffd", value)[:_MAX_TEXT]
+
+
 def _short(value: str | None) -> str | None:
-    return None if value is None else value[:_MAX_TEXT]
+    return None if value is None else clean(value)
 
 
 class ApiLog:
@@ -91,14 +108,21 @@ class ApiLog:
         if self._closed:
             self._lost(1, "shutdown")
             return
+        if call.actor is None and self._queue.qsize() * 2 >= self._queue.maxsize:
+            # Half full: keep the room for calls of a known caller (a flood of refused tokens must not push them out).
+            self._full("full_anonymous")
+            return
         try:
             self._queue.put_nowait(call)
         except asyncio.QueueFull:
-            self._dropped.add(1, {"reason": "full"})
-            now = time.monotonic()
-            if now - self._last_loss_log >= LOSS_LOG_SECONDS:
-                self._last_loss_log = now
-                log.error("api log entries lost", extra={"api_log_reason": "full", "api_log_count": 1})
+            self._full("full")
+
+    def _full(self, reason: str) -> None:
+        self._dropped.add(1, {"reason": reason})
+        now = time.monotonic()
+        if now - self._last_loss_log >= LOSS_LOG_SECONDS:
+            self._last_loss_log = now
+            log.error("api log entries lost", extra={"api_log_reason": reason, "api_log_count": 1})
 
     async def flush(self) -> None:
         """Wait until every queued call is written (or dropped). For tests and for `stop`."""
@@ -107,8 +131,9 @@ class ApiLog:
     async def stop(self) -> None:
         """Write what is queued, for up to `STOP_SECONDS`, then stop the writer; the rest is dropped and counted."""
         self._closed = True
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(self.flush(), STOP_SECONDS)
+        if self._ever_connected():
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self.flush(), STOP_SECONDS)
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -116,6 +141,11 @@ class ApiLog:
         left = self._queue.qsize()
         if left:
             self._lost(left, "shutdown")
+
+    def _ever_connected(self) -> bool:
+        """False when every connection attempt of the pool failed: then waiting at stop cannot write anything."""
+        stats = self._db.pool.get_stats()
+        return stats.get("connections_num", 0) > stats.get("connections_errors", 0)
 
     def _lost(self, count: int, reason: str, error_type: str | None = None) -> None:
         self._dropped.add(count, {"reason": reason})
@@ -136,16 +166,29 @@ class ApiLog:
                     self._queue.task_done()
 
     async def _write(self, batch: list[ApiCall]) -> None:
-        try:
-            await self._db.fetch("insert api calls", store.INSERT_CALLS, {"calls": store.json_param(batch_json(batch))})
-        except asyncio.CancelledError:
-            self._lost(len(batch), "shutdown")
-            raise
-        except Exception as exc:  # noqa: BLE001 (a failed batch must never stop the writer)
-            # Only the type: the message may hold values.
-            self._lost(len(batch), "error", type(exc).__name__)
-        else:
-            self._written.add(len(batch))
+        """Write a batch. A batch the database refuses for its data is split in halves, down to single calls."""
+        todo = [batch]
+        while todo:
+            part = todo.pop()
+            try:
+                await self._db.fetch(
+                    "insert api calls", store.INSERT_CALLS, {"calls": store.json_param(batch_json(part))}
+                )
+            except asyncio.CancelledError:
+                self._lost(len(part) + sum(map(len, todo)), "shutdown")
+                raise
+            except (psycopg.DataError, psycopg.IntegrityError) as exc:
+                if len(part) > 1:
+                    half = len(part) // 2
+                    todo += [part[half:], part[:half]]  # the first half is tried first
+                else:
+                    self._lost(1, "error", type(exc).__name__)  # only the type: the message may hold values
+            except Exception as exc:  # noqa: BLE001 (a failed batch must never stop the writer)
+                # Not the data (database down, a bug): the rest of the batch would fail the same way.
+                self._lost(len(part) + sum(map(len, todo)), "error", type(exc).__name__)
+                return
+            else:
+                self._written.add(len(part))
 
 
 def batch_json(batch: list[ApiCall]) -> list[dict[str, object]]:
@@ -169,6 +212,13 @@ def _declared_actor(scope: Scope) -> str | None:
     except UnicodeDecodeError:
         text = raw
     return _short(text.strip())
+
+
+def _routed(scope: Scope, method: str, status: int) -> bool:
+    """True when the route really handled this method. A partial match (a known path with another method, answered
+    405) is not logged, like an unknown path: `POST /ui/x` must not show as a call of `/ui/{path:path}`."""
+    methods = getattr(scope.get("route"), "methods", None)
+    return status != 405 and methods is not None and method in methods
 
 
 def _trace_id() -> str | None:
@@ -209,7 +259,12 @@ class ApiLogMiddleware:
         finally:
             method: str = scope["method"]
             route: str | None = getattr(scope.get("route"), "path", None)
-            if api_log is not None and route is not None and (method in WRITE_METHODS or status in REFUSED):
+            if (
+                api_log is not None
+                and route is not None
+                and _routed(scope, method, status)
+                and (method in WRITE_METHODS or status in REFUSED)
+            ):
                 api_log.record(self._call(scope, state, method, route, status, at, start))
 
     @staticmethod
@@ -222,12 +277,12 @@ class ApiLogMiddleware:
         call = ApiCall(
             at=at.isoformat(),
             method=method,
-            route=route[:_MAX_TEXT],
+            route=clean(route),
             status=status,
             request_id=str(state["request_id"]),
             duration_ms=max(0, round((time.perf_counter() - start) * 1000)),
             origin="ui" if _header(scope, b"x-cairn-origin") == "ui" else "api",
-            path_params={str(k): str(_short(str(v))) for k, v in params.items()},
+            path_params={clean(str(k)): clean(str(v)) for k, v in params.items()},
             trace_id=_trace_id(),
             change_set_id=change_set if isinstance(change_set, int) else None,
         )
@@ -236,7 +291,7 @@ class ApiLogMiddleware:
                 call,
                 actor=_short(who.actor),
                 actor_subject=_short(who.subject),
-                roles=sorted(who.roles),
+                roles=sorted(clean(r) for r in who.roles),
                 client_id=_short(who.client_id),
             )
         if isinstance(who, Identity) or scope["app"].state.settings.auth_mode == "open":

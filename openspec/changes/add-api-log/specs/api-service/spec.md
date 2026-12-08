@@ -8,7 +8,8 @@ The API SHALL keep one entry for every call of a known route that is a write (`P
 whatever its status). An entry SHALL hold the time, method, route template, path parameters, status, actor, Keycloak
 subject, roles, origin (`ui` or `api`), client id (`azp`), a request id, the trace id, the duration, and the id of the
 change set the call committed, if any. The request id SHALL also be the `request_id` of that change set. With sign-in
-off the actor SHALL be the declared `X-Actor`. Calls to unknown paths SHALL NOT be logged.
+off the actor SHALL be the declared `X-Actor`. Calls to unknown paths SHALL NOT be logged, nor calls of a known path
+with a method its route does not take (405). Control characters in stored texts SHALL be replaced by U+FFFD.
 
 #### Scenario: AC1 a write is logged
 
@@ -16,6 +17,12 @@ off the actor SHALL be the declared `X-Actor`. Calls to unknown paths SHALL NOT 
 - **THEN** the log holds `POST /cis` 201 and `PATCH /cis/{ci_id}` 200 with the CI id as path parameter, the
   admin's username, subject, roles and client id, the origins `ui` and `api`, and the change set of each call;
   `POST /jobs/schedules/{name}/run` is logged without a change set, and a `DELETE` answered 404 without one
+
+#### Scenario: AC1b wrong methods and control characters
+
+- **WHEN** a caller sends `POST /ui/x`, `POST /healthz` or `POST /config` (405), and a write whose path parameter
+  and `X-Actor` hold a NUL
+- **THEN** the 405 calls leave no entry, and the write is logged with U+FFFD in place of the control characters
 
 ### Requirement: Log of refused calls
 
@@ -43,12 +50,23 @@ The log SHALL NOT hold the request body, the token, other headers or the query s
 The log SHALL be written after the response, outside the transaction of the request. A call that cannot be queued
 (full queue, `CAIRN_API_LOG_BUFFER`, default 10000) or written SHALL be dropped, counted by the metric
 `cairn.api_log.dropped` with its reason, and reported by an error log line; the request SHALL keep its answer.
+Once the queue is half full, calls without a known caller SHALL be dropped (reason `full_anonymous`). A batch the
+database refuses for its data SHALL be split and tried again, so one bad call costs at most one entry. On a normal
+stop the queued calls SHALL be written for up to 3 seconds (not when the database was never reached); the rest SHALL
+be counted with reason `shutdown`.
 
 #### Scenario: AC4 failure to log
 
 - **WHEN** the table of the log cannot be written, or the queue is full
 - **THEN** the write still answers 201 and is stored, and `cairn.api_log.dropped` counts the lost calls (reason
   `error` or `full`) with the log line `api log entries lost`
+
+#### Scenario: AC4b bad rows, floods and stop
+
+- **WHEN** a batch holds one call the database cannot store, anonymous calls come while the queue is half full,
+  or the process stops with calls in the queue
+- **THEN** only the bad call is lost (`error`), the anonymous calls are dropped (`full_anonymous`) while known
+  callers are still queued, and the queued calls are written at stop, or counted as `shutdown` when time runs out
 
 ### Requirement: Retention
 

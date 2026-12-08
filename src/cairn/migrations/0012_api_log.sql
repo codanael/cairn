@@ -37,9 +37,11 @@ comment on column api_call.origin is 'ui when the web UI made the call (X-Cairn-
 comment on column api_call.request_id is 'Also the request_id of the change set the call wrote, if any';
 comment on column api_call.change_set_id is 'The cmdb.change_set the call wrote and committed; no foreign key';
 
--- The page of the API: newest first, optionally of one actor; and the retention job (oldest first).
+-- The page of the API: newest first, optionally of one actor or of some statuses (a rare status such as 500 must not
+-- read the whole table); and the retention job (oldest first).
 create index api_call_at_idx on api_call (at desc, id desc);
 create index api_call_actor_idx on api_call (actor, at desc, id desc);
+create index api_call_status_idx on api_call (status, at desc, id desc);
 
 -- Built-in schedule: delete entries older than 365 days, every day at 03:30 UTC. Change `days` in the payload to
 -- keep them longer or shorter.

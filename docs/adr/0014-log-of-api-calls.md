@@ -28,23 +28,37 @@ its log row would be lost exactly when it matters.
 
 - **Module `audit`, schema `audit`**, table `api_call`. One row per call of
   a known route that is a write (`POST`, `PUT`, `PATCH`, `DELETE`, whatever
-  its status) or was refused (401, 403, also for reads). A request to an
-  unknown path is not logged: URL scans would fill the table.
+  its status) or was refused (401, 403, also for reads), and only when the
+  route really takes the method. A request to an unknown path, or to a known
+  path with another method (405, e.g. `POST /ui/x`), is not logged: URL scans
+  would fill the table.
 - **What is kept:** time, method, route template (`/cis/{ci_id}`), path
   parameters, status, actor (the token's user, or the declared `X-Actor` with
   sign-in off), Keycloak subject, roles, origin (`ui` or `api`), client id
   (`azp`), a request id, the trace id, the duration, and the change set the
   call committed. The request id is also stored in the change set, so the two
   match. **Never** the body, the token, other headers or the query string.
+  Control characters in texts (a NUL in a path parameter or in `X-Actor`)
+  are stored as U+FFFD: PostgreSQL cannot store a NUL.
 - **Written after the response** by `ApiLog`: the middleware puts the call
   in a queue of `CAIRN_API_LOG_BUFFER` calls (default 10,000) and never waits.
   One task writes up to 200 calls with one `insert ... from
   jsonb_to_recordset`, in its own transaction, on the API's pool (waiting at
   most 2 seconds for a connection). On a normal stop, the queue is written
-  first, for up to 3 seconds.
+  first, for up to 3 seconds; not when the pool never reached the database
+  (then nothing can be written, and the stop does not wait).
+- **A bad call costs one entry.** When the database refuses a batch for its
+  data (`DataError`, `IntegrityError`), the writer splits it in halves and
+  tries again, down to single calls. Other errors (database down) drop the
+  batch.
+- **Anonymous floods cannot push out the writes.** Once the queue is half
+  full, calls without a known caller (mostly 401s without a valid token) are
+  dropped, with reason `full_anonymous`. The other half stays for calls of
+  known callers.
 - **Losses are visible, never errors for the user.** A full queue, a batch
   that cannot be written, or calls left at shutdown add to the counter
-  `cairn.api_log.dropped` (attribute `reason`: `full`, `error`, `shutdown`)
+  `cairn.api_log.dropped` (attribute `reason`: `full`, `full_anonymous`,
+  `error`, `shutdown`)
   and write the error log line `api log entries lost` (for a full queue at
   most once a minute). `cairn.api_log.written` counts the calls written.
 - **Retention:** the schedule `cleanup_api_log` (kind
@@ -62,4 +76,7 @@ its log row would be lost exactly when it matters.
 - The log is not tamper-proof: a DBA can change it. A copy to an outside
   log store (SIEM) can be added later from the same queue or the table.
 - One more query shape to keep fast: the table grows with the write traffic
-  (a year of calls). It has indexes on time and on actor.
+  (a year of calls). It has indexes on time, on actor and on status; the
+  list query holds only the filters given (`psycopg.sql`).
+- Under a flood of 401s, some anonymous refused calls are not in the log;
+  the counter says how many.
