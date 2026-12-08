@@ -37,9 +37,10 @@ ENV PG_BIN=${PG_HOME}/bin \
     PATH=${PG_HOME}/bin:${PATH}
 
 USER 0
-# `make check` runs `make check-native` here; it needs bash, make and git.
+# `make check` runs `make check-native` here; it needs bash, make and git. libatomic is for the Node.js runtime
+# bundled in the playwright package, which ci/e2e uses to drive a remote browser.
 # More retries and a minimum speed, so a slow packages.redhat.com retries instead of hanging.
-RUN dnf install -y --setopt=install_weak_deps=False --setopt=retries=10 --setopt=timeout=60 --setopt=minrate=10k make git-core bash diffutils findutils && dnf clean all
+RUN dnf install -y --setopt=install_weak_deps=False --setopt=retries=10 --setopt=timeout=60 --setopt=minrate=10k make git-core bash diffutils findutils libatomic && dnf clean all
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
