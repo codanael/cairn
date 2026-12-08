@@ -1,5 +1,5 @@
 import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { AttributeDefinition, Ci, CiClass, CiIn, CiPage, CiPatch, CiRelationship, LifecycleState, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
+import { AttributeDefinition, Ci, CiClass, CiIn, ImportResult, CiPage, CiPatch, CiRelationship, LifecycleState, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
 import { ApiError, ApiService, Change } from './api.service';
 import { routes } from './app.routes';
 
@@ -77,6 +77,14 @@ export class FakeApi implements Partial<ApiService> {
   }
   deleteRelationship(id: string, change: Change): Promise<void> {
     return this.write(['deleteRelationship', id, change], undefined);
+  }
+
+  /** The answer to the next importCsv call. */
+  importAnswer: ImportResult | ApiError = { applied: false, total: 0, created: 0, updated: 0, unchanged: 0, errors: 0, rows: [] };
+  imports: unknown[][] = [];
+  importCsv(kind: string, csv: string, apply: boolean, change: Change): Promise<ImportResult> {
+    this.imports.push([kind, csv, apply, change]);
+    return settle(this.importAnswer);
   }
 
   private write<T>(call: unknown[], result: T): Promise<T> {

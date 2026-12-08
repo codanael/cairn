@@ -302,3 +302,33 @@ text.
 
 - **WHEN** a client sends `X-Actor: %C5%81ukasz`
 - **THEN** the change set records `Łukasz`
+
+### Requirement: CSV import
+
+`POST /imports/cis` SHALL read a CSV file (UTF-8; comma, semicolon or tab) with the columns `class`, `name`, an
+optional `lifecycle` and one column per attribute code. A row SHALL update the live CI of its class with its name
+(case ignored) or create one; an empty cell SHALL change nothing. `POST /imports/relationships` SHALL read the columns
+`source_class`, `source_name`, `rel_type`, `target_class`, `target_name`, where a class may group others, and SHALL
+leave a live relationship unchanged. Without `apply`, nothing SHALL be written. With `apply`, all rows SHALL be
+written in one change set, or none when any row has an error (422). Every row SHALL be reported with its line, what
+it does and what is wrong with it. Matching by class and name is temporary, until reconciliation exists.
+
+#### Scenario: AC25 check
+
+- **WHEN** a client sends a file without `apply`
+- **THEN** each row says whether it creates, updates, changes nothing or has an error, and nothing is written
+
+#### Scenario: AC26 all or nothing
+
+- **WHEN** a client sends a file with `apply` and one row has an error
+- **THEN** the API answers 422 with every row's problems, and nothing is written
+
+#### Scenario: AC27 same file twice
+
+- **WHEN** the same file is imported twice
+- **THEN** the second import changes nothing and writes no new version
+
+#### Scenario: AC28 volume
+
+- **WHEN** a file of 5,000 CIs is imported
+- **THEN** it is checked and written in under 10 seconds

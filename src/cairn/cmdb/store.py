@@ -7,7 +7,7 @@ runs one statement inside the change set of the request, and maps database error
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -27,6 +27,11 @@ _RULE_VIOLATION = "CMD01"  # raised by the cmdb triggers: attribute, class pair 
 def json_param(value: Mapping[str, object]) -> Jsonb:
     """A JSON object as a query parameter."""
     return Jsonb(value)
+
+
+def json_array_param(value: Sequence[Mapping[str, object]]) -> Jsonb:
+    """A JSON array of objects as a query parameter."""
+    return Jsonb(list(value))
 
 
 @dataclass(frozen=True)
@@ -336,3 +341,8 @@ select case when exists (select 1 from cls) then
      join cmdb.ci_class o on o.id = a.other_class_id)
 end
 """
+
+# CSV import (migration 0008): the functions check every row set-based and write only when `apply` and no row has an
+# error. They return the outcome of each row.
+IMPORT_CIS = "select cmdb.import_cis(%(rows)s, %(apply)s, %(decimal_comma)s)"
+IMPORT_RELATIONSHIPS = "select cmdb.import_relationships(%(rows)s, %(apply)s)"

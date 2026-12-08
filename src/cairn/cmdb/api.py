@@ -10,9 +10,10 @@ from typing import Annotated, Literal
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from cairn.cmdb import store
+from cairn.cmdb import csv_rows, store
 
 router = APIRouter(tags=["cmdb"])
 
@@ -451,6 +452,128 @@ async def history(ci_id: uuid.UUID, request: Request) -> list[Version]:
     async with store.session(request) as s:
         row = await s.fetch("history", store.HISTORY, {"id": ci_id})
     return [Version.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+class ImportRow(BaseModel):
+    line: int = Field(description="Line of the file, counted from 1 with the header")
+    action: Literal["create", "update", "unchanged", "error"]
+    id: uuid.UUID | None = Field(description="The CI or relationship, once it exists")
+    item: str = Field(description="The row in words, e.g. `server web01` or `app01 runs on web01`")
+    messages: list[str] = Field(description="What is wrong with the row; empty when nothing is")
+
+
+class ImportResult(BaseModel):
+    applied: bool = Field(description="True when the rows were written; never when a row has an error")
+    total: int
+    created: int
+    updated: int
+    unchanged: int
+    errors: int
+    rows: list[ImportRow] = Field(description="One per row of the file, in line order")
+
+
+_CSV_BODY: dict[str, object] = {
+    "requestBody": {
+        "required": True,
+        "content": {"text/csv": {"schema": {"type": "string"}}},
+        "description": f"The CSV file, UTF-8, comma, semicolon or tab separated, at most {csv_rows.MAX_ROWS} rows",
+    }
+}
+_IMPORT_ERRORS: dict[int | str, dict[str, object]] = {
+    200: {"model": ImportResult, "description": "What each row does, or would do without `apply`"},
+    413: {"description": f"The file is larger than {csv_rows.MAX_BYTES // (1024 * 1024)} MiB"},
+    422: {
+        "description": "The file cannot be read, or (with `apply`) a row has an error and nothing was written",
+        "content": {
+            "application/json": {
+                "schema": {
+                    "anyOf": [
+                        {"$ref": "#/components/schemas/ImportResult"},
+                        {"type": "object", "properties": {"detail": {"type": "string"}}},
+                    ]
+                }
+            }
+        },
+    },
+}
+Apply = Annotated[bool, Query(description="Write the rows. Without it, only check them and say what would happen")]
+
+
+async def _csv_table(request: Request) -> csv_rows.Table:
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > csv_rows.MAX_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the file is too large")
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > csv_rows.MAX_BYTES:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the file is too large")
+    try:
+        return csv_rows.read(csv_rows.decode(bytes(raw)))
+    except csv_rows.CsvError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+async def _run_import(
+    request: Request, name: str, sql: str, params: dict[str, object], apply: bool, change: store.Change
+) -> Response | ImportResult:
+    reason = change.reason or "CSV import"
+    async with store.session(request, store.Change(change.actor, reason, change.ticket) if apply else None) as s:
+        row = await s.fetch(name, sql, {**params, "apply": apply})
+    result = ImportResult.model_validate(row)
+    if apply and not result.applied:
+        return JSONResponse(result.model_dump(mode="json"), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
+    return result
+
+
+@router.post(
+    "/imports/cis", operation_id="import_cis", openapi_extra=_CSV_BODY, responses=_IMPORT_ERRORS, response_model=None
+)
+async def import_cis(
+    request: Request, apply: Apply = False, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+) -> Response | ImportResult:
+    """Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.
+
+    In a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).
+
+    A row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes
+    nothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing
+    when any row has an error.
+    """
+    change = _change(x_actor, x_reason, x_ticket)
+    table = await _csv_table(request)
+    try:
+        rows = csv_rows.ci_rows(table)
+    except csv_rows.CsvError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    params: dict[str, object] = {"rows": store.json_array_param(rows), "decimal_comma": table.decimal_comma}
+    return await _run_import(request, "import cis", store.IMPORT_CIS, params, apply, change)
+
+
+@router.post(
+    "/imports/relationships",
+    operation_id="import_relationships",
+    openapi_extra=_CSV_BODY,
+    responses=_IMPORT_ERRORS,
+    response_model=None,
+)
+async def import_relationships(
+    request: Request, apply: Apply = False, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
+) -> Response | ImportResult:
+    """Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,
+    `target_name`. A class may be one that groups others, such as `host`.
+
+    A relationship that is already live is unchanged. Without `apply`, nothing is written. With it, everything is
+    written in one transaction, or nothing when any row has an error.
+    """
+    change = _change(x_actor, x_reason, x_ticket)
+    table = await _csv_table(request)
+    try:
+        rows = csv_rows.relationship_rows(table)
+    except csv_rows.CsvError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    params: dict[str, object] = {"rows": store.json_array_param(rows)}
+    return await _run_import(request, "import relationships", store.IMPORT_RELATIONSHIPS, params, apply, change)
 
 
 def _as_list(value: object) -> list[object]:

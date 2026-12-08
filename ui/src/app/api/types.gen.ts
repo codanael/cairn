@@ -392,6 +392,78 @@ export type ImpactedCi = {
     via: Array<string>;
 };
 
+/**
+ * ImportResult
+ */
+export type ImportResult = {
+    /**
+     * Applied
+     *
+     * True when the rows were written; never when a row has an error
+     */
+    applied: boolean;
+    /**
+     * Created
+     */
+    created: number;
+    /**
+     * Errors
+     */
+    errors: number;
+    /**
+     * Rows
+     *
+     * One per row of the file, in line order
+     */
+    rows: Array<ImportRow>;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Unchanged
+     */
+    unchanged: number;
+    /**
+     * Updated
+     */
+    updated: number;
+};
+
+/**
+ * ImportRow
+ */
+export type ImportRow = {
+    /**
+     * Action
+     */
+    action: 'create' | 'update' | 'unchanged' | 'error';
+    /**
+     * Id
+     *
+     * The CI or relationship, once it exists
+     */
+    id: string | null;
+    /**
+     * Item
+     *
+     * The row in words, e.g. `server web01` or `app01 runs on web01`
+     */
+    item: string;
+    /**
+     * Line
+     *
+     * Line of the file, counted from 1 with the header
+     */
+    line: number;
+    /**
+     * Messages
+     *
+     * What is wrong with the row; empty when nothing is
+     */
+    messages: Array<string>;
+};
+
 export type JsonValue = unknown;
 
 /**
@@ -1074,6 +1146,128 @@ export type HealthzResponses = {
 };
 
 export type HealthzResponse = HealthzResponses[keyof HealthzResponses];
+
+export type ImportCisData = {
+    /**
+     * The CSV file, UTF-8, comma, semicolon or tab separated, at most 20000 rows
+     */
+    body: string;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Apply
+         *
+         * Write the rows. Without it, only check them and say what would happen
+         */
+        apply?: boolean;
+    };
+    url: '/imports/cis';
+};
+
+export type ImportCisErrors = {
+    /**
+     * The file is larger than 10 MiB
+     */
+    413: unknown;
+    /**
+     * The file cannot be read, or (with `apply`) a row has an error and nothing was written
+     */
+    422: ImportResult | {
+        detail?: string;
+    };
+};
+
+export type ImportCisError = ImportCisErrors[keyof ImportCisErrors];
+
+export type ImportCisResponses = {
+    /**
+     * What each row does, or would do without `apply`
+     */
+    200: ImportResult;
+};
+
+export type ImportCisResponse = ImportCisResponses[keyof ImportCisResponses];
+
+export type ImportRelationshipsData = {
+    /**
+     * The CSV file, UTF-8, comma, semicolon or tab separated, at most 20000 rows
+     */
+    body: string;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Apply
+         *
+         * Write the rows. Without it, only check them and say what would happen
+         */
+        apply?: boolean;
+    };
+    url: '/imports/relationships';
+};
+
+export type ImportRelationshipsErrors = {
+    /**
+     * The file is larger than 10 MiB
+     */
+    413: unknown;
+    /**
+     * The file cannot be read, or (with `apply`) a row has an error and nothing was written
+     */
+    422: ImportResult | {
+        detail?: string;
+    };
+};
+
+export type ImportRelationshipsError = ImportRelationshipsErrors[keyof ImportRelationshipsErrors];
+
+export type ImportRelationshipsResponses = {
+    /**
+     * What each row does, or would do without `apply`
+     */
+    200: ImportResult;
+};
+
+export type ImportRelationshipsResponse = ImportRelationshipsResponses[keyof ImportRelationshipsResponses];
 
 export type ListLifecycleStatesData = {
     body?: never;

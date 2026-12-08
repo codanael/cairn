@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesResponses, ListLifecycleStatesData, ListLifecycleStatesResponses, ReadyzData, ReadyzErrors, ReadyzResponses, SinglePointsOfFailureData, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses } from './types.gen';
+import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesResponses, ListLifecycleStatesData, ListLifecycleStatesResponses, ReadyzData, ReadyzErrors, ReadyzResponses, SinglePointsOfFailureData, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -119,6 +119,46 @@ export const classRelationshipRules = <ThrowOnError extends boolean = false>(opt
  * 200 while the process is alive. Never touches PostgreSQL.
  */
 export const healthz = <ThrowOnError extends boolean = false>(options?: Options<HealthzData, ThrowOnError>): RequestResult<HealthzResponses, unknown, ThrowOnError> => (options?.client ?? client).get<HealthzResponses, unknown, ThrowOnError>({ url: '/healthz', ...options });
+
+/**
+ * Import Cis
+ *
+ * Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.
+ *
+ * In a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).
+ *
+ * A row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes
+ * nothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing
+ * when any row has an error.
+ */
+export const importCis = <ThrowOnError extends boolean = false>(options: Options<ImportCisData, ThrowOnError>): RequestResult<ImportCisResponses, ImportCisErrors, ThrowOnError> => (options.client ?? client).post<ImportCisResponses, ImportCisErrors, ThrowOnError>({
+    bodySerializer: null,
+    url: '/imports/cis',
+    ...options,
+    headers: {
+        'Content-Type': 'text/csv',
+        ...options.headers
+    }
+});
+
+/**
+ * Import Relationships
+ *
+ * Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,
+ * `target_name`. A class may be one that groups others, such as `host`.
+ *
+ * A relationship that is already live is unchanged. Without `apply`, nothing is written. With it, everything is
+ * written in one transaction, or nothing when any row has an error.
+ */
+export const importRelationships = <ThrowOnError extends boolean = false>(options: Options<ImportRelationshipsData, ThrowOnError>): RequestResult<ImportRelationshipsResponses, ImportRelationshipsErrors, ThrowOnError> => (options.client ?? client).post<ImportRelationshipsResponses, ImportRelationshipsErrors, ThrowOnError>({
+    bodySerializer: null,
+    url: '/imports/relationships',
+    ...options,
+    headers: {
+        'Content-Type': 'text/csv',
+        ...options.headers
+    }
+});
 
 /**
  * List Lifecycle States

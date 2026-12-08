@@ -617,6 +617,108 @@
         "title": "ImpactedCI",
         "type": "object"
       },
+      "ImportResult": {
+        "properties": {
+          "applied": {
+            "description": "True when the rows were written; never when a row has an error",
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "rows": {
+            "description": "One per row of the file, in line order",
+            "items": {
+              "$ref": "#/components/schemas/ImportRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applied",
+          "total",
+          "created",
+          "updated",
+          "unchanged",
+          "errors",
+          "rows"
+        ],
+        "title": "ImportResult",
+        "type": "object"
+      },
+      "ImportRow": {
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "unchanged",
+              "error"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The CI or relationship, once it exists",
+            "title": "Id"
+          },
+          "item": {
+            "description": "The row in words, e.g. `server web01` or `app01 runs on web01`",
+            "title": "Item",
+            "type": "string"
+          },
+          "line": {
+            "description": "Line of the file, counted from 1 with the header",
+            "title": "Line",
+            "type": "integer"
+          },
+          "messages": {
+            "description": "What is wrong with the row; empty when nothing is",
+            "items": {
+              "type": "string"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "line",
+          "action",
+          "id",
+          "item",
+          "messages"
+        ],
+        "title": "ImportRow",
+        "type": "object"
+      },
       "JsonValue": {},
       "LifecycleState": {
         "properties": {
@@ -1701,6 +1803,258 @@
           }
         },
         "summary": "Liveness"
+      }
+    },
+    "/imports/cis": {
+      "post": {
+        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
+        "operationId": "import_cis",
+        "parameters": [
+          {
+            "description": "Write the rows. Without it, only check them and say what would happen",
+            "in": "query",
+            "name": "apply",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Write the rows. Without it, only check them and say what would happen",
+              "title": "Apply",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The CSV file, UTF-8, comma, semicolon or tab separated, at most 20000 rows",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "What each row does, or would do without `apply`"
+          },
+          "413": {
+            "description": "The file is larger than 10 MiB"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ImportResult"
+                    },
+                    {
+                      "properties": {
+                        "detail": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The file cannot be read, or (with `apply`) a row has an error and nothing was written"
+          }
+        },
+        "summary": "Import Cis",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/imports/relationships": {
+      "post": {
+        "description": "Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,\n`target_name`. A class may be one that groups others, such as `host`.\n\nA relationship that is already live is unchanged. Without `apply`, nothing is written. With it, everything is\nwritten in one transaction, or nothing when any row has an error.",
+        "operationId": "import_relationships",
+        "parameters": [
+          {
+            "description": "Write the rows. Without it, only check them and say what would happen",
+            "in": "query",
+            "name": "apply",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Write the rows. Without it, only check them and say what would happen",
+              "title": "Apply",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The CSV file, UTF-8, comma, semicolon or tab separated, at most 20000 rows",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "What each row does, or would do without `apply`"
+          },
+          "413": {
+            "description": "The file is larger than 10 MiB"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ImportResult"
+                    },
+                    {
+                      "properties": {
+                        "detail": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The file cannot be read, or (with `apply`) a row has an error and nothing was written"
+          }
+        },
+        "summary": "Import Relationships",
+        "tags": [
+          "cmdb"
+        ]
       }
     },
     "/lifecycle-states": {
