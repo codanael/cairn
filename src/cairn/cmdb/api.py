@@ -781,3 +781,22 @@ def _as_list(value: object) -> list[object]:
     if not isinstance(value, list):
         raise TypeError("expected a JSON array")
     return value
+
+
+# --- For other modules: the transaction and change set of a request (docs/data-access.md rule 11) --------------------
+
+Change = store.Change
+"""Who changes what and why: the change set of every version a request writes, in any module."""
+
+session = store.session
+"""A transaction on a pooled connection, opened with its change set; database errors become HTTP answers."""
+
+json_param = store.json_param
+
+
+def change_of(
+    request: Request, actor: str | None, reason: str | None, ticket: str | None, origin: str | None
+) -> store.Change:
+    """The change set of a write from its headers (`Actor`, `Reason`, `Ticket`, `Origin`), as for CIs: signed in,
+    the actor is the token's user and the roles go to the database."""
+    return _change(request, actor, reason, ticket, origin)
