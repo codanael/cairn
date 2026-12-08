@@ -55,7 +55,7 @@ button.link { border: none; background: none; padding: 0 0.25rem; color: var(--l
 .actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 0.5rem 0 1rem; }
 .edit { max-width: 40rem; }
 .edit .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.9rem; }
-.edit .field label { font-weight: 600; font-size: 0.95rem; }
+.edit .field label, .edit .field .label { font-weight: 600; font-size: 0.95rem; }
 .edit .field .value { margin: 0; }
 .edit .field input:not([type=radio]), .edit .field select { box-sizing: border-box; width: 100%; max-width: 25rem; }
 .field-error { color: var(--error); margin: 0; font-size: 0.9rem; }
@@ -64,5 +64,3 @@ button.link { border: none; background: none; padding: 0 0.25rem; color: var(--l
 .confirm h2 { border: none; margin-top: 0.5rem; }
 .choices { border: none; padding: 0; margin: 0 0 0.9rem; display: flex; flex-direction: column; gap: 0.3rem; }
 .choices input { min-width: 0; }
-.inline-confirm { margin-left: 0.5rem; }
-.inline-confirm button { padding: 0.1rem 0.5rem; font-size: 0.9rem; margin-left: 0.25rem; }

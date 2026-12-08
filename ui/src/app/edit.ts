@@ -142,11 +142,6 @@ export function concreteClasses(classes: CiClass[]): { code: string; label: stri
   return classes.filter((c) => !c.is_abstract).map((c) => ({ code: c.code, label: c.label }));
 }
 
-/** HTTP header values can only hold Latin-1 characters. */
-export function headerSafe(text: string): boolean {
-  return [...text].every((ch) => (ch.codePointAt(0) ?? 0) <= 0xff);
-}
-
 /** A failed save, in words. `detail` is the server's own message, if any. */
 export function saveErrorText(status: number | null, detail: string, what: string): string {
   if (status === null) {

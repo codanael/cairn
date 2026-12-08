@@ -16,7 +16,7 @@ if not in_project_image():
 
 import test_cmdb
 from http_client import Reply
-from test_cmdb import as_dict, make, with_app
+from test_cmdb import as_dict, link, make, with_app
 
 database = test_cmdb.database  # the fixture: a fresh database with every migration
 
@@ -53,9 +53,10 @@ def as_list_of_str(value: object) -> list[str]:
     return [str(v) for v in value]
 
 
-def test_class_attributes_of_a_class_with_none_is_empty_and_unknown_class_is_404(database: str) -> None:
+def test_class_attributes_of_another_branch_are_not_inherited_and_unknown_class_is_404(database: str) -> None:
     async def scenario(api: Api) -> None:
-        assert as_list(await api("GET", "/classes/application/attributes")) == []
+        codes = [a["code"] for a in as_list(await api("GET", "/classes/application/attributes"))]
+        assert "fqdn" not in codes and "cpu_count" not in codes  # host attributes are not inherited here
         assert (await api("GET", "/classes/no_such_class/attributes")).status == 404
 
     with_app(database, scenario)
@@ -160,3 +161,65 @@ def test_the_edit_endpoints_are_in_the_committed_openapi() -> None:
     assert "get" in doc["paths"]["/lifecycle-states"]
     assert "409" in doc["paths"]["/cis/{ci_id}"]["patch"]["responses"]
     assert "row_version" in doc["components"]["schemas"]["CIPatch"]["properties"]
+
+
+def test_update_with_a_row_version_too_large_for_the_database_is_422(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        ci = await make(api, "server", "web01")
+        assert (await api("PATCH", f"/cis/{ci}", {"name": "x", "row_version": 2_147_483_648})).status == 422
+
+    with_app(database, scenario)
+
+
+# --- Symmetric relationships --------------------------------------------------------------------
+
+
+def test_the_reverse_edge_of_a_symmetric_relationship_is_refused(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        a = await make(api, "server", "a")
+        b = await make(api, "server", "b")
+        first = await link(api, "connected_to", a, b)
+        assert first.status == 201, first.body
+        reverse = await link(api, "connected_to", b, a)
+        assert reverse.status == 422, reverse.body
+        assert "other direction" in str(as_dict(reverse.body)["detail"])
+        # Once the first one is removed, the reverse edge is allowed.
+        assert (await api("DELETE", f"/relationships/{as_dict(first.body)['id']}")).status == 204
+        assert (await link(api, "connected_to", b, a)).status == 201
+
+    with_app(database, scenario)
+
+
+def test_reverse_edges_of_a_non_symmetric_type_are_still_allowed(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        a = await make(api, "application", "a")
+        b = await make(api, "application", "b")
+        assert (await link(api, "depends_on", a, b)).status == 201
+        assert (await link(api, "depends_on", b, a)).status == 201
+
+    with_app(database, scenario)
+
+
+# --- Change headers -----------------------------------------------------------------------------
+
+
+def test_change_headers_may_be_percent_encoded_utf8(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        reply = await api(
+            "POST",
+            "/cis",
+            {"class": "server", "name": "web01"},
+            headers={"X-Actor": "%C5%81ukasz", "X-Change-Reason": "100% new", "X-Change-Ticket": "CHG-1"},
+        )
+        assert reply.status == 201, reply.body
+        ci = as_dict(reply.body)["id"]
+        history = (await api("GET", f"/cis/{ci}/history")).body
+        assert isinstance(history, list)
+        change = as_dict(as_dict(history[0])["change_set"])
+        assert change["actor"] == "Łukasz"
+        assert change["reason"] == "100% new"  # not an escape: kept as typed
+        assert change["ticket_ref"] == "CHG-1"
+        bad = await api("POST", "/cis", {"class": "server", "name": "x"}, headers={"X-Actor": "%FF"})
+        assert bad.status == 422
+
+    with_app(database, scenario)

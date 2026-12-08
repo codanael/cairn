@@ -294,6 +294,7 @@
           "row_version": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -1044,7 +1045,7 @@
         "operationId": "create_ci",
         "parameters": [
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1057,12 +1058,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -1075,12 +1076,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -1093,7 +1094,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }
@@ -1145,7 +1146,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1158,12 +1159,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -1176,12 +1177,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -1194,7 +1195,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }
@@ -1282,7 +1283,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1295,12 +1296,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -1313,12 +1314,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -1331,7 +1332,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }
@@ -1763,7 +1764,7 @@
         "operationId": "create_relationship",
         "parameters": [
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1776,12 +1777,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -1794,12 +1795,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -1812,7 +1813,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }
@@ -1864,7 +1865,7 @@
             }
           },
           {
-            "description": "Who makes the change (until sign-in exists)",
+            "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Actor",
             "required": false,
@@ -1877,12 +1878,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Who makes the change (until sign-in exists)",
+              "description": "Who makes the change (until sign-in exists); may be percent-encoded UTF-8",
               "title": "X-Actor"
             }
           },
           {
-            "description": "Why: stored in the change set",
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Reason",
             "required": false,
@@ -1895,12 +1896,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Why: stored in the change set",
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
               "title": "X-Change-Reason"
             }
           },
           {
-            "description": "Change or incident reference",
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
             "in": "header",
             "name": "X-Change-Ticket",
             "required": false,
@@ -1913,7 +1914,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Change or incident reference",
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
               "title": "X-Change-Ticket"
             }
           }

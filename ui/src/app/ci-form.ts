@@ -4,13 +4,14 @@ import { Router, RouterLink } from '@angular/router';
 import { AttributeDefinition, Ci, LifecycleState } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
-import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, headerSafe, saveErrorText } from './edit';
+import { ChangeFields } from './change-fields';
+import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, saveErrorText } from './edit';
 import { errorText, words } from './format';
 
 /** Create a configuration item (`/cis/new`) or edit one (`/cis/:id/edit`). */
 @Component({
   selector: 'app-ci-form',
-  imports: [RouterLink],
+  imports: [RouterLink, ChangeFields],
   template: `
     @if (id(); as ciId) {
       <p><a [routerLink]="['/cis', ciId]">← Back to the item</a></p>
@@ -28,27 +29,43 @@ import { errorText, words } from './format';
           <p class="message error" role="alert">{{ message }}</p>
         }
         <div class="field">
-          <label for="f-class">Class</label>
           @if (id()) {
-            <p id="f-class" class="value">{{ classLabel() }}</p>
+            <span class="label">Class</span>
+            <p class="value">{{ classLabel() }}</p>
           } @else {
-            <select id="f-class" #cls (change)="chooseClass(cls.value)" [attr.aria-invalid]="!!errors()['class']">
+            <label for="f-class">Class</label>
+            <select
+              id="f-class"
+              #cls
+              aria-required="true"
+              (change)="chooseClass(cls.value)"
+              [attr.aria-invalid]="!!errors()['class']"
+              [attr.aria-describedby]="errors()['class'] ? 'e-class' : null"
+            >
               <option value="" [selected]="!classCode()">Choose a class</option>
               @for (c of classChoices(); track c.code) {
                 <option [value]="c.code" [selected]="c.code === classCode()">{{ c.label }}</option>
               }
             </select>
             @if (errors()['class']; as e) {
-              <p class="field-error">{{ e }}</p>
+              <p class="field-error" id="e-class">{{ e }}</p>
             }
           }
         </div>
 
         <div class="field">
           <label for="f-name">Name</label>
-          <input id="f-name" #nm [value]="name()" (input)="name.set(nm.value)" [attr.aria-invalid]="!!errors()['name']" />
+          <input
+            id="f-name"
+            #nm
+            aria-required="true"
+            [value]="name()"
+            (input)="name.set(nm.value)"
+            [attr.aria-invalid]="!!errors()['name']"
+            [attr.aria-describedby]="errors()['name'] ? 'e-name' : null"
+          />
           @if (errors()['name']; as e) {
-            <p class="field-error">{{ e }}</p>
+            <p class="field-error" id="e-name">{{ e }}</p>
           }
         </div>
 
@@ -78,7 +95,9 @@ import { errorText, words } from './format';
               </label>
               @switch (control(d)) {
                 @case ('select') {
-                  <select [id]="'a-' + d.code" #sel (change)="setText(d.code, sel.value)" [attr.aria-invalid]="!!errors()[d.code]">
+                  <select [id]="'a-' + d.code" #sel (change)="setText(d.code, sel.value)" [attr.aria-invalid]="!!errors()[d.code]"
+                    [attr.aria-required]="d.is_required || null"
+                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null">
                     <option value="" [selected]="!texts()[d.code]">Not set</option>
                     @for (c of choices(d); track c.value) {
                       <option [value]="c.value" [selected]="c.value === texts()[d.code]">{{ c.label }}</option>
@@ -93,6 +112,8 @@ import { errorText, words } from './format';
                     [value]="texts()[d.code] ?? ''"
                     (input)="setText(d.code, ta.value)"
                     [attr.aria-invalid]="!!errors()[d.code]"
+                    [attr.aria-required]="d.is_required || null"
+                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"
                   ></textarea>
                 }
                 @case ('date') {
@@ -103,6 +124,8 @@ import { errorText, words } from './format';
                     [value]="texts()[d.code] ?? ''"
                     (input)="setText(d.code, dt.value)"
                     [attr.aria-invalid]="!!errors()[d.code]"
+                    [attr.aria-required]="d.is_required || null"
+                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"
                   />
                 }
                 @default {
@@ -114,32 +137,20 @@ import { errorText, words } from './format';
                     [attr.inputmode]="d.data_type === 'int' || d.data_type === 'decimal' ? 'decimal' : null"
                     (input)="setText(d.code, tx.value)"
                     [attr.aria-invalid]="!!errors()[d.code]"
+                    [attr.aria-required]="d.is_required || null"
+                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"
                   />
                 }
               }
               @if (errors()[d.code]; as e) {
-                <p class="field-error">{{ e }}</p>
+                <p class="field-error" [id]="'e-' + d.code">{{ e }}</p>
               }
             </div>
           }
         }
 
         <h2>About this change</h2>
-        <div class="field">
-          <label for="f-author">Your name <span class="muted">(optional)</span></label>
-          <input id="f-author" #au [value]="author()" (input)="author.set(au.value)" [attr.aria-invalid]="!!errors()['author']" />
-          @if (errors()['author']; as e) {
-            <p class="field-error">{{ e }}</p>
-          }
-        </div>
-        <div class="field">
-          <label for="f-reason">Reason <span class="muted">(optional)</span></label>
-          <input id="f-reason" #rs [value]="reason()" (input)="reason.set(rs.value)" />
-        </div>
-        <div class="field">
-          <label for="f-ticket">Ticket <span class="muted">(optional)</span></label>
-          <input id="f-ticket" #tk [value]="ticket()" (input)="ticket.set(tk.value)" />
-        </div>
+        <app-change-fields prefix="f" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
 
         <div class="actions">
           <button type="submit" class="primary" [disabled]="saving()">{{ id() ? 'Save' : 'Create' }}</button>
@@ -281,9 +292,6 @@ export class CiForm {
     }
     if (!original && !this.classCode()) {
       errors['class'] = 'Choose a class.';
-    }
-    if (!headerSafe(this.author()) || !headerSafe(this.reason()) || !headerSafe(this.ticket())) {
-      errors['author'] = 'Your name, the reason and the ticket can only use Latin letters.';
     }
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {

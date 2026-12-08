@@ -283,19 +283,24 @@ select coalesce(jsonb_agg(jsonb_build_object(
 from cmdb.ci_class k left join cmdb.ci_class p on p.id = k.parent_id
 """
 
-# The attributes a CI of this class may have: its own and those of its ancestors, root first.
-# Null when the class does not exist.
+# The attributes a CI of this class may have: its own and those of its ancestors, root first. When a class and an
+# ancestor define the same code, the deepest definition wins. Null when the class does not exist.
 CLASS_ATTRIBUTES = """
-with cls as (select id from cmdb.ci_class where code = %(class)s::text)
+with cls as (select id from cmdb.ci_class where code = %(class)s::text),
+attr as (
+    select distinct on (e.code) e.code, e.label, e.data_type, e.enum_values, e.ref_class_id, e.is_required,
+           nlevel(d.path) as depth
+    from cmdb.class_attr_effective e
+    join cls on cls.id = e.class_id
+    join cmdb.ci_class d on d.id = e.defined_on
+    order by e.code, nlevel(d.path) desc)
 select case when exists (select 1 from cls) then
     (select coalesce(jsonb_agg(jsonb_build_object(
-        'code', e.code, 'label', e.label, 'data_type', e.data_type, 'enum_values', to_jsonb(e.enum_values),
-        'ref_class', rc.code, 'is_required', e.is_required)
-        order by nlevel(d.path), e.code), '[]'::jsonb)
-     from cmdb.class_attr_effective e
-     join cls on cls.id = e.class_id
-     join cmdb.ci_class d on d.id = e.defined_on
-     left join cmdb.ci_class rc on rc.id = e.ref_class_id)
+        'code', a.code, 'label', a.label, 'data_type', a.data_type, 'enum_values', to_jsonb(a.enum_values),
+        'ref_class', rc.code, 'is_required', a.is_required)
+        order by a.depth, a.code), '[]'::jsonb)
+     from attr a
+     left join cmdb.ci_class rc on rc.id = a.ref_class_id)
 end
 """
 

@@ -1,5 +1,5 @@
 import { AttributeDefinition } from './api';
-import { attributeChanges, concreteClasses, fieldText, headerSafe, parseField, saveErrorText } from './edit';
+import { attributeChanges, concreteClasses, fieldText, parseField, saveErrorText } from './edit';
 
 const def = (code: string, data_type: AttributeDefinition['data_type'], extra: Partial<AttributeDefinition> = {}): AttributeDefinition => ({
   code,
@@ -67,7 +67,5 @@ describe('edit helpers', () => {
     expect(saveErrorText(409, '', 'The item')).toContain('changed by someone else');
     expect(saveErrorText(422, 'class server does not define attribute(s): x', 'The item')).toContain('does not define');
     expect(saveErrorText(null, '', 'The item')).toContain('cannot be reached');
-    expect(headerSafe('Anaël')).toBe(true);
-    expect(headerSafe('Łukasz')).toBe(false);
   });
 });

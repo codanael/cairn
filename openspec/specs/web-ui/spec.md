@@ -56,19 +56,20 @@ clear message, never a blank page.
 `/ui/cis/new` SHALL create a CI: class (concrete classes only), name, lifecycle, and one field per attribute of the
 class with a control that fits its type. `/ui/cis/{id}/edit` SHALL change the name, lifecycle and attributes, send
 only what changed, and send the version it read. Each change SHALL ask for the person's name (remembered in the
-browser until sign-in exists), an optional reason and an optional ticket.
+browser until sign-in exists), a reason and a ticket, all optional. Adding or removing a relationship and
+deleting a CI ask for the same.
 
-#### Scenario: Create
+#### Scenario: AC14 create
 
 - **WHEN** a user fills the form of a new CI and saves
 - **THEN** the CI is created with its attributes and its page opens
 
-#### Scenario: Field errors
+#### Scenario: AC15 field errors
 
 - **WHEN** a field has a value of the wrong type, or the name is empty
 - **THEN** the field says what is wrong and nothing is sent
 
-#### Scenario: Someone else changed the item
+#### Scenario: AC16 someone else changed the item
 
 - **WHEN** the CI changed since the edit form was opened
 - **THEN** the API answers 409, nothing is overwritten and the form says so
@@ -77,7 +78,7 @@ browser until sign-in exists), an optional reason and an optional ticket.
 
 The detail page SHALL delete a CI after a confirmation. The CI and its history stay in the database.
 
-#### Scenario: Delete
+#### Scenario: AC17 delete
 
 - **WHEN** a user confirms the deletion
 - **THEN** the CI is deleted with the given reason and the list opens
@@ -87,12 +88,13 @@ The detail page SHALL delete a CI after a confirmation. The CI and its history s
 The detail page SHALL add a relationship of a type that a rule allows for the class of the CI, to a CI found by
 name in the allowed class, and SHALL remove a relationship after a confirmation.
 
-#### Scenario: Add
+#### Scenario: AC18 add a relationship
 
 - **WHEN** a user chooses a relationship type, finds a CI and adds it
-- **THEN** the relationship is created in the right direction and the page shows it
+- **THEN** the relationship is created in the right direction and the page shows it; items already linked by that
+  type are not offered
 
-#### Scenario: Remove
+#### Scenario: AC19 remove a relationship
 
 - **WHEN** a user confirms the removal of a relationship
 - **THEN** it is deleted and its history is kept
@@ -101,7 +103,7 @@ name in the allowed class, and SHALL remove a relationship after a confirmation.
 
 Only the API service of the UI SHALL call the write operations of the API.
 
-#### Scenario: Writes in one place
+#### Scenario: AC20 writes in one place
 
 - **WHEN** the UI sources are scanned
 - **THEN** no file other than the API service calls a write operation

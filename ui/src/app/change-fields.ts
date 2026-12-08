@@ -1,0 +1,27 @@
+import { Component, input, model } from '@angular/core';
+
+/** Who makes a change and why: the fields every form that changes data ends with. */
+@Component({
+  selector: 'app-change-fields',
+  template: `
+    <div class="field">
+      <label [for]="prefix() + '-author'">Your name <span class="muted">(optional)</span></label>
+      <input [id]="prefix() + '-author'" #au autocomplete="name" [value]="author()" (input)="author.set(au.value)" />
+    </div>
+    <div class="field">
+      <label [for]="prefix() + '-reason'">Reason <span class="muted">(optional)</span></label>
+      <input [id]="prefix() + '-reason'" #rs [value]="reason()" (input)="reason.set(rs.value)" />
+    </div>
+    <div class="field">
+      <label [for]="prefix() + '-ticket'">Ticket <span class="muted">(optional)</span></label>
+      <input [id]="prefix() + '-ticket'" #tk [value]="ticket()" (input)="ticket.set(tk.value)" />
+    </div>
+  `,
+})
+export class ChangeFields {
+  /** Makes the field ids unique on the page. */
+  readonly prefix = input.required<string>();
+  readonly author = model('');
+  readonly reason = model('');
+  readonly ticket = model('');
+}

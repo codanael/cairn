@@ -5,7 +5,8 @@ import { Router, RouterLink } from '@angular/router';
 import { Ci, CiRelationship, Version } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
-import { headerSafe, saveErrorText } from './edit';
+import { ChangeFields } from './change-fields';
+import { saveErrorText } from './edit';
 import { RelAdd } from './rel-add';
 import {
   RelationshipGroup,
@@ -20,7 +21,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd],
+  imports: [DatePipe, RouterLink, RelAdd, ChangeFields],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -33,24 +34,17 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
         <div class="actions">
           <a [routerLink]="['/cis', c.id, 'edit']">Edit</a>
           @if (!confirmDelete()) {
-            <button type="button" (click)="confirmDelete.set(true)">Delete</button>
+            <button type="button" id="delete-ci" (click)="askDelete()">Delete</button>
           }
         </div>
         @if (confirmDelete()) {
           <form class="edit confirm" (submit)="remove($event, c)" novalidate aria-labelledby="del-title">
-            <h2 id="del-title">Delete {{ c.name }}?</h2>
+            <h2 id="del-title" tabindex="-1">Delete {{ c.name }}?</h2>
             <p>The item and its relationships are no longer shown. Their history is kept.</p>
             @if (deleteError(); as message) {
               <p class="message error" role="alert">{{ message }}</p>
             }
-            <div class="field">
-              <label for="d-author">Your name <span class="muted">(optional)</span></label>
-              <input id="d-author" #au [value]="author()" (input)="author.set(au.value)" />
-            </div>
-            <div class="field">
-              <label for="d-reason">Reason <span class="muted">(optional)</span></label>
-              <input id="d-reason" #rs [value]="reason()" (input)="reason.set(rs.value)" />
-            </div>
+            <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
             <div class="actions">
               <button type="submit" class="danger" [disabled]="busy()">Delete</button>
               <button type="button" (click)="cancelDelete()">Cancel</button>
@@ -94,9 +88,6 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
           <p class="message error" role="alert">{{ sectionError(relationships()) }}</p>
         }
         @default {
-          @if (unlinkError(); as message) {
-            <p class="message error" role="alert">{{ message }}</p>
-          }
           @if (groups().length === 0) {
             <p class="muted">This item has no relationships.</p>
           }
@@ -110,13 +101,25 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
                     <span class="muted"> · {{ classLabel(r.ci.class) }}</span>
                     @if (!c.deleted_at) {
                       @if (unlinking() === r.id) {
-                        <span class="inline-confirm">
-                          Remove this relationship?
-                          <button type="button" class="danger" [disabled]="busy()" (click)="unlink(r)">Remove</button>
-                          <button type="button" (click)="unlinking.set(null)">Cancel</button>
-                        </span>
+                        <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
+                          <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
+                          @if (unlinkError(); as message) {
+                            <p class="message error" role="alert">{{ message }}</p>
+                          }
+                          <app-change-fields prefix="u" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                          <div class="actions">
+                            <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+                            <button type="button" (click)="cancelUnlink(r.id)">Cancel</button>
+                          </div>
+                        </form>
                       } @else {
-                        <button type="button" class="link" (click)="unlinking.set(r.id)" [attr.aria-label]="'Remove ' + g.label + ' ' + r.ci.name">
+                        <button
+                          type="button"
+                          class="link"
+                          [id]="'remove-' + r.id"
+                          (click)="askUnlink(r.id)"
+                          [attr.aria-label]="'Remove ' + g.label + ' ' + r.ci.name"
+                        >
                           Remove
                         </button>
                       }
@@ -130,7 +133,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
       }
 
       @if (!c.deleted_at) {
-        <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" (added)="refresh(c.id)" />
+        <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
       }
 
       <h2>History</h2>
@@ -210,6 +213,8 @@ export class CiDetail {
   protected readonly busy = signal(false);
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
+  protected readonly ticket = signal('');
+  protected readonly currentRels = signal<CiRelationship[]>([]);
   private latest = 0;
 
   constructor() {
@@ -235,9 +240,32 @@ export class CiDetail {
     return section.state === 'error' ? section.message : '';
   }
 
+  protected askDelete(): void {
+    this.confirmDelete.set(true);
+    focusSoon('del-title');
+  }
+
   protected cancelDelete(): void {
     this.confirmDelete.set(false);
     this.deleteError.set(null);
+    focusSoon('delete-ci');
+  }
+
+  protected askUnlink(id: string): void {
+    this.unlinking.set(id);
+    this.unlinkError.set(null);
+    focusSoon(`unlink-${id}`);
+  }
+
+  protected cancelUnlink(id: string): void {
+    this.unlinking.set(null);
+    this.unlinkError.set(null);
+    focusSoon(`remove-${id}`);
+  }
+
+  private change() {
+    this.writer.remember(this.author());
+    return { actor: this.author(), reason: this.reason(), ticket: this.ticket() };
   }
 
   protected async remove(event: Event, c: Ci): Promise<void> {
@@ -245,14 +273,9 @@ export class CiDetail {
     if (this.busy()) {
       return;
     }
-    if (!headerSafe(this.author()) || !headerSafe(this.reason())) {
-      this.deleteError.set('Your name and the reason can only use Latin letters.');
-      return;
-    }
-    this.writer.remember(this.author());
     this.busy.set(true);
     try {
-      await this.api.deleteCi(c.id, { actor: this.author(), reason: this.reason() });
+      await this.api.deleteCi(c.id, this.change());
       await this.router.navigate(['/']);
     } catch (e) {
       const status = e instanceof ApiError ? e.status : null;
@@ -262,7 +285,8 @@ export class CiDetail {
     }
   }
 
-  protected async unlink(r: CiRelationship): Promise<void> {
+  protected async unlink(event: Event, r: CiRelationship): Promise<void> {
+    event.preventDefault();
     const id = this.id();
     if (this.busy()) {
       return;
@@ -270,8 +294,10 @@ export class CiDetail {
     this.busy.set(true);
     this.unlinkError.set(null);
     try {
-      await this.api.deleteRelationship(r.id, { actor: headerSafe(this.writer.name()) ? this.writer.name() : '' });
+      await this.api.deleteRelationship(r.id, this.change());
       this.unlinking.set(null);
+      this.reason.set('');
+      this.ticket.set('');
       this.refresh(id);
     } catch (e) {
       const status = e instanceof ApiError ? e.status : null;
@@ -323,6 +349,7 @@ export class CiDetail {
       (rels) => {
         if (current()) {
           this.groups.set(groupRelationships(rels));
+          this.currentRels.set(rels);
           this.relationships.set({ state: 'ready', value: rels });
         }
       },
@@ -338,4 +365,9 @@ export class CiDetail {
       (e: unknown) => current() && this.history.set({ state: 'error', message: failed(e, 'The history') }),
     );
   }
+}
+
+/** Move the focus to an element once the view has drawn it. */
+function focusSoon(id: string): void {
+  setTimeout(() => document.getElementById(id)?.focus());
 }

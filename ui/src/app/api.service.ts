@@ -58,8 +58,8 @@ export async function unwrap<T>(run: () => Promise<Reply<T>>): Promise<T> {
   } catch {
     throw new ApiError(null, 'The server cannot be reached.');
   }
-  if (reply.response?.ok && (reply.data !== undefined || reply.response.status === 204)) {
-    return reply.data as T;
+  if (reply.response?.ok && reply.data !== undefined) {
+    return reply.data;
   }
   throw new ApiError(reply.response?.status ?? null, detail(reply.error));
 }
@@ -78,11 +78,12 @@ export interface Change {
   ticket?: string;
 }
 
+/** The change headers. Headers hold only Latin-1, so the values are sent percent-encoded (UTF-8). */
 function changeHeaders(change: Change): Record<string, string> {
   const headers: Record<string, string> = {};
   const put = (name: string, value: string | undefined) => {
     if (value?.trim()) {
-      headers[name] = value.trim();
+      headers[name] = encodeURIComponent(value.trim());
     }
   };
   put('X-Actor', change.actor);

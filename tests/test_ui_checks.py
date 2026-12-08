@@ -32,18 +32,21 @@ def test_ac12_node_is_in_the_check_image_and_the_hardened_node_image_builds_the_
     assert "npm run build" in image
 
 
-def test_ui_writes_go_through_the_api_service_only() -> None:
+def test_ac20_ui_writes_go_through_the_api_service_only() -> None:
     """The owner asked for editing in the UI (it was read-only before): writes stay in one reviewed place."""
     assert SOURCES, "no UI sources found"
-    write_calls = re.compile(r"(?<![.\w])(createCi|updateCi|deleteCi|createRelationship|deleteRelationship)\(\{")
-    raw_calls = re.compile(r"\bfetch\(|\.(post|put|patch|delete)\(")
+    write_ops = r"createCi|updateCi|deleteCi|createRelationship|deleteRelationship|client"
+    imports_writes = re.compile(r"import\s*\{([^}]*)\}\s*from\s*'\./api(?:/[^']*)?'", re.S)
+    raw_calls = re.compile(r"\bfetch\s*\(|\bclient\s*\.\s*(post|put|patch|delete|request)\s*[<(]|XMLHttpRequest")
     for path in SOURCES:
         if path.suffix != ".ts" or path.name.endswith(".spec.ts"):
             continue
         text = path.read_text()
         assert not raw_calls.search(text), path
-        if path.name != "api.service.ts":
-            assert not write_calls.search(text), path
+        if path.name == "api.service.ts":
+            continue
+        for names in imports_writes.findall(text):
+            assert not re.search(rf"\b({write_ops})\b", names), f"{path} imports a write operation of the API"
 
 
 def test_ac11_ui_does_not_load_anything_from_outside() -> None:

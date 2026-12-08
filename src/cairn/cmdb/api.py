@@ -7,6 +7,7 @@ Other modules import only this file. Validation of attributes and of class pairs
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -40,7 +41,7 @@ class CIPatch(BaseModel):
     lifecycle: str | None = None
     attrs: dict[str, JsonValue] | None = None
     row_version: int | None = Field(
-        default=None, ge=1, description="Change the CI only if it is still at this version; else 409"
+        default=None, ge=1, le=2_147_483_647, description="Change the CI only if it is still at this version; else 409"
     )
 
 
@@ -207,14 +208,27 @@ class Version(BaseModel):
     change_set: ChangeSet
 
 
+def _text(value: str | None) -> str | None:
+    """A change header as text: headers hold only Latin-1, so clients may percent-encode UTF-8 (`Lukasz` as is,
+    `%C5%81ukasz` for `Łukasz`)."""
+    return None if value is None else unquote(value, errors="strict") if "%" in value else value
+
+
 def _change(actor: str | None, reason: str | None, ticket: str | None) -> store.Change:
     # Until authentication (#12) the actor is whatever the caller declares.
+    try:
+        actor, reason, ticket = _text(actor), _text(reason), _text(ticket)
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "change headers must be UTF-8") from exc
     return store.Change(actor=actor or "anonymous", reason=reason, ticket=ticket)
 
 
-Actor = Annotated[str | None, Header(alias="X-Actor", description="Who makes the change (until sign-in exists)")]
-Reason = Annotated[str | None, Header(alias="X-Change-Reason", description="Why: stored in the change set")]
-Ticket = Annotated[str | None, Header(alias="X-Change-Ticket", description="Change or incident reference")]
+_ENCODED = "; may be percent-encoded UTF-8"
+Actor = Annotated[
+    str | None, Header(alias="X-Actor", description="Who makes the change (until sign-in exists)" + _ENCODED)
+]
+Reason = Annotated[str | None, Header(alias="X-Change-Reason", description="Why: stored in the change set" + _ENCODED)]
+Ticket = Annotated[str | None, Header(alias="X-Change-Ticket", description="Change or incident reference" + _ENCODED)]
 
 
 def _or_404(row: object | None, what: str) -> object:

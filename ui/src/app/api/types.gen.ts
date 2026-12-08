@@ -671,19 +671,19 @@ export type CreateCiData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };
@@ -714,19 +714,19 @@ export type DeleteCiData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };
@@ -802,19 +802,19 @@ export type UpdateCiData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };
@@ -1124,19 +1124,19 @@ export type CreateRelationshipData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };
@@ -1167,19 +1167,19 @@ export type DeleteRelationshipData = {
         /**
          * X-Actor
          *
-         * Who makes the change (until sign-in exists)
+         * Who makes the change (until sign-in exists); may be percent-encoded UTF-8
          */
         'X-Actor'?: string | null;
         /**
          * X-Change-Reason
          *
-         * Why: stored in the change set
+         * Why: stored in the change set; may be percent-encoded UTF-8
          */
         'X-Change-Reason'?: string | null;
         /**
          * X-Change-Ticket
          *
-         * Change or incident reference
+         * Change or incident reference; may be percent-encoded UTF-8
          */
         'X-Change-Ticket'?: string | null;
     };
