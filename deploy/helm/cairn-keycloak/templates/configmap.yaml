@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-realm
+  labels:
+    {{- include "kc.labels" . | nindent 4 }}
+data:
+  # Imported at start (--import-realm) only when the realm does not exist yet. ${...} come from the pod's
+  # environment, so no secret is in this ConfigMap.
+  cairn-realm.json: |
+    {{- .Files.Get "files/cairn-realm.json" | nindent 4 }}

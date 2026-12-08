@@ -12,7 +12,7 @@ auth:
   # Sign-in of the API (ADR 0007, ADR 0011): `oidc` checks Keycloak bearer tokens, `open` has no sign-in (anyone
   # who reaches the API can read and change everything; the API logs a warning at start).
   # No default: an install must choose, else Helm stops with "auth.mode is required". The OpenShift deploy script
-  # passes `open` for now (no Keycloak URL there yet); switch it to `oidc` with issuer and audience when one exists.
+  # passes `oidc` against the Keycloak it deploys (chart cairn-keycloak), or `open` with CAIRN_SIGN_IN=off.
   mode: ""
   # URL of the Keycloak realm, e.g. https://sso.example.org/realms/cairn. Required with `oidc`.
   issuer: ""

@@ -1,0 +1,25 @@
+# Keycloak for prototype environments (ADR 0015). The deploy script sets image, route.host, cairnUrl and database.
+# Image of the Red Hat build of Keycloak, copied to the cluster's own registry by the deploy script.
+image: ""
+route:
+  # Public host name of Keycloak, e.g. cairn-keycloak-<namespace>.apps.<cluster>. Required: Keycloak names itself
+  # with it (KC_HOSTNAME), so the issuer is https://<host>/realms/cairn for every caller.
+  host: ""
+# Public URL of Cairn (https://<Cairn route host>), without a trailing slash: the web UI's redirect URIs and origin.
+cairnUrl: ""
+# PostgreSQL of Keycloak: a second throwaway PostgreSQL (chart cairn-dev-postgres) in the sandbox.
+database:
+  # Service host name of the PostgreSQL.
+  host: ""
+  port: 5432
+  name: keycloak
+  user: keycloak
+  # Secret that holds the password of `user`.
+  secretName: ""
+  secretKey: password
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
