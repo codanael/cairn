@@ -22,6 +22,10 @@ pipeline.
      `python -m cairn.migrate` first, then the API rolls out; if it does not
      become ready, Helm rolls back to the last good release. The image also
      holds the web UI, served at `/ui/` (`/` redirects there);
+   - runs one job worker (`python -m cairn.jobs.worker`, Deployment
+     `<release>-worker`) for background jobs and schedules. It is on by
+     default (`worker.enabled`, `worker.replicas`): without it no schedule
+     runs. More replicas are safe, they share the work;
    - with the throwaway PostgreSQL (or `CAIRN_DEMO_DATA=true`), a Job loads a
      small fictional estate (`demo-...` names) after the migrations. It is
      off by default in the chart (`demoData.enabled`) and safe to run again;

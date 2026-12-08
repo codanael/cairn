@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesResponses, ListLifecycleStatesData, ListLifecycleStatesResponses, ReadyzData, ReadyzErrors, ReadyzResponses, SinglePointsOfFailureData, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses } from './types.gen';
+import type { CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesResponses, ListSchedulesData, ListSchedulesResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SinglePointsOfFailureData, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -159,6 +159,41 @@ export const importRelationships = <ThrowOnError extends boolean = false>(option
         ...options.headers
     }
 });
+
+/**
+ * List Jobs
+ *
+ * The most recent jobs, newest first.
+ */
+export const listJobs = <ThrowOnError extends boolean = false>(options?: Options<ListJobsData, ThrowOnError>): RequestResult<ListJobsResponses, ListJobsErrors, ThrowOnError> => (options?.client ?? client).get<ListJobsResponses, ListJobsErrors, ThrowOnError>({ url: '/jobs', ...options });
+
+/**
+ * List Schedules
+ *
+ * Every schedule, by name, each with its most recent job.
+ */
+export const listSchedules = <ThrowOnError extends boolean = false>(options?: Options<ListSchedulesData, ThrowOnError>): RequestResult<ListSchedulesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListSchedulesResponses, unknown, ThrowOnError>({ url: '/jobs/schedules', ...options });
+
+/**
+ * Update Schedule
+ *
+ * Turn a schedule on or off. Turned on again, it runs at its next time from now; missed runs are skipped.
+ */
+export const updateSchedule = <ThrowOnError extends boolean = false>(options: Options<UpdateScheduleData, ThrowOnError>): RequestResult<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError>({
+    url: '/jobs/schedules/{name}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Run Schedule
+ *
+ * Add a job of this schedule to the queue now, also when the schedule is off. Its next run does not change.
+ */
+export const runSchedule = <ThrowOnError extends boolean = false>(options: Options<RunScheduleData, ThrowOnError>): RequestResult<RunScheduleResponses, RunScheduleErrors, ThrowOnError> => (options.client ?? client).post<RunScheduleResponses, RunScheduleErrors, ThrowOnError>({ url: '/jobs/schedules/{name}/run', ...options });
 
 /**
  * List Lifecycle States
