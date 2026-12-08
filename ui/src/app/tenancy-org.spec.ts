@@ -92,6 +92,29 @@ describe('Owner organization of a CI', () => {
     expect(el.textContent).not.toContain('All organizations');
   });
 
+  it('the list shows the organization filter set in the URL, even with one organization', async () => {
+    const api = new OrgApi();
+    api.tree = [node('it', 'IT department', null, 0)];
+    const { el } = await open(api, '/?organization=it', CiList);
+    expect(api.lastQuery).toEqual(expect.objectContaining({ organization: 'it' }));
+    const select = Array.from(el.querySelectorAll('select')).find((s) => s.textContent?.includes('All organizations'));
+    expect(select).toBeDefined();
+    expect((select as HTMLSelectElement).value).toBe('it');
+    expect(el.querySelector('input[type=checkbox]')).not.toBeNull();
+  });
+
+  it('the list shows a filter on an organization that is not in the list (inactive or unknown)', async () => {
+    const api = new OrgApi();
+    const { harness, el } = await open(api, '/?organization=old', CiList);
+    const select = Array.from(el.querySelectorAll('select')).find((s) => s.textContent?.includes('All organizations'));
+    expect((select as HTMLSelectElement).value).toBe('old');
+    expect(select?.textContent).toContain('Another organization (inactive or unknown)');
+    (select as HTMLSelectElement).value = '';
+    select?.dispatchEvent(new Event('change'));
+    await settled(harness.fixture);
+    expect(TestBed.inject(Router).url).not.toContain('organization=');
+  });
+
   it('the form creates an item in the chosen organization, or leaves the default to the API', async () => {
     const api = new OrgApi();
     const { harness, el } = await open(api, '/cis/new?class=server', CiForm);

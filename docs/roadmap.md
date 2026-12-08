@@ -86,13 +86,17 @@ items come after 2.2 and before 2.4.
   for clients that do not send one, a `shared_read` flag on organizations,
   the organization on the CI screens, list filter and CSV import. Data only:
   nothing is hidden yet.
-- 2.8 Write scope with grants: a person or a team gets `read` or `write` on
-  an organization and its subtree. Overseers get grants on several
-  organizations or on a parent organization. Triggers refuse writes outside
-  the caller's write scope.
-- 2.9 Read isolation with row level security: callers see only the CIs of
-  their read scope and of `shared_read` organizations. Impact still walks
-  the full graph, but masks the CIs the caller may not see.
+- 2.8 Write scope with grants: a person or a team gets `read`, `write` or
+  `overseer` on an organization and its subtree. An overseer is not a
+  Keycloak role: it is a grant on several organizations or on a parent
+  organization, named so the UI can show "Overseer of: A, B, C". Provider
+  staff (admin, or a grant on the root) have every organization. Triggers
+  refuse writes outside the caller's write scope.
+- 2.9 Read isolation with row level security, failing closed: callers see
+  only the CIs of their read scope and of `shared_read` organizations, and
+  no scope means no rows. Matching CIs by name becomes per organization.
+  Impact still walks the full graph, but masks the CIs the caller may not
+  see.
 
 ### Phase 3: a richer model
 

@@ -25,20 +25,78 @@ Three pull requests, in this order (roadmap, phase 2, "Tenancy"):
 1. **An owner organization on every CI** (this ADR). Data only: nobody is
    blocked yet.
 2. **Write scope with grants.** A grant gives a person or a team a level
-   (`read` or `write`) on an organization and its whole subtree. A trigger on
-   CIs and relationships refuses a write outside the caller's write scope,
-   as the rights per class do today
-   ([ADR 0013](0013-rights-in-the-database.md)); both checks apply. An
-   **overseer** is a person with grants on several organizations, or on a
-   parent organization (its subtree covers every unit below it). No new kind
-   of role is needed: it is the same grant, on a wider scope. The provider's
-   IT staff get write grants on the IT department.
+   on an organization and its whole subtree: `read`, `write`, or
+   `overseer` (see below). A trigger on CIs and relationships refuses a
+   write outside the caller's write scope, as the rights per class do today
+   ([ADR 0013](0013-rights-in-the-database.md)); both checks apply.
+   - **Overseers.** The owner asked for "a role for people overseeing
+     multiple organizations". This is **not** a new Keycloak role: Keycloak
+     roles say *what* a person may do (the rights per class), grants say
+     *where*. A Keycloak role `overseer` would give the same scope to every
+     overseer, which is wrong: each one oversees different units. An
+     overseer is a person or a team with grants on several organizations,
+     or on a parent organization (its subtree covers every unit below it).
+     The grant level `overseer` gives the same scope as `write` on the
+     organization and its subtree, but it has a name, so the UI can show
+     "Overseer of: A, B, C" on the person and on each organization.
+   - **Provider staff see everything.** A caller with the `admin` role, or
+     with a grant on the root organization, has every organization in
+     scope. The provider's IT staff get write grants on the IT department.
+   - **Links across tenants.** A relationship between a tenant CI and the
+     shared infrastructure (an application of Retail that runs on a server
+     of the IT department) needs write scope on one end and read scope on
+     the other. Deleting it needs the same.
+   - **Moving a CI** to another organization needs write scope on both the
+     old and the new organization.
+   - **The owner of a new CI.** For a user of a business unit, a CI created
+     without an organization gets the only organization on which the user
+     has write scope; when there are several, the user must choose one (the
+     API answers 422, the form asks). The global default organization
+     (`party.setting`) stays for trusted callers only: the worker, imports
+     run by the provider, migrations, the demo loader, open mode.
 3. **Read isolation with row level security.** PostgreSQL row level
    security policies on `cmdb.ci`, `cmdb.ci_rel` and the history tables show
    a caller only the CIs of the organizations in their read scope, plus the
    CIs of organizations marked `shared_read` (the shared infrastructure,
-   read only). The API sets the caller's scope in the transaction, as it sets
-   the roles today. Relationships are visible when both ends are.
+   read only). Relationships are visible when both ends are. The rules:
+   - **Fail closed.** The API sets the caller's scope in the transaction
+     (a setting, as it sets the roles today). With sign-in on, **no scope
+     means no rows**: a missing or empty setting hides everything, it never
+     shows everything. Trusted callers (the worker, migrations, the demo
+     loader, open mode with sign-in off) must ask for everything on
+     purpose: they set an explicit "all" marker, or connect with a
+     separate database role that the policies let through. A forgotten
+     setting is then an empty answer, not a leak.
+   - **Database roles.** The migration owner owns the tables and runs the
+     migrations. The API connects with another role, which is not the owner
+     and has no `BYPASSRLS`. Every table with a policy has `FORCE ROW LEVEL
+     SECURITY`, so even the owner goes through the policies unless it sets
+     the "all" marker. No role used by the API or the worker has
+     `BYPASSRLS` or is a superuser.
+   - **Integrity checks that must see every row** (an organization that
+     still owns CIs, the cycle check of the tree, a relationship rule, the
+     impact walk) run as `SECURITY DEFINER` functions owned by the
+     migration owner, with a fixed `search_path`. Their error messages must
+     not leak the names or ids of CIs or organizations of other tenants:
+     "the organization still owns configuration items", not "it owns
+     app-x of Retail".
+   - **CI names: matching is per class, name and organization.** The
+     database does not make CI names unique, but the CSV import and the
+     relationships by name match a CI by class and name, and refuse a name
+     that several live CIs share ("2 live items of this class have this
+     name"). With tenants this would leak (a unit learns that another unit
+     has an `app-portal`) and would block two units that use the same name.
+     Decision: from step 3 on, matching by name is per class, name **and**
+     organization (the row's organization, or the caller's only
+     organization), inside the caller's scope. Names stay not unique; no
+     unique index per tenant is added.
+   - **History.** `cmdb.ci_history` and `cmdb.ci_rel_history` get an `org_id`
+     from step 3 on (the owner when the version was written), with a policy
+     on it; older versions take the current owner of their CI. Change sets
+     have no owner: a caller sees a change set only through the versions
+     it can see, never by listing the change sets. The API log
+     ([ADR 0014](0014-log-of-api-calls.md)) is readable by the provider
+     only.
 
 Rules that hold for every step:
 
@@ -52,8 +110,10 @@ Rules that hold for every step:
   attributes, and does not let the caller open it.
 - Reports and exports (single points of failure, CVE ranking, search,
   export) follow the read scope of the caller.
-- Callers without a scope (sign-in off, migrations, jobs, the demo loader)
-  see everything, as for the rights today.
+- Callers without a scope never see everything by accident: with sign-in
+  on, no scope means no rows (step 3). Trusted callers (sign-in off,
+  migrations, jobs, the demo loader) see everything because they ask for
+  it, with an explicit marker or their own database role.
 
 ## Decision (step 1)
 
@@ -104,6 +164,37 @@ Rules that hold for every step:
   optional `organization` column: the name of an active organization, or its
   path from the root (`Group/Retail`) when several have that name.
 
+## Coupling between the party and cmdb modules
+
+The two modules now call each other synchronously, in the database, in both
+directions:
+
+- cmdb calls party: `party.check_owner(org)` and
+  `party.default_organization()` (triggers on `cmdb.ci`, and the column
+  default), `party.organization_name(org)`, `party.organization_subtree(org)`
+  and the view `party.organization_info` (API reads, CSV import, history).
+- party calls cmdb: `cmdb.organization_in_use(org)` (trigger on
+  `party.party`), and, already since migration 0013,
+  `cmdb.begin_change()`, `cmdb.current_change_set()` and the view
+  `cmdb.change_set_info` (history of parties).
+- In Python, `cairn.party.api` imports the request helpers of
+  `cairn.cmdb.api` (session, change set headers).
+
+This is accepted. The two modules share one database and one transaction,
+so a check across them is exact and cheap, and tenancy is a core rule of
+Cairn, not an add-on: every CI must have a valid owner at every moment. Each
+module only calls the functions and views the other publishes
+([ADR 0003](0003-modular-monolith-sql-first.md)), never its tables.
+
+Moving one module out of the database would need: a copy of the
+organizations in the cmdb database, kept up to date by events (the owner
+check then reads the copy), and a check in the party service that asks the
+cmdb (an API call or a copy of "organizations in use") before deactivating
+an organization, with the race between them handled by the application
+(a deactivation that is refused later, or CIs moved after the fact). The
+change sets would need their own service or a copy too. This is a big
+change: it is not planned.
+
 ## Consequences
 
 - Every CI has exactly one owner. Shared ownership (one application paid by
@@ -111,7 +202,9 @@ Rules that hold for every step:
   `shared_read`, or one unit owns it. Contacts with a role (roadmap 2.3) say
   who works on it.
 - Moving a CI to another organization is a normal update for now. Step 2
-  needs write rights on both the old and the new organization.
+  needs write scope on both the old and the new organization.
+- `organization` is a fixed column of the CSV import: it is refused as the
+  code of an attribute (a check on `cmdb.attr_def`).
 - Step 3 changes every read path. Until then nothing is hidden: the data
   foundation must not be mistaken for isolation.
 - Read leaks across tenants become the main risk of the tenancy steps (see

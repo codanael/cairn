@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, CiPage } from './api';
@@ -45,12 +45,12 @@ const PAGE_SIZE = 50;
           }
         </select>
       </label>
-      @if (orgChoices().length > 1) {
+      @if (orgChoices().length > 1 || organization()) {
         <label>
           Organization
           <select #org (change)="onOrganization(org.value)">
             <option value="" [selected]="!organization()">All organizations</option>
-            @for (o of orgChoices(); track o.id) {
+            @for (o of filterChoices(); track o.id) {
               <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
             }
           </select>
@@ -134,8 +134,20 @@ export class CiList {
   protected readonly cls = signal('');
   protected readonly organization = signal('');
   protected readonly withSubs = signal(true);
-  /** The active organizations. With one or none, the organization filter and column say nothing: hidden. */
+  /** The active organizations. With one or none, the column and the filter say nothing: hidden (unless a filter is set). */
   protected readonly orgChoices = signal<OrganizationChoice[]>([]);
+  /**
+   * The choices of the organization filter. A filter in the URL is always shown, even with one organization, and
+   * even when it names an organization that is not in the list (inactive or unknown): a filter is never invisible.
+   */
+  protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
+    const choices = this.orgChoices();
+    const current = this.organization();
+    if (!current || choices.some((c) => c.id === current)) {
+      return choices;
+    }
+    return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
+  });
   protected readonly page = signal<CiPage | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly options = signal<{ code: string; label: string; depth: number }[]>([]);

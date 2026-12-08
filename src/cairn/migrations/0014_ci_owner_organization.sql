@@ -17,13 +17,16 @@
 --   is a new version with `org_id` in its snapshot and diff, as for any other column.
 -- - `party.party.shared_read`: an organization whose CIs every tenant may read (the provider's shared
 --   infrastructure). Data only for now: read isolation (a later step) uses it.
+-- - The CSV import takes an optional `organization` column, so `organization` is no longer allowed as the code of an
+--   attribute (`cmdb.attr_def`).
 --
 -- Undo: drop trigger cmdb.ci_1_owner; alter table cmdb.ci drop column org_id; drop function cmdb.trg_ci_owner(),
 --       cmdb.organization_in_use(uuid, boolean), cmdb.import_cis_organization(); drop trigger party_1_validate_owner
 --       on party.party; drop function party.trg_organization_owner(), party.check_owner(uuid),
 --       party.default_organization(), party.default_lock_key(), party.organization_subtree(uuid),
 --       party.organization_name(uuid); drop view party.organization_info; drop table party.setting; alter table
---       party.party drop column shared_read; create cmdb.import_cis of migration 0011 again. The owners of the CIs
+--       party.party drop column shared_read; alter table cmdb.attr_def drop constraint
+--       attr_def_code_not_organization; create cmdb.import_cis of migration 0011 again. The owners of the CIs
 --       are lost; the "IT department" organization, if created, stays.
 
 -- 1. Published by the party module -----------------------------------------------------------------------------------
@@ -231,17 +234,30 @@ create trigger ci_1_owner before insert or update on ci
 
 -- 4. CSV import with an owner organization ---------------------------------------------------------------------------
 
+-- `organization` is a fixed column of the CSV import, like class, name and lifecycle: an attribute with that code
+-- could never be imported, so it is refused. A database that already has one cannot take this migration: rename the
+-- attribute first.
+do $$
+begin
+    if exists (select 1 from cmdb.attr_def where code = 'organization') then
+        raise exception 'an attribute has the code "organization", now reserved for the owner organization: rename it '
+                        '(cmdb.attr_def) and run the migration again';
+    end if;
+end $$;
+alter table attr_def add constraint attr_def_code_not_organization check (code <> 'organization');
+
 -- The owner named by each row of `imp` (a column `organization`, optional): an active organization, by its path
 -- (names from the root, separated by "/", e.g. "Group/Retail") or by its name. A name that several active
--- organizations have must be given as a path. Each problem is added to the row's messages.
+-- organizations have must be given as a path: the message lists the paths of those organizations, with their names
+-- as written. Each problem is added to the row's messages.
 create function import_cis_organization()
 returns void language plpgsql set search_path = cmdb, public as $$
 begin
-    with recursive tree(id, name, path) as (
-        select o.id, o.name, lower(o.name)
+    with recursive tree(id, name, path, shown) as (
+        select o.id, o.name, lower(o.name), o.name
         from party.organization_info o where o.parent_id is null and o.active
         union all
-        select o.id, o.name, t.path || '/' || lower(o.name)
+        select o.id, o.name, t.path || '/' || lower(o.name), t.shown || '/' || o.name
         from party.organization_info o join tree t on o.parent_id = t.id where o.active),
     asked as (
         select distinct i.org_text,
@@ -251,7 +267,9 @@ begin
     matched as (
         select a.org_text,
                (select array_agg(t.id) from tree t where t.path = a.path) as by_path,
-               (select array_agg(t.id) from tree t where lower(t.name) = lower(a.org_text)) as by_name
+               (select array_agg(t.id) from tree t where lower(t.name) = lower(a.org_text)) as by_name,
+               (select string_agg(format('"%s"', t.shown), ' or ' order by t.shown) from tree t
+                where lower(t.name) = lower(a.org_text)) as by_name_paths
         from asked a)
     update imp i set
         org_id = case when cardinality(f.by_path) = 1 then f.by_path[1]
@@ -259,8 +277,8 @@ begin
         messages = i.messages || case
             when cardinality(f.by_path) = 1 or cardinality(f.by_name) = 1 then '{}'::text[]
             when cardinality(f.by_name) > 1 then array[format(
-                '%s active organizations are named "%s": give its path from the root, e.g. "Group/%s"',
-                cardinality(f.by_name), i.org_text, i.org_text)]
+                '%s active organizations are named "%s": give its path from the root: %s',
+                cardinality(f.by_name), i.org_text, f.by_name_paths)]
             else array[format('unknown organization "%s"', i.org_text)] end
     from matched f
     where i.org_text = f.org_text;

@@ -8,7 +8,8 @@ The CI form SHALL offer the active organizations, indented as a tree, to choose 
 choice "The default organization" SHALL leave the default to the API; when editing, the current owner SHALL be
 chosen and SHALL be sent only when it changed. The CI page SHALL show the organization as a link to its page. The
 list SHALL have an Organization column and filter (with "Include sub-organizations", on by default) when more than
-one active organization exists; the filter SHALL be kept in the address.
+one active organization exists; the filter SHALL be kept in the address. A filter set in the address SHALL always be
+shown, even with one organization or for an organization that is not in the list (inactive or unknown).
 
 #### Scenario: AC8 create and filter
 

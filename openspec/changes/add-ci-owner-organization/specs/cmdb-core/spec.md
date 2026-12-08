@@ -51,12 +51,28 @@ owns any CI, deleted ones included, or is the default SHALL NOT be deleted.
 The CI import SHALL take an optional `organization` column: the name of an active organization, or its path from
 the root separated by `/` (spaces and case ignored). An empty cell SHALL keep the owner of an existing CI and give a
 new one the default organization. An unknown name and a name that several active organizations share SHALL be row
-errors. A row that only moves a CI SHALL be an update. Files without the column SHALL work as before.
+errors; the message for an ambiguous name SHALL list the paths of the matching organizations, with their names as
+written. A row that only moves a CI SHALL be an update. Files without the column SHALL work as before. `organization`
+SHALL be refused as the code of an attribute (a check on `cmdb.attr_def`); a database that already has such an
+attribute SHALL not take the migration, with a message that says why.
 
 #### Scenario: AC5 CSV
 
 - **WHEN** a file names organizations by name, by path, not at all, by an ambiguous name and by an unknown name
 - **THEN** the first three rows are created in the right organizations; the last two are errors that say why
+
+#### Scenario: AC10 an ambiguous name lists the paths
+
+- **WHEN** a row names "shop" and two active organizations are "Group/Retail/Shop" and "Holding Nord/SHOP"
+- **THEN** the row error is `2 active organizations are named "shop": give its path from the root:
+  "Group/Retail/Shop" or "Holding Nord/SHOP"`
+
+#### Scenario: AC11 writers at the same time
+
+- **WHEN** two first CIs without an organization are written at the same time; or an organization is deactivated
+  while a CI is added to it, in either order; or a deleted CI of an inactive organization is restored
+- **THEN** both CIs get the same default organization (one organization, one setting); the deactivation and the new
+  CI never both succeed (the loser gets CMD01); the restore is refused with CMD01
 
 ### Requirement: List by organization
 

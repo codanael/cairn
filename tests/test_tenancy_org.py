@@ -9,6 +9,7 @@ organization, with or without its sub-organizations.
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
 import shutil
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -405,3 +406,187 @@ def test_ac9_only_an_organization_can_be_shared_for_reading(database: str) -> No
         conn.execute(b"update party.party set shared_read = true where name = 'Sales'")
         with pytest.raises(psycopg.errors.CheckViolation):
             conn.execute(b"update party.party set shared_read = true where name = 'Ops'")
+
+
+# --- AC11: writers at the same time ---------------------------------------------------------------------------------
+
+INSERT_CI = (
+    b"insert into cmdb.ci (class_id, name, org_id) select id, %s, %s from cmdb.ci_class where code = 'application'"
+)
+DEACTIVATE = b"update party.party set active = false where id = %s"
+
+
+def _at_once(url: str, *statements: tuple[bytes, tuple[object, ...]]) -> list[str | None]:
+    """Run each statement in its own transaction, all released together by a barrier; the SQLSTATE of each (None when
+    it committed)."""
+    barrier = threading.Barrier(len(statements))
+    results: list[str | None] = ["not run"] * len(statements)
+
+    def run_one(i: int) -> None:
+        sql, params = statements[i]
+        try:
+            with psycopg.connect(url) as conn:
+                conn.execute(b"select cmdb.begin_change('race')")
+                barrier.wait(timeout=10)
+                conn.execute(sql, params)
+                time.sleep(0.05)  # hold the transaction open a little: the other one must wait for it
+            results[i] = None
+        except psycopg.Error as exc:
+            results[i] = exc.sqlstate
+
+    threads = [threading.Thread(target=run_one, args=(i,)) for i in range(len(statements))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert not any(t.is_alive() for t in threads)
+    return results
+
+
+def _in_order(
+    url: str, first: tuple[bytes, tuple[object, ...]], second: tuple[bytes, tuple[object, ...]]
+) -> list[str | None]:
+    """The first statement runs and holds its transaction open; the second starts, must wait for it, and goes on when
+    the first commits. The SQLSTATE of each (None when it committed)."""
+    results: list[str | None] = [None, "not run"]
+    with psycopg.connect(url) as conn:
+        conn.execute(b"select cmdb.begin_change('first')")
+        try:
+            conn.execute(*first)
+        except psycopg.Error as exc:
+            results[0] = exc.sqlstate
+            conn.rollback()
+
+        def run_second() -> None:
+            try:
+                with psycopg.connect(url) as other:
+                    other.execute(b"select cmdb.begin_change('second')")
+                    other.execute(*second)
+                results[1] = None
+            except psycopg.Error as exc:
+                results[1] = exc.sqlstate
+
+        thread = threading.Thread(target=run_second)
+        thread.start()
+        time.sleep(0.5)
+        assert results[0] is not None or thread.is_alive(), "the second statement did not wait for the first"
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    return results
+
+
+def _new_org_sql(url: str, name: str) -> str:
+    with psycopg.connect(url) as conn:
+        conn.execute(b"select cmdb.begin_change('setup')")
+        row = conn.execute(
+            b"insert into party.party (kind, name) values ('organization', %s) returning id", (name,)
+        ).fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def test_ac11_two_first_writers_at_once_get_the_same_default_organization(postgres: Postgres) -> None:
+    template = _new_database(postgres)
+    assert migrate.migrate(template)
+    template_name = template.rsplit("dbname=", 1)[1]
+    base = f"postgresql://?host={postgres.socket_dir}"
+    for round_ in range(5):
+        name = f"tenancy_first_{round_}_{time.monotonic_ns()}"
+        with psycopg.connect(f"{base}&dbname=postgres", autocommit=True) as conn:
+            conn.execute(f'create database "{name}" template "{template_name}"'.encode())
+        url = f"{base}&dbname={name}"
+        no_owner = b"insert into cmdb.ci (class_id, name) select id, %s from cmdb.ci_class where code = 'application'"
+        results = _at_once(url, (no_owner, ("app-a",)), (no_owner, ("app-b",)))
+        assert results == [None, None], results
+        assert scalar(url, "select count(*) from party.party where kind = 'organization'") == 1
+        assert scalar(url, "select count(*) from party.setting") == 1
+        assert scalar(url, "select count(distinct org_id) from cmdb.ci") == 1
+        assert (
+            scalar(url, "select count(*) from cmdb.ci c join party.setting s on s.default_organization_id = c.org_id")
+            == 2
+        )
+
+
+def test_ac11_a_deactivation_and_a_new_ci_at_once_never_both_succeed(database: str) -> None:
+    # The CI first: the deactivation waits, then sees the CI and is refused.
+    sales = _new_org_sql(database, "Sales")
+    results = _in_order(database, (INSERT_CI, ("app-first", sales)), (DEACTIVATE, (sales,)))
+    assert results == [None, "CMD01"], results
+    # The deactivation first: the CI waits, then sees an inactive organization and is refused.
+    retail = _new_org_sql(database, "Retail")
+    results = _in_order(database, (DEACTIVATE, (retail,)), (INSERT_CI, ("app-second", retail)))
+    assert results == [None, "CMD01"], results
+    assert scalar(database, "select count(*) from cmdb.ci where name = 'app-second'") == 0
+    # Released together, in both orders of the threads: exactly one wins.
+    for round_ in range(6):
+        org_id = _new_org_sql(database, f"Unit {round_}")
+        pair = [(INSERT_CI, (f"app-{round_}", org_id)), (DEACTIVATE, (org_id,))]
+        if round_ % 2:
+            pair.reverse()
+        results = _at_once(database, *pair)
+        assert sorted(results, key=str) == ["CMD01", None], results
+        live = scalar(database, "select count(*) from cmdb.ci where org_id = %s", org_id)
+        active = scalar(database, "select active from party.party where id = %s", org_id)
+        assert (live, active) in ((1, True), (0, False))
+
+
+def test_ac11_restoring_a_ci_of_an_inactive_organization_is_refused(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        sales = await org(api, "Sales")
+        ci = await make(api, "app-gone", sales)
+        assert (await api("DELETE", f"/cis/{ci['id']}", headers=ACTOR)).status == 204
+        assert (await api("DELETE", f"/organizations/{sales}", headers=ACTOR)).status == 204  # no live CI left
+
+    run(open_mode(database), scenario)
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('sql', 'restore', gen_random_uuid(), null)")
+        with pytest.raises(psycopg.Error) as caught:
+            conn.execute(b"update cmdb.ci set deleted_at = null where name = 'app-gone'")
+    assert caught.value.sqlstate == "CMD01"
+    assert caught.value.diag.message_primary == "the organization is inactive"
+
+
+# --- AC10 and AC5: CSV hints and the reserved code --------------------------------------------------------------------
+
+
+def test_ac10_an_ambiguous_name_lists_the_paths_of_the_matching_organizations(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        group = await org(api, "Group")
+        retail = await org(api, "Retail", group)
+        await org(api, "Shop", retail)
+        holding = await org(api, "Holding Nord")
+        await org(api, "SHOP", holding)
+        check = _rows(
+            await api("POST", "/imports/cis", body="class,name,organization\napplication,app-a,shop\n", headers=ACTOR)
+        )
+        assert check[2]["messages"] == [
+            '2 active organizations are named "shop": give its path from the root: "Group/Retail/Shop" or '
+            '"Holding Nord/SHOP"'
+        ]
+
+    run(open_mode(database), scenario)
+
+
+def test_ac5_organization_is_not_allowed_as_an_attribute_code(
+    database: str, postgres: Postgres, tmp_path: Path
+) -> None:
+    with psycopg.connect(database) as conn, pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute(
+            b"insert into cmdb.attr_def (class_id, code, label, data_type) "
+            b"select id, 'organization', 'Organization', 'string' from cmdb.ci_class where code = 'application'"
+        )
+    # A database that already has such an attribute cannot take migration 0014, with a message that says why.
+    url = _new_database(postgres)
+    before = tmp_path / "migrations"
+    before.mkdir()
+    for version, path in migrate.discover():
+        if version < "0014":
+            shutil.copy(path, before / path.name)
+    assert migrate.migrate(url, before)
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            b"insert into cmdb.attr_def (class_id, code, label, data_type) "
+            b"select id, 'organization', 'Organization', 'string' from cmdb.ci_class where code = 'application'"
+        )
+    with pytest.raises(psycopg.Error, match='code "organization"'):
+        migrate.migrate(url)
