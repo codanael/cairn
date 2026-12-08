@@ -44,6 +44,24 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 
+# Headless Chromium for the end-to-end UI tests (tests/test_e2e_ui.py, docs/e2e-ui-test-plan.md), downloaded here
+# because the check run has no network. Its system libraries are named by soname, so the list holds on every RHEL
+# release; the last line fails the build if one is still missing. The download host is configurable for an internal
+# mirror: `--build-arg PLAYWRIGHT_DOWNLOAD_HOST=https://playwright.example.internal`.
+ARG PLAYWRIGHT_DOWNLOAD_HOST
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
+RUN dnf install -y --setopt=install_weak_deps=False --setopt=retries=10 --setopt=timeout=60 --setopt=minrate=10k \
+        'libglib-2.0.so.0()(64bit)' 'libnss3.so()(64bit)' 'libnspr4.so()(64bit)' 'libatk-1.0.so.0()(64bit)' \
+        'libatk-bridge-2.0.so.0()(64bit)' 'libatspi.so.0()(64bit)' 'libdbus-1.so.3()(64bit)' 'libX11.so.6()(64bit)' \
+        'libXcomposite.so.1()(64bit)' 'libXdamage.so.1()(64bit)' 'libXext.so.6()(64bit)' 'libXfixes.so.3()(64bit)' \
+        'libXrandr.so.2()(64bit)' 'libgbm.so.1()(64bit)' 'libexpat.so.1()(64bit)' 'libxcb.so.1()(64bit)' \
+        'libxkbcommon.so.0()(64bit)' 'libudev.so.1()(64bit)' 'libasound.so.2()(64bit)' \
+    && dnf clean all \
+    && python3 -m playwright install chromium-headless-shell \
+    && chmod -R a+rX /opt/pw-browsers \
+    && libs="$(ldd /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell)" \
+    && ! printf '%s\n' "$libs" | grep 'not found'
+
 # The UI's npm packages, installed once here because the check run has no network. ui-package*.json are copies
 # of ui/package.json and ui/package-lock.json (a test fails when they differ). The npm registry is configurable
 # for an internal mirror: `--build-arg npm_config_registry=https://npm.example.internal/`.

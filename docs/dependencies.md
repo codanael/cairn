@@ -8,6 +8,8 @@ entry here, added by the pull request that introduces it. See
 |---|---|---|---|---|
 | mypy | Strict type checking gate (`mypy --strict`) | MIT | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Type checker; no stdlib equivalent |
 | pytest | Test runner | MIT | `trivy fs uv.lock`, 2026-11-30: 0 vulns | No stdlib equivalent with fixtures and parametrization |
+| playwright | Drives headless Chromium for the end-to-end UI tests (`tests/test_e2e_ui.py`, [plan](e2e-ui-test-plan.md)); dev only, never in the runtime image | Apache-2.0 | `trivy fs --include-dev-deps uv.lock`, 2026-12-08: 0 vulns | No stdlib way to drive a browser; Playwright waits for the page itself, so tests are not flaky. Its browser (Chromium, BSD-3-Clause) is downloaded into the check image at build time |
+| greenlet | Transitive dependency of playwright | MIT AND PSF-2.0 | `trivy fs --include-dev-deps uv.lock`, 2026-12-08: 0 vulns | Transitive |
 | ruff | Lint and format gate | MIT | `trivy fs uv.lock`, 2026-11-30: 0 vulns | No stdlib equivalent |
 | pymarkdownlnt | Markdown lint (existing `make lint`) | MIT | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Docs lint; was already in the kit image |
 | yamllint | YAML lint (existing `make lint`) | GPL-3.0-or-later (**needs owner approval**; dev tool, never shipped or imported) | `trivy fs uv.lock`, 2026-11-30: 0 vulns | Was already in the kit image |

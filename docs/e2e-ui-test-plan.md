@@ -1,6 +1,6 @@
 # Plan: end-to-end UI tests
 
-- Status: proposal, waiting for the owner's approval
+- Status: approved by the owner on 2026-12-08; step 1 is built
 - Date: 2026-12-08
 
 ## Goal
@@ -11,7 +11,7 @@ soon create, edit and import CIs. Today the checks test the API and the
 Angular code in parts (unit tests in jsdom). Nothing opens the real UI,
 served by the real API, on a real PostgreSQL. This plan fills that gap.
 
-This document is the plan only. Nothing is built until the owner approves it.
+Step 1 (the harness and one smoke test) is in `tests/test_e2e_ui.py`.
 
 ## What we have today
 
@@ -40,21 +40,23 @@ We recommend **Playwright for Python**, driven by **pytest**.
 | Cypress | Known by many people. | Runs only in a browser it controls, weaker for multi-page flows. Some features are paid cloud services. We do not want that on-prem. |
 | Selenium | Mature, many browsers. | No auto-wait: more sleeps, more flaky tests. More code for the same test. |
 
-New dependencies (to record in `docs/dependencies.md` with a Trivy scan, as
-ADR 0004 asks): `playwright` (Apache-2.0) and `pytest-playwright`
-(Apache-2.0), with their small transitive packages (`greenlet`, `pyee`, both
-MIT). They are development tools only: they are never in the runtime image.
+New dependencies, recorded in `docs/dependencies.md` with a Trivy scan, as
+ADR 0004 asks: `playwright` (Apache-2.0) and its one transitive package
+`greenlet` (MIT and PSF-2.0). We do not use `pytest-playwright`: a few lines
+of our own fixtures do the same, with fewer packages. They are development
+tools only: they are never in the runtime image.
 
 ## Decision 2: where the browser comes from
 
 The check run has no network, so the browser must be in the check image.
 
 - At image build time, `playwright install chromium-headless-shell` downloads
-  the browser. `PLAYWRIGHT_DOWNLOAD_HOST` points it to an internal mirror,
+  the browser into `/opt/pw-browsers`. `PLAYWRIGHT_DOWNLOAD_HOST` points it to an internal mirror,
   like `npm_config_registry` does for npm today.
 - `dnf install` adds the system libraries Chromium needs (`nss`, `atk`,
-  `libdrm`, `mesa-libgbm`, fonts, and a few more). We test this list once and
-  pin it in the Dockerfile.
+  `mesa-libgbm`, and a few more). The Dockerfile names them by library file
+  (for example `libnss3.so()(64bit)`), so the list works on every RHEL
+  release, and the build fails if `ldd` still finds a missing library.
 - The image grows by about 150 to 250 MB.
 - Only Chromium at first. Firefox can be added later if users need it (see
   open questions).
@@ -65,13 +67,18 @@ This changes `ci/Dockerfile`. CI and the `Makefile` stay as they are.
 
 - New test files `tests/test_e2e_*.py`, run by `pytest` inside `make check`,
   like the Angular checks. No new CI job and no `Makefile` change.
-- One pytest fixture per test session:
+- Fixtures, once per test file (Playwright must stop before other test files
+  run their own event loop):
   1. build the UI once (`npm run build`, same as the build test today);
   2. start the throwaway PostgreSQL, apply the migrations, load the demo data;
   3. start the API with uvicorn on `127.0.0.1` and a free port, in a
      background thread, with the built UI;
   4. give each test a fresh browser page on `http://127.0.0.1:<port>/ui/`.
 - Outside the check image the tests skip, like the Angular checks do today.
+  To run them on your machine: `npm ci` in `ui/`, `uv sync`,
+  `uv run playwright install chromium-headless-shell`, then
+  `uv run pytest tests/test_e2e_ui.py` (with `PG_BIN` set). Set
+  `CAIRN_E2E_BROWSER` to use another Chromium binary.
 - No external calls: the browser only talks to `127.0.0.1`. A route rule
   blocks every other host, so a test fails if the UI ever loads something
   from outside (this also guards the on-prem rule).
