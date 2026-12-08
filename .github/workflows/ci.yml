@@ -1,4 +1,4 @@
-# Thin wrapper: all logic is in `make check`, so the same check runs anywhere.
+# Thin wrappers: all logic is in `make check` and `ci/e2e`, so the same checks run anywhere.
 name: ci
 
 on:
@@ -18,3 +18,14 @@ jobs:
         with:
           persist-credentials: false
       - run: make check
+
+  # End-to-end UI tests in a real browser (docs/adr/0009-end-to-end-ui-tests.md).
+  # The browser comes from the Playwright image, so this job is not part of `make check`.
+  e2e:
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/e2e
