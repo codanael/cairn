@@ -17,9 +17,18 @@ database:
   # Secret that holds the password of `user`.
   secretName: ""
   secretKey: password
+# Keycloak 26 needs room beyond its heap: metaspace, threads, and the build it runs at each start (not --optimized).
+# The request is what the scheduler keeps for the pod; the limit leaves the JVM 0.5 GiB above it for the start.
+# No CPU limit of our own, like Cairn's charts: Keycloak's start is CPU heavy, and a tight limit makes it slow. Where
+# the namespace has a LimitRange with a default CPU limit (the Developer Sandbox has one), Kubernetes adds that limit
+# to a container that sets none, so the pod is still capped.
 resources:
   requests:
-    cpu: 100m
-    memory: 512Mi
-  limits:
+    cpu: 250m
     memory: 1Gi
+  limits:
+    memory: 1536Mi
+# Heap of the JVM, as a share of the memory limit (JAVA_OPTS_KC_HEAP, "Specifying different memory settings" in
+# https://www.keycloak.org/server/containers). The image's default is 70% of the limit, which leaves too little for
+# the rest; 50% of 1536Mi is a 768Mi heap.
+javaHeapOptions: "-XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=25"

@@ -18,8 +18,8 @@
 #   CAIRN_SIGN_IN             on (default): deploy Keycloak (release <release>-keycloak, realm cairn) and run Cairn
 #                             with sign-in (auth.mode=oidc). off: no Keycloak, no sign-in (auth.mode=open).
 #   CAIRN_APPS_DOMAIN         domain of the cluster's Routes (default: from OPENSHIFT_REGISTRY, else apps.<cluster>)
-#   CAIRN_KEYCLOAK_SOURCE     Keycloak image to copy to the cluster registry (default: the pinned upstream Keycloak
-#                             below, pulled anonymously from quay.io)
+#   CAIRN_KEYCLOAK_SOURCE     Keycloak image to copy to the cluster registry, as <image>@sha256:<linux/amd64 digest>
+#                             (default: the pinned upstream Keycloak below, pulled anonymously from quay.io)
 #   REDHAT_REGISTRY_USER/TOKEN  log in to the Red Hat registry instead of pulling anonymously
 set -euo pipefail
 # shellcheck source=deploy/cd/lib.sh
@@ -37,10 +37,12 @@ domain="${domain%%:*}"
 if [[ -z "${OPENSHIFT_REGISTRY:-}" ]]; then
 	OPENSHIFT_REGISTRY="default-route-openshift-image-registry.apps.$domain"
 fi
-# Upstream Keycloak 26.8.2 (Apache-2.0, anonymous pull), pinned by the digest of its multi-arch index (ADR 0016).
+# Upstream Keycloak 26.8.2 (Apache-2.0, anonymous pull), pinned by the digest of its linux/amd64 image (ADR 0016).
+# The multi-arch index of the tag 26.8.2 is sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43;
+# we pin the amd64 image inside it, so the runner and the cluster get exactly these bytes.
 # An exception to ADR 0005 until the owner approves it or swaps it for the Red Hat build of Keycloak.
 KEYCLOAK_VERSION=26.8.2
-KEYCLOAK_SOURCE_DEFAULT="quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43"
+KEYCLOAK_SOURCE_DEFAULT="quay.io/keycloak/keycloak@sha256:410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51"
 sign_in="${CAIRN_SIGN_IN:-on}"
 case "$sign_in" in
 on | off) ;;
@@ -59,6 +61,11 @@ if [[ "$sign_in" == on ]]; then
 	cairn_host="$release-api-$ns.$apps_domain"
 	issuer="https://$kc_host/realms/cairn"
 	keycloak_source="${CAIRN_KEYCLOAK_SOURCE:-$KEYCLOAK_SOURCE_DEFAULT}"
+	[[ "$keycloak_source" =~ @sha256:([0-9a-f]{64})$ ]] ||
+		cd_die "the Keycloak image must be pinned by digest (<image>@sha256:<digest>), not '$keycloak_source'"
+	# The cluster tag names the version and the start of the digest (e.g. 26.8.2-410dba71): a new pin is a new
+	# tag, so the Deployment changes and rolls out.
+	keycloak_tag="$KEYCLOAK_VERSION-${BASH_REMATCH[1]:0:8}"
 fi
 pull_registry="${OPENSHIFT_PULL_REGISTRY:-image-registry.openshift-image-registry.svc:5000}"
 version="$(cd_version)"
@@ -111,10 +118,10 @@ if [[ -z "$db_secret" || "$sign_in" == on ]]; then
 	cd_build_push "$engine" deploy/dev-postgres/Dockerfile "$db_image"
 fi
 if [[ "$sign_in" == on ]]; then
-	# Keycloak's upstream image, unchanged: pull it by digest, push it under its version.
-	keycloak_image="$OPENSHIFT_REGISTRY/$ns/cairn-keycloak:$KEYCLOAK_VERSION"
+	# Keycloak's upstream image, unchanged: pull the amd64 image by digest, push it under its version and digest.
+	keycloak_image="$OPENSHIFT_REGISTRY/$ns/cairn-keycloak:$keycloak_tag"
 	cd_info "copying $keycloak_source to $keycloak_image"
-	retry 5 "$engine" pull --quiet "$keycloak_source" >/dev/null
+	retry 5 "$engine" pull --quiet --platform linux/amd64 "$keycloak_source" >/dev/null
 	"$engine" tag "$keycloak_source" "$keycloak_image"
 	retry 3 "$engine" push "$keycloak_image"
 fi
@@ -131,14 +138,14 @@ if [[ -z "$db_secret" ]]; then
 fi
 if [[ "$sign_in" == on ]]; then
 	# Keycloak first (ADR 0016): its own throwaway PostgreSQL, then Keycloak with the cairn realm.
-	cd_info "deploying Keycloak $KEYCLOAK_VERSION ($kc_release) at https://$kc_host"
+	cd_info "deploying Keycloak $keycloak_tag ($kc_release) at https://$kc_host"
 	cd_helm_unstick "$kc_release-db" "$ns"
 	helm upgrade --install "$kc_release-db" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
 		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" \
 		--set-string user=keycloak --set-string database=keycloak --wait --timeout 5m
 	cd_helm_unstick "$kc_release" "$ns"
 	helm upgrade --install "$kc_release" "$CD_ROOT/deploy/helm/cairn-keycloak" "${helm_common[@]}" \
-		--set-string "image=$pull_registry/$ns/cairn-keycloak:$KEYCLOAK_VERSION" \
+		--set-string "image=$pull_registry/$ns/cairn-keycloak:$keycloak_tag" \
 		--set-string "route.host=$kc_host" \
 		--set-string "cairnUrl=https://$cairn_host" \
 		--set-string "database.host=$kc_release-db" \

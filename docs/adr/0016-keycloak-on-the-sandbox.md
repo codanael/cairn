@@ -33,12 +33,18 @@ Storage:
 
 ## Decision
 
-- **Image**: upstream Keycloak 26.8.2, pulled anonymously by version and
-  digest of its multi-arch index
-  (`quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c2...`, pinned in
-  `deploy/targets/openshift/deploy`; the runner pulls linux/amd64). The
-  deploy copies it unchanged to the cluster's own registry, like our other
-  images, so the cluster pulls nothing from the internet. We build no image
+- **Image**: upstream Keycloak 26.8.2, pulled anonymously by the digest of
+  its linux/amd64 image
+  (`quay.io/keycloak/keycloak@sha256:410dba71...`, pinned in
+  `deploy/targets/openshift/deploy` and pulled with
+  `--platform linux/amd64`). The tag `26.8.2` points to a multi-arch index
+  (`sha256:b12c63c2...`); the amd64 image is one entry of it. We pin the
+  amd64 image, not the index, so the runner and the cluster get exactly the
+  bytes we recorded. The deploy copies it unchanged to the cluster's own
+  registry, like our other images, so the cluster pulls nothing from the
+  internet. Its tag there names the version and the start of the digest
+  (`cairn-keycloak:26.8.2-410dba71`), so a new pin changes the Deployment
+  and rolls out. We build no image
   from it, so `ci/check_base_images.py` is not involved. **This is an
   exception to ADR 0005 and needs the owner's approval.** Why: no hardened
   Keycloak image exists, and the Red Hat build of Keycloak needs a Red Hat
@@ -50,7 +56,15 @@ Storage:
 - **Chart** `deploy/helm/cairn-keycloak`: one pod (`Recreate`, local cache),
   production mode (`start`, not `start-dev`), `KC_HOSTNAME` set to the Route's
   URL, plain HTTP behind an edge TLS Route (`KC_PROXY_HEADERS=xforwarded`),
-  health probes on the management port 9000. Not `--optimized`: that needs an
+  health probes on the management port 9000 (the startup probe allows 10
+  minutes, the same as the Helm timeout). Memory: request 1 GiB, limit
+  1.5 GiB, and a heap of at most 50% of the limit
+  (`JAVA_OPTS_KC_HEAP="-XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=25"`,
+  section "Specifying different memory settings" of
+  <https://www.keycloak.org/server/containers>; the image's default is 70%).
+  The rest of the limit is for metaspace, threads and the build Keycloak
+  runs at each start without `--optimized`. CPU: request 250m, no limit of
+  our own. Not `--optimized`: that needs an
   image built for our options; Keycloak builds them at start instead (about a
   minute more). No fixed uid: it runs under OpenShift's restricted SCC.
   The settings were checked against the Keycloak 26 server guides:
@@ -114,13 +128,14 @@ Storage:
 
 - The deploy needs no Red Hat registry account: `REDHAT_REGISTRY_USER` and
   `REDHAT_REGISTRY_TOKEN` stay optional.
-- Keycloak adds about 1 GiB of memory limit and 1 to 2 minutes to a deploy.
+- Keycloak adds 1.5 GiB of memory limit (1 GiB requested) and 1 to 2
+  minutes to a deploy (more on the first deploy).
 - A change to the realm file does not change an existing realm: the import
   skips it. Change the realm in the admin console, or delete the Keycloak
   release and its database to import it again.
 - Updates of the image are by hand (Renovate does not read the script):
   check the Keycloak releases (<https://www.keycloak.org/downloads>) and the
-  tag's digest on quay.io. The project rebuilds a tag when its base image
+  digest of the linux/amd64 image in the tag's index on quay.io. The project rebuilds a tag when its base image
   gets fixes, so the same version can get a new digest.
 - This replaces the last consequence of ADR 0011 ("Until the deploy
   environment has a Keycloak URL, its deploy script passes `auth.mode=open`").

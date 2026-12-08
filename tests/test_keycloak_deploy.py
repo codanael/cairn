@@ -168,8 +168,23 @@ def test_probes_use_the_management_port_and_the_pod_fits_the_restricted_scc() ->
     assert "runAsUser" not in deployment and "fsGroup:" not in deployment  # OpenShift picks the uid
     assert "runAsNonRoot: true" in deployment and "allowPrivilegeEscalation: false" in deployment
     assert "drop: [ALL]" in deployment and "type: Recreate" in deployment
-    resources = yaml.safe_load(text(CHART / "values.yaml"))["resources"]
-    assert resources["limits"]["memory"] == "1Gi" and resources["requests"]["cpu"] == "100m"
+    # The first start may take long (database, realm import, build): up to the deploy's Helm timeout of 10 minutes.
+    startup = re.search(
+        r"startupProbe:\n(?:\s+.*\n)*?\s+periodSeconds: (\d+)\n\s+failureThreshold: (\d+)\n", deployment
+    )
+    assert startup and int(startup.group(1)) * int(startup.group(2)) == 600
+    assert "--wait --timeout 10m --atomic" in text(DEPLOY)
+
+
+def test_keycloak_has_memory_for_its_heap_and_start() -> None:
+    values = yaml.safe_load(text(CHART / "values.yaml"))
+    resources = values["resources"]
+    assert resources["requests"] == {"cpu": "250m", "memory": "1Gi"}
+    assert resources["limits"] == {"memory": "1536Mi"}
+    # The heap is half of the limit (the image's default is 70%), so metaspace and the start build fit.
+    assert values["javaHeapOptions"] == "-XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=25"
+    deployment = text(CHART / "templates" / "deployment.yaml")
+    assert re.search(r"- name: JAVA_OPTS_KC_HEAP\n\s+value: \{\{ \.Values\.javaHeapOptions \| quote \}\}\n", deployment)
 
 
 def test_the_chart_values_need_the_deploy_settings() -> None:
@@ -221,18 +236,31 @@ def test_the_route_hosts_agree_with_keycloak_and_the_realm() -> None:
     assert '--set-string "route.host=$cairn_host"' in script
 
 
+AMD64_DIGEST = "410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51"
+INDEX_DIGEST = "b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43"
+
+
 def test_the_keycloak_image_is_pinned_by_digest_and_copied_to_the_cluster_registry() -> None:
     script = text(DEPLOY)
-    match = re.search(r'KEYCLOAK_SOURCE_DEFAULT="(quay\.io/keycloak/keycloak:([\w.]+)@sha256:[0-9a-f]{64})"', script)
-    assert match
-    assert f"KEYCLOAK_VERSION={match.group(2)}\n" in script  # the pushed tag names the pinned version
-    assert 'pull --quiet "$keycloak_source"' in script and 'push "$keycloak_image"' in script
-    assert '--set-string "image=$pull_registry/$ns/cairn-keycloak:$KEYCLOAK_VERSION"' in script
-    # ADR 0004: the image is recorded, with the same digest, and flagged for the owner (ADR 0005 exception).
+    # The linux/amd64 image of 26.8.2, not the multi-arch index: the runner and the cluster get the same bytes.
+    source = f"quay.io/keycloak/keycloak@sha256:{AMD64_DIGEST}"
+    assert f'KEYCLOAK_SOURCE_DEFAULT="{source}"\n' in script
+    assert "KEYCLOAK_VERSION=26.8.2\n" in script and INDEX_DIGEST in script
+    assert 'pull --quiet --platform linux/amd64 "$keycloak_source"' in script
+    assert 'tag "$keycloak_source" "$keycloak_image"' in script and 'push "$keycloak_image"' in script
+    # The cluster tag names the version and the start of the digest (26.8.2-410dba71): a new pin rolls out.
+    assert "@sha256:([0-9a-f]{64})$ ]] ||" in script  # an override must be pinned by digest too
+    assert 'keycloak_tag="$KEYCLOAK_VERSION-${BASH_REMATCH[1]:0:8}"' in script
+    assert 'keycloak_image="$OPENSHIFT_REGISTRY/$ns/cairn-keycloak:$keycloak_tag"' in script
+    assert '--set-string "image=$pull_registry/$ns/cairn-keycloak:$keycloak_tag"' in script
+    assert "cairn-keycloak:$KEYCLOAK_VERSION" not in script
+    # ADR 0004: the image is recorded, with both digests, and flagged for the owner (ADR 0005 exception).
     deps = text(ROOT / "docs" / "dependencies.md")
     row = next(line for line in deps.splitlines() if "quay.io/keycloak/keycloak" in line)
-    assert match.group(1) in row and "Needs owner approval" in row and "ADR 0005" in row
-    assert (ROOT / "docs" / "adr" / "0016-keycloak-on-the-sandbox.md").is_file()
+    assert source in row and INDEX_DIGEST in row
+    assert "Needs owner approval" in row and "ADR 0005" in row
+    adr = text(ROOT / "docs" / "adr" / "0016-keycloak-on-the-sandbox.md")
+    assert "sha256:410dba71" in adr and "sha256:b12c63c2" in adr and "26.8.2-410dba71" in adr
 
 
 def test_the_deploy_does_not_need_a_red_hat_registry_account() -> None:
@@ -259,3 +287,5 @@ def test_the_readme_tells_the_owner_how_to_read_the_passwords() -> None:
     assert "oc extract secret/cairn-keycloak-demo-users --to=-" in readme
     assert "oc extract secret/cairn-keycloak-admin --to=-" in readme
     assert "CAIRN_SIGN_IN" in readme
+    # The first deploy (Keycloak's first start) may come close to the workflow's timeout; only the owner raises it.
+    assert "timeout-minutes: 30" in readme and "first deploy" in readme

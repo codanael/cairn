@@ -44,6 +44,9 @@ spec:
               value: xforwarded
             - name: KC_HEALTH_ENABLED
               value: "true"
+            # Replaces the image's heap default (70% of the memory limit), see values.yaml.
+            - name: JAVA_OPTS_KC_HEAP
+              value: {{ .Values.javaHeapOptions | quote }}
             # One pod: no cluster discovery.
             - name: KC_CACHE
               value: local
@@ -93,8 +96,10 @@ spec:
             httpGet:
               path: /health/started
               port: management
+            # Up to 10 minutes (120 x 5 s), the Helm timeout of the deploy: the first start creates the database
+            # and imports the realm, and each start builds Keycloak's configuration.
             periodSeconds: 5
-            failureThreshold: 60
+            failureThreshold: 120
           readinessProbe:
             httpGet:
               path: /health/ready
