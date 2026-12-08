@@ -213,7 +213,7 @@ def test_e2e_class_filter_keeps_only_that_class(page: Page, demo_database: str) 
     expect(page.get_by_role("link", name="demo-app-billing", exact=True)).to_have_count(0)
 
 
-def test_e2e_search_stays_in_the_url_after_reload_and_back(page: Page) -> None:
+def test_e2e_search_and_filter_stay_in_the_url_after_reload_and_back(page: Page) -> None:
     page.goto("/ui/?q=portal")
     expect(page.get_by_label("Name")).to_have_value("portal")
     expect(page.get_by_role("link", name="demo-app-portal", exact=True)).to_be_visible()
@@ -224,6 +224,13 @@ def test_e2e_search_stays_in_the_url_after_reload_and_back(page: Page) -> None:
     expect(page.get_by_role("heading", level=1, name="demo-app-portal")).to_be_visible()
     page.go_back()
     expect(page).to_have_url(re.compile(r"[?&]q=portal"))
+    expect(page.get_by_label("Name")).to_have_value("portal")
+    expect(page.get_by_role("link", name="demo-app-portal", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="demo-app-crm", exact=True)).to_have_count(0)
+    page.goto("/ui/?class=database_instance")
+    expect(page.get_by_role("link", name="demo-db-crm", exact=True)).to_be_visible()
+    page.reload()
+    expect(page.get_by_role("link", name="demo-db-crm", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="demo-app-crm", exact=True)).to_have_count(0)
 
 
@@ -255,6 +262,7 @@ def test_e2e_detail_page_shows_attributes_relationships_and_history(page: Page) 
     expect(page.get_by_role("link", name="demo-srv-db-01", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="demo-app-billing-prod", exact=True)).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
+    expect(page.get_by_role("table", name="History of this item, newest first")).to_be_visible()
     expect(page.get_by_text("No history is recorded.")).to_have_count(0)
     expect(page.get_by_role("alert")).to_have_count(0)
 
