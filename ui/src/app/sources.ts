@@ -40,7 +40,8 @@ const RUN_STATES: Record<Run['state'], string> = {
   failed: 'Failed',
   cancelled: 'Cancelled',
 };
-const ROLES = ['importer', 'admin', 'product-owner', 'risk-manager', 'rssi', 'it-manager'] as const;
+// Never `admin`: a run writes as a normal client (the database refuses it too).
+const ROLES = ['importer', 'product-owner', 'risk-manager', 'rssi', 'it-manager'] as const;
 type Role = (typeof ROLES)[number];
 
 const FIELDS: Record<string, string> = {

@@ -93,7 +93,7 @@
           "organization": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/cairn__cmdb__api__OrganizationRef"
+                "$ref": "#/components/schemas/OrganizationRef"
               },
               {
                 "type": "null"
@@ -2769,7 +2769,7 @@
             "type": "string"
           },
           "organization": {
-            "$ref": "#/components/schemas/cairn__cmdb__api__OrganizationRef"
+            "$ref": "#/components/schemas/OrganizationRef"
           },
           "row_version": {
             "title": "Row Version",
@@ -5574,6 +5574,30 @@
         "title": "OrganizationPatch",
         "type": "object"
       },
+      "OrganizationRef": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "active"
+        ],
+        "title": "OrganizationRef",
+        "type": "object"
+      },
       "PartyContact": {
         "description": "A role of a person or a team on a CI.",
         "properties": {
@@ -6738,69 +6762,6 @@
           "checked"
         ],
         "title": "ReadScopeIn",
-        "type": "object"
-      },
-      "RecordBatch": {
-        "additionalProperties": false,
-        "properties": {
-          "records": {
-            "items": {
-              "$ref": "#/components/schemas/RecordIn"
-            },
-            "maxItems": 5000,
-            "minItems": 1,
-            "title": "Records",
-            "type": "array"
-          }
-        },
-        "required": [
-          "records"
-        ],
-        "title": "RecordBatch",
-        "type": "object"
-      },
-      "RecordIn": {
-        "additionalProperties": false,
-        "properties": {
-          "key": {
-            "description": "The id of the record in the source",
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Key",
-            "type": "string"
-          },
-          "links": {
-            "items": {
-              "additionalProperties": {
-                "$ref": "#/components/schemas/JsonValue"
-              },
-              "type": "object"
-            },
-            "maxItems": 1000,
-            "title": "Links",
-            "type": "array"
-          },
-          "payload": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "description": "The record as the source gives it",
-            "title": "Payload",
-            "type": "object"
-          },
-          "type": {
-            "description": "e.g. `vm`, `host`, `person`",
-            "pattern": "^[a-z][a-z0-9_]{0,62}$",
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "key",
-          "payload"
-        ],
-        "title": "RecordIn",
         "type": "object"
       },
       "RelAttributeIn": {
@@ -8401,7 +8362,7 @@
           "organization": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/cairn__recon__api__OrganizationRef"
+                "$ref": "#/components/schemas/SourceOrganization"
               },
               {
                 "type": "null"
@@ -8715,7 +8676,6 @@
             "description": "The roles its runs write with",
             "items": {
               "enum": [
-                "admin",
                 "importer",
                 "product-owner",
                 "risk-manager",
@@ -8817,6 +8777,26 @@
           "organization_id"
         ],
         "title": "SourceIn",
+        "type": "object"
+      },
+      "SourceOrganization": {
+        "description": "The owner organization of a source.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "SourceOrganization",
         "type": "object"
       },
       "SourcePatch": {
@@ -8935,7 +8915,6 @@
               {
                 "items": {
                   "enum": [
-                    "admin",
                     "importer",
                     "product-owner",
                     "risk-manager",
@@ -9833,49 +9812,6 @@
           "checked"
         ],
         "title": "WriteScopeIn",
-        "type": "object"
-      },
-      "cairn__cmdb__api__OrganizationRef": {
-        "properties": {
-          "active": {
-            "title": "Active",
-            "type": "boolean"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "active"
-        ],
-        "title": "OrganizationRef",
-        "type": "object"
-      },
-      "cairn__recon__api__OrganizationRef": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "OrganizationRef",
         "type": "object"
       }
     },
@@ -21219,7 +21155,7 @@
     },
     "/sources/{code}/runs": {
       "post": {
-        "description": "Open a run of the source: then send its records in batches, and complete it.",
+        "description": "Open a run of the source: then send its records in batches, and complete it. Refused (422) while the source\nhas a run that is open or loaded (waiting to be matched), also when two calls come at the same time.",
         "operationId": "open_run",
         "parameters": [
           {
@@ -21496,7 +21432,7 @@
     },
     "/sources/{code}/runs/{run_id}/complete": {
       "post": {
-        "description": "Close the run with the counts by type the source sent. When they differ from what arrived, the run fails\n(409) and nothing of it is applied.",
+        "description": "Close the run with the counts by type the source sent. When they differ from what arrived, the run fails\n(409) and nothing of it is applied. The same call again after a success (a retry) returns the run.",
         "operationId": "complete_run",
         "parameters": [
           {
@@ -21749,10 +21685,64 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RecordBatch"
+                "additionalProperties": false,
+                "properties": {
+                  "records": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "description": "The id of the record in the source",
+                          "maxLength": 500,
+                          "minLength": 1,
+                          "title": "Key",
+                          "type": "string"
+                        },
+                        "links": {
+                          "items": {
+                            "additionalProperties": {},
+                            "type": "object"
+                          },
+                          "maxItems": 1000,
+                          "title": "Links",
+                          "type": "array"
+                        },
+                        "payload": {
+                          "additionalProperties": {},
+                          "description": "The record as the source gives it",
+                          "title": "Payload",
+                          "type": "object"
+                        },
+                        "type": {
+                          "description": "e.g. `vm`, `host`, `person`",
+                          "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                          "title": "Type",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "key",
+                        "payload"
+                      ],
+                      "title": "RecordIn",
+                      "type": "object"
+                    },
+                    "maxItems": 5000,
+                    "minItems": 1,
+                    "title": "Records",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "records"
+                ],
+                "title": "RecordBatch",
+                "type": "object"
               }
             }
           },
+          "description": "At most 5,000 records and 10 MiB",
           "required": true
         },
         "responses": {

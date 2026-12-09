@@ -226,7 +226,10 @@ is in `recon.config_history` with its change set.
 A run (`recon.run`) is one delivery of records. The source's client opens it,
 sends batches of records and completes it with the counts it sent; a run
 whose counts differ from what arrived fails, so a half-sent list never counts
-as a full one. `recon.source_record` keeps the latest state of each record
-of each source (source, type, key), not one copy per run: a new payload moves
-`last_changed_run`, and a batch sent twice changes nothing. Runs and records
-are read only by those who may write the source's organization.
+as a full one. The batches of an open run wait in `recon.run_record`; a
+batch sent twice changes nothing. When the counts match, they move to
+`recon.source_record`, the latest state of each record of each source
+(source, type, key) from runs that completed, not one copy per run: a new
+payload moves `last_changed_run`. A loaded run blocks the next run of its
+source until it is matched (step 2) or cancelled. Runs and records are read
+only by those who may write the source's organization.

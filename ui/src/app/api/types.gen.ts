@@ -51,7 +51,7 @@ export type AccessChange = {
     /**
      * For `grant`
      */
-    organization: CairnCmdbApiOrganizationRef | null;
+    organization: OrganizationRef | null;
     /**
      * Reason
      */
@@ -1565,7 +1565,7 @@ export type Grant = {
      * Level
      */
     level: 'read' | 'write' | 'overseer';
-    organization: CairnCmdbApiOrganizationRef;
+    organization: OrganizationRef;
     /**
      * Row Version
      */
@@ -3315,6 +3315,24 @@ export type OrganizationPatch = {
 };
 
 /**
+ * OrganizationRef
+ */
+export type OrganizationRef = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * PartyContact
  *
  * A role of a person or a team on a CI.
@@ -3890,48 +3908,6 @@ export type ReadScopeIn = {
      * Checked
      */
     checked: boolean;
-};
-
-/**
- * RecordBatch
- */
-export type RecordBatch = {
-    /**
-     * Records
-     */
-    records: Array<RecordIn>;
-};
-
-/**
- * RecordIn
- */
-export type RecordIn = {
-    /**
-     * Key
-     *
-     * The id of the record in the source
-     */
-    key: string;
-    /**
-     * Links
-     */
-    links?: Array<{
-        [key: string]: JsonValue;
-    }>;
-    /**
-     * Payload
-     *
-     * The record as the source gives it
-     */
-    payload: {
-        [key: string]: JsonValue;
-    };
-    /**
-     * Type
-     *
-     * e.g. `vm`, `host`, `person`
-     */
-    type: string;
 };
 
 /**
@@ -4869,7 +4845,7 @@ export type Source = {
     /**
      * Null when you may not read the organization
      */
-    organization: CairnReconApiOrganizationRef | null;
+    organization: SourceOrganization | null;
     /**
      * Priority
      */
@@ -5024,7 +5000,7 @@ export type SourceIn = {
      *
      * The roles its runs write with
      */
-    roles?: Array<'admin' | 'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'>;
+    roles?: Array<'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'>;
     /**
      * Stale After Hours
      */
@@ -5049,6 +5025,22 @@ export type SourceIn = {
      * Subject
      */
     subject?: string | null;
+};
+
+/**
+ * SourceOrganization
+ *
+ * The owner organization of a source.
+ */
+export type SourceOrganization = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -5092,7 +5084,7 @@ export type SourcePatch = {
     /**
      * Roles
      */
-    roles?: Array<'admin' | 'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'> | null;
+    roles?: Array<'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'> | null;
     /**
      * Row Version
      *
@@ -5605,38 +5597,6 @@ export type WriteScopeIn = {
      * Checked
      */
     checked: boolean;
-};
-
-/**
- * OrganizationRef
- */
-export type CairnCmdbApiOrganizationRef = {
-    /**
-     * Active
-     */
-    active: boolean;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-};
-
-/**
- * OrganizationRef
- */
-export type CairnReconApiOrganizationRef = {
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
 };
 
 export type ListApiCallsData = {
@@ -12410,7 +12370,44 @@ export type CompleteRunResponses = {
 export type CompleteRunResponse = CompleteRunResponses[keyof CompleteRunResponses];
 
 export type SendRecordsData = {
-    body: RecordBatch;
+    /**
+     * RecordBatch
+     *
+     * At most 5,000 records and 10 MiB
+     */
+    body: {
+        /**
+         * Records
+         */
+        records: Array<{
+            /**
+             * Key
+             *
+             * The id of the record in the source
+             */
+            key: string;
+            /**
+             * Links
+             */
+            links?: Array<{
+                [key: string]: unknown;
+            }>;
+            /**
+             * Payload
+             *
+             * The record as the source gives it
+             */
+            payload: {
+                [key: string]: unknown;
+            };
+            /**
+             * Type
+             *
+             * e.g. `vm`, `host`, `person`
+             */
+            type: string;
+        }>;
+    };
     headers?: {
         /**
          * X-Actor

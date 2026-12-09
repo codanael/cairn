@@ -91,27 +91,31 @@ def test_e2e_an_administrator_adds_a_source(page: Page, demo_database: str) -> N
 
 
 def test_e2e_runs_sent_with_the_push_api_are_listed(page: Page, base_url: str, demo_database: str) -> None:
-    code, opened = _post(base_url, "/sources/e2e-vcenter/runs", {"full": True, "record_types": ["vm"]})
+    batch = {"records": [{"type": "vm", "key": f"vm-{i}", "payload": {"name": f"e2e-vm-{i}"}} for i in range(3)]}
+    # A run with wrong counts fails, and leaves no record. A loaded run would block the next one: this one comes first.
+    code, opened = _post(base_url, "/sources/e2e-vcenter/runs", {})
     assert code == 201, opened
     first = opened["id"]
-    batch = {"records": [{"type": "vm", "key": f"vm-{i}", "payload": {"name": f"e2e-vm-{i}"}} for i in range(3)]}
     assert _post(base_url, f"/sources/e2e-vcenter/runs/{first}/records", batch)[0] == 200
-    assert _post(base_url, f"/sources/e2e-vcenter/runs/{first}/records", batch)[0] == 200  # twice: no change
-    assert _post(base_url, f"/sources/e2e-vcenter/runs/{first}/complete", {"counts": {"vm": 3}})[0] == 200
-    second = _post(base_url, "/sources/e2e-vcenter/runs", {})[1]["id"]
-    assert _post(base_url, f"/sources/e2e-vcenter/runs/{second}/records", batch)[0] == 200
-    code, failed = _post(base_url, f"/sources/e2e-vcenter/runs/{second}/complete", {"counts": {"vm": 4}})
+    code, failed = _post(base_url, f"/sources/e2e-vcenter/runs/{first}/complete", {"counts": {"vm": 4}})
     assert code == 409, failed
+    assert _scalar(demo_database, "select count(*) from recon.source_record") == 0
+    code, opened = _post(base_url, "/sources/e2e-vcenter/runs", {"full": True, "record_types": ["vm"]})
+    assert code == 201, opened
+    second = opened["id"]
+    assert _post(base_url, f"/sources/e2e-vcenter/runs/{second}/records", batch)[0] == 200
+    assert _post(base_url, f"/sources/e2e-vcenter/runs/{second}/records", batch)[0] == 200  # twice: no change
+    assert _post(base_url, f"/sources/e2e-vcenter/runs/{second}/complete", {"counts": {"vm": 3}})[0] == 200
     assert _scalar(demo_database, "select count(*) from recon.source_record") == 3
 
     page.goto("/ui/sources")
     row = page.get_by_role("row", name=re.compile("E2E vCenter"))
-    expect(row).to_contain_text("Failed")
+    expect(row).to_contain_text("Received")
     row.get_by_role("link", name="E2E vCenter").click()
     runs = page.locator("#runs")
-    expect(runs.get_by_role("row", name=re.compile(rf"^{first} "))).to_contain_text("Received")
-    expect(runs.get_by_role("row", name=re.compile(rf"^{first} "))).to_contain_text("vm 3")
-    expect(runs.get_by_role("row", name=re.compile(rf"^{second} "))).to_contain_text("vm: 4 sent, 3 arrived")
+    expect(runs.get_by_role("row", name=re.compile(rf"^{second} "))).to_contain_text("Received")
+    expect(runs.get_by_role("row", name=re.compile(rf"^{second} "))).to_contain_text("vm 3")
+    expect(runs.get_by_role("row", name=re.compile(rf"^{first} "))).to_contain_text("vm: 4 sent, 3 arrived")
 
 
 def test_e2e_an_administrator_turns_a_source_off(page: Page, base_url: str) -> None:

@@ -12,8 +12,9 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi.exceptions import RequestValidationError
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 
 from cairn.auth.api import identity
 from cairn.cmdb.api import Actor, Origin, Reason, Ticket, change_of, session
@@ -47,7 +48,8 @@ SourceCode = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{1,62}$", descriptio
 RecordType = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,62}$", description="e.g. `vm`, `host`, `person`")]
 SourceKind = Literal["file", "push", "connector"]
 Connector = Literal["ldap", "vcenter", "openshift"]
-Role = Literal["admin", "importer", "product-owner", "risk-manager", "rssi", "it-manager"]
+# Never `admin`: a run writes as a normal client, under the class rights and the write scope.
+Role = Literal["importer", "product-owner", "risk-manager", "rssi", "it-manager"]
 OnMissing = Literal["nothing", "mark", "retire", "delete"]
 RunState = Literal["open", "loaded", "matching", "planned", "applying", "done", "held", "failed", "cancelled"]
 RunMode = Literal["auto", "review"]
@@ -126,7 +128,9 @@ class SourcePatch(BaseModel):
     row_version: RowVersion = None
 
 
-class OrganizationRef(BaseModel):
+class SourceOrganization(BaseModel):
+    """The owner organization of a source."""
+
     id: uuid.UUID
     name: str
 
@@ -145,7 +149,7 @@ class Source(BaseModel):
     kind: Literal["manual", "file", "push", "connector"]
     connector: Connector | None
     priority: int
-    organization: OrganizationRef | None = Field(description="Null when you may not read the organization")
+    organization: SourceOrganization | None = Field(description="Null when you may not read the organization")
     subject: str | None
     roles: list[str]
     enabled: bool
@@ -262,10 +266,60 @@ def _as_list(value: object) -> list[object]:
     return value
 
 
-def _check_size(request: Request) -> None:
+def _inline(schema: dict[str, object]) -> dict[str, object]:
+    """The JSON schema of a model with its `$defs` put in place: it goes into openapi.json as it is."""
+    defs = schema.pop("$defs", {})
+    if not isinstance(defs, dict):
+        raise TypeError("expected the $defs of a model")
+
+    def resolve(node: object) -> object:
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith("#/$defs/"):
+                return resolve(defs[ref.removeprefix("#/$defs/")])
+            return {k: resolve(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [resolve(v) for v in node]
+        return node
+
+    found = resolve(schema)
+    if not isinstance(found, dict):
+        raise TypeError("expected a JSON schema")
+    return found
+
+
+_TOO_LARGE = "the batch is too large: send smaller batches"
+# The body of send_records is read by the route itself (to stop at MAX_BYTES), so its schema is given here.
+_BATCH_BODY: dict[str, object] = {
+    "requestBody": {
+        "required": True,
+        "content": {"application/json": {"schema": _inline(RecordBatch.model_json_schema())}},
+        "description": f"At most {MAX_RECORDS:,} records and {MAX_BYTES // (1024 * 1024)} MiB",
+    }
+}
+
+
+async def _read_batch(request: Request) -> RecordBatch:
+    """The body of a batch, read with a byte counter: 413 as soon as it is over MAX_BYTES (also for a chunked body
+    with no Content-Length), so a large body never sits in memory. The caller is authenticated before (the router's
+    dependency runs before the route reads the body)."""
     declared = request.headers.get("content-length")
     if declared is not None and declared.isdigit() and int(declared) > MAX_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the batch is too large: send smaller batches")
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, _TOO_LARGE)
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > MAX_BYTES:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, _TOO_LARGE)
+    try:
+        return RecordBatch.model_validate_json(bytes(raw))
+    except ValidationError as exc:
+        # The same answer as FastAPI's for a body it reads itself. The input is left out: it is data of the source.
+        errors = [
+            {"type": e["type"], "loc": ("body", *e["loc"]), "msg": e["msg"]}
+            for e in exc.errors(include_url=False, include_input=False, include_context=False)
+        ]
+        raise RequestValidationError(errors) from None
 
 
 # --- Sources ---------------------------------------------------------------------------------------------------------
@@ -359,7 +413,8 @@ async def open_run(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> Run:
-    """Open a run of the source: then send its records in batches, and complete it."""
+    """Open a run of the source: then send its records in batches, and complete it. Refused (422) while the source
+    has a run that is open or loaded (waiting to be matched), also when two calls come at the same time."""
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch(
             "open run",
@@ -372,12 +427,12 @@ async def open_run(
 @router.post(
     "/sources/{code}/runs/{run_id}/records",
     operation_id="send_records",
+    openapi_extra=_BATCH_BODY,
     responses={**_RUN_ERRORS, 413: {"description": f"The body is larger than {MAX_BYTES // (1024 * 1024)} MiB"}},
 )
 async def send_records(
     code: str,
     run_id: int,
-    body: RecordBatch,
     request: Request,
     x_actor: Actor = None,
     x_reason: Reason = None,
@@ -386,7 +441,7 @@ async def send_records(
 ) -> BatchResult:
     """Store a batch of records of an open run (at most 5,000). A record is known by its type and key; a batch sent
     twice changes nothing."""
-    _check_size(request)
+    body = await _read_batch(request)
     records = [r.model_dump(mode="json") for r in body.records]
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch(
@@ -411,7 +466,7 @@ async def complete_run(
     x_origin: Origin = None,
 ) -> Run:
     """Close the run with the counts by type the source sent. When they differ from what arrived, the run fails
-    (409) and nothing of it is applied."""
+    (409) and nothing of it is applied. The same call again after a success (a retry) returns the run."""
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch(
             "complete run", store.COMPLETE_RUN, {"code": code, "run": run_id, "counts": Jsonb(body.counts)}

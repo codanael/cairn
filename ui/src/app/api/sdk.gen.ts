@@ -1508,7 +1508,8 @@ export const sourceHistory = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Open Run
  *
- * Open a run of the source: then send its records in batches, and complete it.
+ * Open a run of the source: then send its records in batches, and complete it. Refused (422) while the source
+ * has a run that is open or loaded (waiting to be matched), also when two calls come at the same time.
  */
 export const openRun = <ThrowOnError extends boolean = false>(options: Options<OpenRunData, ThrowOnError>): RequestResult<OpenRunResponses, OpenRunErrors, ThrowOnError> => (options.client ?? client).post<OpenRunResponses, OpenRunErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1535,7 +1536,7 @@ export const abortRun = <ThrowOnError extends boolean = false>(options: Options<
  * Complete Run
  *
  * Close the run with the counts by type the source sent. When they differ from what arrived, the run fails
- * (409) and nothing of it is applied.
+ * (409) and nothing of it is applied. The same call again after a success (a retry) returns the run.
  */
 export const completeRun = <ThrowOnError extends boolean = false>(options: Options<CompleteRunData, ThrowOnError>): RequestResult<CompleteRunResponses, CompleteRunErrors, ThrowOnError> => (options.client ?? client).post<CompleteRunResponses, CompleteRunErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

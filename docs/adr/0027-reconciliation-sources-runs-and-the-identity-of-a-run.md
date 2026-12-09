@@ -34,29 +34,48 @@ Facts that shape them:
   checked by a trigger), the Keycloak subject of its machine client, the
   roles its runs write with (default `importer`), and the settings of later
   steps (priority, missing policy, safety stop limits, first run approval).
+  The roles never include `admin` (a check): a run writes as a normal
+  client. A change of the settings alone also moves the source's
+  `row_version`, so two administrators get 409 instead of overwriting each
+  other.
   Only administrators add and change sources (CMD03). Every change of a
   source and of its settings is a row of `recon.config_history` with the
   change set. A source is never deleted in this step: it is turned off.
 - **Settings name secrets, never hold them.** `recon.source_config` holds the
   connection settings and the name of the secret; a key that looks like a
-  password, a token or a secret is refused (CMD01). The secret itself stays
+  password, a token or a secret is refused (CMD01): its last word (split on
+  `_`, `-`, `.` and camelCase) is `password`, `passwd`, `pwd`,
+  `passphrase`, `secret`, `token`, `apikey`, `credential(s)` or `bearer`, or
+  it ends with `api key`, `private key`, `access key` or `secret key`. Keys
+  that name where a secret is (`token_url`, `token_file`,
+  `password_attribute`) are allowed. A URL with a password
+  (`ldaps://user:pw@host`) is refused too. The secret itself stays
   in an OpenShift Secret of the worker.
 - **The push API.** `POST /sources/{code}/runs` opens a run,
   `POST /sources/{code}/runs/{run_id}/records` stores a batch (at most 5,000
   records, 10 MiB), `POST .../complete` closes it with the counts by type,
   `POST .../abort` gives it up. Each call is one statement (a function of
-  `recon`). One run per source is open (or in a later working state) at a
-  time.
-  - **Idempotent batches.** A record is the row (source, type, key) of
-    `recon.source_record`, the latest state, not one copy per run. A batch
-    is one upsert; a record already stored by this run with the same
-    payload is not touched, so a batch sent twice (a retry after a timeout)
-    changes nothing. The hash of payload and links decides whether
-    `last_changed_run` moves.
+  `recon`). One run per source is open, loaded or in a later working state
+  at a time (a unique index); a second `open` gets 422, also when two come
+  at the same time.
+  - **Records of an open run are staged.** A batch goes to
+    `recon.run_record` (run, type, key). A batch is one upsert; a record
+    already stored by this run with the same payload is not touched, so a
+    batch sent twice (a retry after a timeout) changes nothing.
   - **Counts.** `complete` compares the counts the source sent with the
-    records of the run. A difference fails the run (and the API answers
-    409 after the state is saved), so a half-sent list never counts as a
-    full one and can never retire the rest (step 6).
+    staged records of the run. Equal: the records move to
+    `recon.source_record` (source, type, key), the latest state of each
+    record from runs that **completed**, not one copy per run; the hash of
+    payload and links decides whether `last_changed_run` moves. Different:
+    the run fails, its staged records are dropped, and the API answers 409
+    after the state is saved. So a half-sent list never counts as a full
+    one and can never retire the rest (step 6). The same `complete` again
+    after a success (a retry) returns the run.
+  - Batches and `complete` of one run lock the run row, so they run one
+    after the other: a batch that comes after `complete` is refused.
+  - **Body size.** The API reads the body of a batch itself, after the
+    sign-in, and stops with 413 as soon as it is over 10 MiB (also a
+    chunked body with no Content-Length).
   - A complete run waits in `loaded`: nothing reads the records yet. Step 2
     adds the job that matches them.
 - **Who may send: the source's own identity.** An administrator, or a caller
@@ -76,7 +95,9 @@ Facts that shape them:
   organization is shown only to those who may read it. Runs and records are
   read only by those who may **write** the source's organization: the raw
   records of a shared vCenter must not be readable by every unit, even if
-  the shared organization is readable. Settings: a policy that lets no
+  the shared organization is readable. Past runs and records follow the
+  source's current organization; it cannot change while a run of the source
+  is open or loaded. Settings: a policy that lets no
   scoped caller through (administrators are never scoped). History: no grant
   to `cairn_scoped`, and the API answers 403 to non-administrators.
 - **No new SECURITY DEFINER function.** Everything in `recon` runs as the
@@ -90,12 +111,19 @@ Facts that shape them:
 - A source whose subject has no grant on its organization cannot send while
   the check of writes is on: an administrator gives the subject a grant on
   the "Access by organization" page, as for the importer today.
-- The records of a failed or cancelled run stay as the latest state of their
-  records (only their run says it failed). Step 2 must start from the last
-  run that completed, not from the latest payload alone.
+- `recon.source_record` holds only records of runs that completed (counts
+  equal): a run that fails or is cancelled while open changes nothing there.
+  Step 2 reads the records of a loaded run from `source_record` where
+  `last_seen_run` is that run, and finds the records it did not send (when
+  the run is full) as those of its types with an older `last_seen_run`. A
+  loaded run that is cancelled keeps its records in `source_record` (they
+  arrived complete); the next run starts from them.
 - The party module does not know that a source names an organization: an
   organization can be deactivated or deleted while a source names it. A
   source whose organization is inactive opens no run; a later step can add
   the check to the party module.
-- A run in `loaded` does not block the next run of the source. Step 2
-  decides how loaded runs queue.
+- A run in `loaded` blocks the next run of the source until step 2 matches
+  it or someone cancels it: the records of the next run would otherwise
+  overwrite the ones not yet matched. A source that sends every hour needs
+  step 2 to keep up; until step 2 exists, its client cancels the loaded run
+  before it opens the next one.

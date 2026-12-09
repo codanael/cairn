@@ -10,9 +10,12 @@
 -- - `recon.config_history`: every change of a source and of its settings, with the change set.
 -- - `recon.run`: one delivery of records by a source (the push API: open, send batches, complete with counts).
 --   `complete` compares the counts the source sent with what arrived: a difference fails the run, so a half-sent list
---   never looks like a full one. Nothing reads the records yet (step 2): a complete run waits in `loaded`.
--- - `recon.source_record`: the latest state of each record of each source (not one copy per run). Sending a batch twice
---   changes nothing.
+--   never looks like a full one. Nothing reads the records yet (step 2): a complete run waits in `loaded`, and it
+--   blocks the next run of its source until step 2 takes it (or it is cancelled).
+-- - `recon.run_record`: the records of a run while it is open (staging). Sending a batch twice changes nothing.
+-- - `recon.source_record`: the latest state of each record of each source, from runs that completed only (not one copy
+--   per run). `complete` moves the records of the run here when the counts match; a run that fails or is cancelled
+--   while open leaves source_record as it was.
 --
 -- Who may send: an administrator, or a caller with the role `importer` whose Keycloak subject is the subject of the
 -- source; with sign-in off, everyone (as for every write). The caller also needs write access to the source's
@@ -21,8 +24,9 @@
 -- Who reads what (ADR 0017, docs/data-access.md rule 13): every table has row level security. Sources hold no data of
 -- an organization: every role reads them (their organization is shown only to those who may read it). Runs and records
 -- are read only by those who may write the source's organization (raw records of a shared vCenter must not be
--- readable by every unit). Settings and history are for administrators, who are never scoped. No function here is
--- SECURITY DEFINER: everything runs as the caller.
+-- readable by every unit). Past runs and records follow the source's current organization; it cannot change while a
+-- run of the source is open or loaded. Settings and history are for administrators, who are never scoped. No function
+-- here is SECURITY DEFINER: everything runs as the caller.
 --
 -- Undo: `drop schema recon cascade;` (every source, run and record is lost).
 
@@ -40,8 +44,8 @@ create table source (
     priority             int not null check (priority between 0 and 1000),
     org_id               uuid,  -- a party.organization_info; no foreign key across modules (ADR 0003)
     subject              text check (btrim(subject) <> '' and length(subject) <= 200),
-    roles                text[] not null default '{importer}'
-                         check (roles <@ '{admin,importer,product-owner,risk-manager,rssi,it-manager}'::text[]),
+    roles                text[] not null default '{importer}'  -- never `admin`: a run writes as a normal client
+                         check (roles <@ '{importer,product-owner,risk-manager,rssi,it-manager}'::text[]),
     enabled              boolean not null default true,
     on_missing           text not null default 'mark' check (on_missing in ('nothing', 'mark', 'retire', 'delete')),
     missing_grace_runs   int not null default 2 check (missing_grace_runs between 1 and 100),
@@ -126,9 +130,10 @@ comment on column run.expected is 'Records by type the source said it sent (comp
 comment on column run.received is 'Records by type that arrived in this run';
 comment on column run.counts is 'Numbers only: created, updated, unchanged, ... (later steps)';
 
--- One run of a source at a time in a working state. A run in `loaded` waits for the engine (step 2).
+-- One run of a source at a time in a working state. A run in `loaded` waits for the engine (step 2) and blocks the
+-- next run too: its records are the latest state, and the next run must start after it is matched.
 create unique index run_one_working on run (source_id)
-    where state in ('open', 'matching', 'planned', 'applying', 'held');
+    where state in ('open', 'loaded', 'matching', 'planned', 'applying', 'held');
 create index run_source on run (source_id, id desc);
 
 create table source_record (
@@ -162,6 +167,21 @@ comment on column source_record.external_key is 'The id of the record in the sou
 comment on column source_record.payload_hash is 'sha256 of payload and links: a new hash moves last_changed_run';
 comment on column source_record.ci_id is 'The item the record is linked to (step 2): the next run starts from it';
 
+-- The records of an open run, before `complete` checks the counts (staging). `complete` moves them to source_record
+-- when the counts match and deletes them; a failed or cancelled run deletes them. So source_record holds only records
+-- of runs that completed.
+create table run_record (
+    run_id         bigint not null references run,
+    source_id      smallint not null references source,
+    record_type    text not null check (record_type ~ '^[a-z][a-z0-9_]{0,62}$'),
+    external_key   text not null check (length(external_key) between 1 and 500),
+    payload        jsonb not null check (jsonb_typeof(payload) = 'object'),
+    links          jsonb not null default '[]' check (jsonb_typeof(links) = 'array'),
+    payload_hash   bytea not null,
+    primary key (run_id, record_type, external_key)
+);
+comment on table run_record is 'The records of an open run, moved to source_record when it completes (ADR 0027)';
+
 -- The records a run received, by type (complete).
 create index source_record_seen on source_record (source_id, last_seen_run, record_type);
 
@@ -194,8 +214,9 @@ returns boolean language sql stable set search_path = recon, public as $$
     select rights.current_roles() is null or 'admin' = any (rights.current_roles())
 $$;
 
--- Only administrators change sources; the code and the kind never change; the owner organization must be active.
--- A real change gets the next row_version.
+-- Only administrators change sources; the code and the kind never change; the owner organization must be active, and
+-- it does not change while a run of the source is open or loaded (its runs and records follow the source's
+-- organization). A real change gets the next row_version.
 create function trg_source_rules()
 returns trigger language plpgsql set search_path = recon, public as $$
 begin
@@ -224,23 +245,67 @@ begin
           and not exists (select 1 from party.organization_info o where o.id = new.org_id and o.active) then
         raise exception 'the owner organization of a source must be an active organization' using errcode = 'CMD01';
     end if;
+    if tg_op = 'UPDATE' and new.org_id is distinct from old.org_id
+       and exists (select 1 from run r
+                   where r.source_id = new.id
+                     and r.state in ('open', 'loaded', 'matching', 'planned', 'applying', 'held')) then
+        raise exception 'the owner organization of a source does not change while a run of it is open or loaded'
+            using errcode = 'CMD01';
+    end if;
     return new;
 end $$;
 create trigger source_0_rules before insert or update on source
     for each row execute function trg_source_rules();
 
--- Only administrators change the settings; a key that looks like a password or a token is refused: secrets stay in
--- the worker's Secret, the settings only name them.
+-- The first key of the settings (at any depth) that looks like it holds a secret, or null. The words of a key are
+-- split on `_`, `-`, `.`, spaces and camelCase. A key holds a secret when its last word is one of the secret words
+-- (`admin_password`, `clientSecret`, `bearer`) or it ends with `api key`, `private key`, `access key` or `secret key`;
+-- so `token_url`, `token_file` or `password_attribute` are allowed (they name where a secret is, not the secret). A
+-- string value that is a URL with a password (`ldaps://user:pw@host`) is refused too. Never returns a value.
+create function secret_setting(p jsonb)
+returns text language sql immutable set search_path = recon, public as $$
+    with recursive item(k, v) as (
+        select e.key, e.value from jsonb_each(case when jsonb_typeof(p) = 'object' then p end) e
+        union all
+        select coalesce(c.key, i.k), c.value
+        from item i
+        cross join lateral (
+            select o.key, o.value from jsonb_each(case when jsonb_typeof(i.v) = 'object' then i.v end) o
+            union all
+            select null, a.value from jsonb_array_elements(case when jsonb_typeof(i.v) = 'array' then i.v end) a
+        ) c),
+    word(k, v, w) as (
+        select i.k, i.v,
+               array(select x from regexp_split_to_table(
+                         lower(regexp_replace(i.k, '([a-z0-9])([A-Z])', '\1_\2', 'g')), '[^a-z0-9]+') x
+                     where x <> '')
+        from item i)
+    select w.k
+    from word w
+    where w.w[cardinality(w.w)] in ('password', 'passwd', 'pwd', 'passphrase', 'secret', 'token', 'apikey',
+                                    'credential', 'credentials', 'bearer', 'privatekey')
+       or (cardinality(w.w) >= 2 and w.w[cardinality(w.w)] = 'key'
+           and w.w[cardinality(w.w) - 1] in ('api', 'private', 'access', 'secret'))
+       or (jsonb_typeof(w.v) = 'string'
+           and (w.v #>> '{}') ~* '^[a-z][a-z0-9+.-]*://[^/?#@[:space:]]*:[^/?#@[:space:]]*@')
+    limit 1
+$$;
+
+-- Only administrators change the settings; a key that looks like a password or a token is refused (secret_setting):
+-- secrets stay in the worker's Secret, the settings only name them.
 create function trg_source_config_rules()
 returns trigger language plpgsql set search_path = recon, public as $$
+declare
+    bad text;
 begin
     perform check_admin();
     if exists (select 1 from source s where s.id = new.source_id and s.kind = 'manual') then
         raise exception 'the source of edits by hand has no settings' using errcode = 'CMD01';
     end if;
-    if new.settings::text ~* '"[^"]*(password|passwd|secret|token|private_key|api_key)[^"]*"\s*:' then
-        raise exception 'settings hold no password, token or secret: give the name of the secret instead'
-            using errcode = 'CMD01';
+    bad := secret_setting(new.settings);
+    if bad is not null then
+        raise exception 'settings hold no password, token or secret (see %): give the name of the secret instead',
+            left(bad, 100) using errcode = 'CMD01';
     end if;
     if tg_op = 'UPDATE' then
         new.updated_at := now();
@@ -341,6 +406,7 @@ create function update_source(p_code text, p jsonb, p_row_version int)
 returns jsonb language plpgsql set search_path = recon, public as $$
 declare
     s source;
+    config_changed int := 0;
 begin
     select * into s from source where code = p_code for update;
     if not found then
@@ -377,6 +443,13 @@ begin
         on conflict (source_id) do update set settings = excluded.settings, secret_name = excluded.secret_name
         where source_config.settings is distinct from excluded.settings
            or source_config.secret_name is distinct from excluded.secret_name;
+        get diagnostics config_changed = row_count;
+    end if;
+    -- A change of the settings alone is a change of the source too: the next row_version, so that two administrators
+    -- who change it at the same time do not overwrite each other (409). Not twice when the source changed as well.
+    if config_changed > 0 then
+        update source set row_version = s.row_version + 1, updated_at = now()
+        where id = s.id and row_version = s.row_version;
     end if;
     return source_json(s.id);
 end $$;
@@ -413,13 +486,29 @@ returns text language sql stable set search_path = recon, public as $$
                      where c.id = nullif(current_setting('cmdb.change_set_id', true), '')::bigint), current_user)
 $$;
 
+-- Refuse a new run while the source has one that is not finished: open, loaded (it waits for step 2) or in a later
+-- working state (the states of the index run_one_working).
+create function check_not_busy(p_source smallint)
+returns void language plpgsql stable set search_path = recon, public as $$
+declare
+    busy run;
+begin
+    select * into busy from run r
+    where r.source_id = p_source and r.state in ('open', 'loaded', 'matching', 'planned', 'applying', 'held')
+    order by r.id desc limit 1;
+    if busy.id is not null then
+        raise exception 'the source has a run in progress (run %, %): wait for it or cancel it first',
+            busy.id, busy.state using errcode = 'CMD01';
+    end if;
+end $$;
+
 -- Open a run of the source p_code. Null for an unknown source. The run writes (later) as the subject and the roles of
--- the source, copied now.
+-- the source, copied now. Two calls at the same time: the index run_one_working lets one through, and the other gets
+-- the same answer as when it comes second (CMD01, 422).
 create function open_run(p_code text, p_full boolean, p_record_types text[], p_mode text)
 returns jsonb language plpgsql set search_path = recon, public as $$
 declare
     s source;
-    busy bigint;
     new_id bigint;
 begin
     select * into s from source where code = p_code;
@@ -436,21 +525,23 @@ begin
     if not exists (select 1 from party.organization_info o where o.id = s.org_id and o.active) then
         raise exception 'the owner organization of the source is inactive' using errcode = 'CMD01';
     end if;
-    select r.id into busy from run r
-    where r.source_id = s.id and r.state in ('open', 'matching', 'planned', 'applying', 'held');
-    if busy is not null then
-        raise exception 'the source has a run in progress (run %): complete or abort it first', busy
-            using errcode = 'CMD01';
-    end if;
-    insert into run (source_id, is_full, record_types, mode, run_as_subject, run_as_roles, started_by, change_set_id)
-    values (s.id, p_full, coalesce(p_record_types, '{}'), p_mode, s.subject, s.roles, current_actor(),
-            nullif(current_setting('cmdb.change_set_id', true), '')::bigint)
-    returning id into new_id;
+    perform check_not_busy(s.id);
+    begin
+        insert into run (source_id, is_full, record_types, mode, run_as_subject, run_as_roles, started_by,
+                         change_set_id)
+        values (s.id, p_full, coalesce(p_record_types, '{}'), p_mode, s.subject, s.roles, current_actor(),
+                nullif(current_setting('cmdb.change_set_id', true), '')::bigint)
+        returning id into new_id;
+    exception when unique_violation then
+        -- Another call opened a run of the source at the same time and committed first: it is visible now.
+        perform check_not_busy(s.id);
+        raise exception 'the source has a run in progress: wait for it or cancel it first' using errcode = 'CMD01';
+    end;
     return run_json(new_id);
 end $$;
 
--- The open run p_run of source p_code, locked, after the check of the sender: so a batch and the completion of the
--- same run run one after the other. Null when the source or the run is unknown (or the caller may not read it).
+-- The run p_run of source p_code, locked, after the check of the sender: so a batch and the completion of the same
+-- run run one after the other. Null when the source or the run is unknown (or the caller may not read it).
 create function sender_run(p_code text, p_run bigint)
 returns run language plpgsql set search_path = recon, public as $$
 declare
@@ -478,10 +569,21 @@ begin
     end if;
 end $$;
 
--- Store a batch of records of an open run: `[{type, key, payload, links}]`. One upsert on (source, type, key): a new
--- payload moves last_changed_run, every record moves last_seen_run; a record already stored by this run with the same
--- payload is not touched, so a batch sent twice changes nothing. Returns the counts of the batch and of the run, or
--- null for an unknown run.
+-- How the counts the source sent differ from the counts that arrived (`{"type": n}`), or null when they are equal. A
+-- type with no record may be left out of either.
+create function count_diff(sent jsonb, got jsonb)
+returns text language sql immutable set search_path = recon, public as $$
+    select string_agg(format('%s: %s sent, %s arrived', k.key, coalesce((sent ->> k.key)::bigint, 0),
+                             coalesce((got ->> k.key)::bigint, 0)), '; ' order by k.key)
+    from (select jsonb_object_keys(coalesce(sent, '{}')) as key
+          union select jsonb_object_keys(coalesce(got, '{}'))) k
+    where coalesce((sent ->> k.key)::bigint, 0) <> coalesce((got ->> k.key)::bigint, 0)
+$$;
+
+-- Store a batch of records of an open run: `[{type, key, payload, links}]`, in run_record (staging). One upsert on
+-- (run, type, key): a record already stored by this run with the same payload is not touched, so a batch sent twice
+-- changes nothing. `new` and `changed` compare with source_record (the last run that completed). Returns the counts of
+-- the batch and of the run, or null for an unknown run.
 create function send_records(p_code text, p_run bigint, p_records jsonb)
 returns jsonb language plpgsql set search_path = recon, public as $$
 declare
@@ -505,31 +607,32 @@ begin
     with batch as (
         select b.type, b.key, coalesce(b.payload, '{}') as payload, coalesce(b.links, '[]') as links
         from jsonb_to_recordset(p_records) as b(type text, key text, payload jsonb, links jsonb)),
-    upserted as (
-        insert into source_record as t (source_id, record_type, external_key, payload, links, payload_hash,
-                                        first_seen_run, last_seen_run, last_changed_run)
-        select r.source_id, b.type, b.key, b.payload, b.links,
-               sha256(convert_to(jsonb_build_array(b.payload, b.links)::text, 'UTF8')), r.id, r.id, r.id
+    staged as (
+        insert into run_record as t (run_id, source_id, record_type, external_key, payload, links, payload_hash)
+        select r.id, r.source_id, b.type, b.key, b.payload, b.links,
+               sha256(convert_to(jsonb_build_array(b.payload, b.links)::text, 'UTF8'))
         from batch b
-        on conflict (source_id, record_type, external_key) do update
-        set payload = excluded.payload, links = excluded.links, payload_hash = excluded.payload_hash,
-            last_seen_run = excluded.last_seen_run, last_seen_at = now(),
-            last_changed_run = case when t.payload_hash = excluded.payload_hash then t.last_changed_run
-                                    else excluded.last_changed_run end
-        where t.last_seen_run <> excluded.last_seen_run or t.payload_hash <> excluded.payload_hash
-        returning t.first_seen_run = r.id as is_new, t.last_changed_run = r.id as is_changed)
-    select count(*), count(*) filter (where is_new), count(*) filter (where is_changed and not is_new)
+        on conflict (run_id, record_type, external_key) do update
+        set payload = excluded.payload, links = excluded.links, payload_hash = excluded.payload_hash
+        where t.payload_hash <> excluded.payload_hash
+        returning t.record_type, t.external_key, t.payload_hash)
+    select count(*), count(*) filter (where x.id is null),
+           count(*) filter (where x.id is not null and x.payload_hash <> g.payload_hash)
     into written, created, changed
-    from upserted;
+    from staged g
+    left join source_record x
+           on x.source_id = r.source_id and x.record_type = g.record_type and x.external_key = g.external_key;
     return jsonb_build_object(
         'run_id', r.id, 'accepted', jsonb_array_length(p_records), 'written', written, 'new', created,
-        'changed', changed,
-        'received', (select count(*) from source_record x where x.source_id = r.source_id and x.last_seen_run = r.id));
+        'changed', changed, 'received', (select count(*) from run_record x where x.run_id = r.id));
 end $$;
 
--- Close an open run with the counts by type the source says it sent. Equal to what arrived: the run is `loaded`
--- (it waits for the engine, step 2). Different: the run is `failed` and says why, so a half-sent list never counts as
--- a full one. A type with no record may be left out. Returns the run, or null for an unknown run.
+-- Close an open run with the counts by type the source says it sent. Equal to what arrived: the records of the run
+-- move from run_record to source_record (a new payload moves last_changed_run, every record moves last_seen_run) and
+-- the run is `loaded` (it waits for the engine, step 2). Different: the run is `failed` and says why, its records are
+-- dropped and source_record does not change, so a half-sent list never counts as a full one. A type with no record may
+-- be left out. The same call again after a success (a retry) returns the run. Returns the run, or null for an unknown
+-- run.
 create function complete_run(p_code text, p_run bigint, p_counts jsonb)
 returns jsonb language plpgsql set search_path = recon, public as $$
 declare
@@ -540,14 +643,26 @@ begin
     if r.id is null then
         return null;
     end if;
+    if r.state = 'loaded' and count_diff(p_counts, r.received) is null then
+        return run_json(r.id);
+    end if;
     perform check_open(r);
     select coalesce(jsonb_object_agg(x.record_type, x.n), '{}') into got
-    from (select record_type, count(*) as n from source_record
-          where source_id = r.source_id and last_seen_run = r.id group by record_type) x;
-    select string_agg(format('%s: %s sent, %s arrived', k.key, coalesce((p_counts ->> k.key)::bigint, 0),
-                             coalesce((got ->> k.key)::bigint, 0)), '; ' order by k.key) into differs
-    from (select jsonb_object_keys(p_counts) as key union select jsonb_object_keys(got)) k
-    where coalesce((p_counts ->> k.key)::bigint, 0) <> coalesce((got ->> k.key)::bigint, 0);
+    from (select record_type, count(*) as n from run_record where run_id = r.id group by record_type) x;
+    differs := count_diff(p_counts, got);
+    if differs is null then
+        insert into source_record as t (source_id, record_type, external_key, payload, links, payload_hash,
+                                        first_seen_run, last_seen_run, last_changed_run)
+        select g.source_id, g.record_type, g.external_key, g.payload, g.links, g.payload_hash, r.id, r.id, r.id
+        from run_record g
+        where g.run_id = r.id
+        on conflict (source_id, record_type, external_key) do update
+        set payload = excluded.payload, links = excluded.links, payload_hash = excluded.payload_hash,
+            last_seen_run = excluded.last_seen_run, last_seen_at = now(),
+            last_changed_run = case when t.payload_hash = excluded.payload_hash then t.last_changed_run
+                                    else excluded.last_changed_run end;
+    end if;
+    delete from run_record where run_id = r.id;
     update run set
         expected = p_counts,
         received = got,
@@ -560,7 +675,8 @@ begin
     return run_json(r.id);
 end $$;
 
--- Give up a run that is open or loaded: nothing of it is applied. Returns the run, or null for an unknown run.
+-- Give up a run that is open or loaded: nothing of it is applied. The records of an open run are dropped; those of a
+-- loaded run stay in source_record (they arrived complete). Returns the run, or null for an unknown run.
 create function abort_run(p_code text, p_run bigint)
 returns jsonb language plpgsql set search_path = recon, public as $$
 declare
@@ -572,6 +688,7 @@ begin
     if r.state not in ('open', 'loaded') then
         raise exception 'the run is %: it cannot be cancelled', r.state using errcode = 'CMD01';
     end if;
+    delete from run_record where run_id = r.id;
     update run set state = 'cancelled', message = 'cancelled by ' || current_actor(), ended_at = now()
     where id = r.id;
     return run_json(r.id);
@@ -580,12 +697,13 @@ end $$;
 -- 7. What cairn_scoped may touch -------------------------------------------------------------------------------------
 
 -- Sources: every row (no data of an organization). Settings: no row (administrators are never scoped). History: no
--- grant at all (administrators only). Runs and records: the sources whose owner organization the caller may write
--- (`cairn.write_orgs`, migration 0015): a unit reads and sends the records of its own sources only. Each
--- `(select rights.x())` is computed once per statement.
+-- grant at all (administrators only). Runs and records, also the records of open runs: the sources whose owner
+-- organization the caller may write (`cairn.write_orgs`, migration 0015): a unit reads and sends the records of its own
+-- sources only. Each `(select rights.x())` is computed once per statement.
 grant usage on schema recon to cairn_scoped;
 grant select on source, source_config to cairn_scoped;
 grant select, insert, update on run, source_record to cairn_scoped;
+grant select, insert, update, delete on run_record to cairn_scoped;
 
 alter table source enable row level security;
 create policy source_all on source for select to cairn_scoped using (true);
@@ -608,4 +726,12 @@ create policy source_record_scoped on source_record to cairn_scoped
                    where s.id = source_record.source_id and s.org_id = any ((select rights.write_orgs())::uuid[])))
     with check (exists (select 1 from source s
                         where s.id = source_record.source_id
+                          and s.org_id = any ((select rights.write_orgs())::uuid[])));
+
+alter table run_record enable row level security;
+create policy run_record_scoped on run_record to cairn_scoped
+    using (exists (select 1 from source s
+                   where s.id = run_record.source_id and s.org_id = any ((select rights.write_orgs())::uuid[])))
+    with check (exists (select 1 from source s
+                        where s.id = run_record.source_id
                           and s.org_id = any ((select rights.write_orgs())::uuid[])));

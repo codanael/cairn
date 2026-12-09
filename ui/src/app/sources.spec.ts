@@ -201,6 +201,10 @@ describe('Sources page', () => {
     expect(el.querySelector('#e-s-label')?.textContent).toBe('Give a name.');
     expect(el.querySelector('#e-s-org')).not.toBeNull();
     expect(recon.writes).toEqual([]);
+    // A run never writes as an administrator: no such role is offered.
+    const offered = [...el.querySelectorAll('fieldset label.check')].map((l) => l.textContent?.trim());
+    expect(offered).toContain('importer');
+    expect(offered).not.toContain('admin');
 
     input(el, '#s-code', 'vcenter-dc1');
     input(el, '#s-kind', 'connector');

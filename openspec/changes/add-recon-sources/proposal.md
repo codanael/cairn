@@ -12,7 +12,8 @@ on who may send and read them. Decisions in
 
 - Migration 0032, schema `recon`:
   - `recon.source` (one seeded `manual` source), `recon.source_config`,
-    `recon.config_history`, `recon.run`, `recon.source_record`
+    `recon.config_history`, `recon.run`, `recon.run_record` (records of
+    open runs), `recon.source_record`
   - functions that run as the caller: add and change a source, open a run,
     store a batch of records, complete and abort a run
   - row level security, policies and grants on every table

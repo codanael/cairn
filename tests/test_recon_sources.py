@@ -132,16 +132,20 @@ def test_ac1_a_machine_client_opens_a_run_sends_two_batches_and_completes(databa
         batch2 = {"records": [*records("vm", "vm-3")["records"], host]}  # type: ignore[misc]
         second = ok(await api("POST", f"/sources/vcenter-dc1/runs/{rid}/records", body=batch2, token=feeder))
         assert second["received"] == 4
-        # The same batch again: nothing changes, not even a timestamp.
-        seen = scalar(database, "select max(last_seen_at) from recon.source_record")
+        # The same batch again: nothing changes, not even a row version. Until complete, the records are staged.
+        versions = "select string_agg(xmin::text, ',' order by external_key) from recon.run_record"
+        seen = scalar(database, versions)
         again = ok(
             await api(
                 "POST", f"/sources/vcenter-dc1/runs/{rid}/records", body=records("vm", "vm-1", "vm-2"), token=feeder
             )
         )
         assert again["written"] == 0 and again["received"] == 4
-        assert scalar(database, "select max(last_seen_at) from recon.source_record") == seen
-        assert scalar(database, "select count(*) from recon.source_record") == 4
+        assert (
+            scalar(database, "select string_agg(xmin::text, ',' order by external_key) from recon.run_record") == seen
+        )
+        assert scalar(database, "select count(*) from recon.run_record") == 4
+        assert scalar(database, "select count(*) from recon.source_record") == 0
 
         done = ok(
             await api(
@@ -150,6 +154,8 @@ def test_ac1_a_machine_client_opens_a_run_sends_two_batches_and_completes(databa
         )
         assert done["state"] == "loaded" and done["received"] == {"vm": 3, "host": 1}
         assert done["expected"] == {"vm": 3, "host": 1} and done["loaded_at"] is not None
+        assert scalar(database, "select count(*) from recon.source_record") == 4
+        assert scalar(database, "select count(*) from recon.run_record") == 0
         # A completed run takes no more records.
         refused(
             await api("POST", f"/sources/vcenter-dc1/runs/{rid}/records", body=records("vm", "vm-9"), token=feeder),
@@ -157,6 +163,9 @@ def test_ac1_a_machine_client_opens_a_run_sends_two_batches_and_completes(databa
             "the run is loaded",
         )
 
+        # The loaded run blocks the next one until it is matched (step 2) or cancelled.
+        refused(await api("POST", "/sources/vcenter-dc1/runs", body={}, token=feeder), 422, f"run {rid}, loaded")
+        ok(await api("POST", f"/sources/vcenter-dc1/runs/{rid}/abort", token=feeder))
         # The next run: one record changes, one stays, one is new.
         nxt = ok(await api("POST", "/sources/vcenter-dc1/runs", body={}, token=feeder), 201)["id"]
         body = {
@@ -168,6 +177,7 @@ def test_ac1_a_machine_client_opens_a_run_sends_two_batches_and_completes(databa
         }
         batch = ok(await api("POST", f"/sources/vcenter-dc1/runs/{nxt}/records", body=body, token=feeder))
         assert batch == {"run_id": nxt, "accepted": 3, "written": 3, "new": 1, "changed": 1, "received": 3}
+        ok(await api("POST", f"/sources/vcenter-dc1/runs/{nxt}/complete", body={"counts": {"vm": 3}}, token=feeder))
         with psycopg.connect(database) as conn:
             rows = dict(
                 conn.execute(
@@ -187,10 +197,14 @@ def test_ac1_a_machine_client_opens_a_run_sends_two_batches_and_completes(databa
         assert page["more"] is False
         source = ok(await api("GET", "/sources/vcenter-dc1", token=feeder))
         assert as_dict(source["last_run"])["id"] == nxt
+        # Cancelling a loaded run keeps its records: they arrived complete.
+        assert scalar(database, "select count(*) from recon.source_record") == 5
         # A record twice in one batch is refused.
+        ok(await api("POST", f"/sources/vcenter-dc1/runs/{nxt}/abort", token=feeder))
+        third = ok(await api("POST", "/sources/vcenter-dc1/runs", body={}, token=feeder), 201)["id"]
         twice = records("vm", "vm-5", "vm-5")
         refused(
-            await api("POST", f"/sources/vcenter-dc1/runs/{nxt}/records", body=twice, token=feeder),
+            await api("POST", f"/sources/vcenter-dc1/runs/{third}/records", body=twice, token=feeder),
             422,
             "vm vm-5 twice",
         )
@@ -249,6 +263,9 @@ def test_ac2_complete_with_wrong_counts_fails_the_run(database: str) -> None:
             )
         )
         assert done["state"] == "loaded"
+        # The failed runs left the latest state alone: only the records of rid3 are there.
+        assert scalar(database, "select string_agg(external_key, ',') from recon.source_record") == "t1"
+        ok(await api("POST", f"/sources/ldap-main/runs/{rid3}/abort", headers=ACTOR))
         # Abort: an open run is cancelled; nothing more can be sent.
         rid4 = ok(await api("POST", "/sources/ldap-main/runs", body={}, headers=ACTOR), 201)["id"]
         gone = ok(await api("POST", f"/sources/ldap-main/runs/{rid4}/abort", headers=ACTOR))
@@ -287,7 +304,7 @@ def test_ac3_a_token_whose_subject_is_not_the_sources_gets_403(database: str, ke
             refused(await api("POST", f"/sources/vc/runs/{rid}/abort", token=tok), 403)
         # An administrator may send for any source.
         ok(await api("POST", f"/sources/vc/runs/{rid}/records", body=records("vm", "a"), token=admin))
-        assert scalar(database, "select count(*) from recon.source_record") == 1
+        assert scalar(database, "select count(*) from recon.run_record") == 1
         # A source that is off opens no run.
         ok(await api("PATCH", "/sources/vc", body={"enabled": False}, token=admin))
         ok(await api("POST", f"/sources/vc/runs/{rid}/abort", token=feeder))
@@ -467,7 +484,7 @@ def test_ac5_a_unit_user_sees_no_run_or_record_of_a_source_outside_their_write_s
     with psycopg.connect(database) as conn:
         conn.execute(b"select rights.set_caller(array['product-owner'], 'sub-alma')")
         assert conn.execute(b"select current_user").fetchone() == ("cairn_scoped",)
-        keys = conn.execute(b"select external_key from recon.source_record").fetchall()
+        keys = conn.execute(b"select external_key from recon.run_record").fetchall()
         assert keys == [("a1",)]
         assert conn.execute(b"select count(*) from recon.source_config").fetchone() == (0,)
 
@@ -483,7 +500,7 @@ def test_ac6_every_recon_table_has_row_level_security_and_no_definer_function(da
                 b"where n.nspname = 'recon' and c.relkind in ('r', 'p')"
             ).fetchall()
         )
-        assert {"source", "source_config", "config_history", "run", "source_record"} <= set(tables)
+        assert {"source", "source_config", "config_history", "run", "source_record", "run_record"} <= set(tables)
         assert all(tables.values()), tables
         readable = {
             r[0]
@@ -509,7 +526,7 @@ def test_ac6_every_recon_table_has_row_level_security_and_no_definer_function(da
         assert views == []
         # Fail closed: cairn_scoped without a scope reads no run or record.
         conn.execute(b"set local role cairn_scoped")
-        for table in ("recon.run", "recon.source_record", "recon.source_config"):
+        for table in ("recon.run", "recon.source_record", "recon.run_record", "recon.source_config"):
             assert conn.execute(f"select count(*) from {table}".encode()).fetchone() == (0,), table  # noqa: S608
         assert conn.execute(b"select count(*) from recon.source where code = 'manual'").fetchone() == (1,)
 
