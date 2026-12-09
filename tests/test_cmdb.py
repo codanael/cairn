@@ -93,7 +93,8 @@ def test_ac1_migrations_create_the_metamodel_the_supertable_and_the_edge_table(d
         " where table_schema = 'cmdb' and table_type = 'BASE TABLE'",
     )
     assert tables == (
-        "attr_def,change_set,ci,ci_class,ci_history,ci_rel,ci_rel_history,lifecycle_state,rel_rule,rel_type"
+        "attr_def,change_set,ci,ci_class,ci_history,ci_identifier,ci_identifier_history,ci_rel,ci_rel_history,"
+        "ci_unique_key,identifier_kind,lifecycle_state,rel_rule,rel_type,uniqueness_rule,uniqueness_rule_history"
     )
     assert (
         scalar(

@@ -38,6 +38,7 @@ import { statusTitle } from './title';
           <a routerLink="/jobs" routerLinkActive="current" ariaCurrentWhenActive="page">Jobs</a>
           <a routerLink="/data-model" routerLinkActive="current" ariaCurrentWhenActive="page">Data model</a>
           <a routerLink="/lists" routerLinkActive="current" ariaCurrentWhenActive="page">Lists</a>
+          <a routerLink="/duplicates" routerLinkActive="current" ariaCurrentWhenActive="page">Duplicates</a>
           <a routerLink="/rights" routerLinkActive="current" ariaCurrentWhenActive="page">Rights</a>
           <a routerLink="/access" routerLinkActive="current" ariaCurrentWhenActive="page">Access</a>
           @if (apiLog()) {

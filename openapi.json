@@ -756,6 +756,14 @@
             "title": "Id",
             "type": "string"
           },
+          "identifiers": {
+            "description": "Its identifiers (ADR 0024)",
+            "items": {
+              "$ref": "#/components/schemas/Identifier"
+            },
+            "title": "Identifiers",
+            "type": "array"
+          },
           "lifecycle": {
             "title": "Lifecycle",
             "type": "string"
@@ -991,6 +999,22 @@
             "description": "Business criticality (ADR 0018)",
             "title": "Criticality"
           },
+          "identifiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/IdentifierIn"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its identifiers (ADR 0024), checked against the uniqueness rules",
+            "title": "Identifiers"
+          },
           "lifecycle": {
             "anyOf": [
               {
@@ -1122,6 +1146,22 @@
             ],
             "description": "Business criticality (ADR 0018). Sent as null, it removes the criticality",
             "title": "Criticality"
+          },
+          "identifiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/IdentifierIn"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "All the identifiers of the CI (ADR 0024): those it has and the list does not give are removed. Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`",
+            "title": "Identifiers"
           },
           "lifecycle": {
             "anyOf": [
@@ -2099,6 +2139,178 @@
         "title": "DependencyCI",
         "type": "object"
       },
+      "DuplicateItem": {
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "class_label",
+          "lifecycle",
+          "organization_id",
+          "organization_name"
+        ],
+        "title": "DuplicateItem",
+        "type": "object"
+      },
+      "DuplicatePair": {
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/DuplicateItem",
+            "description": "The older item (for a shared identifier: the first that had it)"
+          },
+          "b": {
+            "$ref": "#/components/schemas/DuplicateItem"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "reasons"
+        ],
+        "title": "DuplicatePair",
+        "type": "object"
+      },
+      "DuplicateReason": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `identifier`: its kind",
+            "title": "Kind"
+          },
+          "reason": {
+            "description": "`identifier`: they share an identifier; `same_name`: same class and the same name once case, spaces and punctuation are left out; `similar_name`: same class, same digits, names alike (typos)",
+            "enum": [
+              "identifier",
+              "same_name",
+              "similar_name"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `similar_name`: from 0.8 to 1",
+            "title": "Similarity"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `identifier`: the normalized value they share",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DuplicateReason",
+        "type": "object"
+      },
+      "DuplicatesReport": {
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "pairs": {
+            "description": "Pairs with a shared identifier first, then by name",
+            "items": {
+              "$ref": "#/components/schemas/DuplicatePair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "total": {
+            "description": "Pairs found, all pages together",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "pairs"
+        ],
+        "title": "DuplicatesReport",
+        "type": "object"
+      },
       "EffectiveRights": {
         "properties": {
           "actions": {
@@ -2677,6 +2889,152 @@
           "status"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "Identifier": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "normalized": {
+            "description": "As it compares: the kind says how (case, separators of a MAC address...)",
+            "title": "Normalized",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "value": {
+            "description": "As written",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "kind_label",
+          "value",
+          "normalized",
+          "source",
+          "row_version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Identifier",
+        "type": "object"
+      },
+      "IdentifierIn": {
+        "additionalProperties": false,
+        "description": "An identifier of a CI (ADR 0024): its kind (`GET /identifier-kinds`) and its value as written.",
+        "properties": {
+          "kind": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the value comes from (free text)",
+            "title": "Source"
+          },
+          "value": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "IdentifierIn",
+        "type": "object"
+      },
+      "IdentifierKind": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "normalize": {
+            "description": "How values compare: `upper` and `lower` ignore case, `fqdn` also a trailing dot, `mac` the separators (written `aa:bb:cc:dd:ee:ff`), `exact` only spaces around",
+            "enum": [
+              "upper",
+              "lower",
+              "fqdn",
+              "mac",
+              "exact"
+            ],
+            "title": "Normalize",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "normalize",
+          "description"
+        ],
+        "title": "IdentifierKind",
         "type": "object"
       },
       "Impact": {
@@ -7257,6 +7615,188 @@
         "title": "TeamSummary",
         "type": "object"
       },
+      "UniquenessRule": {
+        "properties": {
+          "attribute": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Or the attribute whose values must differ; `name` is the name",
+            "title": "Attribute"
+          },
+          "class": {
+            "description": "The rule covers the items of this class and of its subclasses",
+            "title": "Class",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "field_label": {
+            "description": "What must differ, in words: `serial number`, `name`, `attribute FQDN`",
+            "title": "Field Label",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "identifier_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The kind of identifier whose values must differ",
+            "title": "Identifier Kind"
+          },
+          "scope": {
+            "enum": [
+              "global",
+              "organization"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "class",
+          "class_label",
+          "identifier_kind",
+          "attribute",
+          "field_label",
+          "scope",
+          "created_at"
+        ],
+        "title": "UniquenessRule",
+        "type": "object"
+      },
+      "UniquenessRuleChange": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "change_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeSet"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who and why; null for a change made in the database directly"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "op": {
+            "description": "`I` added, `D` deleted",
+            "enum": [
+              "I",
+              "D"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "rule": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "The rule: class, identifier_kind, attribute, scope (codes)",
+            "title": "Rule",
+            "type": "object"
+          },
+          "rule_id": {
+            "title": "Rule Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "rule_id",
+          "op",
+          "rule",
+          "change_set"
+        ],
+        "title": "UniquenessRuleChange",
+        "type": "object"
+      },
+      "UniquenessRuleIn": {
+        "additionalProperties": false,
+        "description": "A new rule: one identifier kind or one attribute. A rule never changes: delete it and add another.",
+        "properties": {
+          "attribute": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An attribute the class has (its own or inherited), or `name`",
+            "title": "Attribute"
+          },
+          "class": {
+            "description": "Code of a class",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Class",
+            "type": "string"
+          },
+          "identifier_kind": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier Kind"
+          },
+          "scope": {
+            "default": "global",
+            "enum": [
+              "global",
+              "organization"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class"
+        ],
+        "title": "UniquenessRuleIn",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -7961,6 +8501,9 @@
           "403": {
             "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
+          "409": {
+            "description": "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it"
+          },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
           },
@@ -8168,7 +8711,7 @@
         ]
       },
       "patch": {
-        "description": "Change the name, lifecycle, attributes, owner organization, business criticality or product models of a CI.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
+        "description": "Change the name, lifecycle, attributes, owner organization, business criticality, product models or\nidentifiers of a CI.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
         "operationId": "update_ci",
         "parameters": [
           {
@@ -8289,7 +8832,7 @@
             "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "409": {
-            "description": "The CI changed since `row_version`: read it again"
+            "description": "The CI changed since `row_version`: read it again. Or: An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it"
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
@@ -9162,6 +9705,345 @@
           }
         ],
         "summary": "History",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/identifiers": {
+      "get": {
+        "description": "The identifiers of a CI, by kind then value.",
+        "operationId": "ci_identifiers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Identifier"
+                  },
+                  "title": "Response Ci Identifiers",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Identifiers",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "post": {
+        "description": "Add an identifier to a CI. Changing the identifiers of a CI is changing the CI: it needs the right `update` on\nits class and write access to its organization. The uniqueness rules of its class apply (409).",
+        "operationId": "add_identifier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentifierIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identifier"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "409": {
+            "description": "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it, or the item has this identifier already"
+          },
+          "422": {
+            "description": "Unknown kind, a value not valid for its kind, or a deleted item"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Identifier",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/identifiers/{identifier_id}": {
+      "delete": {
+        "description": "Remove an identifier of a CI. Its history stays.",
+        "operationId": "remove_identifier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "identifier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Identifier Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "description": "Unknown kind, a value not valid for its kind, or a deleted item"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove Identifier",
         "tags": [
           "cmdb"
         ]
@@ -10190,9 +11072,49 @@
         "summary": "Liveness"
       }
     },
+    "/identifier-kinds": {
+      "get": {
+        "description": "The kinds of identifier, in their order. Any role may read them.",
+        "operationId": "list_identifier_kinds",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IdentifierKind"
+                  },
+                  "title": "Response List Identifier Kinds",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Identifier Kinds",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/imports/cis": {
       "post": {
-        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization`,\n`criticality` (critical, high, medium or low), `product_model` and `os`, then attribute codes.\n\n`product_model` and `os` name the product model of the item and of its operating system (ADR 0021):\n`manufacturer/model`, or `manufacturer/model/version` for a model with a version.\n\n`organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several\nhave that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
+        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization`,\n`criticality` (critical, high, medium or low), `product_model` and `os`, then attribute codes.\n\n`product_model` and `os` name the product model of the item and of its operating system (ADR 0021):\n`manufacturer/model`, or `manufacturer/model/version` for a model with a version.\n\n`identifier:<kind>` (for example `identifier:serial_number`, see `GET /identifier-kinds`) adds that identifier to\nthe item (ADR 0024); an identifier the item has already changes nothing. A value another item holds under a\nuniqueness rule is an error of the row when you may read that item; otherwise the import is refused (409).\n\n`organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several\nhave that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
         "operationId": "import_cis",
         "parameters": [
           {
@@ -16343,6 +17265,89 @@
         ]
       }
     },
+    "/reports/duplicates": {
+      "get": {
+        "description": "Pairs of live CIs you may read that may be the same thing: they share an identifier, or they are of the same\nclass with the same or a very similar name. A candidate, never a merge: check each pair.",
+        "operationId": "duplicates",
+        "parameters": [
+          {
+            "description": "Class code; its subclasses are included",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Class code; its subclasses are included",
+              "title": "Class"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicatesReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Duplicates",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/reports/end-of-support": {
       "get": {
         "description": "The live CIs you may read whose end of support (the earliest of their product model and operating system) has\npassed or comes within `within_days` days, earliest first. Retired and disposed CIs are left out.",
@@ -17790,6 +18795,367 @@
         "summary": "Update Team Member",
         "tags": [
           "party"
+        ]
+      }
+    },
+    "/uniqueness-rules": {
+      "get": {
+        "description": "Every uniqueness rule, by class. Any role may read them.",
+        "operationId": "list_uniqueness_rules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UniquenessRule"
+                  },
+                  "title": "Response List Uniqueness Rules",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Uniqueness Rules",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "post": {
+        "description": "Add a rule (administrators only): the live items of a class and of its subclasses must have different values\nof an identifier kind, or of an attribute, over all organizations or within each. Refused while live items share\na value: see `GET /reports/duplicates`.",
+        "operationId": "create_uniqueness_rule",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UniquenessRuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UniquenessRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only administrators change uniqueness rules"
+          },
+          "409": {
+            "description": "The rule exists already"
+          },
+          "422": {
+            "description": "Unknown class, kind or attribute, or live items share a value (the message names up to 3)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Uniqueness Rule",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/uniqueness-rules/history": {
+      "get": {
+        "description": "The latest rules added and deleted, newest first.",
+        "operationId": "uniqueness_rule_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UniquenessRuleChange"
+                  },
+                  "title": "Response Uniqueness Rule History",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Uniqueness Rule History",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/uniqueness-rules/{rule_id}": {
+      "delete": {
+        "description": "Delete a rule (administrators only).",
+        "operationId": "delete_uniqueness_rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only administrators change uniqueness rules"
+          },
+          "404": {
+            "description": "No such rule"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Uniqueness Rule",
+        "tags": [
+          "cmdb"
         ]
       }
     },

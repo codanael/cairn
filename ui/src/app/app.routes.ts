@@ -52,6 +52,8 @@ export const routes: Routes = [
   { path: 'product-models/:id/edit', loadComponent: () => catalog().then((m) => m.ProductModelForm), canActivate: [catalogWriters] },
   { path: 'end-of-support', loadComponent: () => catalog().then((m) => m.EndOfSupport), title: 'Items past or near the end of support · Cairn' },
   { path: 'lists', loadComponent: () => catalog().then((m) => m.LookupLists), title: 'Lists · Cairn' },
+  { path: 'uniqueness-rules', loadComponent: () => catalog().then((m) => m.UniquenessRules), title: 'Uniqueness rules · Cairn' },
+  { path: 'duplicates', loadComponent: () => catalog().then((m) => m.Duplicates), title: 'Possible duplicates · Cairn' },
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },

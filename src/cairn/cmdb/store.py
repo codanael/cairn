@@ -27,6 +27,7 @@ log = logging.getLogger(f"{LOGGER_NAME}.db")
 _RULE_VIOLATION = "CMD01"  # raised by the cmdb triggers: attribute, class pair or lifecycle rule broken
 _RIGHT_REFUSED = "CMD03"  # raised by the rights checks (migration 0011): the caller's roles do not allow the write
 _RIGHTS_STALE = "CMD04"  # raised by rights.set_rights (migration 0011): the rights changed since the caller read them
+_DUPLICATE = "CMD05"  # raised by the uniqueness rules (migration 0022): a value another item holds already
 _NO_PRIVILEGE = "42501"  # insufficient_privilege: also a row that row level security refuses (migration 0016)
 
 
@@ -107,8 +108,8 @@ async def session(
     0016, ADR 0017) applies to reads too. This first statement is the session's set-up: the request still runs one
     statement of its own.
 
-    Refused rights become 403, database rule violations 422, duplicates and stale rights 409, an unreachable database
-    503.
+    Refused rights become 403, database rule violations 422, duplicates (also a value a uniqueness rule refuses) and
+    stale rights 409, an unreachable database 503.
     """
     pool: AsyncConnectionPool = request.app.state.pool
     change_set: object | None = None
@@ -147,7 +148,7 @@ async def session(
         if isinstance(exc, psycopg.Error) and exc.sqlstate == _NO_PRIVILEGE and "row-level security" in str(exc):
             # A row outside the caller's scope: the checks before it should have refused it with a clearer message.
             raise HTTPException(status.HTTP_403_FORBIDDEN, "you have no access to this item") from exc
-        if isinstance(exc, psycopg.Error) and exc.sqlstate == _RIGHTS_STALE:
+        if isinstance(exc, psycopg.Error) and exc.sqlstate in (_RIGHTS_STALE, _DUPLICATE):
             raise HTTPException(status.HTTP_409_CONFLICT, exc.diag.message_primary) from exc
         answer = http_error(exc, (_RULE_VIOLATION,))
         if answer is None:
@@ -189,7 +190,9 @@ CI_COLUMNS = f"""
                        'eol_status', cmdb.eol_status(cmdb.ci_end_of_support(c.product_model_id, c.os_model_id)))
 """
 
-# Without an organization, the database gives the CI the default organization (migration 0014).
+# Without an organization, the database gives the CI the default organization (migration 0014). `identifiers`, when not
+# null, are added in the same statement (cmdb.set_ci_identifiers sees the new CI: it is a VOLATILE function). Its answer
+# gives `identifiers` and the `row_version` of the CI now: a change of identifiers may raise it (migration 0022).
 CREATE_CI = f"""
 with new as (
     insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, criticality, product_model_id, os_model_id)
@@ -197,13 +200,18 @@ with new as (
            %(product_model)s::uuid, %(os_model)s::uuid
     from cmdb.ci_class k where k.code = %(class)s
     returning *)
-select {CI_COLUMNS} from new c join cmdb.ci_class k on k.id = c.class_id
+select {CI_COLUMNS} || cmdb.set_ci_identifiers(c.id, %(identifiers)s::jsonb)
+from new c join cmdb.ci_class k on k.id = c.class_id
 """  # noqa: S608 (constant fragments only, no values)
 
 GET_CI = f"""
-select {CI_COLUMNS} from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id where c.id = %(id)s
+select {CI_COLUMNS} || jsonb_build_object('identifiers', cmdb.ci_identifier_list(c.id))
+from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id where c.id = %(id)s
 """  # noqa: S608
 
+# `identifiers` (ADR 0024), when not null, becomes the list of identifiers of the CI, in the same statement
+# (cmdb.set_ci_identifiers, migration 0022); the answer gives the identifiers either way, and the row_version of the
+# CI after them: a change of identifiers raises it when the CI itself did not change (lost update, ADR 0024).
 # `attrs` is a merge patch: a key set to null is removed. `criticality` changes only when `criticality_set` (null
 # removes it), and so do `product_model_id` with `product_model_set` and `os_model_id` with `os_model_set` (ADR 0021).
 # With `row_version`, the CI changes only if it is still at
@@ -226,7 +234,8 @@ with upd as (
       and (%(row_version)s::int is null or row_version = %(row_version)s::int)
     returning *)
 select coalesce(
-    (select {CI_COLUMNS} from upd c join cmdb.ci_class k on k.id = c.class_id),
+    (select {CI_COLUMNS} || cmdb.set_ci_identifiers(c.id, %(identifiers)s::jsonb)
+     from upd c join cmdb.ci_class k on k.id = c.class_id),
     case when exists (select 1 from cmdb.ci where id = %(id)s and deleted_at is null)
          then jsonb_build_object('conflict', true) end)
 """  # noqa: S608
@@ -477,13 +486,16 @@ join cmdb.ci c on c.id = s.ci_id join cmdb.ci_class k on k.id = c.class_id
 left join cmdb.ci f on f.id = s.spof_id left join cmdb.ci_class fk on fk.id = f.class_id
 """
 
-# Versions of the CI and of the relationships touching it, oldest first. Read isolation (migration 0016): the policies
-# keep the versions the caller may see (a CI version by its owner when written, a relationship version by its two
-# ends). The version that moved the CI in from an organization the caller cannot see shows no old values. `refs` names
-# the organizations and the product models (ADR 0021) whose ids are in the diff.
+# Versions of the CI, of the relationships touching it and of its identifiers (ADR 0024; `refs` names the kind), oldest
+# first. Read isolation (migration 0016): the policies keep the versions the caller may see (a CI version by its owner
+# when written, a relationship version by its two ends, an identifier version by the owner of the CI). The version
+# that moved the CI in from an organization the caller cannot see shows no old values. `refs` names the organizations
+# and the product models (ADR 0021) whose ids are in the diff. A CI version with an empty diff only raised the
+# row_version for a change of its identifiers (cmdb.ci_identifier_touch, migration 0022): left out, the identifier
+# versions show the change.
 HISTORY = """
 select case when exists (select 1 from cmdb.ci where id = %(id)s) then
-    (select coalesce(jsonb_agg(v.item order by v.at, v.version), '[]'::jsonb) from (
+    (select coalesce(jsonb_agg(v.item order by v.at, v.item ->> 'kind' = 'identifier', v.version), '[]'::jsonb) from (
         select h.valid_from as at, h.row_version as version, jsonb_build_object(
             'kind', 'ci', 'entity_id', h.ci_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
             'rel_type', null, 'diff', d.diff,
@@ -507,7 +519,7 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
                         then (select jsonb_object_agg(e.key, jsonb_build_array(null, e.value -> 1))
                               from jsonb_each(h.diff) e)
                         else h.diff end as diff) d
-        where h.ci_id = %(id)s
+        where h.ci_id = %(id)s and not (h.op = 'U' and h.diff = '{}'::jsonb)
         union all
         select h.valid_from, h.row_version, jsonb_build_object(
             'kind', 'relationship', 'entity_id', h.rel_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
@@ -518,6 +530,22 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
                                              'ticket_ref', cs.ticket_ref, 'request_id', cs.request_id))
         from cmdb.ci_rel_history h join cmdb.change_set cs on cs.id = h.change_set_id
         where h.snapshot ->> 'source_ci_id' = %(id)s::text or h.snapshot ->> 'target_ci_id' = %(id)s::text
+        union all
+        -- Shown after the version of the CI written by the same change, which its trigger writes at the end of the
+        -- statement: a new item shows "Created" first, then its identifiers.
+        select t.at, h.row_version, jsonb_build_object(
+            'kind', 'identifier', 'entity_id', h.identifier_id, 'version', h.row_version, 'op', h.op, 'at', t.at,
+            'rel_type', null, 'diff', h.diff,
+            'refs', (select jsonb_build_object(k.code, k.label) from cmdb.identifier_kind k
+                     where k.code = h.snapshot ->> 'kind'),
+            'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'actor_subject', cs.actor_subject,
+                                             'origin', cs.origin, 'reason', cs.reason,
+                                             'ticket_ref', cs.ticket_ref, 'request_id', cs.request_id))
+        from cmdb.ci_identifier_history h join cmdb.change_set cs on cs.id = h.change_set_id
+        cross join lateral (
+            select greatest(h.at, (select max(c.valid_from) from cmdb.ci_history c
+                                   where c.ci_id = h.ci_id and c.change_set_id = h.change_set_id)) as at) t
+        where h.ci_id = %(id)s
     ) v)
 end
 """
@@ -1064,4 +1092,141 @@ select jsonb_build_object(
         'product_model', cmdb.product_model_ref(p.product_model_id),
         'os_model', cmdb.product_model_ref(p.os_model_id))
         order by p.end_of_support, lower(p.name), p.id), '[]'::jsonb) from page p))
+"""
+
+
+# --- Identifiers, uniqueness rules and duplicates (migration 0022, ADR 0024) ------------------------------------------
+
+IDENTIFIER_KINDS = """
+select coalesce(jsonb_agg(jsonb_build_object('code', k.code, 'label', k.label, 'normalize', k.normalize,
+                                             'description', k.description) order by k.sort_order, k.code), '[]'::jsonb)
+from cmdb.identifier_kind k
+"""
+
+# Null when the CI does not exist or the caller may not read it (read isolation): the API answers 404.
+CI_IDENTIFIERS = """
+select case when exists (select 1 from cmdb.ci where id = %(ci)s) then cmdb.ci_identifier_list(%(ci)s) end
+"""
+
+# Null when the CI does not exist or the caller may not read it (cmdb.ci_identifier_add and cmdb.ci_identifier_remove,
+# migration 0022: they lock cmdb.ci before cmdb.ci_identifier, as every other writer of identifiers). The triggers
+# check the rights, the value and the uniqueness rules.
+ADD_IDENTIFIER = "select cmdb.ci_identifier_add(%(ci)s, %(kind)s, %(value)s, %(source)s)"
+REMOVE_IDENTIFIER = "select cmdb.ci_identifier_remove(%(ci)s, %(id)s)"
+
+UNIQUENESS_RULES = """
+select coalesce(jsonb_agg(cmdb.uniqueness_rule_json(r) order by k.label, r.id), '[]'::jsonb)
+from cmdb.uniqueness_rule r join cmdb.ci_class k on k.id = r.class_id
+"""
+CREATE_UNIQUENESS_RULE = """
+select cmdb.uniqueness_rule_create(%(class)s::text, %(identifier_kind)s::text, %(attribute)s::text, %(scope)s::text)
+"""
+DELETE_UNIQUENESS_RULE = "delete from cmdb.uniqueness_rule where id = %(id)s returning id"
+UNIQUENESS_RULE_HISTORY = "select cmdb.uniqueness_rule_history_list(%(limit)s)"
+
+# Pairs of live CIs that may be the same thing, with the reasons, as the caller: row level security keeps the CIs of
+# the read scope, so a pair is shown only when both items are readable. Reasons:
+# - `identifier`: they share a normalized identifier (index ci_identifier_value). Each CI of a group is paired with the
+#   first of the group (the oldest), so a value 100 items share gives 99 pairs, not 4,950.
+# - `same_name`: same class, same name once case, spaces and punctuation are left out (`web-01`, `WEB01`). As for an
+#   identifier, each CI is paired with the oldest of its group: 2,000 laptops named "Laptop" give 1,999 pairs.
+# - `similar_name`: same class, same digits, and a trigram similarity of the names of at least 0.8 (pg_trgm), for
+#   typos. The digits must match, so numbered names (`srv-0001`, `srv-0002`) are not pairs.
+# The cost of the names stays near linear. A group of names (same class and digits) of at most 50 items compares each
+# pair. A larger one (many names without digits, such as "portal") first keeps the candidate pairs with a prefix
+# filter: the similarity is (shared trigrams) / (all trigrams of both) (show_trgm), so two names at 0.8 or more share at
+# least one of the n - ceil(0.8 n) + 1 rarest trigrams of each (n: its number of trigrams; rarest within the group).
+# Only those candidates are compared. The trigram index of migration 0006 does not help here: its operator `%` is not
+# leakproof, so row level security keeps it from the index for a scoped caller, and one index lookup per name was
+# slower than this. Every step is a hash join or a sort, as the caller (no SECURITY DEFINER).
+# In a pair, `a` is the older item (created first; then the lower id), so both reasons of one pair meet in one row.
+# `class` (with its subclasses) limits both items; null when that class does not exist. One page, the pairs with a
+# shared identifier first, and the total (pairs is computed once). The documents of the items of the page are one
+# jsonb object by id: a join there made the planner expect a million rows and compile the query (JIT, 100 ms).
+DUPLICATES = """
+with cls as (select path from cmdb.ci_class where code = %(class)s::text),
+live as materialized (
+    select c.id, c.class_id, c.name, c.org_id, c.lifecycle, c.created_at
+    from cmdb.ci c
+    where c.deleted_at is null
+      and (%(class)s::text is null
+           or c.class_id in (select k.id from cmdb.ci_class k, cls where k.path <@ cls.path))),
+shared as (
+    select i.kind, i.normalized, array_agg(i.ci_id order by l.created_at, l.id) as ids
+    from cmdb.ci_identifier i join live l on l.id = i.ci_id
+    group by i.kind, i.normalized
+    having count(*) > 1),
+by_identifier as (
+    select s.ids[1] as a, b.id as b,
+           jsonb_build_object('reason', 'identifier', 'kind', s.kind, 'value', s.normalized) as reason
+    from shared s cross join lateral unnest(s.ids[2:]) as b(id)),
+named as materialized (
+    select n.*, count(*) over (partition by n.class_id, n.digits) as group_size
+    from (select l.id, l.class_id, l.created_at, lower(l.name) as lname,
+                 lower(regexp_replace(l.name, '[^[:alnum:]]', '', 'g')) as tight,
+                 regexp_replace(l.name, '[^0-9]', '', 'g') as digits
+          from live l) n),
+same_name as (
+    select n.id, first_value(n.id) over (partition by n.class_id, n.tight order by n.created_at, n.id) as first
+    from named n
+    where n.tight <> ''),
+grams as materialized (
+    select n.id, n.class_id, n.digits, n.created_at, g.gram
+    from named n cross join lateral unnest(show_trgm(n.lname)::text[] collate "C") as g(gram)
+    where n.group_size > 50),
+prefix as (
+    select r.id, r.class_id, r.digits, r.created_at, r.gram
+    from (select g.*, row_number() over (partition by g.id order by f.n, g.gram) as pos,
+                 count(*) over (partition by g.id) as size
+          from grams g
+          join (select class_id, digits, gram, count(*) as n from grams group by class_id, digits, gram) f
+            on f.class_id = g.class_id and f.digits = g.digits and f.gram = g.gram) r
+    where r.pos <= r.size - ceil(0.8 * r.size) + 1),
+candidates as (
+    select a.id as a, b.id as b
+    from named a
+    join named b on b.class_id = a.class_id and b.digits = a.digits and (b.created_at, b.id) > (a.created_at, a.id)
+    where a.group_size <= 50 and b.group_size <= 50
+    union
+    select x.a, y.b
+    from (select array_agg(p.id order by p.created_at, p.id) as ids
+          from prefix p group by p.class_id, p.digits, p.gram having count(*) > 1) s
+    cross join lateral unnest(s.ids) with ordinality as x(a, i)
+    cross join lateral unnest(s.ids) with ordinality as y(b, j)
+    where x.i < y.j),
+by_name as (
+    select s.first as a, s.id as b, jsonb_build_object('reason', 'same_name') as reason
+    from same_name s where s.id <> s.first
+    union all
+    select a.id, b.id, jsonb_build_object('reason', 'similar_name',
+                                          'similarity', round(similarity(a.lname, b.lname)::numeric, 2))
+    from candidates s
+    join named a on a.id = s.a
+    join named b on b.id = s.b
+    where (b.created_at, b.id) > (a.created_at, a.id) and a.tight <> b.tight
+      and similarity(a.lname, b.lname) >= 0.8),
+pairs as materialized (
+    select p.a, p.b, jsonb_agg(p.reason order by p.reason ->> 'reason', p.reason ->> 'kind') as reasons,
+           bool_or(p.reason ->> 'reason' = 'identifier') as by_id
+    from (select * from by_identifier union all select * from by_name) p
+    group by p.a, p.b),
+page as (
+    select p.a, p.b, p.reasons, p.by_id, a.name as a_name
+    from pairs p join live a on a.id = p.a
+    order by p.by_id desc, lower(a.name), p.a, p.b
+    limit %(limit)s offset %(offset)s),
+item as (
+    select jsonb_object_agg(l.id, jsonb_build_object(
+               'id', l.id, 'name', l.name, 'class', k.code, 'class_label', k.label, 'lifecycle', l.lifecycle,
+               'organization_id', l.org_id, 'organization_name', o.name)) as docs
+    from (select a as id from page union select b from page) p
+    join live l on l.id = p.id
+    join cmdb.ci_class k on k.id = l.class_id
+    left join party.organization_info o on o.id = l.org_id)
+select case when %(class)s::text is null or exists (select 1 from cls) then jsonb_build_object(
+    'total', (select count(*) from pairs), 'limit', %(limit)s::int, 'offset', %(offset)s::int,
+    'pairs', (select coalesce(jsonb_agg(jsonb_build_object(
+                  'a', i.docs -> p.a::text, 'b', i.docs -> p.b::text, 'reasons', p.reasons)
+                  order by p.by_id desc, lower(p.a_name), p.a, p.b), '[]'::jsonb)
+              from page p, item i)) end
 """

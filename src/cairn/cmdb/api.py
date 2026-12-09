@@ -30,6 +30,11 @@ _ERRORS: dict[int | str, dict[str, object]] = {
 }
 
 
+_DUPLICATE = (
+    "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names "
+    "that item only when you may read it"
+)
+
 Criticality = Literal["critical", "high", "medium", "low"]
 """Business criticality of a CI (ADR 0018), from the highest to the lowest."""
 
@@ -54,6 +59,30 @@ class ProductModelRef(BaseModel):
     eol_status: EolStatus
 
 
+IdentifierKindCode = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", min_length=1, max_length=50)]
+
+
+class IdentifierIn(BaseModel):
+    """An identifier of a CI (ADR 0024): its kind (`GET /identifier-kinds`) and its value as written."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: IdentifierKindCode
+    value: str = Field(min_length=1, max_length=500)
+    source: str | None = Field(default=None, max_length=100, description="Where the value comes from (free text)")
+
+
+class Identifier(BaseModel):
+    id: uuid.UUID
+    kind: str
+    kind_label: str
+    value: str = Field(description="As written")
+    normalized: str = Field(description="As it compares: the kind says how (case, separators of a MAC address...)")
+    source: str | None
+    row_version: int
+    created_at: datetime
+    updated_at: datetime
+
+
 class CIIn(BaseModel):
     """A CI to create. `attrs` must be defined by the class (or an ancestor) and well typed."""
 
@@ -73,6 +102,9 @@ class CIIn(BaseModel):
     )
     os_model_id: uuid.UUID | None = Field(
         default=None, description="The product model of its operating system, of a kind its class takes"
+    )
+    identifiers: list[IdentifierIn] | None = Field(
+        default=None, max_length=100, description="Its identifiers (ADR 0024), checked against the uniqueness rules"
     )
 
 
@@ -94,6 +126,13 @@ class CIPatch(BaseModel):
     )
     os_model_id: uuid.UUID | None = Field(
         default=None, description="The model of its operating system. Sent as null, it removes it"
+    )
+    identifiers: list[IdentifierIn] | None = Field(
+        default=None,
+        max_length=100,
+        description="All the identifiers of the CI (ADR 0024): those it has and the list does not give are removed. "
+        "Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of "
+        "identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`",
     )
     row_version: int | None = Field(
         default=None, ge=1, le=2_147_483_647, description="Change the CI only if it is still at this version; else 409"
@@ -134,6 +173,7 @@ class CI(BaseModel):
         default=None, description="The earliest end of support of its product model and operating system"
     )
     eol_status: EolStatus = Field(default="unknown", description="Where `end_of_support` stands")
+    identifiers: list[Identifier] = Field(default_factory=list, description="Its identifiers (ADR 0024)")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -545,7 +585,17 @@ def _or_422(row: object | None, what: str) -> object:
     return row
 
 
-@router.post("/cis", operation_id="create_ci", status_code=201, responses={403: _ERRORS[403], 422: _ERRORS[422]})
+def _identifiers(items: list[IdentifierIn] | None) -> object:
+    """A list of identifiers as a query parameter; None leaves them as they are."""
+    return None if items is None else store.json_array_param([i.model_dump(exclude_unset=True) for i in items])
+
+
+@router.post(
+    "/cis",
+    operation_id="create_ci",
+    status_code=201,
+    responses={403: _ERRORS[403], 409: {"description": _DUPLICATE}, 422: _ERRORS[422]},
+)
 async def create_ci(
     body: CIIn,
     request: Request,
@@ -568,6 +618,7 @@ async def create_ci(
                 "criticality": body.criticality,
                 "product_model": body.product_model_id,
                 "os_model": body.os_model_id,
+                "identifiers": _identifiers(body.identifiers),
             },
         )
     return CI.model_validate(_or_422(row, "class"))
@@ -632,7 +683,12 @@ async def get_ci(ci_id: uuid.UUID, request: Request) -> CI:
 @router.patch(
     "/cis/{ci_id}",
     operation_id="update_ci",
-    responses={403: _ERRORS[403], 404: _ERRORS[404], 409: _ERRORS[409], 422: _ERRORS[422]},
+    responses={
+        403: _ERRORS[403],
+        404: _ERRORS[404],
+        409: {"description": "The CI changed since `row_version`: read it again. Or: " + _DUPLICATE},
+        422: _ERRORS[422],
+    },
 )
 async def update_ci(
     ci_id: uuid.UUID,
@@ -643,7 +699,8 @@ async def update_ci(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> CI:
-    """Change the name, lifecycle, attributes, owner organization, business criticality or product models of a CI.
+    """Change the name, lifecycle, attributes, owner organization, business criticality, product models or
+    identifiers of a CI.
 
     Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
     """
@@ -663,6 +720,7 @@ async def update_ci(
                 "product_model": body.product_model_id,
                 "os_model_set": "os_model_id" in body.model_fields_set,
                 "os_model": body.os_model_id,
+                "identifiers": _identifiers(body.identifiers),
                 "row_version": body.row_version,
             },
         )
@@ -965,6 +1023,10 @@ async def import_cis(
 
     `product_model` and `os` name the product model of the item and of its operating system (ADR 0021):
     `manufacturer/model`, or `manufacturer/model/version` for a model with a version.
+
+    `identifier:<kind>` (for example `identifier:serial_number`, see `GET /identifier-kinds`) adds that identifier to
+    the item (ADR 0024); an identifier the item has already changes nothing. A value another item holds under a
+    uniqueness rule is an error of the row when you may read that item; otherwise the import is refused (409).
 
     `organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several
     have that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.
@@ -2385,6 +2447,243 @@ async def end_of_support(
     async with store.session(request) as s:
         row = await s.fetch("end of support report", store.END_OF_SUPPORT, params)
     return EndOfSupportReport.model_validate(row)
+
+
+# --- Identifiers, uniqueness rules and duplicates (ADR 0024) ---------------------------------------------------------
+
+UniquenessScope = Literal["global", "organization"]
+"""Where values must differ: over all organizations, or within each organization."""
+
+_IDENTIFIER_ERRORS: dict[int | str, dict[str, object]] = {
+    403: _ERRORS[403],
+    404: _ERRORS[404],
+    409: {"description": _DUPLICATE + ", or the item has this identifier already"},
+    422: {"description": "Unknown kind, a value not valid for its kind, or a deleted item"},
+}
+_UNIQUE_RULE_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only administrators change uniqueness rules"},
+    404: {"description": "No such rule"},
+    409: {"description": "The rule exists already"},
+    422: {"description": "Unknown class, kind or attribute, or live items share a value (the message names up to 3)"},
+}
+
+
+class IdentifierKind(BaseModel):
+    code: str
+    label: str
+    normalize: Literal["upper", "lower", "fqdn", "mac", "exact"] = Field(
+        description="How values compare: `upper` and `lower` ignore case, `fqdn` also a trailing dot, `mac` the "
+        "separators (written `aa:bb:cc:dd:ee:ff`), `exact` only spaces around"
+    )
+    description: str | None
+
+
+class UniquenessRule(BaseModel):
+    id: int
+    class_: str = Field(alias="class", description="The rule covers the items of this class and of its subclasses")
+    class_label: str
+    identifier_kind: str | None = Field(description="The kind of identifier whose values must differ")
+    attribute: str | None = Field(description="Or the attribute whose values must differ; `name` is the name")
+    field_label: str = Field(description="What must differ, in words: `serial number`, `name`, `attribute FQDN`")
+    scope: UniquenessScope
+    created_at: datetime
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class UniquenessRuleIn(BaseModel):
+    """A new rule: one identifier kind or one attribute. A rule never changes: delete it and add another."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    class_: str = Field(alias="class", min_length=1, max_length=100, description="Code of a class")
+    identifier_kind: IdentifierKindCode | None = None
+    attribute: IdentifierKindCode | None = Field(
+        default=None, description="An attribute the class has (its own or inherited), or `name`"
+    )
+    scope: UniquenessScope = "global"
+
+
+class UniquenessRuleChange(BaseModel):
+    id: int
+    at: datetime
+    rule_id: int
+    op: Literal["I", "D"] = Field(description="`I` added, `D` deleted")
+    rule: dict[str, JsonValue] = Field(description="The rule: class, identifier_kind, attribute, scope (codes)")
+    change_set: ChangeSet | None = Field(description="Who and why; null for a change made in the database directly")
+
+
+class DuplicateItem(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    class_label: str
+    lifecycle: str
+    organization_id: uuid.UUID | None
+    organization_name: str | None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class DuplicateReason(BaseModel):
+    reason: Literal["identifier", "same_name", "similar_name"] = Field(
+        description="`identifier`: they share an identifier; `same_name`: same class and the same name once case, "
+        "spaces and punctuation are left out; `similar_name`: same class, same digits, names alike (typos)"
+    )
+    kind: str | None = Field(default=None, description="For `identifier`: its kind")
+    value: str | None = Field(default=None, description="For `identifier`: the normalized value they share")
+    similarity: float | None = Field(default=None, description="For `similar_name`: from 0.8 to 1")
+
+
+class DuplicatePair(BaseModel):
+    a: DuplicateItem = Field(description="The older item (for a shared identifier: the first that had it)")
+    b: DuplicateItem
+    reasons: list[DuplicateReason]
+
+
+class DuplicatesReport(BaseModel):
+    total: int = Field(description="Pairs found, all pages together")
+    limit: int
+    offset: int
+    pairs: list[DuplicatePair] = Field(description="Pairs with a shared identifier first, then by name")
+
+
+@router.get("/identifier-kinds", operation_id="list_identifier_kinds")
+async def list_identifier_kinds(request: Request) -> list[IdentifierKind]:
+    """The kinds of identifier, in their order. Any role may read them."""
+    async with store.session(request) as s:
+        row = await s.fetch("identifier kinds", store.IDENTIFIER_KINDS)
+    return [IdentifierKind.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/cis/{ci_id}/identifiers", operation_id="ci_identifiers", responses={404: _ERRORS[404]})
+async def ci_identifiers(ci_id: uuid.UUID, request: Request) -> list[Identifier]:
+    """The identifiers of a CI, by kind then value."""
+    async with store.session(request) as s:
+        row = await s.fetch("ci identifiers", store.CI_IDENTIFIERS, {"ci": ci_id})
+    return [Identifier.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+@router.post("/cis/{ci_id}/identifiers", operation_id="add_identifier", status_code=201, responses=_IDENTIFIER_ERRORS)
+async def add_identifier(
+    ci_id: uuid.UUID,
+    body: IdentifierIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Identifier:
+    """Add an identifier to a CI. Changing the identifiers of a CI is changing the CI: it needs the right `update` on
+    its class and write access to its organization. The uniqueness rules of its class apply (409)."""
+    params = {"ci": ci_id, "kind": body.kind, "value": body.value, "source": body.source}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("add identifier", store.ADD_IDENTIFIER, params)
+    return Identifier.model_validate(_or_404(row, "CI"))
+
+
+@router.delete(
+    "/cis/{ci_id}/identifiers/{identifier_id}",
+    operation_id="remove_identifier",
+    status_code=204,
+    responses={k: v for k, v in _IDENTIFIER_ERRORS.items() if k != 409},
+)
+async def remove_identifier(
+    ci_id: uuid.UUID,
+    identifier_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Remove an identifier of a CI. Its history stays."""
+    params = {"ci": ci_id, "id": identifier_id}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _or_404(await s.fetch("remove identifier", store.REMOVE_IDENTIFIER, params), "identifier")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/uniqueness-rules", operation_id="list_uniqueness_rules")
+async def list_uniqueness_rules(request: Request) -> list[UniquenessRule]:
+    """Every uniqueness rule, by class. Any role may read them."""
+    async with store.session(request) as s:
+        row = await s.fetch("uniqueness rules", store.UNIQUENESS_RULES)
+    return [UniquenessRule.model_validate(v) for v in _as_list(row)]
+
+
+@router.post(
+    "/uniqueness-rules",
+    operation_id="create_uniqueness_rule",
+    status_code=201,
+    responses={k: v for k, v in _UNIQUE_RULE_ERRORS.items() if k != 404},
+)
+async def create_uniqueness_rule(
+    body: UniquenessRuleIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> UniquenessRule:
+    """Add a rule (administrators only): the live items of a class and of its subclasses must have different values
+    of an identifier kind, or of an attribute, over all organizations or within each. Refused while live items share
+    a value: see `GET /reports/duplicates`."""
+    params = {
+        "class": body.class_,
+        "identifier_kind": body.identifier_kind,
+        "attribute": body.attribute,
+        "scope": body.scope,
+    }
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create uniqueness rule", store.CREATE_UNIQUENESS_RULE, params)
+    return UniquenessRule.model_validate(_or_422(row, "class"))
+
+
+@router.delete(
+    "/uniqueness-rules/{rule_id}",
+    operation_id="delete_uniqueness_rule",
+    status_code=204,
+    responses={k: v for k, v in _UNIQUE_RULE_ERRORS.items() if k in (403, 404)},
+)
+async def delete_uniqueness_rule(
+    rule_id: int,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Delete a rule (administrators only)."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _or_404(await s.fetch("delete uniqueness rule", store.DELETE_UNIQUENESS_RULE, {"id": rule_id}), "rule")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/uniqueness-rules/history", operation_id="uniqueness_rule_history")
+async def uniqueness_rule_history(
+    request: Request, limit: Annotated[int, Query(ge=1, le=1000)] = 100
+) -> list[UniquenessRuleChange]:
+    """The latest rules added and deleted, newest first."""
+    async with store.session(request) as s:
+        row = await s.fetch("uniqueness rule history", store.UNIQUENESS_RULE_HISTORY, {"limit": limit})
+    return [UniquenessRuleChange.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/reports/duplicates", operation_id="duplicates", responses={422: _ERRORS[422]})
+async def duplicates(
+    request: Request,
+    class_: Annotated[
+        str | None, Query(alias="class", description="Class code; its subclasses are included", max_length=100)
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> DuplicatesReport:
+    """Pairs of live CIs you may read that may be the same thing: they share an identifier, or they are of the same
+    class with the same or a very similar name. A candidate, never a merge: check each pair."""
+    params = {"class": class_ or None, "limit": limit, "offset": offset}
+    async with store.session(request) as s:
+        row = await s.fetch("duplicates report", store.DUPLICATES, params)
+    return DuplicatesReport.model_validate(_or_422(row, "class"))
 
 
 def _as_list(value: object) -> list[object]:

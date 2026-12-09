@@ -371,6 +371,12 @@ export type Ci = {
      */
     id: string;
     /**
+     * Identifiers
+     *
+     * Its identifiers (ADR 0024)
+     */
+    identifiers?: Array<Identifier>;
+    /**
      * Lifecycle
      */
     lifecycle: string;
@@ -505,6 +511,12 @@ export type CiIn = {
      */
     criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
     /**
+     * Identifiers
+     *
+     * Its identifiers (ADR 0024), checked against the uniqueness rules
+     */
+    identifiers?: Array<IdentifierIn> | null;
+    /**
      * Lifecycle
      *
      * Lifecycle state code; the database default is `planned`
@@ -576,6 +588,12 @@ export type CiPatch = {
      * Business criticality (ADR 0018). Sent as null, it removes the criticality
      */
     criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Identifiers
+     *
+     * All the identifiers of the CI (ADR 0024): those it has and the list does not give are removed. Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`
+     */
+    identifiers?: Array<IdentifierIn> | null;
     /**
      * Lifecycle
      */
@@ -1169,6 +1187,111 @@ export type DependencyCi = {
 };
 
 /**
+ * DuplicateItem
+ */
+export type DuplicateItem = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id: string | null;
+    /**
+     * Organization Name
+     */
+    organization_name: string | null;
+};
+
+/**
+ * DuplicatePair
+ */
+export type DuplicatePair = {
+    /**
+     * The older item (for a shared identifier: the first that had it)
+     */
+    a: DuplicateItem;
+    b: DuplicateItem;
+    /**
+     * Reasons
+     */
+    reasons: Array<DuplicateReason>;
+};
+
+/**
+ * DuplicateReason
+ */
+export type DuplicateReason = {
+    /**
+     * Kind
+     *
+     * For `identifier`: its kind
+     */
+    kind?: string | null;
+    /**
+     * Reason
+     *
+     * `identifier`: they share an identifier; `same_name`: same class and the same name once case, spaces and punctuation are left out; `similar_name`: same class, same digits, names alike (typos)
+     */
+    reason: 'identifier' | 'same_name' | 'similar_name';
+    /**
+     * Similarity
+     *
+     * For `similar_name`: from 0.8 to 1
+     */
+    similarity?: number | null;
+    /**
+     * Value
+     *
+     * For `identifier`: the normalized value they share
+     */
+    value?: string | null;
+};
+
+/**
+ * DuplicatesReport
+ */
+export type DuplicatesReport = {
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Pairs
+     *
+     * Pairs with a shared identifier first, then by name
+     */
+    pairs: Array<DuplicatePair>;
+    /**
+     * Total
+     *
+     * Pairs found, all pages together
+     */
+    total: number;
+};
+
+/**
  * EffectiveRights
  */
 export type EffectiveRights = {
@@ -1507,6 +1630,98 @@ export type Health = {
      * Status
      */
     status: 'ok' | 'unavailable';
+};
+
+/**
+ * Identifier
+ */
+export type Identifier = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Kind Label
+     */
+    kind_label: string;
+    /**
+     * Normalized
+     *
+     * As it compares: the kind says how (case, separators of a MAC address...)
+     */
+    normalized: string;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Source
+     */
+    source: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Value
+     *
+     * As written
+     */
+    value: string;
+};
+
+/**
+ * IdentifierIn
+ *
+ * An identifier of a CI (ADR 0024): its kind (`GET /identifier-kinds`) and its value as written.
+ */
+export type IdentifierIn = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Source
+     *
+     * Where the value comes from (free text)
+     */
+    source?: string | null;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * IdentifierKind
+ */
+export type IdentifierKind = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Normalize
+     *
+     * How values compare: `upper` and `lower` ignore case, `fqdn` also a trailing dot, `mac` the separators (written `aa:bb:cc:dd:ee:ff`), `exact` only spaces around
+     */
+    normalize: 'upper' | 'lower' | 'fqdn' | 'mac' | 'exact';
 };
 
 /**
@@ -4173,6 +4388,116 @@ export type TeamSummary = {
 };
 
 /**
+ * UniquenessRule
+ */
+export type UniquenessRule = {
+    /**
+     * Attribute
+     *
+     * Or the attribute whose values must differ; `name` is the name
+     */
+    attribute: string | null;
+    /**
+     * Class
+     *
+     * The rule covers the items of this class and of its subclasses
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Field Label
+     *
+     * What must differ, in words: `serial number`, `name`, `attribute FQDN`
+     */
+    field_label: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Identifier Kind
+     *
+     * The kind of identifier whose values must differ
+     */
+    identifier_kind: string | null;
+    /**
+     * Scope
+     */
+    scope: 'global' | 'organization';
+};
+
+/**
+ * UniquenessRuleChange
+ */
+export type UniquenessRuleChange = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Who and why; null for a change made in the database directly
+     */
+    change_set: ChangeSet | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Op
+     *
+     * `I` added, `D` deleted
+     */
+    op: 'I' | 'D';
+    /**
+     * Rule
+     *
+     * The rule: class, identifier_kind, attribute, scope (codes)
+     */
+    rule: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Rule Id
+     */
+    rule_id: number;
+};
+
+/**
+ * UniquenessRuleIn
+ *
+ * A new rule: one identifier kind or one attribute. A rule never changes: delete it and add another.
+ */
+export type UniquenessRuleIn = {
+    /**
+     * Attribute
+     *
+     * An attribute the class has (its own or inherited), or `name`
+     */
+    attribute?: string | null;
+    /**
+     * Class
+     *
+     * Code of a class
+     */
+    class: string;
+    /**
+     * Identifier Kind
+     */
+    identifier_kind?: string | null;
+    /**
+     * Scope
+     */
+    scope?: 'global' | 'organization';
+};
+
+/**
  * ValidationError
  */
 export type ValidationError = {
@@ -4522,6 +4847,10 @@ export type CreateCiErrors = {
      */
     403: unknown;
     /**
+     * An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it
+     */
+    409: unknown;
+    /**
      * Unknown attribute, wrong type, class pair no rule allows, or invalid request
      */
     422: unknown;
@@ -4710,7 +5039,7 @@ export type UpdateCiErrors = {
      */
     404: unknown;
     /**
-     * The CI changed since `row_version`: read it again
+     * The CI changed since `row_version`: read it again. Or: An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it
      */
     409: unknown;
     /**
@@ -5261,6 +5590,202 @@ export type HistoryResponses = {
 };
 
 export type HistoryResponse = HistoryResponses[keyof HistoryResponses];
+
+export type CiIdentifiersData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/identifiers';
+};
+
+export type CiIdentifiersErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiIdentifiersError = CiIdentifiersErrors[keyof CiIdentifiersErrors];
+
+export type CiIdentifiersResponses = {
+    /**
+     * Response Ci Identifiers
+     *
+     * Successful Response
+     */
+    200: Array<Identifier>;
+};
+
+export type CiIdentifiersResponse = CiIdentifiersResponses[keyof CiIdentifiersResponses];
+
+export type AddIdentifierData = {
+    body: IdentifierIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/identifiers';
+};
+
+export type AddIdentifierErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it, or the item has this identifier already
+     */
+    409: unknown;
+    /**
+     * Unknown kind, a value not valid for its kind, or a deleted item
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddIdentifierResponses = {
+    /**
+     * Successful Response
+     */
+    201: Identifier;
+};
+
+export type AddIdentifierResponse = AddIdentifierResponses[keyof AddIdentifierResponses];
+
+export type RemoveIdentifierData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+        /**
+         * Identifier Id
+         */
+        identifier_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/identifiers/{identifier_id}';
+};
+
+export type RemoveIdentifierErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Unknown kind, a value not valid for its kind, or a deleted item
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveIdentifierResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemoveIdentifierResponse = RemoveIdentifierResponses[keyof RemoveIdentifierResponses];
 
 export type ImpactData = {
     body?: never;
@@ -5913,6 +6438,39 @@ export type HealthzResponses = {
 };
 
 export type HealthzResponse = HealthzResponses[keyof HealthzResponses];
+
+export type ListIdentifierKindsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/identifier-kinds';
+};
+
+export type ListIdentifierKindsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListIdentifierKindsResponses = {
+    /**
+     * Response List Identifier Kinds
+     *
+     * Successful Response
+     */
+    200: Array<IdentifierKind>;
+};
+
+export type ListIdentifierKindsResponse = ListIdentifierKindsResponses[keyof ListIdentifierKindsResponses];
 
 export type ImportCisData = {
     /**
@@ -9401,6 +9959,56 @@ export type GetRelationshipResponses = {
 
 export type GetRelationshipResponse = GetRelationshipResponses[keyof GetRelationshipResponses];
 
+export type DuplicatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Class
+         *
+         * Class code; its subclasses are included
+         */
+        class?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/reports/duplicates';
+};
+
+export type DuplicatesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Unknown attribute, wrong type, class pair no rule allows, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DuplicatesResponses = {
+    /**
+     * Successful Response
+     */
+    200: DuplicatesReport;
+};
+
+export type DuplicatesResponse = DuplicatesResponses[keyof DuplicatesResponses];
+
 export type EndOfSupportData = {
     body?: never;
     path?: never;
@@ -10229,6 +10837,220 @@ export type UpdateTeamMemberResponses = {
 };
 
 export type UpdateTeamMemberResponse = UpdateTeamMemberResponses[keyof UpdateTeamMemberResponses];
+
+export type ListUniquenessRulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/uniqueness-rules';
+};
+
+export type ListUniquenessRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListUniquenessRulesResponses = {
+    /**
+     * Response List Uniqueness Rules
+     *
+     * Successful Response
+     */
+    200: Array<UniquenessRule>;
+};
+
+export type ListUniquenessRulesResponse = ListUniquenessRulesResponses[keyof ListUniquenessRulesResponses];
+
+export type CreateUniquenessRuleData = {
+    body: UniquenessRuleIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/uniqueness-rules';
+};
+
+export type CreateUniquenessRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators change uniqueness rules
+     */
+    403: unknown;
+    /**
+     * The rule exists already
+     */
+    409: unknown;
+    /**
+     * Unknown class, kind or attribute, or live items share a value (the message names up to 3)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateUniquenessRuleResponses = {
+    /**
+     * Successful Response
+     */
+    201: UniquenessRule;
+};
+
+export type CreateUniquenessRuleResponse = CreateUniquenessRuleResponses[keyof CreateUniquenessRuleResponses];
+
+export type UniquenessRuleHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/uniqueness-rules/history';
+};
+
+export type UniquenessRuleHistoryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UniquenessRuleHistoryError = UniquenessRuleHistoryErrors[keyof UniquenessRuleHistoryErrors];
+
+export type UniquenessRuleHistoryResponses = {
+    /**
+     * Response Uniqueness Rule History
+     *
+     * Successful Response
+     */
+    200: Array<UniquenessRuleChange>;
+};
+
+export type UniquenessRuleHistoryResponse = UniquenessRuleHistoryResponses[keyof UniquenessRuleHistoryResponses];
+
+export type DeleteUniquenessRuleData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Rule Id
+         */
+        rule_id: number;
+    };
+    query?: never;
+    url: '/uniqueness-rules/{rule_id}';
+};
+
+export type DeleteUniquenessRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators change uniqueness rules
+     */
+    403: unknown;
+    /**
+     * No such rule
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteUniquenessRuleError = DeleteUniquenessRuleErrors[keyof DeleteUniquenessRuleErrors];
+
+export type DeleteUniquenessRuleResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteUniquenessRuleResponse = DeleteUniquenessRuleResponses[keyof DeleteUniquenessRuleResponses];
 
 export type GetWriteScopeData = {
     body?: never;

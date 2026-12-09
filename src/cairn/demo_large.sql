@@ -29,6 +29,7 @@
 --   software          400    each installed on (runs on) 8 hosts; prod instances depend on one of 001-040
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
+-- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
 --
 -- Owners (ADR 0017): applications, their instances, database instances and business services belong to the four
 -- business units of the small demo estate (number in the name mod 4); everything else is shared infrastructure of
@@ -294,7 +295,26 @@ where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
 
+-- Identifiers (ADR 0024): a serial number for every server, a host name and a MAC address for every VM. VMs 0500,
+-- 1000, 1500 and 2000 have the host name of the VM before them, so the duplicates report has pairs to show.
+insert into cmdb.ci_identifier (ci_id, kind, value, source)
+select c.id, v.kind, v.value, 'demo'
+from (
+    select 'demo-big-srv-' || to_char(n, 'FM0000') as name, 'serial_number' as kind,
+           'DBSN' || to_char(n, 'FM000000') as value
+    from generate_series(1, 400) as n
+    union all
+    select 'demo-big-vm-' || to_char(n, 'FM0000'), 'hostname',
+           'demo-big-vm-' || to_char(case when n % 500 = 0 then n - 1 else n end, 'FM0000') || '.demo.example'
+    from generate_series(1, 2100) as n
+    union all
+    select 'demo-big-vm-' || to_char(n, 'FM0000'), 'mac_address', '005056' || lpad(to_hex(n), 6, '0')
+    from generate_series(1, 2100) as n) v
+join cmdb.ci c on c.name = v.name and c.deleted_at is null
+where not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = v.kind);
+
 -- Fresh statistics, so a plan check right after the load sees the real table sizes.
+analyze cmdb.ci_identifier;
 analyze cmdb.ci_rel;
 analyze cmdb.ci_history;
 analyze cmdb.ci_rel_history;

@@ -66,7 +66,8 @@ Read this file before you change SQL, a `store.py` file or a migration.
    about 100 lines.
 10. **Business rule errors use SQLSTATE `CMD01`** with a plain message.
     A write the caller's rights do not allow uses `CMD03` (403, ADR 0013);
-    a change of the rights from a stale version uses `CMD04` (409).
+    a change of the rights from a stale version uses `CMD04` (409); a value
+    a uniqueness rule refuses uses `CMD05` (409, ADR 0024).
     Endpoints do not catch database errors; `store.session()` maps them to
     HTTP codes.
 11. **Every write has a change set.** Open the session with a `Change`
@@ -157,6 +158,17 @@ milliseconds from an application or a business service; the graph (`GET /cis/{id
 `demo-big-dc-1` (3 steps, 3,000 CIs reached, 200 drawn; almost all of it in the impact walk) and 20 milliseconds from
 `demo-big-srv-0001`. `tests/test_dependencies.py` checks them; set `CAIRN_GRAPH_EXPLAIN` to a file name to keep the
 plans.
+
+The duplicates report (`GET /reports/duplicates`, ADR 0024) groups the
+identifiers by normalized value (index on `ci_identifier (kind,
+normalized)`) and compares names within a class and the same digits with
+`pg_trgm`: about 80 milliseconds on the large seed for all classes and 30
+for virtual machines, where the seed gives every VM a host name and a MAC
+address and 4 VMs share a host name. Adding a rule on the MAC address of the
+2,000 VMs takes about 50 milliseconds, and the rule adds about 0.5
+milliseconds to a write of a VM. `tests/test_identifiers.py` checks the
+report on the large seed; set `CAIRN_DUPLICATES_EXPLAIN` to a file name to
+keep the plan.
 
 ## Known gaps
 
