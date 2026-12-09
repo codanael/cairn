@@ -74,6 +74,25 @@ pack is what is data, and what, if anything, needs code.
 - Pods and containers are not items: there are too many and they change
   every minute.
 
+## Database schemas (migration 0025)
+
+- One class, `database_schema` (a schema, or a database inside an instance),
+  with a size, a character set and the account that owns it.
+- A schema `runs_on` one database instance: the instance hosts it, and its
+  failure impacts the schema. An application or an application instance
+  `depends_on` the schemas it uses; an instance may also have a `data_flow`
+  to a schema, with its protocol and port (ADR 0024). The impact of an
+  instance now reaches the applications through their schemas.
+- Existing links from applications to database instances stay valid; a
+  schema is an extra, finer step that an estate may use or not.
+- The HA evaluation (`cmdb.ha_eval`) still reads `depends_on` from
+  applications to instances only: an application that depends on a schema is
+  not yet in the outcome of a failure scenario, only in the impact list. A
+  later change can follow schemas there.
+- Product owners get on schemas the rights they have on database instances
+  (create, change, delete, link), written without history as the seed of
+  migration 0011.
+
 ## Consequences
 
 - Most packs need no API or screen change: the item page, the forms, the CSV

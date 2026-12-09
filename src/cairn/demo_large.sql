@@ -32,6 +32,7 @@
 --   container_platform  2    demo-big-ocpc-1 and 2, with the OpenShift node VMs as members
 --   namespace          20    on the platforms; each OpenShift workload runs in one
 --   container_image    40    each with a digest; each workload uses one
+--   database_schema   100    on database instances 0001-0100; the prod instance of application n uses schema n
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
@@ -371,6 +372,37 @@ select c.id, 'image_digest', 'sha256:' || encode(sha256(convert_to(c.name, 'UTF8
 from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
 where k.code = 'container_image' and c.name like 'demo-big-img-%' and c.deleted_at is null
   and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = 'image_digest');
+
+-- Class pack: database schemas (migration 0025, ADR 0025). Schema n (0001-0100) runs on database instance n and
+-- belongs to its owner; the prod instance of application n depends on it.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, 'demo-big-sch-' || to_char(n, 'FM0000'), 'active',
+       jsonb_build_object('size_mb', n * 100, 'character_set', 'UTF8', 'schema_account', 'app_' || n), o.id
+from generate_series(1, 100) as n
+join cmdb.ci_class k on k.code = 'database_schema'
+join party.party o on o.kind = 'organization'
+ and o.external_id = (array['demo-org-commerce', 'demo-org-energy', 'demo-org-finance', 'demo-org-health'])[1 + n % 4]
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = 'demo-big-sch-' || to_char(n, 'FM0000')
+                  and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
+with
+links as (
+    select 'runs_on' as rel, 'demo-big-sch-' || to_char(n, 'FM0000') as source,
+           'demo-big-db-' || to_char(n, 'FM0000') as target
+    from generate_series(1, 100) as n
+    union all
+    select 'depends_on', 'demo-big-app-' || to_char(n, 'FM0000') || '-prod', 'demo-big-sch-' || to_char(n, 'FM0000')
+    from generate_series(1, 100) as n),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
 
 -- Fresh statistics, so a plan check right after the load sees the real table sizes.
 analyze cmdb.ci_identifier;

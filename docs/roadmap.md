@@ -149,7 +149,9 @@ items come after 2.2 and before 2.4.
   End-user devices; CI groups].
   Containers and images: migration 0024
   ([ADR 0025](adr/0025-class-packs.md)): container platforms, namespaces and
-  images with a digest, and the type `uses_image`.
+  images with a digest, and the type `uses_image`. Database schemas:
+  migration 0025, a schema runs on an instance and applications depend on
+  it.
 - 3.6 Allowed lifecycle transitions, retired items hidden by default, and a
   view of deleted items with restore [State machine; Obsolescence flag;
   Archive mode].

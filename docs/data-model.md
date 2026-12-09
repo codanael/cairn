@@ -150,6 +150,9 @@ Small packs of classes come with Cairn as metamodel data, one migration each
   namespace. A workload or an application instance `uses_image` a
   `container_image`, whose digest is an identifier (`image_digest`; a
   global rule is suggested). A bad image impacts who uses it.
+- **Database schemas.** A `database_schema` runs on one database instance;
+  applications and their instances depend on it (and may have a data flow to
+  it), so the impact of an instance reaches them through their schemas.
 
 ## Tenancy
 
