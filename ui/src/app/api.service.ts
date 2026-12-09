@@ -482,7 +482,7 @@ export class ApiService {
     return unwrap(() => ciGraph({ path: { ci_id: id }, query: { direction, depth, max_nodes: maxNodes } }));
   }
 
-  /** The IP addresses recorded in a subnet, by address (ADR 0025). */
+  /** The IP addresses recorded in a subnet, by address (ADR 0026). */
   subnetAddresses(id: string): Promise<SubnetAddresses> {
     return unwrap(() => subnetAddresses({ path: { ci_id: id } }));
   }

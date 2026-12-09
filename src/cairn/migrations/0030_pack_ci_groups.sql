@@ -1,4 +1,4 @@
--- Class pack: CI groups (roadmap 3.5, ADR 0025, section "CI groups").
+-- Class pack: CI groups (roadmap 3.5, ADR 0026, section "CI groups").
 --
 -- Data only (docs/data-model.md principle 1): a class, a lookup list, a relationship type, a relationship rule and a
 -- right. No table, no function.
@@ -13,7 +13,7 @@
 --   member and carries redundancy.
 -- - A product owner may delete the groups (create, update and link come from the `ci` right of migration 0011).
 --
--- The seed is written without metamodel history, as in migration 0023 (ADR 0025). A list made by an administrator
+-- The seed is written without metamodel history, as in migration 0023 (ADR 0026). A list made by an administrator
 -- with the same code is used as it is; a class `ci_group` or a relationship type `in_group` stops the migration with a
 -- plain message.
 --

@@ -1,4 +1,4 @@
--- Class pack: containers and images (roadmap 3.5, ADR 0025, section "Containers and images").
+-- Class pack: containers and images (roadmap 3.5, ADR 0026, section "Containers and images").
 --
 -- Data only (docs/data-model.md principle 1): classes, attributes, a lookup list, an identifier kind, a relationship
 -- type with one attribute, relationship rules and a product model rule. No table, no function.
@@ -9,7 +9,7 @@
 -- - `namespace`: a namespace (an OpenShift project) that runs on one platform. An OpenShift workload (migration 0005)
 --   runs in one namespace. Impact: platform -> namespace -> workload -> the instances that run on the workload.
 -- - `container_image`: an image in a registry. Its digest is an identifier (kind `image_digest`, lower case). No
---   uniqueness rule is seeded (ADR 0025); the suggested one is global, on `container_image`. A workload or an
+--   uniqueness rule is seeded (ADR 0026); the suggested one is global, on `container_image`. A workload or an
 --   instance `uses_image` an image, with the name of the container as an attribute of the relationship. Impact flows
 --   from the image to who uses it: a bad image (a CVE) reaches the workloads, then the applications and the business
 --   services.

@@ -1,4 +1,4 @@
-"""Class pack: containers and images (roadmap 3.5, ADR 0025, migration 0024).
+"""Class pack: containers and images (roadmap 3.5, ADR 0026, migration 0024).
 
 Container platforms, namespaces and container images are metamodel data: classes, attributes, a lookup list, an
 identifier kind (its uniqueness rule is left to administrators), the relationship type `uses_image` with an attribute,

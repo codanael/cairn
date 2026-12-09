@@ -8,7 +8,7 @@ applications, images)" of the iTop comparison: Cairn had OpenShift workloads
 only, with no platform, namespace or image. Images matter for the main use
 case: a CVE in an image reaches the workloads, the applications and the
 business services that use it. Decisions in
-[ADR 0025](../../../docs/adr/0025-class-packs.md), section "Containers and
+[ADR 0026](../../../docs/adr/0026-class-packs.md), section "Containers and
 images".
 
 ## What changes
@@ -18,7 +18,7 @@ images".
     `container_image`, with their attributes; a lookup list
     `container_distribution`
   - an identifier kind `image_digest` (the rule "one image per digest over
-    all organizations" is suggested, not seeded: ADR 0025)
+    all organizations" is suggested, not seeded: ADR 0026)
   - a relationship type `uses_image` (impact flows to who uses the image)
     with an attribute `container`
   - rules: a namespace runs on one platform, a workload runs in one

@@ -1,4 +1,4 @@
-"""Class pack: CI groups (roadmap 3.5, ADR 0025, migration 0030).
+"""Class pack: CI groups (roadmap 3.5, ADR 0026, migration 0030).
 
 A CI group is a class of its own: any CI may be in any number of groups through the relationship type `in_group`, and
 a group may be in another group. Being in a group carries no impact: the impact of a member does not reach the group

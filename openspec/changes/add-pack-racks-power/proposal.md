@@ -6,7 +6,7 @@ Roadmap item 3.5, fifth class pack. It closes the gap "Datacenters, racks,
 enclosures, power (PDU, power source)" of the iTop comparison: Cairn had
 datacenters and rooms, but no racks or power. A PDU or a UPS that fails
 impacts what it powers. Decisions in
-[ADR 0025](../../../docs/adr/0025-class-packs.md), section "Racks and
+[ADR 0026](../../../docs/adr/0026-class-packs.md), section "Racks and
 power".
 
 ## What changes

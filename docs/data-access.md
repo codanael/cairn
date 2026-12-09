@@ -170,7 +170,7 @@ milliseconds to a write of a VM. `tests/test_identifiers.py` checks the
 report on the large seed; set `CAIRN_DUPLICATES_EXPLAIN` to a file name to
 keep the plan.
 
-The addresses of a subnet (`GET /cis/{ci_id}/addresses`, ADR 0025) start
+The addresses of a subnet (`GET /cis/{ci_id}/addresses`, ADR 0026) start
 from the subnet and follow the index `ci_rel_in` to its `in_subnet`
 relationships: the large seed has 2 subnets of 200 addresses, and
 `tests/test_pack_network.py` keeps the list of one under 500 milliseconds.

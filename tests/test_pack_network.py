@@ -1,4 +1,4 @@
-"""Class pack: network devices, subnets and IP addresses, inventory only (roadmap 3.5, ADR 0025, migration 0026).
+"""Class pack: network devices, subnets and IP addresses, inventory only (roadmap 3.5, ADR 0026, migration 0026).
 
 Switches, routers, firewalls and load balancers, subnets and IP addresses are metamodel data. The database keeps an
 address inside the network of its subnet, the suggested rules keep a network and an address unique per organization,

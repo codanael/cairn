@@ -142,7 +142,7 @@ history ([ADR 0025](adr/0025-attributes-on-relationships.md)).
 ## Class packs
 
 Small packs of classes come with Cairn as metamodel data, one migration each
-([ADR 0025](adr/0025-class-packs.md)).
+([ADR 0026](adr/0026-class-packs.md)).
 
 - **Containers and images.** A `container_platform` (an OpenShift or
   Kubernetes cluster) has its nodes as members. A

@@ -9,7 +9,7 @@ export interface MemberClass {
 }
 
 /**
- * The members of a CI group (ADR 0025): the CIs linked to it by `in_group`, by class (largest class first, then by
+ * The members of a CI group (ADR 0026): the CIs linked to it by `in_group`, by class (largest class first, then by
  * code), each class sorted by name.
  */
 export function groupMembers(rels: CiRelationship[]): MemberClass[] {

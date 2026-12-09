@@ -1,4 +1,4 @@
-"""Class pack: end-user devices (roadmap 3.5, ADR 0025, migration 0029).
+"""Class pack: end-user devices (roadmap 3.5, ADR 0026, migration 0029).
 
 PCs, mobile phones, tablets and peripherals are metamodel data. Once an administrator adds the suggested rule, an IMEI
 is unique over all organizations; the person who uses a device is a contact with the role `device_user`; software runs

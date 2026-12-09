@@ -1,4 +1,4 @@
--- Class pack: network devices, subnets and IP addresses, inventory only (roadmap 3.5, ADR 0025, section "Network").
+-- Class pack: network devices, subnets and IP addresses, inventory only (roadmap 3.5, ADR 0026, section "Network").
 --
 -- Data (docs/data-model.md principle 1): classes, attributes, two lookup lists, two relationship types, rules and
 -- product model rules. Code: one check of integrity, in two triggers.
@@ -9,7 +9,7 @@
 --   the ports). Its product model is hardware or an appliance, its operating system an `os` model (ADR 0021).
 -- - `subnet`: a network (type `cidr`, required), a gateway and a VLAN number.
 -- - `ip_address`: an address (type `ip`, required), a DNS name and an allocation (lookup list `ip_allocation`). No
---   uniqueness rule is seeded (ADR 0025); the suggested ones are on the network and on the address, per organization
+--   uniqueness rule is seeded (ADR 0026); the suggested ones are on the network and on the address, per organization
 --   (two units may use the same private range). An address `in_subnet` one subnet, and is `assigned_to` one host or
 --   network device. Impact: a failed subnet impacts its addresses, a failed address the item it is assigned to.
 -- - The address of an IP address must be inside the network of its subnet (CMD01). Checked when the link is made or
@@ -19,14 +19,14 @@
 --   the new one: no address can fall outside); a smaller or another network is for callers who read every
 --   organization (CMD03). Advisory locks (per subnet, and per address for the link) make a link, a change of an
 --   address and a change of a network take turns, so two transactions at the same time cannot leave an address
---   outside (ADR 0025).
+--   outside (ADR 0026).
 -- - The addresses and networks of the pack (`address`, `network`, `gateway`, `management_ip`) are kept in one form:
 --   `host(v::inet)` for an address, `v::cidr::text` for a network (trigger ci_3_net_normalize). So `FD00:0:0::1` is
 --   stored as `fd00::1`, and the suggested uniqueness rules compare two ways to write one IPv6 address as equal.
 --
 -- Not here (inventory only, roadmap "Not planned"): DNS and DHCP, allocation of free addresses, interfaces as items.
 --
--- The seed is written without metamodel history, as in migration 0023 (ADR 0025). Lists made by an administrator
+-- The seed is written without metamodel history, as in migration 0023 (ADR 0026). Lists made by an administrator
 -- with the same codes are used as they are; a class or a relationship type with one of the new codes stops the
 -- migration with a plain message.
 --

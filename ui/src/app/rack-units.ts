@@ -21,7 +21,7 @@ function units(value: unknown): number | null {
 }
 
 /**
- * The units of a rack of `height` units (ADR 0025), from the items located in it: `position_u` is the lowest unit an
+ * The units of a rack of `height` units (ADR 0026), from the items located in it: `position_u` is the lowest unit an
  * item takes, `height_units` the number of units (1 when not given). The database keeps them inside the rack and free.
  */
 export function rackView(height: number, rels: CiRelationship[]): RackView {

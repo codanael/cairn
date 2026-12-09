@@ -1,4 +1,4 @@
--- Class pack: database schemas (roadmap 3.5, ADR 0025, section "Database schemas").
+-- Class pack: database schemas (roadmap 3.5, ADR 0026, section "Database schemas").
 --
 -- Data only (docs/data-model.md principle 1): a class, its attributes, relationship rules and the rights of product
 -- owners. No table, no function.
@@ -11,7 +11,7 @@
 -- - Product owners get on schemas the rights they have on database instances (migration 0011): create, change,
 --   delete and link. Written without history, as the seed of migration 0011.
 --
--- The seed is written without metamodel history, as in migration 0023 (ADR 0025). A class `database_schema` made by
+-- The seed is written without metamodel history, as in migration 0023 (ADR 0026). A class `database_schema` made by
 -- an administrator stops the migration with a plain message.
 --
 -- Undo: delete the items of the class, then the rights of product owners on it, the rules, the attributes and the

@@ -1,4 +1,4 @@
-"""End-to-end UI tests of the network class pack (roadmap 3.5, ADR 0025, migration 0026): the addresses of a subnet.
+"""End-to-end UI tests of the network class pack (roadmap 3.5, ADR 0026, migration 0026): the addresses of a subnet.
 
 Same harness as tests/test_e2e_ui.py (sign-in off, so the user is an administrator); the module-scoped fixtures give
 this file its own database. A subnet with two addresses is written through SQL (the small demo estate has no network);

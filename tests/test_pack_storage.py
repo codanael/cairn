@@ -1,4 +1,4 @@
-"""Class pack: storage (roadmap 3.5, ADR 0025, migration 0027).
+"""Class pack: storage (roadmap 3.5, ADR 0026, migration 0027).
 
 Storage arrays, NAS and tape libraries, logical volumes and file shares are metamodel data. A host mounts a volume or
 a share (with the mount point and the access as attributes of the relationship), so a failed array impacts the hosts

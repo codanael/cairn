@@ -1,4 +1,4 @@
--- Class pack: racks and power (roadmap 3.5, ADR 0025, section "Racks and power").
+-- Class pack: racks and power (roadmap 3.5, ADR 0026, section "Racks and power").
 --
 -- Data (docs/data-model.md principle 1): classes, attributes, a lookup list, a relationship type with an attribute,
 -- two attributes of `located_in` and rules. Code: one check of integrity, in two triggers.
@@ -7,7 +7,7 @@
 --   an insert under location"). So the location path, the location tree and the HA walk through places cover them
 --   with no change: a host in an enclosure in a rack in a room is lost when the room fails. A rack has a height in
 --   units (required); it is located in a room, a floor, a building or a datacenter; an enclosure in a rack.
--- - The position in a rack is an attribute of the `located_in` relationship (ADR 0024): `position_u` (the lowest
+-- - The position in a rack is an attribute of the `located_in` relationship (ADR 0025): `position_u` (the lowest
 --   unit, from 1 at the bottom) and `height_units` (default 1). The database refuses them in a place that is not a
 --   rack; in a rack, the units must be inside the rack and free. An item in a rack may have no position (a PDU on
 --   the side, an item not placed yet).
@@ -24,9 +24,9 @@
 -- rack a scoped caller cannot take a unit that a hidden item takes, and the message does not name that item ("units
 -- 30 to 31 of the rack are taken"). A rack that gets lower is checked the same way: the trigger tries to take the
 -- units above the new height for a moment (rows with no relationship) and removes them at once. An advisory lock per
--- rack makes two placements, and a placement and a change of the height, take turns (ADR 0025).
+-- rack makes two placements, and a placement and a change of the height, take turns (ADR 0026).
 --
--- The seed is written without metamodel history, as in migration 0023 (ADR 0025). A list made by an administrator
+-- The seed is written without metamodel history, as in migration 0023 (ADR 0026). A list made by an administrator
 -- with the same code is used as it is; a class or a relationship type with one of the new codes, or an attribute
 -- `position_u` or `height_units` of `located_in`, stops the migration with a plain message.
 --
@@ -175,7 +175,7 @@ create table rack_unit (
 );
 create index rack_unit_rel on rack_unit (rel_id);
 comment on table rack_unit is
-    'One row per unit of a rack an item takes (its located_in relationship): the primary key keeps the unit (ADR 0025)';
+    'One row per unit of a rack an item takes (its located_in relationship): the primary key keeps the unit (ADR 0026)';
 
 -- A live `located_in` relationship with a position, new or changed: its target is a rack, and the units it takes are
 -- inside the rack (1 to its height). Runs after ci_rel_validate (trigger names run in order). The advisory lock per

@@ -11,7 +11,7 @@ export function usageText(a: Addresses): string {
 }
 
 /**
- * The IP addresses recorded in a subnet (ADR 0025), by address, with the item each one is assigned to. Shown on the
+ * The IP addresses recorded in a subnet (ADR 0026), by address, with the item each one is assigned to. Shown on the
  * page of a subnet. `rels` is the list of relationships of the page: when it changes (an address added or removed),
  * the list is read again.
  */

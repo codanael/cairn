@@ -190,7 +190,7 @@ class RelationshipIn(BaseModel):
 
     @model_validator(mode="after")
     def two_ends(self) -> RelationshipIn:
-        """A CI is never linked to itself (a group in itself, ADR 0025); the database refuses it too."""
+        """A CI is never linked to itself (a group in itself, ADR 0026); the database refuses it too."""
         if self.source_id == self.target_id:
             raise ValueError("a relationship links two different CIs")
         return self
@@ -976,7 +976,7 @@ async def ci_relationships(ci_id: uuid.UUID, request: Request) -> list[CIRelatio
 
 @router.get("/cis/{ci_id}/addresses", operation_id="subnet_addresses", responses={404: _ERRORS[404]})
 async def subnet_addresses(ci_id: uuid.UUID, request: Request) -> SubnetAddresses:
-    """The IP addresses recorded in a subnet, by address, each with the item it is assigned to (ADR 0025). Addresses
+    """The IP addresses recorded in a subnet, by address, each with the item it is assigned to (ADR 0026). Addresses
     and items of organizations you may not read are left out and not counted. Empty for a CI that is not a subnet."""
     async with store.session(request) as s:
         row = await s.fetch("subnet addresses", store.SUBNET_ADDRESSES, {"id": ci_id})

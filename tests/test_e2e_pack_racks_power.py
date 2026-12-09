@@ -1,4 +1,4 @@
-"""End-to-end UI tests of the racks and power class pack (roadmap 3.5, ADR 0025, migration 0028): units of a rack.
+"""End-to-end UI tests of the racks and power class pack (roadmap 3.5, ADR 0026, migration 0028): units of a rack.
 
 Same harness as tests/test_e2e_ui.py (sign-in off, so the user is an administrator); the module-scoped fixtures give
 this file its own database. A rack in a room, with a server in two units and a PDU with no position, is written

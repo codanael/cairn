@@ -1,4 +1,4 @@
--- Class pack: storage (roadmap 3.5, ADR 0025, section "Storage").
+-- Class pack: storage (roadmap 3.5, ADR 0026, section "Storage").
 --
 -- Data only (docs/data-model.md principle 1): classes, attributes, two lookup lists, an identifier kind, a
 -- relationship type with two attributes, rules and product model rules. No table, no function.
@@ -7,13 +7,13 @@
 --   firmware version; located in a place, cabled to hosts and network devices; hardware or an appliance.
 -- - `logical_volume`: a LUN or a volume of an array, with a size, a RAID level (lookup list `raid_level`) and a LUN
 --   number. Its World Wide Name is an identifier (kind `wwn`). No uniqueness rule is seeded
---   (ADR 0025); the suggested one is global, on `logical_volume`.
+--   (ADR 0026); the suggested one is global, on `logical_volume`.
 -- - `file_share`: an NFS export or an SMB share of a NAS, with its path and protocol (lookup list `share_protocol`).
 -- - An array `contains` its volumes and a NAS its shares (a failed device impacts them), and a host `mounts` a volume
 --   or a share, with the mount point and the access as attributes of the relationship (a failed volume impacts the
 --   host).
 --
--- The seed is written without metamodel history, as in migration 0023 (ADR 0025). Lists made by an administrator
+-- The seed is written without metamodel history, as in migration 0023 (ADR 0026). Lists made by an administrator
 -- with the same codes are used as they are; a class or a relationship type with one of the new codes, or the
 -- identifier kind `wwn`, stops the migration with a plain message.
 --

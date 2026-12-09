@@ -1,4 +1,4 @@
-"""Class pack: database schemas (roadmap 3.5, ADR 0025, migration 0025).
+"""Class pack: database schemas (roadmap 3.5, ADR 0026, migration 0025).
 
 A database schema is a class of its own: it runs on a database instance, and applications and their instances depend
 on it, so the impact of an instance reaches the applications through their schemas. Product owners have on schemas the

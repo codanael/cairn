@@ -6,7 +6,7 @@ Roadmap item 3.5, second class pack. It closes the gap "Database schemas and
 DB servers" of the iTop comparison: Cairn had database instances only, so
 an application depended on a whole instance, even when it used one schema of
 a shared server. Decisions in
-[ADR 0025](../../../docs/adr/0025-class-packs.md), section "Database
+[ADR 0026](../../../docs/adr/0026-class-packs.md), section "Database
 schemas".
 
 ## What changes

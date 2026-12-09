@@ -9293,7 +9293,7 @@
     },
     "/cis/{ci_id}/addresses": {
       "get": {
-        "description": "The IP addresses recorded in a subnet, by address, each with the item it is assigned to (ADR 0025). Addresses\nand items of organizations you may not read are left out and not counted. Empty for a CI that is not a subnet.",
+        "description": "The IP addresses recorded in a subnet, by address, each with the item it is assigned to (ADR 0026). Addresses\nand items of organizations you may not read are left out and not counted. Empty for a CI that is not a subnet.",
         "operationId": "subnet_addresses",
         "parameters": [
           {

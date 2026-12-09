@@ -1,4 +1,4 @@
-# ADR 0025: Class packs
+# ADR 0026: Class packs
 
 - Status: proposed
 - Date: 2026-12-09
@@ -82,7 +82,7 @@ pack is what is data, and what, if anything, needs code.
 - A schema `runs_on` one database instance: the instance hosts it, and its
   failure impacts the schema. An application or an application instance
   `depends_on` the schemas it uses; an instance may also have a `data_flow`
-  to a schema, with its protocol and port (ADR 0024). The impact of an
+  to a schema, with its protocol and port (ADR 0025). The impact of an
   instance now reaches the applications through their schemas.
 - Existing links from applications to database instances stay valid; a
   schema is an extra, finer step that an estate may use or not.
@@ -110,12 +110,12 @@ or DHCP and does not hand out free addresses (roadmap, "Not planned").
 - Relationships: an address `in_subnet` one subnet, and is `assigned_to`
   one host or network device. A failed subnet impacts its addresses, a failed
   address the item it is assigned to. A device is `located_in` a place and
-  `cabled_to` hosts and other devices (ADR 0024, with the ports).
+  `cabled_to` hosts and other devices (ADR 0025, with the ports).
 - Product models: a device is hardware or an appliance, and runs an
   operating system model.
 - Suggested rules: a network and an address once per organization (two units
   may use the same private range). A rule compares the value as text in
-  lower case (ADR 0023), so the pack keeps one form: a small trigger
+  lower case (ADR 0024), so the pack keeps one form: a small trigger
   (`ci_3_net_normalize`) writes an address as `host(v::inet)` and a network
   as `v::cidr::text`. `FD00:0:0::1` and `fd00::1` are then one value.
 - **Code: one check of integrity.** The address of an IP address must be
@@ -161,7 +161,7 @@ or DHCP and does not hand out free addresses (roadmap, "Not planned").
   through places cover them with no change. A rack has a height in units
   (required) and is located in a room, a floor, a building or a datacenter;
   an enclosure is located in a rack.
-- **The position in a rack is an attribute of `located_in`** (ADR 0024):
+- **The position in a rack is an attribute of `located_in`** (ADR 0025):
   `position_u`, the lowest unit (1 at the bottom), and `height_units`
   (1 when empty). The other choice, a type `mounted_in` for racks, would
   leave racks out of the location path and the HA walk, which follow
@@ -174,7 +174,7 @@ or DHCP and does not hand out free addresses (roadmap, "Not planned").
   (`ci_4_rack`). That a unit is free is kept by a key table,
   `cmdb.rack_unit (rack_id, unit, rel_id)`, whose primary key is
   `(rack_id, unit)`, as `cmdb.ci_unique_key` keeps a uniqueness rule
-  (ADR 0023). The triggers run as the caller (no SECURITY DEFINER function)
+  (ADR 0024). The triggers run as the caller (no SECURITY DEFINER function)
   and write the keys with `insert ... on conflict do nothing`: the primary
   key sees the keys of every organization, while the policies let a scoped
   caller read only the keys of the relationships they may read, and write
@@ -209,7 +209,7 @@ or DHCP and does not hand out free addresses (roadmap, "Not planned").
   rights and history of contacts.
 - Identity: phones and tablets get the new identifier kind `imei`. Suggested
   rule: an IMEI once over all organizations (global, on `end_user_device`).
-  No rule on serial numbers is suggested: an existing test of ADR 0023 reads
+  No rule on serial numbers is suggested: an existing test of ADR 0024 reads
   the rule on hosts as the only one, and an administrator chooses the
   classes.
 - Product models: hardware, and an operating system model, so the

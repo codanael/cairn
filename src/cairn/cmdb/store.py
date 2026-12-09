@@ -689,7 +689,7 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
 end
 """
 
-# The IP addresses recorded in a subnet (class pack "network", migration 0026, ADR 0025): the live items of class
+# The IP addresses recorded in a subnet (class pack "network", migration 0026, ADR 0026): the live items of class
 # `ip_address` (or below) that are `in_subnet` this CI, by address, each with the item it is `assigned_to`. `size`
 # is the number of addresses of an IPv4 network (null for IPv6 and for a CI that is not a subnet). As the caller:
 # the addresses and the items the caller may not read are left out, and not counted. Null when the CI does not exist.

@@ -1,4 +1,4 @@
--- Class pack: end-user devices (roadmap 3.5, ADR 0025, section "End-user devices").
+-- Class pack: end-user devices (roadmap 3.5, ADR 0026, section "End-user devices").
 --
 -- Data only (docs/data-model.md principle 1): classes, attributes, two lookup lists, an identifier kind, a contact
 -- role, relationship rules and product model rules. No table, no function.
@@ -7,14 +7,14 @@
 --   `mobile_phone` (with its number, type `phone`), `tablet` and `peripheral` (a printer, a scanner, a screen: lookup
 --   list `peripheral_kind`). A purchase date and the end of the warranty. Its product model is hardware and its
 --   operating system an `os` model (ADR 0021), so the end-of-support report covers devices too.
--- - Identity: a phone or a tablet has an IMEI (new kind `imei`). No uniqueness rule is seeded (ADR 0025); the
+-- - Identity: a phone or a tablet has an IMEI (new kind `imei`). No uniqueness rule is seeded (ADR 0026); the
 --   suggested one is global, on the IMEI of `end_user_device`. An administrator adds rules where wanted.
 -- - The person who uses a device is a contact with the new role `device_user` (ADR 0018), not an attribute: people
 --   are not CIs, and they are personal data (ADR 0015).
 -- - A device is located in one place (an office is a room); a PC is cabled to peripherals; an IP address may be
 --   assigned to a device; software runs on a PC (the CVE use case reaches it).
 --
--- The seed is written without metamodel history, as in migration 0023 (ADR 0025). Lists or a contact role made by an
+-- The seed is written without metamodel history, as in migration 0023 (ADR 0026). Lists or a contact role made by an
 -- administrator with the same codes are used as they are; a class with one of the new codes, or the identifier kind
 -- `imei`, stops the migration with a plain message.
 --

@@ -148,7 +148,7 @@ items come after 2.2 and before 2.4.
   devices; IP address management (inventory only); Storage; Racks;
   End-user devices; CI groups].
   Containers and images: migration 0024
-  ([ADR 0025](adr/0025-class-packs.md)): container platforms, namespaces and
+  ([ADR 0026](adr/0026-class-packs.md)): container platforms, namespaces and
   images with a digest, and the type `uses_image`. Database schemas:
   migration 0025, a schema runs on an instance and applications depend on
   it. Network: migration 0026, network devices, subnets and IP addresses,

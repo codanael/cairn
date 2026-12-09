@@ -28,7 +28,7 @@
 --                            critical, high, medium, low in turn (001 critical); applications 0005, 0010, ... high
 --   software          400    each installed on (runs on) 8 hosts; prod instances depend on one of 001-040
 --
--- Class packs (ADR 0025), each in its own block below:
+-- Class packs (ADR 0026), each in its own block below:
 --   container_platform  2    demo-big-ocpc-1 and 2, with the OpenShift node VMs as members
 --   namespace          20    on the platforms; each OpenShift workload runs in one
 --   container_image    40    each with a digest; each workload uses one
@@ -325,7 +325,7 @@ from (
 join cmdb.ci c on c.name = v.name and c.deleted_at is null
 where not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = v.kind);
 
--- Class pack: containers and images (migration 0024, ADR 0025). Platform p (1, 2) has the OpenShift node VMs of its
+-- Class pack: containers and images (migration 0024, ADR 0026). Platform p (1, 2) has the OpenShift node VMs of its
 -- parity (2041-2100) as members; namespace n (01-20) runs on platform n mod 2 + 1; workload o runs in namespace
 -- (o - 1) mod 20 + 1 and uses image (o - 1) mod 40 + 1 in its container `main`; every image has a digest.
 insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
@@ -379,7 +379,7 @@ from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
 where k.code = 'container_image' and c.name like 'demo-big-img-%' and c.deleted_at is null
   and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = 'image_digest');
 
--- Class pack: database schemas (migration 0025, ADR 0025). Schema n (0001-0100) runs on database instance n and
+-- Class pack: database schemas (migration 0025, ADR 0026). Schema n (0001-0100) runs on database instance n and
 -- belongs to its owner; the prod instance of application n depends on it.
 insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
 select k.id, 'demo-big-sch-' || to_char(n, 'FM0000'), 'active',
@@ -410,7 +410,7 @@ where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
 
--- Class pack: network (migration 0026, ADR 0025). In each datacenter d: 2 switches (demo-big-swi-d-1, -2), a router
+-- Class pack: network (migration 0026, ADR 0026). In each datacenter d: 2 switches (demo-big-swi-d-1, -2), a router
 -- and a firewall, in its first room, cabled together; subnet d (10.20.d.0/24) holds 200 addresses, .11 to .210,
 -- assigned to the VMs 0001-0400 (VM n gets 10.20.(n - 1) / 200 + 1.(n - 1) mod 200 + 11).
 insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
@@ -475,7 +475,7 @@ where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
 
--- Class pack: storage (migration 0027, ADR 0025). In each datacenter d: an array demo-big-san-d and a NAS
+-- Class pack: storage (migration 0027, ADR 0026). In each datacenter d: an array demo-big-san-d and a NAS
 -- demo-big-nas-d in its second room. Volume n (01-40) is on array n mod 2 + 1 and mounted on /data by database server
 -- 240 + n; share n (01-10) is on NAS n mod 2 + 1 and mounted read-only by VM n.
 insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
@@ -533,7 +533,7 @@ from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
 where k.code = 'logical_volume' and c.name like 'demo-big-lun-%' and c.deleted_at is null
   and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = 'wwn');
 
--- Class pack: racks and power (migration 0028, ADR 0025). Each room d-r has a 42-unit rack demo-big-rack-d-r with
+-- Class pack: racks and power (migration 0028, ADR 0026). Each room d-r has a 42-unit rack demo-big-rack-d-r with
 -- a blade enclosure demo-big-encl-d-r in units 10 to 19 and two PDUs (-1, -2; numbers, so that the duplicates report
 -- does not see two alike names) on its sides; the PDUs of datacenter d
 -- are powered by the UPS demo-big-ups-d, and each enclosure by its two PDUs.
@@ -585,7 +585,7 @@ where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
 
--- Class pack: end-user devices (migration 0029, ADR 0025). 20 PCs (laptops, every fifth a desktop) with a serial
+-- Class pack: end-user devices (migration 0029, ADR 0026). 20 PCs (laptops, every fifth a desktop) with a serial
 -- number, 10 phones with an IMEI, 4 printers; they belong to the business units in turn (number mod 4). Software 001
 -- runs on every PC. No contact is added: the demo people stay as they are.
 insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
@@ -628,7 +628,7 @@ where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
 
--- Class pack: CI groups (migration 0030, ADR 0025). Patch groups demo-big-patch-1 to -4: VM n (0001-0400) is in
+-- Class pack: CI groups (migration 0030, ADR 0026). Patch groups demo-big-patch-1 to -4: VM n (0001-0400) is in
 -- group n mod 4 + 1, 100 VMs each. The landscape demo-big-landscape-billing holds applications 0001-0010 and
 -- service 001.
 insert into cmdb.ci (class_id, name, lifecycle, attrs)

@@ -5,7 +5,7 @@
 Roadmap item 3.5, sixth class pack. It closes the gap "End-user devices
 (PCs, phones, tablets, printers)" of the iTop comparison. Laptops are in the
 estate; software on them is part of the CVE question. Decisions in
-[ADR 0025](../../../docs/adr/0025-class-packs.md), section "End-user
+[ADR 0026](../../../docs/adr/0026-class-packs.md), section "End-user
 devices".
 
 ## What changes
@@ -15,7 +15,7 @@ devices".
     `peripheral`; their attributes; lookup lists `pc_form_factor` and
     `peripheral_kind`
   - an identifier kind `imei` (the rule "one IMEI over all organizations" is
-    suggested, not seeded: ADR 0025)
+    suggested, not seeded: ADR 0026)
   - a contact role `device_user` for the person who uses a device
   - rules: located in a place, cabled to peripherals and network devices, an
     IP address assigned to a device, software running on a PC; product model

@@ -109,7 +109,7 @@ export const updateCi = <ThrowOnError extends boolean = false>(options: Options<
 /**
  * Subnet Addresses
  *
- * The IP addresses recorded in a subnet, by address, each with the item it is assigned to (ADR 0025). Addresses
+ * The IP addresses recorded in a subnet, by address, each with the item it is assigned to (ADR 0026). Addresses
  * and items of organizations you may not read are left out and not counted. Empty for a CI that is not a subnet.
  */
 export const subnetAddresses = <ThrowOnError extends boolean = false>(options: Options<SubnetAddressesData, ThrowOnError>): RequestResult<SubnetAddressesResponses, SubnetAddressesErrors, ThrowOnError> => (options.client ?? client).get<SubnetAddressesResponses, SubnetAddressesErrors, ThrowOnError>({

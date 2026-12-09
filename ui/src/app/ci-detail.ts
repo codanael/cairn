@@ -43,7 +43,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
 
 /**
  * Is class `code` the class `ancestor` or under it? Follows the parents of the class tree of the metamodel (`parents`:
- * code to parent code), so a subclass an administrator adds under `subnet` gets the same tables (ADR 0025). A class
+ * code to parent code), so a subclass an administrator adds under `subnet` gets the same tables (ADR 0026). A class
  * not in the tree is only itself.
  */
 export function classUnder(parents: ReadonlyMap<string, string | null>, code: string, ancestor: string): boolean {
@@ -424,7 +424,7 @@ export class CiDetail {
     return this.labelMap().get(code) ?? words(code);
   }
 
-  /** The height of a rack in units, when it is a whole number (ADR 0025). */
+  /** The height of a rack in units, when it is a whole number (ADR 0026). */
   protected rackHeight(c: Ci): number | null {
     const h = c.attrs?.['height_u'];
     return typeof h === 'number' && Number.isInteger(h) && h > 0 ? h : null;

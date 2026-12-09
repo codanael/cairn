@@ -1,4 +1,4 @@
-"""Class pack: racks and power (roadmap 3.5, ADR 0025, migration 0028).
+"""Class pack: racks and power (roadmap 3.5, ADR 0026, migration 0028).
 
 Racks and enclosures are places (under `location`); the position of an item in a rack is an attribute of its
 `located_in` relationship, and the database keeps the units inside the rack and free. PDUs and power sources power

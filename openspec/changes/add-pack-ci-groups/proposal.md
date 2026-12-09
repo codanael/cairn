@@ -7,7 +7,7 @@ together: an application landscape, a patch group, the items of a
 maintenance window or a project. Cairn had no way to name such a set. Being
 in the same group says nothing about what fails with what, so membership must
 not change impact. Decisions in
-[ADR 0025](../../../docs/adr/0025-class-packs.md), section "CI groups".
+[ADR 0026](../../../docs/adr/0026-class-packs.md), section "CI groups".
 
 ## What changes
 
