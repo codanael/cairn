@@ -17,6 +17,7 @@ const ciForm = () => import('./ci-form').then((m) => m.CiForm);
 const party = () => import('./party-pages');
 const catalog = () => import('./catalog-pages');
 const sources = () => import('./sources');
+const reconRules = () => import('./recon-rules');
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -60,8 +61,12 @@ export const routes: Routes = [
   // Sources of the reconciliation: one download for their pages.
   { path: 'sources', loadComponent: () => sources().then((m) => m.Sources), title: 'Sources · Cairn' },
   { path: 'sources/new', loadComponent: () => sources().then((m) => m.SourceForm), canActivate: [sourceAdmins], title: 'New source · Cairn' },
+  { path: 'sources/:code/mapping', loadComponent: () => reconRules().then((m) => m.SourceMapping), title: 'Mapping of a source · Cairn' },
   { path: 'sources/:code', loadComponent: () => sources().then((m) => m.SourceDetail), title: 'Source · Cairn' },
   { path: 'sources/:code/edit', loadComponent: () => sources().then((m) => m.SourceForm), canActivate: [sourceAdmins], title: 'Edit source · Cairn' },
+  // Mapping, identification rules and the review queue of the reconciliation: one download for their pages.
+  { path: 'identification-rules', loadComponent: () => reconRules().then((m) => m.IdentificationRules), title: 'Identification rules · Cairn' },
+  { path: 'sync-review', loadComponent: () => reconRules().then((m) => m.SyncReview), title: 'Records to review · Cairn' },
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },

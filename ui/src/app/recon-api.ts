@@ -1,15 +1,34 @@
 import { Injectable } from '@angular/core';
 import {
+  DecisionIn,
+  IdentRule,
+  IdentRuleIn,
+  Mapping,
+  MappingRow,
+  OwnerRuleIn,
+  OwnerRules,
+  ReviewPage,
+  ReviewRecord,
   Run,
+  RunItemPage,
   RunPage,
   Source,
   SourceChange,
   SourceIn,
   SourcePatch,
   createSource,
+  decideSyncRecord,
+  getMapping,
+  getOwnerRules,
   getSource,
+  listIdentificationRules,
   listSources,
+  listSyncReview,
+  listSyncRunItems,
   listSyncRuns,
+  setIdentificationRules,
+  setMapping,
+  setOwnerRules,
   sourceHistory,
   updateSource,
 } from './api';
@@ -24,7 +43,15 @@ export interface RunQuery {
   offset?: number;
 }
 
-/** The calls of the Sources page (ADR 0028): sources, their history and their runs. */
+/** A search of the review queue. */
+export interface ReviewQuery {
+  source?: string;
+  status?: 'ambiguous' | 'conflict' | 'unmatched';
+  limit?: number;
+  offset?: number;
+}
+
+/** The calls of the Sources pages (ADR 0028, 0029): sources, their history, runs, mappings, rules and the review. */
 @Injectable({ providedIn: 'root' })
 export class ReconApi {
   /** Every source, by code. */
@@ -54,5 +81,50 @@ export class ReconApi {
   /** Runs the user may read, newest first. */
   runs(query: RunQuery): Promise<RunPage> {
     return unwrap(() => listSyncRuns({ query }));
+  }
+
+  /** How the records of a source become the fields of items. */
+  mapping(code: string): Promise<Mapping> {
+    return unwrap(() => getMapping({ path: { code } }));
+  }
+
+  /** Replace the mapping of a source (administrators only). */
+  setMapping(code: string, rows: MappingRow[], version: number | null, change: Change): Promise<Mapping> {
+    return unwrap(() => setMapping({ path: { code }, body: { rows, version }, headers: changeHeaders(change) }));
+  }
+
+  /** The owner rules of a source, in order. */
+  ownerRules(code: string): Promise<OwnerRules> {
+    return unwrap(() => getOwnerRules({ path: { code } }));
+  }
+
+  /** Replace the owner rules of a source (administrators only). */
+  setOwnerRules(code: string, rules: OwnerRuleIn[], change: Change): Promise<OwnerRules> {
+    return unwrap(() => setOwnerRules({ path: { code }, body: { rules }, headers: changeHeaders(change) }));
+  }
+
+  /** Every identification rule, by class and order. */
+  identificationRules(): Promise<IdentRule[]> {
+    return unwrap(() => listIdentificationRules());
+  }
+
+  /** Replace the identification rules of a class (administrators only); returns every rule. */
+  setIdentificationRules(classCode: string, rules: IdentRuleIn[], change: Change): Promise<IdentRule[]> {
+    return unwrap(() => setIdentificationRules({ path: { code: classCode }, body: { rules }, headers: changeHeaders(change) }));
+  }
+
+  /** The plan of a run: its records with their action. */
+  runItems(runId: number, limit = 200, offset = 0): Promise<RunItemPage> {
+    return unwrap(() => listSyncRunItems({ query: { run_id: runId, limit, offset } }));
+  }
+
+  /** Records that wait for a person. */
+  review(query: ReviewQuery): Promise<ReviewPage> {
+    return unwrap(() => listSyncReview({ query }));
+  }
+
+  /** Decide about a record of the review queue. */
+  decide(recordId: number, body: DecisionIn, change: Change): Promise<ReviewRecord> {
+    return unwrap(() => decideSyncRecord({ path: { record_id: recordId }, body, headers: changeHeaders(change) }));
   }
 }

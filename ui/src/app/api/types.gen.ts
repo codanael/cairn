@@ -1225,6 +1225,24 @@ export type ContactVersion = {
 };
 
 /**
+ * DecisionIn
+ */
+export type DecisionIn = {
+    /**
+     * Ci Id
+     *
+     * For `link` only
+     */
+    ci_id?: string | null;
+    /**
+     * Decision
+     *
+     * `link` to the item `ci_id`, `create` a new item, `ignore` the record, or `clear` the decision
+     */
+    decision: 'link' | 'create' | 'ignore' | 'clear';
+};
+
+/**
  * DeletedCI
  */
 export type DeletedCi = {
@@ -1813,6 +1831,64 @@ export type Health = {
 };
 
 /**
+ * IdentRule
+ */
+export type IdentRule = {
+    /**
+     * Class Code
+     *
+     * Holds for this class and its subclasses without rules of their own
+     */
+    class_code: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Kinds
+     */
+    kinds: Array<string>;
+    /**
+     * Priority
+     */
+    priority: number;
+    /**
+     * Scope
+     */
+    scope: 'organization' | 'global';
+};
+
+/**
+ * IdentRuleIn
+ */
+export type IdentRuleIn = {
+    /**
+     * Kinds
+     *
+     * Every kind must match; `name`: class and name
+     */
+    kinds: Array<string>;
+    /**
+     * Scope
+     *
+     * `organization`: only items of the owner organization of the record; `global`: every item
+     */
+    scope: 'organization' | 'global';
+};
+
+/**
+ * IdentRulesIn
+ */
+export type IdentRulesIn = {
+    /**
+     * Rules
+     *
+     * In order; empty: the rules of the class above hold
+     */
+    rules: Array<IdentRuleIn>;
+};
+
+/**
  * Identifier
  */
 export type Identifier = {
@@ -2054,6 +2130,32 @@ export type ImportRow = {
      * What is wrong with the row; empty when nothing is
      */
     messages: Array<string>;
+};
+
+/**
+ * ItemRef
+ */
+export type ItemRef = {
+    /**
+     * Class Code
+     */
+    class_code: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Deleted
+     */
+    deleted: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -2626,6 +2728,92 @@ export type ManufacturerRef = {
      * Name
      */
     name: string;
+};
+
+/**
+ * Mapping
+ */
+export type Mapping = {
+    /**
+     * Rows
+     *
+     * By record type and target; a type without rows uses the identity mapping
+     */
+    rows: Array<MappingRow>;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Version
+     *
+     * The last save; null when the source uses the identity mapping only
+     */
+    version: number | null;
+};
+
+/**
+ * MappingIn
+ */
+export type MappingIn = {
+    /**
+     * Rows
+     *
+     * Replaces the whole mapping of the source
+     */
+    rows: Array<MappingRow>;
+    /**
+     * Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    version?: number | null;
+};
+
+/**
+ * MappingRow
+ *
+ * One field of an item, from one field of the records of one type.
+ */
+export type MappingRow = {
+    /**
+     * Class Code
+     *
+     * The class of the items of this record type
+     */
+    class_code?: string | null;
+    /**
+     * From Field
+     *
+     * Null only for `const`
+     */
+    from_field?: string | null;
+    /**
+     * May Create
+     *
+     * On the `name` row: the source may create items
+     */
+    may_create?: boolean;
+    /**
+     * Record Type
+     *
+     * e.g. `vm`, `host`, `person`
+     */
+    record_type: string;
+    /**
+     * Target
+     *
+     * `class`, `name`, `lifecycle`, `organization`, `attr:<code>` or `identifier:<kind>`
+     */
+    target: string;
+    /**
+     * Transform
+     */
+    transform?: 'none' | 'trim' | 'lower' | 'upper' | 'map' | 'const';
+    /**
+     * For `map`: `{"from": "to"}` (`"*"` for any other value); for `const`: the value
+     */
+    transform_arg?: JsonValue;
 };
 
 /**
@@ -3330,6 +3518,102 @@ export type OrganizationRef = {
      * Name
      */
     name: string;
+};
+
+/**
+ * OwnerRule
+ */
+export type OwnerRule = {
+    /**
+     * From Field
+     */
+    from_field: string;
+    /**
+     * Match
+     */
+    match: 'equals' | 'prefix' | 'org_path';
+    /**
+     * On Existing
+     */
+    on_existing: 'keep' | 'move';
+    /**
+     * Null when you may not read it (or for `org_path`)
+     */
+    organization: SourceOrganization | null;
+    /**
+     * Organization Id
+     */
+    organization_id: string | null;
+    /**
+     * Priority
+     */
+    priority: number;
+    /**
+     * Value
+     */
+    value: string | null;
+};
+
+/**
+ * OwnerRuleIn
+ */
+export type OwnerRuleIn = {
+    /**
+     * From Field
+     *
+     * A key of the record; a dot goes one level down (`config.hardware.numCPU`)
+     */
+    from_field: string;
+    /**
+     * Match
+     *
+     * `equals`, `prefix`: the field is, or starts with, `value`; `org_path`: it names the organization
+     */
+    match: 'equals' | 'prefix' | 'org_path';
+    /**
+     * On Existing
+     *
+     * `keep`: an item that exists keeps its owner; `move`: the source claims the owner
+     */
+    on_existing?: 'keep' | 'move';
+    /**
+     * Organization Id
+     *
+     * The owner; not for `org_path`
+     */
+    organization_id?: string | null;
+    /**
+     * Value
+     *
+     * Not for `org_path`
+     */
+    value?: string | null;
+};
+
+/**
+ * OwnerRules
+ */
+export type OwnerRules = {
+    /**
+     * Rules
+     */
+    rules: Array<OwnerRule>;
+    /**
+     * Source
+     */
+    source: string;
+};
+
+/**
+ * OwnerRulesIn
+ */
+export type OwnerRulesIn = {
+    /**
+     * Rules
+     *
+     * In order: the first rule that fits gives the owner
+     */
+    rules: Array<OwnerRuleIn>;
 };
 
 /**
@@ -4301,6 +4585,107 @@ export type RestoreResult = {
 };
 
 /**
+ * ReviewPage
+ */
+export type ReviewPage = {
+    /**
+     * Items
+     *
+     * Oldest first
+     */
+    items: Array<ReviewRecord>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
+ * ReviewRecord
+ */
+export type ReviewRecord = {
+    /**
+     * Candidates
+     *
+     * The items it matched that you may read
+     */
+    candidates: Array<ItemRef>;
+    /**
+     * Class Code
+     */
+    class_code: string | null;
+    /**
+     * Decided At
+     */
+    decided_at: string | null;
+    /**
+     * Decided By
+     */
+    decided_by: string | null;
+    /**
+     * Decision
+     */
+    decision: 'link' | 'create' | 'ignore' | null;
+    /**
+     * Id
+     */
+    id: number;
+    item: ItemRef | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Last Seen At
+     */
+    last_seen_at: string;
+    /**
+     * Message
+     */
+    message: string | null;
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Payload
+     *
+     * The record as the source gave it
+     */
+    payload: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Processed Run
+     */
+    processed_run: number | null;
+    /**
+     * Record Type
+     */
+    record_type: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+    /**
+     * Status
+     */
+    status: string;
+};
+
+/**
  * Right
  *
  * One stored right. It covers the class and its subclasses, unless a subclass has its own right.
@@ -4611,6 +4996,104 @@ export type RunIn = {
 };
 
 /**
+ * RunItem
+ */
+export type RunItem = {
+    /**
+     * Action
+     */
+    action: 'create' | 'update' | 'unchanged' | 'link' | 'retire' | 'delete' | 'review' | 'error' | 'skip' | null;
+    /**
+     * Candidates
+     *
+     * The items it matches that you may read
+     */
+    candidates: Array<ItemRef>;
+    /**
+     * Changes
+     *
+     * For an update: `{"field": [old, new]}`
+     */
+    changes: {
+        [key: string]: JsonValue;
+    } | null;
+    /**
+     * Class Code
+     */
+    class_code: string | null;
+    /**
+     * The item it matches; null when none, or hidden from you
+     */
+    item: ItemRef | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Matched By
+     *
+     * `decision`, `sticky` (the link of the run before), or the rule's kinds
+     */
+    matched_by: string | null;
+    /**
+     * Messages
+     *
+     * Errors
+     */
+    messages: Array<string>;
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * The owner of a new item; null when hidden from you
+     */
+    organization: SourceOrganization | null;
+    /**
+     * Record Id
+     */
+    record_id: number;
+    /**
+     * Record Type
+     */
+    record_type: string;
+    /**
+     * Status
+     */
+    status: 'new' | 'matched' | 'ambiguous' | 'conflict' | 'suppressed' | 'unmatched' | 'error' | null;
+};
+
+/**
+ * RunItemPage
+ */
+export type RunItemPage = {
+    /**
+     * Items
+     */
+    items: Array<RunItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Run Id
+     */
+    run_id: number;
+};
+
+/**
  * RunPage
  */
 export type RunPage = {
@@ -4915,9 +5398,9 @@ export type SourceChange = {
     /**
      * Kind
      *
-     * `source`: the source; `config`: its settings
+     * `source`, `config`, `mapping`, `owner_rules`: the source, its settings, mapping, owner rules
      */
-    kind: 'source' | 'config';
+    kind: 'source' | 'config' | 'mapping' | 'owner_rules' | 'ident_rules';
     /**
      * Op
      */
@@ -7667,6 +8150,115 @@ export type HealthzResponses = {
 };
 
 export type HealthzResponse = HealthzResponses[keyof HealthzResponses];
+
+export type ListIdentificationRulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/identification-rules';
+};
+
+export type ListIdentificationRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListIdentificationRulesResponses = {
+    /**
+     * Response List Identification Rules
+     *
+     * Successful Response
+     */
+    200: Array<IdentRule>;
+};
+
+export type ListIdentificationRulesResponse = ListIdentificationRulesResponses[keyof ListIdentificationRulesResponses];
+
+export type SetIdentificationRulesData = {
+    body: IdentRulesIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/identification-rules/{code}';
+};
+
+export type SetIdentificationRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators change mappings and rules
+     */
+    403: unknown;
+    /**
+     * No such source or class
+     */
+    404: unknown;
+    /**
+     * The mapping changed since `version` (read it again)
+     */
+    409: unknown;
+    /**
+     * A rule is broken (an unknown class, attribute or identifier kind), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetIdentificationRulesResponses = {
+    /**
+     * Response Set Identification Rules
+     *
+     * Successful Response
+     */
+    200: Array<IdentRule>;
+};
+
+export type SetIdentificationRulesResponse = SetIdentificationRulesResponses[keyof SetIdentificationRulesResponses];
 
 export type ListIdentifierKindsData = {
     body?: never;
@@ -12147,6 +12739,246 @@ export type SourceHistoryResponses = {
 
 export type SourceHistoryResponse = SourceHistoryResponses[keyof SourceHistoryResponses];
 
+export type GetMappingData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/sources/{code}/mapping';
+};
+
+export type GetMappingErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetMappingError = GetMappingErrors[keyof GetMappingErrors];
+
+export type GetMappingResponses = {
+    /**
+     * Successful Response
+     */
+    200: Mapping;
+};
+
+export type GetMappingResponse = GetMappingResponses[keyof GetMappingResponses];
+
+export type SetMappingData = {
+    body: MappingIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/sources/{code}/mapping';
+};
+
+export type SetMappingErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators change mappings and rules
+     */
+    403: unknown;
+    /**
+     * No such source or class
+     */
+    404: unknown;
+    /**
+     * The mapping changed since `version` (read it again)
+     */
+    409: unknown;
+    /**
+     * A rule is broken (an unknown class, attribute or identifier kind), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetMappingResponses = {
+    /**
+     * Successful Response
+     */
+    200: Mapping;
+};
+
+export type SetMappingResponse = SetMappingResponses[keyof SetMappingResponses];
+
+export type GetOwnerRulesData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/sources/{code}/owner-rules';
+};
+
+export type GetOwnerRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetOwnerRulesError = GetOwnerRulesErrors[keyof GetOwnerRulesErrors];
+
+export type GetOwnerRulesResponses = {
+    /**
+     * Successful Response
+     */
+    200: OwnerRules;
+};
+
+export type GetOwnerRulesResponse = GetOwnerRulesResponses[keyof GetOwnerRulesResponses];
+
+export type SetOwnerRulesData = {
+    body: OwnerRulesIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/sources/{code}/owner-rules';
+};
+
+export type SetOwnerRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators change mappings and rules
+     */
+    403: unknown;
+    /**
+     * No such source or class
+     */
+    404: unknown;
+    /**
+     * The mapping changed since `version` (read it again)
+     */
+    409: unknown;
+    /**
+     * A rule is broken (an unknown class, attribute or identifier kind), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetOwnerRulesResponses = {
+    /**
+     * Successful Response
+     */
+    200: OwnerRules;
+};
+
+export type SetOwnerRulesResponse = SetOwnerRulesResponses[keyof SetOwnerRulesResponses];
+
 export type OpenRunData = {
     body: RunIn;
     headers?: {
@@ -12484,6 +13316,134 @@ export type SendRecordsResponses = {
 
 export type SendRecordsResponse = SendRecordsResponses[keyof SendRecordsResponses];
 
+export type ListSyncReviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Source
+         *
+         * Only the records of this source (its code)
+         */
+        source?: string | null;
+        /**
+         * Status
+         *
+         * Only the records in this state
+         */
+        status?: 'ambiguous' | 'conflict' | 'unmatched' | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/sync-review';
+};
+
+export type ListSyncReviewErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListSyncReviewError = ListSyncReviewErrors[keyof ListSyncReviewErrors];
+
+export type ListSyncReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewPage;
+};
+
+export type ListSyncReviewResponse = ListSyncReviewResponses[keyof ListSyncReviewResponses];
+
+export type DecideSyncRecordData = {
+    body: DecisionIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Record Id
+         */
+        record_id: number;
+    };
+    query?: never;
+    url: '/sync-review/{record_id}/decide';
+};
+
+export type DecideSyncRecordErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator, or an importer who may write the source's organization
+     */
+    403: unknown;
+    /**
+     * No such record that you may read
+     */
+    404: unknown;
+    /**
+     * The item to link does not exist, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DecideSyncRecordResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewRecord;
+};
+
+export type DecideSyncRecordResponse = DecideSyncRecordResponses[keyof DecideSyncRecordResponses];
+
 export type ListSyncRunsData = {
     body?: never;
     path?: never;
@@ -12547,6 +13507,68 @@ export type ListSyncRunsResponses = {
 };
 
 export type ListSyncRunsResponse = ListSyncRunsResponses[keyof ListSyncRunsResponses];
+
+export type ListSyncRunItemsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Run Id
+         *
+         * The run
+         */
+        run_id: number;
+        /**
+         * Action
+         *
+         * Only the items with this action
+         */
+        action?: 'create' | 'update' | 'unchanged' | 'link' | 'retire' | 'delete' | 'review' | 'error' | 'skip' | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/sync-runs/items';
+};
+
+export type ListSyncRunItemsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListSyncRunItemsError = ListSyncRunItemsErrors[keyof ListSyncRunItemsErrors];
+
+export type ListSyncRunItemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunItemPage;
+};
+
+export type ListSyncRunItemsResponse = ListSyncRunItemsResponses[keyof ListSyncRunItemsResponses];
 
 export type ListTeamsData = {
     body?: never;

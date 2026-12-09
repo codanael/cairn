@@ -103,6 +103,9 @@ export function changeText(change: SourceChange): string {
     @if (admin()) {
       <p class="actions"><a routerLink="/sources/new">Add a source</a></p>
     }
+    <p class="see-also">
+      See also: <a routerLink="/identification-rules">Identification rules</a> · <a routerLink="/sync-review">Records to review</a>
+    </p>
     @if (error(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (sources(); as list) {
@@ -180,6 +183,9 @@ export class Sources {
       <h1>{{ s.label }}</h1>
       @if (admin() && s.kind !== 'manual') {
         <p class="actions"><a [routerLink]="['/sources', s.code, 'edit']">Edit</a></p>
+      }
+      @if (s.kind !== 'manual') {
+        <p class="see-also"><a [routerLink]="['/sources', s.code, 'mapping']">Mapping and owner rules</a></p>
       }
       <dl class="facts">
         <dt>Code</dt>
