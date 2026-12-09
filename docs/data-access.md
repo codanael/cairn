@@ -189,6 +189,23 @@ most. Completing a run counts its staged records through that key, then
 moves them to `source_record` in one upsert on (source, type, key); the index
 `source_record_seen` (source, run, type) finds the records of one run later.
 
+The job `recon.run` (ADR 0029) maps, matches and plans a run in three calls,
+each one statement per step (`recon.prepare_run`, `recon.match_run`: one
+statement per rule level, `recon.plan_run`), as the source with
+`rights.set_caller`. `tests/test_recon_match_scale.py` sends 100,000 records
+on the large seed and keeps each step under 60 seconds; on a developer
+machine (PostgreSQL 16) prepare takes about 9 seconds (one set-based insert
+into `run_item`, with the identifiers normalized as `cmdb.ci_identifier`
+does), match about 3 (the index on `ci_identifier (kind, normalized)` for each
+rule level) and plan about 8 (the changes of each matched
+record, then the class rights and write scope once per class and
+organization). The CTEs of one step carry the fields of the record, so the
+work list is read once: an earlier form that joined back to it took 39
+seconds in a nested loop. The functions `analyze` `run_item` after prepare
+when the caller may (not when reading is by organization). Set
+`CAIRN_RECON_EXPLAIN` to a file name to keep the times and plans (with
+`auto_explain`).
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
