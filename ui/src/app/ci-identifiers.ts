@@ -44,7 +44,7 @@ export function identifierChanges(
   return { identifiers: before === after ? null : list, error: null };
 }
 
-/** The identifiers of an item in the item form: a kind and a value per row (ADR 0023). */
+/** The identifiers of an item in the item form: a kind and a value per row (ADR 0024). */
 @Component({
   selector: 'app-ci-identifiers',
   template: `

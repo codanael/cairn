@@ -1,4 +1,4 @@
-# ADR 0023: Identifiers, uniqueness rules and a duplicates report
+# ADR 0024: Identifiers, uniqueness rules and a duplicates report
 
 - Status: proposed
 - Date: 2026-12-09

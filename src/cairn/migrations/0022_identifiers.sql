@@ -1,4 +1,4 @@
--- Identifiers of CIs, uniqueness rules and the data for a duplicates report (roadmap 3.3, ADR 0023).
+-- Identifiers of CIs, uniqueness rules and the data for a duplicates report (roadmap 3.3, ADR 0024).
 --
 -- Identifiers (docs/data-model.md principle 5, "identity is separate from attributes"): `cmdb.ci_identifier` holds the
 -- serial numbers, asset tags, host names, MAC addresses, cloud resource ids and keys in other tools of each CI. A row
@@ -47,7 +47,7 @@ create table identifier_kind (
     sort_order  int not null default 100
 );
 comment on table identifier_kind is
-    'Kinds of identifier (ADR 0023): data, extended with an insert. `normalize` says how values compare';
+    'Kinds of identifier (ADR 0024): data, extended with an insert. `normalize` says how values compare';
 
 insert into identifier_kind (code, label, normalize, description, sort_order) values
     ('serial_number', 'Serial number', 'upper', 'Serial number of the hardware, as the manufacturer gives it', 10),
@@ -99,7 +99,7 @@ create table ci_identifier (
 -- Who else has this value: the duplicates report and the identification rules of roadmap 4.1.
 create index ci_identifier_value on ci_identifier (kind, normalized);
 comment on table ci_identifier is
-    'Identifiers of a CI (docs/data-model.md principle 5, ADR 0023): kind, value as written, normalized value, source';
+    'Identifiers of a CI (docs/data-model.md principle 5, ADR 0024): kind, value as written, normalized value, source';
 comment on column ci_identifier.normalized is 'The value as it compares (cmdb.normalize_identifier of its kind)';
 comment on column ci_identifier.source is 'Where the value comes from (free text until sources exist, roadmap 4.1)';
 
@@ -382,7 +382,7 @@ create unique index uniqueness_rule_once
     on uniqueness_rule (class_id, coalesce(identifier_kind, ''), coalesce(attribute, ''), scope);
 comment on table uniqueness_rule is
     'The live items of a class and its subclasses must have different values of an identifier kind or of an '
-    'attribute (`name`: the name), over all organizations or within each (ADR 0023)';
+    'attribute (`name`: the name), over all organizations or within each (ADR 0024)';
 
 -- The value that every uniqueness rule takes the place of: one row per rule and live CI with a value for it. The
 -- primary key keeps the rule. `scope_org` is the organization of the CI for a rule per organization, the nil uuid for
@@ -396,7 +396,7 @@ create table ci_unique_key (
 );
 create index ci_unique_key_ci on ci_unique_key (ci_id);
 comment on table ci_unique_key is
-    'One row per uniqueness rule and live CI with a value for it: its primary key keeps the rule (ADR 0023)';
+    'One row per uniqueness rule and live CI with a value for it: its primary key keeps the rule (ADR 0024)';
 
 -- The key of a value: as it is, or, past 1,000 characters, its SHA-256 (an index entry has a size limit).
 create function unique_key_value(p_value text)

@@ -31,7 +31,7 @@ _ERRORS: dict[int | str, dict[str, object]] = {
 
 
 _DUPLICATE = (
-    "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0023); the message names "
+    "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names "
     "that item only when you may read it"
 )
 
@@ -63,7 +63,7 @@ IdentifierKindCode = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", min_leng
 
 
 class IdentifierIn(BaseModel):
-    """An identifier of a CI (ADR 0023): its kind (`GET /identifier-kinds`) and its value as written."""
+    """An identifier of a CI (ADR 0024): its kind (`GET /identifier-kinds`) and its value as written."""
 
     model_config = ConfigDict(extra="forbid")
     kind: IdentifierKindCode
@@ -104,7 +104,7 @@ class CIIn(BaseModel):
         default=None, description="The product model of its operating system, of a kind its class takes"
     )
     identifiers: list[IdentifierIn] | None = Field(
-        default=None, max_length=100, description="Its identifiers (ADR 0023), checked against the uniqueness rules"
+        default=None, max_length=100, description="Its identifiers (ADR 0024), checked against the uniqueness rules"
     )
 
 
@@ -130,7 +130,7 @@ class CIPatch(BaseModel):
     identifiers: list[IdentifierIn] | None = Field(
         default=None,
         max_length=100,
-        description="All the identifiers of the CI (ADR 0023): those it has and the list does not give are removed. "
+        description="All the identifiers of the CI (ADR 0024): those it has and the list does not give are removed. "
         "Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of "
         "identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`",
     )
@@ -173,7 +173,7 @@ class CI(BaseModel):
         default=None, description="The earliest end of support of its product model and operating system"
     )
     eol_status: EolStatus = Field(default="unknown", description="Where `end_of_support` stands")
-    identifiers: list[Identifier] = Field(default_factory=list, description="Its identifiers (ADR 0023)")
+    identifiers: list[Identifier] = Field(default_factory=list, description="Its identifiers (ADR 0024)")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -1025,7 +1025,7 @@ async def import_cis(
     `manufacturer/model`, or `manufacturer/model/version` for a model with a version.
 
     `identifier:<kind>` (for example `identifier:serial_number`, see `GET /identifier-kinds`) adds that identifier to
-    the item (ADR 0023); an identifier the item has already changes nothing. A value another item holds under a
+    the item (ADR 0024); an identifier the item has already changes nothing. A value another item holds under a
     uniqueness rule is an error of the row when you may read that item; otherwise the import is refused (409).
 
     `organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several
@@ -2449,7 +2449,7 @@ async def end_of_support(
     return EndOfSupportReport.model_validate(row)
 
 
-# --- Identifiers, uniqueness rules and duplicates (ADR 0023) ---------------------------------------------------------
+# --- Identifiers, uniqueness rules and duplicates (ADR 0024) ---------------------------------------------------------
 
 UniquenessScope = Literal["global", "organization"]
 """Where values must differ: over all organizations, or within each organization."""

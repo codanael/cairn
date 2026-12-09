@@ -17,7 +17,7 @@ CI_FIXED = ("class", "name", "lifecycle", "organization", "criticality", "produc
 CI_REQUIRED = ("class", "name")
 REL_COLUMNS = ("source_class", "source_name", "rel_type", "target_class", "target_name")
 
-IDENTIFIER_PREFIX = "identifier:"  # `identifier:serial_number`: an identifier of the item (ADR 0023)
+IDENTIFIER_PREFIX = "identifier:"  # `identifier:serial_number`: an identifier of the item (ADR 0024)
 
 _CODE = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -118,7 +118,7 @@ def _shape_error(header: Sequence[str], cells: Sequence[str]) -> str | None:
 def ci_rows(table: Table) -> list[dict[str, object]]:
     """Rows for cmdb.import_cis(): columns `class`, `name`, optional `lifecycle`, `organization` (a name or a path
     from the root, separated by `/`), `criticality`, `product_model` and `os` (`manufacturer/model` or
-    `manufacturer/model/version`), `identifier:<kind>` for identifiers (ADR 0023), then attribute codes."""
+    `manufacturer/model/version`), `identifier:<kind>` for identifiers (ADR 0024), then attribute codes."""
     header = table.header
     missing = [c for c in CI_REQUIRED if c not in header]
     if missing:

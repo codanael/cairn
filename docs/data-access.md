@@ -67,7 +67,7 @@ Read this file before you change SQL, a `store.py` file or a migration.
 10. **Business rule errors use SQLSTATE `CMD01`** with a plain message.
     A write the caller's rights do not allow uses `CMD03` (403, ADR 0013);
     a change of the rights from a stale version uses `CMD04` (409); a value
-    a uniqueness rule refuses uses `CMD05` (409, ADR 0023).
+    a uniqueness rule refuses uses `CMD05` (409, ADR 0024).
     Endpoints do not catch database errors; `store.session()` maps them to
     HTTP codes.
 11. **Every write has a change set.** Open the session with a `Change`
@@ -159,7 +159,7 @@ milliseconds from an application or a business service; the graph (`GET /cis/{id
 `demo-big-srv-0001`. `tests/test_dependencies.py` checks them; set `CAIRN_GRAPH_EXPLAIN` to a file name to keep the
 plans.
 
-The duplicates report (`GET /reports/duplicates`, ADR 0023) groups the
+The duplicates report (`GET /reports/duplicates`, ADR 0024) groups the
 identifiers by normalized value (index on `ci_identifier (kind,
 normalized)`) and compares names within a class and the same digits with
 `pg_trgm`: about 80 milliseconds on the large seed for all classes and 30

@@ -757,7 +757,7 @@
             "type": "string"
           },
           "identifiers": {
-            "description": "Its identifiers (ADR 0023)",
+            "description": "Its identifiers (ADR 0024)",
             "items": {
               "$ref": "#/components/schemas/Identifier"
             },
@@ -1012,7 +1012,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its identifiers (ADR 0023), checked against the uniqueness rules",
+            "description": "Its identifiers (ADR 0024), checked against the uniqueness rules",
             "title": "Identifiers"
           },
           "lifecycle": {
@@ -1160,7 +1160,7 @@
                 "type": "null"
               }
             ],
-            "description": "All the identifiers of the CI (ADR 0023): those it has and the list does not give are removed. Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`",
+            "description": "All the identifiers of the CI (ADR 0024): those it has and the list does not give are removed. Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`",
             "title": "Identifiers"
           },
           "lifecycle": {
@@ -2958,7 +2958,7 @@
       },
       "IdentifierIn": {
         "additionalProperties": false,
-        "description": "An identifier of a CI (ADR 0023): its kind (`GET /identifier-kinds`) and its value as written.",
+        "description": "An identifier of a CI (ADR 0024): its kind (`GET /identifier-kinds`) and its value as written.",
         "properties": {
           "kind": {
             "maxLength": 50,
@@ -8502,7 +8502,7 @@
             "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
           "409": {
-            "description": "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0023); the message names that item only when you may read it"
+            "description": "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it"
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
@@ -8832,7 +8832,7 @@
             "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "409": {
-            "description": "The CI changed since `row_version`: read it again. Or: An identifier or a value a uniqueness rule covers is already used by another item (ADR 0023); the message names that item only when you may read it"
+            "description": "The CI changed since `row_version`: read it again. Or: An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it"
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
@@ -9896,7 +9896,7 @@
             "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "409": {
-            "description": "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0023); the message names that item only when you may read it, or the item has this identifier already"
+            "description": "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it, or the item has this identifier already"
           },
           "422": {
             "description": "Unknown kind, a value not valid for its kind, or a deleted item"
@@ -11114,7 +11114,7 @@
     },
     "/imports/cis": {
       "post": {
-        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization`,\n`criticality` (critical, high, medium or low), `product_model` and `os`, then attribute codes.\n\n`product_model` and `os` name the product model of the item and of its operating system (ADR 0021):\n`manufacturer/model`, or `manufacturer/model/version` for a model with a version.\n\n`identifier:<kind>` (for example `identifier:serial_number`, see `GET /identifier-kinds`) adds that identifier to\nthe item (ADR 0023); an identifier the item has already changes nothing. A value another item holds under a\nuniqueness rule is an error of the row when you may read that item; otherwise the import is refused (409).\n\n`organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several\nhave that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
+        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization`,\n`criticality` (critical, high, medium or low), `product_model` and `os`, then attribute codes.\n\n`product_model` and `os` name the product model of the item and of its operating system (ADR 0021):\n`manufacturer/model`, or `manufacturer/model/version` for a model with a version.\n\n`identifier:<kind>` (for example `identifier:serial_number`, see `GET /identifier-kinds`) adds that identifier to\nthe item (ADR 0024); an identifier the item has already changes nothing. A value another item holds under a\nuniqueness rule is an error of the row when you may read that item; otherwise the import is refused (409).\n\n`organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several\nhave that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
         "operationId": "import_cis",
         "parameters": [
           {

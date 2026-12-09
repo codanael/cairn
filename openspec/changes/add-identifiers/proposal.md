@@ -6,7 +6,7 @@ Roadmap phase 3, item 3.3 [Uniqueness rules; Duplicate detection]. Items
 need their serial numbers, host names, MAC addresses and other keys, kept
 apart from their attributes (principle 5 of the data model), so that the
 same thing is not recorded twice and reconciliation (item 4.1) can match on
-them later. [ADR 0023](../../../docs/adr/0023-identifiers-and-uniqueness-rules.md)
+them later. [ADR 0024](../../../docs/adr/0024-identifiers-and-uniqueness-rules.md)
 gives the decisions.
 
 ## What changes

@@ -13,7 +13,7 @@ import {
 import { Change, changeHeaders, unwrap } from './api.service';
 
 /**
- * The calls of the uniqueness rules page and the duplicates report (ADR 0023), apart from ApiService so that their
+ * The calls of the uniqueness rules page and the duplicates report (ADR 0024), apart from ApiService so that their
  * code stays in the chunk of the catalog pages, loaded on first use. The identifiers of one item come with the item
  * and are saved with it, through ApiService.
  */

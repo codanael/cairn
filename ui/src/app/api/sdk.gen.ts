@@ -438,7 +438,7 @@ export const listIdentifierKinds = <ThrowOnError extends boolean = false>(option
  * `manufacturer/model`, or `manufacturer/model/version` for a model with a version.
  *
  * `identifier:<kind>` (for example `identifier:serial_number`, see `GET /identifier-kinds`) adds that identifier to
- * the item (ADR 0023); an identifier the item has already changes nothing. A value another item holds under a
+ * the item (ADR 0024); an identifier the item has already changes nothing. A value another item holds under a
  * uniqueness rule is an error of the row when you may read that item; otherwise the import is refused (409).
  *
  * `organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several

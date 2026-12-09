@@ -88,7 +88,7 @@ const ID_FIELDS: Record<string, string> = { org_id: 'organization', product_mode
 
 const IDENTIFIER_OPERATIONS: Record<string, string> = { I: 'Identifier added', U: 'Identifier changed', D: 'Identifier removed' };
 
-/** A version of an identifier (ADR 0023) in words, e.g. `Identifier added`, `Serial number: CZ-123`, `source: vcenter`. */
+/** A version of an identifier (ADR 0024) in words, e.g. `Identifier added`, `Serial number: CZ-123`, `source: vcenter`. */
 function describeIdentifierChange(version: Version): string[] {
   const diff = version.diff;
   const pick = (field: string, side: 0 | 1) => {

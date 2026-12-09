@@ -1,4 +1,4 @@
-"""End-to-end UI tests of identifiers, uniqueness rules and the duplicates report (roadmap 3.3, ADR 0023).
+"""End-to-end UI tests of identifiers, uniqueness rules and the duplicates report (roadmap 3.3, ADR 0024).
 
 Same harness as tests/test_e2e_ui.py (sign-in off, so the user is an administrator); the module-scoped fixtures give
 this file its own database. The tests run in order: two servers get the same serial number written in two ways, the

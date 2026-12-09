@@ -373,7 +373,7 @@ export type Ci = {
     /**
      * Identifiers
      *
-     * Its identifiers (ADR 0023)
+     * Its identifiers (ADR 0024)
      */
     identifiers?: Array<Identifier>;
     /**
@@ -513,7 +513,7 @@ export type CiIn = {
     /**
      * Identifiers
      *
-     * Its identifiers (ADR 0023), checked against the uniqueness rules
+     * Its identifiers (ADR 0024), checked against the uniqueness rules
      */
     identifiers?: Array<IdentifierIn> | null;
     /**
@@ -591,7 +591,7 @@ export type CiPatch = {
     /**
      * Identifiers
      *
-     * All the identifiers of the CI (ADR 0023): those it has and the list does not give are removed. Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`
+     * All the identifiers of the CI (ADR 0024): those it has and the list does not give are removed. Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`
      */
     identifiers?: Array<IdentifierIn> | null;
     /**
@@ -1681,7 +1681,7 @@ export type Identifier = {
 /**
  * IdentifierIn
  *
- * An identifier of a CI (ADR 0023): its kind (`GET /identifier-kinds`) and its value as written.
+ * An identifier of a CI (ADR 0024): its kind (`GET /identifier-kinds`) and its value as written.
  */
 export type IdentifierIn = {
     /**
@@ -4847,7 +4847,7 @@ export type CreateCiErrors = {
      */
     403: unknown;
     /**
-     * An identifier or a value a uniqueness rule covers is already used by another item (ADR 0023); the message names that item only when you may read it
+     * An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it
      */
     409: unknown;
     /**
@@ -5039,7 +5039,7 @@ export type UpdateCiErrors = {
      */
     404: unknown;
     /**
-     * The CI changed since `row_version`: read it again. Or: An identifier or a value a uniqueness rule covers is already used by another item (ADR 0023); the message names that item only when you may read it
+     * The CI changed since `row_version`: read it again. Or: An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it
      */
     409: unknown;
     /**
@@ -5691,7 +5691,7 @@ export type AddIdentifierErrors = {
      */
     404: unknown;
     /**
-     * An identifier or a value a uniqueness rule covers is already used by another item (ADR 0023); the message names that item only when you may read it, or the item has this identifier already
+     * An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it, or the item has this identifier already
      */
     409: unknown;
     /**

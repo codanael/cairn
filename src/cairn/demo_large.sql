@@ -29,7 +29,7 @@
 --   software          400    each installed on (runs on) 8 hosts; prod instances depend on one of 001-040
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
--- Identifiers (ADR 0023): every server has a serial number, every VM a host name and a MAC address.
+-- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
 --
 -- Owners (ADR 0017): applications, their instances, database instances and business services belong to the four
 -- business units of the small demo estate (number in the name mod 4); everything else is shared infrastructure of
@@ -295,7 +295,7 @@ where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
 
--- Identifiers (ADR 0023): a serial number for every server, a host name and a MAC address for every VM. VMs 0500,
+-- Identifiers (ADR 0024): a serial number for every server, a host name and a MAC address for every VM. VMs 0500,
 -- 1000, 1500 and 2000 have the host name of the VM before them, so the duplicates report has pairs to show.
 insert into cmdb.ci_identifier (ci_id, kind, value, source)
 select c.id, v.kind, v.value, 'demo'

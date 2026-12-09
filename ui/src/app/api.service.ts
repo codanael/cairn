@@ -401,7 +401,7 @@ export class ApiService {
     return unwrap(() => history_({ path: { ci_id: id } }));
   }
 
-  /** The kinds of identifier (serial number, host name...), in their order (ADR 0023). */
+  /** The kinds of identifier (serial number, host name...), in their order (ADR 0024). */
   identifierKinds(): Promise<IdentifierKind[]> {
     return unwrap(() => listIdentifierKinds());
   }

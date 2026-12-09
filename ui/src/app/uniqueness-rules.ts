@@ -36,7 +36,7 @@ export function ruleFields(kinds: readonly IdentifierKind[], attributes: readonl
 }
 
 /**
- * The uniqueness rules (`/uniqueness-rules`, ADR 0023): no two live items of a class (and its subclasses) may share
+ * The uniqueness rules (`/uniqueness-rules`, ADR 0024): no two live items of a class (and its subclasses) may share
  * the value of an identifier kind or of an attribute, across all organizations or within each one. Everyone may
  * read them; administrators add and remove them.
  */

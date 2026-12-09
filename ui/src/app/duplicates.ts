@@ -22,7 +22,7 @@ export function reasonText(reason: DuplicateReason, kinds: ReadonlyMap<string, s
 }
 
 /**
- * Pairs of items that may be the same thing (`/duplicates`, ADR 0023): they share an identifier, or they are of the
+ * Pairs of items that may be the same thing (`/duplicates`, ADR 0024): they share an identifier, or they are of the
  * same class and have the same or a very similar name. Only the items the user may read are listed.
  */
 @Component({

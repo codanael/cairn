@@ -1,4 +1,4 @@
-"""Identifiers, uniqueness rules and the duplicates report (roadmap 3.3, ADR 0023, migration 0022).
+"""Identifiers, uniqueness rules and the duplicates report (roadmap 3.3, ADR 0024, migration 0022).
 
 A CI has identifiers (serial number, asset tag, host name, MAC address, cloud resource id, external key), each kept as
 written and normalized for its kind. Administrators say which identifier kinds or attributes must be unique for the
@@ -524,7 +524,7 @@ def test_the_identifier_endpoints_are_in_the_committed_openapi() -> None:
 
 # --- Plan check on the large seed ------------------------------------------------------------------------------------
 
-# About 80 ms on the large seed (ADR 0023); the margin is for slow CI machines.
+# About 80 ms on the large seed (ADR 0024); the margin is for slow CI machines.
 REPORT_MS = 500
 
 

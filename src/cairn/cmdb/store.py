@@ -209,9 +209,9 @@ select {CI_COLUMNS} || jsonb_build_object('identifiers', cmdb.ci_identifier_list
 from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id where c.id = %(id)s
 """  # noqa: S608
 
-# `identifiers` (ADR 0023), when not null, becomes the list of identifiers of the CI, in the same statement
+# `identifiers` (ADR 0024), when not null, becomes the list of identifiers of the CI, in the same statement
 # (cmdb.set_ci_identifiers, migration 0022); the answer gives the identifiers either way, and the row_version of the
-# CI after them: a change of identifiers raises it when the CI itself did not change (lost update, ADR 0023).
+# CI after them: a change of identifiers raises it when the CI itself did not change (lost update, ADR 0024).
 # `attrs` is a merge patch: a key set to null is removed. `criticality` changes only when `criticality_set` (null
 # removes it), and so do `product_model_id` with `product_model_set` and `os_model_id` with `os_model_set` (ADR 0021).
 # With `row_version`, the CI changes only if it is still at
@@ -486,7 +486,7 @@ join cmdb.ci c on c.id = s.ci_id join cmdb.ci_class k on k.id = c.class_id
 left join cmdb.ci f on f.id = s.spof_id left join cmdb.ci_class fk on fk.id = f.class_id
 """
 
-# Versions of the CI, of the relationships touching it and of its identifiers (ADR 0023; `refs` names the kind), oldest
+# Versions of the CI, of the relationships touching it and of its identifiers (ADR 0024; `refs` names the kind), oldest
 # first. Read isolation (migration 0016): the policies keep the versions the caller may see (a CI version by its owner
 # when written, a relationship version by its two ends, an identifier version by the owner of the CI). The version
 # that moved the CI in from an organization the caller cannot see shows no old values. `refs` names the organizations
@@ -1095,7 +1095,7 @@ select jsonb_build_object(
 """
 
 
-# --- Identifiers, uniqueness rules and duplicates (migration 0022, ADR 0023) ------------------------------------------
+# --- Identifiers, uniqueness rules and duplicates (migration 0022, ADR 0024) ------------------------------------------
 
 IDENTIFIER_KINDS = """
 select coalesce(jsonb_agg(jsonb_build_object('code', k.code, 'label', k.label, 'normalize', k.normalize,

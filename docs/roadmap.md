@@ -133,7 +133,7 @@ items come after 2.2 and before 2.4.
   enforces with a key table; a report of possible duplicates (shared
   identifiers, alike names), and "Uniqueness rules" and "Possible
   duplicates" pages
-  ([ADR 0023](adr/0023-identifiers-and-uniqueness-rules.md)).
+  ([ADR 0024](adr/0024-identifiers-and-uniqueness-rules.md)).
 - 3.4 Attributes on relationships, such as protocol and port
   [Links with attributes; Data flows; Cable management].
 - 3.5 Class packs, one small PR each: containers and images; database

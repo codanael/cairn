@@ -127,7 +127,7 @@ all organizations or within each one. Each live item holds its values under
 the rules in `cmdb.ci_unique_key`, whose primary key refuses a second holder,
 so two writers can never both win. A report lists the pairs of items that
 share an identifier or have alike names
-([ADR 0023](adr/0023-identifiers-and-uniqueness-rules.md)).
+([ADR 0024](adr/0024-identifiers-and-uniqueness-rules.md)).
 
 ## Tenancy
 

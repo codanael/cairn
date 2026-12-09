@@ -44,7 +44,7 @@ const RULE: UniquenessRule = {
   created_at: '2026-12-01T10:00:00Z',
 };
 
-/** ApiService and IdentifierApi in one stand-in, for the pages of ADR 0023. */
+/** ApiService and IdentifierApi in one stand-in, for the pages of ADR 0024. */
 class IdentFake extends FakeApi {
   uniqueRules: UniquenessRule[] = [RULE];
   report: DuplicatesReport = { total: 0, limit: 100, offset: 0, pairs: [] };
@@ -106,7 +106,7 @@ async function submit(harness: RouterTestingHarness, form: Element | null): Prom
   await settled(harness.fixture);
 }
 
-describe('identifiers (ADR 0023)', () => {
+describe('identifiers (ADR 0024)', () => {
   it('sends identifiers only when they change, and refuses a row without a kind or a value', () => {
     const original = [identifier('serial_number', 'CZ-1')];
     expect(identifierChanges(identifierRows(original), original)).toEqual({ identifiers: null, error: null });

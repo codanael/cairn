@@ -232,7 +232,7 @@ export function saveErrorText(status: number | null, detail: string, what: strin
   if (status === null) {
     return `${what} could not be saved: the server cannot be reached.`;
   }
-  // A value another item holds already (a uniqueness rule, ADR 0023): the server says which.
+  // A value another item holds already (a uniqueness rule, ADR 0024): the server says which.
   if (status === 409 && detail.includes('already')) {
     return `${what} could not be saved: ${detail}.`;
   }
