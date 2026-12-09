@@ -1,7 +1,21 @@
-import { Component, computed, effect, inject } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
-import { IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { mayReadApiLog } from './api-log';
+import {
+  Event,
+  IsActiveMatchOptions,
+  NavigationCancel,
+  NavigationCancellationCode,
+  NavigationEnd,
+  NavigationError,
+  NavigationSkipped,
+  RouteConfigLoadStart,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
+import { mayReadApiLog } from './api-log-access';
 import { Auth } from './auth';
 import { statusTitle } from './title';
 
@@ -44,7 +58,12 @@ import { statusTitle } from './title';
     <main id="content" tabindex="-1">
       @switch (auth.status()) {
         @case ('ready') {
-          <router-outlet />
+          @if (loading()) {
+            <p class="message" role="status">Loading the page…</p>
+          }
+          <div #page>
+            <router-outlet />
+          </div>
         }
         @case ('no-role') {
           <h1>You have no role in Cairn</h1>
@@ -77,6 +96,9 @@ export class App {
     fragment: 'ignored',
     matrixParams: 'ignored',
   };
+  /** A page that loads on first use is being downloaded (ADR 0023). */
+  protected readonly loading = signal(false);
+  private readonly page = viewChild<ElementRef<HTMLElement>>('page');
 
   constructor() {
     // The sign-in pages are not routes of their own: give them a title. Routes set theirs (see CairnTitleStrategy).
@@ -87,5 +109,41 @@ export class App {
         title.setTitle(own);
       }
     });
+    inject(Router)
+      .events.pipe(takeUntilDestroyed())
+      .subscribe((e) => this.follow(e));
+  }
+
+  /**
+   * While the page that is opened downloads, the page being left is hidden. Without this, a user (or a test) could
+   * type into it for a moment: the text is lost, and a filter field of a list even starts a new navigation that
+   * cancels the one to the new page.
+   */
+  private follow(e: Event): void {
+    if (e instanceof RouteConfigLoadStart) {
+      this.setLoading(true);
+    } else if (
+      e instanceof NavigationEnd ||
+      e instanceof NavigationError ||
+      e instanceof NavigationSkipped ||
+      (e instanceof NavigationCancel && !(e.code !== undefined && NAVIGATION_GOES_ON.includes(e.code)))
+    ) {
+      this.setLoading(false);
+    }
+  }
+
+  private setLoading(on: boolean): void {
+    this.loading.set(on);
+    // At once, not at the next change detection: the next click or key press must not reach the page being left.
+    const page = this.page()?.nativeElement;
+    if (page) {
+      page.hidden = on;
+    }
   }
 }
+
+/** A navigation cancelled for these reasons is followed by another one: the page stays hidden until that one ends. */
+const NAVIGATION_GOES_ON: readonly NavigationCancellationCode[] = [
+  NavigationCancellationCode.SupersededByNewNavigation,
+  NavigationCancellationCode.Redirect,
+];

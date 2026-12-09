@@ -26,6 +26,15 @@ Do not change its words here. To change a rule for Cairn, add it to
 - No emoji in the UI.
 - Copy names the user's task and data. It does not describe our stack,
   our API or how the data is stored.
+- Pages load on first use ([ADR 0023](adr/0023-ui-pages-load-on-first-use.md)).
+  A new page is a route with `loadComponent` in `ui/src/app/app.routes.ts`,
+  not `component`. Only the item list, the item page and the sign-in pages
+  are in the first download. Put guards, menu checks and helpers that other
+  code needs in a small file, never in the page file. Pages of one area
+  share one entry file (like `party-pages.ts`). Keep the first download
+  under about 450 kB (`npm run build` shows "Initial total"). While a page
+  downloads, the shell (`app.ts`) hides the page being left and shows
+  "Loading the page…", so no click or typing goes to a page that is closing.
 
 ---
 

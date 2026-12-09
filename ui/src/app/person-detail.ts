@@ -10,7 +10,7 @@ import { errorText } from './format';
 import { mayChangeParties, partySaveError } from './party';
 import { PartyContacts } from './party-contacts';
 import { PartyHistory } from './party-history';
-import { overseers } from './access-page';
+import { overseers } from './access';
 
 /** A person: organization, manager, teams, the people they manage, and their history. */
 @Component({
