@@ -15,7 +15,7 @@ const PAGE_SIZE = 50;
   imports: [DatePipe, RouterLink],
   template: `
     <h1>Configuration items</h1>
-    @if (rights.can('create') || rights.can('import')) {
+    @if (rights.canWriteOrg() && (rights.can('create') || rights.can('import'))) {
       <p class="actions">
         @if (rights.can('create')) {
           <a routerLink="/cis/new" [queryParams]="cls() ? { class: cls() } : {}">New configuration item</a>

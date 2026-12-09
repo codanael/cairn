@@ -91,7 +91,10 @@ items come after 2.2 and before 2.4.
   Keycloak role: it is a grant on several organizations or on a parent
   organization, named so the UI can show "Overseer of: A, B, C". Provider
   staff (admin, or a grant on the root) have every organization. Triggers
-  refuse writes outside the caller's write scope.
+  refuse writes outside the caller's write scope. Done in migration 0015:
+  grants of people, teams and machine clients, an "Access by organization"
+  page, and a check that an administrator turns on once the grants are
+  given.
 - 2.9 Read isolation with row level security, failing closed: callers see
   only the CIs of their read scope and of `shared_read` organizations, and
   no scope means no rows. Matching CIs by name becomes per organization.

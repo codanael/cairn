@@ -31,7 +31,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (ci(); as c) {
       <h1>{{ c.name }}</h1>
-      @if (!c.deleted_at && (rights.can('update', c.class) || rights.can('delete', c.class))) {
+      @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && (rights.can('update', c.class) || rights.can('delete', c.class))) {
         <div class="actions">
           @if (rights.can('update', c.class)) {
             <a [routerLink]="['/cis', c.id, 'edit']">Edit</a>
@@ -108,7 +108,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
                   <li>
                     <a [routerLink]="['/cis', r.ci.id]">{{ r.ci.name }}</a>
                     <span class="muted"> · {{ classLabel(r.ci.class) }}</span>
-                    @if (!c.deleted_at && (rights.can('link', c.class) || rights.can('link', r.ci.class))) {
+                    @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && (rights.can('link', c.class) || rights.can('link', r.ci.class))) {
                       @if (unlinking() === r.id) {
                         <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
                           <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
@@ -141,7 +141,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
         }
       }
 
-      @if (!c.deleted_at && rights.can('link')) {
+      @if (!c.deleted_at && rights.can('link') && rights.canWriteOrg(c.organization_id)) {
         <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
       }
 

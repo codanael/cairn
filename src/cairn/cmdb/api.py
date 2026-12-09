@@ -20,7 +20,10 @@ from cairn.cmdb import csv_rows, store
 router = APIRouter(tags=["cmdb"])
 
 _ERRORS: dict[int | str, dict[str, object]] = {
-    403: {"description": "Your roles do not allow this action on this class (see `GET /me/rights`)"},
+    403: {
+        "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no "
+        "write access to the organization of the item (see `GET /me/organizations`)"
+    },
     404: {"description": "No such item"},
     409: {"description": "The CI changed since `row_version`: read it again"},
     422: {"description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"},
@@ -37,7 +40,8 @@ class CIIn(BaseModel):
     attrs: dict[str, JsonValue] = Field(default_factory=dict)
     organization_id: uuid.UUID | None = Field(
         default=None,
-        description="The active organization that owns the CI (ADR 0017); without it, the default organization",
+        description="The active organization that owns the CI (ADR 0017). Without it: the caller's only write grant "
+        "when the write scope is checked (422 when they have several: choose one), else the default organization",
     )
 
 
@@ -614,7 +618,8 @@ async def _run_import(
     request: Request, name: str, sql: str, params: dict[str, object], apply: bool, change: store.Change
 ) -> Response | ImportResult:
     reason = change.reason or "CSV import"
-    async with store.session(request, replace(change, reason=reason) if apply else None, roles=change.roles) as s:
+    caller = replace(change, reason=reason) if apply else None
+    async with store.session(request, caller, roles=change.roles, subject=change.actor_subject) as s:
         row = await s.fetch(name, sql, {**params, "apply": apply})
     result = ImportResult.model_validate(row)
     if apply and not result.applied:
@@ -808,6 +813,240 @@ async def my_rights(request: Request) -> list[ClassRights]:
     async with store.session(request) as s:
         row = await s.fetch("my rights", store.RIGHTS_OF, {"roles": None if roles is None else list(roles)})
     return [ClassRights.model_validate(v) for v in _as_list(row)]
+
+
+# --- Access by organization: grants, overseers and the write scope (migration 0015, ADR 0017) -------------------------
+
+GrantLevel = Literal["read", "write", "overseer"]
+_GRANT_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only an administrator changes access by organization"},
+    404: {"description": "No such grant"},
+    409: {"description": "The grantee has a grant on this organization already, or the grant changed: read it again"},
+    422: {"description": "Unknown or inactive person, team or organization, or invalid request"},
+}
+
+
+class GrantIn(BaseModel):
+    """A grant: a level on an organization and its whole subtree, for a person or a team, or a machine client."""
+
+    model_config = ConfigDict(extra="forbid")
+    party_id: uuid.UUID | None = Field(default=None, description="An active person or team; or give `subject`")
+    subject: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        pattern=r"\S",
+        description="A machine client (service account): the Keycloak subject (`sub`) of its tokens",
+    )
+    organization_id: uuid.UUID = Field(description="An active organization; the grant covers its sub-organizations")
+    level: GrantLevel = Field(
+        description="`read`; `write`; `overseer`: the same access as `write`, shown as an overseer in the web UI"
+    )
+
+
+class GrantPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    level: GrantLevel
+    row_version: int | None = Field(
+        default=None, ge=1, le=2_147_483_647, description="Change it only if it is still at this version; else 409"
+    )
+
+
+class Grantee(BaseModel):
+    kind: Literal["person", "team", "machine"]
+    id: uuid.UUID | None = Field(description="The person or team; null for a machine client")
+    name: str = Field(description="The name of the person or team, or the subject of a machine client")
+    active: bool
+
+
+class OrganizationRef(BaseModel):
+    id: uuid.UUID
+    name: str
+    active: bool
+
+
+class Grant(BaseModel):
+    id: uuid.UUID
+    grantee: Grantee
+    subject: str | None = Field(description="For a machine client: its Keycloak subject")
+    organization: OrganizationRef
+    level: GrantLevel
+    row_version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class AccessChange(BaseModel):
+    at: datetime
+    kind: Literal["grant", "switch"] = Field(description="`grant`: a grant changed; `switch`: the check was turned")
+    grantee: Grantee | None = Field(description="For `grant`")
+    organization: OrganizationRef | None = Field(description="For `grant`")
+    old_level: GrantLevel | None = Field(description="For `grant`: null for a new grant")
+    new_level: GrantLevel | None = Field(description="For `grant`: null for a removed grant")
+    checked: bool | None = Field(description="For `switch`: the new state of the check")
+    actor: str
+    actor_subject: str | None
+    reason: str | None
+
+
+class WriteScope(BaseModel):
+    checked: bool = Field(
+        description="True: each signed-in writer changes only the items of the organizations their grants cover "
+        "(administrators: all). False: every writer may write in every organization"
+    )
+
+
+class WriteScopeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    checked: bool
+
+
+class MyOrganization(BaseModel):
+    id: uuid.UUID
+    name: str
+    level: GrantLevel = Field(description="The highest level that covers it; `read` for a shared organization")
+    granted: bool = Field(description="True when a grant is on this organization itself, not only on a parent")
+    shared_read: bool = Field(description="Shared infrastructure that every organization may read")
+
+
+class MyOrganizations(BaseModel):
+    checked: bool = Field(description="Whether the write scope is checked")
+    all: bool = Field(description="True when the caller may write in every organization")
+    default_organization_id: uuid.UUID | None = Field(
+        description="The owner of a new item created without one: the caller's only write grant; null when the "
+        "caller writes everywhere (the default organization) or must choose"
+    )
+    organizations: list[MyOrganization] = Field(description="Active organizations the caller may read or write")
+
+
+def _grant(row: object | None) -> Grant:
+    if isinstance(row, dict) and row.get("conflict") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the grant was changed by someone else: read it again")
+    return Grant.model_validate(_or_404(row, "grant"))
+
+
+@router.get("/grants", operation_id="list_grants")
+async def list_grants(
+    request: Request,
+    party_id: Annotated[uuid.UUID | None, Query(description="Only the grants of this person or team")] = None,
+    organization_id: Annotated[uuid.UUID | None, Query(description="Only the grants on this organization")] = None,
+) -> list[Grant]:
+    """Who may read or write the items of which organization. Any role may read them."""
+    async with store.session(request) as s:
+        row = await s.fetch("list grants", store.LIST_GRANTS, {"party": party_id, "organization": organization_id})
+    return [Grant.model_validate(v) for v in _as_list(row)]
+
+
+@router.post(
+    "/grants",
+    operation_id="create_grant",
+    status_code=201,
+    responses={k: v for k, v in _GRANT_ERRORS.items() if k != 404},
+)
+async def create_grant(
+    body: GrantIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Grant:
+    """Give a person, a team or a machine client a level on an organization and its subtree (administrators only)."""
+    if (body.party_id is None) == (body.subject is None):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "give either party_id or subject")
+    params = {
+        "party": body.party_id,
+        "subject": body.subject,
+        "organization": body.organization_id,
+        "level": body.level,
+    }
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("insert grant", store.CREATE_GRANT, params)
+    return _grant(row)
+
+
+@router.patch("/grants/{grant_id}", operation_id="update_grant", responses=_GRANT_ERRORS)
+async def update_grant(
+    grant_id: uuid.UUID,
+    body: GrantPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Grant:
+    """Change the level of a grant (administrators only). 409 on a stale `row_version`."""
+    params = {"id": grant_id, "level": body.level, "row_version": body.row_version}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update grant", store.UPDATE_GRANT, params)
+    return _grant(row)
+
+
+@router.delete(
+    "/grants/{grant_id}",
+    operation_id="delete_grant",
+    status_code=204,
+    responses={403: _GRANT_ERRORS[403], 404: _GRANT_ERRORS[404]},
+)
+async def delete_grant(
+    grant_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Remove a grant (administrators only). Its history stays."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _or_404(await s.fetch("delete grant", store.DELETE_GRANT, {"id": grant_id}), "grant")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/grants/history", operation_id="grant_history")
+async def grant_history(request: Request, limit: Annotated[int, Query(ge=1, le=1000)] = 100) -> list[AccessChange]:
+    """The latest changes of grants and of the check, newest first, with who made them."""
+    async with store.session(request) as s:
+        row = await s.fetch("grant history", store.GRANT_HISTORY, {"limit": limit})
+    return [AccessChange.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/write-scope", operation_id="get_write_scope")
+async def get_write_scope(request: Request) -> WriteScope:
+    """Whether writes are checked against the grants."""
+    async with store.session(request) as s:
+        row = await s.fetch("write scope", store.WRITE_SCOPE)
+    return WriteScope.model_validate(row)
+
+
+@router.put(
+    "/write-scope",
+    operation_id="set_write_scope",
+    responses={403: _GRANT_ERRORS[403]},
+)
+async def set_write_scope(
+    body: WriteScopeIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> WriteScope:
+    """Turn the check of writes against the grants on or off (administrators only). Give the grants first: once on,
+    a writer without a grant changes nothing."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("set write scope", store.SET_WRITE_SCOPE, {"checked": body.checked})
+    return WriteScope.model_validate(row)
+
+
+@router.get("/me/organizations", operation_id="my_organizations")
+async def my_organizations(request: Request) -> MyOrganizations:
+    """The organizations the caller may read or write, with the level, and the owner a new item gets without a
+    choice. With sign-in off, every organization."""
+    roles = _roles(request)
+    params = {"roles": None if roles is None else list(roles), "subject": identity(request).subject}
+    async with store.session(request) as s:
+        row = await s.fetch("my organizations", store.MY_ORGANIZATIONS, params)
+    return MyOrganizations.model_validate(row)
 
 
 def _as_list(value: object) -> list[object]:

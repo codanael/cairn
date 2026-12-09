@@ -83,14 +83,27 @@ import { OrganizationChoice, organizationChoices } from './party';
         @if (orgChoices().length > 0) {
           <div class="field">
             <label for="f-organization">Organization</label>
-            <select id="f-organization" #og (change)="organization.set(og.value)">
-              @if (!id()) {
+            <select
+              id="f-organization"
+              #og
+              (change)="organization.set(og.value)"
+              [attr.aria-required]="limited() || null"
+              [attr.aria-invalid]="!!errors()['organization']"
+              [attr.aria-describedby]="errors()['organization'] ? 'e-organization' : null"
+            >
+              @if (!id() && !limited()) {
                 <option value="" [selected]="!organization()">The default organization</option>
+              }
+              @if (!id() && limited()) {
+                <option value="" disabled [selected]="!organization()">Choose an organization</option>
               }
               @for (o of orgChoices(); track o.id) {
                 <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
               }
             </select>
+            @if (errors()['organization']; as e) {
+              <p class="field-error" id="e-organization">{{ e }}</p>
+            }
           </div>
         }
 
@@ -209,7 +222,20 @@ export class CiForm {
   /** The owner organization; empty when creating means the default organization of the API. */
   protected readonly organization = signal('');
   /** The active organizations; empty (and the field hidden) when they cannot be read. */
-  protected readonly orgChoices = signal<OrganizationChoice[]>([]);
+  private readonly allOrgChoices = signal<OrganizationChoice[]>([]);
+  /** True when the user may change the items of some organizations only: they choose among those. */
+  protected readonly limited = computed(() => this.rights.writableOrganizations() !== null);
+  /** The organizations the user may choose: those they may write (and, when editing, the current one). */
+  protected readonly orgChoices = computed(() => {
+    const writable = this.rights.writableOrganizations();
+    const all = this.allOrgChoices();
+    if (writable === null) {
+      return all;
+    }
+    const ids = new Set(writable.map((o) => o.id));
+    const current = this.original()?.organization_id;
+    return all.filter((c) => ids.has(c.id) || c.id === current);
+  });
   protected readonly texts = signal<Record<string, string>>({});
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
@@ -246,9 +272,10 @@ export class CiForm {
 
   private async load(id: string | undefined, preset: string | undefined): Promise<void> {
     this.title.setTitle(id ? 'Edit configuration item · Cairn' : 'New configuration item · Cairn');
-    void organizationChoices(this.api).then((choices) => this.orgChoices.set(choices));
+    void organizationChoices(this.api).then((choices) => this.allOrgChoices.set(choices));
     try {
-      const [classes, states] = await Promise.all([this.api.classes(), this.api.lifecycleStates()]);
+      // The classes and organizations offered follow the user's rights: wait for them (a page opened directly).
+      const [classes, states] = await Promise.all([this.api.classes(), this.api.lifecycleStates(), this.rights.settled()]);
       this.labels.set(new Map(classes.map((c) => [c.code, c.label])));
       this.classChoices.set(concreteClasses(classes).filter((c) => id || this.rights.can('create', c.code)));
       this.states.set(states);
@@ -265,9 +292,13 @@ export class CiForm {
         this.organization.set(ci.organization_id ?? '');
         this.title.setTitle(`Edit ${ci.name} · Cairn`);
         await this.loadDefs(ci.class, ci.attrs);
-      } else if (preset && classes.some((c) => c.code === preset && !c.is_abstract)) {
-        this.classCode.set(preset);
-        await this.loadDefs(preset, {});
+      } else {
+        // A user of some organizations only: their only write grant, else they choose.
+        this.organization.set(this.rights.defaultOrganization() ?? '');
+        if (preset && classes.some((c) => c.code === preset && !c.is_abstract)) {
+          this.classCode.set(preset);
+          await this.loadDefs(preset, {});
+        }
       }
       this.ready.set(true);
     } catch (e) {
@@ -315,6 +346,9 @@ export class CiForm {
     }
     if (!original && !this.classCode()) {
       errors['class'] = 'Choose a class.';
+    }
+    if (!original && this.limited() && !this.organization() && this.orgChoices().length > 0) {
+      errors['organization'] = 'Choose an organization.';
     }
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {

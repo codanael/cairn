@@ -90,6 +90,22 @@ Three pull requests, in this order (roadmap, phase 2, "Tenancy"):
      organization (the row's organization, or the caller's only
      organization), inside the caller's scope. Names stay not unique; no
      unique index per tenant is added.
+   - **Leaks left by step 2, to close in step 3.** Two answers of step 2
+     tell a caller something about organizations outside their scope:
+     - The CSV import echoes the organization name the caller typed
+       ("you have no write access to organization \"Health\""), and the
+       organization resolver answers "unknown organization" or lists the
+       paths of the organizations that share a name. So a caller learns
+       which organization names exist. In step 3 the resolver must only
+       see the organizations in the caller's read scope, and an
+       organization outside it must get the same message as an unknown
+       one.
+     - `PATCH` and `DELETE /grants/{id}` look up the grant before the
+       database checks the administrator: a non-admin caller gets 404 for
+       an unknown id and 409 for a stale `row_version`, and 403 only for a
+       grant that exists. So a non-admin can test whether a grant id
+       exists. In step 3 these endpoints must answer 403 to a non-admin
+       before any lookup.
    - **History.** `cmdb.ci_history` and `cmdb.ci_rel_history` get an `org_id`
      from step 3 on (the owner when the version was written), with a policy
      on it; older versions take the current owner of their CI. Change sets
@@ -164,6 +180,81 @@ Rules that hold for every step:
   optional `organization` column: the name of an active organization, or its
   path from the root (`Group/Retail`) when several have that name.
 
+## Decision (step 2)
+
+Migration 0015 adds write access per organization. Details that the plan
+above did not fix:
+
+- **Grants are data** in the schema `rights` (owned by the cmdb module, like
+  the rights per class): `rights.org_grant (party_id or subject, org_id,
+  level)`, one grant per grantee and organization. Every change is a row of
+  `rights.org_grant_history` with its change set. Only an administrator
+  changes them (CMD03 for others), checked in the database; with sign-in off
+  everyone may, as for the rights per class. A grant never moves to another
+  grantee or organization: remove it and add a new one. No foreign key goes to
+  the party module: a trigger checks the grantee (an active person or team,
+  `party.check_grantee`) and the organization (active, through
+  `party.organization_info`).
+- **The signed-in user is a person** through `party.party.keycloak_subject`
+  = the `sub` of the token. Their grants are those of that active person, of
+  the active teams they are in (`party.parties_of_subject`), and those made to
+  the subject itself.
+- **Machine clients** (the importer service account) have no person: a grant
+  may name a Keycloak subject instead of a person or a team. The provider
+  gives its importer a `write` grant on the root organization. A machine
+  client is otherwise checked like a person: the `admin` role writes
+  everywhere, and no grant means no write.
+- **"Every organization"** is the `admin` role. A grant on a root
+  organization covers that root and everything under it; with one root (the
+  usual case) that is every organization. With several roots, each needs its
+  own grant.
+- **The check is a switch**, `rights.tenancy_setting.write_scope_checked`,
+  off after the migration. Turned on, a signed-in writer without a grant
+  changes nothing, so an upgrade with the check on at once would lock out
+  every product owner and importer. An administrator gives the grants first,
+  then turns the check on (`PUT /write-scope`, the Access page); the change is
+  kept in `rights.tenancy_setting_history`. While it is off, everything works
+  as in step 1. Step 3 needs it on.
+- **One set-up statement.** `cmdb.begin_change()` already receives the roles
+  and the subject; it now resolves the scope once (`rights.set_caller`) into
+  transaction settings: `cairn.write_orgs` and `cairn.read_orgs` (arrays of
+  organization ids, or `*`) and `cairn.write_grants` (for the default owner).
+  A CSV check without a change set calls `rights.set_caller` itself. Roles set
+  without a scope (`rights.set_roles` alone) are refused every write while the
+  check is on: fail closed.
+- **Read scope for links** is the organizations of every grant (any level)
+  and every organization marked `shared_read` (that organization only, not
+  its subtree).
+- **Error messages name no organization** ("you have no write access to the
+  organization of this item"), so they stay right when step 3 hides other
+  tenants. A refused write is CMD03 (403); having to choose an organization is
+  CMD01 (422). The CSV import reports both as row errors.
+- **For the web UI**, `GET /me/organizations` gives the active organizations
+  the caller may read or write, with the highest level that covers each, and
+  the owner a new item gets without a choice. `GET /me` is unchanged: it needs
+  no database.
+- **Overseers** are shown on the Access page ("Overseers": who, and the
+  organizations they oversee) and on the person page ("Overseer of").
+- **The data the scope comes from is guarded.** The scope comes from
+  `party.party.keycloak_subject` and `party.team_member`, which the
+  `importer` role may change. While the check is on, a change that can widen
+  someone's scope needs `admin` (CMD03): giving a person a Keycloak subject
+  or changing it, making a person with a subject active again, and, for a
+  team that holds a grant, adding or removing a member or making it active
+  again. A person, team or organization with grants cannot be deleted
+  (CMD01): remove the grants first. Deactivating one is allowed: an inactive
+  person or team has no scope. The party module checks this in its own
+  trigger, through `rights.party_has_grants(party)`,
+  `rights.organization_granted(org)` and `rights.scope_checked()`, which the
+  cmdb module publishes.
+- **The only write grant** ignores a grant under another of the caller's
+  write grants: write on Retail and on Shop (under Retail) is one
+  organization, Retail, for the owner of a new CI.
+- **Demo users.** The demo people have no Keycloak subject, and the demo
+  realm's users get random ids on import, so no demo grants are loaded. To
+  try it: set the sign-in subject of a demo person to the id of a Keycloak
+  user, give grants on the Access page, and turn the check on.
+
 ## Coupling between the party and cmdb modules
 
 The two modules now call each other synchronously, in the database, in both
@@ -173,8 +264,14 @@ directions:
   `party.default_organization()` (triggers on `cmdb.ci`, and the column
   default), `party.organization_name(org)`, `party.organization_subtree(org)`
   and the view `party.organization_info` (API reads, CSV import, history).
+- cmdb (its `rights` schema) calls party since step 2:
+  `party.check_grantee(party)`, `party.parties_of_subject(subject)`, and the
+  views `party.grantee_info` and `party.organization_info` (grants and their
+  names).
 - party calls cmdb: `cmdb.organization_in_use(org)` (trigger on
-  `party.party`), and, already since migration 0013,
+  `party.party`), since step 2 `rights.party_has_grants(party)`,
+  `rights.organization_granted(org)` and `rights.scope_checked()` (triggers
+  on `party.party` and `party.team_member`), and, already since migration 0013,
   `cmdb.begin_change()`, `cmdb.current_change_set()` and the view
   `cmdb.change_set_info` (history of parties).
 - In Python, `cairn.party.api` imports the request helpers of
@@ -201,8 +298,8 @@ change: it is not planned.
   two units) is not modelled: the IT department owns it and marks it
   `shared_read`, or one unit owns it. Contacts with a role (roadmap 2.3) say
   who works on it.
-- Moving a CI to another organization is a normal update for now. Step 2
-  needs write scope on both the old and the new organization.
+- Moving a CI to another organization needs write scope on both the old and
+  the new organization (step 2).
 - `organization` is a fixed column of the CSV import: it is refused as the
   code of an attribute (a check on `cmdb.attr_def`).
 - Step 3 changes every read path. Until then nothing is hidden: the data
