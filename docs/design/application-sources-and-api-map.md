@@ -618,6 +618,76 @@ webhooks that push into Cairn (the push API of phase 4 does that),
 GraphQL, SOAP, and files on disk (the mapped CSV import and the JSON
 bundle of 4.4 do that).
 
+### 6.2 Testing the REST connector
+
+Two kinds of tests, as the owner asked: a mocked API in CI, on every
+change, and a manual test against a real public API.
+
+**In CI: a fake API built from a spec.**
+
+- A small fake server in the test code, written with the standard library
+  (`http.server` in a thread, as the phase 4 design plans for OpenShift).
+  No new tool in the check image: `ci/` is a protected path, and a Node
+  mock server such as Prism would need the owner.
+- The fake server loads **an OpenAPI spec and fixture answers** (JSON
+  files in `tests/`). It serves the paths of the spec, and checks each
+  fixture against the response schema of the spec, so a fixture can not
+  drift from the spec. (Schema check: a small check of the types and
+  required fields that the tests need, or the `jsonschema` library as a
+  development dependency only, MIT licence, through ADR 0004.)
+- It can act out each case the connector must handle:
+  - each paging kind (`page`, `offset`, `cursor`, `link`), with an empty
+    last page and a wrong `next`;
+  - each auth kind, and a refused token (401, 403);
+  - 429 with `Retry-After`, 500 then success, a timeout;
+  - a redirect to a host that is not allowed (refused);
+  - an answer over the size limit, too many pages (the run fails, nothing
+    is written);
+  - a field gone from the answer, a key missing or used twice;
+  - a secret that must not show in logs, traces or errors (the test
+    reads the captured logs).
+- A copy of **one real public spec** (section below) is kept in `tests/`
+  (its licence allows it, to check). A test fills the form from it, so
+  "fill from a spec" is tested on a large real-world file, offline.
+- An end-to-end UI test (ADR 0009) runs the form against the fake server:
+  load the spec, tick a list call, "Test", "Dry run", save, run.
+- CI never calls the internet. The tests start the fake server on
+  `127.0.0.1`, which the test settings add to the allowed hosts.
+
+**By hand: a real public API.**
+
+A run against a real API shows what a fake server can miss (real paging,
+real rate limits, a large spec). The owner offered to create an account.
+Recommended source: **the NetBox public demo** (`demo.netbox.dev`).
+
+| Why NetBox | |
+|---|---|
+| Close to our domain | It is an open-source inventory of devices, sites, racks, IP addresses and VMs. Its records map to Cairn classes (server, rack, subnet, virtual machine), so the test also checks a real mapping. |
+| OpenAPI spec | Served by the instance at `/api/schema/` (OpenAPI 3, JSON or YAML). |
+| Auth | A personal API token in the `Authorization` header (the exact form depends on the NetBox version), made after a free sign-up. |
+| Paging | `limit` and `offset`, with a `next` URL in the answer. |
+| Licence | Apache-2.0, so a copy of its spec can be kept in `tests/`. |
+
+Second choice: **the GitHub REST API**, with a personal token. It tests
+`Link` header paging, bearer auth and rate limits, and a very large spec
+(published by GitHub in its `rest-api-description` repository). It is
+also close to the Git connector of 8.4.
+
+Rules for this test:
+
+- It is **manual and outside production**: run from a development or
+  sandbox install, by the owner or with the owner's token. It is not in
+  CI, because CI must not depend on the internet or on a token.
+- The public host is added to the allowed hosts of that install only.
+  Production keeps internal hosts only (the on-prem rule).
+- The token is given as a secret by name, as for any source, never in the
+  repository or in a message.
+- The steps and the expected result (counts per class, the "Test"
+  answer) are written in a short test plan next to the end-to-end plan
+  (`docs/e2e-ui-test-plan.md`), so anyone can run it again.
+- Whether the demo still allows sign-up, and how long it keeps data, is
+  to check when the test is written.
+
 ---
 
 ## 7. Where this fits in the roadmap
@@ -640,7 +710,7 @@ earlier than phase 6 and 7. A possible order:
 |---|---|---|
 | 8.1 | Class `component`, identifier kinds of 3.2 (with the `git_url` normalization), `instance_of` links. Screens: components on the application page. | 3.3, 3.5 |
 | 8.2 | `recon.record_link`, refusals, the "Sources" tab, the "Link a source" dialog, the "Records to link" page. | 4.1, 4.2, 8.1 |
-| 8.3 | Generic REST connector (6.1): configuration screen, allowed hosts, "Test" and "Dry run", fill the form from an OpenAPI spec. | 4.5 |
+| 8.3 | Generic REST connector (6.1): configuration screen, allowed hosts, "Test" and "Dry run", fill the form from an OpenAPI spec. Fake API from a spec in CI, and a manual test on the NetBox demo (6.2). | 4.5 |
 | 8.4 | Git connector, `.cairn.yaml` reading (components only). | 4.5, 8.2 |
 | 8.5 | Artifactory connector (a REST preset plus the chains by hash of 4.2), deploy records (4.5). | 8.3, 8.4, 4.7 |
 | 8.6 | Xray connector, SBOM into the `vuln` module. | 8.5, 5.1 |
@@ -715,6 +785,9 @@ These are product facts. Agents must not invent the answers.
 11. **YAML specs:** may we add a YAML reader (PyYAML, MIT) at run time to
     read OpenAPI specs in YAML? Recommended: yes. Without it, only JSON
     specs can fill the REST form.
+12. **Public test source:** may we use the NetBox public demo (with an
+    account you create) for the manual test, and keep a copy of its spec
+    in `tests/`? Recommended: yes; GitHub as a second choice.
 
 ## Sources checked
 
@@ -724,3 +797,7 @@ These are product facts. Agents must not invent the answers.
   <https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/operating/manage-network-policies>
 - SonarQube project binding to a repository:
   <https://docs.sonarsource.com/sonarqube-community-build/project-administration/maintaining-project/changing-project-binding>
+- NetBox REST API and its OpenAPI schema:
+  <https://netboxlabs.com/docs/netbox/v4.5/integrations/rest-api>
+- GitHub OpenAPI description of its REST API:
+  <https://docs.github.com/en/rest/about-the-rest-api/about-the-openapi-description-for-the-rest-api>
