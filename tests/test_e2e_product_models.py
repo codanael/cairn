@@ -72,7 +72,11 @@ def test_e2e_create_a_model_give_it_to_a_new_server_and_find_the_server_from_the
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Product models").click()
     expect(page.get_by_role("heading", level=1, name="Product models")).to_be_visible()
     page.get_by_role("link", name="New product model").click()
-    page.get_by_label("Manufacturer").select_option(label="Demo Hardware")
+    # Wait for the form: until the router has shown it, "Manufacturer" is the filter of the list page.
+    expect(page.get_by_role("heading", level=1, name="New product model")).to_be_visible()
+    manufacturer = page.locator("#p-manufacturer")
+    manufacturer.select_option(label="Demo Hardware")
+    expect(manufacturer.locator("option:checked")).to_have_text("Demo Hardware")
     page.get_by_label("Name", exact=True).fill("E2E-950")
     page.get_by_label("Kind").select_option(label="Hardware")
     page.get_by_label(re.compile(r"^End of support")).fill("2040-06-30")
@@ -84,7 +88,9 @@ def test_e2e_create_a_model_give_it_to_a_new_server_and_find_the_server_from_the
 
     page.goto("/ui/cis/new?class=server")
     page.get_by_label("Name", exact=True).fill("e2e-model-server")
-    page.get_by_label("Product model").select_option(label="Demo Hardware E2E-950")
+    model = page.get_by_label("Product model")
+    model.select_option(label="Demo Hardware E2E-950")
+    expect(model.locator("option:checked")).to_have_text("Demo Hardware E2E-950")
     page.get_by_role("button", name="Create").click()
     expect(page.get_by_role("heading", level=1, name="e2e-model-server", exact=True)).to_be_visible()
     expect(page.locator("#eol-status")).to_have_text(re.compile(r"Supported \(2040-06-30\)"))

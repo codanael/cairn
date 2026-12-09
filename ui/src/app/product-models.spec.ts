@@ -2,7 +2,7 @@ import { Type, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { AttributeDefinition, LookupList, Me, MetaAttribute, Metamodel, MetamodelChange, Version } from './api';
+import { AttributeDefinition, LookupList, Manufacturer, Me, MetaAttribute, Metamodel, MetamodelChange, ProductModel, Version } from './api';
 import { ApiError } from './api.service';
 import { Auth, WRITER_ROLES } from './auth';
 import { catalogSaveError, datesProblem, mayChangeCatalog } from './catalog';
@@ -169,6 +169,32 @@ describe('product model of an item', () => {
     type(el, '#f-os_model', 'os');
     await submit(harness, el.querySelector('form'));
     expect(api.writes[0][1]).toEqual(expect.objectContaining({ product_model_id: 'hw', os_model_id: 'os' }));
+  });
+
+  it('keeps the model of the item and the one chosen when the models arrive late', async () => {
+    const api = new FakeApi();
+    const hw = productModel('hw', 'DS-740', 'hardware');
+    const other = productModel('hw2', 'DS-940', 'hardware');
+    api.kindsByClass = { server: { product_model: ['hardware'], os_model: [] } };
+    const ref = { id: 'hw', manufacturer: 'Demo Hardware', name: 'DS-740', version: '', kind: 'hardware' as const, end_of_support: null, end_of_extended_support: null, eol_status: 'unknown' as const };
+    api.ci = { ...ci('7', 'web01', 'server'), product_model: ref, os_model: null };
+    let arrive: (list: ProductModel[]) => void = () => undefined;
+    api.productModels = () => new Promise<ProductModel[]>((resolve) => (arrive = resolve));
+    const { harness, el } = await open(api, '/cis/7/edit', CiForm);
+    const select = () => el.querySelector('#f-product_model') as HTMLSelectElement;
+    // Before the list comes, the field offers the model of the item, chosen.
+    expect(select().value).toBe('hw');
+    arrive([other, hw]);
+    await settled(harness.fixture);
+    expect(select().value).toBe('hw');
+    expect(Array.from(select().options).map((o) => o.value)).toEqual(['', 'hw2', 'hw']);
+    type(el, '#f-product_model', 'hw2');
+    await settled(harness.fixture);
+    type(el, '#f-name', 'web02');
+    await settled(harness.fixture);
+    expect(select().value).toBe('hw2');
+    await submit(harness, el.querySelector('form'));
+    expect(api.writes[0][2]).toEqual(expect.objectContaining({ product_model_id: 'hw2' }));
   });
 
   it('hides the fields when the class allows no model', async () => {
@@ -412,6 +438,33 @@ describe('Product model form', () => {
     type(el, '#p-end_of_support', '2028-03-01');
     await submit(harness, el.querySelector('form'));
     expect(api.writes[0]).toEqual(['updateProductModel', 'm-1', { end_of_support: '2028-03-01', row_version: 4 }, { actor: '', reason: '', ticket: '' }]);
+  });
+
+  it('shows the manufacturer field only once the manufacturers are there, and keeps the choice after a refused save', async () => {
+    const api = new FakeApi();
+    let arrive: (list: Manufacturer[]) => void = () => undefined;
+    api.manufacturers = () => new Promise<Manufacturer[]>((resolve) => (arrive = resolve));
+    const { harness, el } = await open(api, '/product-models/new', ProductModelForm);
+    // Nothing to pick while the list loads: a choice cannot be made on a field that is replaced later.
+    expect(el.querySelector('#p-manufacturer')).toBeNull();
+    expect(el.textContent).toContain('Loading…');
+    arrive([
+      { id: 'mf-1', name: 'Demo Hardware', notes: null, row_version: 1, models: 0 },
+      { id: 'mf-2', name: 'Demo Software', notes: null, row_version: 1, models: 0 },
+    ]);
+    await settled(harness.fixture);
+    const select = el.querySelector('#p-manufacturer') as HTMLSelectElement;
+    type(el, '#p-manufacturer', 'mf-2');
+    await settled(harness.fixture);
+    // No name: the save is refused and the form is drawn again with its errors; the manufacturer stays chosen.
+    await submit(harness, el.querySelector('form'));
+    expect(el.textContent).toContain('Some fields need a fix before saving.');
+    expect(el.querySelector('#e-p-manufacturer')).toBeNull();
+    expect(select.value).toBe('mf-2');
+    expect(select.selectedOptions[0].textContent?.trim()).toBe('Demo Software');
+    type(el, '#p-name', 'DS-940');
+    await submit(harness, el.querySelector('form'));
+    expect(api.writes[0][1]).toEqual(expect.objectContaining({ manufacturer_id: 'mf-2', name: 'DS-940' }));
   });
 
   it('sends readers back to the list', async () => {
