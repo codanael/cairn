@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home, product owner</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a343f912047715b419efc0a1fb47e5f6">
+<link rel="stylesheet" href="/_blob/a1b8b44077fc8185a1cff60543919449">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.c-table{overflow:clip}
+
+</style>
+</helmet>
+<div class="c-shell" data-theme="{{theme}}" style="min-height:900px;height:auto">
+<nav class="c-sidenav" aria-label="Main">
+<a class="c-sidenav__brand" href="#"><svg class="c-sidenav__mark" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</a>
+<div class="c-sidenav__body">
+<div class="c-nav__group"><ul class="c-nav__list"><li><a class="c-nav__link" href="#" aria-current="page">Home</a></li></ul></div>
+<div class="c-nav__group"><button class="c-nav__group-toggle" aria-expanded="true"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Inventory</button><ul class="c-nav__list">
+<li><a class="c-nav__link" href="#">Configuration items</a></li>
+<li><a class="c-nav__link" href="#">Locations</a></li>
+<li><a class="c-nav__link" href="#">Software</a></li>
+<li><a class="c-nav__link" href="#">Product models</a></li>
+<li><a class="c-nav__link" href="#">Duplicates</a></li>
+<li><a class="c-nav__link" href="#">Deleted items</a></li>
+</ul></div>
+<div class="c-nav__group"><button class="c-nav__group-toggle" aria-expanded="true"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Security</button><ul class="c-nav__list">
+<li><a class="c-nav__link" href="#">CVEs<span class="c-nav__count">3</span></a></li>
+<li><a class="c-nav__link" href="#">Exposure</a></li>
+</ul></div>
+<div class="c-nav__group"><button class="c-nav__group-toggle" aria-expanded="false"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>People</button><ul class="c-nav__list">
+<li><a class="c-nav__link" href="#">Organizations</a></li>
+<li><a class="c-nav__link" href="#">Teams</a></li>
+<li><a class="c-nav__link" href="#">People</a></li>
+</ul></div>
+<div class="c-nav__group"><button class="c-nav__group-toggle" aria-expanded="true"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Reports</button><ul class="c-nav__list">
+<li><a class="c-nav__link" href="#">Dashboards</a></li>
+<li><a class="c-nav__link" href="#">End of support</a></li>
+<li><a class="c-nav__link" href="#">Saved searches</a></li>
+<li><a class="c-nav__link" href="#">Audit</a></li>
+</ul></div>
+<div class="c-nav__group"><button class="c-nav__group-toggle" aria-expanded="true"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Sources</button><ul class="c-nav__list">
+<li><a class="c-nav__link" href="#">Import</a></li>
+</ul></div>
+</div></nav>
+<header class="c-topbar">
+<button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-wide" aria-label="Hide navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/> <path d="M9 3v18"/></svg></button>
+<button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-narrow" aria-label="Open navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/> <line x1="4" x2="20" y1="6" y2="6"/> <line x1="4" x2="20" y1="18" y2="18"/></svg></button>
+<div class="c-topbar__search" role="search" style="position:relative"><span class="c-input-wrap"><svg class="c-icon c-icon--start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/></svg><input class="c-input" id="gs" type="search" placeholder="Search items, people, CVEs" aria-label="Search items, people, CVEs"><kbd class="c-kbd">/</kbd></span></div>
+<div class="c-topbar__end">
+<button class="c-btn c-btn--quiet" aria-haspopup="dialog" aria-label="View as of a date"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/> <path d="M16 2v4"/> <rect width="18" height="18" x="3" y="4" rx="2"/> <path d="M3 10h18"/></svg><span>Today</span></button>
+<button class="c-btn c-btn--quiet" aria-label="Notifications, 3 unread"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/> <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="u-num">3</span></button>
+
+<button class="c-btn c-btn--quiet" aria-haspopup="menu" aria-label="Marie Laurent: account and sign out"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/> <circle cx="12" cy="10" r="3"/> <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg><span>Marie Laurent</span></button>
+</div>
+</header>
+<main class="c-main" id="main">
+<div class="c-page c-page--detail">
+<header class="c-page-header c-page-header--no-tabs">
+<div class="c-page-header__row">
+<div class="c-page-header__title"><h1 class="t-page-title">Home</h1><p class="c-page-header__meta">Items you own or your team supports in Retail Banking</p></div>
+<div class="c-page-header__actions"><button class="c-btn">Change this page</button><button class="c-btn c-btn--primary"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/> <path d="M12 5v14"/></svg>Add item</button></div>
+</div>
+</header>
+<div class="c-tiles"><div class="c-tile"><span class="c-tile__label">Your items</span><span class="c-tile__value"><a href="#">24</a></span><span class="c-tile__trend">Owned by you or Payments squad</span></div><div class="c-tile"><span class="c-tile__label">Matching an open CVE</span><span class="c-tile__value"><a href="#">3</a></span><span class="c-tile__trend"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/> <path d="M12 19V5"/></svg>2 more than last week</span></div><div class="c-tile"><span class="c-tile__label">Past end of support</span><span class="c-tile__value"><a href="#">2</a></span><span class="c-tile__trend">Same as last week</span></div><div class="c-tile"><span class="c-tile__label">Changed this week</span><span class="c-tile__value"><a href="#">7</a></span><span class="c-tile__trend">5 by sync, 2 by people</span></div></div>
+<section class="c-section" aria-labelledby="na" style="margin-top:32px">
+<div class="c-section__head"><h2 id="na" class="t-section-title">Needs your action <span class="c-section__count">3</span></h2></div>
+<div class="c-table-scroll" role="region" aria-labelledby="na" tabindex="0">
+<table class="c-table">
+<thead><tr><th scope="col" style="width:22%">Item</th><th scope="col" style="width:16%">Class</th><th scope="col" style="width:30%">Why</th><th scope="col" style="width:14%">Criticality</th><th scope="col" class="is-num" style="width:18%">Since (UTC)</th></tr></thead>
+<tbody>
+<tr><td><a class="c-table__primary" href="#">pay-api</a></td><td>Application</td><td><a class="c-pill" href="#"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg>CVE match</a> <span class="u-mono">CVE-2021-44228</span></td><td><span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical</span></span></td><td class="is-num">2026-12-09 08:12</td></tr>
+<tr><td><a class="c-table__primary" href="#">srv-par-db-07</a></td><td>Server</td><td><span class="c-eos c-eos--ended"><span class="c-eos__state">Ended</span><time class="c-eos__date">2024-06-30</time></span> <span class="u-muted">RHEL 7.9</span></td><td><span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span></td><td class="is-num">2024-06-30 00:00</td></tr>
+<tr><td><a class="c-table__primary" href="#">pay-batch</a></td><td>Application</td><td><span class="c-pill c-pill--warning"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/></svg>No support team</span></td><td><span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span></td><td class="is-num">2026-12-07 10:05</td></tr>
+</tbody>
+</table>
+</div>
+<a href="#">See your 24 items</a>
+</section>
+<div style="margin-top:32px;max-width:720px"><section class="c-section" aria-labelledby="rc">
+<div class="c-section__head"><h2 id="rc" class="t-section-title">Recent changes to your items</h2></div>
+<ol class="c-timeline">
+<li class="c-timeline__entry"><div class="c-timeline__line"><span class="c-timeline__who">vCenter Paris North</span><span>changed <a href="#">srv-par-db-07</a></span></div><div class="c-timeline__meta">Today 03:00 UTC · by sync</div><ul class="c-timeline__changes"><li class="c-change"><span class="c-change__field">Memory</span><span class="c-change__old">64 GB</span><span class="c-change__arrow" aria-label="changed to">→</span><span class="c-change__new">128 GB</span></li></ul></li>
+<li class="c-timeline__entry"><div class="c-timeline__line"><a class="c-timeline__who" href="#">Karim Benali</a><span>added a relationship to <a href="#">pay-api</a></span></div><div class="c-timeline__meta">Yesterday 16:41 UTC · in Cairn</div></li>
+<li class="c-timeline__entry"><div class="c-timeline__line"><a class="c-timeline__who" href="#">Marie Laurent</a><span>changed the owner of <a href="#">pay-batch</a></span></div><div class="c-timeline__meta">2026-12-07 10:05 UTC · in Cairn</div></li>
+</ol>
+<a href="#">All changes to your items</a>
+</section></div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["light", "dark"], "default": "light", "section": "Look"}, "$preview": {"width": 1280, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.theme ?? 'light' };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-09T16:20:00Z"
+ },
+ "title": "Cairn screens",
+ "launch": {
+  "view": "canvas",
+  "page": "g2a"
+ },
+ "pages": [
+  {
+   "id": "g2a",
+   "name": "2A Shell and sign-in"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "page": "g2a",
+   "expand": "fill",
+   "title": "Home \u00b7 product owner, can edit \u00b7 to come"
+  },
+  "Home-ciso.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 900,
+   "page": "g2a",
+   "expand": "fill",
+   "title": "Home \u00b7 CISO, read only \u00b7 to come"
+  },
+  "Home-states.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 620,
+   "page": "g2a",
+   "title": "Home \u00b7 loading, empty, error \u00b7 to come"
+  },
+  "Topbar-menus.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1280,
+   "h": 1720,
+   "page": "g2a",
+   "title": "Top bar \u00b7 scope, notifications, user menu \u00b7 redesign + to come"
+  },
+  "Search.dc.html": {
+   "x": 1360,
+   "y": 1020,
+   "w": 1280,
+   "h": 720,
+   "page": "g2a",
+   "expand": "fill",
+   "title": "Global search \u00b7 to come (6.1)"
+  },
+  "As-of.dc.html": {
+   "x": 2720,
+   "y": 1020,
+   "w": 1280,
+   "h": 720,
+   "page": "g2a",
+   "expand": "fill",
+   "title": "View as of a date \u00b7 to come (6.5)"
+  },
+  "Not-found.dc.html": {
+   "x": 1360,
+   "y": 1860,
+   "w": 1280,
+   "h": 1200,
+   "page": "g2a",
+   "expand": "fill",
+   "title": "Page not found \u00b7 administrator \u00b7 exists, redesign"
+  },
+  "Narrow.dc.html": {
+   "x": 2720,
+   "y": 1860,
+   "w": 820,
+   "h": 900,
+   "page": "g2a",
+   "title": "Shell below 1024 px \u00b7 navigation open \u00b7 redesign"
+  },
+  "Signin-states.dc.html": {
+   "x": 0,
+   "y": 2860,
+   "w": 1280,
+   "h": 940,
+   "page": "g2a",
+   "title": "Sign-in states \u00b7 exists, redesign"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Home-ciso.dc.html",
+  "Home-states.dc.html",
+  "Topbar-menus.dc.html",
+  "Search.dc.html",
+  "As-of.dc.html",
+  "Not-found.dc.html",
+  "Narrow.dc.html",
+  "Signin-states.dc.html"
+ ],
+ "notes": {
+  "t2a": {
+   "x": 0,
+   "y": -300,
+   "text": "2A \u00b7 Shell, navigation and sign-in",
+   "kind": "title1",
+   "maxW": 4000,
+   "page": "g2a"
+  },
+  "n404": {
+   "x": 1360,
+   "y": 3140,
+   "w": 560,
+   "page": "g2a",
+   "fill": "gray",
+   "text": "Item address variant of this page: \u201cItem not found. This item does not exist, was deleted, or belongs to an organization you cannot see.\u201d One answer for all three cases, so the page never tells that another organization's item exists. Administrators also get a link to Deleted items."
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Cairn",
+   "namespace": "cairn",
+   "artifact": "https://claude.ai/artifact/6TBBQUKtT7k761ZvbrR3br",
+   "version": null,
+   "copiedAt": "2026-12-09T16:15:40Z"
+  }
+ ]
+}
