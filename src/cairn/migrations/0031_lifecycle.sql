@@ -1,14 +1,15 @@
 -- Lifecycle transitions, retired items hidden by default, and restore of deleted items (roadmap 3.6, ADR 0027).
 --
 -- 1. Allowed lifecycle transitions ("state machine"). An administrator gives a class the list of the changes of
---    lifecycle its items may make (`cmdb.lifecycle_transition`: from, to). The rules of a class hold for its
+--    lifecycle its items may make (`metamodel.lifecycle_transition`: from, to). The rules of a class hold for its
 --    subclasses too, unless a subclass has rules of its own: the nearest class with rules wins, the root class `ci`
 --    holds the rules for every class. A class without rules up its branch allows every change, as before, so nothing
 --    changes until an administrator adds rules. A trigger on `cmdb.ci` refuses any other change of lifecycle (CMD01,
 --    422) for every writer (the API, the CSV import, SQL); a new item may start in any state, and keeping the state is
 --    always allowed. The rules are part of the metamodel: only administrators change them (CMD03), and every change is
 --    kept in `metamodel.history` (kind `lifecycle_transition`), which raises the metamodel version. The changes of an
---    item's lifecycle are in its history already (`ci_history`).
+--    item's lifecycle are in its history already (`ci_history`). The table is in the schema `metamodel`, next to
+--    `metamodel.history`: it holds rules of the data model, not items; the functions that read it stay in `cmdb`.
 -- 2. Retired items hidden by default ("obsolescence flag"). A lifecycle state may be obsolete
 --    (`lifecycle_state.is_obsolete`): Retired and Disposed are. The list of CIs, the search, the pickers that use it
 --    and the duplicates report leave obsolete items out unless the client asks for them (`include_obsolete`); the
@@ -35,10 +36,10 @@
 --
 -- Undo: drop the trigger ci_1_transition and the functions cmdb.trg_ci_transition,
 -- cmdb.lifecycle_transition_error, cmdb.lifecycle_rule_class, cmdb.lifecycle_transitions*,
--- cmdb.import_cis_transitions, cmdb.restore_ci and cmdb.restore_rel; drop the table cmdb.lifecycle_transition; delete
--- the rows of kind `lifecycle_transition` from metamodel.history and put back its check of kinds of migration 0023;
--- create the four functions above of migrations 0011, 0022 and 0023 again; drop the index cmdb.ci_deleted and the
--- column cmdb.lifecycle_state.is_obsolete. Restored items stay restored (their history shows it).
+-- cmdb.import_cis_transitions, cmdb.restore_ci and cmdb.restore_rel; drop the table metamodel.lifecycle_transition;
+-- delete the rows of kind `lifecycle_transition` from metamodel.history and put back its check of kinds of migration
+-- 0023; create the four functions above of migrations 0011, 0022 and 0023 again; drop the index cmdb.ci_deleted and
+-- the column cmdb.lifecycle_state.is_obsolete. Restored items stay restored (their history shows it).
 set local search_path = cmdb, public;
 
 -- 1. Obsolete states, and the index of deleted items -----------------------------------------------------------------
@@ -54,22 +55,22 @@ create index ci_deleted on ci (deleted_at desc, id) where deleted_at is not null
 
 -- 2. Allowed transitions ---------------------------------------------------------------------------------------------
 
-create table lifecycle_transition (
-    class_id   smallint not null references ci_class,
-    from_state text not null references lifecycle_state,
-    to_state   text not null references lifecycle_state,
+create table metamodel.lifecycle_transition (
+    class_id   smallint not null references cmdb.ci_class,
+    from_state text not null references cmdb.lifecycle_state,
+    to_state   text not null references cmdb.lifecycle_state,
     primary key (class_id, from_state, to_state),
     check (from_state <> to_state)
 );
-comment on table lifecycle_transition is
+comment on table metamodel.lifecycle_transition is
     'The changes of lifecycle the items of a class (and of its subclasses without rules) may make (ADR 0027)';
 
 -- The rules hold no data of an organization: every role reads them, also as cairn_scoped (the trigger below runs as
 -- the caller). The policy lets every row through; it is there so that every table cairn_scoped reads has row level
 -- security. Only administrators write them, and an administrator's request does not switch roles.
-grant select on lifecycle_transition to cairn_scoped;
-alter table lifecycle_transition enable row level security;
-create policy lifecycle_transition_all on lifecycle_transition for select to cairn_scoped using (true);
+grant select on metamodel.lifecycle_transition to cairn_scoped;
+alter table metamodel.lifecycle_transition enable row level security;
+create policy lifecycle_transition_all on metamodel.lifecycle_transition for select to cairn_scoped using (true);
 
 -- The class whose rules hold for the items of class p_class_id: itself, or the nearest class above it with rules.
 -- Null when no class of its branch has rules: then every change is allowed.
@@ -78,7 +79,7 @@ language sql stable set search_path = cmdb, public as $$
     select k.id
     from ci_class c
     join ci_class k on k.path @> c.path
-    where c.id = p_class_id and exists (select 1 from lifecycle_transition t where t.class_id = k.id)
+    where c.id = p_class_id and exists (select 1 from metamodel.lifecycle_transition t where t.class_id = k.id)
     order by nlevel(k.path) desc
     limit 1
 $$;
@@ -91,11 +92,11 @@ language sql stable set search_path = cmdb, public as $$
     allowed as (
         select string_agg(s.label, ', ' order by s.sort_order) as labels
         from rule r
-        join lifecycle_transition t on t.class_id = r.class_id and t.from_state = p_from
+        join metamodel.lifecycle_transition t on t.class_id = r.class_id and t.from_state = p_from
         join lifecycle_state s on s.code = t.to_state)
     select case
         when p_from is not distinct from p_to or r.class_id is null then null
-        when exists (select 1 from lifecycle_transition t
+        when exists (select 1 from metamodel.lifecycle_transition t
                      where t.class_id = r.class_id and t.from_state = p_from and t.to_state = p_to) then null
         else format('the lifecycle cannot go from %s to %s: %s',
                     coalesce((select label from lifecycle_state where code = p_from), p_from),
@@ -168,9 +169,9 @@ language sql stable set search_path = cmdb, public as $$
     end
 $$;
 
--- Replaces cmdb.trg_metamodel_history of migration 0023: the table lifecycle_transition is kind
+-- Replaces cmdb.trg_metamodel_history of migration 0023: the table metamodel.lifecycle_transition is kind
 -- `lifecycle_transition`, its item `<class>: <from> to <to>`. Otherwise the same.
--- Keep every change of ci_class, attr_def, rel_type, rel_rule, rel_attr_def and lifecycle_transition in
+-- Keep every change of ci_class, attr_def, rel_type, rel_rule, rel_attr_def and metamodel.lifecycle_transition in
 -- metamodel.history, with the change set of the transaction when there is one. A change that changes nothing kept
 -- (only `path`, `is_indexed`) is not written.
 create or replace function trg_metamodel_history() returns trigger
@@ -200,9 +201,9 @@ begin
 end $$;
 
 -- Triggers of one event run in name order: the administrator check first, the history last (as migration 0019).
-create trigger lifecycle_transition_0_admin before insert or update or delete on lifecycle_transition
+create trigger lifecycle_transition_0_admin before insert or update or delete on metamodel.lifecycle_transition
     for each row execute function trg_metamodel_admin();
-create trigger lifecycle_transition_9_history after insert or update or delete on lifecycle_transition
+create trigger lifecycle_transition_9_history after insert or update or delete on metamodel.lifecycle_transition
     for each row execute function trg_metamodel_history();
 
 -- The transitions of one class as the API gives them: [{"from", "to"}], in the order of the states.
@@ -210,7 +211,7 @@ create function lifecycle_transitions_json(p_class_id smallint) returns jsonb
 language sql stable set search_path = cmdb, public as $$
     select coalesce(jsonb_agg(jsonb_build_object('from', t.from_state, 'to', t.to_state)
                               order by f.sort_order, s.sort_order), '[]'::jsonb)
-    from lifecycle_transition t
+    from metamodel.lifecycle_transition t
     join lifecycle_state f on f.code = t.from_state
     join lifecycle_state s on s.code = t.to_state
     where t.class_id = p_class_id
@@ -223,7 +224,7 @@ language sql stable set search_path = cmdb, public as $$
                                                  'transitions', lifecycle_transitions_json(k.id))
                               order by k.path), '[]'::jsonb)
     from ci_class k
-    where exists (select 1 from lifecycle_transition t where t.class_id = k.id)
+    where exists (select 1 from metamodel.lifecycle_transition t where t.class_id = k.id)
 $$;
 
 -- The rules that hold for the items of class p_class: `defined_on` is the class that holds them (the class itself or
@@ -268,11 +269,11 @@ begin
     if exists (select 1 from jsonb_array_elements(p_list) e where e ->> 'from' = e ->> 'to') then
         raise exception 'a transition goes from a state to another state' using errcode = 'CMD01';
     end if;
-    delete from lifecycle_transition t
+    delete from metamodel.lifecycle_transition t
     where t.class_id = k.id
       and not exists (select 1 from jsonb_array_elements(p_list) e
                       where e ->> 'from' = t.from_state and e ->> 'to' = t.to_state);
-    insert into lifecycle_transition (class_id, from_state, to_state)
+    insert into metamodel.lifecycle_transition (class_id, from_state, to_state)
     select distinct k.id, e ->> 'from', e ->> 'to'
     from jsonb_array_elements(p_list) e
     on conflict do nothing;
@@ -483,7 +484,7 @@ begin
     if exists (select 1 from uniqueness_rule) then
         perform import_cis_unique();
     end if;
-    if exists (select 1 from lifecycle_transition) then
+    if exists (select 1 from metamodel.lifecycle_transition) then
         perform import_cis_transitions();
     end if;
 

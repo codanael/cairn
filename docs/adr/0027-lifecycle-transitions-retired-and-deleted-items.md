@@ -16,12 +16,14 @@ it needs.
 
 ## Decision
 
-- **Transitions are data of the metamodel.** `cmdb.lifecycle_transition`
-  (migration 0031) holds, per class, the allowed changes `from -> to`. The
-  rules of a class hold for its subclasses, unless a subclass has rules of
-  its own: the nearest class with rules wins, and its whole list replaces
-  the lists above (no merge, so a rule is read in one place). Rules on the
-  root class `ci` are the global default. A class whose branch has no rules
+- **Transitions are data of the metamodel.** `metamodel.lifecycle_transition`
+  (migration 0031) holds, per class, the allowed changes `from -> to`. It is
+  in the schema `metamodel`, next to `metamodel.history`, not in `cmdb`:
+  it holds rules of the data model, not items. The functions that read it
+  stay in `cmdb`. The rules of a class hold for its subclasses, unless a
+  subclass has rules of its own: the nearest class with rules wins, and its
+  whole list replaces the lists above (no merge, so a rule is read in one
+  place). Rules on the root class `ci` are the global default. A class whose branch has no rules
   allows every change, as before, so nothing changes until an administrator
   adds rules; no rule is seeded, as tests and imports change states freely.
   - The trigger `ci_1_transition` refuses any other change with CMD01 (422),

@@ -114,4 +114,4 @@ def test_e2e_lifecycle_rules_limit_the_states_of_the_form(page: Page, demo_datab
     page.goto("/ui/data-model?class=virtual_machine")
     page.get_by_role("button", name="Remove the lifecycle rules of this class").click()
     expect(page.get_by_role("status")).to_contain_text("The lifecycle rules of this class are removed.")
-    assert _scalar(demo_database, "select count(*) from cmdb.lifecycle_transition") == 0
+    assert _scalar(demo_database, "select count(*) from metamodel.lifecycle_transition") == 0

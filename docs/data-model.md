@@ -201,7 +201,7 @@ them (step 3). Impact walks the full graph and counts the hidden CIs.
 ## Lifecycle rules, retired and deleted items
 
 An administrator may say which changes of lifecycle the items of a class may
-make (`cmdb.lifecycle_transition`); the rules of a class hold for the classes
+make (`metamodel.lifecycle_transition`); the rules of a class hold for the classes
 under it unless they have their own, and with no rules every change is allowed.
 The database refuses any other change. Retired and Disposed are obsolete states
 (`lifecycle_state.is_obsolete`): lists, search and reports leave such items

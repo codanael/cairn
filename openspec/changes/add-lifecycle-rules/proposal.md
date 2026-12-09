@@ -10,7 +10,7 @@ deleted item could only be brought back with SQL. Decisions in
 ## What changes
 
 - Migration 0031:
-  - `cmdb.lifecycle_transition`: the allowed changes of lifecycle per class,
+  - `metamodel.lifecycle_transition`: the allowed changes of lifecycle per class,
     inherited down the class tree (the nearest class with rules wins); a
     trigger refuses other changes (CMD01); changes of the rules are in the
     data model history
