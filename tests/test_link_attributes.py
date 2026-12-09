@@ -12,6 +12,7 @@ import of relationships takes them as columns.
 import json
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -289,7 +290,12 @@ def test_attributes_follow_the_read_and_write_scope_of_the_relationship(database
             assert reply.status == 404, (reply.status, reply.body)
         ok(await api("PATCH", f"/relationships/{e.zeta_rels[0]}", body={"attrs": {"note": "zeta secret"}},
                      headers=ACTOR, token=zelda))  # fmt: skip
-        for path in (f"/cis/{e.it_esx}/relationships", f"/cis/{e.it_esx}/history", f"/relationships/{mine}"):
+        for path in (
+            f"/cis/{e.it_esx}/relationships",
+            f"/cis/{e.it_esx}/history",
+            f"/cis/{e.it_esx}/graph",
+            f"/relationships/{mine}",
+        ):
             reply = await api("GET", path, token=alma)
             assert "zeta secret" not in json.dumps(reply.body)
             assert_no_leak(e, path, reply)
@@ -400,3 +406,146 @@ def test_a_definition_is_read_as_a_scoped_caller(database: str, key: TestKey) ->
                 403)  # fmt: skip
 
     run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_a_scoped_csv_import_cannot_change_a_relationship_it_may_not_write_or_see(database: str, key: TestKey) -> None:
+    """The write scope and the read scope of a relationship apply to new values from a CSV file (AC4)."""
+    e = build(database)
+    alma = token(key, "alma", "product-owner")
+    ids: dict[str, str] = {}
+
+    async def setup(api: Api) -> None:
+        # Two items of IT Shared (read only for unit A), and a data flow between them; one from unit A to unit B.
+        for name in ("it-flow-a", "it-flow-b"):
+            body = {"class": "application_instance", "name": name, "organization_id": e.it, "lifecycle": "active",
+                    "attrs": {"ha_mode": "none"}}  # fmt: skip
+            ids[name] = str(ok(await api("POST", "/cis", body=body, headers=ACTOR), 201)["id"])
+        ids["shared"] = str(ok(await link(api, "data_flow", ids["it-flow-a"], ids["it-flow-b"], port=1), 201)["id"])
+        ids["hidden"] = str(ok(await link(api, "data_flow", e.alpha_inst, e.zeta_inst, port=1), 201)["id"])
+
+    run(Settings(database_url=database), setup)
+    head = "source_class,source_name,rel_type,target_class,target_name,port\n"
+
+    async def scenario(api: Api) -> None:
+        # Both ends are read only: the relationship is found, and the change of its values is refused.
+        shared = head + "application_instance,it-flow-a,data_flow,application_instance,it-flow-b,2\n"
+        for apply, code in (("false", 200), ("true", 422)):  # with apply, a file with an error answers 422
+            result = ok(await api("POST", f"/imports/relationships?apply={apply}", body=shared, headers=ACTOR,
+                                  token=alma), code)  # fmt: skip
+            assert result["applied"] is False and result["errors"] == 1, result
+            row = as_dict_list(result["rows"])[0]
+            assert row["action"] == "error"
+            assert "needs write access to the organization of one of them" in json.dumps(row["messages"])
+        # One end is hidden: the row gets the answer of a name that does not exist, and nothing leaks.
+        hidden = head + "application_instance,alpha-inst,data_flow,application_instance,zeta-inst,2\n"
+        reply = await api("POST", "/imports/relationships?apply=true", body=hidden, headers=ACTOR, token=alma)
+        result = ok(reply, 422)
+        assert result["applied"] is False
+        assert [r["messages"] for r in as_dict_list(result["rows"])] == [
+            ['no live application_instance named "zeta-inst"']
+        ]
+        # The caller's own text comes back; nothing else of unit B does (its ids, its organization).
+        text = json.dumps(reply.body)
+        for secret in (e.zeta_inst, ids["hidden"], "Zeta Health"):
+            assert secret not in text, (secret, text)
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+    async def check(api: Api) -> None:
+        for rel in (ids["shared"], ids["hidden"]):
+            assert ok(await api("GET", f"/relationships/{rel}"))["attrs"] == {"port": 1}
+
+    run(Settings(database_url=database), check)
+
+
+# --- The migration on a database that already has data ----------------------------------------------------------------
+
+
+@pytest.fixture
+def before_0023(postgres: Postgres, tmp_path: Path) -> str:
+    """A database migrated up to 0022 only: the state before this feature."""
+    name = f"link_attrs_old_{time.monotonic_ns()}"
+    base = f"postgresql://?host={postgres.socket_dir}"
+    with psycopg.connect(f"{base}&dbname=postgres", autocommit=True) as conn:
+        conn.execute(f'create database "{name}"'.encode())
+    for version, path in migrate.discover():
+        if version < "0023":
+            (tmp_path / path.name).symlink_to(path)
+    url = f"{base}&dbname={name}"
+    assert migrate.migrate(url, tmp_path)[-1] == "0022"
+    return url
+
+
+def sql(url: str, statement: bytes) -> None:
+    with psycopg.connect(url) as conn:  # one transaction: the change set lasts until it ends
+        conn.execute(b"select cmdb.begin_change('admin', 'made before 0023')")
+        conn.execute(statement)
+
+
+def test_the_migration_reuses_a_list_and_types_an_administrator_made_before(before_0023: str) -> None:
+    sql(
+        before_0023,
+        b"insert into catalog.lookup_list (code, label) values ('protocol', 'Our protocols');"
+        b"insert into catalog.lookup_value (list_id, code, label)"
+        b" select id, 'amqp', 'AMQP' from catalog.lookup_list where code = 'protocol';"
+        b"insert into cmdb.rel_type (code, forward_label, reverse_label, impact_flows)"
+        b" values ('data_flow', 'feeds', 'is fed by', 'to_source');",
+    )
+    assert "0023" in migrate.migrate(before_0023)
+
+    async def scenario(api: Api) -> None:
+        model = ok(await api("GET", "/metamodel"))
+        flow = rel_type(model, "data_flow")
+        # The administrator's type keeps its labels and its impact, and gets the attributes.
+        assert (flow["forward_label"], flow["impact_flows"]) == ("feeds", "to_source")
+        assert codes(flow["attributes"]) == ["direction", "port", "protocol"]
+        # The administrator's list keeps its label and its values: nothing is added to it.
+        lists = rows(await api("GET", "/lookup-lists"))
+        protocol = next(x for x in lists if x["code"] == "protocol")
+        assert protocol["label"] == "Our protocols"
+        # The type the administrator did not make is created with its rules.
+        assert codes(rel_type(model, "cabled_to")["attributes"]) == ["cable", "source_port", "target_port"]
+        rules = rows(await api("GET", "/classes/server/relationship-rules"))
+        assert any(r["rel_type"] == "cabled_to" for r in rules)
+
+    run(Settings(database_url=before_0023), scenario)
+    with psycopg.connect(before_0023) as conn:
+        values = conn.execute(
+            b"select v.code from catalog.lookup_value v join catalog.lookup_list l on l.id = v.list_id"
+            b" where l.code = 'protocol'"
+        ).fetchall()
+    assert values == [("amqp",)]
+
+
+def test_the_migration_stops_with_a_plain_message_on_a_type_that_does_not_fit(before_0023: str) -> None:
+    sql(
+        before_0023,
+        b"insert into cmdb.rel_type (code, forward_label, reverse_label, is_symmetric, impact_flows)"
+        b" values ('cabled_to', 'is cabled to', 'is cabled to', true, 'none')",
+    )
+    with pytest.raises(psycopg.errors.RaiseException) as caught:
+        migrate.migrate(before_0023)
+    message = str(caught.value)
+    assert "relationship type cabled_to exists already" in message and "rename it" in message, message
+    assert "duplicate key" not in message
+
+
+def test_the_migration_names_the_values_no_type_defines(before_0023: str) -> None:
+    sql(
+        before_0023,
+        b"insert into cmdb.ci (class_id, name, lifecycle, attrs) select id, 'old-' || n, 'active', "
+        b'\'{"ha_mode": "none"}\'::jsonb from cmdb.ci_class, generate_series(1, 3) n'
+        b" where code = 'application_instance';"
+        b"insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)"
+        b" select t.id, s.id, g.id, v.attrs::jsonb"
+        b" from (values ('old-1', 'old-2', '{\"colour\": \"red\"}'), ('old-2', 'old-3', '{\"weight\": 2}'))"
+        b"   as v(source, target, attrs)"
+        b" join cmdb.rel_type t on t.code = 'depends_on'"
+        b" join cmdb.ci s on s.name = v.source join cmdb.ci g on g.name = v.target",
+    )
+    with pytest.raises(psycopg.errors.RaiseException) as caught:
+        migrate.migrate(before_0023)
+    message = str(caught.value)
+    assert "2 live relationship(s)" in message, message
+    assert "depends_on (attribute colour)" in message and "depends_on (attribute weight)" in message, message
+    assert "run the migration again" in message

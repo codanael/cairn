@@ -33,7 +33,8 @@
 -- Undo: drop the trigger ci_rel_1_attrs and the function cmdb.trg_ci_rel_attrs; drop the table cmdb.rel_attr_def and
 -- the new functions; delete the rows of kind `rel_attribute` from metamodel.history and put back its check of kinds;
 -- create the functions above of migrations 0015, 0019 and 0020 again; delete the seeded relationship types (after
--- their relationships and rules) and the list `protocol`. The values stay in cmdb.ci_rel.attrs, unchecked.
+-- their relationships and rules) and the list `protocol`, unless an administrator made them before this migration
+-- (the seed then used them as they were). The values stay in cmdb.ci_rel.attrs, unchecked.
 set local search_path = cmdb, public;
 
 -- 1. Definitions --------------------------------------------------------------------------------------------------
@@ -424,6 +425,44 @@ language sql stable set search_path = cmdb, public as $$
         else 'valid' end
 $$;
 
+-- A step of import_relationships() on its temp table `imp_rel`: the cells of each row to attribute values (`attrs`).
+-- An unknown attribute, and a value that does not fit its type, are added to the row's messages. With
+-- p_decimal_comma a decimal number may use a comma.
+create function import_relationships_values(p_decimal_comma boolean)
+returns void language plpgsql set search_path = cmdb, public as $$
+begin
+    update imp_rel i set attrs = coalesce(v.attrs, '{}'), messages = i.messages || coalesce(v.errors, '{}')
+    from (select x.line,
+                 jsonb_object_agg(x.key, x.val) filter (where x.problem is null) as attrs,
+                 array_agg(x.problem order by x.key) filter (where x.problem is not null) as errors
+          from (select y.line, y.key, y.val,
+                       case when y.code is null
+                            then format('relationship type "%s" has no attribute "%s"', y.rel_code, y.key)
+                            when y.val is null
+                                 or not attr_value_ok(y.data_type, y.enum_values, null, y.val, y.lookup_list_id)
+                            then format('%s: "%s" is not %s', y.label, y.cell_text,
+                                        csv_expected(y.data_type, y.enum_values, y.lookup_list_id))
+                       end as problem
+                from (select i2.line, i2.rel_code, cell.key, cell.value as cell_text, d.code, d.label, d.data_type,
+                             d.enum_values, d.lookup_list_id,
+                             case when d.code is null then null
+                                  -- A lookup cell: the code of a value, or its label (case ignored).
+                                  when d.data_type = 'lookup' then coalesce(
+                                      (select to_jsonb(lv.code) from catalog.lookup_value lv
+                                       where lv.list_id = d.lookup_list_id
+                                         and (lv.code = btrim(cell.value) or lower(lv.label) = lower(btrim(cell.value)))
+                                       order by lv.code = btrim(cell.value) desc, lv.code limit 1),
+                                      to_jsonb(btrim(cell.value)))
+                                  else csv_value(d.data_type, cell.value, p_decimal_comma) end as val
+                      from imp_rel i2
+                      cross join lateral jsonb_each_text(i2.cells) cell
+                      left join rel_attr_def d on d.rel_type_id = i2.rel_type_id and d.code = cell.key
+                      where i2.rel_type_id is not null and btrim(cell.value) <> ''
+                      offset 0) y) x  -- offset 0: compute csv_value once per cell
+          group by x.line) v
+    where i.line = v.line;
+end $$;
+
 -- Replaces cmdb.import_relationships of migration 0015 (dropped first: a third parameter, with a default): the
 -- attributes of the relationships. Each row may give `attrs` (cells by attribute code); a cell is read as for the
 -- attributes of items (cmdb.csv_value, a lookup by its code or its label), and with p_decimal_comma a decimal number
@@ -459,37 +498,7 @@ begin
 
     perform import_relationships_check();
 
-    -- Cells to attribute values: unknown attributes and values that do not fit their type are errors.
-    update imp_rel i set attrs = coalesce(v.attrs, '{}'), messages = i.messages || coalesce(v.errors, '{}')
-    from (select x.line,
-                 jsonb_object_agg(x.key, x.val) filter (where x.problem is null) as attrs,
-                 array_agg(x.problem order by x.key) filter (where x.problem is not null) as errors
-          from (select y.line, y.key, y.val,
-                       case when y.code is null
-                            then format('relationship type "%s" has no attribute "%s"', y.rel_code, y.key)
-                            when y.val is null
-                                 or not attr_value_ok(y.data_type, y.enum_values, null, y.val, y.lookup_list_id)
-                            then format('%s: "%s" is not %s', y.label, y.cell_text,
-                                        csv_expected(y.data_type, y.enum_values, y.lookup_list_id))
-                       end as problem
-                from (select i2.line, i2.rel_code, cell.key, cell.value as cell_text, d.code, d.label, d.data_type,
-                             d.enum_values, d.lookup_list_id,
-                             case when d.code is null then null
-                                  -- A lookup cell: the code of a value, or its label (case ignored).
-                                  when d.data_type = 'lookup' then coalesce(
-                                      (select to_jsonb(lv.code) from catalog.lookup_value lv
-                                       where lv.list_id = d.lookup_list_id
-                                         and (lv.code = btrim(cell.value) or lower(lv.label) = lower(btrim(cell.value)))
-                                       order by lv.code = btrim(cell.value) desc, lv.code limit 1),
-                                      to_jsonb(btrim(cell.value)))
-                                  else csv_value(d.data_type, cell.value, p_decimal_comma) end as val
-                      from imp_rel i2
-                      cross join lateral jsonb_each_text(i2.cells) cell
-                      left join rel_attr_def d on d.rel_type_id = i2.rel_type_id and d.code = cell.key
-                      where i2.rel_type_id is not null and btrim(cell.value) <> ''
-                      offset 0) y) x  -- offset 0: compute csv_value once per cell
-          group by x.line) v
-    where i.line = v.line;
+    perform import_relationships_values(p_decimal_comma);
 
     -- The values a live relationship has; an empty cell keeps a value.
     update imp_rel i set old_attrs = r.attrs from ci_rel r where r.id = i.rel_id;
@@ -575,23 +584,51 @@ create policy rel_attr_def_all on rel_attr_def for all to cairn_scoped using (tr
 -- not a change of the metamodel, so its history triggers are off while it is written (the version of the metamodel
 -- stays 0 until a first change). It is still built-in for cmdb.metamodel_builtin, which looks for an insert with a
 -- change set. Lists keep their history (catalog.history), as in migration 0020.
+--
+-- An administrator may have made a lookup list `protocol` (lists exist since migration 0020) or a relationship type
+-- `data_flow` or `cabled_to` (types since migration 0019) before this migration. Such a list is used as it is: its
+-- label and its values stay those of the administrator, and no value is added to it. Such a type is used as it is
+-- (labels, impact and rules unchanged) and gets the attributes below, when its shape fits them: not a containment and
+-- not symmetric, because the attributes name a source and a target side. Otherwise the migration stops with a plain
+-- message instead of a duplicate key error.
+do $$
+declare
+    t record;
+begin
+    for t in select r.code from rel_type r
+             where r.code in ('data_flow', 'cabled_to') and (r.is_containment or r.is_symmetric)
+             order by r.code loop
+        raise exception 'a relationship type % exists already and is a containment or symmetric type, which does not '
+                        'fit the attributes this migration adds to it (cmdb.rel_type): rename it, then run the '
+                        'migration again', t.code;
+    end loop;
+end $$;
+
 alter table rel_type disable trigger rel_type_9_history;
 alter table rel_rule disable trigger rel_rule_9_history;
 alter table rel_attr_def disable trigger rel_attr_def_9_history;
 
-insert into catalog.lookup_list (code, label, description) values
-    ('protocol', 'Protocol', 'Network protocols of data flows');
+with list as (
+    insert into catalog.lookup_list (code, label, description)
+    values ('protocol', 'Protocol', 'Network protocols of data flows')
+    on conflict (code) do nothing
+    returning id
+)
 insert into catalog.lookup_value (list_id, code, label, sort_order)
-select l.id, v.code, v.label, v.sort_order
+select list.id, v.code, v.label, v.sort_order
 from (values ('https', 'HTTPS', 10), ('http', 'HTTP', 20), ('tcp', 'TCP', 30), ('udp', 'UDP', 40),
              ('ssh', 'SSH', 50), ('sftp', 'SFTP', 60), ('ldaps', 'LDAPS', 70), ('smtp', 'SMTP', 80))
     as v(code, label, sort_order)
-join catalog.lookup_list l on l.code = 'protocol';
+cross join list;
 
-insert into rel_type (code, forward_label, reverse_label, is_containment, is_symmetric, impact_flows) values
-    ('data_flow', 'sends data to', 'receives data from', false, false, 'none'),
-    ('cabled_to', 'is cabled to', 'has a cable from', false, false, 'none');
-
+-- The rules go only to a type this migration creates: the rules of a type an administrator made stay theirs.
+with created as (
+    insert into rel_type (code, forward_label, reverse_label, is_containment, is_symmetric, impact_flows) values
+        ('data_flow', 'sends data to', 'receives data from', false, false, 'none'),
+        ('cabled_to', 'is cabled to', 'has a cable from', false, false, 'none')
+    on conflict (code) do nothing
+    returning id, code
+)
 insert into rel_rule (rel_type_id, source_class_id, target_class_id, max_targets)
 select t.id, s.id, g.id, null
 from (values
@@ -600,7 +637,7 @@ from (values
     ('data_flow', 'application_instance', 'database_instance'),
     ('cabled_to', 'host', 'host')
 ) as v(rel, source, target)
-join rel_type t on t.code = v.rel
+join created t on t.code = v.rel
 join ci_class s on s.code = v.source
 join ci_class g on g.code = v.target;
 
@@ -629,17 +666,25 @@ alter table rel_attr_def enable trigger rel_attr_def_9_history;
 do $$
 declare
     n bigint;
+    found text;
 begin
-    select count(*) into n
-    from cmdb.ci_rel r
-    where r.deleted_at is null and r.attrs <> '{}'::jsonb
-      and exists (select 1 from jsonb_each(r.attrs) a
-                  where not exists (select 1 from cmdb.rel_attr_def d
-                                    where d.rel_type_id = r.rel_type_id and d.code = a.key
-                                      and cmdb.attr_value_ok(d.data_type, d.enum_values, null, a.value,
-                                                             d.lookup_list_id)));
+    with bad as (
+        select r.id, t.code as rel_type, a.key
+        from cmdb.ci_rel r
+        join cmdb.rel_type t on t.id = r.rel_type_id
+        cross join lateral jsonb_each(r.attrs) a
+        where r.deleted_at is null and r.attrs <> '{}'::jsonb
+          and not exists (select 1 from cmdb.rel_attr_def d
+                          where d.rel_type_id = r.rel_type_id and d.code = a.key
+                            and cmdb.attr_value_ok(d.data_type, d.enum_values, null, a.value, d.lookup_list_id))
+    )
+    select (select count(distinct id) from bad),
+           (select string_agg(format('%s (attribute %s)', x.rel_type, x.key), ', ' order by x.rel_type, x.key)
+            from (select distinct b.rel_type, b.key from bad b order by b.rel_type, b.key limit 3) x)
+    into n, found;
     if n > 0 then
-        raise exception '% live relationship(s) have attributes their type does not define (cmdb.ci_rel.attrs): '
-                        'remove them, then run the migration again', n;
+        raise exception '% live relationship(s) have attributes their type does not define, or values it does not '
+                        'allow (cmdb.ci_rel.attrs), for example: %. Remove them, then run the migration again',
+                        n, found;
     end if;
 end $$;

@@ -12,15 +12,15 @@ import {
   RelAttributePatch,
   RelTypePatch,
 } from './api';
-
-/** The types of an attribute of a relationship: every type of an attribute of a class but a link to an item. */
-type RelDataType = RelAttributeIn['data_type'];
 import { ApiError, ApiService, Change } from './api.service';
 import { Author } from './author';
 import { MetamodelApi } from './metamodel-api';
 import { ChangeFields } from './change-fields';
 import { DATA_TYPES, DataType, IMPACT_FLOWS, ImpactFlow, classChoices } from './data-model-logic';
 import { parseField, saveErrorText } from './edit';
+
+/** The types of an attribute of a relationship: every type of an attribute of a class but a link to an item. */
+type RelDataType = RelAttributeIn['data_type'];
 
 const CODE = /^[a-z][a-z0-9_]{0,49}$/;
 const CODE_HINT = 'Lower-case letters, digits and _, starting with a letter. It cannot change later.';

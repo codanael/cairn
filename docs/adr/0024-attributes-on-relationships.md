@@ -62,7 +62,24 @@ rights and history apply, and how the CSV import and the API carry them.
 - **Small seed.** A lookup list `protocol`, a type `data_flow` (protocol,
   port, direction) and a type `cabled_to` (source port, target port, cable).
   Neither type carries impact. The seed is written without history, so the
-  metamodel version of a new database stays 0.
+  metamodel version of a new database stays 0. We keep it that way on
+  purpose: the seed comes with Cairn, like the metamodel of migrations 0003
+  to 0018 that was written before the history existed. It is not a change
+  that a person made, so it has no actor, reason or change set to record,
+  and a client that compares the metamodel version sees no change that no
+  one made. `cmdb.metamodel_builtin` still treats the seeded types as
+  built-in, because it looks for an insert with a change set. Lookup lists
+  keep their own history (`catalog.history`), as in migration 0020.
+- **The seed reuses what an administrator made.** Before this migration an
+  administrator may already have a lookup list `protocol` (lists exist
+  since migration 0020) or a type `data_flow` or `cabled_to` (types since
+  migration 0019). Such a list is used as it is, with its own values. Such
+  a type is used as it is (labels, impact, rules) and gets the attributes,
+  when its shape fits: not a containment and not symmetric. Otherwise the
+  migration stops with a plain message that names the type and asks to
+  rename it, instead of a duplicate key error. The migration also stops,
+  naming up to three types and attribute codes, when a live relationship
+  has values that the definitions do not allow.
 
 ## Consequences
 
