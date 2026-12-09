@@ -122,6 +122,26 @@ cd_helm_unstick() {
 	esac
 }
 
+# The sandbox namespace allows only 30 ReplicaSets. Each deploy leaves an old, empty one per Deployment, and when
+# the limit is hit no Deployment can roll out (seen on 2026-12-09: "exceeded quota ... count/replicasets.apps").
+# Delete the empty ReplicaSets that a Deployment owns before deploying. Never fails the deploy.
+cd_prune_replicasets() {
+	local ns="$1" kc names
+	kc="$(cd_kubectl)" || {
+		cd_info "no kubectl or oc: old ReplicaSets not pruned"
+		return 0
+	}
+	names="$("$kc" get replicasets --namespace "$ns" \
+		-o jsonpath='{range .items[?(@.spec.replicas==0)]}{.metadata.name}{" "}{.metadata.ownerReferences[0].kind}{"\n"}{end}' 2>/dev/null |
+		awk '$2 == "Deployment" { print $1 }')" || true
+	if [[ -z "$names" ]]; then
+		return 0
+	fi
+	cd_info "pruning $(wc -l <<<"$names" | tr -d ' ') empty old ReplicaSets"
+	# shellcheck disable=SC2086 # one name per word
+	"$kc" delete replicasets --namespace "$ns" --wait=false $names >/dev/null 2>&1 || cd_info "could not prune old ReplicaSets"
+}
+
 # Pinned kubectl, only for the diagnostics below. The binary is checked against the checksum published next to it.
 KUBECTL_VERSION="${KUBECTL_VERSION:-v1.33.5}"
 

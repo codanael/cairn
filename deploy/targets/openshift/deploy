@@ -129,6 +129,7 @@ fi
 # 2. Helm.
 cd_install_helm
 helm_common=(--namespace "$ns" --history-max 5)
+cd_prune_replicasets "$ns"
 if [[ -z "$db_secret" ]]; then
 	db_secret="$release-dev-postgres"
 	cd_info "deploying the throwaway PostgreSQL ($db_secret)"

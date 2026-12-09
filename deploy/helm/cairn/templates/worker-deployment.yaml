@@ -14,6 +14,8 @@ metadata:
     app.kubernetes.io/managed-by: {{ .Release.Service }}
 spec:
   replicas: {{ .Values.worker.replicas }}
+  # Keep few old ReplicaSets: the sandbox allows 30 in the namespace, and each deploy adds one per Deployment.
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: cairn-worker
