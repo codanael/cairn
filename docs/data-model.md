@@ -260,3 +260,22 @@ the items the source may read, and it writes nothing to items yet:
 - **Plan** (`recon.run_item`): one row per record the run acts on, with its
   action (create, update, unchanged, review, error, skip) and the changes.
   The run ends `planned` with its counts; applying is step 4.
+
+## Claims and which source wins
+
+What each source says about each field of each item is a claim
+(`recon.ci_attr_claim`, [ADR 0030](adr/0030-reconciliation-claims-winner-rules-and-the-manual-lock.md)):
+the fields `name`, `lifecycle`, `organization`, `criticality`,
+`product_model`, `os_model` and `attr:<code>`. The winner is computed, not
+stored (`recon.claim_ranked`): the lowest priority, then the newest claim,
+then the source code. The priority of a source is its own (edits by hand 0,
+files 50, others 100), unless a rule (`recon.recon_rule`) gives it another
+one for a field, or for every field, of a class and its subclasses.
+
+An edit by a person (origin `ui`, `api` or `csv`) is a claim of the source
+`manual` for each field it changed. It wins by default: this is the lock
+against a sync. A field that a source manages (a rule puts it before edits
+by hand, and it claims the field of that item) cannot be changed by hand.
+Unlock removes the claim of `manual` and writes the next winner to the item.
+The claims are read with their item; `GET /cis/{ci_id}/sources` explains
+them.
