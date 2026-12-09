@@ -47,6 +47,12 @@ The short answer:
   instances. Declared links come from people or from a file in the
   repository. Observed flows (RHACS network graph, tracing) are only
   suggestions, and a report shows the gaps between declared and observed.
+- **A generic REST connector.** An administrator connects any internal
+  source with a REST API by configuration only: URL, auth by secret name,
+  paging, where the items and the key are, then the usual phase 4 mapping.
+  No code in the configuration, an allowed hosts list, `GET` only. Most
+  named connectors (SonarQube, Artifactory, RHACS) are presets of it
+  (section 6.1).
 - **Roadmap.** A new phase 8, "Application delivery sources and API map".
   It needs phase 4 (engine, toolkit, OpenShift connector), the container
   pack of 3.5, and phase 5.1 for SBOM components. Section 7 gives the
@@ -504,6 +510,81 @@ Dependencies: plain HTTPS with the standard library, as the phase 4
 design does for OpenShift. No client library for these tools. Tests use a
 small fake server with recorded answers.
 
+### 6.1 A generic REST connector
+
+The owner also wants to connect sources that have no connector of their
+own: an in-house tool, a small inventory, another scanner. So Cairn gets
+one **generic REST connector** (`rest`). An administrator sets it up as
+data, on a screen, with no code.
+
+**What a REST source says** (stored in `source_config` of phase 4, one
+per source, with a version, like the mapping):
+
+| Setting | Meaning |
+|---|---|
+| `base_url` | The root of the API. Its host must be in the allowed hosts list (see "Safety"). |
+| `auth` | `none`, `basic`, `bearer`, `header` (a header name such as `X-Api-Key`) or `oauth2_client` (client credentials, with a token URL). Only the **name** of a secret; the value is in the worker's environment or a mounted file, as in phase 4. |
+| `tls` | The internal CA bundle to trust, and an optional client certificate (by secret name). |
+| `requests` | One or more record types. For each: a path (`/api/v2/projects`), fixed query parameters, and the record type it gives (`project`). |
+| `pagination` | `none`, `page` (page and size parameters), `offset`, `cursor` (a field of the answer gives the next cursor), or `link` (the `Link` header). A maximum number of pages. |
+| `items` | Where the list is in the answer, as a JSON Pointer (`/data/items`). |
+| `key` | The field that is the record's stable key (`/id`). Required. |
+| `incremental` | Optional: a query parameter that takes the time of the last good run (`updatedSince`). Then the run is not full, and the missing policy does not apply. |
+| `details` | Optional: a second call per item (`/api/v2/projects/{id}`), with a limit per run. |
+| `links` | Optional: fields that name another record or an identifier, for the links of phase 4 (2.6 of that design). |
+| `rate` | Calls per second, timeout, number of retries on 429 and 5xx. |
+
+The mapping of phase 4 then says where each field goes (class, name,
+attributes, identifiers, owner organization), as for any source. The REST
+connector only fetches records; it never decides anything.
+
+**No code in the configuration.** Paths are JSON Pointers and a few fixed
+templates (`{id}`, `{last_run_at}`). There is no script and no expression
+language: a configuration that can run code is a hole in an on-prem tool.
+When a source needs real logic, write a small connector with the SDK of
+phase 4 (5.2 of that design) instead.
+
+**Safety.** The worker calls from inside the network, so a bad
+configuration could reach internal systems that Cairn should not touch.
+
+- Only an administrator may create or change a REST source, and each
+  change has a version in the history.
+- An **allowed hosts list**, kept by an administrator (and in the Helm
+  values of the deployment), names the hosts Cairn may call. A redirect to
+  another host is refused.
+- Only `GET` calls, plus `POST` to the token URL of `oauth2_client`.
+- Limits: answer size (for example 50 MB), number of pages and calls per
+  run, time per run. A run that goes over a limit fails and writes
+  nothing, through the safety stop of phase 4.
+- Secrets are never in the configuration, the raw records, the logs, the
+  traces or the error messages. Headers are not logged.
+- No call to a public cloud service: the allowed hosts are internal.
+
+**Screens.**
+
+- A form per REST source with the settings above, grouped: connection,
+  requests, paging, mapping.
+- **"Test"**: one call to the first page, as the worker would make it. It
+  shows the status, the first items as Cairn reads them (key and mapped
+  fields), and errors in plain words. Nothing is written.
+- **"Dry run"**: a full run that stops after the plan of phase 4 (counts
+  of create, update, link, review), as for the CSV import.
+- The runs page of 4.8 shows REST runs like any other.
+
+**Named connectors on top of it.** SonarQube, Artifactory, Xray and RHACS
+all have REST APIs with simple paging. Where the generic connector is
+enough, the "connector" of section 6 is only a **preset**: a configuration
+and a mapping shipped with Cairn, which an administrator copies and fills
+in. Code is written only where the generic connector cannot do it (the
+`.cairn.yaml` file in Git, the chains by hash, the SBOM of Xray, the
+network flows of RHACS). This keeps the code small and gives the generic
+connector real use from day one.
+
+**Out of scope for the generic connector:** writing back to a source,
+webhooks that push into Cairn (the push API of phase 4 does that),
+GraphQL, SOAP, and files on disk (the mapped CSV import and the JSON
+bundle of 4.4 do that).
+
 ---
 
 ## 7. Where this fits in the roadmap
@@ -517,7 +598,7 @@ It cannot start before:
 - 4.1 to 4.5: sources, raw records, review queue, claims, push API, SDK.
 - 4.7: the OpenShift connector (workloads, images).
 - 3.5: the container pack (PR #64).
-- 5.1 for the Xray SBOM part (8.5).
+- 5.1 for the Xray SBOM part (8.6).
 
 Some parts are useful for the CVE use case, so the owner may want them
 earlier than phase 6 and 7. A possible order:
@@ -526,25 +607,27 @@ earlier than phase 6 and 7. A possible order:
 |---|---|---|
 | 8.1 | Class `component`, identifier kinds of 3.2 (with the `git_url` normalization), `instance_of` links. Screens: components on the application page. | 3.3, 3.5 |
 | 8.2 | `recon.record_link`, refusals, the "Sources" tab, the "Link a source" dialog, the "Records to link" page. | 4.1, 4.2, 8.1 |
-| 8.3 | Git connector, `.cairn.yaml` reading (components only). | 4.5, 8.2 |
-| 8.4 | Artifactory connector, chains by hash (4.2), deploy records (4.5). | 8.3, 4.7 |
-| 8.5 | Xray connector, SBOM into the `vuln` module. | 8.4, 5.1 |
-| 8.6 | SonarQube connector. | 8.3 |
-| 8.7 | RHACS connector (deployments, images, risk). | 4.7, 8.4 |
-| 8.8 | Suggestions (4.3) and rules for links. | 8.2 and at least two connectors |
-| 8.9 | Class `api`, `provides` and `consumes` with attributes, API page, API map view, manual declarations. | 2.5, 3.4, 8.1 |
-| 8.10 | API declarations from `.cairn.yaml`, derived instance links per environment. | 8.3, 8.9 |
-| 8.11 | Observed flows (RHACS network graph first), "API map gaps" report. | 8.7, 8.10 |
+| 8.3 | Generic REST connector (6.1): configuration screen, allowed hosts, "Test" and "Dry run". | 4.5 |
+| 8.4 | Git connector, `.cairn.yaml` reading (components only). | 4.5, 8.2 |
+| 8.5 | Artifactory connector (a REST preset plus the chains by hash of 4.2), deploy records (4.5). | 8.3, 8.4, 4.7 |
+| 8.6 | Xray connector, SBOM into the `vuln` module. | 8.5, 5.1 |
+| 8.7 | SonarQube connector (a REST preset). | 8.3, 8.4 |
+| 8.8 | RHACS connector (a REST preset for deployments, images, risk). | 4.7, 8.3, 8.5 |
+| 8.9 | Suggestions (4.3) and rules for links. | 8.2 and at least two connectors |
+| 8.10 | Class `api`, `provides` and `consumes` with attributes, API page, API map view, manual declarations. | 2.5, 3.4, 8.1 |
+| 8.11 | API declarations from `.cairn.yaml`, derived instance links per environment. | 8.4, 8.10 |
+| 8.12 | Observed flows (RHACS network graph first), "API map gaps" report. | 8.8, 8.11 |
 
-8.1, 8.2 and 8.9 work with hand links only, before any connector. They
+8.1, 8.2 and 8.10 work with hand links only, before any connector. They
 are a good first step if the owner wants value early: product owners can
 declare their components and APIs by hand, and the impact graph uses them
 at once.
 
 Each item gets its ADR when it starts, as the roadmap asks. The first
 ADRs needed: the `component` class and `instance_of` (8.1), record links
-and their tenancy (8.2), the `api` class and the optional-consumer rule in
-the impact walk (8.9).
+and their tenancy (8.2), the generic REST connector and its allowed hosts
+(8.3), the `api` class and the optional-consumer rule in the impact walk
+(8.10).
 
 ---
 
@@ -558,6 +641,7 @@ the impact walk (8.9).
 | Observed flows create a false map. | Observed flows are never links, only a report. |
 | Read leak through suggestions or unlinked records. | Suggestions computed as the caller. Unlinked records follow the visibility rule of question 4. Leak tests for every new GET, as in phase 4. |
 | An API map of hundreds of APIs is unreadable. | Start from one item, bounded graph (ADR 0022). Lists and reports for the full view. |
+| A REST source is set up to call an internal system it should not reach, or leaks a secret. | Admin only, allowed hosts list, `GET` only, no redirects to other hosts, secrets by name only and never logged, limits per run. |
 | The tools are not set up the way the chains need (no build-info, no Sonar binding). | Chains are optional: each one adds links when its key exists. Hand links always work. |
 
 ---
@@ -589,8 +673,12 @@ These are product facts. Agents must not invent the answers.
    tracing backend? Is the RHACS network graph used?
 8. **Event APIs:** should Kafka topics or queues be APIs in the map
    (style `event`)? Recommended: yes, as the same class.
-9. **Priority:** should 8.1, 8.2 and 8.9 (hand links and the API map)
+9. **Priority:** should 8.1, 8.2 and 8.10 (hand links and the API map)
    come before phase 6 and 7, for the CVE use case?
+10. **Generic REST sources:** which sources do you plan to connect this
+    way first? This tells us which auth and paging kinds to build first.
+    Recommended default: `bearer`, `basic` and `header` auth, and all five
+    paging kinds, as they are small.
 
 ## Sources checked
 
