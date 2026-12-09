@@ -129,6 +129,16 @@ so two writers can never both win. A report lists the pairs of items that
 share an identifier or have alike names
 ([ADR 0024](adr/0024-identifiers-and-uniqueness-rules.md)).
 
+## Attributes on relationships
+
+A relationship type can have typed attributes, such as the protocol and the
+port of a data flow (`cmdb.rel_attr_def`). They use the same types and
+checks as the attributes of classes, lookup lists included, but not
+`ci_ref`. The values live in `cmdb.ci_rel.attrs`; a trigger refuses unknown
+codes, wrong types and missing required values. A change of the values is a
+change of the relationship: same rights, same organization rules, same
+history ([ADR 0024](adr/0024-attributes-on-relationships.md)).
+
 ## Tenancy
 
 Every CI belongs to one organization of the party tree, its owner

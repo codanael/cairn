@@ -135,7 +135,13 @@ items come after 2.2 and before 2.4.
   duplicates" pages
   ([ADR 0024](adr/0024-identifiers-and-uniqueness-rules.md)).
 - 3.4 Attributes on relationships, such as protocol and port
-  [Links with attributes; Data flows; Cable management].
+  [Links with attributes; Data flows; Cable management]. Done in migration
+  0023: typed attributes per relationship type that administrators edit,
+  values checked by the database with the rights, tenancy and history of the
+  relationship, the types `data_flow` and `cabled_to`, attribute columns in
+  the CSV import, and the attributes on the item page, in the graph and on
+  the "Data model" page
+  ([ADR 0024](adr/0024-attributes-on-relationships.md)).
 - 3.5 Class packs, one small PR each: containers and images; database
   schemas; network devices, subnets and IP addresses; storage; racks and
   power; end-user devices; CI groups [Containers; Database schemas; Network
