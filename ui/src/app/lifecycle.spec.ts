@@ -3,6 +3,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { ClassLifecycleTransitions, DeletedCiPage, LifecycleState, LifecycleTransition, LifecycleTransitions, Metamodel, RestoreResult, Version } from './api';
 import { ApiError, Change, DeletedQuery } from './api.service';
 import { restoreErrorText } from './ci-detail';
+import { CiDetail } from './ci-detail';
 import { CiForm } from './ci-form';
 import { CiList } from './ci-list';
 import { describeMetaChange } from './data-model-logic';
@@ -90,6 +91,43 @@ describe('retired items in the list', () => {
     expect(api.lastQuery).toEqual(expect.objectContaining({ include_obsolete: true }));
     const link = Array.from((harness.routeNativeElement as HTMLElement).querySelectorAll('a')).find((a) => text(a) === 'Deleted items');
     expect(link?.getAttribute('href')).toBe('/deleted');
+  });
+});
+
+describe('retired items in the relationship picker', () => {
+  it('leaves them out by default and offers them on demand, so a link to a retired item stays possible', async () => {
+    const api = new LifecycleApi();
+    api.ci = ci('1', 'srv-new', 'server');
+    api.rules = [
+      { rel_type: 'connected_to', direction: 'outgoing', label: 'connected to', other_class: 'server', other_class_label: 'Server', max_targets: null },
+    ];
+    const item = (id: string, name: string, lifecycle: string) => ({ id, class: 'server', name, lifecycle, created_at: '', updated_at: '' });
+    api.page = { items: [item('7', 'srv-live', 'active')], total: 1, limit: 50, offset: 0 };
+    const harness = await open(api, '/cis/1', CiDetail);
+    const el = harness.routeNativeElement as HTMLElement;
+    const type = el.querySelector('#r-type') as HTMLSelectElement;
+    type.value = '0';
+    type.dispatchEvent(new Event('change'));
+    await settled(harness.fixture);
+    expect((api.lastQuery as { include_obsolete?: boolean }).include_obsolete).toBeUndefined();
+    const box = el.querySelector('#r-retired') as HTMLInputElement;
+    expect(text(box.closest('label'))).toBe('Show retired items');
+    expect(box.checked).toBe(false);
+
+    api.page = { items: [item('7', 'srv-live', 'active'), item('8', 'srv-old', 'retired')], total: 2, limit: 50, offset: 0 };
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await settled(harness.fixture);
+    expect(api.lastQuery).toEqual(expect.objectContaining({ class: 'server', include_obsolete: true }));
+    const offered = Array.from(el.querySelectorAll('input[name=r-other]')).map((r) => text(r.closest('label')));
+    expect(offered).toEqual(['srv-live · Server · Active', 'srv-old · Server · Retired']);
+    const radio = el.querySelector('input[name=r-other][value="8"]') as HTMLInputElement;
+    radio.checked = true;
+    radio.dispatchEvent(new Event('change'));
+    await settled(harness.fixture);
+    el.querySelector('app-rel-add form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settled(harness.fixture);
+    expect(api.writes[0]).toEqual(['createRelationship', { rel_type: 'connected_to', source_id: '1', target_id: '8' }, expect.anything()]);
   });
 });
 

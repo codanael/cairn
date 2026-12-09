@@ -57,9 +57,15 @@ open by its id.
 `GET /deleted-cis` SHALL list the deleted items the caller may read, latest first, with who deleted them and why, with
 the filters `q` and `class`. `POST /cis/{ci_id}/restore` SHALL bring a deleted item back with the relationships deleted
 with it whose other end is live. A value another item holds now under a uniqueness rule SHALL be refused (409) and
-nothing restored. A relationship a rule refuses now SHALL stay deleted and be listed with the reason. An item that is
-not deleted SHALL answer 409; an unknown one 404. The history SHALL show the restore of the item and of its
-relationships in one change set.
+nothing restored. A relationship a rule or the rights refuse now, or whose other end is deleted, SHALL stay deleted and
+be listed with the reason; the other end SHALL be locked before its state is read. An item that is not deleted SHALL
+answer 409; an unknown one 404. The history SHALL show the restore of the item and of its relationships in one change
+set.
+
+`POST /relationships/{rel_id}/restore` SHALL bring one deleted relationship back, through the same checks as adding
+it (the `link` right, the write scope, the relationship rules), so that a relationship a restore left deleted can come
+back later. Both ends SHALL be live (422 otherwise). A relationship that is not deleted SHALL answer 409, the same live
+relationship 409, an unknown one 404.
 
 #### Scenario: AC5 restore
 
@@ -68,11 +74,21 @@ relationships in one change set.
 - **THEN** the list names the application with who and why, the application and its link come back, the server is
   refused with 409, and the host comes back without the link of the VM, which is listed with "at most 1"
 
+#### Scenario: AC5b restore one relationship later
+
+- **WHEN** a client deletes an application, then the database it depends on, restores the application, then the
+  database, then the link alone; and restores a host whose VM now runs on another host, then that link alone, before
+  and after removing the other link
+- **THEN** the application's restore lists the link with "the other end is deleted", restoring the link answers 422
+  until the database is back, then 200 and the link is live; the VM's link answers 422 "at most 1", then 200; a second
+  restore answers 409
+
 ### Requirement: Rights and tenancy of restore
 
 Restoring SHALL need the `delete` right on the class and write access to the organization of the item. A caller SHALL
 only list and restore items they may read; a relationship to an item they may not read SHALL stay deleted and not be
-named. The lifecycle rules SHALL hold for a scoped caller too.
+named, and restoring it alone SHALL answer 404 as an unknown id. Someone who reads both ends SHALL be able to restore
+it alone. The lifecycle rules SHALL hold for a scoped caller too.
 
 #### Scenario: AC6 scoped caller
 
@@ -80,3 +96,10 @@ named. The lifecycle rules SHALL hold for a scoped caller too.
   with a role without the delete right, then with their own role; then tries to restore an item of the other unit
 - **THEN** the list shows only their item, the first restore answers 403, the second restores the item without the
   hidden link and names nothing of the other unit, and the other unit's item answers 404
+
+#### Scenario: AC6b a relationship a scoped restore skips
+
+- **WHEN** a unit user deletes and restores an item linked to an item of another unit, then tries to restore that link
+  alone; then an administrator restores it alone
+- **THEN** the restore result names nothing, the unit user gets the same 404 as for an unknown id, and the
+  administrator finds the link in the history of the item and restores it

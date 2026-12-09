@@ -382,6 +382,60 @@ def test_ac5_a_relationship_to_a_deleted_item_stays_deleted(database: str) -> No
     run(open_mode(database), scenario)
 
 
+def test_ac5_a_relationship_left_deleted_is_restored_alone_later(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        db = await new_ci(api, "database_instance", "later-db", "active")
+        app = await new_ci(api, "application", "later-app", "active")
+        rel = await link(api, "depends_on", app, db)
+        assert (await api("DELETE", f"/cis/{app}", headers=ACTOR)).status == 204
+        assert (await api("DELETE", f"/cis/{db}", headers=ACTOR)).status == 204
+
+        # The link was deleted with the application; its other end is deleted now: listed, left deleted.
+        result = ok(await api("POST", f"/cis/{app}/restore", headers=ACTOR))
+        assert result["relationships_restored"] == 0
+        not_back = [as_dict(r) for r in result["relationships_not_restored"]]  # type: ignore[attr-defined]
+        assert [(r["id"], as_dict(r["ci"])["name"]) for r in not_back] == [(rel, "later-db")]
+        assert "other end is deleted" in str(not_back[0]["reason"])
+        refused(await api("POST", f"/relationships/{rel}/restore", headers=ACTOR), 422, "later-db", "restore the item")
+
+        # The database comes back without it (the link was not deleted with the database), then the link alone.
+        assert ok(await api("POST", f"/cis/{db}/restore", headers=ACTOR))["relationships_restored"] == 0
+        back = ok(await api("POST", f"/relationships/{rel}/restore", headers=ACTOR))
+        assert back["id"] == rel and back["deleted_at"] is None and back["rel_type"] == "depends_on"
+        assert await related(api, app) == {"later-db"}
+        restored = [
+            v
+            for v in rows(await api("GET", f"/cis/{app}/history"))
+            if v["kind"] == "relationship" and v["op"] == "U" and as_dict(v["diff"])["deleted_at"][1] is None  # type: ignore[index]
+        ]
+        assert len(restored) == 1 and as_dict(restored[0]["change_set"])["actor"] == "lena"
+
+        refused(await api("POST", f"/relationships/{rel}/restore", headers=ACTOR), 409, "not deleted")
+        refused(await api("POST", "/relationships/00000000-0000-4000-8000-000000000000/restore", headers=ACTOR), 404)
+
+    run(open_mode(database), scenario)
+
+
+def test_ac5_a_relationship_a_rule_refused_is_restored_once_the_rule_allows_it(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        vm = await new_ci(api, "virtual_machine", "again-vm", "active")
+        old_host = await new_ci(api, "server", "again-esx-1", "active")
+        new_host = await new_ci(api, "server", "again-esx-2", "active")
+        rel = await link(api, "runs_on", vm, old_host)
+        assert (await api("DELETE", f"/cis/{old_host}", headers=ACTOR)).status == 204
+        moved = await link(api, "runs_on", vm, new_host)
+
+        result = ok(await api("POST", f"/cis/{old_host}/restore", headers=ACTOR))
+        assert [as_dict(r)["id"] for r in result["relationships_not_restored"]] == [rel]  # type: ignore[attr-defined]
+        # The same rules as adding it: the VM runs on one server at most.
+        refused(await api("POST", f"/relationships/{rel}/restore", headers=ACTOR), 422, "at most 1")
+        assert (await api("DELETE", f"/relationships/{moved}", headers=ACTOR)).status == 204
+        assert ok(await api("POST", f"/relationships/{rel}/restore", headers=ACTOR))["deleted_at"] is None
+        assert await related(api, vm) == {"again-esx-1"}
+
+    run(open_mode(database), scenario)
+
+
 # --- AC6: rights and tenancy -----------------------------------------------------------------------------------------
 
 
@@ -419,3 +473,29 @@ def test_ac6_restore_needs_the_right_to_delete_and_respects_the_read_scope(datab
     assert scalar(database, "select count(*) from cmdb.ci_rel where deleted_at is null and source_ci_id = %s",
                   e.alpha_app2) == 0  # fmt: skip
     assert scalar(database, "select deleted_at is not null from cmdb.ci where id = %s", e.zeta_inst) is True
+
+
+def test_ac6_a_relationship_a_scoped_restore_skips_is_restored_by_an_administrator(database: str, key: TestKey) -> None:
+    e = build(database)
+    alma = token(key, "alma", "product-owner")
+    ada = token(key, "ada", "admin")
+    hidden = e.zeta_rels[2]  # alpha-app2 depends on zeta-app, which unit A may not read
+
+    async def scenario(api: Api) -> None:
+        assert (await api("DELETE", f"/cis/{e.alpha_app2}", token=alma)).status == 204
+        reply = await api("POST", f"/cis/{e.alpha_app2}/restore", token=alma)
+        assert ok(reply)["relationships_not_restored"] == []  # the hidden link is not named
+        # Unit A cannot restore it, nor learn that it exists: the same answer as an unknown id.
+        hidden_reply = await api("POST", f"/relationships/{hidden}/restore", token=alma)
+        unknown = await api("POST", "/relationships/00000000-0000-4000-8000-000000000000/restore", token=alma)
+        assert hidden_reply.status == unknown.status == 404 and hidden_reply.body == unknown.body
+        assert "zeta" not in json.dumps(hidden_reply.body).lower()
+
+        # An administrator reads both ends, finds the link in the history of the item, and restores it alone.
+        versions = rows(await api("GET", f"/cis/{e.alpha_app2}/history", token=ada))
+        assert hidden in {v["entity_id"] for v in versions if v["kind"] == "relationship"}
+        back = ok(await api("POST", f"/relationships/{hidden}/restore", token=ada))
+        assert back["deleted_at"] is None and back["target_id"] == e.zeta_app
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+    assert scalar(database, "select deleted_at is null from cmdb.ci_rel where id = %s", hidden) is True

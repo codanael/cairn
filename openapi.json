@@ -7171,6 +7171,7 @@
         "type": "object"
       },
       "RelationshipNotRestored": {
+        "description": "A relationship deleted with the CI that stays deleted. It can be restored later, alone, with `POST\n/relationships/{id}/restore`, once the reason is gone.",
         "properties": {
           "ci": {
             "$ref": "#/components/schemas/CIRef",
@@ -7191,7 +7192,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "Why a rule refuses it now",
+            "description": "Why it stays deleted: a rule or your rights refuse it now, or the other end is deleted",
             "title": "Reason",
             "type": "string"
           },
@@ -7313,7 +7314,7 @@
             "type": "string"
           },
           "relationships_not_restored": {
-            "description": "Relationships deleted with the CI that a rule or your rights refuse now: they stay deleted",
+            "description": "Relationships deleted with the CI that a rule or your rights refuse now, or whose other end is deleted: they stay deleted, and can be restored later with `POST /relationships/{id}/restore`. A relationship to an item you may not read is not listed: someone who reads both ends restores it",
             "items": {
               "$ref": "#/components/schemas/RelationshipNotRestored"
             },
@@ -18978,6 +18979,139 @@
           }
         ],
         "summary": "Update Relationship",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/relationships/{rel_id}/restore": {
+      "post": {
+        "description": "Bring one deleted relationship back, for example one that the restore of its CI left deleted (ADR 0026). Both\nends must be live. The same checks as adding it: the `link` right, write access to the organization of one end\nwith read access to the other, and the relationship rules. A relationship to an item you may not read is\nunknown (404).",
+        "operationId": "restore_relationship",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rel Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Relationship"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "409": {
+            "description": "The relationship is not deleted, or the same relationship is live already"
+          },
+          "422": {
+            "description": "An end is deleted (restore it first), or a relationship rule refuses it now"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Restore Relationship",
         "tags": [
           "cmdb"
         ]

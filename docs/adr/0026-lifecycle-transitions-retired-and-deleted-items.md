@@ -72,14 +72,26 @@ it needs.
   - **Relationships:** those deleted with the item (same `deleted_at`, written
     by the delete cascade) whose other end is live come back one by one,
     each through the relationship rules (class pair, most targets,
-    symmetric pairs, subnets, racks) and the `link` right. One that a rule
-    refuses now stays deleted and is listed with the reason; the item is
-    restored anyway, so a single conflict does not block it. Relationships
-    deleted before, or whose other end is deleted, stay deleted.
+    symmetric pairs, subnets, racks) and the `link` right. The other end is
+    locked before it is read, so it cannot be deleted at the same time. One
+    that a rule or the rights refuse now, or whose other end is deleted,
+    stays deleted and is listed with the reason; the item is restored
+    anyway, so a single conflict does not block it. Relationships deleted
+    before stay deleted.
+  - **One relationship:** `POST /relationships/{id}/restore`
+    (`cmdb.restore_rel`, as the caller) brings one deleted relationship
+    back, through the same triggers as adding it (the `link` right, the write
+    scope, the relationship rules, the unique index of live relationships).
+    Both ends must be live (422 otherwise); they are locked first. So a
+    relationship that a restore left deleted is never lost: each one listed
+    in the restore result can come back later, once the reason is gone.
   - **Tenancy:** a relationship to an item the caller may not read is not
     restored and not named (the delete cascade, a SECURITY DEFINER trigger,
-    deleted it). An administrator, who reads everything, restores them all.
-- **UI.** The list has "Show retired items" (`?retired=show`). A "Deleted
+    deleted it); restoring it alone answers 404, as an unknown id. Someone
+    who reads both ends (an administrator) finds it in the history of the
+    item and restores it with `POST /relationships/{id}/restore`.
+- **UI.** The list has "Show retired items" (`?retired=show`); so does the
+  picker of "Add a relationship", so a link to a retired item stays possible. A "Deleted
   items" page (main bundle, no new chunk) is linked from the list for those
   who may delete. The page of a deleted item has "Restore" with a
   confirmation and lists the relationships that did not come back. The item
@@ -101,5 +113,6 @@ it needs.
   until an administrator makes it optional again: the message says which
   attribute.
 - A relationship to an item of another organization, deleted with the item,
-  is restored only by someone who reads both ends: there is no API yet to
-  restore a single relationship.
+  is restored only by someone who reads both ends, one by one with
+  `POST /relationships/{id}/restore`. The restore result of the item does not
+  name it (no leak), so that person finds it in the history of the item.

@@ -1336,6 +1336,9 @@ SET_LIFECYCLE_TRANSITIONS = "select cmdb.lifecycle_transitions_set(%(class)s, %(
 
 # Null when the CI does not exist or the caller may not read it (404); `{"restored": false}` when it is not deleted.
 RESTORE_CI = "select cmdb.restore_ci(%(id)s)"
+# Null when the relationship does not exist or the caller may not read both ends (404); `{"restored": false}` when it
+# is not deleted; `{"restored": true}` once it is live again (then read it with GET_REL in the same transaction).
+RESTORE_REL = "select cmdb.restore_rel(%(id)s)"
 
 # One page of deleted CIs, the latest deleted first (index ci_deleted), and the total count, as the caller: row level
 # security keeps the CIs of the read scope. `q` and `class` filter as in the list of CIs; null when that class does not

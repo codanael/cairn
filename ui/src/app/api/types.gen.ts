@@ -4095,6 +4095,9 @@ export type RelationshipIn = {
 
 /**
  * RelationshipNotRestored
+ *
+ * A relationship deleted with the CI that stays deleted. It can be restored later, alone, with `POST
+ * /relationships/{id}/restore`, once the reason is gone.
  */
 export type RelationshipNotRestored = {
     /**
@@ -4114,7 +4117,7 @@ export type RelationshipNotRestored = {
     /**
      * Reason
      *
-     * Why a rule refuses it now
+     * Why it stays deleted: a rule or your rights refuse it now, or the other end is deleted
      */
     reason: string;
     /**
@@ -4202,7 +4205,7 @@ export type RestoreResult = {
     /**
      * Relationships Not Restored
      *
-     * Relationships deleted with the CI that a rule or your rights refuse now: they stay deleted
+     * Relationships deleted with the CI that a rule or your rights refuse now, or whose other end is deleted: they stay deleted, and can be restored later with `POST /relationships/{id}/restore`. A relationship to an item you may not read is not listed: someone who reads both ends restores it
      */
     relationships_not_restored: Array<RelationshipNotRestored>;
     /**
@@ -10956,6 +10959,80 @@ export type UpdateRelationshipResponses = {
 };
 
 export type UpdateRelationshipResponse = UpdateRelationshipResponses[keyof UpdateRelationshipResponses];
+
+export type RestoreRelationshipData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Rel Id
+         */
+        rel_id: string;
+    };
+    query?: never;
+    url: '/relationships/{rel_id}/restore';
+};
+
+export type RestoreRelationshipErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * The relationship is not deleted, or the same relationship is live already
+     */
+    409: unknown;
+    /**
+     * An end is deleted (restore it first), or a relationship rule refuses it now
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RestoreRelationshipResponses = {
+    /**
+     * Successful Response
+     */
+    200: Relationship;
+};
+
+export type RestoreRelationshipResponse = RestoreRelationshipResponses[keyof RestoreRelationshipResponses];
 
 export type DuplicatesData = {
     body?: never;

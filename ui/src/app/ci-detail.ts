@@ -86,7 +86,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         <div class="message" role="status" id="restore-result">
           <p>The item is restored.</p>
           @if (r.relationships_not_restored.length > 0) {
-            <p>These relationships were not restored, because the rules refuse them now:</p>
+            <p>These relationships stay deleted for now; each can be restored later, once the reason is gone:</p>
             <ul>
               @for (n of r.relationships_not_restored; track n.id) {
                 <li>{{ relTypeText(n.rel_type, n.direction) }} <a [routerLink]="['/cis', n.ci.id]">{{ n.ci.name }}</a>: {{ n.reason }}</li>

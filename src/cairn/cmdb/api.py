@@ -3001,18 +3001,25 @@ class DeletedCIPage(BaseModel):
 
 
 class RelationshipNotRestored(BaseModel):
+    """A relationship deleted with the CI that stays deleted. It can be restored later, alone, with `POST
+    /relationships/{id}/restore`, once the reason is gone."""
+
     id: uuid.UUID
     rel_type: str
     direction: Literal["outgoing", "incoming"] = Field(description="Read from the restored CI")
     ci: CIRef = Field(description="The CI at the other end")
-    reason: str = Field(description="Why a rule refuses it now")
+    reason: str = Field(
+        description="Why it stays deleted: a rule or your rights refuse it now, or the other end is deleted"
+    )
 
 
 class RestoreResult(BaseModel):
     id: uuid.UUID
     relationships_restored: int = Field(description="Relationships deleted with the CI that are live again")
     relationships_not_restored: list[RelationshipNotRestored] = Field(
-        description="Relationships deleted with the CI that a rule or your rights refuse now: they stay deleted"
+        description="Relationships deleted with the CI that a rule or your rights refuse now, or whose other end is "
+        "deleted: they stay deleted, and can be restored later with `POST /relationships/{id}/restore`. A "
+        "relationship to an item you may not read is not listed: someone who reads both ends restores it"
     )
 
 
@@ -3094,6 +3101,36 @@ async def restore_ci(
     if isinstance(found, dict) and found.get("restored") is False:
         raise HTTPException(status.HTTP_409_CONFLICT, "the item is not deleted")
     return RestoreResult.model_validate(found)
+
+
+@router.post(
+    "/relationships/{rel_id}/restore",
+    operation_id="restore_relationship",
+    responses={
+        403: _ERRORS[403],
+        404: _ERRORS[404],
+        409: {"description": "The relationship is not deleted, or the same relationship is live already"},
+        422: {"description": "An end is deleted (restore it first), or a relationship rule refuses it now"},
+    },
+)
+async def restore_relationship(
+    rel_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Relationship:
+    """Bring one deleted relationship back, for example one that the restore of its CI left deleted (ADR 0026). Both
+    ends must be live. The same checks as adding it: the `link` right, write access to the organization of one end
+    with read access to the other, and the relationship rules. A relationship to an item you may not read is
+    unknown (404)."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        found = _or_404(await s.fetch("restore relationship", store.RESTORE_REL, {"id": rel_id}), "relationship")
+        if isinstance(found, dict) and found.get("restored") is False:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the relationship is not deleted")
+        row = await s.fetch("select relationship", store.GET_REL, {"id": rel_id})
+    return Relationship.model_validate(_or_404(row, "relationship"))
 
 
 def _as_list(value: object) -> list[object]:

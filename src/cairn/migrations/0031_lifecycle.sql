@@ -22,8 +22,11 @@
 --    - the attributes are checked again (types, required ones), as on every write;
 --    - the relationships deleted with the item (same `deleted_at`, ci_3_delete_cascade of migration 0004) whose other
 --      end is live and readable are restored one by one, each through the relationship rules (classes, most targets,
---      symmetric pairs, subnets, racks) and the `link` right; one that a rule now refuses stays deleted and is listed
---      with the reason. Relationships to items the caller may not read are not touched and not named.
+--      symmetric pairs, subnets, racks) and the `link` right; one that a rule now refuses, or whose other end is
+--      deleted, stays deleted and is listed with the reason. Relationships to items the caller may not read are not
+--      touched and not named.
+--    `cmdb.restore_rel` brings one deleted relationship back, through the same checks, when both ends are live: so a
+--    relationship a restore left deleted can come back later (an administrator restores those to hidden items).
 --    An index on deleted items serves the list of deleted items.
 --
 -- Replaces (each from its latest definition): rights.trg_ci_rights of migration 0011; cmdb.metamodel_row and
@@ -32,10 +35,10 @@
 --
 -- Undo: drop the trigger ci_1_transition and the functions cmdb.trg_ci_transition,
 -- cmdb.lifecycle_transition_error, cmdb.lifecycle_rule_class, cmdb.lifecycle_transitions*,
--- cmdb.import_cis_transitions and cmdb.restore_ci; drop the table cmdb.lifecycle_transition; delete the rows of kind
--- `lifecycle_transition` from metamodel.history and put back its check of kinds of migration 0023; create the four
--- functions above of migrations 0011, 0022 and 0023 again; drop the index cmdb.ci_deleted and the column
--- cmdb.lifecycle_state.is_obsolete. Restored items stay restored (their history shows it).
+-- cmdb.import_cis_transitions, cmdb.restore_ci and cmdb.restore_rel; drop the table cmdb.lifecycle_transition; delete
+-- the rows of kind `lifecycle_transition` from metamodel.history and put back its check of kinds of migration 0023;
+-- create the four functions above of migrations 0011, 0022 and 0023 again; drop the index cmdb.ci_deleted and the
+-- column cmdb.lifecycle_state.is_obsolete. Restored items stay restored (their history shows it).
 set local search_path = cmdb, public;
 
 -- 1. Obsolete states, and the index of deleted items -----------------------------------------------------------------
@@ -306,16 +309,20 @@ end $$;
 -- caller: row level security hides the items and relationships the caller may not read, and the triggers check the
 -- rights, the write scope, the owner, the attributes and the uniqueness rules of the CI (an error stops it all), then
 -- the relationship rules and the `link` right of each relationship (an error leaves that one deleted, with the
--- reason). Every change is a version in the change set of the request.
+-- reason). The other end of each relationship is locked (for share) before its `deleted_at` is read, so it cannot be
+-- deleted meanwhile and leave a live relationship to a deleted item. Every change is a version in the change set of
+-- the request.
 -- Null when the CI does not exist or the caller may not read it; {"restored": false} when it is not deleted;
 -- otherwise {"restored": true, "id", "relationships_restored", "relationships_not_restored": [{"id", "rel_type",
--- "direction", "ci": {"id", "name", "class"}, "reason"}]}.
+-- "direction", "ci": {"id", "name", "class"}, "reason"}]}. A relationship listed there (a rule or the rights refuse
+-- it, or its other end is deleted) stays deleted; it can be restored later, alone, with cmdb.restore_rel.
 create function restore_ci(p_ci uuid) returns jsonb
 language plpgsql set search_path = cmdb, public as $$
 declare
     gone timestamptz;
     found_ci boolean;
     r record;
+    entry jsonb;
     restored int := 0;
     refused jsonb := '[]'::jsonb;
 begin
@@ -331,32 +338,71 @@ begin
     for r in
         select l.id, t.code as rel_type,
                case when l.source_ci_id = p_ci then 'outgoing' else 'incoming' end as direction,
-               o.id as other_id, o.name as other_name, k.code as other_class
+               o.id as other_id, o.name as other_name, k.code as other_class, o.deleted_at is not null as other_deleted
         from ci_rel l
         join rel_type t on t.id = l.rel_type_id
         join ci o on o.id = case when l.source_ci_id = p_ci then l.target_ci_id else l.source_ci_id end
         join ci_class k on k.id = o.class_id
-        where (l.source_ci_id = p_ci or l.target_ci_id = p_ci) and l.deleted_at = gone and o.deleted_at is null
+        where (l.source_ci_id = p_ci or l.target_ci_id = p_ci) and l.deleted_at = gone
         order by l.created_at, l.id
+        for share of o
     loop
+        entry := jsonb_build_object(
+            'id', r.id, 'rel_type', r.rel_type, 'direction', r.direction,
+            'ci', jsonb_build_object('id', r.other_id, 'name', r.other_name, 'class', r.other_class));
+        if r.other_deleted then
+            refused := refused || (entry || jsonb_build_object(
+                'reason', 'the item at the other end is deleted: restore it first, then this relationship'));
+            continue;
+        end if;
         begin
             update ci_rel set deleted_at = null where id = r.id;
             restored := restored + 1;
         exception
             when sqlstate 'CMD01' or sqlstate 'CMD03' then
-                refused := refused || jsonb_build_object(
-                    'id', r.id, 'rel_type', r.rel_type, 'direction', r.direction,
-                    'ci', jsonb_build_object('id', r.other_id, 'name', r.other_name, 'class', r.other_class),
-                    'reason', sqlerrm);
+                refused := refused || (entry || jsonb_build_object('reason', sqlerrm));
             when unique_violation then
-                refused := refused || jsonb_build_object(
-                    'id', r.id, 'rel_type', r.rel_type, 'direction', r.direction,
-                    'ci', jsonb_build_object('id', r.other_id, 'name', r.other_name, 'class', r.other_class),
-                    'reason', 'the same relationship exists already');
+                refused := refused || (entry || jsonb_build_object('reason', 'the same relationship exists already'));
         end;
     end loop;
     return jsonb_build_object('restored', true, 'id', p_ci, 'relationships_restored', restored,
                               'relationships_not_restored', refused);
+end $$;
+
+-- Bring the deleted relationship p_rel back, alone: one that a restore of its item left deleted (a rule or the rights
+-- refused it then, its other end was deleted, or the caller could not read its other end). Runs as the caller, through
+-- the triggers of every write: the `link` right, the write scope, the relationship rules (classes, most targets,
+-- symmetric pairs, subnets, racks) and the unique index of live relationships (409). Both ends must be live (CMD01);
+-- they are locked (for share), in the order of their ids, before the relationship, so neither is deleted meanwhile.
+-- Null when the relationship does not exist or the caller may not read both ends (row level security: 404, nothing
+-- named); {"restored": false} when it is not deleted; {"restored": true} otherwise.
+create function restore_rel(p_rel uuid) returns jsonb
+language plpgsql set search_path = cmdb, public as $$
+declare
+    l ci_rel;
+    dead text;
+begin
+    select * into l from ci_rel where id = p_rel;
+    if l.id is null then
+        return null;
+    end if;
+    perform 1 from ci c where c.id in (l.source_ci_id, l.target_ci_id) order by c.id for share;
+    select * into l from ci_rel where id = p_rel for update;
+    if l.id is null then
+        return null;
+    end if;
+    if l.deleted_at is null then
+        return jsonb_build_object('restored', false);
+    end if;
+    select string_agg(c.name, ', ' order by c.name) into dead
+    from ci c
+    where c.id in (l.source_ci_id, l.target_ci_id) and c.deleted_at is not null;
+    if dead is not null then
+        raise exception 'the relationship links a deleted item (%): restore the item first', dead
+            using errcode = 'CMD01';
+    end if;
+    update ci_rel set deleted_at = null where id = p_rel;
+    return jsonb_build_object('restored', true);
 end $$;
 
 -- 6. The CSV import checks the transitions ---------------------------------------------------------------------------

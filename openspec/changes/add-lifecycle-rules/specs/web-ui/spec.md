@@ -12,6 +12,16 @@ the URL (`retired=show`).
 - **WHEN** a user searches items, one of them retired, then checks "Show retired items" and opens the retired one
 - **THEN** it is first hidden, then listed, and its page shows "Retired"
 
+### Requirement: Retired items in the relationship picker
+
+The picker of "Add a relationship" SHALL leave retired and disposed items out, and a "Show retired items" box SHALL
+offer them with their lifecycle state, so that a link to a retired item stays possible.
+
+#### Scenario: AC7b pick a retired item
+
+- **WHEN** a user chooses a relationship type, then checks "Show retired items" and picks a retired item
+- **THEN** the retired item is first not offered, then offered as "Retired", and the relationship is added
+
 ### Requirement: Deleted items page and restore
 
 A "Deleted items" page SHALL list the deleted items with class, organization, date, who and why, linked from the list

@@ -71,7 +71,7 @@ def test_e2e_a_deleted_item_is_listed_and_restored(page: Page, demo_database: st
     gone = _make_vm(demo_database, "e2e-life-gone", "active")
     page.goto(f"/ui/cis/{gone}")
     page.get_by_role("button", name="Delete").click()
-    page.get_by_label("Reason").fill("e2e: no longer used")
+    page.locator("form.confirm").get_by_label("Reason").fill("e2e: no longer used")
     page.locator("form.confirm").get_by_role("button", name="Delete").click()
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
 
@@ -84,7 +84,7 @@ def test_e2e_a_deleted_item_is_listed_and_restored(page: Page, demo_database: st
     expect(page.get_by_role("heading", level=1, name="e2e-life-gone", exact=True)).to_be_visible()
     page.get_by_role("button", name="Restore").click()
     expect(page.get_by_role("heading", level=2, name="Restore e2e-life-gone?")).to_be_visible()
-    page.get_by_label("Reason").fill("e2e: needed again")
+    page.locator("form.confirm").get_by_label("Reason").fill("e2e: needed again")
     page.locator("form.confirm").get_by_role("button", name="Restore").click()
     expect(page.locator("#restore-result")).to_contain_text("The item is restored.")
     expect(page.get_by_role("button", name="Delete")).to_be_visible()
