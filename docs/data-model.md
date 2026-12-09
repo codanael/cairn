@@ -164,6 +164,12 @@ Small packs of classes come with Cairn as metamodel data, one migration each
   array `contains` its `logical_volume` items (with a WWN identifier), a NAS
   its `file_share` items, and a host `mounts` them, with the mount point and
   the access on the relationship.
+- **Racks and power.** A `rack` and an `enclosure` are places. An item in a
+  rack has its position (`position_u`, `height_units`) on its `located_in`
+  link; the database keeps the units inside the rack and free (a key table,
+  `cmdb.rack_unit`, holds each unit taken, over every organization). PDUs
+  and power sources power devices with `powered_by`; several power providers
+  are alternatives.
 
 ## Tenancy
 

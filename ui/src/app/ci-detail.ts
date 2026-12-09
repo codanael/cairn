@@ -12,6 +12,7 @@ import { CiContacts } from './ci-contacts';
 import { CiImpact } from './ci-impact';
 import { RelAdd } from './rel-add';
 import { RelEdit } from './rel-attributes';
+import { RackUnits } from './rack-units';
 import { SubnetAddressList } from './subnet-addresses';
 import { Markdown } from './markdown';
 import {
@@ -57,7 +58,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, SubnetAddressList],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, SubnetAddressList, RackUnits],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -278,6 +279,9 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         }
       }
 
+      @if (isUnder(c.class, 'rack')) {
+        <app-rack-units [name]="c.name" [height]="rackHeight(c)" [rels]="currentRels()" />
+      }
       @if (isUnder(c.class, 'subnet')) {
         <app-subnet-addresses [ciId]="c.id" [rels]="currentRels()" />
       }
@@ -414,6 +418,12 @@ export class CiDetail {
 
   protected classLabel(code: string): string {
     return this.labelMap().get(code) ?? words(code);
+  }
+
+  /** The height of a rack in units, when it is a whole number (ADR 0025). */
+  protected rackHeight(c: Ci): number | null {
+    const h = c.attrs?.['height_u'];
+    return typeof h === 'number' && Number.isInteger(h) && h > 0 ? h : null;
   }
 
   protected sectionError(section: Section<unknown>): string {

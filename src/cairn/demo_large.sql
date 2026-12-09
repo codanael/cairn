@@ -36,6 +36,7 @@
 --   network devices     8    per datacenter 2 switches, a router and a firewall, in its first room, cabled together
 --   subnet, ip_address 2+400 10.20.1.0/24 and 10.20.2.0/24, 200 addresses each, assigned to VMs 0001-0400
 --   storage            54    per datacenter an array and a NAS; 40 volumes mounted by database servers, 10 shares
+--   racks and power    18    a rack per room with a blade enclosure in units 10-19 and 2 PDUs; a UPS per datacenter
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
@@ -529,6 +530,58 @@ select c.id, 'wwn', '60:05:08:b4:00:10:6b:' || lpad(to_hex(substring(c.name from
 from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
 where k.code = 'logical_volume' and c.name like 'demo-big-lun-%' and c.deleted_at is null
   and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = 'wwn');
+
+-- Class pack: racks and power (migration 0028, ADR 0025). Each room d-r has a 42-unit rack demo-big-rack-d-r with
+-- a blade enclosure demo-big-encl-d-r in units 10 to 19 and two PDUs (-1, -2; numbers, so that the duplicates report
+-- does not see two alike names) on its sides; the PDUs of datacenter d
+-- are powered by the UPS demo-big-ups-d, and each enclosure by its two PDUs.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'rack' as class_code, 'demo-big-rack-' || d || '-' || r as name, '{"height_u": 42}'::jsonb as attrs
+    from generate_series(1, 2) as d, generate_series(1, 2) as r
+    union all
+    select 'enclosure', 'demo-big-encl-' || d || '-' || r, '{"slot_count": 16}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r
+    union all
+    select 'pdu', 'demo-big-pdu-' || d || '-' || r || '-' || p, '{"outlet_count": 24}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r, (values ('1'), ('2')) as x(p)
+    union all
+    select 'power_source', 'demo-big-ups-' || d, '{"source_kind": "ups", "capacity_kva": 400}'::jsonb
+    from generate_series(1, 2) as d) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)
+with
+links as (
+    select 'located_in' as rel, 'demo-big-rack-' || d || '-' || r as source, 'demo-big-room-' || d || '-' || r as target,
+           '{}'::jsonb as attrs
+    from generate_series(1, 2) as d, generate_series(1, 2) as r
+    union all
+    select 'located_in', 'demo-big-encl-' || d || '-' || r, 'demo-big-rack-' || d || '-' || r,
+           '{"position_u": 10, "height_units": 10}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r
+    union all
+    select 'located_in', 'demo-big-pdu-' || d || '-' || r || '-' || p, 'demo-big-rack-' || d || '-' || r, '{}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r, (values ('1'), ('2')) as x(p)
+    union all
+    select 'powered_by', 'demo-big-pdu-' || d || '-' || r || '-' || p, 'demo-big-ups-' || d, '{}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r, (values ('1'), ('2')) as x(p)
+    union all
+    select 'powered_by', 'demo-big-encl-' || d || '-' || r, 'demo-big-pdu-' || d || '-' || r || '-' || p,
+           '{"outlet": "A1"}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r, (values ('1'), ('2')) as x(p)),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id, l.attrs
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
 
 -- Fresh statistics, so a plan check right after the load sees the real table sizes.
 analyze cmdb.ci_identifier;

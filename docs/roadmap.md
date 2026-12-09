@@ -154,7 +154,9 @@ items come after 2.2 and before 2.4.
   it. Network: migration 0026, network devices, subnets and IP addresses,
   an address kept inside its subnet, and the addresses on the page of a
   subnet. Storage: migration 0027, arrays, NAS, volumes and shares, and
-  hosts that mount them.
+  hosts that mount them. Racks and power: migration 0028, racks and
+  enclosures as places, positions in units on `located_in`, PDUs and power
+  sources, and the units on the page of a rack.
 - 3.6 Allowed lifecycle transitions, retired items hidden by default, and a
   view of deleted items with restore [State machine; Obsolescence flag;
   Archive mode].

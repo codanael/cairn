@@ -154,6 +154,48 @@ or DHCP and does not hand out free addresses (roadmap, "Not planned").
 - The HA evaluation does not read `mounts` yet: a failed array shows in the
   impact list, not in the "keeps working or stops" outcome.
 
+## Racks and power (migration 0028)
+
+- `rack` and `enclosure` (a blade chassis) are places under `location`, as
+  ADR 0019 foresaw. The location path, the location tree and the HA walk
+  through places cover them with no change. A rack has a height in units
+  (required) and is located in a room, a floor, a building or a datacenter;
+  an enclosure is located in a rack.
+- **The position in a rack is an attribute of `located_in`** (ADR 0024):
+  `position_u`, the lowest unit (1 at the bottom), and `height_units`
+  (1 when empty). The other choice, a type `mounted_in` for racks, would
+  leave racks out of the location path and the HA walk, which follow
+  `located_in`. The cost: the two attributes are offered on every
+  `located_in` link, with a help text that says "In a rack only".
+- **Code: one check of integrity, with a key table.** Triggers keep the
+  units inside the rack and free: on the link (`ci_rel_validate_rack`, which
+  also refuses a position in a place that is not a rack, and
+  `ci_rel_8_rack_units`), and on a change of the height of the rack
+  (`ci_4_rack`). That a unit is free is kept by a key table,
+  `cmdb.rack_unit (rack_id, unit, rel_id)`, whose primary key is
+  `(rack_id, unit)`, as `cmdb.ci_unique_key` keeps a uniqueness rule
+  (ADR 0023). The triggers run as the caller (no SECURITY DEFINER function)
+  and write the keys with `insert ... on conflict do nothing`: the primary
+  key sees the keys of every organization, while the policies let a scoped
+  caller read only the keys of the relationships they may read, and write
+  them only from inside a trigger. So a scoped caller cannot take a unit
+  that a hidden item takes, and the message does not name that item
+  ("units 30 to 31 of the rack are taken"). A rack that gets lower is
+  checked the same way: the trigger takes the units above the new height
+  for a moment, as keys with no relationship, and removes them at once; a
+  unit that any item takes makes it fail. An advisory lock per rack, taken
+  before the height is read, makes two placements, and a placement and a
+  change of the height, take turns. This pack is the one that adds a table.
+- Power: an abstract `power_device` with `power_source` (grid feed, UPS or
+  generator: lookup list `power_source_kind`) and `pdu`. A new type
+  `powered_by` (with the outlet) links hosts, network and storage devices,
+  enclosures and PDUs to what powers them. Impact flows from the power, and
+  power providers are alternatives (`any_of`): a server on two PDUs is
+  degraded, not down, when one fails.
+- The page of a rack shows its units from the top, each with the item that
+  takes it, and the items with no position (no new chunk; the units come from
+  the relationships the page reads already).
+
 ## Consequences
 
 - Most packs need no API or screen change: the item page, the forms, the CSV
