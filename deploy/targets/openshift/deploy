@@ -134,7 +134,8 @@ if [[ -z "$db_secret" ]]; then
 	cd_info "deploying the throwaway PostgreSQL ($db_secret)"
 	cd_helm_unstick "$db_secret" "$ns"
 	helm upgrade --install "$db_secret" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
-		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" --wait --timeout 5m
+		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" --wait --timeout 5m ||
+		cd_helm_failed "$db_secret" "$ns"
 fi
 if [[ "$sign_in" == on ]]; then
 	# Keycloak first (ADR 0016): its own throwaway PostgreSQL, then Keycloak with the cairn realm.
@@ -142,7 +143,8 @@ if [[ "$sign_in" == on ]]; then
 	cd_helm_unstick "$kc_release-db" "$ns"
 	helm upgrade --install "$kc_release-db" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
 		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" \
-		--set-string user=keycloak --set-string database=keycloak --wait --timeout 5m
+		--set-string user=keycloak --set-string database=keycloak --wait --timeout 5m ||
+		cd_helm_failed "$kc_release-db" "$ns"
 	cd_helm_unstick "$kc_release" "$ns"
 	helm upgrade --install "$kc_release" "$CD_ROOT/deploy/helm/cairn-keycloak" "${helm_common[@]}" \
 		--set-string "image=$pull_registry/$ns/cairn-keycloak:$keycloak_tag" \
@@ -150,7 +152,8 @@ if [[ "$sign_in" == on ]]; then
 		--set-string "cairnUrl=https://$cairn_host" \
 		--set-string "database.host=$kc_release-db" \
 		--set-string "database.secretName=$kc_release-db" \
-		--wait --timeout 10m --atomic
+		--wait --timeout 10m --atomic ||
+		cd_helm_failed "$kc_release" "$ns"
 	# Cairn's API reads the realm's keys through this public URL (ADR 0011), so check it as the API will:
 	# https, through the Route, and the discovery document must name exactly this issuer.
 	discovery="$(retry 5 curl -fsS "$issuer/.well-known/openid-configuration")" ||
@@ -170,13 +173,20 @@ else
 fi
 cd_info "deploying Cairn $version (migrations first, sign-in $sign_in)"
 cd_helm_unstick "$release" "$ns"
+# No --atomic here: an atomic upgrade rolls back before we can look, and the failing pods are gone from the log.
+# On a failure we print the diagnostics first, then roll back to the last working version ourselves.
 helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn" "${helm_common[@]}" \
 	--set-string "image.repository=$pull_registry/$ns/cairn-api" \
 	--set-string "image.tag=$version" \
 	--set-string "database.secretName=$db_secret" \
 	"${auth_args[@]}" \
 	--set "demoData.enabled=$demo_data" \
-	--wait --timeout 10m --atomic
+	--wait --timeout 10m || {
+	cd_diagnose "$release" "$ns"
+	cd_info "rolling $release back to its last working version"
+	helm rollback "$release" --namespace "$ns" --wait --timeout 5m || cd_info "the rollback failed too"
+	cd_die "Helm could not deploy Cairn $version (see the diagnostics above)"
+}
 
 # check_sign_in URL: a token of the import client (client credentials) must open GET /me with the importer role.
 # This proves the whole chain: the realm, the client secret, the audience mapper, and Cairn's API reading the

@@ -121,3 +121,82 @@ cd_helm_unstick() {
 		;;
 	esac
 }
+
+# Pinned kubectl, only for the diagnostics below. The binary is checked against the checksum published next to it.
+KUBECTL_VERSION="${KUBECTL_VERSION:-v1.33.5}"
+
+# cd_kubectl: print the command that reads the cluster (kubectl or oc of the runner, else the pinned kubectl,
+# installed into $CD_TOOLS/bin). Returns 1 when there is none: the diagnostics then show only what Helm knows.
+cd_kubectl() {
+	local arch os url
+	if command -v kubectl >/dev/null 2>&1; then
+		echo kubectl
+		return 0
+	elif command -v oc >/dev/null 2>&1; then
+		echo oc
+		return 0
+	fi
+	case "$(uname -m)" in
+	x86_64) arch=amd64 ;;
+	aarch64 | arm64) arch=arm64 ;;
+	*) return 1 ;;
+	esac
+	os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+	url="https://dl.k8s.io/release/$KUBECTL_VERSION/bin/$os/$arch/kubectl"
+	mkdir -p "$CD_TOOLS/bin"
+	curl -fsSL --retry 2 -o "$CD_TOOLS/kubectl" "$url" &&
+		curl -fsSL --retry 2 -o "$CD_TOOLS/kubectl.sha256" "$url.sha256" &&
+		(cd "$CD_TOOLS" && printf '%s  kubectl\n' "$(tr -d '[:space:]' <kubectl.sha256)" | sha256sum --check --quiet) ||
+		return 1
+	install -m 0755 "$CD_TOOLS/kubectl" "$CD_TOOLS/bin/kubectl"
+	echo "$CD_TOOLS/bin/kubectl"
+}
+
+# cd_diagnose RELEASE NS: print what explains a failed Helm step, so the job log is enough to find the cause:
+# the release history (with Helm's error), the pods with their state, the quota, the recent events, and the logs
+# of the pods that are not ready, crashed, or belong to a hook Job (migrations, demo data).
+# It never prints Secrets, environment variables or Helm values; it never fails the caller.
+cd_diagnose() {
+	local release="$1" ns="$2" kc name phase ready restarts waiting last
+	{
+		printf '\n===== deploy: diagnostics for release %s in %s =====\n' "$release" "$ns"
+		printf -- '--- helm history %s\n' "$release"
+		helm history "$release" --namespace "$ns" --max 5 2>&1 || true
+		if ! kc="$(cd_kubectl)"; then
+			printf -- '--- no kubectl or oc on this runner (and the pinned one could not be fetched): no pod details\n'
+			return 0
+		fi
+		printf -- '--- pods, jobs, volume claims\n'
+		"$kc" --namespace "$ns" get pods,jobs,pvc -o wide 2>&1 || true
+		printf -- '--- quota (used / hard)\n'
+		"$kc" --namespace "$ns" describe resourcequota 2>&1 || true
+		printf -- '--- last 40 events\n'
+		"$kc" --namespace "$ns" get events --sort-by=.lastTimestamp 2>&1 | tail -n 40 || true
+		# One line per pod (fields split by |): name, phase, ready flags, restart counts, waiting reasons, last termination reasons.
+		"$kc" --namespace "$ns" get pods -o jsonpath='{range .items[*]}{.metadata.name}{"|"}{.status.phase}{"|"}{.status.containerStatuses[*].ready}{"|"}{.status.containerStatuses[*].restartCount}{"|"}{.status.containerStatuses[*].state.waiting.reason}{"|"}{.status.containerStatuses[*].lastState.terminated.reason}{"\n"}{end}' 2>/dev/null |
+			while IFS='|' read -r name phase ready restarts waiting last; do
+				[[ -n "$name" ]] || continue
+				case "$name" in
+				"$release"-migrate-* | "$release"-demo-data-*) ;;
+				*)
+					[[ "$phase" == Succeeded ]] && continue
+					[[ "$phase" == Running && "$ready" != *false* && "$restarts" =~ ^[0\ ]*$ ]] && continue
+					;;
+				esac
+				printf -- '--- pod %s: phase=%s ready=%s restarts=%s waiting=%s last-terminated=%s\n' \
+					"$name" "$phase" "${ready:--}" "${restarts:--}" "${waiting:--}" "${last:--}"
+				"$kc" --namespace "$ns" logs "$name" --all-containers --tail=60 2>&1 || true
+				if [[ ! "$restarts" =~ ^[0\ ]*$ ]]; then
+					printf -- '--- pod %s: log before the last restart\n' "$name"
+					"$kc" --namespace "$ns" logs "$name" --all-containers --previous --tail=60 2>&1 || true
+				fi
+			done
+		printf '===== end of diagnostics =====\n\n'
+	} >&2
+}
+
+# cd_helm_failed RELEASE NS: after a failed `helm upgrade`, print the diagnostics and stop the deploy.
+cd_helm_failed() {
+	cd_diagnose "$1" "$2"
+	cd_die "Helm could not deploy release $1 (see the diagnostics above)"
+}
