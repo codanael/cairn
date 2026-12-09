@@ -1,5 +1,7 @@
 import { Injectable } from '@angular/core';
 import {
+  IdentifierKind,
+  listIdentifierKinds,
   ModelKinds,
   ProductModel,
   classModelKinds,
@@ -397,6 +399,11 @@ export class ApiService {
 
   history(id: string): Promise<Version[]> {
     return unwrap(() => history_({ path: { ci_id: id } }));
+  }
+
+  /** The kinds of identifier (serial number, host name...), in their order (ADR 0023). */
+  identifierKinds(): Promise<IdentifierKind[]> {
+    return unwrap(() => listIdentifierKinds());
   }
 
   classes(): Promise<CiClass[]> {

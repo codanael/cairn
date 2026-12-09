@@ -86,8 +86,34 @@ const OPERATIONS: Record<string, string> = { I: 'Created', U: 'Changed', D: 'Del
 /** Fields of an item stored as ids, with the words of the history. */
 const ID_FIELDS: Record<string, string> = { org_id: 'organization', product_model_id: 'product model', os_model_id: 'operating system' };
 
+const IDENTIFIER_OPERATIONS: Record<string, string> = { I: 'Identifier added', U: 'Identifier changed', D: 'Identifier removed' };
+
+/** A version of an identifier (ADR 0023) in words, e.g. `Identifier added`, `Serial number: CZ-123`, `source: vcenter`. */
+function describeIdentifierChange(version: Version): string[] {
+  const diff = version.diff;
+  const pick = (field: string, side: 0 | 1) => {
+    const change = diff[field];
+    return Array.isArray(change) ? change[side] : undefined;
+  };
+  const kind = String(pick('kind', 1) ?? pick('kind', 0) ?? Object.keys(version.refs ?? {})[0] ?? '');
+  const label = version.refs?.[kind] ?? words(kind);
+  const lines = [IDENTIFIER_OPERATIONS[version.op] ?? version.op];
+  if ('value' in diff) {
+    lines.push(version.op === 'U' ? `${label}: ${show(pick('value', 0))} → ${show(pick('value', 1))}` : `${label}: ${show(pick('value', version.op === 'D' ? 0 : 1))}`);
+  } else {
+    lines.push(label);
+  }
+  if ('source' in diff && (pick('source', 0) ?? pick('source', 1)) !== null) {
+    lines.push(version.op === 'U' ? `source: ${show(pick('source', 0))} → ${show(pick('source', 1))}` : `source: ${show(pick('source', version.op === 'D' ? 0 : 1))}`);
+  }
+  return lines;
+}
+
 /** One line per changed field, e.g. `lifecycle: "planned" → "active"`. */
 export function describeChange(version: Version): string[] {
+  if (version.kind === 'identifier') {
+    return describeIdentifierChange(version);
+  }
   const what = version.kind === 'relationship' ? `Relationship ${words(version.rel_type ?? '').toLowerCase()}` : 'CI';
   const head = `${OPERATIONS[version.op] ?? version.op}: ${what}`;
   const refs = version.refs ?? {};

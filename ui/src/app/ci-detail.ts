@@ -165,6 +165,31 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
         </dl>
       }
 
+      <h2>Identifiers</h2>
+      @if (!c.identifiers?.length) {
+        <p class="muted">No identifiers are recorded.</p>
+      } @else {
+        <table id="identifiers">
+          <caption class="visually-hidden">Identifiers of {{ c.name }}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Kind</th>
+              <th scope="col">Value</th>
+              <th scope="col">Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (i of c.identifiers ?? []; track i.id) {
+              <tr>
+                <th scope="row">{{ i.kind_label }}</th>
+                <td>{{ i.value }}</td>
+                <td>{{ i.source ?? '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
       <h2>Relationships</h2>
       @switch (relationships().state) {
         @case ('loading') {

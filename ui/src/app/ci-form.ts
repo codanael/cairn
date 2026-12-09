@@ -1,10 +1,11 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { AttributeDefinition, Ci, LifecycleState, ModelKinds, ProductModel } from './api';
+import { AttributeDefinition, Ci, IdentifierKind, LifecycleState, ModelKinds, ProductModel } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
+import { CiIdentifiers, IdentifierRow, identifierChanges, identifierRows } from './ci-identifiers';
 import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, inputTypeFor, saveErrorText } from './edit';
 import { CRITICALITIES, Criticality, criticalityOf, errorText, modelText, words } from './format';
 import { Rights } from './rights';
@@ -20,7 +21,7 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
 /** Create a configuration item (`/cis/new`) or edit one (`/cis/:id/edit`). */
 @Component({
   selector: 'app-ci-form',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, CiIdentifiers],
   template: `
     @if (id(); as ciId) {
       <p><a [routerLink]="['/cis', ciId]">← Back to the item</a></p>
@@ -211,6 +212,10 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
           }
         }
 
+        @if (classCode()) {
+          <app-ci-identifiers [kinds]="identifierKinds()" [(rows)]="identifiers" [error]="errors()['identifiers'] ?? null" />
+        }
+
         <h2>About this change</h2>
         <app-change-fields prefix="f" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
 
@@ -298,6 +303,9 @@ export class CiForm {
     });
   });
   protected readonly texts = signal<Record<string, string>>({});
+  /** The kinds of identifier to choose from; none when they cannot be read. */
+  protected readonly identifierKinds = signal<IdentifierKind[]>([]);
+  protected readonly identifiers = signal<IdentifierRow[]>([]);
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
   protected readonly ticket = signal('');
@@ -346,6 +354,13 @@ export class CiForm {
   private async load(id: string | undefined, preset: string | undefined): Promise<void> {
     this.title.setTitle(id ? 'Edit configuration item · Cairn' : 'New configuration item · Cairn');
     void organizationChoices(this.api).then((choices) => this.allOrgChoices.set(choices));
+    // Without the kinds, the identifiers keep their codes and new ones cannot be added.
+    Promise.resolve()
+      .then(() => this.api.identifierKinds())
+      .then(
+        (kinds) => this.identifierKinds.set(kinds),
+        () => this.identifierKinds.set([]),
+      );
     try {
       // The classes and organizations offered follow the user's rights: wait for them (a page opened directly).
       const [classes, states] = await Promise.all([this.api.classes(), this.api.lifecycleStates(), this.rights.settled()]);
@@ -365,6 +380,7 @@ export class CiForm {
         this.criticality.set(criticalityOf(ci.criticality));
         this.organization.set(ci.organization_id ?? '');
         this.chosen.set({ product_model: ci.product_model?.id ?? '', os_model: ci.os_model?.id ?? '' });
+        this.identifiers.set(identifierRows(ci.identifiers ?? []));
         this.title.setTitle(`Edit ${ci.name} · Cairn`);
         await this.loadDefs(ci.class, ci.attrs);
       } else {
@@ -456,6 +472,11 @@ export class CiForm {
     const original = this.original();
     const { attrs, errors } = attributeChanges(this.defs(), this.texts(), original?.attrs);
     const name = this.name().trim();
+    const idents = identifierChanges(this.identifiers(), original ? (original.identifiers ?? []) : null);
+    if (idents.error) {
+      errors['identifiers'] = idents.error;
+    }
+    const identifiers = idents.identifiers ? { identifiers: idents.identifiers } : {};
     if (!name) {
       errors['name'] = 'Name is required.';
     }
@@ -483,6 +504,7 @@ export class CiForm {
           ...(this.criticality() !== (original.criticality ?? null) ? { criticality: this.criticality() } : {}),
           ...this.modelChanges(original),
           ...(Object.keys(attrs).length > 0 ? { attrs } : {}),
+          ...identifiers,
         };
         if (Object.keys(patch).length === 0) {
           this.unchanged.set(true);
@@ -493,7 +515,7 @@ export class CiForm {
         const owner = this.organization() ? { organization_id: this.organization() } : {};
         const level = this.criticality() ? { criticality: this.criticality() } : {};
         const models = this.modelChanges(null);
-        saved = await this.api.createCi({ class: this.classCode(), name, lifecycle: this.lifecycle(), attrs, ...owner, ...level, ...models }, change);
+        saved = await this.api.createCi({ class: this.classCode(), name, lifecycle: this.lifecycle(), attrs, ...owner, ...level, ...models, ...identifiers }, change);
       }
       await this.router.navigate(['/cis', saved.id]);
     } catch (e) {
