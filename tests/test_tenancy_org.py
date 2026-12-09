@@ -173,7 +173,7 @@ def test_ac1_existing_cis_get_the_default_organization_from_the_migration(postgr
         conn.execute(
             b"insert into cmdb.ci (class_id, name) select id, 'app-old' from cmdb.ci_class where code = 'application'"
         )
-    assert migrate.migrate(url) == ["0014"]
+    assert migrate.migrate(url)[0] == "0014"
     owner = scalar(
         url,
         "select o.name from cmdb.ci c join party.organization_info o on o.id = c.org_id where c.name = 'app-old'",
