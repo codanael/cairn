@@ -395,6 +395,9 @@ export class DataModel {
     if (a.data_type === 'enum') {
       return `${typeLabel(a.data_type)}: ${(a.enum_values ?? []).join(', ')}`;
     }
+    if (a.data_type === 'lookup' && a.lookup_list) {
+      return `${typeLabel(a.data_type)} (${a.lookup_list})`;
+    }
     if (a.data_type === 'ci_ref' && a.ref_class) {
       return `${typeLabel(a.data_type)} (${this.classLabel(a.ref_class)})`;
     }

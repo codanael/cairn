@@ -20,8 +20,10 @@ import { statusTitle } from './title';
           <a routerLink="/organizations" routerLinkActive="current" ariaCurrentWhenActive="page">Organizations</a>
           <a routerLink="/teams" routerLinkActive="current" ariaCurrentWhenActive="page">Teams</a>
           <a routerLink="/people" routerLinkActive="current" ariaCurrentWhenActive="page">People</a>
+          <a routerLink="/product-models" routerLinkActive="current" ariaCurrentWhenActive="page">Product models</a>
           <a routerLink="/jobs" routerLinkActive="current" ariaCurrentWhenActive="page">Jobs</a>
           <a routerLink="/data-model" routerLinkActive="current" ariaCurrentWhenActive="page">Data model</a>
+          <a routerLink="/lists" routerLinkActive="current" ariaCurrentWhenActive="page">Lists</a>
           <a routerLink="/rights" routerLinkActive="current" ariaCurrentWhenActive="page">Rights</a>
           <a routerLink="/access" routerLinkActive="current" ariaCurrentWhenActive="page">Access</a>
           @if (apiLog()) {

@@ -19,6 +19,10 @@ Do not change its words here. To change a rule for Cairn, add it to
   one focus colour. A new colour needs a reason (a state the user must see).
 - Status pills and badges only for states that need action (for example a
   CI that failed to reconcile, or a CVE match). Never for normal states.
+- End of support of an item is plain text ("Supported", "Ends soon",
+  "Ended", "Not known"), with the date. Only "Ended" uses the error colour:
+  the end of support has passed and someone must act. "Ends soon" is a
+  normal state, not a warning badge.
 - No emoji in the UI.
 - Copy names the user's task and data. It does not describe our stack,
   our API or how the data is stored.

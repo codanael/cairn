@@ -1,5 +1,40 @@
 import { Injectable } from '@angular/core';
 import {
+  EndOfSupportReport,
+  LookupList,
+  LookupListIn,
+  LookupListPatch,
+  LookupValueIn,
+  LookupValueOut,
+  LookupValuePatch,
+  Manufacturer,
+  ManufacturerIn,
+  ManufacturerPatch,
+  ModelKinds,
+  ModelRule,
+  ModelRuleIn,
+  ProductModel,
+  ProductModelIn,
+  ProductModelPatch,
+  classModelKinds,
+  createLookupList,
+  createLookupValue,
+  createManufacturer,
+  createModelRule,
+  createProductModel,
+  deleteLookupList,
+  deleteManufacturer,
+  deleteModelRule,
+  deleteProductModel,
+  endOfSupport,
+  listLookupLists,
+  listManufacturers,
+  listModelRules,
+  listProductModels,
+  updateLookupList,
+  updateLookupValue,
+  updateManufacturer,
+  updateProductModel,
   AttributeIn,
   AttributePatch,
   ClassIn,
@@ -199,6 +234,10 @@ export interface CiQuery {
   include_sub_organizations?: boolean;
   /** Only the items with one of these business criticalities. */
   criticality?: NonNullable<CiCriticality['criticality']>[];
+  /** Only the items whose product model or operating system is this model. */
+  product_model?: string;
+  /** Only the items whose end of support has one of these statuses. */
+  eol_status?: ProductModel['eol_status'][];
   limit?: number;
   offset?: number;
 }
@@ -211,6 +250,16 @@ export interface PartyQuery {
   include_inactive?: boolean;
   limit?: number;
   offset?: number;
+}
+
+/** A search of product models. */
+export interface ProductModelQuery {
+  q?: string;
+  kind?: ProductModel['kind'];
+  manufacturer?: string;
+  /** Only these models. */
+  id?: string[];
+  eol_status?: ProductModel['eol_status'][];
 }
 
 export interface ApiCallQuery {
@@ -413,6 +462,95 @@ export class ApiService {
   deleteRelRule(rule: MetaRelRule, change: Change): Promise<void> {
     const path = { rel_type: rule.rel_type, source_class: rule.source_class, target_class: rule.target_class };
     return unwrap(() => deleteRelRule({ path, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /** Every list of values, with its values (inactive ones too) and the attributes that use it. */
+  lookupLists(): Promise<LookupList[]> {
+    return unwrap(() => listLookupLists());
+  }
+
+  /** Add a list (administrators only). */
+  createLookupList(body: LookupListIn, change: Change): Promise<LookupList> {
+    return unwrap(() => createLookupList({ body, headers: changeHeaders(change) }));
+  }
+
+  /** Change the label or the description of a list (administrators only). */
+  updateLookupList(code: string, body: LookupListPatch, change: Change): Promise<LookupList> {
+    return unwrap(() => updateLookupList({ path: { code }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Delete a list no attribute uses (administrators only). */
+  deleteLookupList(code: string, change: Change): Promise<void> {
+    return unwrap(() => deleteLookupList({ path: { code }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /** Add a value to a list (administrators only). */
+  createLookupValue(list: string, body: LookupValueIn, change: Change): Promise<LookupValueOut> {
+    return unwrap(() => createLookupValue({ path: { code: list }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Change the label, the order or the active flag of a value (administrators only). */
+  updateLookupValue(list: string, value: string, body: LookupValuePatch, change: Change): Promise<LookupValueOut> {
+    return unwrap(() => updateLookupValue({ path: { code: list, value }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Every manufacturer, by name. */
+  manufacturers(): Promise<Manufacturer[]> {
+    return unwrap(() => listManufacturers());
+  }
+
+  createManufacturer(body: ManufacturerIn, change: Change): Promise<Manufacturer> {
+    return unwrap(() => createManufacturer({ body, headers: changeHeaders(change) }));
+  }
+
+  updateManufacturer(id: string, body: ManufacturerPatch, change: Change): Promise<Manufacturer> {
+    return unwrap(() => updateManufacturer({ path: { manufacturer_id: id }, body, headers: changeHeaders(change) }));
+  }
+
+  deleteManufacturer(id: string, change: Change): Promise<void> {
+    return unwrap(() => deleteManufacturer({ path: { manufacturer_id: id }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /** Product models, by manufacturer, name and version. */
+  productModels(query: ProductModelQuery = {}): Promise<ProductModel[]> {
+    return unwrap(() => listProductModels({ query }));
+  }
+
+  createProductModel(body: ProductModelIn, change: Change): Promise<ProductModel> {
+    return unwrap(() => createProductModel({ body, headers: changeHeaders(change) }));
+  }
+
+  /** Change a product model; only the fields given change. `row_version` in the body: 409 if it changed since. */
+  updateProductModel(id: string, body: ProductModelPatch, change: Change): Promise<ProductModel> {
+    return unwrap(() => updateProductModel({ path: { model_id: id }, body, headers: changeHeaders(change) }));
+  }
+
+  deleteProductModel(id: string, change: Change): Promise<void> {
+    return unwrap(() => deleteProductModel({ path: { model_id: id }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /** Which kinds of model the items of each class may point to. */
+  modelRules(): Promise<ModelRule[]> {
+    return unwrap(() => listModelRules());
+  }
+
+  createModelRule(body: ModelRuleIn, change: Change): Promise<ModelRule> {
+    return unwrap(() => createModelRule({ body, headers: changeHeaders(change) }));
+  }
+
+  deleteModelRule(rule: ModelRule, change: Change): Promise<void> {
+    const path = { class_code: rule.class, field: rule.field, kind: rule.kind };
+    return unwrap(() => deleteModelRule({ path, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /** The kinds of model an item of this class may point to, in each field. */
+  modelKinds(classCode: string): Promise<ModelKinds> {
+    return unwrap(() => classModelKinds({ path: { code: classCode } }));
+  }
+
+  /** The items whose end of support has passed or comes within `withinDays` days, earliest first. */
+  endOfSupport(withinDays = 180, limit = 200, offset = 0): Promise<EndOfSupportReport> {
+    return unwrap(() => endOfSupport({ query: { within_days: withinDays, limit, offset } }));
   }
 
   /** The rights of every role on every class. */

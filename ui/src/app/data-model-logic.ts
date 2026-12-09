@@ -16,6 +16,7 @@ export const DATA_TYPES: { code: DataType; label: string }[] = [
   { code: 'timestamp', label: 'Date and time' },
   { code: 'duration', label: 'Duration' },
   { code: 'enum', label: 'List of values' },
+  { code: 'lookup', label: 'Value from a list' },
   { code: 'url', label: 'Web address' },
   { code: 'email', label: 'Email address' },
   { code: 'phone', label: 'Phone number' },

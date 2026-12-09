@@ -47,6 +47,10 @@ export function attributeRows(attrs: Record<string, unknown>, defs: AttributeDef
     if (typeof raw !== 'string' || !def) {
       return row;
     }
+    if (def.data_type === 'lookup') {
+      // A value from a list: its label (the code when the list no longer has it).
+      return { ...row, value: def.lookup_values?.find((v) => v.code === raw)?.label ?? raw };
+    }
     if (def.data_type === 'url') {
       const href = safeHref(raw);
       return href && /^https?:/i.test(href) ? { ...row, kind: 'link', href } : row;
@@ -79,6 +83,9 @@ export function groupRelationships(rels: CiRelationship[]): RelationshipGroup[] 
 
 const OPERATIONS: Record<string, string> = { I: 'Created', U: 'Changed', D: 'Deleted' };
 
+/** Fields of an item stored as ids, with the words of the history. */
+const ID_FIELDS: Record<string, string> = { org_id: 'organization', product_model_id: 'product model', os_model_id: 'operating system' };
+
 /** One line per changed field, e.g. `lifecycle: "planned" → "active"`. */
 export function describeChange(version: Version): string[] {
   const what = version.kind === 'relationship' ? `Relationship ${words(version.rel_type ?? '').toLowerCase()}` : 'CI';
@@ -86,9 +93,9 @@ export function describeChange(version: Version): string[] {
   const refs = version.refs ?? {};
   const lines = Object.entries(version.diff).map(([field, change]) => {
     const [before, after] = Array.isArray(change) ? change : [null, change];
-    // The owner is stored as an id: show the organization's name, as the history gives it.
-    const label = field === 'org_id' ? 'organization' : field;
-    const text = (value: unknown) => (field === 'org_id' && typeof value === 'string' && refs[value] ? refs[value] : show(value));
+    // The owner and the models are stored as ids: show their names, as the history gives them.
+    const label = ID_FIELDS[field] ?? field;
+    const text = (value: unknown) => (field in ID_FIELDS && typeof value === 'string' && refs[value] ? refs[value] : show(value));
     return version.op === 'U' ? `${label}: ${text(before)} → ${text(after)}` : `${label}: ${text(after ?? before)}`;
   });
   return [head, ...lines];
@@ -153,4 +160,46 @@ export function errorText(status: number | null, what: string): string {
     return `${what} could not be loaded: the server cannot be reached.`;
   }
   return `${what} could not be loaded: the server answered with an error (${status}).`;
+}
+
+/** The states of an end of support, the most urgent first (ADR 0021). */
+export const EOL_STATUSES = ['ended', 'ending_soon', 'supported', 'unknown'] as const;
+export type EolStatus = (typeof EOL_STATUSES)[number];
+
+const EOL_WORDS: Record<EolStatus, string> = { ended: 'Ended', ending_soon: 'Ends soon', supported: 'Supported', unknown: 'Not known' };
+
+/** `ending_soon` → `Ends soon`. Plain text: only an ended support is shown in colour (docs/ui-design.md). */
+export function eolStatusText(status: string | null | undefined): string {
+  return EOL_WORDS[eolStatusOf(status) ?? 'unknown'];
+}
+
+/** The status and its date, e.g. `Ends soon (2027-03-31)`; `Not known` without a date. */
+export function eolText(status: string | null | undefined, end: string | null | undefined): string {
+  const words = eolStatusText(status);
+  return end ? `${words} (${end})` : words;
+}
+
+/** A value of the `eol_status` query parameter, or null when it is not a known status. */
+export function eolStatusOf(value: string | null | undefined): EolStatus | null {
+  return EOL_STATUSES.find((s) => s === value) ?? null;
+}
+
+/** The kinds of product model, with their words. */
+export const MODEL_KINDS = [
+  { code: 'hardware', label: 'Hardware' },
+  { code: 'os', label: 'Operating system' },
+  { code: 'software', label: 'Software' },
+  { code: 'appliance', label: 'Appliance' },
+] as const;
+export type ModelKind = (typeof MODEL_KINDS)[number]['code'];
+
+/** `os` → `Operating system`. */
+export function modelKindText(kind: string): string {
+  return MODEL_KINDS.find((k) => k.code === kind)?.label ?? words(kind);
+}
+
+/** A product model in one line: `Dell PowerEdge R740`, with its version when it has one. */
+export function modelText(model: { manufacturer: string | { name: string }; name: string; version: string }): string {
+  const maker = typeof model.manufacturer === 'string' ? model.manufacturer : model.manufacturer.name;
+  return [maker, model.name, model.version].filter((part) => part).join(' ');
 }

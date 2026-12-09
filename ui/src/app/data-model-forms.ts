@@ -1,5 +1,5 @@
 import { Component, OnInit, OutputEmitterRef, computed, inject, input, output, signal } from '@angular/core';
-import { AttributeDefinition, AttributePatch, MetaAttribute, MetaClass, MetaRelRule, MetaRelType, Metamodel, RelTypePatch } from './api';
+import { AttributeDefinition, AttributePatch, LookupList, MetaAttribute, MetaClass, MetaRelRule, MetaRelType, Metamodel, RelTypePatch } from './api';
 import { ApiError, ApiService, Change } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
@@ -206,6 +206,22 @@ export class ClassForm extends MetaForm implements OnInit {
           }
         </div>
       }
+      @if (type() === 'lookup') {
+        <div class="field">
+          <label for="af-list">List</label>
+          <select id="af-list" #ls aria-required="true" (change)="listCode.set(ls.value)"
+            [attr.aria-invalid]="!!errors()['af-list']" [attr.aria-describedby]="describedBy('af-list') ?? 'af-list-hint'">
+            <option value="" disabled [selected]="!listCode()">Choose a list</option>
+            @for (l of lists(); track l.code) {
+              <option [value]="l.code" [selected]="l.code === listCode()">{{ l.label }}</option>
+            }
+          </select>
+          <p class="muted" id="af-list-hint">Administrators change the values on the Lists page.</p>
+          @if (errors()['af-list']; as e) {
+            <p class="field-error" id="af-list-error">{{ e }}</p>
+          }
+        </div>
+      }
       @if (type() === 'ci_ref') {
         <div class="field">
           <label for="af-ref">Items of class</label>
@@ -257,6 +273,9 @@ export class AttributeForm extends MetaForm implements OnInit {
   protected readonly type = signal<DataType>('string');
   protected readonly values = signal('');
   protected readonly refClass = signal('');
+  /** The list of a lookup attribute, and the lists to choose from. */
+  protected readonly listCode = signal('');
+  protected readonly lists = signal<LookupList[]>([]);
   protected readonly required = signal(false);
   protected readonly fill = signal('');
   protected readonly help = signal('');
@@ -265,8 +284,13 @@ export class AttributeForm extends MetaForm implements OnInit {
   protected readonly asksFill = computed(() => this.required() && !this.existing()?.is_required);
 
   ngOnInit(): void {
+    this.api.lookupLists().then(
+      (lists) => this.lists.set(lists),
+      () => undefined,
+    );
     const a = this.existing();
     if (a) {
+      this.listCode.set(a.lookup_list ?? '');
       this.label.set(a.label);
       this.type.set(a.data_type);
       this.values.set((a.enum_values ?? []).join('\n'));
@@ -288,6 +312,10 @@ export class AttributeForm extends MetaForm implements OnInit {
     const type = this.type();
     const values = type === 'enum' ? this.values().split('\n').map((v) => v.trim()).filter((v) => v) : null;
     const ref = type === 'ci_ref' ? this.refClass() || null : null;
+    const list = type === 'lookup' ? this.listCode() || null : null;
+    if (type === 'lookup' && !list) {
+      errors['af-list'] = 'Choose a list.';
+    }
     if (!existing && !CODE.test(this.code().trim())) {
       errors['af-code'] = 'The code must start with a lower-case letter and have only lower-case letters, digits and _.';
     }
@@ -299,7 +327,16 @@ export class AttributeForm extends MetaForm implements OnInit {
     }
     let fillValue: unknown = null;
     if (this.asksFill() && this.fill().trim()) {
-      const def: AttributeDefinition = { code: 'fill', label: 'The value', data_type: type, enum_values: values, ref_class: ref, is_required: false };
+      const lookupValues = this.lists().find((l) => l.code === list)?.values ?? null;
+      const def: AttributeDefinition = {
+        code: 'fill',
+        label: 'The value',
+        data_type: type,
+        enum_values: values,
+        ref_class: ref,
+        is_required: false,
+        lookup_values: lookupValues,
+      };
       const parsed = parseField(def, this.fill());
       if (parsed.ok) {
         fillValue = parsed.value;
@@ -314,7 +351,17 @@ export class AttributeForm extends MetaForm implements OnInit {
       if (!existing) {
         return this.api.createAttribute(
           this.classCode(),
-          { code: this.code().trim(), label, data_type: type, enum_values: values, ref_class: ref, is_required: this.required(), help_text: help, ...fill },
+          {
+            code: this.code().trim(),
+            label,
+            data_type: type,
+            enum_values: values,
+            ref_class: ref,
+            ...(list ? { lookup_list: list } : {}),
+            is_required: this.required(),
+            help_text: help,
+            ...fill,
+          },
           this.change(),
         );
       }
@@ -324,6 +371,7 @@ export class AttributeForm extends MetaForm implements OnInit {
         ...(type !== existing.data_type ? { data_type: type } : {}),
         ...(!sameValues ? { enum_values: values } : {}),
         ...(ref !== existing.ref_class ? { ref_class: ref } : {}),
+        ...(list && list !== existing.lookup_list ? { lookup_list: list } : {}),
         ...(this.required() !== existing.is_required ? { is_required: this.required() } : {}),
         ...(help !== existing.help_text ? { help_text: help } : {}),
         ...fill,
