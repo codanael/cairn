@@ -175,6 +175,13 @@ from the subnet and follow the index `ci_rel_in` to its `in_subnet`
 relationships: the large seed has 2 subnets of 200 addresses, and
 `tests/test_pack_network.py` keeps the list of one under 500 milliseconds.
 
+The list of CIs leaves out the items in an obsolete lifecycle state (ADR 0026)
+with a constant filter on the few states (a hashed subplan); the list and the
+search keep their plans and time limits on the large seed
+(`tests/test_tenancy_rls.py`, `tests/test_ui_backend.py`). The list of deleted
+items (`GET /deleted-cis`) reads the partial index `ci_deleted`, newest first;
+deleted items are few, so it stays small.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
