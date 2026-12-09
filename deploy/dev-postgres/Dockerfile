@@ -29,6 +29,13 @@ ENV PG_BIN=${PG_HOME}/bin \
     PYTHONUNBUFFERED=1
 
 USER 0
+# The base images are not pinned, and the library list above is by hand: a new PostgreSQL image that needs one
+# more library would only fail in the cluster ("error while loading shared libraries", a pod that never gets
+# ready). Fail the build instead.
+RUN for b in postgres initdb pg_ctl pg_isready psql; do "$b" --version >/dev/null || exit 1; done \
+    && if command -v ldd >/dev/null; then \
+        ! ldd ${PG_HOME}/bin/* ${PG_HOME}/lib64/pgsql/ltree.so ${PG_HOME}/lib64/pgsql/pg_trgm.so | grep 'not found'; \
+    fi
 # initdb needs a passwd entry for the running uid. OpenShift picks an arbitrary uid (group 0), so the
 # entrypoint adds one: /etc/passwd must be writable by group 0. The data directory is a volume.
 RUN chmod 0664 /etc/passwd && chgrp 0 /etc/passwd \
@@ -36,5 +43,8 @@ RUN chmod 0664 /etc/passwd && chgrp 0 /etc/passwd \
 COPY deploy/dev-postgres/entrypoint.py /usr/local/bin/entrypoint.py
 USER 10001:0
 EXPOSE 5432
+# SIGTERM is a "smart" shutdown for PostgreSQL: it waits for every client (the API pool, the worker) to leave, so
+# the pod is killed after its grace period and the next start must recover. SIGINT is a fast, clean shutdown.
+STOPSIGNAL SIGINT
 VOLUME /var/lib/pgsql/data
 ENTRYPOINT ["python3", "/usr/local/bin/entrypoint.py"]
