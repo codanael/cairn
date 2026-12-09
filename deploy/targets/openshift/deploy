@@ -15,6 +15,11 @@
 #   CAIRN_DEMO_DATA           true loads the fictional demo estate, false does not
 #                             (default: true with the throwaway PostgreSQL, false with CAIRN_DATABASE_SECRET)
 #   CAIRN_RELEASE             Helm release name (default: cairn)
+#   CAIRN_SIGN_IN             on (default): deploy Keycloak (release <release>-keycloak, realm cairn) and run Cairn
+#                             with sign-in (auth.mode=oidc). off: no Keycloak, no sign-in (auth.mode=open).
+#   CAIRN_APPS_DOMAIN         domain of the cluster's Routes (default: from OPENSHIFT_REGISTRY, else apps.<cluster>)
+#   CAIRN_KEYCLOAK_SOURCE     Keycloak image to copy to the cluster registry, as <image>@sha256:<linux/amd64 digest>
+#                             (default: the pinned upstream Keycloak below, pulled anonymously from quay.io)
 #   REDHAT_REGISTRY_USER/TOKEN  log in to the Red Hat registry instead of pulling anonymously
 set -euo pipefail
 # shellcheck source=deploy/cd/lib.sh
@@ -26,11 +31,41 @@ cd_need OPENSHIFT_TOKEN
 server="${OPENSHIFT_SERVER%/}"
 ns="$OPENSHIFT_NAMESPACE"
 release="${CAIRN_RELEASE:-cairn}"
+# https://api.<cluster domain>:6443 -> <cluster domain>
+domain="${server#https://api.}"
+domain="${domain%%:*}"
 if [[ -z "${OPENSHIFT_REGISTRY:-}" ]]; then
-	# https://api.<cluster domain>:6443 -> default-route-openshift-image-registry.apps.<cluster domain>
-	domain="${server#https://api.}"
-	domain="${domain%%:*}"
 	OPENSHIFT_REGISTRY="default-route-openshift-image-registry.apps.$domain"
+fi
+# Upstream Keycloak 26.8.2 (Apache-2.0, anonymous pull), pinned by the digest of its linux/amd64 image (ADR 0016).
+# The multi-arch index of the tag 26.8.2 is sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43;
+# we pin the amd64 image inside it, so the runner and the cluster get exactly these bytes.
+# An exception to ADR 0005 until the owner approves it or swaps it for the Red Hat build of Keycloak.
+KEYCLOAK_VERSION=26.8.2
+KEYCLOAK_SOURCE_DEFAULT="quay.io/keycloak/keycloak@sha256:410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51"
+sign_in="${CAIRN_SIGN_IN:-on}"
+case "$sign_in" in
+on | off) ;;
+*) cd_die "CAIRN_SIGN_IN must be on or off, not '$sign_in'" ;;
+esac
+if [[ "$sign_in" == on ]]; then
+	# Routes get <name>-<namespace>.<apps domain> by default. We set these hosts ourselves, so that Keycloak
+	# (KC_HOSTNAME, the realm's redirect URIs) and the Routes agree before the first Route exists.
+	apps_domain="${CAIRN_APPS_DOMAIN:-}"
+	if [[ -z "$apps_domain" && "$OPENSHIFT_REGISTRY" == default-route-openshift-image-registry.* ]]; then
+		apps_domain="${OPENSHIFT_REGISTRY#default-route-openshift-image-registry.}"
+	fi
+	apps_domain="${apps_domain:-apps.$domain}"
+	kc_release="$release-keycloak"
+	kc_host="$kc_release-$ns.$apps_domain"
+	cairn_host="$release-api-$ns.$apps_domain"
+	issuer="https://$kc_host/realms/cairn"
+	keycloak_source="${CAIRN_KEYCLOAK_SOURCE:-$KEYCLOAK_SOURCE_DEFAULT}"
+	[[ "$keycloak_source" =~ @sha256:([0-9a-f]{64})$ ]] ||
+		cd_die "the Keycloak image must be pinned by digest (<image>@sha256:<digest>), not '$keycloak_source'"
+	# The cluster tag names the version and the start of the digest (e.g. 26.8.2-410dba71): a new pin is a new
+	# tag, so the Deployment changes and rolls out.
+	keycloak_tag="$KEYCLOAK_VERSION-${BASH_REMATCH[1]:0:8}"
 fi
 pull_registry="${OPENSHIFT_PULL_REGISTRY:-image-registry.openshift-image-registry.svc:5000}"
 version="$(cd_version)"
@@ -77,9 +112,18 @@ api_image="$OPENSHIFT_REGISTRY/$ns/cairn-api:$version"
 cd_build_push "$engine" deploy/Dockerfile "$api_image"
 db_secret="${CAIRN_DATABASE_SECRET:-}"
 if [[ -n "$db_secret" ]]; then demo_data="${CAIRN_DEMO_DATA:-false}"; else demo_data="${CAIRN_DEMO_DATA:-true}"; fi
-if [[ -z "$db_secret" ]]; then
+# The throwaway PostgreSQL image serves Cairn (without CAIRN_DATABASE_SECRET) and Keycloak (with sign-in on).
+if [[ -z "$db_secret" || "$sign_in" == on ]]; then
 	db_image="$OPENSHIFT_REGISTRY/$ns/cairn-dev-postgres:$version"
 	cd_build_push "$engine" deploy/dev-postgres/Dockerfile "$db_image"
+fi
+if [[ "$sign_in" == on ]]; then
+	# Keycloak's upstream image, unchanged: pull the amd64 image by digest, push it under its version and digest.
+	keycloak_image="$OPENSHIFT_REGISTRY/$ns/cairn-keycloak:$keycloak_tag"
+	cd_info "copying $keycloak_source to $keycloak_image"
+	retry 5 "$engine" pull --quiet --platform linux/amd64 "$keycloak_source" >/dev/null
+	"$engine" tag "$keycloak_source" "$keycloak_image"
+	retry 3 "$engine" push "$keycloak_image"
 fi
 
 # 2. Helm.
@@ -92,17 +136,77 @@ if [[ -z "$db_secret" ]]; then
 	helm upgrade --install "$db_secret" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
 		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" --wait --timeout 5m
 fi
-cd_info "deploying Cairn $version (migrations first)"
+if [[ "$sign_in" == on ]]; then
+	# Keycloak first (ADR 0016): its own throwaway PostgreSQL, then Keycloak with the cairn realm.
+	cd_info "deploying Keycloak $keycloak_tag ($kc_release) at https://$kc_host"
+	cd_helm_unstick "$kc_release-db" "$ns"
+	helm upgrade --install "$kc_release-db" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
+		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" \
+		--set-string user=keycloak --set-string database=keycloak --wait --timeout 5m
+	cd_helm_unstick "$kc_release" "$ns"
+	helm upgrade --install "$kc_release" "$CD_ROOT/deploy/helm/cairn-keycloak" "${helm_common[@]}" \
+		--set-string "image=$pull_registry/$ns/cairn-keycloak:$keycloak_tag" \
+		--set-string "route.host=$kc_host" \
+		--set-string "cairnUrl=https://$cairn_host" \
+		--set-string "database.host=$kc_release-db" \
+		--set-string "database.secretName=$kc_release-db" \
+		--wait --timeout 10m --atomic
+	# Cairn's API reads the realm's keys through this public URL (ADR 0011), so check it as the API will:
+	# https, through the Route, and the discovery document must name exactly this issuer.
+	discovery="$(retry 5 curl -fsS "$issuer/.well-known/openid-configuration")" ||
+		cd_die "Keycloak is deployed, but $issuer/.well-known/openid-configuration does not answer"
+	[[ "$discovery" == *"\"issuer\":\"$issuer\""* ]] ||
+		cd_die "the discovery document of Keycloak does not name the issuer $issuer (check KC_HOSTNAME and the Route)"
+	auth_args=(
+		--set-string "auth.mode=oidc"
+		--set-string "auth.issuer=$issuer"
+		--set-string "auth.audience=cairn-api"
+		--set-string "auth.clientId=cairn-ui"
+		--set-string "route.host=$cairn_host"
+	)
+else
+	# CAIRN_SIGN_IN=off: no sign-in. Anyone who reaches the Route can read and change everything.
+	auth_args=(--set-string "auth.mode=open")
+fi
+cd_info "deploying Cairn $version (migrations first, sign-in $sign_in)"
 cd_helm_unstick "$release" "$ns"
-# Sign-in is off (auth.mode=open) on purpose: this environment has no Keycloak URL yet (ADR 0011). Switch to
-# --set-string auth.mode=oidc with auth.issuer and auth.audience as soon as it has one.
 helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn" "${helm_common[@]}" \
 	--set-string "image.repository=$pull_registry/$ns/cairn-api" \
 	--set-string "image.tag=$version" \
 	--set-string "database.secretName=$db_secret" \
-	--set-string "auth.mode=open" \
+	"${auth_args[@]}" \
 	--set "demoData.enabled=$demo_data" \
 	--wait --timeout 10m --atomic
+
+# check_sign_in URL: a token of the import client (client credentials) must open GET /me with the importer role.
+# This proves the whole chain: the realm, the client secret, the audience mapper, and Cairn's API reading the
+# realm's keys from inside the cluster through the public Route (ADR 0011). Secrets go to curl in a job-local file
+# (-K), never on a command line, and are never printed.
+check_sign_in() {
+	local url="$1" json secret token me cfg="$CD_TOOLS/curl-sign-in"
+	json="$(curl -fsS -H "Authorization: Bearer $OPENSHIFT_TOKEN" \
+		"$server/api/v1/namespaces/$ns/secrets/$kc_release-importer")" || cd_die "cannot read the Secret $kc_release-importer"
+	secret="$(grep -oE '"client-secret": ?"[^"]+"' <<<"$json" | sed -E 's/.*"([^"]+)"$/\1/' | base64 -d)" ||
+		cd_die "the Secret $kc_release-importer has no client-secret"
+	(
+		umask 077
+		printf 'user = "cairn-importer:%s"\n' "$secret" >"$cfg"
+	)
+	json="$(retry 3 curl -fsS -K "$cfg" --data grant_type=client_credentials "$issuer/protocol/openid-connect/token")" ||
+		cd_die "Keycloak refuses the client credentials of cairn-importer"
+	token="$(grep -oE '"access_token": ?"[^"]+"' <<<"$json" | sed -E 's/.*"([^"]+)"$/\1/')"
+	[[ -n "$token" ]] || cd_die "Keycloak gave no access token to cairn-importer"
+	(
+		umask 077
+		printf 'header = "Authorization: Bearer %s"\n' "$token" >"$cfg"
+	)
+	# The API reads the keys on the first token; a failed read answers 503, retried after its 30 s pause.
+	me="$(retry 4 curl -fsS -K "$cfg" "$url/me")" ||
+		cd_die "Cairn refuses a token of its own Keycloak (see the API log: it may not reach $issuer from the cluster)"
+	rm -f "$cfg"
+	[[ "$me" == *'"importer"'* ]] || cd_die "Cairn does not see the importer role in a token of cairn-importer"
+	cd_info "sign-in works: a token of cairn-importer opens the API"
+}
 
 # 3. Smoke test through the Route, as a user would call it.
 host="$(curl -fsS -H "Authorization: Bearer $OPENSHIFT_TOKEN" \
@@ -111,10 +215,21 @@ host="$(curl -fsS -H "Authorization: Bearer $OPENSHIFT_TOKEN" \
 if [[ -n "$host" ]]; then
 	url="https://$host"
 	retry 5 curl -fsS -o /dev/null "$url/readyz" || cd_die "deployed, but $url/readyz does not answer 200"
-	cd_info "Cairn $version is live: $url"
+	if [[ "$sign_in" == on ]]; then
+		# /config is public: it must tell the web UI to sign in with this issuer.
+		config="$(curl -fsS "$url/config")" || cd_die "deployed, but $url/config does not answer"
+		[[ "$config" == *'"oidc"'* && "$config" == *"$issuer"* ]] || cd_die "Cairn does not report sign-in with $issuer"
+		check_sign_in "$url"
+	fi
+	cd_info "Cairn $version is live: $url (sign-in $sign_in)"
 	if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
 		# shellcheck disable=SC2016 # the backticks are Markdown
 		printf '### Cairn `%s` is live\n\n- API: %s\n- Contract: %s/openapi.json\n' "$version" "$url" "$url" >>"$GITHUB_STEP_SUMMARY"
+		if [[ "$sign_in" == on ]]; then
+			printf -- '- Sign-in: %s (admin console: https://%s/admin/)\n' "$issuer" "$kc_host" >>"$GITHUB_STEP_SUMMARY"
+		else
+			printf -- '- Sign-in: off (anyone who reaches the API can change everything)\n' >>"$GITHUB_STEP_SUMMARY"
+		fi
 	fi
 	[[ -z "${GITHUB_OUTPUT:-}" ]] || echo "url=$url" >>"$GITHUB_OUTPUT"
 else

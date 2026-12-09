@@ -1,0 +1,8 @@
+apiVersion: v2
+name: cairn-keycloak
+description: >-
+  Keycloak (upstream image) with the `cairn` realm, for Cairn prototype environments (the OpenShift
+  Developer Sandbox). Not for production: there, Cairn uses the company's Keycloak (ADR 0007).
+type: application
+version: 0.1.0
+appVersion: "26.8.2"

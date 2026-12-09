@@ -1,0 +1,127 @@
+{{- $host := required "route.host is required" .Values.route.host -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "kc.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # One Keycloak with a local cache: stop the old pod before the new one starts, so two never share the database.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "kc.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kc.labels" . | nindent 8 }}
+    spec:
+      # Restricted-v2 friendly: OpenShift picks the uid (the image gives group 0 write access to /opt/keycloak).
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keycloak
+          image: {{ required "image is required" .Values.image | quote }}
+          # Production mode. Not --optimized: that needs an image built for this configuration, and we run the
+          # upstream image unchanged; Keycloak builds its configuration at start instead (about a minute).
+          args: [start, --import-realm]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          env:
+            - name: KC_HOSTNAME
+              value: {{ printf "https://%s" $host | quote }}
+            # TLS ends at the edge Route: plain HTTP inside, the router's X-Forwarded-* headers tell the scheme.
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            # Replaces the image's heap default (70% of the memory limit), see values.yaml.
+            - name: JAVA_OPTS_KC_HEAP
+              value: {{ .Values.javaHeapOptions | quote }}
+            # One pod: no cluster discovery.
+            - name: KC_CACHE
+              value: local
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL_HOST
+              value: {{ required "database.host is required" .Values.database.host | quote }}
+            - name: KC_DB_URL_PORT
+              value: {{ .Values.database.port | quote }}
+            - name: KC_DB_URL_DATABASE
+              value: {{ .Values.database.name | quote }}
+            - name: KC_DB_USERNAME
+              value: {{ .Values.database.user | quote }}
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "database.secretName is required" .Values.database.secretName }}
+                  key: {{ .Values.database.secretKey }}
+            # The first administrator, made at the first start only (Keycloak 26).
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-admin
+                  key: username
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-admin
+                  key: password
+            # Read by the realm file (${...}) at import.
+            - name: CAIRN_URL
+              value: {{ required "cairnUrl is required" .Values.cairnUrl | trimSuffix "/" | quote }}
+            - name: CAIRN_IMPORTER_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-importer
+                  key: client-secret
+            {{- range $user, $role := include "kc.demoUsers" . | fromYaml }}
+            - name: {{ include "kc.demoEnv" $user }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Release.Name }}-demo-users
+                  key: {{ $user }}
+            {{- end }}
+          # Health is on the management port (9000), not on the public one.
+          startupProbe:
+            httpGet:
+              path: /health/started
+              port: management
+            # Up to 10 minutes (120 x 5 s), the Helm timeout of the deploy: the first start creates the database
+            # and imports the realm, and each start builds Keycloak's configuration.
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: management
+            periodSeconds: 10
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+      volumes:
+        - name: realm
+          configMap:
+            name: {{ .Release.Name }}-realm

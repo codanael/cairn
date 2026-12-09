@@ -18,6 +18,10 @@ pipeline.
    - without `CAIRN_DATABASE_SECRET`, also builds and runs a throwaway
      PostgreSQL 18 ([dev-postgres](dev-postgres/), dev only, data on a 1 GiB
      volume);
+   - deploys a Keycloak with the `cairn` realm and its own throwaway
+     PostgreSQL, and waits for it (see
+     [Sign-in on the sandbox](#sign-in-on-the-sandbox)). Cairn then runs
+     with sign-in on;
    - installs the [Helm chart](helm/cairn/): a migration Job runs
      `python -m cairn.migrate` first, then the API rolls out; if it does not
      become ready, Helm rolls back to the last good release. The image also
@@ -29,7 +33,9 @@ pipeline.
    - with the throwaway PostgreSQL (or `CAIRN_DEMO_DATA=true`), a Job loads a
      small fictional estate (`demo-...` names) after the migrations. It is
      off by default in the chart (`demoData.enabled`) and safe to run again;
-   - calls `/readyz` through the Route and writes the URL in the run summary.
+   - calls `/readyz` through the Route, checks that a token of the
+     `cairn-importer` client opens the API, and writes the URLs in the run
+     summary.
 
 Base images come from the Red Hat registry. When it refuses an anonymous
 pull, the script retries with a growing pause (10 s, 20 s, 40 s, 80 s). You
@@ -68,7 +74,15 @@ You do this once. You need `oc` and `gh` on your computer.
 Optional: if anonymous pulls from the Red Hat registry fail too often, create
 a registry service account at <https://access.redhat.com/terms-based-registry/>
 and set `REDHAT_REGISTRY_USER` and `REDHAT_REGISTRY_TOKEN` as repository
-secrets.
+secrets:
+
+```sh
+gh secret set REDHAT_REGISTRY_USER --repo codanael/cairn
+gh secret set REDHAT_REGISTRY_TOKEN --repo codanael/cairn
+```
+
+(`gh` asks for each value; paste it, it is not shown.) Keycloak does not need
+them: it comes from `quay.io`, which needs no login.
 
 ## Settings
 
@@ -82,6 +96,14 @@ secrets.
 | `CAIRN_DATABASE_SECRET` | variable | Secret with key `database-url` for a real PostgreSQL. Empty: throwaway PostgreSQL. |
 | `REDHAT_REGISTRY_USER`, `REDHAT_REGISTRY_TOKEN` | secrets | Optional login to the Red Hat registry. |
 
+Only for a deploy by hand (the workflow does not pass them):
+
+| Name | Meaning |
+| --- | --- |
+| `CAIRN_SIGN_IN` | `on` (default): deploy Keycloak, Cairn with sign-in. `off`: no Keycloak, no sign-in. |
+| `CAIRN_APPS_DOMAIN` | Domain of the Routes. Default: from `OPENSHIFT_REGISTRY`, else `apps.<cluster>`. |
+| `CAIRN_KEYCLOAK_SOURCE` | Another Keycloak image to copy to the cluster, pinned by digest (`<image>@sha256:<digest>`, linux/amd64; default: the pinned upstream Keycloak from `quay.io`). |
+
 ## Sign-in
 
 The API reads `CAIRN_AUTH_MODE` and does not start without it
@@ -91,14 +113,74 @@ with "auth.mode is required".
 
 - `open`: no sign-in. Anyone who reaches the API can read and change
   everything, and the API logs a warning at start. The OpenShift deploy
-  script passes `--set-string auth.mode=open` for now, because that
-  environment has no Keycloak URL yet and the web UI cannot sign in before
-  roadmap item 1.2.
+  script passes it only with `CAIRN_SIGN_IN=off`.
 - `oidc`: the API checks Keycloak bearer tokens. Set `auth.issuer` (the realm
   URL, e.g. `https://sso.example.org/realms/cairn`), `auth.audience` (the
   client id that tokens must name in `aud`, or in `azp`) and, if the web UI
   uses another client, `auth.clientId`. If Keycloak uses an internal CA, give
   the pod its bundle and set `SSL_CERT_FILE`.
+
+## Sign-in on the sandbox
+
+The sandbox has no company Keycloak, so the deploy runs its own
+([ADR 0016](../docs/adr/0016-keycloak-on-the-sandbox.md)), for prototyping
+only:
+
+- Keycloak: the upstream image `quay.io/keycloak/keycloak` (version 26.8.2,
+  pinned by the digest of its linux/amd64 image; waits for the owner's
+  approval, see the ADR), copied to the cluster as
+  `cairn-keycloak:<version>-<first 8 characters of the digest>`, chart
+  [helm/cairn-keycloak](helm/cairn-keycloak/), release `cairn-keycloak`, at
+  `https://cairn-keycloak-<namespace>.<apps domain>`. Its data is in a
+  second throwaway PostgreSQL, release `cairn-keycloak-db`.
+- Realm `cairn`, imported at the first start from
+  [cairn-realm.json](helm/cairn-keycloak/files/cairn-realm.json): the six
+  roles, the web UI client `cairn-ui`, the import client `cairn-importer`
+  (client credentials, role `importer`), and one demo user per role.
+- Cairn runs with `auth.mode=oidc`, issuer
+  `https://cairn-keycloak-<namespace>.<apps domain>/realms/cairn`, audience
+  `cairn-api`, web UI client `cairn-ui`.
+
+All passwords and secrets are made at the first deploy, kept in OpenShift
+Secrets, and never printed. Read them with `oc` (logged in, in the project):
+
+```sh
+# Demo users, one per role: demo-admin, demo-po (product-owner), demo-risk (risk-manager),
+# demo-rssi, demo-it (it-manager), demo-importer.
+oc extract secret/cairn-keycloak-demo-users --to=-
+
+# Admin console: https://cairn-keycloak-<namespace>.<apps domain>/admin/ (user admin)
+oc extract secret/cairn-keycloak-admin --to=-
+
+# Import client: client-id, client-secret and token-url, for scripts
+oc extract secret/cairn-keycloak-importer --to=-
+```
+
+The admin account is Keycloak's first ("temporary") administrator: the console
+asks you to create a permanent one. You may, it is not needed.
+
+Good to know:
+
+- The realm file is imported only when the realm does not exist. A later
+  change to the file does not change the realm: change it in the admin
+  console, or start again from an empty Keycloak:
+  `helm uninstall cairn-keycloak cairn-keycloak-db`, then
+  `oc delete pvc,secret -l app.kubernetes.io/instance=cairn-keycloak-db` and
+  `oc delete secret -l app.kubernetes.io/instance=cairn-keycloak`.
+  The next deploy makes new passwords.
+- The first deploy with Keycloak is the slowest: Keycloak creates its
+  database, imports the realm and builds its configuration (Helm waits up
+  to 10 minutes for it). With the image builds and Cairn's own rollout, the
+  job may come close to `timeout-minutes: 30` of
+  `.github/workflows/deploy.yml`. If the first deploy times out, run it
+  again (Keycloak's data is kept), or the owner may raise that timeout (the
+  workflow file is protected; only the owner changes it).
+- To deploy by hand without sign-in: `CAIRN_SIGN_IN=off deploy/cd/deploy`.
+  The workflow cannot do this without a change to
+  `.github/workflows/deploy.yml`.
+- Cairn's API reads Keycloak's keys through the public Route, from inside the
+  cluster. The sandbox's Routes have publicly trusted certificates, so no CA
+  bundle is needed.
 
 ## Changing the target
 
@@ -118,7 +200,9 @@ with "auth.mode is required".
   uses temporary tables). Migration 0016 also adds a stored generated column
   to `cmdb.ci_history`: PostgreSQL rewrites that table under an exclusive
   lock, so CI writes wait until it ends. On a large history, upgrade in a
-  quiet moment.
+  quiet moment. The script still deploys its own
+  Keycloak; using a company Keycloak there needs new settings (not built yet),
+  or `CAIRN_SIGN_IN=off`.
 - **Something else** (plain Kubernetes, a VM with Podman, ...): add
   `targets/<name>/deploy` (it can reuse [cd/lib.sh](cd/lib.sh) and the Helm
   chart with `--set route.enabled=false`), then set `CAIRN_DEPLOY_TARGET` to
@@ -133,7 +217,10 @@ with "auth.mode is required".
   up" in the console, brings Cairn back.
 - The throwaway PostgreSQL keeps its data across deploys, but it is not
   backed up. Delete it with
-  `helm uninstall cairn-dev-postgres` and `oc delete pvc,secret -l app.kubernetes.io/name=cairn-dev-postgres`.
+  `helm uninstall cairn-dev-postgres` and
+  `oc delete pvc,secret -l app.kubernetes.io/instance=cairn-dev-postgres`.
+  The label `app.kubernetes.io/name=cairn-dev-postgres` also matches
+  Keycloak's database (`cairn-keycloak-db`).
 
 ## Run it by hand
 
