@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddContactData, AddContactErrors, AddContactResponses, AddTeamMemberData, AddTeamMemberErrors, AddTeamMemberResponses, CiContactsData, CiContactsErrors, CiContactsResponses, CiCriticalityData, CiCriticalityErrors, CiCriticalityResponses, CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, ContactHistoryData, ContactHistoryErrors, ContactHistoryResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateGrantData, CreateGrantErrors, CreateGrantResponses, CreateOrganizationData, CreateOrganizationErrors, CreateOrganizationResponses, CreatePersonData, CreatePersonErrors, CreatePersonResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateTeamData, CreateTeamErrors, CreateTeamResponses, DeactivateOrganizationData, DeactivateOrganizationErrors, DeactivateOrganizationResponses, DeactivatePersonData, DeactivatePersonErrors, DeactivatePersonResponses, DeactivateTeamData, DeactivateTeamErrors, DeactivateTeamResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteGrantData, DeleteGrantErrors, DeleteGrantResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetOrganizationData, GetOrganizationErrors, GetOrganizationResponses, GetPersonData, GetPersonErrors, GetPersonResponses, GetReadScopeData, GetReadScopeErrors, GetReadScopeResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetRightsData, GetRightsErrors, GetRightsResponses, GetTeamData, GetTeamErrors, GetTeamResponses, GetWriteScopeData, GetWriteScopeErrors, GetWriteScopeResponses, GrantHistoryData, GrantHistoryErrors, GrantHistoryResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListApiCallsData, ListApiCallsErrors, ListApiCallsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListContactRolesData, ListContactRolesErrors, ListContactRolesResponses, ListGrantsData, ListGrantsErrors, ListGrantsResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListPeopleData, ListPeopleErrors, ListPeopleResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListTeamsData, ListTeamsErrors, ListTeamsResponses, LocationTreeData, LocationTreeErrors, LocationTreeResponses, MeData, MeErrors, MeResponses, MyOrganizationsData, MyOrganizationsErrors, MyOrganizationsResponses, MyRightsData, MyRightsErrors, MyRightsResponses, OrganizationTreeData, OrganizationTreeErrors, OrganizationTreeResponses, PartyHistoryData, PartyHistoryErrors, PartyHistoryResponses, PersonContactsData, PersonContactsErrors, PersonContactsResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RemoveContactData, RemoveContactErrors, RemoveContactResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, RightsHistoryData, RightsHistoryErrors, RightsHistoryResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SetReadScopeData, SetReadScopeErrors, SetReadScopeResponses, SetRightsData, SetRightsErrors, SetRightsResponses, SetWriteScopeData, SetWriteScopeErrors, SetWriteScopeResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, TeamContactsData, TeamContactsErrors, TeamContactsResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateGrantData, UpdateGrantErrors, UpdateGrantResponses, UpdateOrganizationData, UpdateOrganizationErrors, UpdateOrganizationResponses, UpdatePersonData, UpdatePersonErrors, UpdatePersonResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateTeamData, UpdateTeamErrors, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTeamResponses } from './types.gen';
+import type { AddContactData, AddContactErrors, AddContactResponses, AddTeamMemberData, AddTeamMemberErrors, AddTeamMemberResponses, CiContactsData, CiContactsErrors, CiContactsResponses, CiCriticalityData, CiCriticalityErrors, CiCriticalityResponses, CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, ContactHistoryData, ContactHistoryErrors, ContactHistoryResponses, CreateAttributeData, CreateAttributeErrors, CreateAttributeResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateClassData, CreateClassErrors, CreateClassResponses, CreateGrantData, CreateGrantErrors, CreateGrantResponses, CreateOrganizationData, CreateOrganizationErrors, CreateOrganizationResponses, CreatePersonData, CreatePersonErrors, CreatePersonResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelRuleData, CreateRelRuleErrors, CreateRelRuleResponses, CreateRelTypeData, CreateRelTypeErrors, CreateRelTypeResponses, CreateTeamData, CreateTeamErrors, CreateTeamResponses, DeactivateOrganizationData, DeactivateOrganizationErrors, DeactivateOrganizationResponses, DeactivatePersonData, DeactivatePersonErrors, DeactivatePersonResponses, DeactivateTeamData, DeactivateTeamErrors, DeactivateTeamResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteClassData, DeleteClassErrors, DeleteClassResponses, DeleteGrantData, DeleteGrantErrors, DeleteGrantResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelRuleData, DeleteRelRuleErrors, DeleteRelRuleResponses, GetCiData, GetCiErrors, GetCiResponses, GetMetamodelData, GetMetamodelErrors, GetMetamodelResponses, GetOrganizationData, GetOrganizationErrors, GetOrganizationResponses, GetPersonData, GetPersonErrors, GetPersonResponses, GetReadScopeData, GetReadScopeErrors, GetReadScopeResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetRightsData, GetRightsErrors, GetRightsResponses, GetTeamData, GetTeamErrors, GetTeamResponses, GetWriteScopeData, GetWriteScopeErrors, GetWriteScopeResponses, GrantHistoryData, GrantHistoryErrors, GrantHistoryResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListApiCallsData, ListApiCallsErrors, ListApiCallsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListContactRolesData, ListContactRolesErrors, ListContactRolesResponses, ListGrantsData, ListGrantsErrors, ListGrantsResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListPeopleData, ListPeopleErrors, ListPeopleResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListTeamsData, ListTeamsErrors, ListTeamsResponses, LocationTreeData, LocationTreeErrors, LocationTreeResponses, MeData, MeErrors, MeResponses, MetamodelHistoryData, MetamodelHistoryErrors, MetamodelHistoryResponses, MyOrganizationsData, MyOrganizationsErrors, MyOrganizationsResponses, MyRightsData, MyRightsErrors, MyRightsResponses, OrganizationTreeData, OrganizationTreeErrors, OrganizationTreeResponses, PartyHistoryData, PartyHistoryErrors, PartyHistoryResponses, PersonContactsData, PersonContactsErrors, PersonContactsResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RemoveContactData, RemoveContactErrors, RemoveContactResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, RightsHistoryData, RightsHistoryErrors, RightsHistoryResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SetReadScopeData, SetReadScopeErrors, SetReadScopeResponses, SetRightsData, SetRightsErrors, SetRightsResponses, SetWriteScopeData, SetWriteScopeErrors, SetWriteScopeResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, TeamContactsData, TeamContactsErrors, TeamContactsResponses, UpdateAttributeData, UpdateAttributeErrors, UpdateAttributeResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateClassData, UpdateClassErrors, UpdateClassResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateGrantData, UpdateGrantErrors, UpdateGrantResponses, UpdateOrganizationData, UpdateOrganizationErrors, UpdateOrganizationResponses, UpdatePersonData, UpdatePersonErrors, UpdatePersonResponses, UpdateRelRuleData, UpdateRelRuleErrors, UpdateRelRuleResponses, UpdateRelTypeData, UpdateRelTypeErrors, UpdateRelTypeResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateTeamData, UpdateTeamErrors, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTeamResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -489,6 +489,174 @@ export const myRights = <ThrowOnError extends boolean = false>(options?: Options
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/me/rights',
     ...options
+});
+
+/**
+ * Get Metamodel
+ *
+ * The whole metamodel: classes with their own attributes, relationship types and rules, and its version. Any role
+ * may read it.
+ */
+export const getMetamodel = <ThrowOnError extends boolean = false>(options?: Options<GetMetamodelData, ThrowOnError>): RequestResult<GetMetamodelResponses, GetMetamodelErrors, ThrowOnError> => (options?.client ?? client).get<GetMetamodelResponses, GetMetamodelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel',
+    ...options
+});
+
+/**
+ * Create Class
+ *
+ * Add a class under another one (administrators only). It inherits the attributes, relationship rules and rights
+ * of the classes above it.
+ */
+export const createClass = <ThrowOnError extends boolean = false>(options: Options<CreateClassData, ThrowOnError>): RequestResult<CreateClassResponses, CreateClassErrors, ThrowOnError> => (options.client ?? client).post<CreateClassResponses, CreateClassErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/classes',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Class
+ *
+ * Delete a class that was never used (administrators only): no subclass, no CI (deleted ones count), no right set
+ * on it. A class with CIs is deprecated instead.
+ */
+export const deleteClass = <ThrowOnError extends boolean = false>(options: Options<DeleteClassData, ThrowOnError>): RequestResult<DeleteClassResponses, DeleteClassErrors, ThrowOnError> => (options.client ?? client).delete<DeleteClassResponses, DeleteClassErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/classes/{code}',
+    ...options
+});
+
+/**
+ * Update Class
+ *
+ * Change the label, the description, or the abstract or deprecated flag of a class (administrators only).
+ */
+export const updateClass = <ThrowOnError extends boolean = false>(options: Options<UpdateClassData, ThrowOnError>): RequestResult<UpdateClassResponses, UpdateClassErrors, ThrowOnError> => (options.client ?? client).patch<UpdateClassResponses, UpdateClassErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/classes/{code}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Create Attribute
+ *
+ * Add an attribute to a class and its subclasses (administrators only).
+ */
+export const createAttribute = <ThrowOnError extends boolean = false>(options: Options<CreateAttributeData, ThrowOnError>): RequestResult<CreateAttributeResponses, CreateAttributeErrors, ThrowOnError> => (options.client ?? client).post<CreateAttributeResponses, CreateAttributeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/classes/{code}/attributes',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Update Attribute
+ *
+ * Change an attribute defined on this class (administrators only). A new type must fit every live value; the
+ * attribute becomes required only when every live CI has a value, or with `fill_value`.
+ */
+export const updateAttribute = <ThrowOnError extends boolean = false>(options: Options<UpdateAttributeData, ThrowOnError>): RequestResult<UpdateAttributeResponses, UpdateAttributeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateAttributeResponses, UpdateAttributeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/classes/{code}/attributes/{attribute}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Metamodel History
+ *
+ * The latest changes of the metamodel, newest first, with who made them.
+ */
+export const metamodelHistory = <ThrowOnError extends boolean = false>(options?: Options<MetamodelHistoryData, ThrowOnError>): RequestResult<MetamodelHistoryResponses, MetamodelHistoryErrors, ThrowOnError> => (options?.client ?? client).get<MetamodelHistoryResponses, MetamodelHistoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/history',
+    ...options
+});
+
+/**
+ * Create Rel Rule
+ *
+ * Allow a relationship type between two classes and their subclasses (administrators only).
+ */
+export const createRelRule = <ThrowOnError extends boolean = false>(options: Options<CreateRelRuleData, ThrowOnError>): RequestResult<CreateRelRuleResponses, CreateRelRuleErrors, ThrowOnError> => (options.client ?? client).post<CreateRelRuleResponses, CreateRelRuleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/rel-rules',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Rel Rule
+ *
+ * Delete a rule that no live relationship needs (administrators only).
+ */
+export const deleteRelRule = <ThrowOnError extends boolean = false>(options: Options<DeleteRelRuleData, ThrowOnError>): RequestResult<DeleteRelRuleResponses, DeleteRelRuleErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRelRuleResponses, DeleteRelRuleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/rel-rules/{rel_type}/{source_class}/{target_class}',
+    ...options
+});
+
+/**
+ * Update Rel Rule
+ *
+ * Change the maximum number of targets or the direction of impact of a rule (administrators only).
+ */
+export const updateRelRule = <ThrowOnError extends boolean = false>(options: Options<UpdateRelRuleData, ThrowOnError>): RequestResult<UpdateRelRuleResponses, UpdateRelRuleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRelRuleResponses, UpdateRelRuleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/rel-rules/{rel_type}/{source_class}/{target_class}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Create Rel Type
+ *
+ * Add a relationship type (administrators only). Add rules to say which classes it may link.
+ */
+export const createRelType = <ThrowOnError extends boolean = false>(options: Options<CreateRelTypeData, ThrowOnError>): RequestResult<CreateRelTypeResponses, CreateRelTypeErrors, ThrowOnError> => (options.client ?? client).post<CreateRelTypeResponses, CreateRelTypeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/rel-types',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Update Rel Type
+ *
+ * Change the labels, the direction of impact or the provider mode of a relationship type (administrators only).
+ */
+export const updateRelType = <ThrowOnError extends boolean = false>(options: Options<UpdateRelTypeData, ThrowOnError>): RequestResult<UpdateRelTypeResponses, UpdateRelTypeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRelTypeResponses, UpdateRelTypeErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/metamodel/rel-types/{rel_type}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

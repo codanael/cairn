@@ -112,7 +112,10 @@ items come after 2.2 and before 2.4.
 
 - 3.1 An API and screens to change the metamodel; new types URL, email,
   phone, duration and Markdown text [Change the data model without code;
-  Typed attributes].
+  Typed attributes]. Done in migration 0019: admin-only functions to add and
+  change classes, attributes, relationship types and rules, a history of
+  changes with a version number, and a "Data model" page
+  ([ADR 0020](adr/0020-metamodel-changes-through-the-api.md)).
 - 3.2 Lookup lists, product models (brand, model) and end-of-life dates
   [Lookup lists; Brand and model; End-of-life dates].
 - 3.3 Identifiers (`ci_identifier`), uniqueness rules and a duplicates report

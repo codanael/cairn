@@ -10,9 +10,11 @@ import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
 import { CiContacts } from './ci-contacts';
 import { RelAdd } from './rel-add';
+import { Markdown } from './markdown';
 import {
+  AttributeRow,
   RelationshipGroup,
-  attributeList,
+  attributeRows,
   criticalityText,
   describeChange,
   describeContactChange,
@@ -33,7 +35,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, ChangeFields, CiContacts],
+  imports: [DatePipe, RouterLink, RelAdd, ChangeFields, CiContacts, Markdown],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -124,8 +126,20 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
       } @else {
         <dl class="facts">
           @for (a of attributes(); track a.key) {
-            <dt>{{ a.key }}</dt>
-            <dd>{{ a.value }}</dd>
+            <dt>{{ a.label }}</dt>
+            <dd>
+              @switch (a.kind) {
+                @case ('link') {
+                  <a [href]="a.href" rel="noreferrer">{{ a.value }}</a>
+                }
+                @case ('markdown') {
+                  <app-markdown [text]="a.value" />
+                }
+                @default {
+                  {{ a.value }}
+                }
+              }
+            </dd>
           }
         </dl>
       }
@@ -264,7 +278,7 @@ export class CiDetail {
   protected readonly criticalityText = criticalityText;
   protected readonly groups = signal<RelationshipGroup[]>([]);
   protected readonly versions = signal<HistoryRow[]>([]);
-  protected readonly attributes = signal<{ key: string; value: string }[]>([]);
+  protected readonly attributes = signal<AttributeRow[]>([]);
   protected readonly words = words;
   protected readonly labelMap = signal(new Map<string, string>());
   protected readonly confirmDelete = signal(false);
@@ -400,7 +414,12 @@ export class CiDetail {
       const ci = await this.api.getCi(id);
       if (current()) {
         this.ci.set(ci);
-        this.attributes.set(attributeList(ci.attrs));
+        this.attributes.set(attributeRows(ci.attrs, []));
+        // The labels and types of the attributes: links and Markdown. Without them, codes and plain text.
+        this.api.attributes(ci.class).then(
+          (defs) => current() && this.attributes.set(attributeRows(ci.attrs, defs)),
+          () => undefined,
+        );
         this.title.setTitle(`${ci.name} · Cairn`);
       }
     } catch (e) {

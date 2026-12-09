@@ -12,6 +12,7 @@ export function controlFor(def: AttributeDefinition): 'select' | 'textarea' | 'd
     case 'enum':
       return 'select';
     case 'text':
+    case 'markdown':
     case 'json':
       return 'textarea';
     case 'date':
@@ -45,9 +46,58 @@ export function exampleFor(def: AttributeDefinition): string {
       return '00:1a:2b:3c:4d:5e';
     case 'ci_ref':
       return 'ID of a configuration item';
+    case 'url':
+      return 'https://wiki.example.org/page';
+    case 'email':
+      return 'team@example.org';
+    case 'phone':
+      return '+33 1 23 45 67 89';
+    case 'duration':
+      return 'PT4H (4 hours), P2D (2 days)';
     default:
       return '';
   }
+}
+
+/** The type of an input field, so phones and mail programs offer the right keyboard. */
+export function inputTypeFor(def: AttributeDefinition): 'url' | 'email' | 'tel' | 'text' {
+  switch (def.data_type) {
+    case 'url':
+      return 'url';
+    case 'email':
+      return 'email';
+    case 'phone':
+      return 'tel';
+    default:
+      return 'text';
+  }
+}
+
+// The same checks as the database (cmdb.attr_value_ok, migration 0019).
+
+/** A web address: http or https, a host, no space, no user name before the host. */
+export function isWebAddress(text: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  return text.length <= 2048 && !/[\u0000-\u001f\u007f]/.test(text) && /^https?:\/\/[^\s/?#@]+([/?#]\S*)?$/i.test(text);
+}
+
+/** An email address, as browsers check it. */
+export function isEmail(text: string): boolean {
+  return (
+    text.length <= 254 &&
+    /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/.test(text)
+  );
+}
+
+/** A phone number in international format: +, then 7 to 15 digits; spaces, dots, dashes and brackets allowed. */
+export function isPhone(text: string): boolean {
+  const digits = text.replace(/[^0-9]/g, '').length;
+  return /^\+[1-9][0-9 ().-]*[0-9]$/.test(text) && digits >= 7 && digits <= 15;
+}
+
+/** An ISO 8601 duration: P2D, PT4H30M, P1Y2M, P2W. */
+export function isDuration(text: string): boolean {
+  return /^P(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(\d+H)?(\d+M)?(\d+([.,]\d+)?S)?)?$/.test(text) && !/^PT?$/.test(text) && !/T$/.test(text);
 }
 
 /** A stored value as the text of its form field. */
@@ -66,7 +116,7 @@ export function fieldText(def: AttributeDefinition, value: unknown): string {
 
 /** The value to store for the text of a field. Empty means "not set" (`null`). */
 export function parseField(def: AttributeDefinition, text: string): Parsed {
-  const raw = def.data_type === 'text' || def.data_type === 'json' ? text : text.trim();
+  const raw = def.data_type === 'text' || def.data_type === 'markdown' || def.data_type === 'json' ? text : text.trim();
   if (raw.trim() === '') {
     return def.is_required ? { ok: false, error: `${def.label} is required.` } : { ok: true, value: null };
   }
@@ -87,6 +137,16 @@ export function parseField(def: AttributeDefinition, text: string): Parsed {
       return (def.enum_values ?? []).includes(raw) ? { ok: true, value: raw } : { ok: false, error: `Choose a value for ${def.label}.` };
     case 'date':
       return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? { ok: true, value: raw } : { ok: false, error: `${def.label} must be a date, for example 2026-12-31.` };
+    case 'url':
+      return isWebAddress(raw) ? { ok: true, value: raw } : { ok: false, error: `${def.label} must be a web address that starts with http:// or https://.` };
+    case 'email':
+      return isEmail(raw) ? { ok: true, value: raw } : { ok: false, error: `${def.label} must be an email address, for example team@example.org.` };
+    case 'phone':
+      return isPhone(raw)
+        ? { ok: true, value: raw }
+        : { ok: false, error: `${def.label} must be a phone number in international format, for example +33 1 23 45 67 89.` };
+    case 'duration':
+      return isDuration(raw) ? { ok: true, value: raw } : { ok: false, error: `${def.label} must be a duration such as PT4H (4 hours) or P2D (2 days).` };
     case 'json':
       try {
         return { ok: true, value: JSON.parse(raw) as Json };
@@ -137,9 +197,9 @@ export function attributeChanges(
   return { attrs, errors };
 }
 
-/** Classes a CI can be created in (not abstract), in tree order, with their depth for indenting. */
+/** Classes a CI can be created in (not abstract, not deprecated), in tree order. */
 export function concreteClasses(classes: CiClass[]): { code: string; label: string }[] {
-  return classes.filter((c) => !c.is_abstract).map((c) => ({ code: c.code, label: c.label }));
+  return classes.filter((c) => !c.is_abstract && !c.deprecated).map((c) => ({ code: c.code, label: c.label }));
 }
 
 /** A failed save, in words. `detail` is the server's own message, if any. */

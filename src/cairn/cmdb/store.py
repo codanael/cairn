@@ -472,10 +472,13 @@ left join children c on c.parent_id = t.id
 left join items i on i.parent_id = t.id
 """
 
-# The classes of the metamodel, parents before children.
+# The classes of the metamodel, parents before children. `deprecated`: the class or a class above it is deprecated
+# (ADR 0020), so it takes no new items.
 LIST_CLASSES = """
 select coalesce(jsonb_agg(jsonb_build_object(
-    'code', k.code, 'label', k.label, 'parent', p.code, 'is_abstract', k.is_abstract) order by k.path), '[]'::jsonb)
+    'code', k.code, 'label', k.label, 'parent', p.code, 'is_abstract', k.is_abstract,
+    'deprecated', exists (select 1 from cmdb.ci_class d where d.path @> k.path and d.deprecated)) order by k.path),
+    '[]'::jsonb)
 from cmdb.ci_class k left join cmdb.ci_class p on p.id = k.parent_id
 """
 
@@ -485,15 +488,16 @@ CLASS_ATTRIBUTES = """
 with cls as (select id from cmdb.ci_class where code = %(class)s::text),
 attr as (
     select distinct on (e.code) e.code, e.label, e.data_type, e.enum_values, e.ref_class_id, e.is_required,
-           nlevel(d.path) as depth
+           ad.help_text, nlevel(d.path) as depth
     from cmdb.class_attr_effective e
     join cls on cls.id = e.class_id
     join cmdb.ci_class d on d.id = e.defined_on
+    join cmdb.attr_def ad on ad.class_id = e.defined_on and ad.code = e.code
     order by e.code, nlevel(d.path) desc)
 select case when exists (select 1 from cls) then
     (select coalesce(jsonb_agg(jsonb_build_object(
         'code', a.code, 'label', a.label, 'data_type', a.data_type, 'enum_values', to_jsonb(a.enum_values),
-        'ref_class', rc.code, 'is_required', a.is_required)
+        'ref_class', rc.code, 'is_required', a.is_required, 'help_text', a.help_text)
         order by a.depth, a.code), '[]'::jsonb)
      from attr a
      left join cmdb.ci_class rc on rc.id = a.ref_class_id)
@@ -606,3 +610,24 @@ SET_WRITE_SCOPE = "select rights.set_write_scope_checked(%(checked)s)"
 READ_SCOPE = "select jsonb_build_object('checked', rights.read_scope_checked())"
 SET_READ_SCOPE = "select rights.set_read_scope_checked(%(checked)s)"
 MY_ORGANIZATIONS = "select rights.my_organizations(%(roles)s::text[], %(subject)s)"
+
+
+# --- Changing the metamodel (migration 0019, ADR 0020) ----------------------------------------------------------------
+# Each statement calls one function of migration 0019. The functions check that the caller is an administrator
+# (CMD03), check the input (CMD01) and return the changed item as JSON, or null when the item in the path does not
+# exist. Triggers on the metamodel tables keep the items valid and write the history.
+
+METAMODEL = "select cmdb.metamodel()"
+METAMODEL_HISTORY = "select cmdb.metamodel_history(%(limit)s)"
+CREATE_CLASS = """
+select cmdb.metamodel_create_class(%(code)s, %(label)s, %(parent)s, %(description)s, %(is_abstract)s)
+"""
+UPDATE_CLASS = "select cmdb.metamodel_update_class(%(code)s, %(changes)s)"
+DELETE_CLASS = "select cmdb.metamodel_delete_class(%(code)s)"
+CREATE_ATTRIBUTE = "select cmdb.metamodel_create_attribute(%(class)s, %(attr)s)"
+UPDATE_ATTRIBUTE = "select cmdb.metamodel_update_attribute(%(class)s, %(code)s, %(changes)s)"
+CREATE_REL_TYPE = "select cmdb.metamodel_create_rel_type(%(rel_type)s)"
+UPDATE_REL_TYPE = "select cmdb.metamodel_update_rel_type(%(code)s, %(changes)s)"
+CREATE_REL_RULE = "select cmdb.metamodel_create_rel_rule(%(rule)s)"
+UPDATE_REL_RULE = "select cmdb.metamodel_update_rel_rule(%(rel_type)s, %(source)s, %(target)s, %(changes)s)"
+DELETE_REL_RULE = "select cmdb.metamodel_delete_rel_rule(%(rel_type)s, %(source)s, %(target)s)"

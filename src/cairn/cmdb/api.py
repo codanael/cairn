@@ -232,17 +232,45 @@ class CIClass(BaseModel):
     label: str
     parent: str | None = Field(description="Code of the parent class; null for the root")
     is_abstract: bool = Field(description="Abstract classes group others and have no CIs of their own")
+    deprecated: bool = Field(
+        default=False,
+        description="The class, or a class above it, is deprecated (ADR 0020): no new CIs; its CIs stay and may change",
+    )
+
+
+DataType = Literal[
+    "string",
+    "text",
+    "markdown",
+    "int",
+    "decimal",
+    "bool",
+    "date",
+    "timestamp",
+    "enum",
+    "ip",
+    "cidr",
+    "mac",
+    "ci_ref",
+    "json",
+    "url",
+    "email",
+    "phone",
+    "duration",
+]
+"""The type of an attribute. `url`: http or https only; `email`; `phone`: international format, `+` then 7 to 15
+digits, spaces, dots, dashes and brackets allowed; `duration`: ISO 8601 (`PT4H`, `P2D`); `markdown`: text shown as
+Markdown, without HTML."""
 
 
 class AttributeDefinition(BaseModel):
     code: str
     label: str
-    data_type: Literal[
-        "string", "text", "int", "decimal", "bool", "date", "timestamp", "enum", "ip", "cidr", "mac", "ci_ref", "json"
-    ]
+    data_type: DataType
     enum_values: list[str] | None = Field(description="The allowed values of an `enum`; null for other types")
     ref_class: str | None = Field(description="For a `ci_ref`: the class the CI must be of; null means any")
     is_required: bool
+    help_text: str | None = Field(default=None, description="What to enter, shown under the field; null when none")
 
 
 class LifecycleState(BaseModel):
@@ -1210,6 +1238,397 @@ async def my_organizations(request: Request) -> MyOrganizations:
     async with store.session(request) as s:
         row = await s.fetch("my organizations", store.MY_ORGANIZATIONS, params)
     return MyOrganizations.model_validate(row)
+
+
+# --- Changing the metamodel (migration 0019, ADR 0020) ----------------------------------------------------------------
+
+ImpactFlow = Literal["none", "to_source", "to_target", "both"]
+_CODE = r"^[a-z][a-z0-9_]*$"
+_META_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only an administrator changes the data model"},
+    404: {"description": "No such class, attribute, relationship type or rule"},
+    409: {"description": "An item with this code exists already"},
+    422: {"description": "Invalid request, or a change the stored items do not allow (the message says why)"},
+}
+_META_CREATE_ERRORS = {k: v for k, v in _META_ERRORS.items() if k != 404}
+_META_DELETE_ERRORS = {k: v for k, v in _META_ERRORS.items() if k != 409}
+
+
+class MetaAttribute(BaseModel):
+    code: str
+    label: str
+    data_type: DataType
+    enum_values: list[str] | None = Field(description="The allowed values of an `enum`; null for other types")
+    ref_class: str | None = Field(description="For a `ci_ref`: the class the CI must be of; null means any")
+    is_required: bool
+    help_text: str | None = Field(description="What to enter, shown under the field; null when none")
+
+
+class MetaClass(BaseModel):
+    code: str
+    label: str
+    parent: str | None = Field(description="Code of the parent class; null for the root")
+    description: str | None
+    is_abstract: bool = Field(description="Abstract classes group others and have no CIs of their own")
+    deprecated: bool = Field(
+        description="Set on this class: no new CIs in it and its subclasses; its CIs stay and may change"
+    )
+    depth: int = Field(description="0 for the root class, 1 for its children, and so on")
+    items: int = Field(description="Live CIs of this class itself (not of its subclasses) that you may read")
+    attributes: list[MetaAttribute] = Field(description="The attributes defined on this class, not the inherited ones")
+
+
+class MetaRelType(BaseModel):
+    code: str
+    forward_label: str = Field(description="Read from the source, e.g. `runs on`")
+    reverse_label: str = Field(description="Read from the target, e.g. `hosts`")
+    impact_flows: ImpactFlow = Field(
+        description="`to_source`: if the target fails, the source is impacted (A depends on B); `to_target`: the "
+        "other way; `both`; `none`"
+    )
+    provider_mode: Literal["all_required", "any_of"] = Field(
+        description="`all_required`: one failed provider takes the CI down; `any_of`: providers are alternatives"
+    )
+    is_symmetric: bool = Field(description="A to B means the same as B to A")
+    is_containment: bool
+    relationships: int = Field(description="Live relationships of this type that you may read")
+
+
+class MetaRelRule(BaseModel):
+    rel_type: str
+    source_class: str = Field(description="Its subclasses are allowed too")
+    target_class: str = Field(description="Its subclasses are allowed too")
+    max_targets: int | None = Field(description="Most targets per source CI; null means no limit")
+    impact_flows: ImpactFlow | None = Field(description="Null: the direction of the relationship type")
+
+
+class Metamodel(BaseModel):
+    version: int = Field(description="Grows with every change of the metamodel: read the metamodel again when it moves")
+    classes: list[MetaClass] = Field(description="Every class, parents before children")
+    rel_types: list[MetaRelType]
+    rel_rules: list[MetaRelRule] = Field(description="Which relationship types may link which classes")
+
+
+class MetamodelChange(BaseModel):
+    id: int = Field(description="The version of the metamodel after this change")
+    at: datetime
+    kind: Literal["class", "attribute", "rel_type", "rel_rule"]
+    item: str = Field(description="What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`")
+    op: Literal["I", "U", "D"] = Field(description="`I` added, `U` changed, `D` deleted")
+    diff: dict[str, JsonValue] = Field(description='`{"field": [old, new]}`, with codes, not ids')
+    change_set: ChangeSet | None = Field(
+        description="Who, why and from where; null for a change made in the database directly (a migration)"
+    )
+
+
+Code = Annotated[str, Field(pattern=_CODE, min_length=1, max_length=50)]
+Label = Annotated[str, Field(min_length=1, max_length=200)]
+Text = Annotated[str, Field(max_length=2000)]
+
+
+class ClassIn(BaseModel):
+    """A new class. Its code and its parent are final."""
+
+    model_config = ConfigDict(extra="forbid")
+    code: Code
+    label: Label
+    parent: str = Field(description="Code of the parent class, e.g. `ci` or `host`")
+    description: Text | None = None
+    is_abstract: bool = Field(default=False, description="Abstract classes group others and have no CIs of their own")
+
+
+class ClassPatch(BaseModel):
+    """Changes to a class: only the fields sent change."""
+
+    model_config = ConfigDict(extra="forbid")
+    label: Label | None = None
+    description: Text | None = None
+    is_abstract: bool | None = Field(default=None, description="A class with live CIs cannot become abstract")
+    deprecated: bool | None = Field(default=None, description="No new CIs in this class and its subclasses")
+
+
+class AttributeIn(BaseModel):
+    """A new attribute of a class. Its code is final."""
+
+    model_config = ConfigDict(extra="forbid")
+    code: Code = Field(description="Not `class`, `name`, `lifecycle`, `organization` or `criticality`")
+    label: Label
+    data_type: DataType
+    enum_values: list[Annotated[str, Field(max_length=200)]] | None = Field(
+        default=None, max_length=500, description="For an `enum` only: the allowed values"
+    )
+    ref_class: str | None = Field(default=None, description="For a `ci_ref` only: the class the CI must be of")
+    is_required: bool = False
+    help_text: Text | None = None
+    fill_value: JsonValue | None = Field(
+        default=None,
+        description="With `is_required`: the value given first to the live CIs of the class that have none",
+    )
+
+
+class AttributePatch(BaseModel):
+    """Changes to an attribute: only the fields sent change. A new type must fit every live value."""
+
+    model_config = ConfigDict(extra="forbid")
+    label: Label | None = None
+    data_type: DataType | None = None
+    enum_values: list[Annotated[str, Field(max_length=200)]] | None = Field(default=None, max_length=500)
+    ref_class: str | None = None
+    is_required: bool | None = Field(
+        default=None, description="Required only when every live CI of the class has a value, or with `fill_value`"
+    )
+    help_text: Text | None = None
+    fill_value: JsonValue | None = Field(
+        default=None,
+        description="When the attribute becomes required: the value given first to the live CIs that have none",
+    )
+
+
+class RelTypeIn(BaseModel):
+    """A new relationship type. Its code is final."""
+
+    model_config = ConfigDict(extra="forbid")
+    code: Code
+    forward_label: Label
+    reverse_label: Label
+    impact_flows: ImpactFlow = "to_source"
+    provider_mode: Literal["all_required", "any_of"] = "all_required"
+    is_symmetric: bool = False
+    is_containment: bool = False
+
+
+class RelTypePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    forward_label: Label | None = None
+    reverse_label: Label | None = None
+    impact_flows: ImpactFlow | None = None
+    provider_mode: Literal["all_required", "any_of"] | None = None
+    is_symmetric: bool | None = Field(default=None, description="Only for a type without live relationships")
+    is_containment: bool | None = None
+
+
+class RelRuleIn(BaseModel):
+    """Allow a relationship type between two classes and their subclasses."""
+
+    model_config = ConfigDict(extra="forbid")
+    rel_type: str
+    source_class: str
+    target_class: str
+    max_targets: int | None = Field(default=None, ge=1, le=2_147_483_647, description="Null: no limit")
+    impact_flows: ImpactFlow | None = Field(default=None, description="Null: the direction of the relationship type")
+
+
+class RelRulePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    max_targets: int | None = Field(
+        default=None, ge=1, le=2_147_483_647, description="Null: no limit. Lower only when no CI has more"
+    )
+    impact_flows: ImpactFlow | None = Field(default=None, description="Null: the direction of the relationship type")
+
+
+def _changes(body: BaseModel) -> object:
+    """The fields the client sent, as a JSON parameter: a field left out does not change."""
+    return store.json_param(body.model_dump(mode="json", exclude_unset=True))
+
+
+@router.get("/metamodel", operation_id="get_metamodel")
+async def get_metamodel(request: Request) -> Metamodel:
+    """The whole metamodel: classes with their own attributes, relationship types and rules, and its version. Any role
+    may read it."""
+    async with store.session(request) as s:
+        row = await s.fetch("metamodel", store.METAMODEL)
+    return Metamodel.model_validate(row)
+
+
+@router.get("/metamodel/history", operation_id="metamodel_history")
+async def metamodel_history(
+    request: Request, limit: Annotated[int, Query(ge=1, le=1000)] = 100
+) -> list[MetamodelChange]:
+    """The latest changes of the metamodel, newest first, with who made them."""
+    async with store.session(request) as s:
+        row = await s.fetch("metamodel history", store.METAMODEL_HISTORY, {"limit": limit})
+    return [MetamodelChange.model_validate(v) for v in _as_list(row)]
+
+
+@router.post("/metamodel/classes", operation_id="create_class", status_code=201, responses=_META_CREATE_ERRORS)
+async def create_class(
+    body: ClassIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaClass:
+    """Add a class under another one (administrators only). It inherits the attributes, relationship rules and rights
+    of the classes above it."""
+    params = body.model_dump()
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create class", store.CREATE_CLASS, params)
+    return MetaClass.model_validate(row)
+
+
+@router.patch("/metamodel/classes/{code}", operation_id="update_class", responses=_META_ERRORS)
+async def update_class(
+    code: str,
+    body: ClassPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaClass:
+    """Change the label, the description, or the abstract or deprecated flag of a class (administrators only)."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update class", store.UPDATE_CLASS, {"code": code, "changes": _changes(body)})
+    return MetaClass.model_validate(_or_404(row, "class"))
+
+
+@router.delete("/metamodel/classes/{code}", operation_id="delete_class", status_code=204, responses=_META_DELETE_ERRORS)
+async def delete_class(
+    code: str,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Delete a class that was never used (administrators only): no subclass, no CI (deleted ones count), no right set
+    on it. A class with CIs is deprecated instead."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _or_404(await s.fetch("delete class", store.DELETE_CLASS, {"code": code}), "class")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/metamodel/classes/{code}/attributes",
+    operation_id="create_attribute",
+    status_code=201,
+    responses=_META_ERRORS,
+)
+async def create_attribute(
+    code: str,
+    body: AttributeIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaAttribute:
+    """Add an attribute to a class and its subclasses (administrators only)."""
+    params = {"class": code, "attr": store.json_param(body.model_dump(mode="json"))}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create attribute", store.CREATE_ATTRIBUTE, params)
+    return MetaAttribute.model_validate(_or_404(row, "class"))
+
+
+@router.patch(
+    "/metamodel/classes/{code}/attributes/{attribute}", operation_id="update_attribute", responses=_META_ERRORS
+)
+async def update_attribute(
+    code: str,
+    attribute: str,
+    body: AttributePatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaAttribute:
+    """Change an attribute defined on this class (administrators only). A new type must fit every live value; the
+    attribute becomes required only when every live CI has a value, or with `fill_value`."""
+    params = {"class": code, "code": attribute, "changes": _changes(body)}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update attribute", store.UPDATE_ATTRIBUTE, params)
+    return MetaAttribute.model_validate(_or_404(row, "attribute"))
+
+
+@router.post("/metamodel/rel-types", operation_id="create_rel_type", status_code=201, responses=_META_CREATE_ERRORS)
+async def create_rel_type(
+    body: RelTypeIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaRelType:
+    """Add a relationship type (administrators only). Add rules to say which classes it may link."""
+    params = {"rel_type": store.json_param(body.model_dump(mode="json"))}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create relationship type", store.CREATE_REL_TYPE, params)
+    return MetaRelType.model_validate(row)
+
+
+@router.patch("/metamodel/rel-types/{rel_type}", operation_id="update_rel_type", responses=_META_ERRORS)
+async def update_rel_type(
+    rel_type: str,
+    body: RelTypePatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaRelType:
+    """Change the labels, the direction of impact or the provider mode of a relationship type (administrators only)."""
+    params = {"code": rel_type, "changes": _changes(body)}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update relationship type", store.UPDATE_REL_TYPE, params)
+    return MetaRelType.model_validate(_or_404(row, "relationship type"))
+
+
+@router.post("/metamodel/rel-rules", operation_id="create_rel_rule", status_code=201, responses=_META_CREATE_ERRORS)
+async def create_rel_rule(
+    body: RelRuleIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaRelRule:
+    """Allow a relationship type between two classes and their subclasses (administrators only)."""
+    params = {"rule": store.json_param(body.model_dump(mode="json"))}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create relationship rule", store.CREATE_REL_RULE, params)
+    return MetaRelRule.model_validate(row)
+
+
+_RULE_PATH = "/metamodel/rel-rules/{rel_type}/{source_class}/{target_class}"
+
+
+@router.patch(_RULE_PATH, operation_id="update_rel_rule", responses=_META_ERRORS)
+async def update_rel_rule(
+    rel_type: str,
+    source_class: str,
+    target_class: str,
+    body: RelRulePatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaRelRule:
+    """Change the maximum number of targets or the direction of impact of a rule (administrators only)."""
+    params = {"rel_type": rel_type, "source": source_class, "target": target_class, "changes": _changes(body)}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update relationship rule", store.UPDATE_REL_RULE, params)
+    return MetaRelRule.model_validate(_or_404(row, "relationship rule"))
+
+
+@router.delete(_RULE_PATH, operation_id="delete_rel_rule", status_code=204, responses=_META_DELETE_ERRORS)
+async def delete_rel_rule(
+    rel_type: str,
+    source_class: str,
+    target_class: str,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Delete a rule that no live relationship needs (administrators only)."""
+    params = {"rel_type": rel_type, "source": source_class, "target": target_class}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _or_404(await s.fetch("delete relationship rule", store.DELETE_REL_RULE, params), "relationship rule")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _as_list(value: object) -> list[object]:

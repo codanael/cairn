@@ -22,7 +22,8 @@ the browser may reach exactly the app and the stub issuer.
 (roadmap 1.3), `tests/test_e2e_api_log.py` for the API log (roadmap
 1.4), and `tests/test_e2e_party.py` for organizations, teams and people
 (roadmap 2.1 and 2.2). `tests/test_e2e_tenancy_org.py` reuses the harness of
-`tests/test_e2e_edit.py` for the owner organization of a CI (roadmap 2.7).
+`tests/test_e2e_edit.py` for the owner organization of a CI (roadmap 2.7),
+and `tests/test_e2e_metamodel.py` for the data model page (roadmap 3.1).
 
 ## What we have today
 
