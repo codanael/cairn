@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CiClass, Manufacturer, ModelRule, ProductModel } from './api';
 import { ApiError, ApiService, Change, ProductModelQuery } from './api.service';
+import { CatalogApi } from './catalog-api';
 import { Auth } from './auth';
 import { Author } from './author';
 import { catalogSaveError, mayChangeCatalog } from './catalog';
@@ -296,6 +297,7 @@ export class ProductModels {
   protected readonly rights = inject(Rights);
   private readonly auth = inject(Auth);
   private readonly api = inject(ApiService);
+  private readonly catalog = inject(CatalogApi);
   private readonly writerName = inject(Author);
 
   protected readonly writer = computed(() => mayChangeCatalog(this.auth));
@@ -384,14 +386,14 @@ export class ProductModels {
       this.failure.set('Give a name.');
       return;
     }
-    await this.run(() => this.api.createManufacturer({ name }, this.change()), 'The manufacturer is added.', 'The manufacturer', 'a manufacturer with this name exists already.');
+    await this.run(() => this.catalog.createManufacturer({ name }, this.change()), 'The manufacturer is added.', 'The manufacturer', 'a manufacturer with this name exists already.');
   }
 
   protected async deleteManufacturer(event: Event): Promise<void> {
     event.preventDefault();
     const e = this.editing();
     if (e.kind === 'delete-manufacturer') {
-      await this.run(() => this.api.deleteManufacturer(e.item.id, this.change()), 'The manufacturer is deleted.', 'The manufacturer', '');
+      await this.run(() => this.catalog.deleteManufacturer(e.item.id, this.change()), 'The manufacturer is deleted.', 'The manufacturer', '');
     }
   }
 
@@ -404,14 +406,14 @@ export class ProductModels {
       return;
     }
     const body = { class: this.ruleClass(), field, kind };
-    await this.run(() => this.api.createModelRule(body, this.change()), 'The rule is added.', 'The rule', 'this rule exists already.');
+    await this.run(() => this.catalog.createModelRule(body, this.change()), 'The rule is added.', 'The rule', 'this rule exists already.');
   }
 
   protected async deleteRule(event: Event): Promise<void> {
     event.preventDefault();
     const e = this.editing();
     if (e.kind === 'delete-rule') {
-      await this.run(() => this.api.deleteModelRule(e.item, this.change()), 'The rule is deleted.', 'The rule', '');
+      await this.run(() => this.catalog.deleteModelRule(e.item, this.change()), 'The rule is deleted.', 'The rule', '');
     }
   }
 
@@ -456,7 +458,7 @@ export class ProductModels {
 
   /** The manufacturers and the rules: a failure leaves them empty, the models are still shown. */
   private async loadOthers(): Promise<void> {
-    const [manufacturers, rules] = await Promise.all([this.api.manufacturers().catch(() => []), this.api.modelRules().catch(() => [])]);
+    const [manufacturers, rules] = await Promise.all([this.catalog.manufacturers().catch(() => []), this.catalog.modelRules().catch(() => [])]);
     this.manufacturers.set(manufacturers);
     this.rules.set(rules);
   }

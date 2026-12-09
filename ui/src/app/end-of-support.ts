@@ -1,7 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { EndOfSupportReport } from './api';
-import { ApiError, ApiService } from './api.service';
+import { ApiError } from './api.service';
+import { CatalogApi } from './catalog-api';
 import { criticalityText, eolText, errorText, modelText } from './format';
 
 const PAGE_SIZE = 200;
@@ -85,7 +86,7 @@ const WINDOWS = [30, 90, 180, 365];
   `,
 })
 export class EndOfSupport {
-  private readonly api = inject(ApiService);
+  private readonly catalog = inject(CatalogApi);
 
   protected readonly windows = WINDOWS;
   protected readonly within = signal(180);
@@ -108,7 +109,7 @@ export class EndOfSupport {
   protected async load(offset: number): Promise<void> {
     const ticket = ++this.latest;
     try {
-      const report = await this.api.endOfSupport(this.within(), PAGE_SIZE, Math.max(0, offset));
+      const report = await this.catalog.endOfSupport(this.within(), PAGE_SIZE, Math.max(0, offset));
       if (ticket === this.latest) {
         this.report.set(report);
         this.error.set(null);

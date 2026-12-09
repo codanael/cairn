@@ -2,13 +2,14 @@ import { Type, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { AttributeDefinition, LookupList, Me, Version } from './api';
+import { AttributeDefinition, LookupList, Me, MetaAttribute, Metamodel, MetamodelChange, Version } from './api';
 import { ApiError } from './api.service';
 import { Auth, WRITER_ROLES } from './auth';
 import { catalogSaveError, datesProblem, mayChangeCatalog } from './catalog';
 import { CiDetail } from './ci-detail';
 import { CiForm } from './ci-form';
 import { CiList } from './ci-list';
+import { DataModel } from './data-model';
 import { choicesFor, controlFor, parseField } from './edit';
 import { EndOfSupport } from './end-of-support';
 import { attributeRows, describeChange, eolStatusOf, eolStatusText, eolText, modelText } from './format';
@@ -176,6 +177,18 @@ describe('product model of an item', () => {
     const { el } = await open(api, '/cis/new?class=application', CiForm);
     expect(el.querySelector('#f-product_model')).toBeNull();
     expect(el.querySelector('#f-os_model')).toBeNull();
+  });
+
+  it('loads the product models only for a class that takes one', async () => {
+    const api = new FakeApi();
+    api.productModelList = [productModel('hw', 'DS-740', 'hardware')];
+    api.kindsByClass = { server: { product_model: ['hardware'], os_model: [] } };
+    const { harness, el } = await open(api, '/cis/new?class=application', CiForm);
+    expect(api.modelQueries).toEqual([]);
+    type(el, '#f-class', 'server');
+    await settled(harness.fixture);
+    expect(api.modelQueries).toHaveLength(1);
+    expect(el.querySelector('#f-product_model')).not.toBeNull();
   });
 
   it('removes a model with null and sends nothing for an unchanged field', async () => {
@@ -441,5 +454,25 @@ describe('End of support report', () => {
     type(el, '.filters select', '30');
     await settled(harness.fixture);
     expect(api.writes.at(-1)).toEqual(['endOfSupport', 30]);
+  });
+});
+
+describe('lookup attributes on the data model page', () => {
+  class ModelApi extends FakeApi {
+    metamodel(): Promise<Metamodel> {
+      const tier: MetaAttribute = { code: 'tier', label: 'Tier', data_type: 'lookup', lookup_list: 'tier', enum_values: null, ref_class: null, is_required: false, help_text: null };
+      const server = { code: 'server', label: 'Server', parent: null, description: null, is_abstract: false, deprecated: false, depth: 0, items: 0, attributes: [tier] };
+      return Promise.resolve({ version: 1, classes: [server], rel_types: [], rel_rules: [] });
+    }
+    metamodelHistory(): Promise<MetamodelChange[]> {
+      return Promise.resolve([]);
+    }
+  }
+
+  it('names the list by its label', async () => {
+    const api = new ModelApi();
+    api.lookupListAnswer = [{ code: 'tier', label: 'Service tier', description: null, values: [], attributes: [] }];
+    const { el } = await open(api, '/data-model?class=server', DataModel);
+    expect(el.textContent).toContain('Value from a list (Service tier)');
   });
 });

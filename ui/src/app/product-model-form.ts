@@ -3,6 +3,7 @@ import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Manufacturer, ProductModel, ProductModelPatch } from './api';
 import { ApiError, ApiService } from './api.service';
+import { CatalogApi } from './catalog-api';
 import { Author } from './author';
 import { catalogSaveError, dateOrNull, datesProblem } from './catalog';
 import { ChangeFields } from './change-fields';
@@ -135,6 +136,8 @@ export class ProductModelForm {
   readonly id = input<string>();
 
   private readonly api = inject(ApiService);
+
+  private readonly catalog = inject(CatalogApi);
   private readonly router = inject(Router);
   private readonly writer = inject(Author);
   private readonly title = inject(Title);
@@ -185,7 +188,7 @@ export class ProductModelForm {
   private async load(id: string | undefined): Promise<void> {
     this.title.setTitle(id ? 'Edit product model · Cairn' : 'New product model · Cairn');
     try {
-      const [manufacturers, found] = await Promise.all([this.api.manufacturers(), id ? this.api.productModels({ id: [id] }) : Promise.resolve([])]);
+      const [manufacturers, found] = await Promise.all([this.catalog.manufacturers(), id ? this.api.productModels({ id: [id] }) : Promise.resolve([])]);
       this.manufacturers.set(manufacturers);
       if (id) {
         const model = found.find((m) => m.id === id);
@@ -266,9 +269,9 @@ export class ProductModelForm {
           this.unchanged.set(true);
           return;
         }
-        await this.api.updateProductModel(original.id, { ...patch, row_version: original.row_version }, change);
+        await this.catalog.updateProductModel(original.id, { ...patch, row_version: original.row_version }, change);
       } else {
-        await this.api.createProductModel({ ...fields, kind: this.kind() }, change);
+        await this.catalog.createProductModel({ ...fields, kind: this.kind() }, change);
       }
       await this.router.navigateByUrl('/product-models');
     } catch (e) {
@@ -286,7 +289,7 @@ export class ProductModelForm {
     this.busy.set(true);
     this.deleteError.set(null);
     try {
-      await this.api.deleteProductModel(model.id, { actor: this.author(), reason: this.reason(), ticket: this.ticket() });
+      await this.catalog.deleteProductModel(model.id, { actor: this.author(), reason: this.reason(), ticket: this.ticket() });
       await this.router.navigateByUrl('/product-models');
     } catch (e) {
       this.deleteError.set(catalogSaveError(e, 'The product model', '').replace('could not be saved', 'could not be deleted'));

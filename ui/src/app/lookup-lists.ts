@@ -1,7 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LookupList, LookupValue } from './api';
-import { ApiError, ApiService, Change } from './api.service';
+import { ApiError, Change, ApiService } from './api.service';
+import { CatalogApi } from './catalog-api';
 import { Author } from './author';
 import { catalogSaveError } from './catalog';
 import { ChangeFields } from './change-fields';
@@ -215,6 +216,7 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
 export class LookupLists {
   protected readonly rights = inject(Rights);
   private readonly api = inject(ApiService);
+  private readonly catalog = inject(CatalogApi);
   private readonly writer = inject(Author);
 
   protected readonly lists = signal<LookupList[] | null>(null);
@@ -276,7 +278,7 @@ export class LookupLists {
       return;
     }
     const description = this.description().trim() || null;
-    await this.run(() => this.api.createLookupList({ code, label, description }, this.change()), 'The list is added.', 'The list', 'a list with this code exists already.');
+    await this.run(() => this.catalog.createLookupList({ code, label, description }, this.change()), 'The list is added.', 'The list', 'a list with this code exists already.');
   }
 
   protected async addValue(event: Event, list: string): Promise<void> {
@@ -293,7 +295,7 @@ export class LookupLists {
       return;
     }
     const body = { code, label, ...(order === null ? {} : { sort_order: order }) };
-    await this.run(() => this.api.createLookupValue(list, body, this.change()), 'The value is added.', 'The value', 'this list has a value with this code already.');
+    await this.run(() => this.catalog.createLookupValue(list, body, this.change()), 'The value is added.', 'The value', 'this list has a value with this code already.');
   }
 
   protected async saveValue(event: Event, list: string): Promise<void> {
@@ -309,12 +311,12 @@ export class LookupLists {
       return;
     }
     const body = { label, sort_order: order, active: this.active() };
-    await this.run(() => this.api.updateLookupValue(list, this.editedCode(), body, this.change()), 'The value is saved.', 'The value', '');
+    await this.run(() => this.catalog.updateLookupValue(list, this.editedCode(), body, this.change()), 'The value is saved.', 'The value', '');
   }
 
   protected async deleteList(event: Event, list: string): Promise<void> {
     event.preventDefault();
-    await this.run(() => this.api.deleteLookupList(list, this.change()), 'The list is deleted.', 'The list', '');
+    await this.run(() => this.catalog.deleteLookupList(list, this.change()), 'The list is deleted.', 'The list', '');
   }
 
   /** The order typed: a whole number, null when empty, false when it is not a number. */

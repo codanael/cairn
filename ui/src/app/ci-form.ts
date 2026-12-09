@@ -275,8 +275,9 @@ export class CiForm {
   });
   /** The kinds of model the class allows in each field; no kind hides the field. */
   private readonly kinds = signal<ModelKinds>({ product_model: [], os_model: [] });
-  /** Every product model, to choose from. */
+  /** Every product model, to choose from (loaded when the class takes a model). */
   private readonly models = signal<ProductModel[]>([]);
+  private modelsAsked = false;
   /** The chosen models, by field; empty means none. */
   protected readonly chosen = signal<Record<ModelField, string>>({ product_model: '', os_model: '' });
   /** The product model and operating system fields, when the class allows them or the item has one. */
@@ -345,10 +346,6 @@ export class CiForm {
   private async load(id: string | undefined, preset: string | undefined): Promise<void> {
     this.title.setTitle(id ? 'Edit configuration item · Cairn' : 'New configuration item · Cairn');
     void organizationChoices(this.api).then((choices) => this.allOrgChoices.set(choices));
-    this.api.productModels().then(
-      (models) => this.models.set(models),
-      () => this.models.set([]),
-    );
     try {
       // The classes and organizations offered follow the user's rights: wait for them (a page opened directly).
       const [classes, states] = await Promise.all([this.api.classes(), this.api.lifecycleStates(), this.rights.settled()]);
@@ -385,6 +382,21 @@ export class CiForm {
     }
   }
 
+  /** The product models to choose from: loaded once, and only for a class that takes a model. */
+  private loadModels(): void {
+    if (this.modelsAsked) {
+      return;
+    }
+    this.modelsAsked = true;
+    this.api.productModels().then(
+      (models) => this.models.set(models),
+      () => {
+        this.modelsAsked = false;
+        this.models.set([]);
+      },
+    );
+  }
+
   private async loadDefs(code: string, attrs: Record<string, unknown>): Promise<void> {
     const ticket = ++this.latestDefs;
     this.defs.set([]);
@@ -395,7 +407,14 @@ export class CiForm {
     this.defsLoading.set(true);
     // Without the rules, the model fields stay hidden; the item's own models are still shown.
     this.api.modelKinds(code).then(
-      (kinds) => ticket === this.latestDefs && this.kinds.set(kinds),
+      (kinds) => {
+        if (ticket === this.latestDefs) {
+          this.kinds.set(kinds);
+          if (kinds.product_model.length > 0 || kinds.os_model.length > 0) {
+            this.loadModels();
+          }
+        }
+      },
       () => undefined,
     );
     try {

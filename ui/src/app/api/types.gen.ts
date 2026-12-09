@@ -1144,7 +1144,7 @@ export type EndOfSupportItem = {
     /**
      * Eol Status
      *
-     * `ended` or `ending_soon` (within `within_days`)
+     * As on the item page: `ended`, `ending_soon` (within 180 days) or `supported`; `within_days` only chooses the items listed
      */
     eol_status: 'ended' | 'ending_soon' | 'supported' | 'unknown';
     /**

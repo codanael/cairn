@@ -2,6 +2,7 @@ import { Component, OnInit, OutputEmitterRef, computed, inject, input, output, s
 import { AttributeDefinition, AttributePatch, LookupList, MetaAttribute, MetaClass, MetaRelRule, MetaRelType, Metamodel, RelTypePatch } from './api';
 import { ApiError, ApiService, Change } from './api.service';
 import { Author } from './author';
+import { MetamodelApi } from './metamodel-api';
 import { ChangeFields } from './change-fields';
 import { DATA_TYPES, DataType, IMPACT_FLOWS, ImpactFlow, classChoices } from './data-model-logic';
 import { parseField, saveErrorText } from './edit';
@@ -12,6 +13,7 @@ const CODE_HINT = 'Lower-case letters, digits and _, starting with a letter. It 
 /** What every form of the data model page shares: who makes the change and why, the errors, and saving. */
 abstract class MetaForm {
   protected readonly api = inject(ApiService);
+  protected readonly meta = inject(MetamodelApi);
   private readonly writer = inject(Author);
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
@@ -139,7 +141,7 @@ export class ClassForm extends MetaForm implements OnInit {
     const description = this.description().trim() || null;
     await this.run('The class', () =>
       existing
-        ? this.api.updateClass(
+        ? this.meta.updateClass(
             existing.code,
             {
               ...(this.label().trim() !== existing.label ? { label: this.label().trim() } : {}),
@@ -149,7 +151,7 @@ export class ClassForm extends MetaForm implements OnInit {
             },
             this.change(),
           )
-        : this.api.createClass(
+        : this.meta.createClass(
             { code: this.code().trim(), label: this.label().trim(), parent: this.parent(), description, is_abstract: this.abstract() },
             this.change(),
           ),
@@ -349,7 +351,7 @@ export class AttributeForm extends MetaForm implements OnInit {
     const fill = fillValue === null ? {} : { fill_value: fillValue as AttributePatch['fill_value'] };
     await this.run('The attribute', () => {
       if (!existing) {
-        return this.api.createAttribute(
+        return this.meta.createAttribute(
           this.classCode(),
           {
             code: this.code().trim(),
@@ -376,7 +378,7 @@ export class AttributeForm extends MetaForm implements OnInit {
         ...(help !== existing.help_text ? { help_text: help } : {}),
         ...fill,
       };
-      return this.api.updateAttribute(this.classCode(), existing.code, patch, this.change());
+      return this.meta.updateAttribute(this.classCode(), existing.code, patch, this.change());
     });
   }
 }
@@ -478,8 +480,8 @@ export class RuleForm extends MetaForm implements OnInit {
     const existing = this.existing();
     await this.run('The rule', () =>
       existing
-        ? this.api.updateRelRule(existing, { max_targets: max, impact_flows: impact }, this.change())
-        : this.api.createRelRule(
+        ? this.meta.updateRelRule(existing, { max_targets: max, impact_flows: impact }, this.change())
+        : this.meta.createRelRule(
             { rel_type: this.relType(), source_class: this.source(), target_class: this.target(), max_targets: max, impact_flows: impact },
             this.change(),
           ),
@@ -596,7 +598,7 @@ export class RelTypeForm extends MetaForm implements OnInit {
     this.errors.set(errors);
     await this.run('The relationship type', () => {
       if (!existing) {
-        return this.api.createRelType(
+        return this.meta.createRelType(
           { code: this.code().trim(), forward_label: forward, reverse_label: reverse, impact_flows: this.impact(), provider_mode: this.mode(), is_symmetric: this.symmetric() },
           this.change(),
         );
@@ -608,7 +610,7 @@ export class RelTypeForm extends MetaForm implements OnInit {
         ...(this.mode() !== existing.provider_mode ? { provider_mode: this.mode() } : {}),
         ...(this.symmetric() !== existing.is_symmetric ? { is_symmetric: this.symmetric() } : {}),
       };
-      return this.api.updateRelType(existing.code, patch, this.change());
+      return this.meta.updateRelType(existing.code, patch, this.change());
     });
   }
 }

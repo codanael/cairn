@@ -2,9 +2,11 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { AttributeDefinition, Ci, CiClass, CiCriticality, CiIn, EndOfSupportReport, ImportResult, CiPage, CiPatch, CiRelationship, Contact, ContactRole, ContactVersion, LifecycleState, LookupList, LookupValueIn, LookupValueOut, LookupValuePatch, Manufacturer, ManufacturerIn, ModelKinds, ModelRule, ModelRuleIn, PartyContact, ProductModel, ProductModelIn, ProductModelPatch, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
 import { ApiError, ApiService, Change, ProductModelQuery } from './api.service';
 import { routes } from './app.routes';
+import { CatalogApi } from './catalog-api';
+import { MetamodelApi } from './metamodel-api';
 
-/** An ApiService stand-in; each test overrides what it needs. */
-export class FakeApi implements Partial<ApiService> {
+/** An ApiService (and CatalogApi) stand-in; each test overrides what it needs. */
+export class FakeApi implements Partial<ApiService>, Partial<CatalogApi> {
   lastQuery: unknown;
   page: CiPage | ApiError = { items: [], total: 0, limit: 50, offset: 0 };
   ci: Ci | ApiError = ci('1', 'demo-app-billing', 'application');
@@ -232,7 +234,7 @@ export function productModel(id: string, name: string, kind: ProductModel['kind'
 }
 
 export function providers(api: FakeApi) {
-  return [provideRouter(routes, withComponentInputBinding()), { provide: ApiService, useValue: api }];
+  return [provideRouter(routes, withComponentInputBinding()), { provide: ApiService, useValue: api }, { provide: CatalogApi, useValue: api }, { provide: MetamodelApi, useValue: api }];
 }
 
 export async function settled(fixture: { whenStable(): Promise<unknown>; detectChanges(): void }): Promise<void> {
