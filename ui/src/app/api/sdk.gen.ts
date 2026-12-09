@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddTeamMemberData, AddTeamMemberErrors, AddTeamMemberResponses, CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateGrantData, CreateGrantErrors, CreateGrantResponses, CreateOrganizationData, CreateOrganizationErrors, CreateOrganizationResponses, CreatePersonData, CreatePersonErrors, CreatePersonResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateTeamData, CreateTeamErrors, CreateTeamResponses, DeactivateOrganizationData, DeactivateOrganizationErrors, DeactivateOrganizationResponses, DeactivatePersonData, DeactivatePersonErrors, DeactivatePersonResponses, DeactivateTeamData, DeactivateTeamErrors, DeactivateTeamResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteGrantData, DeleteGrantErrors, DeleteGrantResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetOrganizationData, GetOrganizationErrors, GetOrganizationResponses, GetPersonData, GetPersonErrors, GetPersonResponses, GetReadScopeData, GetReadScopeErrors, GetReadScopeResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetRightsData, GetRightsErrors, GetRightsResponses, GetTeamData, GetTeamErrors, GetTeamResponses, GetWriteScopeData, GetWriteScopeErrors, GetWriteScopeResponses, GrantHistoryData, GrantHistoryErrors, GrantHistoryResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListApiCallsData, ListApiCallsErrors, ListApiCallsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListGrantsData, ListGrantsErrors, ListGrantsResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListPeopleData, ListPeopleErrors, ListPeopleResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListTeamsData, ListTeamsErrors, ListTeamsResponses, MeData, MeErrors, MeResponses, MyOrganizationsData, MyOrganizationsErrors, MyOrganizationsResponses, MyRightsData, MyRightsErrors, MyRightsResponses, OrganizationTreeData, OrganizationTreeErrors, OrganizationTreeResponses, PartyHistoryData, PartyHistoryErrors, PartyHistoryResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, RightsHistoryData, RightsHistoryErrors, RightsHistoryResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SetReadScopeData, SetReadScopeErrors, SetReadScopeResponses, SetRightsData, SetRightsErrors, SetRightsResponses, SetWriteScopeData, SetWriteScopeErrors, SetWriteScopeResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateGrantData, UpdateGrantErrors, UpdateGrantResponses, UpdateOrganizationData, UpdateOrganizationErrors, UpdateOrganizationResponses, UpdatePersonData, UpdatePersonErrors, UpdatePersonResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateTeamData, UpdateTeamErrors, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTeamResponses } from './types.gen';
+import type { AddContactData, AddContactErrors, AddContactResponses, AddTeamMemberData, AddTeamMemberErrors, AddTeamMemberResponses, CiContactsData, CiContactsErrors, CiContactsResponses, CiCriticalityData, CiCriticalityErrors, CiCriticalityResponses, CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, ContactHistoryData, ContactHistoryErrors, ContactHistoryResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateGrantData, CreateGrantErrors, CreateGrantResponses, CreateOrganizationData, CreateOrganizationErrors, CreateOrganizationResponses, CreatePersonData, CreatePersonErrors, CreatePersonResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateTeamData, CreateTeamErrors, CreateTeamResponses, DeactivateOrganizationData, DeactivateOrganizationErrors, DeactivateOrganizationResponses, DeactivatePersonData, DeactivatePersonErrors, DeactivatePersonResponses, DeactivateTeamData, DeactivateTeamErrors, DeactivateTeamResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteGrantData, DeleteGrantErrors, DeleteGrantResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, GetCiData, GetCiErrors, GetCiResponses, GetOrganizationData, GetOrganizationErrors, GetOrganizationResponses, GetPersonData, GetPersonErrors, GetPersonResponses, GetReadScopeData, GetReadScopeErrors, GetReadScopeResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetRightsData, GetRightsErrors, GetRightsResponses, GetTeamData, GetTeamErrors, GetTeamResponses, GetWriteScopeData, GetWriteScopeErrors, GetWriteScopeResponses, GrantHistoryData, GrantHistoryErrors, GrantHistoryResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListApiCallsData, ListApiCallsErrors, ListApiCallsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListContactRolesData, ListContactRolesErrors, ListContactRolesResponses, ListGrantsData, ListGrantsErrors, ListGrantsResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListPeopleData, ListPeopleErrors, ListPeopleResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListTeamsData, ListTeamsErrors, ListTeamsResponses, MeData, MeErrors, MeResponses, MyOrganizationsData, MyOrganizationsErrors, MyOrganizationsResponses, MyRightsData, MyRightsErrors, MyRightsResponses, OrganizationTreeData, OrganizationTreeErrors, OrganizationTreeResponses, PartyHistoryData, PartyHistoryErrors, PartyHistoryResponses, PersonContactsData, PersonContactsErrors, PersonContactsResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RemoveContactData, RemoveContactErrors, RemoveContactResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, RightsHistoryData, RightsHistoryErrors, RightsHistoryResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SetReadScopeData, SetReadScopeErrors, SetReadScopeResponses, SetRightsData, SetRightsErrors, SetRightsResponses, SetWriteScopeData, SetWriteScopeErrors, SetWriteScopeResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, TeamContactsData, TeamContactsErrors, TeamContactsResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateGrantData, UpdateGrantErrors, UpdateGrantResponses, UpdateOrganizationData, UpdateOrganizationErrors, UpdateOrganizationResponses, UpdatePersonData, UpdatePersonErrors, UpdatePersonResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateTeamData, UpdateTeamErrors, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTeamResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -80,7 +80,7 @@ export const getCi = <ThrowOnError extends boolean = false>(options: Options<Get
 /**
  * Update Ci
  *
- * Change the name, lifecycle, attributes or owner organization of a CI.
+ * Change the name, lifecycle, attributes, owner organization or business criticality of a CI.
  *
  * Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
  */
@@ -92,6 +92,83 @@ export const updateCi = <ThrowOnError extends boolean = false>(options: Options<
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Ci Contacts
+ *
+ * The people and teams with a role on a CI, by role then name.
+ */
+export const ciContacts = <ThrowOnError extends boolean = false>(options: Options<CiContactsData, ThrowOnError>): RequestResult<CiContactsResponses, CiContactsErrors, ThrowOnError> => (options.client ?? client).get<CiContactsResponses, CiContactsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}/contacts',
+    ...options
+});
+
+/**
+ * Add Contact
+ *
+ * Give a person or a team a role on a CI. Needs the right to change the CI (class right `update`, and write
+ * access to its organization).
+ */
+export const addContact = <ThrowOnError extends boolean = false>(options: Options<AddContactData, ThrowOnError>): RequestResult<AddContactResponses, AddContactErrors, ThrowOnError> => (options.client ?? client).post<AddContactResponses, AddContactErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}/contacts',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Contact History
+ *
+ * Versions of the contacts of a CI, oldest first, with who, when and why.
+ */
+export const contactHistory = <ThrowOnError extends boolean = false>(options: Options<ContactHistoryData, ThrowOnError>): RequestResult<ContactHistoryResponses, ContactHistoryErrors, ThrowOnError> => (options.client ?? client).get<ContactHistoryResponses, ContactHistoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}/contacts/history',
+    ...options
+});
+
+/**
+ * Remove Contact
+ *
+ * Remove a contact from a CI. It and its history stay.
+ */
+export const removeContact = <ThrowOnError extends boolean = false>(options: Options<RemoveContactData, ThrowOnError>): RequestResult<RemoveContactResponses, RemoveContactErrors, ThrowOnError> => (options.client ?? client).delete<RemoveContactResponses, RemoveContactErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}/contacts/{contact_id}',
+    ...options
+});
+
+/**
+ * Update Contact
+ *
+ * Change the role of a contact. 409 on a stale `row_version`.
+ */
+export const updateContact = <ThrowOnError extends boolean = false>(options: Options<UpdateContactData, ThrowOnError>): RequestResult<UpdateContactResponses, UpdateContactErrors, ThrowOnError> => (options.client ?? client).patch<UpdateContactResponses, UpdateContactErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}/contacts/{contact_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Ci Criticality
+ *
+ * The business criticality of a CI and its effective criticality: the highest among the CI and every CI its
+ * failure impacts (ADR 0018). A server that runs a critical service is critical. Only the CIs you may read count;
+ * `hidden_impacted` says how many impacted CIs are not counted.
+ */
+export const ciCriticality = <ThrowOnError extends boolean = false>(options: Options<CiCriticalityData, ThrowOnError>): RequestResult<CiCriticalityResponses, CiCriticalityErrors, ThrowOnError> => (options.client ?? client).get<CiCriticalityResponses, CiCriticalityErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/cis/{ci_id}/criticality',
+    ...options
 });
 
 /**
@@ -170,6 +247,17 @@ export const classRelationshipRules = <ThrowOnError extends boolean = false>(opt
 export const clientConfig = <ThrowOnError extends boolean = false>(options?: Options<ClientConfigData, ThrowOnError>): RequestResult<ClientConfigResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ClientConfigResponses, unknown, ThrowOnError>({ url: '/config', ...options });
 
 /**
+ * List Contact Roles
+ *
+ * The roles a person or a team may have on a CI, in their order. Administrators add roles in the database.
+ */
+export const listContactRoles = <ThrowOnError extends boolean = false>(options?: Options<ListContactRolesData, ThrowOnError>): RequestResult<ListContactRolesResponses, ListContactRolesErrors, ThrowOnError> => (options?.client ?? client).get<ListContactRolesResponses, ListContactRolesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/contact-roles',
+    ...options
+});
+
+/**
  * List Grants
  *
  * Who may read or write the items of which organization. Any role may read them.
@@ -242,8 +330,8 @@ export const healthz = <ThrowOnError extends boolean = false>(options?: Options<
 /**
  * Import Cis
  *
- * Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle` and `organization`, then
- * attribute codes.
+ * Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization` and
+ * `criticality` (critical, high, medium or low), then attribute codes.
  *
  * `organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several
  * have that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.
@@ -533,6 +621,17 @@ export const updatePerson = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
+ * Person Contacts
+ *
+ * The live CIs a person has a role on ("what do I own"), by role then name.
+ */
+export const personContacts = <ThrowOnError extends boolean = false>(options: Options<PersonContactsData, ThrowOnError>): RequestResult<PersonContactsResponses, PersonContactsErrors, ThrowOnError> => (options.client ?? client).get<PersonContactsResponses, PersonContactsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/people/{person_id}/contacts',
+    ...options
+});
+
+/**
  * Get Read Scope
  *
  * Whether reads are limited to the organizations of the caller (ADR 0017, step 3).
@@ -718,6 +817,17 @@ export const updateTeam = <ThrowOnError extends boolean = false>(options: Option
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Team Contacts
+ *
+ * The live CIs a team has a role on, by role then name.
+ */
+export const teamContacts = <ThrowOnError extends boolean = false>(options: Options<TeamContactsData, ThrowOnError>): RequestResult<TeamContactsResponses, TeamContactsErrors, ThrowOnError> => (options.client ?? client).get<TeamContactsResponses, TeamContactsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/teams/{team_id}/contacts',
+    ...options
 });
 
 /**

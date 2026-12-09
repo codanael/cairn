@@ -231,6 +231,12 @@ export type Ci = {
      */
     created_at: string;
     /**
+     * Criticality
+     *
+     * Business criticality (ADR 0018); null: not set
+     */
+    criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
      * Deleted At
      */
     deleted_at: string | null;
@@ -295,6 +301,40 @@ export type CiClass = {
 };
 
 /**
+ * CICriticality
+ *
+ * The business criticality of a CI, and the one that counts for it (ADR 0018).
+ */
+export type CiCriticality = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Criticality
+     *
+     * The CI's own criticality; null when not set
+     */
+    criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Effective Criticality
+     *
+     * The highest criticality among the CI and the CIs its failure impacts (only those you may read); null when none has one
+     */
+    effective_criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Hidden Impacted
+     *
+     * Impacted CIs of organizations you may not read: not counted in the effective criticality, which may then be too low (ADR 0017, ADR 0018). 0 when you read them all
+     */
+    hidden_impacted: number;
+    /**
+     * The impacted CI that gives the effective criticality; null when it is the CI's own
+     */
+    source: CiRef | null;
+};
+
+/**
  * CIIn
  *
  * A CI to create. `attrs` must be defined by the class (or an ancestor) and well typed.
@@ -312,6 +352,12 @@ export type CiIn = {
      * Code of a concrete class, e.g. `server`
      */
     class: string;
+    /**
+     * Criticality
+     *
+     * Business criticality (ADR 0018)
+     */
+    criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
     /**
      * Lifecycle
      *
@@ -366,6 +412,12 @@ export type CiPatch = {
     attrs?: {
         [key: string]: JsonValue;
     } | null;
+    /**
+     * Criticality
+     *
+     * Business criticality (ADR 0018). Sent as null, it removes the criticality
+     */
+    criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
     /**
      * Lifecycle
      */
@@ -452,6 +504,12 @@ export type CiSummary = {
      * Created At
      */
     created_at: string;
+    /**
+     * Criticality
+     *
+     * Business criticality (ADR 0018); null: not set
+     */
+    criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
     /**
      * Id
      */
@@ -560,6 +618,202 @@ export type ClientConfig = {
      * URL of the OIDC issuer (Keycloak realm); null when sign-in is off
      */
     issuer: string | null;
+};
+
+/**
+ * Contact
+ *
+ * A person or a team with a role on a CI.
+ */
+export type Contact = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    party: ContactParty;
+    /**
+     * Role
+     *
+     * Code of the contact role, e.g. `owner`
+     */
+    role: string;
+    /**
+     * Role Label
+     */
+    role_label: string;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * ContactCI
+ *
+ * The CI of a contact, in short.
+ */
+export type ContactCi = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Criticality
+     */
+    criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id: string;
+    /**
+     * Organization Name
+     */
+    organization_name: string | null;
+};
+
+/**
+ * ContactIn
+ */
+export type ContactIn = {
+    /**
+     * Party Id
+     *
+     * An active person or team you may read
+     */
+    party_id: string;
+    /**
+     * Role
+     *
+     * Code of a contact role, e.g. `owner`
+     */
+    role: string;
+};
+
+/**
+ * ContactParty
+ *
+ * The person or team of a contact.
+ */
+export type ContactParty = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'person' | 'team';
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * ContactPatch
+ */
+export type ContactPatch = {
+    /**
+     * Role
+     *
+     * Code of a contact role, e.g. `owner`
+     */
+    role: string;
+    /**
+     * Row Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+};
+
+/**
+ * ContactRole
+ */
+export type ContactRole = {
+    /**
+     * Active
+     *
+     * An inactive role is kept on existing contacts but cannot be given any more
+     */
+    active: boolean;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * ContactVersion
+ */
+export type ContactVersion = {
+    /**
+     * At
+     */
+    at: string;
+    change_set: ChangeSet;
+    /**
+     * Contact Id
+     */
+    contact_id: string;
+    /**
+     * Diff
+     *
+     * `{"field": [old, new]}`: `party_id`, `role`, `deleted_at`
+     */
+    diff: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Op
+     *
+     * `I` added, `U` changed, `D` removed
+     */
+    op: 'I' | 'U' | 'D';
+    /**
+     * Refs
+     *
+     * Name of the person or team of the contact, by id
+     */
+    refs: {
+        [key: string]: string;
+    };
+    /**
+     * Version
+     */
+    version: number;
 };
 
 /**
@@ -1378,6 +1632,31 @@ export type OrganizationRef = {
      * Name
      */
     name: string;
+};
+
+/**
+ * PartyContact
+ *
+ * A role of a person or a team on a CI.
+ */
+export type PartyContact = {
+    ci: ContactCi;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Role Label
+     */
+    role_label: string;
+    /**
+     * For a person: the team that has this role; null when it is theirs
+     */
+    via_team: PartyRef | null;
 };
 
 /**
@@ -2598,6 +2877,12 @@ export type ListCisData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Criticality
+         *
+         * Only the CIs with one of these business criticalities
+         */
+        criticality?: Array<'critical' | 'high' | 'medium' | 'low'> | null;
+        /**
          * Limit
          */
         limit?: number;
@@ -2889,6 +3174,374 @@ export type UpdateCiResponses = {
 };
 
 export type UpdateCiResponse = UpdateCiResponses[keyof UpdateCiResponses];
+
+export type CiContactsData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/contacts';
+};
+
+export type CiContactsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item or contact, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiContactsError = CiContactsErrors[keyof CiContactsErrors];
+
+export type CiContactsResponses = {
+    /**
+     * Response Ci Contacts
+     *
+     * Successful Response
+     */
+    200: Array<Contact>;
+};
+
+export type CiContactsResponse = CiContactsResponses[keyof CiContactsResponses];
+
+export type AddContactData = {
+    body: ContactIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/contacts';
+};
+
+export type AddContactErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow changing items of this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
+     */
+    403: unknown;
+    /**
+     * No such item or contact, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * The contact changed since `row_version`, or this person or team has this role already
+     */
+    409: unknown;
+    /**
+     * Unknown or inactive role, person or team, a deleted item, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddContactResponses = {
+    /**
+     * Successful Response
+     */
+    201: Contact;
+};
+
+export type AddContactResponse = AddContactResponses[keyof AddContactResponses];
+
+export type ContactHistoryData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/contacts/history';
+};
+
+export type ContactHistoryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item or contact, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ContactHistoryError = ContactHistoryErrors[keyof ContactHistoryErrors];
+
+export type ContactHistoryResponses = {
+    /**
+     * Response Contact History
+     *
+     * Successful Response
+     */
+    200: Array<ContactVersion>;
+};
+
+export type ContactHistoryResponse = ContactHistoryResponses[keyof ContactHistoryResponses];
+
+export type RemoveContactData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+        /**
+         * Contact Id
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/contacts/{contact_id}';
+};
+
+export type RemoveContactErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow changing items of this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
+     */
+    403: unknown;
+    /**
+     * No such item or contact, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Unknown or inactive role, person or team, a deleted item, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveContactResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemoveContactResponse = RemoveContactResponses[keyof RemoveContactResponses];
+
+export type UpdateContactData = {
+    body: ContactPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+        /**
+         * Contact Id
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/contacts/{contact_id}';
+};
+
+export type UpdateContactErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow changing items of this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
+     */
+    403: unknown;
+    /**
+     * No such item or contact, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * The contact changed since `row_version`, or this person or team has this role already
+     */
+    409: unknown;
+    /**
+     * Unknown or inactive role, person or team, a deleted item, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateContactResponses = {
+    /**
+     * Successful Response
+     */
+    200: Contact;
+};
+
+export type UpdateContactResponse = UpdateContactResponses[keyof UpdateContactResponses];
+
+export type CiCriticalityData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/criticality';
+};
+
+export type CiCriticalityErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiCriticalityError = CiCriticalityErrors[keyof CiCriticalityErrors];
+
+export type CiCriticalityResponses = {
+    /**
+     * Successful Response
+     */
+    200: CiCriticality;
+};
+
+export type CiCriticalityResponse = CiCriticalityResponses[keyof CiCriticalityResponses];
 
 export type HistoryData = {
     body?: never;
@@ -3187,6 +3840,39 @@ export type ClientConfigResponses = {
 };
 
 export type ClientConfigResponse = ClientConfigResponses[keyof ClientConfigResponses];
+
+export type ListContactRolesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/contact-roles';
+};
+
+export type ListContactRolesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListContactRolesResponses = {
+    /**
+     * Response List Contact Roles
+     *
+     * Successful Response
+     */
+    200: Array<ContactRole>;
+};
+
+export type ListContactRolesResponse = ListContactRolesResponses[keyof ListContactRolesResponses];
 
 export type ListGrantsData = {
     body?: never;
@@ -4701,6 +5387,67 @@ export type UpdatePersonResponses = {
 
 export type UpdatePersonResponse = UpdatePersonResponses[keyof UpdatePersonResponses];
 
+export type PersonContactsData = {
+    body?: never;
+    path: {
+        /**
+         * Person Id
+         */
+        person_id: string;
+    };
+    query?: {
+        /**
+         * Role
+         *
+         * Only this role, e.g. `owner`
+         */
+        role?: string | null;
+        /**
+         * Include Teams
+         *
+         * Also the roles of the active teams the person is in
+         */
+        include_teams?: boolean;
+    };
+    url: '/people/{person_id}/contacts';
+};
+
+export type PersonContactsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type PersonContactsError = PersonContactsErrors[keyof PersonContactsErrors];
+
+export type PersonContactsResponses = {
+    /**
+     * Response Person Contacts
+     *
+     * Successful Response
+     */
+    200: Array<PartyContact>;
+};
+
+export type PersonContactsResponse = PersonContactsResponses[keyof PersonContactsResponses];
+
 export type GetReadScopeData = {
     body?: never;
     path?: never;
@@ -5490,6 +6237,61 @@ export type UpdateTeamResponses = {
 };
 
 export type UpdateTeamResponse = UpdateTeamResponses[keyof UpdateTeamResponses];
+
+export type TeamContactsData = {
+    body?: never;
+    path: {
+        /**
+         * Team Id
+         */
+        team_id: string;
+    };
+    query?: {
+        /**
+         * Role
+         *
+         * Only this role, e.g. `owner`
+         */
+        role?: string | null;
+    };
+    url: '/teams/{team_id}/contacts';
+};
+
+export type TeamContactsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type TeamContactsError = TeamContactsErrors[keyof TeamContactsErrors];
+
+export type TeamContactsResponses = {
+    /**
+     * Response Team Contacts
+     *
+     * Successful Response
+     */
+    200: Array<PartyContact>;
+};
+
+export type TeamContactsResponse = TeamContactsResponses[keyof TeamContactsResponses];
 
 export type AddTeamMemberData = {
     body: MembershipIn;

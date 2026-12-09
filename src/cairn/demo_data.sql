@@ -94,8 +94,14 @@ on conflict do nothing;
 
 -- The owners: the datacenters, the cluster and the hosts are shared infrastructure of Demo Infrastructure (in Demo
 -- IT); each business unit owns its applications, services, databases and VMs.
-insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
-select k.id, v.name, 'active', v.attrs::jsonb, o.id
+-- Business criticality (ADR 0018) on the business services and the applications.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, criticality)
+select k.id, v.name, 'active', v.attrs::jsonb, o.id, case v.name
+    when 'demo-svc-invoicing' then 'critical'
+    when 'demo-svc-customer-portal' then 'high'
+    when 'demo-app-billing' then 'high'
+    when 'demo-app-portal' then 'medium'
+    when 'demo-app-crm' then 'medium' end
 from (values
     ('datacenter', 'demo-dc-north', '{}'),
     ('datacenter', 'demo-dc-south', '{}'),
@@ -180,3 +186,24 @@ join cmdb.ci g on g.name = v.target and g.deleted_at is null
 where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Contacts (roadmap 2.3): owners of the applications, and support teams. The Linux and Database teams are in Demo
+-- Infrastructure, which every unit may read (shared_read), so they can support the items of every unit.
+insert into party.ci_contact (ci_id, party_id, role)
+select c.id, p.id, v.role
+from (values
+    ('demo-app-billing', 'demo-person-cleo.placeholder', 'owner'),
+    ('demo-app-billing', 'demo-team-billing', 'support_team'),
+    ('demo-app-portal', 'demo-person-finn.mockup', 'owner'),
+    ('demo-app-portal', 'demo-team-portal', 'support_team'),
+    ('demo-svc-invoicing', 'demo-person-gus.dummy', 'business_owner'),
+    ('demo-db-billing', 'demo-team-db', 'support_team'),
+    ('demo-db-portal', 'demo-team-db', 'support_team'),
+    ('demo-esx-01', 'demo-team-linux', 'support_team'),
+    ('demo-esx-02', 'demo-team-linux', 'support_team')
+) as v(ci, party, role)
+join cmdb.ci c on c.name = v.ci and c.deleted_at is null
+join party.party p on p.external_id = v.party
+where not exists (
+    select 1 from party.ci_contact k
+    where k.ci_id = c.id and k.party_id = p.id and k.role = v.role and k.deleted_at is null);

@@ -6,7 +6,7 @@ import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, saveErrorText } from './edit';
-import { errorText, words } from './format';
+import { CRITICALITIES, Criticality, criticalityOf, errorText, words } from './format';
 import { Rights } from './rights';
 import { OrganizationChoice, organizationChoices } from './party';
 
@@ -106,6 +106,16 @@ import { OrganizationChoice, organizationChoices } from './party';
             }
           </div>
         }
+
+        <div class="field">
+          <label for="f-criticality">Business criticality <span class="muted">(optional)</span></label>
+          <select id="f-criticality" #cr (change)="criticality.set(criticalityOf(cr.value))">
+            <option value="" [selected]="!criticality()">Not set</option>
+            @for (c of criticalities; track c) {
+              <option [value]="c" [selected]="c === criticality()">{{ words(c) }}</option>
+            }
+          </select>
+        </div>
 
         @if (classCode()) {
           <h2>Attributes</h2>
@@ -219,6 +229,10 @@ export class CiForm {
   protected readonly defsLoading = signal(false);
   protected readonly name = signal('');
   protected readonly lifecycle = signal('planned');
+  protected readonly criticality = signal<Criticality | null>(null);
+  protected readonly criticalities = CRITICALITIES;
+  protected readonly criticalityOf = criticalityOf;
+  protected readonly words = words;
   /** The owner organization; empty when creating means the default organization of the API. */
   protected readonly organization = signal('');
   /** The active organizations; empty (and the field hidden) when they cannot be read. */
@@ -289,6 +303,7 @@ export class CiForm {
         this.classCode.set(ci.class);
         this.name.set(ci.name);
         this.lifecycle.set(ci.lifecycle);
+        this.criticality.set(criticalityOf(ci.criticality));
         this.organization.set(ci.organization_id ?? '');
         this.title.setTitle(`Edit ${ci.name} · Cairn`);
         await this.loadDefs(ci.class, ci.attrs);
@@ -365,6 +380,7 @@ export class CiForm {
           ...(name !== original.name ? { name } : {}),
           ...(this.lifecycle() !== original.lifecycle ? { lifecycle: this.lifecycle() } : {}),
           ...(this.organization() && this.organization() !== original.organization_id ? { organization_id: this.organization() } : {}),
+          ...(this.criticality() !== (original.criticality ?? null) ? { criticality: this.criticality() } : {}),
           ...(Object.keys(attrs).length > 0 ? { attrs } : {}),
         };
         if (Object.keys(patch).length === 0) {
@@ -374,7 +390,8 @@ export class CiForm {
         saved = await this.api.updateCi(original.id, { ...patch, row_version: original.row_version }, change);
       } else {
         const owner = this.organization() ? { organization_id: this.organization() } : {};
-        saved = await this.api.createCi({ class: this.classCode(), name, lifecycle: this.lifecycle(), attrs, ...owner }, change);
+        const level = this.criticality() ? { criticality: this.criticality() } : {};
+        saved = await this.api.createCi({ class: this.classCode(), name, lifecycle: this.lifecycle(), attrs, ...owner, ...level }, change);
       }
       await this.router.navigate(['/cis', saved.id]);
     } catch (e) {

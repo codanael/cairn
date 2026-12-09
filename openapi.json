@@ -403,6 +403,24 @@
             "title": "Created At",
             "type": "string"
           },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business criticality (ADR 0018); null: not set",
+            "title": "Criticality"
+          },
           "deleted_at": {
             "anyOf": [
               {
@@ -514,6 +532,77 @@
         "title": "CIClass",
         "type": "object"
       },
+      "CICriticality": {
+        "description": "The business criticality of a CI, and the one that counts for it (ADR 0018).",
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The CI's own criticality; null when not set",
+            "title": "Criticality"
+          },
+          "effective_criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest criticality among the CI and the CIs its failure impacts (only those you may read); null when none has one",
+            "title": "Effective Criticality"
+          },
+          "hidden_impacted": {
+            "description": "Impacted CIs of organizations you may not read: not counted in the effective criticality, which may then be too low (ADR 0017, ADR 0018). 0 when you read them all",
+            "title": "Hidden Impacted",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CIRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The impacted CI that gives the effective criticality; null when it is the CI's own"
+          }
+        },
+        "required": [
+          "ci_id",
+          "criticality",
+          "effective_criticality",
+          "source",
+          "hidden_impacted"
+        ],
+        "title": "CICriticality",
+        "type": "object"
+      },
       "CIIn": {
         "additionalProperties": false,
         "description": "A CI to create. `attrs` must be defined by the class (or an ancestor) and well typed.",
@@ -529,6 +618,24 @@
             "description": "Code of a concrete class, e.g. `server`",
             "title": "Class",
             "type": "string"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business criticality (ADR 0018)",
+            "title": "Criticality"
           },
           "lifecycle": {
             "anyOf": [
@@ -617,6 +724,24 @@
               }
             ],
             "title": "Attrs"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business criticality (ADR 0018). Sent as null, it removes the criticality",
+            "title": "Criticality"
           },
           "lifecycle": {
             "anyOf": [
@@ -748,6 +873,24 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business criticality (ADR 0018); null: not set",
+            "title": "Criticality"
           },
           "id": {
             "format": "uuid",
@@ -962,6 +1105,296 @@
           "client_id"
         ],
         "title": "ClientConfig",
+        "type": "object"
+      },
+      "Contact": {
+        "description": "A person or a team with a role on a CI.",
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "party": {
+            "$ref": "#/components/schemas/ContactParty"
+          },
+          "role": {
+            "description": "Code of the contact role, e.g. `owner`",
+            "title": "Role",
+            "type": "string"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ci_id",
+          "role",
+          "role_label",
+          "party",
+          "row_version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Contact",
+        "type": "object"
+      },
+      "ContactCI": {
+        "description": "The CI of a contact, in short.",
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "class_label",
+          "organization_id",
+          "organization_name",
+          "criticality"
+        ],
+        "title": "ContactCI",
+        "type": "object"
+      },
+      "ContactIn": {
+        "additionalProperties": false,
+        "properties": {
+          "party_id": {
+            "description": "An active person or team you may read",
+            "format": "uuid",
+            "title": "Party Id",
+            "type": "string"
+          },
+          "role": {
+            "description": "Code of a contact role, e.g. `owner`",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "party_id",
+          "role"
+        ],
+        "title": "ContactIn",
+        "type": "object"
+      },
+      "ContactParty": {
+        "description": "The person or team of a contact.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "person",
+              "team"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "active"
+        ],
+        "title": "ContactParty",
+        "type": "object"
+      },
+      "ContactPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "description": "Code of a contact role, e.g. `owner`",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Role",
+            "type": "string"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change it only if it is still at this version; else 409",
+            "title": "Row Version"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "ContactPatch",
+        "type": "object"
+      },
+      "ContactRole": {
+        "properties": {
+          "active": {
+            "description": "An inactive role is kept on existing contacts but cannot be given any more",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "active"
+        ],
+        "title": "ContactRole",
+        "type": "object"
+      },
+      "ContactVersion": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "change_set": {
+            "$ref": "#/components/schemas/ChangeSet"
+          },
+          "contact_id": {
+            "format": "uuid",
+            "title": "Contact Id",
+            "type": "string"
+          },
+          "diff": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "`{\"field\": [old, new]}`: `party_id`, `role`, `deleted_at`",
+            "title": "Diff",
+            "type": "object"
+          },
+          "op": {
+            "description": "`I` added, `U` changed, `D` removed",
+            "enum": [
+              "I",
+              "U",
+              "D"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "refs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Name of the person or team of the contact, by id",
+            "title": "Refs",
+            "type": "object"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contact_id",
+          "version",
+          "op",
+          "at",
+          "diff",
+          "refs",
+          "change_set"
+        ],
+        "title": "ContactVersion",
         "type": "object"
       },
       "EffectiveRights": {
@@ -2312,6 +2745,47 @@
           "active"
         ],
         "title": "OrganizationRef",
+        "type": "object"
+      },
+      "PartyContact": {
+        "description": "A role of a person or a team on a CI.",
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/ContactCI"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          },
+          "via_team": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartyRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a person: the team that has this role; null when it is theirs"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "role_label",
+          "ci",
+          "via_team"
+        ],
+        "title": "PartyContact",
         "type": "object"
       },
       "PartyRef": {
@@ -4484,6 +4958,33 @@
             }
           },
           {
+            "description": "Only the CIs with one of these business criticalities",
+            "in": "query",
+            "name": "criticality",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "critical",
+                      "high",
+                      "medium",
+                      "low"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the CIs with one of these business criticalities",
+              "title": "Criticality"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -4856,7 +5357,7 @@
         ]
       },
       "patch": {
-        "description": "Change the name, lifecycle, attributes or owner organization of a CI.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
+        "description": "Change the name, lifecycle, attributes, owner organization or business criticality of a CI.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
         "operationId": "update_ci",
         "parameters": [
           {
@@ -4992,6 +5493,622 @@
           }
         ],
         "summary": "Update Ci",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/contacts": {
+      "get": {
+        "description": "The people and teams with a role on a CI, by role then name.",
+        "operationId": "ci_contacts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Contact"
+                  },
+                  "title": "Response Ci Contacts",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item or contact, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Contacts",
+        "tags": [
+          "party"
+        ]
+      },
+      "post": {
+        "description": "Give a person or a team a role on a CI. Needs the right to change the CI (class right `update`, and write\naccess to its organization).",
+        "operationId": "add_contact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow changing items of this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
+          },
+          "404": {
+            "description": "No such item or contact, or an item of an organization you may not read (ADR 0017)"
+          },
+          "409": {
+            "description": "The contact changed since `row_version`, or this person or team has this role already"
+          },
+          "422": {
+            "description": "Unknown or inactive role, person or team, a deleted item, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Contact",
+        "tags": [
+          "party"
+        ]
+      }
+    },
+    "/cis/{ci_id}/contacts/history": {
+      "get": {
+        "description": "Versions of the contacts of a CI, oldest first, with who, when and why.",
+        "operationId": "contact_history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContactVersion"
+                  },
+                  "title": "Response Contact History",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item or contact, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Contact History",
+        "tags": [
+          "party"
+        ]
+      }
+    },
+    "/cis/{ci_id}/contacts/{contact_id}": {
+      "delete": {
+        "description": "Remove a contact from a CI. It and its history stay.",
+        "operationId": "remove_contact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "contact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Contact Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow changing items of this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
+          },
+          "404": {
+            "description": "No such item or contact, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "description": "Unknown or inactive role, person or team, a deleted item, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove Contact",
+        "tags": [
+          "party"
+        ]
+      },
+      "patch": {
+        "description": "Change the role of a contact. 409 on a stale `row_version`.",
+        "operationId": "update_contact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "contact_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Contact Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow changing items of this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
+          },
+          "404": {
+            "description": "No such item or contact, or an item of an organization you may not read (ADR 0017)"
+          },
+          "409": {
+            "description": "The contact changed since `row_version`, or this person or team has this role already"
+          },
+          "422": {
+            "description": "Unknown or inactive role, person or team, a deleted item, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Contact",
+        "tags": [
+          "party"
+        ]
+      }
+    },
+    "/cis/{ci_id}/criticality": {
+      "get": {
+        "description": "The business criticality of a CI and its effective criticality: the highest among the CI and every CI its\nfailure impacts (ADR 0018). A server that runs a critical service is critical. Only the CIs you may read count;\n`hidden_impacted` says how many impacted CIs are not counted.",
+        "operationId": "ci_criticality",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICriticality"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Criticality",
         "tags": [
           "cmdb"
         ]
@@ -5410,6 +6527,46 @@
         "summary": "Client Config",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/contact-roles": {
+      "get": {
+        "description": "The roles a person or a team may have on a CI, in their order. Administrators add roles in the database.",
+        "operationId": "list_contact_roles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContactRole"
+                  },
+                  "title": "Response List Contact Roles",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Contact Roles",
+        "tags": [
+          "party"
         ]
       }
     },
@@ -5987,7 +7144,7 @@
     },
     "/imports/cis": {
       "post": {
-        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle` and `organization`, then\nattribute codes.\n\n`organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several\nhave that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
+        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization` and\n`criticality` (critical, high, medium or low), then attribute codes.\n\n`organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several\nhave that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
         "operationId": "import_cis",
         "parameters": [
           {
@@ -7970,6 +9127,102 @@
         ]
       }
     },
+    "/people/{person_id}/contacts": {
+      "get": {
+        "description": "The live CIs a person has a role on (\"what do I own\"), by role then name.",
+        "operationId": "person_contacts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this role, e.g. `owner`",
+            "in": "query",
+            "name": "role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this role, e.g. `owner`",
+              "title": "Role"
+            }
+          },
+          {
+            "description": "Also the roles of the active teams the person is in",
+            "in": "query",
+            "name": "include_teams",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also the roles of the active teams the person is in",
+              "title": "Include Teams",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PartyContact"
+                  },
+                  "title": "Response Person Contacts",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Person Contacts",
+        "tags": [
+          "party"
+        ]
+      }
+    },
     "/read-scope": {
       "get": {
         "description": "Whether reads are limited to the organizations of the caller (ADR 0017, step 3).",
@@ -9318,6 +10571,90 @@
           }
         ],
         "summary": "Update Team",
+        "tags": [
+          "party"
+        ]
+      }
+    },
+    "/teams/{team_id}/contacts": {
+      "get": {
+        "description": "The live CIs a team has a role on, by role then name.",
+        "operationId": "team_contacts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Team Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this role, e.g. `owner`",
+            "in": "query",
+            "name": "role",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this role, e.g. `owner`",
+              "title": "Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PartyContact"
+                  },
+                  "title": "Response Team Contacts",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Team Contacts",
         "tags": [
           "party"
         ]

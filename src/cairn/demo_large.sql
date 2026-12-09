@@ -21,7 +21,8 @@
 --   application       400    each with a prod instance; 0001-0400 a test one; 0001-0200 a dev one too
 --   application_instance 1000 prod: active_active, vm_restart, container_replicas, cluster or none (app n mod 5);
 --                            HA mode not recorded for apps 0050, 0100, ...; test and dev: none
---   business_service  100    each depends on 4 applications; 001-010 also depend on 2 other services
+--   business_service  100    each depends on 4 applications; 001-010 also depend on 2 other services; criticality
+--                            critical, high, medium, low in turn (001 critical); applications 0005, 0010, ... high
 --   software          400    each installed on (runs on) 8 hosts; prod instances depend on one of 001-040
 --
 -- Owners (ADR 0017): applications, their instances, database instances and business services belong to the four
@@ -29,7 +30,7 @@
 -- Demo Infrastructure. So an application of one unit runs on hosts of the IT department, as in real life.
 select cmdb.begin_change('demo-data', 'Load the large fictional demo estate', gen_random_uuid(), null);
 
-insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, criticality)
 with
 datacenters as (
     select 'datacenter' as class_code, 'demo-big-dc-' || n as name, 'active' as lifecycle, '{}'::jsonb as attrs
@@ -114,7 +115,12 @@ all_cis as (
     union all select * from instances
     union all select * from services
     union all select * from software)
-select k.id, a.name, a.lifecycle, a.attrs, o.id
+-- Business criticality (ADR 0018): every business service, from critical (001, 005, ...) to low; every fifth
+-- application is high.
+select k.id, a.name, a.lifecycle, a.attrs, o.id,
+       case when a.class_code = 'business_service'
+            then (array['critical', 'high', 'medium', 'low'])[1 + (substring(a.name from '\d+')::int - 1) % 4]
+            when a.class_code = 'application' and substring(a.name from '\d+')::int % 5 = 0 then 'high' end
 from all_cis a
 join cmdb.ci_class k on k.code = a.class_code
 join party.party o on o.kind = 'organization' and o.external_id = case

@@ -2,27 +2,38 @@ import { DatePipe } from '@angular/common';
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { Ci, CiRelationship, Version } from './api';
+import { ChangeSet, Ci, CiCriticality, CiRelationship, ContactVersion, Version } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
+import { CiContacts } from './ci-contacts';
 import { RelAdd } from './rel-add';
 import {
   RelationshipGroup,
   attributeList,
+  criticalityText,
   describeChange,
+  describeContactChange,
   errorText,
   groupRelationships,
   words,
 } from './format';
 
+/** One line of the history table: a version of the item, of a relationship, or of a contact. */
+interface HistoryRow {
+  key: string;
+  at: string;
+  lines: string[];
+  change_set: ChangeSet;
+}
+
 type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; value: T };
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, ChangeFields],
+  imports: [DatePipe, RouterLink, RelAdd, ChangeFields, CiContacts],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -65,6 +76,26 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
           <dd>
             <a [routerLink]="['/organizations', c.organization_id]">{{ c.organization_name ?? 'Unknown organization' }}</a>
           </dd>
+        }
+        <dt>Criticality</dt>
+        <dd>{{ criticalityText(c.criticality) }}</dd>
+        @if (effective(); as e) {
+          @if ((e.source && e.effective_criticality) || e.hidden_impacted > 0) {
+            <dt>Effective criticality</dt>
+            <dd>
+              {{ criticalityText(e.effective_criticality) }}
+              @if (e.source) {
+                <span class="muted">
+                  · from <a [routerLink]="['/cis', e.source.id]">{{ e.source.name }}</a>, which its failure impacts
+                </span>
+              }
+              @if (e.hidden_impacted > 0) {
+                <span class="muted">
+                  · Items of other organizations are not counted ({{ e.hidden_impacted }})
+                </span>
+              }
+            </dd>
+          }
         }
         <dt>Created</dt>
         <dd>{{ c.created_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
@@ -145,6 +176,12 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
         <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
       }
 
+      <app-ci-contacts
+        [ciId]="c.id"
+        [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
+        (changed)="refresh(c.id)"
+      />
+
       <h2>History</h2>
       @switch (history().state) {
         @case ('loading') {
@@ -170,11 +207,11 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
                 </tr>
               </thead>
               <tbody>
-                @for (v of versions(); track v.kind + v.entity_id + v.version) {
+                @for (v of versions(); track v.key) {
                   <tr>
                     <td>{{ v.at | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
                     <td>
-                      @for (line of describe(v); track $index) {
+                      @for (line of v.lines; track $index) {
                         <div [class.change-head]="$first">{{ line }}</div>
                       }
                     </td>
@@ -210,9 +247,12 @@ export class CiDetail {
   protected readonly ci = signal<Ci | null>(null);
   protected readonly failure = signal<string | null>(null);
   protected readonly relationships = signal<Section<CiRelationship[]>>({ state: 'loading' });
-  protected readonly history = signal<Section<Version[]>>({ state: 'loading' });
+  protected readonly history = signal<Section<HistoryRow[]>>({ state: 'loading' });
+  /** The effective criticality; null while loading or when it cannot be read (the own value is still shown). */
+  protected readonly effective = signal<CiCriticality | null>(null);
+  protected readonly criticalityText = criticalityText;
   protected readonly groups = signal<RelationshipGroup[]>([]);
-  protected readonly versions = signal<Version[]>([]);
+  protected readonly versions = signal<HistoryRow[]>([]);
   protected readonly attributes = signal<{ key: string; value: string }[]>([]);
   protected readonly words = words;
   protected readonly labelMap = signal(new Map<string, string>());
@@ -240,10 +280,6 @@ export class CiDetail {
 
   protected classLabel(code: string): string {
     return this.labelMap().get(code) ?? words(code);
-  }
-
-  protected describe(v: Version): string[] {
-    return describeChange(v);
   }
 
   protected sectionError(section: Section<unknown>): string {
@@ -333,6 +369,7 @@ export class CiDetail {
     this.unlinkError.set(null);
     this.relationships.set({ state: 'loading' });
     this.history.set({ state: 'loading' });
+    this.effective.set(null);
     this.title.setTitle('Configuration item · Cairn');
 
     const failed = (e: unknown, what: string) => errorText(e instanceof ApiError ? e.status : null, what);
@@ -365,16 +402,30 @@ export class CiDetail {
       },
       (e: unknown) => current() && this.relationships.set({ state: 'error', message: failed(e, 'The relationships') }),
     );
-    this.api.history(id).then(
-      (versions) => {
+    this.api.criticality(id).then(
+      (value) => current() && this.effective.set(value),
+      () => undefined,
+    );
+    Promise.all([this.api.history(id), this.api.contactHistory(id)]).then(
+      ([versions, contacts]) => {
         if (current()) {
-          this.versions.set([...versions].reverse());
-          this.history.set({ state: 'ready', value: versions });
+          const rows = historyRows(versions, contacts);
+          this.versions.set([...rows].reverse());
+          this.history.set({ state: 'ready', value: rows });
         }
       },
       (e: unknown) => current() && this.history.set({ state: 'error', message: failed(e, 'The history') }),
     );
   }
+}
+
+/** The versions of the item, its relationships and its contacts, oldest first. */
+function historyRows(versions: Version[], contacts: ContactVersion[]): HistoryRow[] {
+  const rows: HistoryRow[] = [
+    ...versions.map((v) => ({ key: `${v.kind}:${v.entity_id}:${v.version}`, at: v.at, lines: describeChange(v), change_set: v.change_set })),
+    ...contacts.map((v) => ({ key: `contact:${v.contact_id}:${v.version}`, at: v.at, lines: describeContactChange(v), change_set: v.change_set })),
+  ];
+  return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 /** Move the focus to an element once the view has drawn it. */

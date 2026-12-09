@@ -1,5 +1,5 @@
 """Public interface of the party module: organizations (a tree), teams, people and team memberships (roadmap 2.1 and
-2.2, ADR 0015).
+2.2, ADR 0015), and contacts: a person or a team with a role on a CI (roadmap 2.3).
 
 They are not CIs. The database checks the rules (no cycle in the tree or in the manager chain, kinds, active
 references) and the rights (only `admin` and `importer` write; any Cairn role reads), and writes the history with the
@@ -14,7 +14,18 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from cairn.cmdb.api import Actor, Change, ChangeSet, Origin, Reason, Ticket, change_of, json_param, session
+from cairn.cmdb.api import (
+    Actor,
+    Change,
+    ChangeSet,
+    Criticality,
+    Origin,
+    Reason,
+    Ticket,
+    change_of,
+    json_param,
+    session,
+)
 from cairn.party import store
 
 router = APIRouter(tags=["party"])
@@ -656,3 +667,198 @@ async def party_history(party_id: uuid.UUID, request: Request) -> list[PartyVers
     """Versions of an organization, team or person and of its memberships, oldest first, with who, when and why."""
     row = await _read(request, "party history", store.HISTORY, {"id": party_id})
     return [PartyVersion.model_validate(v) for v in _as_list(_or_404(row, "party"))]
+
+
+# --- Contacts on CIs (roadmap 2.3, migration 0017) -------------------------------------------------------------------
+
+_CONTACT_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {
+        "description": "Your roles do not allow changing items of this class (see `GET /me/rights`), or you have no "
+        "write access to the organization of the item (see `GET /me/organizations`)"
+    },
+    404: {"description": "No such item or contact, or an item of an organization you may not read (ADR 0017)"},
+    409: {"description": "The contact changed since `row_version`, or this person or team has this role already"},
+    422: {"description": "Unknown or inactive role, person or team, a deleted item, or invalid request"},
+}
+RoleCode = Annotated[str, Field(min_length=1, max_length=100, description="Code of a contact role, e.g. `owner`")]
+
+
+class ContactRole(BaseModel):
+    code: str
+    label: str
+    active: bool = Field(description="An inactive role is kept on existing contacts but cannot be given any more")
+
+
+class ContactParty(BaseModel):
+    """The person or team of a contact."""
+
+    id: uuid.UUID
+    kind: Literal["person", "team"]
+    name: str
+    active: bool
+
+
+class Contact(BaseModel):
+    """A person or a team with a role on a CI."""
+
+    id: uuid.UUID
+    ci_id: uuid.UUID
+    role: str = Field(description="Code of the contact role, e.g. `owner`")
+    role_label: str
+    party: ContactParty
+    row_version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ContactIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    party_id: uuid.UUID = Field(description="An active person or team you may read")
+    role: RoleCode
+
+
+class ContactPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: RoleCode
+    row_version: RowVersion = None
+
+
+class ContactCI(BaseModel):
+    """The CI of a contact, in short."""
+
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    class_label: str
+    organization_id: uuid.UUID
+    organization_name: str | None
+    criticality: Criticality | None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class PartyContact(BaseModel):
+    """A role of a person or a team on a CI."""
+
+    id: uuid.UUID
+    role: str
+    role_label: str
+    ci: ContactCI
+    via_team: PartyRef | None = Field(description="For a person: the team that has this role; null when it is theirs")
+
+
+class ContactVersion(BaseModel):
+    contact_id: uuid.UUID
+    version: int
+    op: Literal["I", "U", "D"] = Field(description="`I` added, `U` changed, `D` removed")
+    at: datetime
+    diff: dict[str, JsonValue] = Field(description='`{"field": [old, new]}`: `party_id`, `role`, `deleted_at`')
+    refs: dict[str, str] = Field(description="Name of the person or team of the contact, by id")
+    change_set: ChangeSet
+
+
+ContactRoleFilter = Annotated[str | None, Query(description="Only this role, e.g. `owner`", max_length=100)]
+
+
+@router.get("/contact-roles", operation_id="list_contact_roles")
+async def list_contact_roles(request: Request) -> list[ContactRole]:
+    """The roles a person or a team may have on a CI, in their order. Administrators add roles in the database."""
+    row = await _read(request, "contact roles", store.CONTACT_ROLES, {})
+    return [ContactRole.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/cis/{ci_id}/contacts", operation_id="ci_contacts", responses={404: _CONTACT_ERRORS[404]})
+async def ci_contacts(ci_id: uuid.UUID, request: Request) -> list[Contact]:
+    """The people and teams with a role on a CI, by role then name."""
+    row = await _read(request, "ci contacts", store.CI_CONTACTS, {"ci": ci_id})
+    return [Contact.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+@router.post("/cis/{ci_id}/contacts", operation_id="add_contact", status_code=201, responses=_CONTACT_ERRORS)
+async def add_contact(
+    ci_id: uuid.UUID,
+    body: ContactIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Contact:
+    """Give a person or a team a role on a CI. Needs the right to change the CI (class right `update`, and write
+    access to its organization)."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "insert contact", store.ADD_CONTACT, {"ci": ci_id, "party": body.party_id, "role": body.role}
+        )
+    return Contact.model_validate(_or_404(row, "CI"))
+
+
+@router.patch("/cis/{ci_id}/contacts/{contact_id}", operation_id="update_contact", responses=_CONTACT_ERRORS)
+async def update_contact(
+    ci_id: uuid.UUID,
+    contact_id: uuid.UUID,
+    body: ContactPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Contact:
+    """Change the role of a contact. 409 on a stale `row_version`."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "update contact",
+            store.UPDATE_CONTACT,
+            {"ci": ci_id, "id": contact_id, "role": body.role, "row_version": body.row_version},
+        )
+    return Contact.model_validate(_changed(row, "contact"))
+
+
+@router.delete(
+    "/cis/{ci_id}/contacts/{contact_id}",
+    operation_id="remove_contact",
+    status_code=204,
+    responses={403: _CONTACT_ERRORS[403], 404: _CONTACT_ERRORS[404], 422: _CONTACT_ERRORS[422]},
+)
+async def remove_contact(
+    ci_id: uuid.UUID,
+    contact_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Remove a contact from a CI. It and its history stay."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("remove contact", store.REMOVE_CONTACT, {"ci": ci_id, "id": contact_id})
+    _or_404(row, "contact")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/cis/{ci_id}/contacts/history", operation_id="contact_history", responses={404: _CONTACT_ERRORS[404]})
+async def contact_history(ci_id: uuid.UUID, request: Request) -> list[ContactVersion]:
+    """Versions of the contacts of a CI, oldest first, with who, when and why."""
+    row = await _read(request, "contact history", store.CONTACT_HISTORY, {"ci": ci_id})
+    return [ContactVersion.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+@router.get("/people/{person_id}/contacts", operation_id="person_contacts", responses={404: _ERRORS[404]})
+async def person_contacts(
+    person_id: uuid.UUID,
+    request: Request,
+    role: ContactRoleFilter = None,
+    include_teams: Annotated[bool, Query(description="Also the roles of the active teams the person is in")] = False,
+) -> list[PartyContact]:
+    """The live CIs a person has a role on ("what do I own"), by role then name."""
+    params: dict[str, object] = {"id": person_id, "kind": "person", "teams": include_teams, "role": role or None}
+    row = await _read(request, "person contacts", store.PARTY_CONTACTS, params)
+    return [PartyContact.model_validate(v) for v in _as_list(_or_404(row, "person"))]
+
+
+@router.get("/teams/{team_id}/contacts", operation_id="team_contacts", responses={404: _ERRORS[404]})
+async def team_contacts(team_id: uuid.UUID, request: Request, role: ContactRoleFilter = None) -> list[PartyContact]:
+    """The live CIs a team has a role on, by role then name."""
+    params: dict[str, object] = {"id": team_id, "kind": "team", "teams": False, "role": role or None}
+    row = await _read(request, "team contacts", store.PARTY_CONTACTS, params)
+    return [PartyContact.model_validate(v) for v in _as_list(_or_404(row, "team"))]

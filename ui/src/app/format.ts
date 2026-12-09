@@ -1,4 +1,4 @@
-import { CiClass, CiRelationship, Version } from './api';
+import { CiClass, CiRelationship, ContactVersion, Version } from './api';
 
 /** `virtual_machine` → `Virtual machine`. */
 export function words(code: string): string {
@@ -58,6 +58,29 @@ export function describeChange(version: Version): string[] {
   return [head, ...lines];
 }
 
+const CONTACT_OPERATIONS: Record<string, string> = { I: 'Contact added', U: 'Contact changed', D: 'Contact removed' };
+
+/** A version of a contact in words, e.g. `Contact added`, `role: owner`, `person or team: Pat Sample`. */
+export function describeContactChange(version: ContactVersion): string[] {
+  const head = CONTACT_OPERATIONS[version.op] ?? version.op;
+  const lines: string[] = [];
+  for (const [field, change] of Object.entries(version.diff)) {
+    const [before, after] = Array.isArray(change) ? change : [null, change];
+    if (field === 'party_id') {
+      const name = (value: unknown) => (typeof value === 'string' ? (version.refs[value] ?? 'unknown') : show(value));
+      lines.push(`person or team: ${name(after ?? before)}`);
+    } else if (field === 'role') {
+      lines.push(version.op === 'U' ? `role: ${show(before)} → ${show(after)}` : `role: ${show(after ?? before)}`);
+    }
+  }
+  // A change or a removal does not repeat who: the history names them in `refs`.
+  const names = Object.values(version.refs);
+  if (!('party_id' in version.diff) && names.length === 1) {
+    lines.unshift(`person or team: ${names[0]}`);
+  }
+  return [head, ...lines];
+}
+
 /** Classes in tree order with their depth, for an indented drop-down. The root is left out: it means "all". */
 export function classOptions(classes: CiClass[]): { code: string; label: string; depth: number }[] {
   const depth = new Map<string, number>();
@@ -70,6 +93,20 @@ export function classOptions(classes: CiClass[]): { code: string; label: string;
     }
   }
   return options;
+}
+
+/** The levels of business criticality, from the highest (ADR 0018). */
+export const CRITICALITIES = ['critical', 'high', 'medium', 'low'] as const;
+export type Criticality = (typeof CRITICALITIES)[number];
+
+/** `high` → `High`; no criticality → `Not set`. Plain text: criticality is a normal state, never a badge. */
+export function criticalityText(level: string | null | undefined): string {
+  return level ? words(level) : 'Not set';
+}
+
+/** A value of the `criticality` query parameter, or null when it is not a known level. */
+export function criticalityOf(value: string | null | undefined): Criticality | null {
+  return CRITICALITIES.find((c) => c === value) ?? null;
 }
 
 export function errorText(status: number | null, what: string): string {

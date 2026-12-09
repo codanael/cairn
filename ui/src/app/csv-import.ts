@@ -34,7 +34,8 @@ const ACTIONS: Record<ImportRow['action'], string> = {
       </fieldset>
       @if (kind() === 'cis') {
         <p class="muted" id="columns">
-          Columns: <code>class</code>, <code>name</code>, <code>lifecycle</code> (optional), then one column per attribute, for example
+          Columns: <code>class</code>, <code>name</code>, <code>lifecycle</code> (optional), <code>criticality</code> (optional:
+          critical, high, medium or low), then one column per attribute, for example
           <code>fqdn</code> or <code>cpu_count</code>. A row changes the item of that class with that name, or creates it. An empty cell
           changes nothing.
         </p>
