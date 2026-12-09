@@ -110,7 +110,7 @@ returns boolean language plpgsql stable set search_path = cmdb, public as $$
 declare
     kind text := jsonb_typeof(p_value);
     txt  text := p_value #>> '{}';
-    ws   constant text := '\u0009-\u000d    -     　﻿';
+    ws   constant text := '\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
 begin
     case p_type
         when 'string', 'text' then return kind = 'string';
@@ -552,6 +552,9 @@ begin
         raise exception 'the list % is used by the attribute(s) %: change them first', old.code, used
             using errcode = 'CMD01';
     end if;
+    -- Its values go with it (on delete cascade) after the list is gone: their history (trg_catalog_history) takes the
+    -- code of the list from this setting of the transaction.
+    perform set_config('catalog.deleted_list_' || old.id, old.code, true);
     return old;
 end $$;
 
@@ -779,7 +782,8 @@ begin
     return new;
 end $$;
 create trigger ci_1_models before insert or update of product_model_id, os_model_id on ci
-    for each row execute function trg_ci_models();
+    for each row when (new.product_model_id is not null or new.os_model_id is not null)
+    execute function trg_ci_models();
 
 -- A rule is removed only when no live item of the class (or of a subclass) points, in its field, to a model of its
 -- kind that no other rule allows. The lock in share mode holds new writes of items until this transaction ends, as
@@ -847,7 +851,10 @@ begin
             v_item_id := r ->> 'code';
             v_item := r ->> 'code';
         when 'lookup_value' then
-            v_item_id := concat((select l.code from catalog.lookup_list l where l.id = (r ->> 'list_id')::smallint),
+            -- A value deleted with its list: the list is gone, trg_lookup_delete kept its code.
+            v_item_id := concat(coalesce((select l.code from catalog.lookup_list l
+                                          where l.id = (r ->> 'list_id')::smallint),
+                                         current_setting('catalog.deleted_list_' || (r ->> 'list_id'), true)),
                                 '.', r ->> 'code');
             v_item := v_item_id;
         when 'manufacturer' then
@@ -906,7 +913,8 @@ language sql stable as $$
 $$;
 
 -- The end of support of a CI: the earliest end of support of its product model and of its operating system. Null when
--- neither has one. Schema-qualified and without `set search_path`, so PostgreSQL inlines it into the calling query.
+-- neither has one. PostgreSQL does not inline it (it reads a table and aggregates): it is one lookup of at most two
+-- models by primary key per CI. Schema-qualified names, so it needs no `set search_path`.
 create function ci_end_of_support(p_model uuid, p_os uuid) returns date
 language sql stable as $$
     select min(m.end_of_support) from catalog.product_model m where m.id in (p_model, p_os)
@@ -1104,7 +1112,9 @@ begin
 
     perform import_cis_organization();
     perform import_cis_check(p_decimal_comma);
-    perform import_cis_models();
+    if exists (select 1 from imp where model_text is not null or os_text is not null) then
+        perform import_cis_models();
+    end if;
     update imp i set old_org_id = c.org_id, old_criticality = c.criticality, old_model_id = c.product_model_id,
                      old_os_id = c.os_model_id
     from ci c where c.id = i.ci_id;
@@ -1158,6 +1168,9 @@ begin
 
     failed := exists (select 1 from imp where action = 'error');
     if p_apply and not failed then
+        -- Fresh row counts: with the counts of the first analyze (no action yet) the planner expects one new item
+        -- and matches the new items to their rows with a nested loop, which grows with the square of the rows.
+        analyze imp;
         with made as (
             insert into ci (class_id, name, lifecycle, attrs, org_id, criticality, product_model_id, os_model_id)
             select class_id, name, coalesce(lifecycle, 'planned'), attrs, org_id, criticality, model_id, os_id
@@ -1193,13 +1206,16 @@ end $$;
 -- The tables hold no data of an organization: every signed-in caller reads them, also as cairn_scoped (migration
 -- 0016). The policies let every row through; they are there so that every table cairn_scoped reads has row level
 -- security. Importers under read isolation run as cairn_scoped and write manufacturers and product models (the
--- triggers check their roles), and the history of their changes. Administrators keep the owner role (migration 0016).
+-- triggers check their roles), and, through the history trigger that runs as them, the history of their changes.
+-- Administrators keep the owner role (migration 0016).
 grant select on catalog.lookup_list, catalog.lookup_value, catalog.manufacturer, catalog.product_model,
     catalog.class_model_rule, catalog.history to cairn_scoped;
 -- Writes of lists, values and rules are granted too, so that the trigger refuses a non-administrator with a plain
 -- message (CMD03, the API answers 403) instead of a missing privilege.
 grant insert, update, delete on catalog.manufacturer, catalog.product_model, catalog.lookup_list,
     catalog.lookup_value, catalog.class_model_rule to cairn_scoped;
+-- The history trigger runs as the caller (it is not security definer: the tenancy tests keep a short list of those),
+-- so cairn_scoped needs the insert privilege; the policy catalog_history_write below limits it to that trigger.
 grant insert on catalog.history to cairn_scoped;
 grant usage on sequence catalog.history_id_seq, catalog.lookup_list_id_seq to cairn_scoped;
 
@@ -1215,7 +1231,11 @@ alter table catalog.product_model enable row level security;
 create policy product_model_all on catalog.product_model for all to cairn_scoped using (true) with check (true);
 alter table catalog.history enable row level security;
 create policy catalog_history_read on catalog.history for select to cairn_scoped using (true);
-create policy catalog_history_write on catalog.history for insert to cairn_scoped with check (true);
+-- A history row only from inside a trigger (trg_catalog_history), with the change set of this transaction: a plain
+-- `insert into catalog.history` of a scoped caller is refused.
+create policy catalog_history_write on catalog.history for insert to cairn_scoped
+    with check (pg_trigger_depth() > 0
+                and change_set_id is not distinct from nullif(current_setting('cmdb.change_set_id', true), '')::bigint);
 
 -- 8. Seed data -------------------------------------------------------------------------------------------------------
 

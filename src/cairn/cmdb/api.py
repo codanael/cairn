@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from cairn.auth.api import identity
 from cairn.cmdb import csv_rows, store
@@ -1876,6 +1876,14 @@ class ProductModelPatch(BaseModel):
         default=None, ge=1, le=2_147_483_647, description="Change it only if it is still at this version; else 409"
     )
 
+    @field_validator("manufacturer_id", mode="before")
+    @classmethod
+    def _manufacturer_not_null(cls, value: object) -> object:
+        """Left out, the manufacturer does not change; null is refused (422): a model always has one."""
+        if value is None:
+            raise ValueError("a product model always has a manufacturer: send its id, or leave the field out")
+        return value
+
 
 class ModelRule(BaseModel):
     class_: str = Field(alias="class", description="Its subclasses follow the rule too")
@@ -1916,7 +1924,10 @@ class EndOfSupportItem(BaseModel):
     organization_id: uuid.UUID | None
     organization_name: str | None
     end_of_support: date = Field(description="The earliest end of support of its product model and operating system")
-    eol_status: EolStatus = Field(description="`ended` or `ending_soon` (within `within_days`)")
+    eol_status: EolStatus = Field(
+        description="As on the item page: `ended`, `ending_soon` (within 180 days) or `supported`; `within_days` "
+        "only chooses the items listed"
+    )
     product_model: ProductModelRef | None
     os_model: ProductModelRef | None
 

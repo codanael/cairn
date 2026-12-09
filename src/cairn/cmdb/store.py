@@ -868,7 +868,8 @@ from cmdb.ci_class k where k.code = %(class)s
 CATALOG_HISTORY = "select cmdb.catalog_history_list(%(limit)s)"
 
 # The live CIs whose end of support (the earliest of their product model and operating system) is passed or comes
-# within `within_days` days, earliest first, without the retired and disposed ones. One page and the total count. It
+# within `within_days` days, earliest first, without the retired and disposed ones. One page and the total count. The
+# status of each item uses the window of the item page (180 days): `within_days` only chooses the items listed. It
 # starts from the few models with such a date (product_model_end_of_support) and reaches their CIs through the indexes
 # ci_product_model and ci_os_model. As the caller: row level security keeps the CIs of the caller's read scope.
 END_OF_SUPPORT = """
@@ -896,7 +897,7 @@ select jsonb_build_object(
         'ci', jsonb_build_object('id', p.id, 'name', p.name, 'class', p.class_code),
         'lifecycle', p.lifecycle, 'criticality', p.criticality,
         'organization_id', p.org_id, 'organization_name', p.org_name,
-        'end_of_support', p.end_of_support, 'eol_status', cmdb.eol_status(p.end_of_support, %(within_days)s::int),
+        'end_of_support', p.end_of_support, 'eol_status', cmdb.eol_status(p.end_of_support),
         'product_model', cmdb.product_model_ref(p.product_model_id),
         'os_model', cmdb.product_model_ref(p.os_model_id))
         order by p.end_of_support, lower(p.name), p.id), '[]'::jsonb) from page p))

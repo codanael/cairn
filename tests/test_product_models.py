@@ -257,7 +257,7 @@ def test_product_models_their_rules_and_the_end_of_support_of_items(database: st
 
         # A change of model is a version of the item; the history names the models.
         moved = ok(await api("PATCH", f"/cis/{srv['id']}", body={"product_model_id": new_box}, headers=ACTOR))
-        assert moved["eol_status"] == "unknown" or moved["eol_status"] == "supported"
+        assert moved["eol_status"] == "supported"  # Box 200 ends in 2000 days; Acme Linux 9 has no date
         assert as_dict(moved["os_model"])["id"] == linux9  # unchanged
         versions = rows(await api("GET", f"/cis/{srv['id']}/history"))
         last = versions[-1]
@@ -415,6 +415,103 @@ def test_who_changes_lists_and_models_and_the_report_follows_the_read_scope(data
     run(oidc(database), scenario, FakeIssuer([key]))
 
 
+def test_who_may_not_write_and_a_model_used_by_a_hidden_item(database: str, key: TestKey) -> None:
+    """AC4 for the other roles: an rssi changes no list, model or rule, a product owner no rule (403). A scoped
+    importer cannot delete a model that an item they may not read uses, and the answer names no item."""
+    e = build(database)
+    importer = token(key, "ivy", "importer")
+    owner = token(key, "alma", "product-owner")
+    reader = token(key, "rita", "rssi")
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('setup')")
+        conn.execute(b"insert into rights.org_grant (subject, org_id, level) values ('sub-ivy', %s, 'write')", (e.it,))
+
+    async def scenario(api: Api) -> None:
+        acme = await manufacturer(api, "Acme Systems", tok=importer)
+        box = await model(api, acme, "Box 100", "hardware", tok=importer)
+        rule = {"class": "application", "field": "product_model", "kind": "software"}
+        writes = (
+            ("POST", "/lookup-lists", {"code": "tier", "label": "Tier"}),
+            ("POST", "/lookup-lists/os_family/values", {"code": "plan9", "label": "Plan 9"}),
+            ("PATCH", "/lookup-lists/os_family/values/aix", {"label": "IBM AIX"}),
+            ("POST", "/manufacturers", {"name": "Nope"}),
+            ("POST", "/product-models", {"manufacturer_id": acme, "name": "Nope", "kind": "hardware"}),
+            ("PATCH", f"/product-models/{box}", {"notes": "x"}),
+            ("POST", "/product-model-rules", rule),
+        )
+        for method, path, body in writes:
+            refused(await api(method, path, body=body, token=reader, headers=ACTOR), 403)
+        refused(await api("DELETE", f"/product-models/{box}", token=reader, headers=ACTOR), 403)
+        refused(await api("DELETE", "/product-model-rules/host/os_model/os", token=reader, headers=ACTOR), 403)
+        refused(await api("POST", "/product-model-rules", body=rule, token=owner, headers=ACTOR), 403, "administrator")
+        refused(await api("DELETE", "/product-model-rules/host/os_model/os", token=owner, headers=ACTOR), 403)
+        assert "plan9" not in json.dumps(rows(await api("GET", "/lookup-lists", token=reader)))
+        assert {"class": "host", "class_label": "Host", "field": "os_model", "kind": "os"} in rows(
+            await api("GET", "/product-model-rules", token=reader)
+        )
+
+        # An item of Zeta Health, which the importer may not read, uses the model.
+        with psycopg.connect(database) as conn:
+            conn.execute(b"select cmdb.begin_change('setup')")
+            conn.execute(
+                b"insert into cmdb.ci (class_id, name, lifecycle, org_id, product_model_id) "
+                b"select id, 'zeta-srv', 'active', %s, %s from cmdb.ci_class where code = 'server'",
+                (e.health, box),
+            )
+        assert items(await api("GET", f"/cis?product_model={box}", token=importer)) == []
+        counts = {m["id"]: m["items"] for m in rows(await api("GET", f"/product-models?id={box}", token=importer))}
+        assert counts == {box: 0}
+        answer = await api("DELETE", f"/product-models/{box}", token=importer, headers=ACTOR)
+        refused(answer, 422, "items use this product model")
+        assert "zeta" not in json.dumps(answer.body).lower()
+        assert len(rows(await api("GET", f"/product-models?id={box}", token=importer))) == 1
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_review_fixes_null_manufacturer_history_of_a_deleted_list_and_history_writes(database: str) -> None:
+    """A null manufacturer is refused with 422 (not 500); the values deleted with their list keep the code of the list
+    in the history; a scoped caller cannot write a history row with a plain insert; the report gives each item the
+    status of the item page (180 days), whatever its window."""
+
+    async def scenario(api: Api) -> None:
+        acme = await manufacturer(api, "Acme Systems")
+        box = await model(api, acme, "Box 100", "hardware", end_of_support=day(300))
+        refused(await api("PATCH", f"/product-models/{box}", body={"manufacturer_id": None}, headers=ACTOR), 422)
+        got = rows(await api("GET", f"/product-models?id={box}"))[0]
+        assert as_dict(got["manufacturer"])["id"] == acme and got["row_version"] == 1
+
+        ok(await api("POST", "/lookup-lists", body={"code": "spare", "label": "Spare"}, headers=ACTOR), 201)
+        for code in ("a", "b"):
+            body = {"code": code, "label": code.upper()}
+            ok(await api("POST", "/lookup-lists/spare/values", body=body, headers=ACTOR), 201)
+        assert (await api("DELETE", "/lookup-lists/spare", headers=ACTOR)).status == 204
+        history = rows(await api("GET", "/catalog/history"))
+        gone = {(h["kind"], h["item_id"]) for h in history if h["op"] == "D"}
+        assert {("lookup_list", "spare"), ("lookup_value", "spare.a"), ("lookup_value", "spare.b")} <= gone
+
+        # Within 365 days the server is listed; its status is the one of the item page.
+        srv = ok(await new_ci(api, "server", "srv-1", product_model_id=box), 201)
+        assert srv["eol_status"] == "supported"
+        report = ok(await api("GET", "/reports/end-of-support?within_days=365"))
+        listed = {as_dict(i["ci"])["name"]: i for i in report["items"]}  # type: ignore[union-attr]
+        assert listed["srv-1"]["eol_status"] == "supported"
+        assert ok(await api("GET", "/reports/end-of-support"))["total"] == 0
+
+    run(open_mode(database), scenario)
+    with psycopg.connect(database) as conn:
+        cs = conn.execute(b"select cmdb.begin_change('ivy', null, null, null, 'api', null, array['importer'])")
+        row = cs.fetchone()
+        assert row is not None
+        conn.execute(b"set local role cairn_scoped")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(
+                b"insert into catalog.history (change_set_id, kind, item_id, item, op, diff) "
+                b"values (%s, 'manufacturer', 'x', 'Fake', 'I', '{}')",
+                (row[0],),
+            )
+
+
 # --- Plan check on the large seed ------------------------------------------------------------------------------------
 
 REPORT_MS = 2_000
@@ -446,6 +543,28 @@ def test_end_of_support_report_and_filter_on_the_large_seed(postgres: Postgres) 
             assert int(row[0]["total"]) > 100, label
             plan = "\n".join(r[0] for r in conn.execute(b"explain (analyze, buffers) " + sql.encode(), params))
             plans.append(f"-- {label} ({elapsed_ms:.1f} ms)\n{plan}\n")
+
+        # The same as a scoped caller (role cairn_scoped) that reads Demo Infrastructure (the owner of the servers
+        # and virtual machines) and Demo Finance, as rights.set_caller sets them (migration 0016).
+        scope = conn.execute(
+            b"select array_agg(id)::text from party.party where kind = 'organization' "
+            b"and external_id in ('demo-org-infra', 'demo-org-finance')"
+        ).fetchone()
+        assert scope is not None and scope[0]
+        for setting, value in (("cairn.read_orgs", scope[0]), ("cairn.covered_orgs", scope[0])):
+            conn.execute(b"select set_config(%s, %s, true)", (setting, value))
+        conn.execute(b"select set_config('cairn.read_isolated', 'on', true)")
+        for label, sql, params in cases:
+            conn.execute(b"set local role cairn_scoped")
+            conn.execute(sql.encode(), params).fetchone()  # warm
+            start = time.perf_counter()
+            row = conn.execute(sql.encode(), params).fetchone()
+            elapsed_ms = (time.perf_counter() - start) * 1000
+            plan = "\n".join(r[0] for r in conn.execute(b"explain (analyze, buffers) " + sql.encode(), params))
+            conn.execute(b"reset role")
+            assert row is not None and elapsed_ms < REPORT_MS, (label, "scoped", elapsed_ms)
+            assert int(row[0]["total"]) > 100, (label, "scoped")
+            plans.append(f"-- {label}, scoped ({elapsed_ms:.1f} ms)\n{plan}\n")
     out = os.environ.get("CAIRN_EOL_EXPLAIN")
     if out:
         Path(out).write_text("\n".join(plans), encoding="utf-8")

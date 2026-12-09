@@ -55,14 +55,25 @@ their own end of life.
   that are past or near their end of support, earliest first, in one
   statement that starts from the models (index on `end_of_support`).
   Retired and disposed items are left out. The report follows the read
-  scope of the caller (row level security, ADR 0017).
+  scope of the caller (row level security, ADR 0017). Its `within_days`
+  only chooses the items listed; each item keeps the status of the item
+  page (180 days).
 - **Global data**: lists, manufacturers, models and rules belong to no
   organization. Every role reads them, also as `cairn_scoped`;
   administrators and importers change manufacturers and models; only
   administrators change lists and rules. The tables have row level
   security with open policies, since the tenancy tests require it for
   every table a scoped caller reads; the rights are checked by triggers
-  (CMD03), as for the metamodel.
+  (CMD03), as for the metamodel. So an importer of any organization can
+  change the shared manufacturers and models, and a date they change
+  changes the end-of-support status of the items of all organizations.
+- **History writes**: `catalog.history` is written by the history trigger,
+  which runs as the caller, so `cairn_scoped` keeps the insert privilege.
+  A restrictive policy accepts a row only from inside a trigger
+  (`pg_trigger_depth() > 0`) and with the change set of the transaction:
+  a scoped caller cannot add a history row with a plain `insert`. We do
+  not make the trigger `security definer`: the tenancy tests keep a short
+  list of such functions.
 - **A schema of its own**, `catalog`, in the cmdb module, with its history
   in `catalog.history` (change set, kind, item, operation, diff). The
   `cmdb` schema keeps only the tables of items.
@@ -80,7 +91,8 @@ their own end of life.
 - The UI shows the status as plain text; only "Ended" uses the error colour
   (docs/ui-design.md).
 - The window of 180 days is fixed in code (`cmdb.eol_status`); the report
-  takes its own window (`within_days`).
+  takes its own window (`within_days`) for the items it lists, not for
+  their status.
 - Software products (roadmap 5.1) and CVE matching can reuse the models.
 - `cmdb.attr_value_ok` gets a fifth argument (the list); migration 0020
   drops the old function and creates the new one.
