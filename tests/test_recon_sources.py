@@ -1,4 +1,4 @@
-"""Reconciliation, step 1: sources, runs and raw records (roadmap 4.1, part 1, ADR 0027, migration 0032).
+"""Reconciliation, step 1: sources, runs and raw records (roadmap 4.1, part 1, ADR 0028, migration 0032).
 
 An administrator adds sources; every change is in the history of the source. A machine client whose subject is the
 source's sends records with the push API: open a run, send batches (a batch sent twice changes nothing), complete with

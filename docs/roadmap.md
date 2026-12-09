@@ -181,7 +181,7 @@ items come after 2.2 and before 2.4.
   (open a run, send batches, complete with counts; wrong counts fail the
   run) and a "Sources" page. Runs and records are read only by those who
   may write the source's organization
-  ([ADR 0027](adr/0027-reconciliation-sources-runs-and-the-identity-of-a-run.md)).
+  ([ADR 0028](adr/0028-reconciliation-sources-runs-and-the-identity-of-a-run.md)).
 - 4.2 Each source's claims (`ci_attr_claim`), "which source wins" rules
   (`recon_rule`), manual edits as a lock, and a panel that explains where a
   value comes from [Per-field policy; Explain where a value comes from].

@@ -24,7 +24,7 @@ export interface RunQuery {
   offset?: number;
 }
 
-/** The calls of the Sources page (ADR 0027): sources, their history and their runs. */
+/** The calls of the Sources page (ADR 0028): sources, their history and their runs. */
 @Injectable({ providedIn: 'root' })
 export class ReconApi {
   /** Every source, by code. */

@@ -1,4 +1,4 @@
-"""Public interface of the recon module: sources, runs and raw records (roadmap 4.1, part 1, ADR 0027).
+"""Public interface of the recon module: sources, runs and raw records (roadmap 4.1, part 1, ADR 0028).
 
 A source is an origin of data (vCenter DC1, the directory, a finance file). Administrators add and change sources. A
 source's machine client sends its records with the push API: open a run, send batches of records (safe to send twice),

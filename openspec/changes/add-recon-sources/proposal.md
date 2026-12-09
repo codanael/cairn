@@ -6,7 +6,7 @@ Roadmap item 4.1, part 1 [Data synchronization engine]. Cairn must take data
 from several sources (vCenter, the directory, files). The first step is a
 place for the sources, a way for a source to send its records, and the rules
 on who may send and read them. Decisions in
-[ADR 0027](../../../docs/adr/0027-reconciliation-sources-runs-and-the-identity-of-a-run.md).
+[ADR 0028](../../../docs/adr/0028-reconciliation-sources-runs-and-the-identity-of-a-run.md).
 
 ## What changes
 

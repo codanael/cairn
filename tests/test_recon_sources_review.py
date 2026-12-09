@@ -1,4 +1,4 @@
-"""Reconciliation, step 1, after review (ADR 0027, migration 0032): limits and races of the push API.
+"""Reconciliation, step 1, after review (ADR 0028, migration 0032): limits and races of the push API.
 
 - A batch body over 10 MiB gets 413, by its Content-Length or while it streams (chunked); the caller is authenticated
   before the body is read.

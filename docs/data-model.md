@@ -214,7 +214,7 @@ the relationship rules still allow them
 ## Sources and runs
 
 Reconciliation (phase 4) lives in the module `recon`, schema `recon`
-([ADR 0027](adr/0027-reconciliation-sources-runs-and-the-identity-of-a-run.md)).
+([ADR 0028](adr/0028-reconciliation-sources-runs-and-the-identity-of-a-run.md)).
 A source (`recon.source`) is an origin of data: vCenter DC1, the directory, a
 finance file. It has a code that never changes, a kind (`file`, `push`,
 `connector`, and one seeded `manual` source for edits by hand), a default

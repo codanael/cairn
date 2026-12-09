@@ -1,4 +1,4 @@
-"""End-to-end UI tests of the Sources page (roadmap 4.1, part 1, ADR 0027).
+"""End-to-end UI tests of the Sources page (roadmap 4.1, part 1, ADR 0028).
 
 Same harness as tests/test_e2e_ui.py (sign-in off, so the user is an administrator); the module-scoped fixtures give
 this file its own database. The tests run in order: an administrator adds a connector source on the Sources page, a

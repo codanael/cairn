@@ -1,4 +1,4 @@
-# ADR 0027: Reconciliation: sources, runs and the identity of a run
+# ADR 0028: Reconciliation: sources, runs and the identity of a run
 
 - Status: proposed
 - Date: 2026-12-09

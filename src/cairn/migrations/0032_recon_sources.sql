@@ -1,4 +1,4 @@
--- Reconciliation, step 1: sources, runs and raw records (roadmap 4.1, part 1, ADR 0027), in the schema `recon` of the
+-- Reconciliation, step 1: sources, runs and raw records (roadmap 4.1, part 1, ADR 0028), in the schema `recon` of the
 -- module `recon`.
 --
 -- - `recon.source`: one row per origin of data (vCenter DC1, the directory, a finance file). An administrator adds and
@@ -61,7 +61,7 @@ create table source (
     check ((kind = 'connector') = (connector is not null)),
     check (kind = 'manual' or org_id is not null)
 );
-comment on table source is 'An origin of data: its runs deliver records (ADR 0027)';
+comment on table source is 'An origin of data: its runs deliver records (ADR 0028)';
 comment on column source.org_id is 'Default owner organization of the items the source creates (party.organization_info)';
 comment on column source.subject is 'Keycloak subject of the machine client that sends the records; the runs write as it';
 comment on column source.roles is 'The roles the runs of the source write with (ADR 0013)';
@@ -81,7 +81,7 @@ create table source_config (
     updated_at  timestamptz not null default now()
 );
 comment on table source_config is
-    'Connection settings of a source; never a password or a token, only the name of the secret (ADR 0027)';
+    'Connection settings of a source; never a password or a token, only the name of the secret (ADR 0028)';
 comment on column source_config.secret_name is 'The name of the secret the worker reads (a mounted file or a variable)';
 
 create table config_history (
@@ -123,7 +123,7 @@ create table run (
     loaded_at      timestamptz,
     ended_at       timestamptz
 );
-comment on table run is 'One delivery of records by a source (ADR 0027)';
+comment on table run is 'One delivery of records by a source (ADR 0028)';
 comment on column run.uid is 'The request id of every change set the run writes (step 4)';
 comment on column run.is_full is 'The source sent its whole list of record_types: only such a run can find missing records';
 comment on column run.expected is 'Records by type the source said it sent (complete)';
@@ -162,7 +162,7 @@ create table source_record (
     mapping_version  int,
     unique (source_id, record_type, external_key)
 );
-comment on table source_record is 'The latest state of each record of each source, as the source gave it (ADR 0027)';
+comment on table source_record is 'The latest state of each record of each source, as the source gave it (ADR 0028)';
 comment on column source_record.external_key is 'The id of the record in the source (vCenter MOID, LDAP entry UUID)';
 comment on column source_record.payload_hash is 'sha256 of payload and links: a new hash moves last_changed_run';
 comment on column source_record.ci_id is 'The item the record is linked to (step 2): the next run starts from it';
@@ -180,7 +180,7 @@ create table run_record (
     payload_hash   bytea not null,
     primary key (run_id, record_type, external_key)
 );
-comment on table run_record is 'The records of an open run, moved to source_record when it completes (ADR 0027)';
+comment on table run_record is 'The records of an open run, moved to source_record when it completes (ADR 0028)';
 
 -- The records a run received, by type (complete).
 create index source_record_seen on source_record (source_id, last_seen_run, record_type);
