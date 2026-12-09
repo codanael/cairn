@@ -32,7 +32,9 @@ Do not change its words here. To change a rule for Cairn, add it to
   are in the first download. Put guards, menu checks and helpers that other
   code needs in a small file, never in the page file. Pages of one area
   share one entry file (like `party-pages.ts`). Keep the first download
-  under about 450 kB (`npm run build` shows "Initial total").
+  under about 450 kB (`npm run build` shows "Initial total"). While a page
+  downloads, the shell (`app.ts`) hides the page being left and shows
+  "Loading the page…", so no click or typing goes to a page that is closing.
 
 ---
 
