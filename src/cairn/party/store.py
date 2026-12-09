@@ -228,19 +228,24 @@ from party.party p where p.id = %(id)s and p.kind = 'person'
 # Versions of the party and of the memberships it is part of, oldest first, each with its change set (read through
 # `cmdb.change_set_info`, the view the cmdb module publishes for other modules, ADR 0003). `refs` names the parties
 # whose ids appear in the diff (parent, manager, team, person), so a client can show names. Null when the party does
-# not exist. With read isolation (ADR 0017), the policies keep the versions whose parties the caller may read, and
-# the ids of parties the caller may not read are null in the diff.
+# not exist. With read isolation (ADR 0017), the policies keep the versions whose parties and organizations (when
+# written) the caller may read, and the ids of parties the caller may not read are null in the diff. The version that
+# moved a party in from an organization the caller cannot see shows no old values.
 HISTORY = """
 select case when exists (select 1 from party.party where id = %(id)s) then
     (select coalesce(jsonb_agg(jsonb_build_object(
         'entity', h.entity, 'entity_id', h.entity_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
         'diff', (select coalesce(jsonb_object_agg(d.key, case
+                     when h.diff -> 'parent_id' ->> 0 is not null
+                          and not exists (select 1 from party.party r where r.id::text = h.diff -> 'parent_id' ->> 0)
+                     then jsonb_build_array(null, m.value -> 1) else m.value end), '{}'::jsonb)
+                 from jsonb_each(h.diff) d
+                 cross join lateral (select case
                      when d.key in ('parent_id', 'manager_id', 'team_id', 'person_id') then
                          (select jsonb_agg(case when exists (select 1 from party.party r where r.id::text = v.value)
                                                 then to_jsonb(v.value) else 'null'::jsonb end order by v.n)
                           from jsonb_array_elements_text(d.value) with ordinality as v(value, n))
-                     else d.value end), '{}'::jsonb)
-                 from jsonb_each(h.diff) d),
+                     else d.value end as value) m),
         'refs', (select coalesce(jsonb_object_agg(r.id, r.name), '{}'::jsonb)
                  from party.party r
                  where r.id in (select v.value::uuid

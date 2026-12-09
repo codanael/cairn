@@ -115,7 +115,10 @@ with "auth.mode is required".
   and, per Cairn user, `grant cairn_scoped to <cairn user> with set true, inherit false;`.
   The role must never get `BYPASSRLS`, `LOGIN` or the rights of the Cairn
   user. The PUBLIC right `TEMP` on the database must stay (the CSV import
-  uses temporary tables).
+  uses temporary tables). Migration 0016 also adds a stored generated column
+  to `cmdb.ci_history`: PostgreSQL rewrites that table under an exclusive
+  lock, so CI writes wait until it ends. On a large history, upgrade in a
+  quiet moment.
 - **Something else** (plain Kubernetes, a VM with Podman, ...): add
   `targets/<name>/deploy` (it can reuse [cd/lib.sh](cd/lib.sh) and the Helm
   chart with `--set route.enabled=false`), then set `CAIRN_DEPLOY_TARGET` to

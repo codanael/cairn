@@ -708,7 +708,11 @@ def test_a_scoped_importer_writes_parties_in_scope_only(database: str, key: Test
     headers = {"X-Change-Reason": "rls parties"}
 
     async def scenario(api: Api) -> None:
-        shop = ok(await api("POST", "/organizations", token=alma, headers=headers,
+        # Organizations are changed by administrators only (see tests/test_tenancy_rls_review.py).
+        reply = await api("POST", "/organizations", token=alma, headers=headers,
+                          body={"name": "Alpha Shop", "parent_id": e.retail})  # fmt: skip
+        assert reply.status == 403, reply.body
+        shop = ok(await api("POST", "/organizations", token=token(key, "ada", "admin"), headers=headers,
                             body={"name": "Alpha Shop", "parent_id": e.retail}), 201)  # fmt: skip
         assert shop["parent_id"] == e.retail
         assert (await api("GET", f"/organizations/{shop['id']}", token=alma)).status == 200
@@ -727,6 +731,6 @@ def test_a_scoped_importer_writes_parties_in_scope_only(database: str, key: Test
         ok(await api("POST", "/people", token=alma, headers=headers,
                      body={"name": "Shop Person", "organization_id": shop["id"]}), 201)  # fmt: skip
         reply = await api("DELETE", f"/organizations/{shop['id']}", token=alma, headers=headers)
-        assert reply.status == 422, reply.body
+        assert reply.status == 403, reply.body
 
     run(oidc(database), scenario, FakeIssuer([key]))

@@ -308,17 +308,32 @@ fills it in:
   (that organization only). Relationships whose two ends they see. CI
   versions by the owner when the version was written (`ci_history.org_id`,
   from the snapshot; null before migration 0014: then the current owner).
-  Relationship versions whose two ends they see now. The version that moved
-  a CI in from a hidden organization shows no old values.
+  Relationship versions by the owners of their two ends when the version was
+  written (`ci_rel_history.source_org_id` and `target_org_id`, filled by a
+  trigger; the older versions got the owners of the day of the migration).
+  The version that moved a CI in from a hidden organization shows no old
+  values.
 - **Parties.** Organizations in the read scope or under an organization the
   grants cover (a new sub-organization is in scope at once). Teams and people
   of an organization in the read scope. People of no organization belong to
   no tenant: every caller sees them. The caller's own person and teams. A
   membership when its team and person are visible; a party version when all
-  its parties are. Names of organizations outside the scope are hidden too:
-  the tree shows an organization whose parent is hidden as a root, and a
-  hidden parent or manager is null. Writes to parties stay checked by role
-  only, as in step 2.
+  its parties are, and the organizations it belonged to when it was written
+  (`party.history.org_ids`: of a team, of a person, of the two of a
+  membership) are in the read scope; the caller's own versions always. The
+  version that moved a party in from a hidden organization shows no old
+  values. Names of organizations outside the scope are hidden too: the tree
+  shows an organization whose parent is hidden as a root, and a hidden parent
+  or manager is null. Writes to teams and people stay checked by role, as in
+  step 2.
+- **Organizations are managed by administrators** while the check of writes
+  is on (`party.trg_grants_guard`, CMD03, 403): a non-administrator (the
+  `importer` role) may not create, change or delete an organization. A move
+  in the tree changes the scope of every grant above or below it: an
+  importer could move a shared organization under their own, or detach their
+  own from its parent, and so get write access to more. A new name could also
+  tell them, through the unique names, which names exist outside their
+  scope.
 - **Grants.** A scoped caller sees only their own grants and their history.
   `PATCH` and `DELETE /grants/{id}` answer 403 to a non-administrator before
   any lookup.
@@ -344,7 +359,8 @@ fills it in:
   organization" instead of a hidden name in its reasons.
 - **CSV import.** The organization resolver sees only the organizations in
   scope: an organization outside it gets "unknown organization", as an
-  unknown name. For a scoped caller, a row matches a CI by class, name and
+  unknown name. An organization whose parent is hidden starts a path, as in
+  the tree: a unit user writes "Alpha Retail", not "Group/Alpha Retail". For a scoped caller, a row matches a CI by class, name and
   organization: the organization of the row, or else one the caller may
   write. A name of another unit is then a new item of the caller's unit.
 - **Views** run with the rights of the caller (`security_invoker`), so the
@@ -353,12 +369,23 @@ fills it in:
   they hold data of an organization. A test lists the tables the role may
   read that have no policy, against a reviewed list of tables without
   tenant data (metamodel, rights per class, settings, change sets).
+- **Upgrade.** Migration 0016 adds a stored generated column to
+  `cmdb.ci_history`: PostgreSQL rewrites the table under an exclusive lock,
+  so plan the upgrade in a quiet moment on a large history.
 - **Known limits.** An attribute of type `ci_ref` that names a CI of another
-  organization still shows its id (the CI answers 404). The audit log and
-  the jobs are outside the policies: only administrators (and the RSSI for
-  the log) read them, as before. A CI change by a unit user re-checks its
-  `ci_ref` attributes as that user: a reference set by someone with a wider
-  scope to a CI the user cannot see makes the change fail as a wrong value.
+  organization still shows its id (the CI answers 404). The audit log is
+  outside the policies: only administrators and the RSSI read it, as before.
+  The jobs are outside the policies too: every Cairn role reads them, and
+  they hold no data of an organization (a job type, its state and counts). A
+  CI change by a unit user re-checks its `ci_ref` attributes as that user: a
+  reference set by someone with a wider scope to a CI the user cannot see
+  makes the change fail as a wrong value. The account (`username`) and the
+  directory id (`external_id`) of a person are unique over all
+  organizations: an importer who creates a person learns, from a 409
+  ("already exists", without the value), that the account or id is taken
+  somewhere. People data is managed by administrators and importers, who
+  load it from the directory; it is not a secret of a unit. The names of
+  organizations are unique per parent, but only administrators change them.
 
 ## Coupling between the party and cmdb modules
 

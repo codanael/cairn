@@ -20,18 +20,22 @@
 --   (step 2) on. Turning the check of writes off needs it off first.
 -- - Integrity checks that must see every row (relationship rules, history, the soft delete cascade, the checks of the
 --   party module, an organization in use) run as SECURITY DEFINER, owned by the migration owner, with a fixed
---   search_path. Their messages name no item and no organization. The visibility checks that come before them
---   (`ci_rel_0_visible`, `party_0_visible`, `team_member_0_visible`) run as the caller, so an item the caller cannot
---   see is reported as unknown, the same as an id that does not exist.
+--   search_path (pg_temp last). Their messages name no item and no organization. The visibility checks that come
+--   before them (`ci_rel_0_visible`, `party_0_visible`, `team_member_0_visible`) run as the caller, so an item the
+--   caller cannot see is reported as unknown, the same as an id that does not exist.
 -- - Impact and the single points of failure walk the full graph (definer wrappers `cmdb.*_full`); the API masks what
 --   the caller cannot see: a count of hidden items, null ids in paths, and `cmdb.ha_eval` writes "an item of another
 --   organization" instead of a hidden name in its reasons.
 -- - History: `cmdb.ci_history.org_id` is the owner when the version was written (from the snapshot, which holds
---   `org_id` since migration 0014); older versions use the current owner of their CI. The versions of a relationship
---   are visible when both of its ends are.
+--   `org_id` since migration 0014); older versions use the current owner of their CI. A relationship version keeps
+--   the owners of its two ends when it was written (`cmdb.ci_rel_history.source_org_id`, `target_org_id`), and a
+--   party version the organizations it belonged to (`party.history.org_ids`); the versions written before this
+--   migration get them from their snapshot or from the current owners.
 -- - CSV import: for a scoped caller, a row matches a live CI by class, name and organization (the organization of the
 --   row, or else one of the organizations the caller may write). The organization resolver only sees the
---   organizations in the caller's scope.
+--   organizations in the caller's scope; an organization whose parent is hidden starts a path.
+-- - Organizations are changed by administrators only while the check of writes is on (party.trg_grants_guard): a
+--   move in the tree changes the scope of grants.
 --
 -- The role must exist before the migration can finish. The migration creates it when its user may create roles
 -- (superuser or CREATEROLE). Otherwise it stops with the commands a DBA runs once (see deploy/README.md):
@@ -39,8 +43,9 @@
 --     grant cairn_scoped to <the Cairn database user> with set true, inherit false;
 -- Roles belong to the whole PostgreSQL cluster: several Cairn databases of one cluster share it.
 --
--- Replaces rights.set_caller, rights.access_history and rights.trg_tenancy_setting_history of migration 0015,
--- cmdb.ha_eval of migration 0005, and cmdb.import_cis_check of migration 0008 (same signatures).
+-- Replaces rights.set_caller, rights.access_history, rights.trg_tenancy_setting_history and party.trg_grants_guard
+-- of migration 0015, cmdb.import_cis_organization of migration 0014, cmdb.ha_eval of migration 0005, and
+-- cmdb.import_cis_check of migration 0008 (same signatures).
 --
 -- Undo: turn the switch off (`select rights.set_read_scope_checked(false)` in a change set); then, to remove it all:
 --       drop the policies and `alter table ... disable row level security` on cmdb.ci, cmdb.ci_rel, cmdb.ci_history,
@@ -49,7 +54,9 @@
 --       tenancy_setting_1_rules and their functions; drop the functions of section 1 and 6; alter the functions of
 --       section 5 back to `security invoker` and the views back to `security_invoker = false`; drop the columns
 --       cmdb.ci_history.org_id, rights.tenancy_setting.read_scope_checked, rights.tenancy_setting_history.what and
---       read_scope_checked; create the replaced functions of migrations 0005, 0008 and 0015 again; revoke everything
+--       read_scope_checked, cmdb.ci_rel_history.source_org_id and target_org_id, party.history.org_ids (with the
+--       triggers ci_rel_history_orgs and history_orgs and their functions, and party.history_orgs); create the
+--       replaced functions of migrations 0005, 0008, 0014 and 0015 again; revoke everything
 --       from cairn_scoped and drop it (when no other database uses it). No data is lost.
 
 -- 0. The role of scoped requests -------------------------------------------------------------------------------------
@@ -79,8 +86,17 @@ begin
             current_user;
     end if;
     -- The Cairn user switches to cairn_scoped for scoped requests (set role): it needs that membership.
+    -- The role may exist (made by a DBA, or for another Cairn database of the cluster) while this user may not grant
+    -- it (no ADMIN option on it): then the same message as above.
     if not pg_has_role(current_user, 'cairn_scoped', 'SET') then
-        execute format('grant cairn_scoped to %I with set true, inherit false', current_user);
+        begin
+            execute format('grant cairn_scoped to %I with set true, inherit false', current_user);
+        exception when insufficient_privilege then
+            raise exception 'the database role cairn_scoped is not granted to %, and % may not grant it',
+                current_user, current_user
+                using hint = format('A DBA runs once: grant cairn_scoped to %I with set true, inherit false; then run '
+                                    'the migration again (deploy/README.md)', current_user);
+        end;
     end if;
 end $$;
 
@@ -130,13 +146,6 @@ $$;
 create function caller_subject()
 returns text language sql stable set search_path = rights, cmdb, public as $$
     select nullif(current_setting('cairn.subject', true), '')
-$$;
-
--- May the caller of this transaction see the items of organization p_org? For SECURITY DEFINER code, which the
--- policies do not filter (it masks names with it). Always true for trusted callers and with the switch off.
-create function may_see_org(p_org uuid)
-returns boolean language sql stable set search_path = rights, cmdb, public as $$
-    select not read_isolated() or p_org = any (read_orgs())
 $$;
 
 -- 2. The switch ------------------------------------------------------------------------------------------------------
@@ -322,10 +331,34 @@ create policy ci_history_scoped on cmdb.ci_history for select to cairn_scoped
     using (case when org_id is not null then org_id = any ((select rights.read_orgs())::uuid[])
                 else exists (select 1 from cmdb.ci c where c.id = ci_history.ci_id) end);
 
+-- The owners of the two ends when a relationship version was written, as cmdb.ci_history.org_id for a CI: a version
+-- written while an end belonged to another organization stays hidden after that CI moves into the caller's scope.
+-- Filled by a trigger (the snapshot of a relationship does not hold them); the versions written before this migration
+-- get the current owners. Null (no such CI) hides the version.
+alter table cmdb.ci_rel_history add column source_org_id uuid, add column target_org_id uuid;
+comment on column cmdb.ci_rel_history.source_org_id is
+    'The organization that owned the source CI when this version was written (before migration 0016: when migrated)';
+comment on column cmdb.ci_rel_history.target_org_id is
+    'The organization that owned the target CI when this version was written (before migration 0016: when migrated)';
+update cmdb.ci_rel_history h
+set source_org_id = (select c.org_id from cmdb.ci c where c.id = (h.snapshot ->> 'source_ci_id')::uuid),
+    target_org_id = (select c.org_id from cmdb.ci c where c.id = (h.snapshot ->> 'target_ci_id')::uuid);
+
+-- Runs inside cmdb.trg_ci_rel_history (SECURITY DEFINER, the only writer of the table), so it sees every CI.
+create function cmdb.trg_ci_rel_history_orgs()
+returns trigger language plpgsql set search_path = cmdb, public as $$
+begin
+    new.source_org_id := (select c.org_id from ci c where c.id = (new.snapshot ->> 'source_ci_id')::uuid);
+    new.target_org_id := (select c.org_id from ci c where c.id = (new.snapshot ->> 'target_ci_id')::uuid);
+    return new;
+end $$;
+create trigger ci_rel_history_orgs before insert on cmdb.ci_rel_history
+    for each row execute function cmdb.trg_ci_rel_history_orgs();
+
 alter table cmdb.ci_rel_history enable row level security;
 create policy ci_rel_history_scoped on cmdb.ci_rel_history for select to cairn_scoped
-    using (exists (select 1 from cmdb.ci s where s.id = (snapshot ->> 'source_ci_id')::uuid)
-           and exists (select 1 from cmdb.ci t where t.id = (snapshot ->> 'target_ci_id')::uuid));
+    using (source_org_id = any ((select rights.read_orgs())::uuid[])
+           and target_org_id = any ((select rights.read_orgs())::uuid[]));
 
 -- An organization in the read scope, or under an organization the grants cover (also one created by this
 -- transaction); a team, or a person, of an organization in the read scope; a person of no organization (they belong
@@ -346,11 +379,45 @@ create policy team_member_scoped on party.team_member to cairn_scoped
     using (exists (select 1 from party.party t where t.id = team_id)
            and exists (select 1 from party.party p where p.id = person_id));
 
--- A version is visible when every party it is about is.
+-- The organizations of a party version when it was written: the organization of a team or of a person (none for a
+-- person of no organization); the organizations of the team and of the person of a membership; none for an
+-- organization (organizations are changed by administrators only while access by organization is checked, see
+-- party.trg_grants_guard below). A version written while a person or a team belonged to another organization stays
+-- hidden after they move into the caller's scope. Filled by a trigger; the versions written before this migration
+-- take the organization from their snapshot (a party), or the current ones (a membership). Null hides the version.
+alter table party.history add column org_ids uuid[];
+comment on column party.history.org_ids is
+    'The organizations this version belonged to when it was written (a team, a person, the two of a membership)';
+
+create function party.history_orgs(p_entity text, p_snapshot jsonb)
+returns uuid[] language sql stable set search_path = party, public as $$
+    select case
+        when p_entity = 'party' and p_snapshot ->> 'kind' = 'organization' then '{}'::uuid[]
+        when p_entity = 'party' then array_remove(array[(p_snapshot ->> 'parent_id')::uuid], null)
+        else array_remove(array[(select p.parent_id from party p where p.id = (p_snapshot ->> 'team_id')::uuid),
+                                (select p.parent_id from party p where p.id = (p_snapshot ->> 'person_id')::uuid)],
+                          null) end
+$$;
+update party.history set org_ids = party.history_orgs(entity, snapshot);
+
+-- Runs inside party.trg_history (SECURITY DEFINER, the only writer of the table), so it sees every party.
+create function party.trg_history_orgs()
+returns trigger language plpgsql set search_path = party, public as $$
+begin
+    new.org_ids := history_orgs(new.entity, new.snapshot);
+    return new;
+end $$;
+create trigger history_orgs before insert on party.history
+    for each row execute function party.trg_history_orgs();
+
+-- A version is visible when every party it is about is, and every organization it belonged to when it was written is
+-- in the read scope (the caller's own person and teams: always).
 alter table party.history enable row level security;
 create policy history_scoped on party.history for select to cairn_scoped
     using (not exists (select 1 from unnest(parties) as x(id)
-                       where not exists (select 1 from party.party p where p.id = x.id)));
+                       where not exists (select 1 from party.party p where p.id = x.id))
+           and (org_ids <@ (select rights.read_orgs())::uuid[]
+                or (entity = 'party' and entity_id = any ((select rights.caller_parties())::uuid[]))));
 
 -- A scoped caller sees their own grants only. No insert policy: the administrator check refuses the insert first.
 alter table rights.org_grant enable row level security;
@@ -365,22 +432,23 @@ create policy org_grant_history_scoped on rights.org_grant_history for select to
 
 -- These functions keep rules that span organizations (a relationship to a CI of another organization, the history
 -- of a CI, an organization that still owns CIs, a team with members of other organizations). They run as their
--- owner, the owner of the tables, so the policies do not hide rows from them. Each has a fixed search_path, and its
+-- owner, the owner of the tables, so the policies do not hide rows from them. Each has a fixed search_path (pg_temp
+-- last, so a temporary table or function of the session cannot stand in for one of Cairn), and its
 -- messages name no item and no organization. tests/test_tenancy_rls.py keeps the list of every SECURITY DEFINER
 -- function: a new one must be added there on purpose.
-alter function cmdb.trg_ci_history() security definer;
-alter function cmdb.trg_ci_rel_history() security definer;
-alter function cmdb.trg_ci_delete_cascade() security definer;
-alter function cmdb.trg_ci_rel_validate() security definer;
-alter function cmdb.trg_ci_rel_symmetric() security definer;
-alter function cmdb.organization_in_use(uuid, boolean) security definer;
-alter function party.trg_party_validate() security definer;
-alter function party.trg_team_member_validate() security definer;
-alter function party.trg_organization_owner() security definer;
-alter function party.trg_history() security definer;
-alter function party.parties_of_subject(text) security definer;
-alter function rights.party_has_grants(uuid) security definer;
-alter function rights.organization_granted(uuid) security definer;
+alter function cmdb.trg_ci_history() security definer set search_path = cmdb, public, pg_temp;
+alter function cmdb.trg_ci_rel_history() security definer set search_path = cmdb, public, pg_temp;
+alter function cmdb.trg_ci_delete_cascade() security definer set search_path = cmdb, public, pg_temp;
+alter function cmdb.trg_ci_rel_validate() security definer set search_path = cmdb, public, pg_temp;
+alter function cmdb.trg_ci_rel_symmetric() security definer set search_path = cmdb, public, pg_temp;
+alter function cmdb.organization_in_use(uuid, boolean) security definer set search_path = cmdb, public, pg_temp;
+alter function party.trg_party_validate() security definer set search_path = party, public, pg_temp;
+alter function party.trg_team_member_validate() security definer set search_path = party, public, pg_temp;
+alter function party.trg_organization_owner() security definer set search_path = party, public, pg_temp;
+alter function party.trg_history() security definer set search_path = party, public, pg_temp;
+alter function party.parties_of_subject(text) security definer set search_path = party, public, pg_temp;
+alter function rights.party_has_grants(uuid) security definer set search_path = rights, cmdb, public, pg_temp;
+alter function rights.organization_granted(uuid) security definer set search_path = rights, cmdb, public, pg_temp;
 
 -- The checks that come first run as the caller: an end, a parent, a manager, a team or a person the caller cannot see
 -- is unknown, with the same message as an id that does not exist. For trusted callers they see everything, as the
@@ -444,27 +512,28 @@ set local search_path = cmdb, public;
 -- functions; these wrappers only change who runs them.
 create function impacted_by_set_full(p_cis uuid[], p_max_depth int default 10)
 returns table (ci_id uuid, depth int, path uuid[], via text[], severity text)
-language plpgsql stable security definer set search_path = cmdb, public as $$
+language plpgsql stable security definer set search_path = cmdb, public, pg_temp as $$
 begin
     return query select * from cmdb.impacted_by_set(p_cis, p_max_depth);
 end $$;
 
 create function ha_eval_full(p_failed uuid[], p_joint boolean default true)
 returns table (sid uuid, ci_id uuid, outcome text, reason text)
-language plpgsql stable security definer set search_path = cmdb, public as $$
+language plpgsql stable security definer set search_path = cmdb, public, pg_temp as $$
 begin
     return query select * from cmdb.ha_eval(p_failed, p_joint);
 end $$;
 
 create function single_points_of_failure_full(p_max_depth int default 50)
 returns table (ci_id uuid, spof_id uuid, outcome text, reason text, path uuid[])
-language plpgsql stable security definer set search_path = cmdb, public as $$
+language plpgsql stable security definer set search_path = cmdb, public, pg_temp as $$
 begin
     return query select * from cmdb.single_points_of_failure(p_max_depth);
 end $$;
 
--- Replaces cmdb.ha_eval of migration 0005: the reasons name an item the caller cannot see (rights.may_see_org) as
--- "an item of another organization" (the walk runs as the owner, see ha_eval_full). Otherwise the same.
+-- Replaces cmdb.ha_eval of migration 0005: the reasons name an item of an organization outside the caller's read scope
+-- as "an item of another organization" (the walk runs as the owner, see ha_eval_full), once: a reason that already
+-- starts with it does not get it twice. Otherwise the same.
 create or replace function ha_eval(p_failed uuid[], p_joint boolean default true)
 returns table (sid uuid, ci_id uuid, outcome text, reason text)
 language sql stable as $$
@@ -604,7 +673,10 @@ language sql stable as $$
     allrows as (
         select sid, id, outcome, reason from item
         union all
-        select i.sid, d.s, i.outcome, n.name || ': ' || i.reason
+        select i.sid, d.s, i.outcome,
+               case when n.name = 'an item of another organization'
+                         and i.reason like 'an item of another organization: %' then i.reason
+                    else n.name || ': ' || i.reason end
         from item i join dep d on d.t = i.id join live n on n.id = i.id
         join live s on s.id = d.s),
     ranked as (
@@ -688,4 +760,111 @@ begin
           where e.is_required and not (coalesce(i2.old_attrs, '{}') || i2.attrs) ? e.code
           group by i2.line) m
     where i.line = m.line;
+end $$;
+
+-- Replaces cmdb.import_cis_organization of migration 0014: the tree starts at the organizations whose parent the
+-- caller cannot see (as the organization tree of the API), not only at the roots, so a unit user names their own
+-- organization and a shared one, and a path starts at the first organization the caller sees. For trusted callers
+-- every parent is visible: the same as before. Otherwise the same.
+create or replace function import_cis_organization()
+returns void language plpgsql set search_path = cmdb, public as $$
+begin
+    with recursive tree(id, name, path, shown) as (
+        select o.id, o.name, lower(o.name), o.name
+        from party.organization_info o
+        where o.active
+          and (o.parent_id is null
+               or not exists (select 1 from party.organization_info x where x.id = o.parent_id))
+        union all
+        select o.id, o.name, t.path || '/' || lower(o.name), t.shown || '/' || o.name
+        from party.organization_info o join tree t on o.parent_id = t.id where o.active),
+    asked as (
+        select distinct i.org_text,
+               lower(array_to_string(array(select btrim(s) from unnest(string_to_array(i.org_text, '/')) s), '/'))
+                   as path
+        from imp i where i.org_text is not null),
+    matched as (
+        select a.org_text,
+               (select array_agg(t.id) from tree t where t.path = a.path) as by_path,
+               (select array_agg(t.id) from tree t where lower(t.name) = lower(a.org_text)) as by_name,
+               (select string_agg(format('"%s"', t.shown), ' or ' order by t.shown) from tree t
+                where lower(t.name) = lower(a.org_text)) as by_name_paths
+        from asked a)
+    update imp i set
+        org_id = case when cardinality(f.by_path) = 1 then f.by_path[1]
+                      when cardinality(f.by_name) = 1 then f.by_name[1] end,
+        messages = i.messages || case
+            when cardinality(f.by_path) = 1 or cardinality(f.by_name) = 1 then '{}'::text[]
+            when cardinality(f.by_name) > 1 then array[format(
+                '%s active organizations are named "%s": give its path from the root: %s',
+                cardinality(f.by_name), i.org_text, f.by_name_paths)]
+            else array[format('unknown organization "%s"', i.org_text)] end
+    from matched f
+    where i.org_text = f.org_text;
+end $$;
+
+-- 8. Organizations are changed by administrators -------------------------------------------------------------------
+
+set local search_path = party, public;
+
+-- Replaces party.trg_grants_guard of migration 0015: while the check of writes is on, the organizations are managed
+-- by administrators only (CMD03): a non-administrator (the `importer` role) may not create, change or delete an
+-- organization. Moving an organization (parent_id) changes the scope of every grant above or below it: an importer
+-- could move a shared organization under their own, or detach their own from its parent, and so widen their scope.
+-- A rename or a new organization could also tell them, through the unique names, which names exist outside their
+-- scope. Otherwise the same.
+create or replace function trg_grants_guard()
+returns trigger language plpgsql set search_path = party, public as $$
+declare
+    roles text := nullif(current_setting('cairn.roles', true), '');
+    checked boolean;
+    team uuid;
+begin
+    checked := roles is not null and not (roles::jsonb ? 'admin') and rights.scope_checked();
+    -- Nested: a row of party.team_member has no `kind`.
+    if tg_table_name = 'party' and checked then
+        if (tg_op <> 'DELETE' and new.kind = 'organization') or (tg_op <> 'INSERT' and old.kind = 'organization') then
+            raise exception 'only an administrator can create, change or delete an organization while access by '
+                            'organization is checked' using errcode = 'CMD03';
+        end if;
+    end if;
+    if tg_table_name = 'party' and tg_op = 'DELETE' then
+        if (old.kind = 'organization' and rights.organization_granted(old.id))
+           or (old.kind <> 'organization' and rights.party_has_grants(old.id)) then
+            raise exception 'this organization, team or person has access grants: remove them first'
+                using errcode = 'CMD01';
+        end if;
+        return old;
+    end if;
+    if not checked then
+        return coalesce(new, old);
+    end if;
+    if tg_table_name = 'party' then
+        if new.kind = 'person'
+           and ((tg_op = 'INSERT' and new.keycloak_subject is not null)
+                or (tg_op = 'UPDATE' and new.keycloak_subject is distinct from old.keycloak_subject)
+                or (tg_op = 'UPDATE' and new.keycloak_subject is not null and new.active and not old.active)) then
+            raise exception 'only an administrator can change the sign-in subject of a person while access by '
+                            'organization is checked' using errcode = 'CMD03';
+        end if;
+        if tg_op = 'UPDATE' and new.kind = 'team' and new.active and not old.active
+           and rights.party_has_grants(new.id) then
+            raise exception 'only an administrator can make a team with access grants active again'
+                using errcode = 'CMD03';
+        end if;
+        return new;
+    end if;
+    -- party.team_member: who is in a team. Changing the role of a member changes no scope.
+    if tg_op = 'UPDATE' then
+        return new;
+    elsif tg_op = 'INSERT' then
+        team := new.team_id;
+    else
+        team := old.team_id;
+    end if;
+    if rights.party_has_grants(team) then
+        raise exception 'only an administrator can change the members of a team with access grants'
+            using errcode = 'CMD03';
+    end if;
+    return coalesce(new, old);
 end $$;

@@ -27,9 +27,15 @@ everything.
 - Impact and the single points of failure walk the full graph and mask what
   the caller may not see: a count of hidden items, null ids in paths, no
   hidden names in reasons.
-- History: CI versions carry the owner when written (`ci_history.org_id`).
+- History: CI versions carry the owner when written (`ci_history.org_id`),
+  relationship versions the owners of their two ends
+  (`ci_rel_history.source_org_id`, `target_org_id`), party versions their
+  organizations (`party.history.org_ids`).
 - CSV import: a scoped caller matches a CI by class, name and organization;
-  the organization resolver sees only the organizations in scope.
+  the organization resolver sees only the organizations in scope, and an
+  organization whose parent is hidden starts a path.
+- While the check of writes is on, only administrators create, change or
+  delete organizations: a move in the tree would widen an importer's scope.
 - The two leaks left by step 2 are closed: an organization outside the scope
   gets the same CSV message as an unknown one, and `PATCH`/`DELETE
   /grants/{id}` answer 403 to a non-administrator before any lookup.
@@ -42,6 +48,7 @@ everything.
 
 Masking of `ci_ref` attributes that name an item of another organization (the
 id stays, the item answers 404); scoping writes to parties by organization
-(party writes stay role-based, as in step 2); the audit log and the jobs
-(readable by the provider only, as before); an impact view in the web UI
+(writes to teams and people stay role-based, as in step 2); the audit log
+(administrators and the RSSI, as before) and the jobs (every Cairn role, no
+data of an organization); an impact view in the web UI
 (there is none yet).
