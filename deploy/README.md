@@ -200,8 +200,7 @@ Good to know:
   uses temporary tables). Migration 0016 also adds a stored generated column
   to `cmdb.ci_history`: PostgreSQL rewrites that table under an exclusive
   lock, so CI writes wait until it ends. On a large history, upgrade in a
-  quiet moment.
-  The script still deploys its own
+  quiet moment. The script still deploys its own
   Keycloak; using a company Keycloak there needs new settings (not built yet),
   or `CAIRN_SIGN_IN=off`.
 - **Something else** (plain Kubernetes, a VM with Podman, ...): add

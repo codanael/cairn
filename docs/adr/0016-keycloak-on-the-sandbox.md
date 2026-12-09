@@ -1,7 +1,7 @@
 # ADR 0016: A Keycloak of our own on the OpenShift sandbox
 
-- Status: proposed (the image is an exception to ADR 0005 and needs the
-  owner's approval, see below)
+- Status: accepted (the image is an exception to ADR 0005; the owner
+  approved it on 2026-12-09 in the project thread)
 - Date: 2026-12-08
 
 ## Context
@@ -46,7 +46,7 @@ Storage:
   (`cairn-keycloak:26.8.2-410dba71`), so a new pin changes the Deployment
   and rolls out. We build no image
   from it, so `ci/check_base_images.py` is not involved. **This is an
-  exception to ADR 0005 and needs the owner's approval.** Why: no hardened
+  exception to ADR 0005, approved by the owner on 2026-12-09.** Why: no hardened
   Keycloak image exists, and the Red Hat build of Keycloak needs a Red Hat
   registry account that the repository does not have. It is for the sandbox
   only. **When the owner adds the `REDHAT_REGISTRY_*` secrets, swap to the

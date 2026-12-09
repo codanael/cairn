@@ -258,7 +258,7 @@ def test_the_keycloak_image_is_pinned_by_digest_and_copied_to_the_cluster_regist
     deps = text(ROOT / "docs" / "dependencies.md")
     row = next(line for line in deps.splitlines() if "quay.io/keycloak/keycloak" in line)
     assert source in row and INDEX_DIGEST in row
-    assert "Needs owner approval" in row and "ADR 0005" in row
+    assert "Approved by the owner" in row and "ADR 0005" in row
     adr = text(ROOT / "docs" / "adr" / "0016-keycloak-on-the-sandbox.md")
     assert "sha256:410dba71" in adr and "sha256:b12c63c2" in adr and "26.8.2-410dba71" in adr
 
