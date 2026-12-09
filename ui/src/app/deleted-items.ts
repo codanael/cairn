@@ -9,7 +9,7 @@ import { classOptions, errorText, words } from './format';
 const PAGE_SIZE = 50;
 
 /**
- * The deleted items the user may read (`/deleted`), the latest deleted first, with who deleted them and why (ADR 0026).
+ * The deleted items the user may read (`/deleted`), the latest deleted first, with who deleted them and why (ADR 0027).
  * Each one opens its page, where those who may delete items of its class can restore it.
  */
 @Component({

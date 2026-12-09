@@ -1,4 +1,4 @@
--- Lifecycle transitions, retired items hidden by default, and restore of deleted items (roadmap 3.6, ADR 0026).
+-- Lifecycle transitions, retired items hidden by default, and restore of deleted items (roadmap 3.6, ADR 0027).
 --
 -- 1. Allowed lifecycle transitions ("state machine"). An administrator gives a class the list of the changes of
 --    lifecycle its items may make (`cmdb.lifecycle_transition`: from, to). The rules of a class hold for its
@@ -13,7 +13,7 @@
 --    (`lifecycle_state.is_obsolete`): Retired and Disposed are. The list of CIs, the search, the pickers that use it
 --    and the duplicates report leave obsolete items out unless the client asks for them (`include_obsolete`); the
 --    end-of-support report already left them out. An obsolete item stays live: it keeps its values under the
---    uniqueness rules (ADR 0023), its relationships and its history, and its page opens by its link.
+--    uniqueness rules (ADR 0024), its relationships and its history, and its page opens by its link.
 -- 3. Deleted items and restore ("archive mode"). `cmdb.restore_ci` brings a deleted item back, as the caller:
 --    - it needs the `delete` right on the class (rights.trg_ci_rights) and write access to the organization of the item
 --      (migration 0015); the owner must be active (migration 0014);
@@ -46,7 +46,7 @@ set local search_path = cmdb, public;
 -- A constant default: no row is rewritten.
 alter table lifecycle_state add column is_obsolete boolean not null default false;
 comment on column lifecycle_state.is_obsolete is
-    'Items in this state are left out of lists, search, pickers and reports unless asked for (ADR 0026)';
+    'Items in this state are left out of lists, search, pickers and reports unless asked for (ADR 0027)';
 update lifecycle_state set is_obsolete = true where code in ('retired', 'disposed');
 
 -- The list of deleted items, newest first (GET /deleted-cis).
@@ -62,7 +62,7 @@ create table lifecycle_transition (
     check (from_state <> to_state)
 );
 comment on table lifecycle_transition is
-    'The changes of lifecycle the items of a class (and of its subclasses without rules) may make (ADR 0026)';
+    'The changes of lifecycle the items of a class (and of its subclasses without rules) may make (ADR 0027)';
 
 -- The rules hold no data of an organization: every role reads them, also as cairn_scoped (the trigger below runs as
 -- the caller). The policy lets every row through; it is there so that every table cairn_scoped reads has row level

@@ -19,7 +19,7 @@ const STATES: LifecycleState[] = [
   { code: 'retired', label: 'Retired', is_operational: false, is_obsolete: true },
 ];
 
-/** FakeApi with the calls of lifecycle rules, deleted items and restore (ADR 0026). */
+/** FakeApi with the calls of lifecycle rules, deleted items and restore (ADR 0027). */
 class LifecycleApi extends FakeApi {
   override states = STATES;
   deleted: DeletedCiPage = { items: [], total: 0, limit: 50, offset: 0 };

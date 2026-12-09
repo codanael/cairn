@@ -182,7 +182,7 @@ export class CiList {
   protected readonly cls = signal('');
   protected readonly organization = signal('');
   protected readonly withSubs = signal(true);
-  /** `?retired=show`: also the retired and disposed items, left out by default (ADR 0026). */
+  /** `?retired=show`: also the retired and disposed items, left out by default (ADR 0027). */
   protected readonly showRetired = signal(false);
   protected readonly criticality = signal<string>('');
   protected readonly criticalities = CRITICALITIES;

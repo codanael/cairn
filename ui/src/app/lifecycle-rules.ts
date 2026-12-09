@@ -15,7 +15,7 @@ export interface RuleLine {
 }
 
 /**
- * The rules that hold for a class (ADR 0026): its own, or those of the nearest class above it with rules; null when
+ * The rules that hold for a class (ADR 0027): its own, or those of the nearest class above it with rules; null when
  * none has rules (every change is allowed).
  */
 export function effectiveRules(model: Metamodel, code: string, all: LifecycleTransitions[]): LifecycleTransitions | null {

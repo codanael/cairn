@@ -510,7 +510,7 @@ class LifecycleState(BaseModel):
     is_obsolete: bool = Field(
         default=False,
         description="CIs in this state (Retired, Disposed) are left out of lists, search and reports unless asked for "
-        "(ADR 0026); they stay live",
+        "(ADR 0027); they stay live",
     )
 
 
@@ -713,7 +713,7 @@ async def list_cis(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> CIPage:
     """A page of CIs that are not deleted, sorted by name, with the total count. CIs in an obsolete lifecycle state
-    (Retired, Disposed) are left out unless `include_obsolete` (ADR 0026); they still open by their id."""
+    (Retired, Disposed) are left out unless `include_obsolete` (ADR 0027); they still open by their id."""
     params: dict[str, object] = {"q": q or None, "class": class_ or None, "limit": limit, "offset": offset}
     if criticality:
         params["criticality"] = criticality
@@ -1686,8 +1686,8 @@ class MetamodelChange(BaseModel):
     id: int = Field(description="The version of the metamodel after this change")
     at: datetime
     kind: Literal["class", "attribute", "rel_type", "rel_rule", "rel_attribute", "lifecycle_transition"] = Field(
-        description="`rel_attribute`: an attribute of a relationship type (ADR 0024); `lifecycle_transition`: an "
-        "allowed change of lifecycle (ADR 0026)"
+        description="`rel_attribute`: an attribute of a relationship type (ADR 0025); `lifecycle_transition`: an "
+        "allowed change of lifecycle (ADR 0027)"
     )
     item: str = Field(
         description="What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`, "
@@ -2916,7 +2916,7 @@ async def duplicates(
 ) -> DuplicatesReport:
     """Pairs of live CIs you may read that may be the same thing: they share an identifier, or they are of the same
     class with the same or a very similar name. A candidate, never a merge: check each pair. CIs in an obsolete
-    lifecycle state are left out unless `include_obsolete` (ADR 0026)."""
+    lifecycle state are left out unless `include_obsolete` (ADR 0027)."""
     params = {"class": class_ or None, "limit": limit, "offset": offset}
     sql = store.duplicates_sql(include_obsolete=include_obsolete)
     async with store.session(request) as s:
@@ -2924,7 +2924,7 @@ async def duplicates(
     return DuplicatesReport.model_validate(_or_422(row, "class"))
 
 
-# --- Lifecycle transitions and deleted items (ADR 0026) --------------------------------------------------------------
+# --- Lifecycle transitions and deleted items (ADR 0027) --------------------------------------------------------------
 
 _TRANSITION_ERRORS: dict[int | str, dict[str, object]] = {
     403: {"description": "Only an administrator changes the lifecycle transitions"},
@@ -3121,7 +3121,7 @@ async def restore_relationship(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> Relationship:
-    """Bring one deleted relationship back, for example one that the restore of its CI left deleted (ADR 0026). Both
+    """Bring one deleted relationship back, for example one that the restore of its CI left deleted (ADR 0027). Both
     ends must be live. The same checks as adding it: the `link` right, write access to the organization of one end
     with read access to the other, and the relationship rules. A relationship to an item you may not read is
     unknown (404)."""

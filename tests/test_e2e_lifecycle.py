@@ -1,4 +1,4 @@
-"""End-to-end UI tests of lifecycle rules, retired items and deleted items (roadmap 3.6, ADR 0026).
+"""End-to-end UI tests of lifecycle rules, retired items and deleted items (roadmap 3.6, ADR 0027).
 
 Same harness as tests/test_e2e_ui.py (sign-in off, so the user is an administrator); the module-scoped fixtures give
 this file its own database. Every item a test writes has a name that starts with `e2e-life-`. The tests run in order:

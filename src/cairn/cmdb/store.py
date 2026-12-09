@@ -582,7 +582,7 @@ end
 #   ci_os_model).
 # - `eol`: a list of end-of-support statuses (`cmdb.eol_status`).
 # Without `include_obsolete`, the CIs in an obsolete lifecycle state (Retired, Disposed: `lifecycle_state.is_obsolete`,
-# ADR 0026) are left out.
+# ADR 0027) are left out.
 _LIST_CIS = """
 with cls as (select path from cmdb.ci_class where code = %(class)s::text),{orgs}
 hit as (
@@ -628,7 +628,7 @@ _MODEL = """
       and (c.product_model_id = %(product_model)s::uuid or c.os_model_id = %(product_model)s::uuid)"""
 _EOL = """
       and cmdb.eol_status(cmdb.ci_end_of_support(c.product_model_id, c.os_model_id)) = any (%(eol)s::text[])"""
-# The CIs in an obsolete lifecycle state (migration 0031, ADR 0026) are left out: a constant fragment, no parameter.
+# The CIs in an obsolete lifecycle state (migration 0031, ADR 0027) are left out: a constant fragment, no parameter.
 _NOT_OBSOLETE = """
       and c.lifecycle not in (select s.code from cmdb.lifecycle_state s where s.is_obsolete)"""
 
@@ -1227,7 +1227,7 @@ UNIQUENESS_RULE_HISTORY = "select cmdb.uniqueness_rule_history_list(%(limit)s)"
 # `class` (with its subclasses) limits both items; null when that class does not exist. One page, the pairs with a
 # shared identifier first, and the total (pairs is computed once). The documents of the items of the page are one
 # jsonb object by id: a join there made the planner expect a million rows and compile the query (JIT, 100 ms).
-# Items in an obsolete lifecycle state (migration 0031, ADR 0026) are left out, unless asked for (`duplicates_sql`).
+# Items in an obsolete lifecycle state (migration 0031, ADR 0027) are left out, unless asked for (`duplicates_sql`).
 _DUPLICATES = """
 with cls as (select path from cmdb.ci_class where code = %(class)s::text),
 live as materialized (
@@ -1326,7 +1326,7 @@ def duplicates_sql(*, include_obsolete: bool = False) -> str:
 DUPLICATES = duplicates_sql()
 
 
-# --- Lifecycle transitions and deleted items (migration 0031, ADR 0026) ----------------------------------------------
+# --- Lifecycle transitions and deleted items (migration 0031, ADR 0027) ----------------------------------------------
 
 LIFECYCLE_TRANSITIONS = "select cmdb.lifecycle_transitions()"
 # Null when the class does not exist (404).

@@ -44,7 +44,7 @@ export const catalogHistory = <ThrowOnError extends boolean = false>(options?: O
  * List Cis
  *
  * A page of CIs that are not deleted, sorted by name, with the total count. CIs in an obsolete lifecycle state
- * (Retired, Disposed) are left out unless `include_obsolete` (ADR 0026); they still open by their id.
+ * (Retired, Disposed) are left out unless `include_obsolete` (ADR 0027); they still open by their id.
  */
 export const listCis = <ThrowOnError extends boolean = false>(options?: Options<ListCisData, ThrowOnError>): RequestResult<ListCisResponses, ListCisErrors, ThrowOnError> => (options?.client ?? client).get<ListCisResponses, ListCisErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1353,7 +1353,7 @@ export const updateRelationship = <ThrowOnError extends boolean = false>(options
 /**
  * Restore Relationship
  *
- * Bring one deleted relationship back, for example one that the restore of its CI left deleted (ADR 0026). Both
+ * Bring one deleted relationship back, for example one that the restore of its CI left deleted (ADR 0027). Both
  * ends must be live. The same checks as adding it: the `link` right, write access to the organization of one end
  * with read access to the other, and the relationship rules. A relationship to an item you may not read is
  * unknown (404).
@@ -1369,7 +1369,7 @@ export const restoreRelationship = <ThrowOnError extends boolean = false>(option
  *
  * Pairs of live CIs you may read that may be the same thing: they share an identifier, or they are of the same
  * class with the same or a very similar name. A candidate, never a merge: check each pair. CIs in an obsolete
- * lifecycle state are left out unless `include_obsolete` (ADR 0026).
+ * lifecycle state are left out unless `include_obsolete` (ADR 0027).
  */
 export const duplicates = <ThrowOnError extends boolean = false>(options?: Options<DuplicatesData, ThrowOnError>): RequestResult<DuplicatesResponses, DuplicatesErrors, ThrowOnError> => (options?.client ?? client).get<DuplicatesResponses, DuplicatesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

@@ -460,7 +460,7 @@ export class ApiService {
     return unwrap(() => restoreCi({ path: { ci_id: id }, headers: changeHeaders(change) }));
   }
 
-  /** The changes of lifecycle the items of a class may make (ADR 0026). */
+  /** The changes of lifecycle the items of a class may make (ADR 0027). */
   classLifecycleTransitions(classCode: string): Promise<ClassLifecycleTransitions> {
     return unwrap(() => classLifecycleTransitions({ path: { code: classCode } }));
   }

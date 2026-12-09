@@ -167,7 +167,7 @@ items come after 2.2 and before 2.4.
   and disposed items left out of lists, search, pickers and reports unless
   asked for, a "Deleted items" page, and a restore that checks the rights,
   the uniqueness rules and the relationship rules again
-  ([ADR 0026](adr/0026-lifecycle-transitions-retired-and-deleted-items.md)).
+  ([ADR 0027](adr/0027-lifecycle-transitions-retired-and-deleted-items.md)).
 
 ### Phase 4: reconciliation from several sources
 

@@ -1,4 +1,4 @@
-"""Lifecycle transitions, retired items hidden by default, and deleted items with restore (roadmap 3.6, ADR 0026,
+"""Lifecycle transitions, retired items hidden by default, and deleted items with restore (roadmap 3.6, ADR 0027,
 migration 0031).
 
 Administrators say which changes of lifecycle the items of a class may make; the rules of a class hold for its
@@ -337,7 +337,7 @@ def test_ac5_restore_checks_the_uniqueness_rules_again(database: str) -> None:
         ok(await api("POST", "/uniqueness-rules", body=body, headers=ACTOR), 201)
         old = await new_ci(api, "server", "web-1", "active")
         assert (await api("DELETE", f"/cis/{old}", headers=ACTOR)).status == 204
-        # A deleted item gives its values back (ADR 0023): a new one takes the name.
+        # A deleted item gives its values back (ADR 0024): a new one takes the name.
         await new_ci(api, "server", "WEB-1", "active")
         refused(await api("POST", f"/cis/{old}/restore", headers=ACTOR), 409, "already used by", "WEB-1")
         assert ok(await api("GET", f"/cis/{old}"))["deleted_at"] is not None

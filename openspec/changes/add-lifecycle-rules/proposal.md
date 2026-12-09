@@ -5,7 +5,7 @@
 Roadmap item 3.6 [State machine; Obsolescence flag; Archive mode]. Any change
 of lifecycle was allowed, the lists showed retired items with the others, and a
 deleted item could only be brought back with SQL. Decisions in
-[ADR 0026](../../../docs/adr/0026-lifecycle-transitions-retired-and-deleted-items.md).
+[ADR 0027](../../../docs/adr/0027-lifecycle-transitions-retired-and-deleted-items.md).
 
 ## What changes
 

@@ -252,7 +252,7 @@ export class CiForm {
   private readonly labels = signal(new Map<string, string>());
   protected readonly states = signal<LifecycleState[]>([]);
   /**
-   * The states an existing item may go to from the state it is in (ADR 0026), or null when every change is allowed
+   * The states an existing item may go to from the state it is in (ADR 0027), or null when every change is allowed
    * (no rules, a new item, or the rules could not be read: the server still decides).
    */
   private readonly allowedTargets = signal<Set<string> | null>(null);

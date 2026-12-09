@@ -3669,7 +3669,7 @@
           },
           "is_obsolete": {
             "default": false,
-            "description": "CIs in this state (Retired, Disposed) are left out of lists, search and reports unless asked for (ADR 0026); they stay live",
+            "description": "CIs in this state (Retired, Disposed) are left out of lists, search and reports unless asked for (ADR 0027); they stay live",
             "title": "Is Obsolete",
             "type": "boolean"
           },
@@ -4857,7 +4857,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "`rel_attribute`: an attribute of a relationship type (ADR 0024); `lifecycle_transition`: an allowed change of lifecycle (ADR 0026)",
+            "description": "`rel_attribute`: an attribute of a relationship type (ADR 0025); `lifecycle_transition`: an allowed change of lifecycle (ADR 0027)",
             "enum": [
               "class",
               "attribute",
@@ -8928,7 +8928,7 @@
     },
     "/cis": {
       "get": {
-        "description": "A page of CIs that are not deleted, sorted by name, with the total count. CIs in an obsolete lifecycle state\n(Retired, Disposed) are left out unless `include_obsolete` (ADR 0026); they still open by their id.",
+        "description": "A page of CIs that are not deleted, sorted by name, with the total count. CIs in an obsolete lifecycle state\n(Retired, Disposed) are left out unless `include_obsolete` (ADR 0027); they still open by their id.",
         "operationId": "list_cis",
         "parameters": [
           {
@@ -18986,7 +18986,7 @@
     },
     "/relationships/{rel_id}/restore": {
       "post": {
-        "description": "Bring one deleted relationship back, for example one that the restore of its CI left deleted (ADR 0026). Both\nends must be live. The same checks as adding it: the `link` right, write access to the organization of one end\nwith read access to the other, and the relationship rules. A relationship to an item you may not read is\nunknown (404).",
+        "description": "Bring one deleted relationship back, for example one that the restore of its CI left deleted (ADR 0027). Both\nends must be live. The same checks as adding it: the `link` right, write access to the organization of one end\nwith read access to the other, and the relationship rules. A relationship to an item you may not read is\nunknown (404).",
         "operationId": "restore_relationship",
         "parameters": [
           {
@@ -19119,7 +19119,7 @@
     },
     "/reports/duplicates": {
       "get": {
-        "description": "Pairs of live CIs you may read that may be the same thing: they share an identifier, or they are of the same\nclass with the same or a very similar name. A candidate, never a merge: check each pair. CIs in an obsolete\nlifecycle state are left out unless `include_obsolete` (ADR 0026).",
+        "description": "Pairs of live CIs you may read that may be the same thing: they share an identifier, or they are of the same\nclass with the same or a very similar name. A candidate, never a merge: check each pair. CIs in an obsolete\nlifecycle state are left out unless `include_obsolete` (ADR 0027).",
         "operationId": "duplicates",
         "parameters": [
           {

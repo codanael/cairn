@@ -486,7 +486,7 @@ export class CiDetail {
     focusSoon('delete-ci');
   }
 
-  /** Restoring needs the right to delete items of the class, and write access to its organization (ADR 0026). */
+  /** Restoring needs the right to delete items of the class, and write access to its organization (ADR 0027). */
   protected mayRestore(c: Ci): boolean {
     return this.rights.canWriteOrg(c.organization_id) && this.rights.can('delete', c.class);
   }
@@ -714,7 +714,7 @@ function historyRows(versions: Version[], contacts: ContactVersion[]): HistoryRo
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-/** Why a restore failed, in words: a value another item holds now, or a rule, or the rights (ADR 0026). */
+/** Why a restore failed, in words: a value another item holds now, or a rule, or the rights (ADR 0027). */
 export function restoreErrorText(status: number | null, detail: string): string {
   if (status === 409 && !detail.includes('already')) {
     return 'The item is not deleted any more. Open it again to see it.';

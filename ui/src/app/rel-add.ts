@@ -105,7 +105,7 @@ export class RelAdd {
   protected readonly failure = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly query = signal('');
-  /** Also offer the retired and disposed items, left out by default (ADR 0026), so a link to one stays possible
+  /** Also offer the retired and disposed items, left out by default (ADR 0027), so a link to one stays possible
    * (for example to the item it replaced). */
   protected readonly showRetired = signal(false);
   protected readonly words = words;

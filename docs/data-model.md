@@ -209,4 +209,4 @@ out unless asked for, but they stay live and keep their values. A deleted item
 can be restored by someone who may delete items of its class: its values must
 still be free under the uniqueness rules, and its relationships come back when
 the relationship rules still allow them
-([ADR 0026](adr/0026-lifecycle-transitions-retired-and-deleted-items.md)).
+([ADR 0027](adr/0027-lifecycle-transitions-retired-and-deleted-items.md)).

@@ -1,4 +1,4 @@
-# ADR 0026: Lifecycle transitions, retired items hidden by default, and restore of deleted items
+# ADR 0027: Lifecycle transitions, retired items hidden by default, and restore of deleted items
 
 - Status: proposed
 - Date: 2026-12-09
@@ -43,7 +43,7 @@ it needs.
 - **"Retired" is a flag of the lifecycle state.** `lifecycle_state.is_obsolete`
   is true for Retired and Disposed. iTop has a rule per class; one flag per
   state is enough for the states Cairn has, and stays data. An obsolete item
-  stays live: it keeps its values under the uniqueness rules (ADR 0023), its
+  stays live: it keeps its values under the uniqueness rules (ADR 0024), its
   relationships, its history and its page.
   - `GET /cis` (the list, the search, and the pickers that use it) and
     `GET /reports/duplicates` leave obsolete items out unless
@@ -62,10 +62,10 @@ it needs.
   - **Right:** restoring needs the `delete` right on the class, the right that
     took the item away (`rights.trg_ci_rights`), and write access to its
     organization (migration 0015). The owner must still be active.
-  - **Uniqueness:** a deleted item gives its values back (ADR 0023). On
+  - **Uniqueness:** a deleted item gives its values back (ADR 0024). On
     restore the trigger of migration 0022 takes them again; a value another
     item holds now is refused with CMD05 (409) and nothing is restored. This
-    keeps both rules of ADR 0023 true: retired items keep their values,
+    keeps both rules of ADR 0024 true: retired items keep their values,
     deleted items free them.
   - **Attributes:** they are checked again, as on every write (a type or a
     required attribute changed since the delete gives 422).

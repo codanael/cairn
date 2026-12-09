@@ -2123,7 +2123,7 @@ export type LifecycleState = {
     /**
      * Is Obsolete
      *
-     * CIs in this state (Retired, Disposed) are left out of lists, search and reports unless asked for (ADR 0026); they stay live
+     * CIs in this state (Retired, Disposed) are left out of lists, search and reports unless asked for (ADR 0027); they stay live
      */
     is_obsolete?: boolean;
     /**
@@ -2895,7 +2895,7 @@ export type MetamodelChange = {
     /**
      * Kind
      *
-     * `rel_attribute`: an attribute of a relationship type (ADR 0024); `lifecycle_transition`: an allowed change of lifecycle (ADR 0026)
+     * `rel_attribute`: an attribute of a relationship type (ADR 0025); `lifecycle_transition`: an allowed change of lifecycle (ADR 0027)
      */
     kind: 'class' | 'attribute' | 'rel_type' | 'rel_rule' | 'rel_attribute' | 'lifecycle_transition';
     /**

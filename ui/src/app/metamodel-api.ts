@@ -48,7 +48,7 @@ export class MetamodelApi {
     return unwrap(() => getMetamodel());
   }
 
-  /** The classes with lifecycle rules of their own, parents first (ADR 0026). */
+  /** The classes with lifecycle rules of their own, parents first (ADR 0027). */
   lifecycleTransitions(): Promise<LifecycleTransitions[]> {
     return unwrap(() => listLifecycleTransitions());
   }
