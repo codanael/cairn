@@ -12,6 +12,7 @@ import { CiContacts } from './ci-contacts';
 import { CiImpact } from './ci-impact';
 import { RelAdd } from './rel-add';
 import { RelEdit } from './rel-attributes';
+import { GroupMembers } from './group-members';
 import { RackUnits } from './rack-units';
 import { SubnetAddressList } from './subnet-addresses';
 import { Markdown } from './markdown';
@@ -58,7 +59,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, SubnetAddressList, RackUnits],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -284,6 +285,9 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
       }
       @if (isUnder(c.class, 'subnet')) {
         <app-subnet-addresses [ciId]="c.id" [rels]="currentRels()" />
+      }
+      @if (isUnder(c.class, 'ci_group')) {
+        <app-group-members [name]="c.name" [rels]="currentRels()" [labels]="labelMap()" />
       }
 
       @if (!c.deleted_at && rights.can('link') && rights.canWriteOrg(c.organization_id)) {

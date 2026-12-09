@@ -174,6 +174,9 @@ Small packs of classes come with Cairn as metamodel data, one migration each
   `end_user_device` items; a global rule on the IMEI is suggested. The
   person who uses one is a contact with the role `device_user`; software
   runs on a PC.
+- **CI groups.** A `ci_group` (an application landscape, a patch group, a
+  project) has members: any CI may be `in_group` any number of groups, and a
+  group may be in a group. Membership carries no impact.
 
 ## Tenancy
 

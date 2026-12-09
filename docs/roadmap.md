@@ -158,7 +158,8 @@ items come after 2.2 and before 2.4.
   enclosures as places, positions in units on `located_in`, PDUs and power
   sources, and the units on the page of a rack. End-user devices:
   migration 0029, PCs, phones, tablets and peripherals, with their user as a
-  contact.
+  contact. CI groups: migration 0030, groups of any CIs with the type
+  `in_group`, and the members on the page of a group.
 - 3.6 Allowed lifecycle transitions, retired items hidden by default, and a
   view of deleted items with restore [State machine; Obsolescence flag;
   Archive mode].

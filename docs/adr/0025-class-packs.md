@@ -220,6 +220,26 @@ or DHCP and does not hand out free addresses (roadmap, "Not planned").
 - Laptops are in the estate but not a priority of the vision; the pack is
   small on purpose, and the connectors (Tanium, AD) of phase 4 will fill it.
 
+## CI groups (migration 0030)
+
+- One class, `ci_group`, with a kind (lookup list `group_kind`: application
+  landscape, patch group, maintenance window, project, other) and a purpose.
+  A group is a CI, so it has an owner, contacts, documents and history.
+- **Membership is a new type `in_group`** ("is in group" / "has member"),
+  from the member to the group, with one rule: any CI to a group, no limit.
+  A group may be in another group. Its impact is `none`: being grouped says
+  nothing about what fails with what, so impact, the HA state and the graph
+  do not follow it. `member_of` is not reused: it means a cluster member and
+  carries redundancy (ADR 0007).
+- Product owners may delete groups (they create, update and link them
+  through the `ci` right).
+- A CI cannot be linked to itself. The database refused it already with a
+  check, but the API answered 500; it now answers 422 for every type.
+- The page of a group shows its members by class, with a count (no new chunk;
+  the members come from the relationships the page reads already).
+- Not done: members of nested groups are not expanded, and nothing stops a
+  loop of groups (A in B, B in A). With no impact, a loop harms no walk.
+
 ## Consequences
 
 - Most packs need no API or screen change: the item page, the forms, the CSV

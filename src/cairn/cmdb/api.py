@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from cairn.auth.api import identity
 from cairn.cmdb import csv_rows, store
@@ -187,6 +187,13 @@ class RelationshipIn(BaseModel):
         default_factory=dict,
         description="Attributes the relationship type defines (ADR 0025, `GET /metamodel`), each of its type",
     )
+
+    @model_validator(mode="after")
+    def two_ends(self) -> RelationshipIn:
+        """A CI is never linked to itself (a group in itself, ADR 0025); the database refuses it too."""
+        if self.source_id == self.target_id:
+            raise ValueError("a relationship links two different CIs")
+        return self
 
 
 class RelationshipPatch(BaseModel):

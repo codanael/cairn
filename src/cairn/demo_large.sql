@@ -38,6 +38,7 @@
 --   storage            54    per datacenter an array and a NAS; 40 volumes mounted by database servers, 10 shares
 --   racks and power    18    a rack per room with a blade enclosure in units 10-19 and 2 PDUs; a UPS per datacenter
 --   end-user devices   34    20 PCs, 10 phones, 4 printers of the business units; software 001 runs on every PC
+--   ci_group            5    4 patch groups of 100 VMs each; a billing landscape with applications 0001-0010
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
@@ -623,6 +624,38 @@ from generate_series(1, 20) as n
 join cmdb.rel_type t on t.code = 'runs_on'
 join cmdb.ci s on s.name = 'demo-big-sw-001' and s.deleted_at is null
 join cmdb.ci g on g.name = 'demo-big-pc-' || to_char(n, 'FM00') and g.deleted_at is null
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Class pack: CI groups (migration 0030, ADR 0025). Patch groups demo-big-patch-1 to -4: VM n (0001-0400) is in
+-- group n mod 4 + 1, 100 VMs each. The landscape demo-big-landscape-billing holds applications 0001-0010 and
+-- service 001.
+insert into cmdb.ci (class_id, name, lifecycle, attrs)
+select k.id, v.name, 'active', v.attrs
+from (
+    select 'demo-big-patch-' || n as name,
+           jsonb_build_object('group_kind', 'patch_group', 'purpose', 'VMs patched in wave ' || n) as attrs
+    from generate_series(1, 4) as n
+    union all
+    select 'demo-big-landscape-billing',
+           '{"group_kind": "application_landscape", "purpose": "The billing applications and their service"}'::jsonb) v
+join cmdb.ci_class k on k.code = 'ci_group'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
+select t.id, s.id, g.id
+from (
+    select 'demo-big-vm-' || to_char(n, 'FM0000') as source, 'demo-big-patch-' || (n % 4 + 1) as target
+    from generate_series(1, 400) as n
+    union all
+    select 'demo-big-app-' || to_char(n, 'FM0000'), 'demo-big-landscape-billing'
+    from generate_series(1, 10) as n
+    union all
+    select 'demo-big-svc-001', 'demo-big-landscape-billing') v
+join cmdb.rel_type t on t.code = 'in_group'
+join cmdb.ci s on s.name = v.source and s.deleted_at is null
+join cmdb.ci g on g.name = v.target and g.deleted_at is null
 where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
