@@ -36,15 +36,16 @@ const PAGE_SIZE = 50;
           placeholder="Part of a name"
         />
       </label>
-      <label>
-        Class
-        <select #choice (change)="onClass(choice.value)">
+      <!-- Not a wrapping label: its name would include every class, so "Name" would match a class like "Namespace". -->
+      <div class="field">
+        <label for="ci-list-class">Class</label>
+        <select id="ci-list-class" #choice (change)="onClass(choice.value)">
           <option value="" [selected]="!cls()">All classes</option>
           @for (c of options(); track c.code) {
             <option [value]="c.code" [selected]="c.code === cls()" [style.padding-left.em]="c.depth * 1.5">{{ c.label }}</option>
           }
         </select>
-      </label>
+      </div>
       <label>
         Criticality
         <select #crit (change)="onCriticality(crit.value)">

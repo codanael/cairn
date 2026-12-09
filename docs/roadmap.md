@@ -147,6 +147,9 @@ items come after 2.2 and before 2.4.
   power; end-user devices; CI groups [Containers; Database schemas; Network
   devices; IP address management (inventory only); Storage; Racks;
   End-user devices; CI groups].
+  Containers and images: migration 0024
+  ([ADR 0025](adr/0025-class-packs.md)): container platforms, namespaces and
+  images with a digest, and the type `uses_image`.
 - 3.6 Allowed lifecycle transitions, retired items hidden by default, and a
   view of deleted items with restore [State machine; Obsolescence flag;
   Archive mode].

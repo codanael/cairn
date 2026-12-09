@@ -139,6 +139,18 @@ codes, wrong types and missing required values. A change of the values is a
 change of the relationship: same rights, same organization rules, same
 history ([ADR 0025](adr/0025-attributes-on-relationships.md)).
 
+## Class packs
+
+Small packs of classes come with Cairn as metamodel data, one migration each
+([ADR 0025](adr/0025-class-packs.md)).
+
+- **Containers and images.** A `container_platform` (an OpenShift or
+  Kubernetes cluster) has its nodes as members. A
+  `namespace` runs on one platform, and an OpenShift workload in one
+  namespace. A workload or an application instance `uses_image` a
+  `container_image`, whose digest is an identifier (`image_digest`; a
+  global rule is suggested). A bad image impacts who uses it.
+
 ## Tenancy
 
 Every CI belongs to one organization of the party tree, its owner

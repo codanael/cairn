@@ -28,6 +28,11 @@
 --                            critical, high, medium, low in turn (001 critical); applications 0005, 0010, ... high
 --   software          400    each installed on (runs on) 8 hosts; prod instances depend on one of 001-040
 --
+-- Class packs (ADR 0025), each in its own block below:
+--   container_platform  2    demo-big-ocpc-1 and 2, with the OpenShift node VMs as members
+--   namespace          20    on the platforms; each OpenShift workload runs in one
+--   container_image    40    each with a digest; each workload uses one
+--
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
 --
@@ -312,6 +317,60 @@ from (
     from generate_series(1, 2100) as n) v
 join cmdb.ci c on c.name = v.name and c.deleted_at is null
 where not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = v.kind);
+
+-- Class pack: containers and images (migration 0024, ADR 0025). Platform p (1, 2) has the OpenShift node VMs of its
+-- parity (2041-2100) as members; namespace n (01-20) runs on platform n mod 2 + 1; workload o runs in namespace
+-- (o - 1) mod 20 + 1 and uses image (o - 1) mod 40 + 1 in its container `main`; every image has a digest.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'container_platform' as class_code, 'demo-big-ocpc-' || n as name,
+           jsonb_build_object('distribution', 'openshift', 'platform_version', '4.16',
+                              'api_url', 'https://api.ocpc-' || n || '.demo.invalid:6443') as attrs
+    from generate_series(1, 2) as n
+    union all
+    select 'namespace', 'demo-big-ns-' || to_char(n, 'FM00'), '{}'::jsonb from generate_series(1, 20) as n
+    union all
+    select 'container_image', 'demo-big-img-' || to_char(n, 'FM00'),
+           jsonb_build_object('registry', 'registry.demo.invalid', 'repository', 'demo/app-' || to_char(n, 'FM00'),
+                              'tag', '1.' || n % 7)
+    from generate_series(1, 40) as n) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)
+with
+links as (
+    select 'member_of' as rel, 'demo-big-vm-' || to_char(n, 'FM0000') as source, 'demo-big-ocpc-' || (n % 2 + 1) as target,
+           '{}'::jsonb as attrs
+    from generate_series(2041, 2100) as n
+    union all
+    select 'runs_on', 'demo-big-ns-' || to_char(n, 'FM00'), 'demo-big-ocpc-' || (n % 2 + 1), '{}'::jsonb
+    from generate_series(1, 20) as n
+    union all
+    select 'runs_on', 'demo-big-ocp-' || to_char(o, 'FM00'), 'demo-big-ns-' || to_char((o - 1) % 20 + 1, 'FM00'),
+           '{}'::jsonb
+    from generate_series(1, 50) as o
+    union all
+    select 'uses_image', 'demo-big-ocp-' || to_char(o, 'FM00'), 'demo-big-img-' || to_char((o - 1) % 40 + 1, 'FM00'),
+           '{"container": "main"}'::jsonb
+    from generate_series(1, 50) as o),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id, l.attrs
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+insert into cmdb.ci_identifier (ci_id, kind, value, source)
+select c.id, 'image_digest', 'sha256:' || encode(sha256(convert_to(c.name, 'UTF8')), 'hex'), 'demo'
+from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
+where k.code = 'container_image' and c.name like 'demo-big-img-%' and c.deleted_at is null
+  and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = 'image_digest');
 
 -- Fresh statistics, so a plan check right after the load sees the real table sizes.
 analyze cmdb.ci_identifier;

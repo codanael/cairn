@@ -1,0 +1,83 @@
+# ADR 0025: Class packs
+
+- Status: proposed
+- Date: 2026-12-09
+
+## Context
+
+Roadmap item 3.5 asks for small class packs, one pull request each:
+containers and images; database schemas; network devices, subnets and IP
+addresses; storage; racks and power; end-user devices; CI groups. The
+roadmap's default answer 2 says they are built as small, data-only packs.
+Since migrations 0019 to 0023 the metamodel can say a lot: classes and typed
+attributes, lookup lists, product model rules, identifier kinds, uniqueness
+rules, relationship types with attributes, and rules. The question for each
+pack is what is data, and what, if anything, needs code.
+
+## Decision: common to every pack
+
+- **One migration per pack, data only by default.** A pack inserts classes,
+  attributes, lists, identifier kinds, uniqueness rules, relationship types,
+  relationship attributes, relationship rules and product model rules. It adds
+  no table. Code (a trigger, a read) is added only when a rule of integrity or
+  a screen needs it, and the pack's section says so.
+- **Seeded without metamodel history**, as in migration 0023: a pack comes with
+  Cairn, so the metamodel version of a new database stays 0 and
+  `cmdb.metamodel_builtin` treats its classes, types and rules as built-in.
+  Lookup lists, product model rules and uniqueness rules keep their own
+  history, with no change set.
+- **The codes must be free.** An administrator may already have made a class
+  or a relationship type with a code of a pack. Then the migration stops with
+  a plain message that names it, instead of a duplicate key error. A class
+  cannot be reused silently: its parent, attributes and rules may not fit. A
+  lookup list with the same code is used as it is, as in migration 0023.
+- **No uniqueness rule is seeded.** An existing UI test
+  (`tests/test_e2e_identifiers.py`) reads a new database as having no
+  uniqueness rule, and tests are not edited. So a pack adds the identifier
+  kinds, and its section names the rules it suggests; an administrator adds
+  them on the "Uniqueness rules" page. If the owner wants them seeded, a
+  later migration can add them once that test is changed.
+- **Rights and tenancy need nothing new.** The rights of migration 0011 are
+  given on the class `ci` and follow the class tree; the items of a pack are
+  CIs with an owner organization and row level security.
+- **Demo data goes to the large seed.** A test pins the number of classes of
+  the small demo estate (as for ADR 0019), so each pack adds a few items of
+  its classes to `demo_large.sql` (names `demo-big-...`), in a block of its
+  own.
+- **Codes avoid the codes that tests make.** Some tests create classes such as
+  `firewall`, `printer` or `appliance` through the API; the packs use other
+  codes (`network_firewall`, `peripheral`).
+
+## Containers and images (migration 0024)
+
+- Classes: `container_platform` (an OpenShift or Kubernetes cluster),
+  `namespace` and `container_image`, under `ci`. The nodes of a platform are
+  members of it (`member_of`: a failed node degrades the platform while
+  another node works). The platform is not put under `cluster`: that subtree
+  holds what instances run on for the HA evaluation (migration 0005), and a
+  test pins its classes. The existing class `openshift_workload` stays as it
+  is: a deployment whose pods run on nodes.
+- Attributes: the platform has a distribution (lookup list
+  `container_distribution`: OpenShift, OKD, Kubernetes, Other), a version, an
+  API address and a console address (type `url`); an image a registry, a
+  repository and a tag.
+- Identity: the digest of an image is an identifier, kind `image_digest`
+  (lower case), not an attribute. Suggested rule: one live image per digest
+  over all organizations (global, on `container_image`).
+- A namespace `runs_on` one platform, a workload `runs_on` one namespace.
+- A new type `uses_image` (workload or application instance to image), with
+  the attribute `container` (the name of the container). Impact flows from the
+  image to who uses it, as for `depends_on`: a vulnerable image reaches the
+  workloads, the instances, the applications and the services. This is the
+  path the CVE ranking of phase 5 needs.
+- An image may point to a software product model (ADR 0021).
+- Pods and containers are not items: there are too many and they change
+  every minute.
+
+## Consequences
+
+- Most packs need no API or screen change: the item page, the forms, the CSV
+  import, the graph and the data model page read the metamodel.
+- A pack that an administrator does not want can be hidden by deprecating its
+  classes (ADR 0020); it cannot be removed without a migration.
+- The small demo estate shows none of the packs; the large seed shows them.
