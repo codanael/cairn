@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { AttributeDefinition, ChangeSet, Ci, CiCriticality, CiRelationship, ContactVersion, Version } from './api';
+import { AttributeDefinition, ChangeSet, Ci, CiCriticality, CiRelationship, ContactVersion, RestoreResult, Version } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
 import { Author } from './author';
@@ -77,8 +77,38 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             <button type="button" id="delete-ci" (click)="askDelete()">Delete</button>
           }
         }
+        @if (c.deleted_at && !confirmRestore() && mayRestore(c)) {
+          <button type="button" id="restore-ci" (click)="askRestore()">Restore</button>
+        }
         <button type="button" id="print-ci" (click)="print()">Print</button>
       </div>
+      @if (restored(); as r) {
+        <div class="message" role="status" id="restore-result">
+          <p>The item is restored.</p>
+          @if (r.relationships_not_restored.length > 0) {
+            <p>These relationships were not restored, because the rules refuse them now:</p>
+            <ul>
+              @for (n of r.relationships_not_restored; track n.id) {
+                <li>{{ relTypeText(n.rel_type, n.direction) }} <a [routerLink]="['/cis', n.ci.id]">{{ n.ci.name }}</a>: {{ n.reason }}</li>
+              }
+            </ul>
+          }
+        </div>
+      }
+      @if (c.deleted_at && confirmRestore() && mayRestore(c)) {
+        <form class="edit confirm" (submit)="restore($event, c)" novalidate aria-labelledby="restore-title">
+          <h2 id="restore-title" tabindex="-1">Restore {{ c.name }}?</h2>
+          <p>The item comes back with the relationships deleted with it, when the rules still allow them.</p>
+          @if (restoreError(); as message) {
+            <p class="message error" role="alert">{{ message }}</p>
+          }
+          <app-change-fields prefix="rs" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+          <div class="actions">
+            <button type="submit" class="primary" [disabled]="busy()">Restore</button>
+            <button type="button" (click)="cancelRestore()">Cancel</button>
+          </div>
+        </form>
+      }
       @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && rights.can('delete', c.class)) {
         @if (confirmDelete()) {
           <form class="edit confirm" (submit)="remove($event, c)" novalidate aria-labelledby="del-title">
@@ -388,6 +418,10 @@ export class CiDetail {
   /** The parent of each class (class tree of the metamodel), to show the tables of a class and of its subclasses. */
   private readonly classParents = signal(new Map<string, string | null>());
   protected readonly confirmDelete = signal(false);
+  protected readonly confirmRestore = signal(false);
+  protected readonly restoreError = signal<string | null>(null);
+  /** The answer of the last restore, shown until another item is opened. */
+  protected readonly restored = signal<RestoreResult | null>(null);
   protected readonly deleteError = signal<string | null>(null);
   protected readonly unlinking = signal<string | null>(null);
   protected readonly unlinkError = signal<string | null>(null);
@@ -395,6 +429,8 @@ export class CiDetail {
   protected readonly changingRel = signal<string | null>(null);
   /** The attributes of each relationship type this item may have (ADR 0025), by type code. */
   private readonly relAttributes = signal(new Map<string, AttributeDefinition[]>());
+  /** The words of each relationship type read from this item, by `type|direction`. */
+  private readonly relLabels = signal(new Map<string, string>());
   protected readonly busy = signal(false);
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
@@ -448,6 +484,49 @@ export class CiDetail {
     this.confirmDelete.set(false);
     this.deleteError.set(null);
     focusSoon('delete-ci');
+  }
+
+  /** Restoring needs the right to delete items of the class, and write access to its organization (ADR 0026). */
+  protected mayRestore(c: Ci): boolean {
+    return this.rights.canWriteOrg(c.organization_id) && this.rights.can('delete', c.class);
+  }
+
+  protected askRestore(): void {
+    this.confirmRestore.set(true);
+    this.restoreError.set(null);
+    focusSoon('restore-title');
+  }
+
+  protected cancelRestore(): void {
+    this.confirmRestore.set(false);
+    this.restoreError.set(null);
+    focusSoon('restore-ci');
+  }
+
+  /** `runs_on`, `outgoing` → `runs on`; the other way → `hosts` (the words of the relationship list). */
+  protected relTypeText(relType: string, direction: string): string {
+    return this.relLabels().get(`${relType}|${direction}`) ?? words(relType).toLowerCase();
+  }
+
+  protected async restore(event: Event, c: Ci): Promise<void> {
+    event.preventDefault();
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.restoreError.set(null);
+    try {
+      const result = await this.api.restoreCi(c.id, this.change());
+      this.confirmRestore.set(false);
+      this.reason.set('');
+      this.ticket.set('');
+      this.restored.set(result);
+      this.refresh(c.id);
+    } catch (e) {
+      this.restoreError.set(restoreErrorText(e instanceof ApiError ? e.status : null, e instanceof ApiError ? e.message : ''));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected relDefs(r: CiRelationship): AttributeDefinition[] {
@@ -553,6 +632,9 @@ export class CiDetail {
     this.failure.set(null);
     this.confirmDelete.set(false);
     this.deleteError.set(null);
+    this.confirmRestore.set(false);
+    this.restoreError.set(null);
+    this.restored.set(null);
     this.unlinking.set(null);
     this.unlinkError.set(null);
     this.changingRel.set(null);
@@ -576,7 +658,12 @@ export class CiDetail {
         );
         // The attributes of the relationship types: labels and list values. Without them, codes and stored values.
         this.api.relationshipRules(ci.class).then(
-          (rules) => current() && this.relAttributes.set(new Map(rules.map((r) => [r.rel_type, r.attributes ?? []]))),
+          (rules) => {
+            if (current()) {
+              this.relAttributes.set(new Map(rules.map((r) => [r.rel_type, r.attributes ?? []])));
+              this.relLabels.set(new Map(rules.map((r) => [`${r.rel_type}|${r.direction}`, r.label])));
+            }
+          },
           () => undefined,
         );
         this.title.setTitle(`${ci.name} · Cairn`);
@@ -625,6 +712,14 @@ function historyRows(versions: Version[], contacts: ContactVersion[]): HistoryRo
     ...contacts.map((v) => ({ key: `contact:${v.contact_id}:${v.version}`, at: v.at, lines: describeContactChange(v), change_set: v.change_set })),
   ];
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+/** Why a restore failed, in words: a value another item holds now, or a rule, or the rights (ADR 0026). */
+export function restoreErrorText(status: number | null, detail: string): string {
+  if (status === 409 && !detail.includes('already')) {
+    return 'The item is not deleted any more. Open it again to see it.';
+  }
+  return saveErrorText(status, detail, 'The item').replace('could not be saved', 'could not be restored');
 }
 
 /** Move the focus to an element once the view has drawn it. */

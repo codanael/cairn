@@ -20,6 +20,7 @@ export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
   { path: 'cis/new', loadComponent: ciForm, canActivate: [writersOnly], title: 'New configuration item · Cairn' },
   { path: 'cis/:id', component: CiDetail },
+  { path: 'deleted', loadComponent: () => import('./deleted-items').then((m) => m.DeletedItems), title: 'Deleted items · Cairn' },
   { path: 'import', loadComponent: () => import('./csv-import').then((m) => m.CsvImport), canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
   { path: 'cis/:id/edit', loadComponent: ciForm, canActivate: [writersOnly, mayUpdateCi] },
   { path: 'locations', loadComponent: () => import('./locations').then((m) => m.Locations), title: 'Locations · Cairn' },

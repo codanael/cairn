@@ -1,5 +1,11 @@
 import { Injectable } from '@angular/core';
 import {
+  ClassLifecycleTransitions,
+  DeletedCiPage,
+  RestoreResult,
+  classLifecycleTransitions,
+  listDeletedCis,
+  restoreCi,
   IdentifierKind,
   SubnetAddresses,
   subnetAddresses,
@@ -195,6 +201,16 @@ export interface CiQuery {
   product_model?: string;
   /** Only the items whose end of support has one of these statuses. */
   eol_status?: ProductModel['eol_status'][];
+  /** Also the retired and disposed items (left out by default). */
+  include_obsolete?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+/** A search of deleted items. */
+export interface DeletedQuery {
+  q?: string;
+  class?: string;
   limit?: number;
   offset?: number;
 }
@@ -432,6 +448,21 @@ export class ApiService {
 
   updateCi(id: string, body: CiPatch, change: Change): Promise<Ci> {
     return unwrap(() => updateCi({ path: { ci_id: id }, body, headers: changeHeaders(change) }));
+  }
+
+  /** The deleted items the user may read, the latest deleted first. */
+  deletedCis(query: DeletedQuery): Promise<DeletedCiPage> {
+    return unwrap(() => listDeletedCis({ query }));
+  }
+
+  /** Bring a deleted item back, with the relationships deleted with it that the rules still allow. */
+  restoreCi(id: string, change: Change): Promise<RestoreResult> {
+    return unwrap(() => restoreCi({ path: { ci_id: id }, headers: changeHeaders(change) }));
+  }
+
+  /** The changes of lifecycle the items of a class may make (ADR 0026). */
+  classLifecycleTransitions(classCode: string): Promise<ClassLifecycleTransitions> {
+    return unwrap(() => classLifecycleTransitions({ path: { code: classCode } }));
   }
 
   deleteCi(id: string, change: Change): Promise<void> {

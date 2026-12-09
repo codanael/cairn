@@ -8,6 +8,7 @@ import { Author } from './author';
 import { MetamodelApi } from './metamodel-api';
 import { ChangeFields } from './change-fields';
 import { AttributeForm, ClassForm, RelTypeForm, RuleForm } from './data-model-forms';
+import { LifecycleRules } from './lifecycle-rules';
 import { ancestors, childrenOf, describeMetaChange, impactLabel, inheritedAttributes, rulesOf, typeLabel } from './data-model-logic';
 import { saveErrorText } from './edit';
 import { errorText } from './format';
@@ -32,7 +33,7 @@ type Editing =
  */
 @Component({
   selector: 'app-data-model',
-  imports: [DatePipe, RouterLink, ChangeFields, ClassForm, AttributeForm, RuleForm, RelTypeForm],
+  imports: [DatePipe, RouterLink, ChangeFields, ClassForm, AttributeForm, RuleForm, RelTypeForm, LifecycleRules],
   template: `
     <h1>Data model</h1>
     <p>The classes of items, their attributes, and the relationships allowed between them. A class gets the attributes and the relationships of the classes above it.</p>
@@ -251,6 +252,8 @@ type Editing =
                 </form>
               }
             }
+
+            <app-lifecycle-rules [model]="m" [classCode]="c.code" [admin]="rights.isAdmin()" (saved)="afterRulesChange($event)" />
           </section>
         }
       </div>
@@ -461,6 +464,13 @@ export class DataModel {
     this.ticket.set('');
     await this.load();
     this.rights.reload();
+    this.done.set(message);
+  }
+
+  /** After a change of the lifecycle rules: their section reads them again; the history changes too. */
+  protected async afterRulesChange(message: string): Promise<void> {
+    this.close();
+    await this.load();
     this.done.set(message);
   }
 

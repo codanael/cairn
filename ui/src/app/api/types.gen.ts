@@ -875,6 +875,30 @@ export type ClassIn = {
 };
 
 /**
+ * ClassLifecycleTransitions
+ *
+ * The rules that hold for the items of a class.
+ */
+export type ClassLifecycleTransitions = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Defined On
+     *
+     * The class whose rules hold: this class or the nearest one above it with rules; null when none has rules, and every change of lifecycle is allowed
+     */
+    defined_on: string | null;
+    /**
+     * Transitions
+     *
+     * Empty when `defined_on` is null
+     */
+    transitions: Array<LifecycleTransition>;
+};
+
+/**
  * ClassPatch
  *
  * Changes to a class: only the fields sent change.
@@ -1136,6 +1160,78 @@ export type ContactVersion = {
      * Version
      */
     version: number;
+};
+
+/**
+ * DeletedCI
+ */
+export type DeletedCi = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Deleted At
+     */
+    deleted_at: string;
+    /**
+     * Deleted By
+     *
+     * Who deleted it; null when you may not read that version
+     */
+    deleted_by: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * The organization that owns the CI
+     */
+    organization_id: string | null;
+    /**
+     * Organization Name
+     */
+    organization_name: string | null;
+    /**
+     * Reason
+     *
+     * Why, as given with the deletion
+     */
+    reason: string | null;
+};
+
+/**
+ * DeletedCIPage
+ */
+export type DeletedCiPage = {
+    /**
+     * Items
+     */
+    items: Array<DeletedCi>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     *
+     * Number of deleted CIs that match, all pages together
+     */
+    total: number;
 };
 
 /**
@@ -2025,6 +2121,12 @@ export type LifecycleState = {
      */
     code: string;
     /**
+     * Is Obsolete
+     *
+     * CIs in this state (Retired, Disposed) are left out of lists, search and reports unless asked for (ADR 0026); they stay live
+     */
+    is_obsolete?: boolean;
+    /**
      * Is Operational
      *
      * Operational CIs carry and receive impact
@@ -2034,6 +2136,58 @@ export type LifecycleState = {
      * Label
      */
     label: string;
+};
+
+/**
+ * LifecycleTransition
+ */
+export type LifecycleTransition = {
+    /**
+     * From
+     *
+     * Code of the lifecycle state the item is in
+     */
+    from: string;
+    /**
+     * To
+     *
+     * Code of the lifecycle state it may go to
+     */
+    to: string;
+};
+
+/**
+ * LifecycleTransitions
+ *
+ * The allowed changes of lifecycle of a class and of its subclasses that have no rules of their own.
+ */
+export type LifecycleTransitions = {
+    /**
+     * Class
+     *
+     * Code of the class that holds these rules
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Transitions
+     */
+    transitions: Array<LifecycleTransition>;
+};
+
+/**
+ * LifecycleTransitionsIn
+ *
+ * The whole list of the transitions of a class; an empty list removes its rules (it follows the class above).
+ */
+export type LifecycleTransitionsIn = {
+    /**
+     * Transitions
+     */
+    transitions: Array<LifecycleTransition>;
 };
 
 /**
@@ -2735,15 +2889,15 @@ export type MetamodelChange = {
     /**
      * Item
      *
-     * What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`
+     * What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`, `host: active to retired`
      */
     item: string;
     /**
      * Kind
      *
-     * `rel_attribute`: an attribute of a relationship type (ADR 0025)
+     * `rel_attribute`: an attribute of a relationship type (ADR 0024); `lifecycle_transition`: an allowed change of lifecycle (ADR 0026)
      */
-    kind: 'class' | 'attribute' | 'rel_type' | 'rel_rule' | 'rel_attribute';
+    kind: 'class' | 'attribute' | 'rel_type' | 'rel_rule' | 'rel_attribute' | 'lifecycle_transition';
     /**
      * Op
      *
@@ -3940,6 +4094,36 @@ export type RelationshipIn = {
 };
 
 /**
+ * RelationshipNotRestored
+ */
+export type RelationshipNotRestored = {
+    /**
+     * The CI at the other end
+     */
+    ci: CiRef;
+    /**
+     * Direction
+     *
+     * Read from the restored CI
+     */
+    direction: 'outgoing' | 'incoming';
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Reason
+     *
+     * Why a rule refuses it now
+     */
+    reason: string;
+    /**
+     * Rel Type
+     */
+    rel_type: string;
+};
+
+/**
  * RelationshipPatch
  *
  * Changes to the attributes of a relationship (ADR 0025). Its type and its two ends never change.
@@ -4005,6 +4189,28 @@ export type RelationshipRule = {
      * Code of the relationship type, e.g. `runs_on`
      */
     rel_type: string;
+};
+
+/**
+ * RestoreResult
+ */
+export type RestoreResult = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Relationships Not Restored
+     *
+     * Relationships deleted with the CI that a rule or your rights refuse now: they stay deleted
+     */
+    relationships_not_restored: Array<RelationshipNotRestored>;
+    /**
+     * Relationships Restored
+     *
+     * Relationships deleted with the CI that are live again
+     */
+    relationships_restored: number;
 };
 
 /**
@@ -4999,6 +5205,12 @@ export type ListCisData = {
          * Only the CIs whose end of support has one of these statuses
          */
         eol_status?: Array<'ended' | 'ending_soon' | 'supported' | 'unknown'> | null;
+        /**
+         * Include Obsolete
+         *
+         * Also the CIs in an obsolete lifecycle state (Retired, Disposed), left out by default
+         */
+        include_obsolete?: boolean;
         /**
          * Limit
          */
@@ -6173,6 +6385,80 @@ export type CiRelationshipsResponses = {
 
 export type CiRelationshipsResponse = CiRelationshipsResponses[keyof CiRelationshipsResponses];
 
+export type RestoreCiData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/restore';
+};
+
+export type RestoreCiErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow deleting (so restoring) items of this class, or you have no write access to the organization of the item
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * The item is not deleted, or an identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it
+     */
+    409: unknown;
+    /**
+     * The organization of the item is inactive, or its attributes no longer fit its class
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RestoreCiResponses = {
+    /**
+     * Successful Response
+     */
+    200: RestoreResult;
+};
+
+export type RestoreCiResponse = RestoreCiResponses[keyof RestoreCiResponses];
+
 export type ListClassesData = {
     body?: never;
     path?: never;
@@ -6253,6 +6539,52 @@ export type ClassAttributesResponses = {
 };
 
 export type ClassAttributesResponse = ClassAttributesResponses[keyof ClassAttributesResponses];
+
+export type ClassLifecycleTransitionsData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/classes/{code}/lifecycle-transitions';
+};
+
+export type ClassLifecycleTransitionsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ClassLifecycleTransitionsError = ClassLifecycleTransitionsErrors[keyof ClassLifecycleTransitionsErrors];
+
+export type ClassLifecycleTransitionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ClassLifecycleTransitions;
+};
+
+export type ClassLifecycleTransitionsResponse = ClassLifecycleTransitionsResponses[keyof ClassLifecycleTransitionsResponses];
 
 export type ClassModelKindsData = {
     body?: never;
@@ -6396,6 +6728,62 @@ export type ListContactRolesResponses = {
 };
 
 export type ListContactRolesResponse = ListContactRolesResponses[keyof ListContactRolesResponses];
+
+export type ListDeletedCisData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         *
+         * Case-insensitive part of the name
+         */
+        q?: string | null;
+        /**
+         * Class
+         *
+         * Class code; its subclasses are included
+         */
+        class?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/deleted-cis';
+};
+
+export type ListDeletedCisErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Unknown attribute, wrong type, class pair no rule allows, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListDeletedCisResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeletedCiPage;
+};
+
+export type ListDeletedCisResponse = ListDeletedCisResponses[keyof ListDeletedCisResponses];
 
 export type ListGrantsData = {
     body?: never;
@@ -7181,6 +7569,109 @@ export type ListLifecycleStatesResponses = {
 };
 
 export type ListLifecycleStatesResponse = ListLifecycleStatesResponses[keyof ListLifecycleStatesResponses];
+
+export type ListLifecycleTransitionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/lifecycle-transitions';
+};
+
+export type ListLifecycleTransitionsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListLifecycleTransitionsResponses = {
+    /**
+     * Response List Lifecycle Transitions
+     *
+     * Successful Response
+     */
+    200: Array<LifecycleTransitions>;
+};
+
+export type ListLifecycleTransitionsResponse = ListLifecycleTransitionsResponses[keyof ListLifecycleTransitionsResponses];
+
+export type SetLifecycleTransitionsData = {
+    body: LifecycleTransitionsIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/lifecycle-transitions/{code}';
+};
+
+export type SetLifecycleTransitionsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the lifecycle transitions
+     */
+    403: unknown;
+    /**
+     * No such class
+     */
+    404: unknown;
+    /**
+     * Unknown lifecycle state, or a transition from a state to itself
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetLifecycleTransitionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: LifecycleTransitions;
+};
+
+export type SetLifecycleTransitionsResponse = SetLifecycleTransitionsResponses[keyof SetLifecycleTransitionsResponses];
 
 export type LocationTreeData = {
     body?: never;
@@ -10476,6 +10967,12 @@ export type DuplicatesData = {
          * Class code; its subclasses are included
          */
         class?: string | null;
+        /**
+         * Include Obsolete
+         *
+         * Also the CIs in an obsolete lifecycle state (Retired, Disposed), left out by default
+         */
+        include_obsolete?: boolean;
         /**
          * Limit
          */

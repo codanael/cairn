@@ -125,7 +125,10 @@ export function describeChange(version: Version): string[] {
     return describeIdentifierChange(version);
   }
   const what = version.kind === 'relationship' ? `Relationship ${words(version.rel_type ?? '').toLowerCase()}` : 'CI';
-  const head = `${OPERATIONS[version.op] ?? version.op}: ${what}`;
+  // A deleted item or relationship brought back (ADR 0026): its deletion time goes back to empty.
+  const gone = version.diff['deleted_at'];
+  const restored = version.op === 'U' && Array.isArray(gone) && gone[0] !== null && gone[1] === null;
+  const head = `${restored ? 'Restored' : (OPERATIONS[version.op] ?? version.op)}: ${what}`;
   const refs = version.refs ?? {};
   const lines = Object.entries(version.diff).map(([field, change]) => {
     const [before, after] = Array.isArray(change) ? change : [null, change];

@@ -77,7 +77,7 @@ export function classChoices(model: Metamodel): { code: string; label: string }[
   return model.classes.map((c) => ({ code: c.code, label: `${'  '.repeat(c.depth)}${c.label}` }));
 }
 
-const KINDS: Record<string, string> = { class: 'Class', attribute: 'Attribute', rel_type: 'Relationship type', rel_rule: 'Relationship rule', rel_attribute: 'Relationship attribute' };
+const KINDS: Record<string, string> = { class: 'Class', attribute: 'Attribute', rel_type: 'Relationship type', rel_rule: 'Relationship rule', rel_attribute: 'Relationship attribute', lifecycle_transition: 'Lifecycle transition' };
 const OPS: Record<string, string> = { I: 'added', U: 'changed', D: 'deleted' };
 
 /** A change of the data model in words: `Attribute added: server.docs`, then one line per field. */

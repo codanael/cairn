@@ -23,6 +23,13 @@ const PAGE_SIZE = 50;
         @if (rights.can('import')) {
           <a routerLink="/import">Import from a CSV file</a>
         }
+        @if (rights.can('delete')) {
+          <a routerLink="/deleted">Deleted items</a>
+        }
+      </p>
+    } @else if (rights.can('delete')) {
+      <p class="actions">
+        <a routerLink="/deleted">Deleted items</a>
       </p>
     }
     <div class="filters" role="search">
@@ -81,6 +88,10 @@ const PAGE_SIZE = 50;
           </label>
         }
       }
+      <label class="check">
+        <input type="checkbox" #retired [checked]="showRetired()" (change)="onRetired(retired.checked)" />
+        Show retired items
+      </label>
     </div>
     @if (productModel()) {
       <p class="actions" id="model-filter">
@@ -171,6 +182,8 @@ export class CiList {
   protected readonly cls = signal('');
   protected readonly organization = signal('');
   protected readonly withSubs = signal(true);
+  /** `?retired=show`: also the retired and disposed items, left out by default (ADR 0026). */
+  protected readonly showRetired = signal(false);
   protected readonly criticality = signal<string>('');
   protected readonly criticalities = CRITICALITIES;
   protected readonly eolStatus = signal<string>('');
@@ -226,6 +239,7 @@ export class CiList {
       this.organization.set(params.get('organization') ?? '');
       this.criticality.set(criticalityOf(params.get('criticality')) ?? '');
       this.withSubs.set(params.get('sub') !== 'no');
+      this.showRetired.set(params.get('retired') === 'show');
       this.eolStatus.set(eolStatusOf(params.get('eol_status')) ?? '');
       this.setModel(params.get('product_model') ?? '');
       const offset = Number(params.get('offset') ?? 0);
@@ -281,6 +295,10 @@ export class CiList {
     }
   }
 
+  protected onRetired(checked: boolean): void {
+    void this.go({ retired: checked ? 'show' : null, offset: null });
+  }
+
   protected onSubs(checked: boolean): void {
     void this.go({ sub: checked ? null : 'no', offset: null });
   }
@@ -302,6 +320,7 @@ export class CiList {
         criticality: level ? [level] : undefined,
         product_model: this.productModel() || undefined,
         eol_status: eol ? [eol] : undefined,
+        include_obsolete: this.showRetired() || undefined,
         limit: PAGE_SIZE,
         offset,
       });

@@ -1,6 +1,10 @@
 import { Injectable } from '@angular/core';
 import {
   AttributeIn,
+  LifecycleTransition,
+  LifecycleTransitions,
+  listLifecycleTransitions,
+  setLifecycleTransitions,
   AttributePatch,
   ClassIn,
   ClassPatch,
@@ -42,6 +46,16 @@ export class MetamodelApi {
   /** The whole data model: classes with their own attributes, relationship types and rules, and its version. */
   metamodel(): Promise<Metamodel> {
     return unwrap(() => getMetamodel());
+  }
+
+  /** The classes with lifecycle rules of their own, parents first (ADR 0026). */
+  lifecycleTransitions(): Promise<LifecycleTransitions[]> {
+    return unwrap(() => listLifecycleTransitions());
+  }
+
+  /** Set the allowed changes of lifecycle of a class (administrators only); an empty list removes its rules. */
+  setLifecycleTransitions(classCode: string, transitions: LifecycleTransition[], change: Change): Promise<LifecycleTransitions> {
+    return unwrap(() => setLifecycleTransitions({ path: { code: classCode }, body: { transitions }, headers: changeHeaders(change) }));
   }
 
   /** The latest changes of the data model, newest first. */
