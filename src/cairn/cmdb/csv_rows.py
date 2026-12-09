@@ -13,7 +13,7 @@ from dataclasses import dataclass
 MAX_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 20_000
 
-CI_FIXED = ("class", "name", "lifecycle", "organization")
+CI_FIXED = ("class", "name", "lifecycle", "organization", "criticality")
 CI_REQUIRED = ("class", "name")
 REL_COLUMNS = ("source_class", "source_name", "rel_type", "target_class", "target_name")
 
@@ -114,8 +114,8 @@ def _shape_error(header: Sequence[str], cells: Sequence[str]) -> str | None:
 
 
 def ci_rows(table: Table) -> list[dict[str, object]]:
-    """Rows for cmdb.import_cis(): columns `class`, `name`, optional `lifecycle` and `organization` (a name or a path
-    from the root, separated by `/`), then attribute codes."""
+    """Rows for cmdb.import_cis(): columns `class`, `name`, optional `lifecycle`, `organization` (a name or a path
+    from the root, separated by `/`) and `criticality`, then attribute codes."""
     header = table.header
     missing = [c for c in CI_REQUIRED if c not in header]
     if missing:
@@ -132,6 +132,7 @@ def ci_rows(table: Table) -> list[dict[str, object]]:
             "name": value.get("name", ""),
             "lifecycle": value.get("lifecycle", "").strip().lower(),
             "organization": value.get("organization", "").strip(),
+            "criticality": value.get("criticality", "").strip(),
             "attrs": {h: v for h, v in value.items() if h not in CI_FIXED and v.strip()},
         }
         error = _shape_error(header, cells)

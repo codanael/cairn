@@ -1,5 +1,5 @@
 import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { AttributeDefinition, Ci, CiClass, CiIn, ImportResult, CiPage, CiPatch, CiRelationship, LifecycleState, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
+import { AttributeDefinition, Ci, CiClass, CiCriticality, CiIn, ImportResult, CiPage, CiPatch, CiRelationship, Contact, ContactRole, ContactVersion, LifecycleState, PartyContact, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
 import { ApiError, ApiService, Change } from './api.service';
 import { routes } from './app.routes';
 
@@ -85,6 +85,48 @@ export class FakeApi implements Partial<ApiService> {
   importCsv(kind: string, csv: string, apply: boolean, change: Change): Promise<ImportResult> {
     this.imports.push([kind, csv, apply, change]);
     return settle(this.importAnswer);
+  }
+
+  /** Contacts and criticality (roadmap 2.3): empty by default. */
+  ciContacts: Contact[] | ApiError = [];
+  contactVersions: ContactVersion[] | ApiError = [];
+  owned: PartyContact[] | ApiError = [];
+  roleList: ContactRole[] = [
+    { code: 'owner', label: 'Owner', active: true },
+    { code: 'support_team', label: 'Support team', active: true },
+    { code: 'old_role', label: 'Old role', active: false },
+  ];
+  effectiveCriticality: CiCriticality | ApiError | null = null;
+
+  contactRoles(): Promise<ContactRole[]> {
+    return Promise.resolve(this.roleList);
+  }
+  contacts(): Promise<Contact[]> {
+    return settle(this.ciContacts);
+  }
+  contactHistory(): Promise<ContactVersion[]> {
+    return settle(this.contactVersions);
+  }
+  partyContacts(): Promise<PartyContact[]> {
+    return settle(this.owned);
+  }
+  criticality(id: string): Promise<CiCriticality> {
+    return settle(this.effectiveCriticality ?? { ci_id: id, criticality: null, effective_criticality: null, source: null });
+  }
+  addContact(ciId: string, partyId: string, role: string, change: Change): Promise<Contact> {
+    return this.write(['addContact', ciId, partyId, role, change], {
+      id: 'k-new',
+      ci_id: ciId,
+      role,
+      role_label: role,
+      party: { id: partyId, kind: 'person', name: 'x', active: true },
+      row_version: 1,
+      created_at: '2026-12-01T10:00:00Z',
+      updated_at: '2026-12-01T10:00:00Z',
+    });
+  }
+  removeContact(ciId: string, contactId: string, change: Change): Promise<void> {
+    return this.write(['removeContact', ciId, contactId, change], undefined);
   }
 
   private write<T>(call: unknown[], result: T): Promise<T> {

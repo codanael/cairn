@@ -225,12 +225,12 @@ select {_columns("p")} || jsonb_build_object(
 from party.party p where p.id = %(id)s and p.kind = 'person'
 """  # noqa: S608
 
-# Versions of the party and of the memberships it is part of, oldest first, each with its change set (read through
-# `cmdb.change_set_info`, the view the cmdb module publishes for other modules, ADR 0003). `refs` names the parties
-# whose ids appear in the diff (parent, manager, team, person), so a client can show names. Null when the party does
-# not exist. With read isolation (ADR 0017), the policies keep the versions whose parties and organizations (when
-# written) the caller may read, and the ids of parties the caller may not read are null in the diff. The version that
-# moved a party in from an organization the caller cannot see shows no old values.
+# Versions of the party and of the memberships it is part of (not of its contacts on CIs), oldest first, each with its
+# change set (read through `cmdb.change_set_info`, the view the cmdb module publishes for other modules, ADR 0003).
+# `refs` names the parties whose ids appear in the diff (parent, manager, team, person), so a client can show names.
+# Null when the party does not exist. With read isolation (ADR 0017), the policies keep the versions whose parties and
+# organizations (when written) the caller may read, and the ids of parties the caller may not read are null in the diff.
+# The version that moved a party in from an organization the caller cannot see shows no old values.
 HISTORY = """
 select case when exists (select 1 from party.party where id = %(id)s) then
     (select coalesce(jsonb_agg(jsonb_build_object(
@@ -257,6 +257,116 @@ select case when exists (select 1 from party.party where id = %(id)s) then
                                          'request_id', cs.request_id))
         order by h.valid_from, h.entity_id, h.row_version), '[]'::jsonb)
      from party.history h join cmdb.change_set_info cs on cs.id = h.change_set_id
-     where h.parties @> array[%(id)s::uuid])
+     where h.parties @> array[%(id)s::uuid] and h.entity in ('party', 'team_member'))
+end
+"""
+
+
+# --- Contacts on CIs (migration 0017) ------------------------------------------------------------------------------
+# The CIs are read through `cmdb.ci_info`, the view the cmdb module publishes for other modules (ADR 0003). With read
+# isolation (ADR 0017), the policies keep the contacts whose CI and person or team the caller may read.
+
+# The roles of contacts, in their order.
+CONTACT_ROLES = """
+select coalesce(jsonb_agg(jsonb_build_object('code', r.code, 'label', r.label, 'active', r.active)
+                          order by r.sort_order, r.code), '[]'::jsonb)
+from party.contact_role r
+"""
+
+# A contact with its role and its person or team. `k` is the contact, `p` its party, `r` its role.
+_CONTACT_COLUMNS = """jsonb_build_object(
+    'id', k.id, 'ci_id', k.ci_id, 'role', k.role, 'role_label', r.label,
+    'party', jsonb_build_object('id', p.id, 'kind', p.kind, 'name', p.name, 'active', p.active),
+    'row_version', k.row_version, 'created_at', k.created_at, 'updated_at', k.updated_at)"""
+_CONTACT_JOINS = """
+    join party.party p on p.id = k.party_id
+    join party.contact_role r on r.code = k.role"""
+
+# The live contacts of a CI, by role then name. Null when the CI does not exist or the caller may not read it.
+CI_CONTACTS = f"""
+select case when exists (select 1 from cmdb.ci_info c where c.id = %(ci)s) then
+    (select coalesce(jsonb_agg({_CONTACT_COLUMNS} order by r.sort_order, r.code, lower(p.name), k.id), '[]'::jsonb)
+     from party.ci_contact k {_CONTACT_JOINS}
+     where k.ci_id = %(ci)s and k.deleted_at is null)
+end
+"""  # noqa: S608 (constant fragments only, no values)
+
+# A new contact. Null (404) when the CI does not exist or the caller may not read it. The triggers check the rights,
+# the role and the person or team; the same live contact twice is a duplicate (409).
+ADD_CONTACT = f"""
+with k as (
+    insert into party.ci_contact (ci_id, party_id, role)
+    select %(ci)s::uuid, %(party)s::uuid, %(role)s::text
+    where exists (select 1 from cmdb.ci_info c where c.id = %(ci)s::uuid)
+    returning *)
+select {_CONTACT_COLUMNS} from k {_CONTACT_JOINS}
+"""  # noqa: S608
+
+# A new role. Null when the CI has no live contact with this id; `{"conflict": true}` when it changed since
+# `row_version`.
+UPDATE_CONTACT = f"""
+with k as (
+    update party.ci_contact set role = %(role)s
+    where id = %(id)s and ci_id = %(ci)s and deleted_at is null
+      and (%(row_version)s::int is null or row_version = %(row_version)s::int)
+    returning *)
+select coalesce(
+    (select {_CONTACT_COLUMNS} from k {_CONTACT_JOINS}),
+    case when exists (select 1 from party.ci_contact where id = %(id)s and ci_id = %(ci)s and deleted_at is null)
+         then jsonb_build_object('conflict', true) end)
+"""  # noqa: S608
+
+# Soft delete: the contact and its history stay.
+REMOVE_CONTACT = """
+update party.ci_contact set deleted_at = now() where id = %(id)s and ci_id = %(ci)s and deleted_at is null returning id
+"""
+
+# The versions of the contacts of a CI, oldest first, each with its change set (cmdb.change_set_info). `refs` names the
+# people and teams in the diff. Null when the CI does not exist or the caller may not read it. With read isolation,
+# the policies keep the versions whose person or team the caller may read and whose organizations (of the CI and of
+# the person or team, when written) are in the read scope.
+CONTACT_HISTORY = """
+select case when exists (select 1 from cmdb.ci_info c where c.id = %(ci)s) then
+    (select coalesce(jsonb_agg(jsonb_build_object(
+        'contact_id', h.entity_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
+        'diff', h.diff - 'id' - 'ci_id' - 'created_at',
+        'refs', (select coalesce(jsonb_object_agg(r.id, r.name), '{}'::jsonb)
+                 from party.party r where r.id = (h.snapshot ->> 'party_id')::uuid),
+        'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'actor_subject', cs.actor_subject,
+                                         'origin', cs.origin, 'reason', cs.reason, 'ticket_ref', cs.ticket_ref,
+                                         'request_id', cs.request_id))
+        order by h.valid_from, h.entity_id, h.row_version), '[]'::jsonb)
+     from party.history h join cmdb.change_set_info cs on cs.id = h.change_set_id
+     where h.entity = 'ci_contact' and h.snapshot ->> 'ci_id' = %(ci)s::text)
+end
+"""
+
+# The live contacts of a person or a team on live CIs ("what do I own"), by role, then CI name. For a person, with
+# `teams`, also those of the active teams they are in (`via_team`). `role` keeps one role. Null when no party of that
+# kind has this id, or the caller may not read it.
+PARTY_CONTACTS = """
+with me as (select p.id from party.party p where p.id = %(id)s and p.kind = %(kind)s),
+holders as (
+    select me.id, null::uuid as team_id from me
+    union all
+    select m.team_id, m.team_id
+    from party.team_member m join me on m.person_id = me.id join party.party t on t.id = m.team_id and t.active
+    where %(teams)s::boolean)
+select case when exists (select 1 from me) then
+    (select coalesce(jsonb_agg(jsonb_build_object(
+        'id', k.id, 'role', k.role, 'role_label', r.label,
+        'ci', jsonb_build_object('id', c.id, 'name', c.name, 'class', c.class, 'class_label', c.class_label,
+                                 'organization_id', c.org_id, 'organization_name', o.name,
+                                 'criticality', c.criticality),
+        'via_team', case when t.id is not null then
+            jsonb_build_object('id', t.id, 'name', t.name, 'active', t.active) end)
+        order by r.sort_order, r.code, lower(c.name), c.id, k.id), '[]'::jsonb)
+     from holders h
+     join party.ci_contact k on k.party_id = h.id and k.deleted_at is null
+     join party.contact_role r on r.code = k.role
+     join cmdb.ci_info c on c.id = k.ci_id and c.deleted_at is null
+     left join party.organization_info o on o.id = c.org_id
+     left join party.party t on t.id = h.team_id
+     where %(role)s::text is null or k.role = %(role)s::text)
 end
 """

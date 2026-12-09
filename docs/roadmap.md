@@ -64,7 +64,11 @@ No gap row, but later phases need them.
   [Organizations; Hierarchical keys].
 - 2.2 People and teams, with a manager [People and teams].
 - 2.3 Contacts with a role on a CI (owner, support team), and a business
-  criticality attribute [Contacts with a role; Business criticality].
+  criticality attribute [Contacts with a role; Business criticality]. Done
+  in migration 0017 ([ADR 0018](adr/0018-contacts-and-business-criticality.md)):
+  roles as data, contacts with history, "Owned items" on person and team
+  pages, criticality as a column with an effective criticality from the
+  impact walk.
 - 2.4 Rights limited to organizations: a product owner changes only the
   applications they own, inside the organizations their grants cover
   (built on 2.8) [Rights limited to some organizations].

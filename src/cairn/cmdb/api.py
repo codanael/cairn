@@ -30,6 +30,10 @@ _ERRORS: dict[int | str, dict[str, object]] = {
 }
 
 
+Criticality = Literal["critical", "high", "medium", "low"]
+"""Business criticality of a CI (ADR 0018), from the highest to the lowest."""
+
+
 class CIIn(BaseModel):
     """A CI to create. `attrs` must be defined by the class (or an ancestor) and well typed."""
 
@@ -43,6 +47,7 @@ class CIIn(BaseModel):
         description="The active organization that owns the CI (ADR 0017). Without it: the caller's only write grant "
         "when the write scope is checked (422 when they have several: choose one), else the default organization",
     )
+    criticality: Criticality | None = Field(default=None, description="Business criticality (ADR 0018)")
 
 
 class CIPatch(BaseModel):
@@ -54,6 +59,9 @@ class CIPatch(BaseModel):
     attrs: dict[str, JsonValue] | None = None
     organization_id: uuid.UUID | None = Field(
         default=None, description="Move the CI to this active organization (ADR 0017)"
+    )
+    criticality: Criticality | None = Field(
+        default=None, description="Business criticality (ADR 0018). Sent as null, it removes the criticality"
     )
     row_version: int | None = Field(
         default=None, ge=1, le=2_147_483_647, description="Change the CI only if it is still at this version; else 409"
@@ -74,6 +82,7 @@ class CI(BaseModel):
         default=None, description="The organization that owns the CI (ADR 0017); always set in answers"
     )
     organization_name: str | None = Field(default=None, description="The name of that organization")
+    criticality: Criticality | None = Field(default=None, description="Business criticality (ADR 0018); null: not set")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -153,6 +162,7 @@ class CISummary(BaseModel):
         default=None, description="The organization that owns the CI (ADR 0017); always set in answers"
     )
     organization_name: str | None = Field(default=None, description="The name of that organization")
+    criticality: Criticality | None = Field(default=None, description="Business criticality (ADR 0018); null: not set")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -162,6 +172,20 @@ class CIPage(BaseModel):
     total: int = Field(description="Number of CIs that match, all pages together")
     limit: int
     offset: int
+
+
+class CICriticality(BaseModel):
+    """The business criticality of a CI, and the one that counts for it (ADR 0018)."""
+
+    ci_id: uuid.UUID
+    criticality: Criticality | None = Field(description="The CI's own criticality; null when not set")
+    effective_criticality: Criticality | None = Field(
+        description="The highest criticality among the CI and the CIs its failure impacts (only those you may read); "
+        "null when none has one"
+    )
+    source: CIRef | None = Field(
+        description="The impacted CI that gives the effective criticality; null when it is the CI's own"
+    )
 
 
 class CIRelationship(BaseModel):
@@ -343,6 +367,7 @@ async def create_ci(
                 "attrs": store.json_param(body.attrs),
                 "class": body.class_,
                 "organization": body.organization_id,
+                "criticality": body.criticality,
             },
         )
     return CI.model_validate(_or_422(row, "class"))
@@ -361,17 +386,29 @@ async def list_cis(
     include_sub_organizations: Annotated[
         bool, Query(description="With `organization`: also the CIs of its sub-organizations, at any depth")
     ] = False,
+    criticality: Annotated[
+        list[Criticality] | None, Query(description="Only the CIs with one of these business criticalities")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> CIPage:
     """A page of CIs that are not deleted, sorted by name, with the total count."""
     async with store.session(request) as s:
-        params: dict[str, object] = {"q": q or None, "class": class_ or None, "limit": limit, "offset": offset}
+        params: dict[str, object] = {
+            "q": q or None,
+            "class": class_ or None,
+            "limit": limit,
+            "offset": offset,
+        }
+        if criticality:
+            params["criticality"] = criticality
         if organization is None:
-            row = await s.fetch("list cis", store.LIST_CIS, params)
+            sql = store.LIST_CIS_BY_CRITICALITY if criticality else store.LIST_CIS
+            row = await s.fetch("list cis", sql, params)
         else:
             params |= {"organization": organization, "subtree": include_sub_organizations}
-            row = await s.fetch("list cis of organization", store.LIST_CIS_OF_ORGANIZATION, params)
+            sql = store.LIST_CIS_OF_ORGANIZATION_BY_CRITICALITY if criticality else store.LIST_CIS_OF_ORGANIZATION
+            row = await s.fetch("list cis of organization", sql, params)
     if isinstance(row, dict) and row.get("unknown") == "organization":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown organization")
     return CIPage.model_validate(_or_422(row, "class"))
@@ -399,7 +436,7 @@ async def update_ci(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> CI:
-    """Change the name, lifecycle, attributes or owner organization of a CI.
+    """Change the name, lifecycle, attributes, owner organization or business criticality of a CI.
 
     Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
     """
@@ -413,6 +450,8 @@ async def update_ci(
                 "lifecycle": body.lifecycle,
                 "attrs": None if body.attrs is None else store.json_param(body.attrs),
                 "organization": body.organization_id,
+                "criticality_set": "criticality" in body.model_fields_set,
+                "criticality": body.criticality,
                 "row_version": body.row_version,
             },
         )
@@ -525,6 +564,15 @@ async def single_points_of_failure(request: Request) -> list[SinglePointOfFailur
     async with store.session(request) as s:
         row = await s.fetch("single points of failure", store.SPOF)
     return [SinglePointOfFailure.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/cis/{ci_id}/criticality", operation_id="ci_criticality", responses={404: _ERRORS[404]})
+async def ci_criticality(ci_id: uuid.UUID, request: Request) -> CICriticality:
+    """The business criticality of a CI and its effective criticality: the highest among the CI and every CI its
+    failure impacts (ADR 0018). A server that runs a critical service is critical."""
+    async with store.session(request) as s:
+        row = await s.fetch("ci criticality", store.CI_CRITICALITY, {"id": ci_id})
+    return CICriticality.model_validate(_or_404(row, "CI"))
 
 
 @router.get("/cis/{ci_id}/relationships", operation_id="ci_relationships", responses={404: _ERRORS[404]})
@@ -656,8 +704,8 @@ async def _run_import(
 async def import_cis(
     request: Request, apply: Apply = False, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
 ) -> Response | ImportResult:
-    """Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle` and `organization`, then
-    attribute codes.
+    """Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization` and
+    `criticality` (critical, high, medium or low), then attribute codes.
 
     `organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several
     have that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.

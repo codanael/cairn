@@ -68,6 +68,13 @@ module, with their own tables, history and rights
 Cairn keeps only a name, an email, the directory account and the sign-in
 subject.
 
+A person or a team has a role on a CI (owner, support team, and others):
+a contact, `party.ci_contact`, with its history in the party module. The
+roles are data (`party.contact_role`). Each CI may have a business
+criticality (`ci.criticality`: critical, high, medium or low); its
+effective criticality is the highest among the CIs its failure impacts
+([ADR 0018](adr/0018-contacts-and-business-criticality.md)).
+
 ## Tenancy
 
 Every CI belongs to one organization of the party tree, its owner

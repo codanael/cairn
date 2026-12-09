@@ -1,5 +1,18 @@
 import { Injectable } from '@angular/core';
 import {
+  CiCriticality,
+  Contact,
+  ContactRole,
+  ContactVersion,
+  PartyContact,
+  addContact,
+  ciContacts,
+  ciCriticality,
+  contactHistory,
+  listContactRoles,
+  personContacts,
+  removeContact,
+  teamContacts,
   AccessChange,
   Grant,
   GrantIn,
@@ -156,6 +169,8 @@ export interface CiQuery {
   organization?: string;
   /** With `organization`: also those of its sub-organizations. */
   include_sub_organizations?: boolean;
+  /** Only the items with one of these business criticalities. */
+  criticality?: NonNullable<CiCriticality['criticality']>[];
   limit?: number;
   offset?: number;
 }
@@ -391,6 +406,41 @@ export class ApiService {
       }
       throw e;
     }
+  }
+
+  /** The business criticality of an item and the one that counts for it. */
+  criticality(id: string): Promise<CiCriticality> {
+    return unwrap(() => ciCriticality({ path: { ci_id: id } }));
+  }
+
+  /** The roles a person or a team may have on an item. */
+  contactRoles(): Promise<ContactRole[]> {
+    return unwrap(() => listContactRoles());
+  }
+
+  /** The people and teams with a role on an item. */
+  contacts(ciId: string): Promise<Contact[]> {
+    return unwrap(() => ciContacts({ path: { ci_id: ciId } }));
+  }
+
+  addContact(ciId: string, partyId: string, role: string, change: Change): Promise<Contact> {
+    return unwrap(() => addContact({ path: { ci_id: ciId }, body: { party_id: partyId, role }, headers: changeHeaders(change) }));
+  }
+
+  removeContact(ciId: string, contactId: string, change: Change): Promise<void> {
+    return unwrap(() => removeContact({ path: { ci_id: ciId, contact_id: contactId }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /** Versions of the contacts of an item, oldest first. */
+  contactHistory(ciId: string): Promise<ContactVersion[]> {
+    return unwrap(() => contactHistory({ path: { ci_id: ciId } }));
+  }
+
+  /** The items a person (with their teams) or a team has a role on. */
+  partyContacts(kind: 'person' | 'team', id: string): Promise<PartyContact[]> {
+    return kind === 'person'
+      ? unwrap(() => personContacts({ path: { person_id: id }, query: { include_teams: true } }))
+      : unwrap(() => teamContacts({ path: { team_id: id } }));
   }
 
   /** Every organization, depth first. */

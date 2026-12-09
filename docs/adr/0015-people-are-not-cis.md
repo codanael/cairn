@@ -89,6 +89,8 @@ them.
 
 - Item 2.3 adds `party.ci_contact (ci_id references cmdb.ci, party_id
   references party.party, role)`, with its history in `party.history`.
+  Update: `ci_id` has no foreign key across modules; a trigger checks it
+  ([ADR 0018](0018-contacts-and-business-criticality.md)).
 - Item 2.4 maps a signed-in user to a person by `keycloak_subject` (or
   `username`), then to the teams they are in.
 - Erasing a person on request (GDPR) is not built: it needs a function that

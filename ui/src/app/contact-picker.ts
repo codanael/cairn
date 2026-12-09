@@ -1,0 +1,99 @@
+import { Component, DestroyRef, computed, inject, input, model, signal } from '@angular/core';
+import { ApiService } from './api.service';
+
+const RESULTS = 10;
+
+interface Choice {
+  id: string;
+  name: string;
+  note: string;
+}
+
+/**
+ * Choose one active person or team: type part of a name, then pick one of the people and teams found. `value` is the
+ * chosen id. The choice picked from a search stays (still checked) after a new search, until another one is made.
+ */
+@Component({
+  selector: 'app-contact-picker',
+  template: `
+    <fieldset class="choices">
+      <legend class="label">{{ label() }}</legend>
+      <label [for]="prefix() + '-search'">Find a person or a team by name</label>
+      <input type="search" [id]="prefix() + '-search'" #q (input)="onSearch(q.value)" autocomplete="off" />
+      @for (p of choices(); track p.id) {
+        <label>
+          <input type="radio" [name]="prefix()" [checked]="value() === p.id" (change)="pick(p)" />
+          {{ p.name }}
+          <span class="muted"> · {{ p.note }}</span>
+        </label>
+      }
+      <p class="muted" aria-live="polite">{{ status() }}</p>
+    </fieldset>
+  `,
+})
+export class ContactPicker {
+  readonly label = input.required<string>();
+  /** Makes the ids and the radio group unique on the page. */
+  readonly prefix = input.required<string>();
+  readonly value = model<string | null>(null);
+
+  private readonly api = inject(ApiService);
+  private readonly found = signal<Choice[]>([]);
+  private readonly picked = signal<Choice | null>(null);
+  protected readonly status = signal('');
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private latest = 0;
+
+  protected readonly choices = computed(() => {
+    const picked = this.picked();
+    const found = this.found();
+    if (picked && picked.id === this.value() && !found.some((c) => c.id === picked.id)) {
+      return [picked, ...found];
+    }
+    return found;
+  });
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+  }
+
+  protected pick(choice: Choice): void {
+    this.picked.set(choice);
+    this.value.set(choice.id);
+  }
+
+  protected onSearch(text: string): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.search(text.trim()), 250);
+  }
+
+  private async search(text: string): Promise<void> {
+    const ticket = ++this.latest;
+    if (!text) {
+      this.found.set([]);
+      this.status.set('');
+      return;
+    }
+    try {
+      const [people, teams] = await Promise.all([
+        this.api.listPeople({ q: text, limit: RESULTS }),
+        this.api.listTeams({ q: text, limit: RESULTS }),
+      ]);
+      if (ticket !== this.latest) {
+        return;
+      }
+      const choices: Choice[] = [
+        ...people.items.map((p) => ({ id: p.id, name: p.name, note: p.organization ? `Person · ${p.organization.name}` : 'Person' })),
+        ...teams.items.map((t) => ({ id: t.id, name: t.name, note: `Team · ${t.organization.name}` })),
+      ];
+      this.found.set(choices);
+      const more = people.total > RESULTS || teams.total > RESULTS;
+      this.status.set(choices.length === 0 ? 'No person or team matches.' : more ? 'More match: type more of the name.' : '');
+    } catch {
+      if (ticket === this.latest) {
+        this.found.set([]);
+        this.status.set('The people and teams could not be searched.');
+      }
+    }
+  }
+}

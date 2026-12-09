@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, CiPage } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
-import { classOptions, errorText, words } from './format';
+import { CRITICALITIES, classOptions, criticalityOf, errorText, words } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
 
 const PAGE_SIZE = 50;
@@ -42,6 +42,15 @@ const PAGE_SIZE = 50;
           <option value="" [selected]="!cls()">All classes</option>
           @for (c of options(); track c.code) {
             <option [value]="c.code" [selected]="c.code === cls()" [style.padding-left.em]="c.depth * 1.5">{{ c.label }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Criticality
+        <select #crit (change)="onCriticality(crit.value)">
+          <option value="" [selected]="!criticality()">Any criticality</option>
+          @for (c of criticalities; track c) {
+            <option [value]="c" [selected]="c === criticality()">{{ words(c) }}</option>
           }
         </select>
       </label>
@@ -84,6 +93,9 @@ const PAGE_SIZE = 50;
               <th scope="col">Name</th>
               <th scope="col">Class</th>
               <th scope="col">Lifecycle</th>
+              @if (showCriticality()) {
+                <th scope="col">Criticality</th>
+              }
               @if (orgChoices().length > 1) {
                 <th scope="col">Organization</th>
               }
@@ -98,6 +110,9 @@ const PAGE_SIZE = 50;
                 </th>
                 <td>{{ label(ci.class) }}</td>
                 <td>{{ words(ci.lifecycle) }}</td>
+                @if (showCriticality()) {
+                  <td>{{ ci.criticality ? words(ci.criticality) : '—' }}</td>
+                }
                 @if (orgChoices().length > 1) {
                   <td>{{ ci.organization_name ?? '—' }}</td>
                 }
@@ -134,6 +149,10 @@ export class CiList {
   protected readonly cls = signal('');
   protected readonly organization = signal('');
   protected readonly withSubs = signal(true);
+  protected readonly criticality = signal<string>('');
+  protected readonly criticalities = CRITICALITIES;
+  /** The criticality column, when it says something: a filter on it, or an item of the page with one. */
+  protected readonly showCriticality = computed(() => !!this.criticality() || (this.page()?.items ?? []).some((i) => i.criticality));
   /** The active organizations. With one or none, the column and the filter say nothing: hidden (unless a filter is set). */
   protected readonly orgChoices = signal<OrganizationChoice[]>([]);
   /**
@@ -171,6 +190,7 @@ export class CiList {
       this.q.set(params.get('q') ?? '');
       this.cls.set(params.get('class') ?? '');
       this.organization.set(params.get('organization') ?? '');
+      this.criticality.set(criticalityOf(params.get('criticality')) ?? '');
       this.withSubs.set(params.get('sub') !== 'no');
       const offset = Number(params.get('offset') ?? 0);
       void this.load(Number.isInteger(offset) && offset > 0 ? offset : 0);
@@ -198,6 +218,10 @@ export class CiList {
     void this.go({ organization: value || null, sub: null, offset: null });
   }
 
+  protected onCriticality(value: string): void {
+    void this.go({ criticality: value || null, offset: null });
+  }
+
   protected onSubs(checked: boolean): void {
     void this.go({ sub: checked ? null : 'no', offset: null });
   }
@@ -208,12 +232,14 @@ export class CiList {
 
   private async load(offset: number): Promise<void> {
     const ticket = ++this.latest;
+    const level = criticalityOf(this.criticality());
     try {
       const page = await this.api.listCis({
         q: this.q() || undefined,
         class: this.cls() || undefined,
         organization: this.organization() || undefined,
         include_sub_organizations: this.organization() ? this.withSubs() : undefined,
+        criticality: level ? [level] : undefined,
         limit: PAGE_SIZE,
         offset,
       });

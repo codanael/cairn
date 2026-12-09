@@ -9,13 +9,14 @@ import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { errorText } from './format';
 import { mayChangeParties, partySaveError } from './party';
+import { PartyContacts } from './party-contacts';
 import { PartyHistory } from './party-history';
 import { PersonPicker } from './person-picker';
 
 /** A team: its organization, its members (add, change the role, remove) and its history. */
 @Component({
   selector: 'app-team-detail',
-  imports: [DatePipe, RouterLink, ChangeFields, PartyHistory, PersonPicker],
+  imports: [DatePipe, RouterLink, ChangeFields, PartyHistory, PartyContacts, PersonPicker],
   template: `
     <p><a routerLink="/teams">← All teams</a></p>
     @if (failure(); as message) {
@@ -113,6 +114,8 @@ import { PersonPicker } from './person-picker';
           </div>
         </form>
       }
+
+      <app-party-contacts kind="team" [partyId]="t.id" />
 
       <app-party-history [partyId]="t.id" [version]="historyVersion()" caption="History of this team, newest first" />
     } @else {

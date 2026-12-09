@@ -160,14 +160,14 @@ CI_COLUMNS = """
     jsonb_build_object('id', c.id, 'class', k.code, 'name', c.name, 'lifecycle', c.lifecycle, 'attrs', c.attrs,
                        'row_version', c.row_version, 'created_at', c.created_at, 'updated_at', c.updated_at,
                        'deleted_at', c.deleted_at, 'organization_id', c.org_id,
-                       'organization_name', party.organization_name(c.org_id))
+                       'organization_name', party.organization_name(c.org_id), 'criticality', c.criticality)
 """
 
 # Without an organization, the database gives the CI the default organization (migration 0014).
 CREATE_CI = f"""
 with new as (
-    insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
-    select k.id, %(name)s, coalesce(%(lifecycle)s, 'planned'), %(attrs)s, %(organization)s::uuid
+    insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, criticality)
+    select k.id, %(name)s, coalesce(%(lifecycle)s, 'planned'), %(attrs)s, %(organization)s::uuid, %(criticality)s::text
     from cmdb.ci_class k where k.code = %(class)s
     returning *)
 select {CI_COLUMNS} from new c join cmdb.ci_class k on k.id = c.class_id
@@ -177,7 +177,8 @@ GET_CI = f"""
 select {CI_COLUMNS} from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id where c.id = %(id)s
 """  # noqa: S608
 
-# `attrs` is a merge patch: a key set to null is removed. With `row_version`, the CI changes only if it is still at
+# `attrs` is a merge patch: a key set to null is removed. `criticality` changes only when `criticality_set` (null
+# removes it). With `row_version`, the CI changes only if it is still at
 # that version. Null when the CI does not exist or is deleted; `{"conflict": true}` when its version moved on.
 UPDATE_CI = f"""
 with upd as (
@@ -185,6 +186,7 @@ with upd as (
         name = coalesce(%(name)s, name),
         lifecycle = coalesce(%(lifecycle)s, lifecycle),
         org_id = coalesce(%(organization)s::uuid, org_id),
+        criticality = case when %(criticality_set)s::boolean then %(criticality)s::text else criticality end,
         attrs = case when %(attrs)s::jsonb is null then attrs
                      else (attrs || %(attrs)s::jsonb)
                           - array(select e.key from jsonb_each(%(attrs)s::jsonb) e where e.value = 'null'::jsonb)
@@ -321,15 +323,16 @@ end
 
 # One page of live CIs, sorted by name, and the total count, each with its owner organization. `q` is a
 # case-insensitive part of the name (served by ci_name_trgm_idx); `class` is a class code and takes its subclasses too.
+# The *_BY_CRITICALITY variants also take `criticality`, a list of levels, and keep the CIs with one of them (ADR 0018).
 # Null when that class does not exist. LIST_CIS_OF_ORGANIZATION also keeps the CIs of one organization (`organization`),
 # and with `subtree` those of its sub-organizations too (served by ci_org_class); `{"unknown": "organization"}` when
 # that organization does not exist. The organizations are read through what the party module publishes (ADR 0003).
 _LIST_CIS = """
 with cls as (select path from cmdb.ci_class where code = %(class)s::text),{orgs}
 hit as (
-    select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id, c.org_id
+    select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id, c.org_id, c.criticality
     from cmdb.ci c
-    where c.deleted_at is null
+    where c.deleted_at is null{level}
       and (%(q)s::text is null
            or lower(c.name) like '%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'),
                                                   '_', '\\_') || '%%')
@@ -347,22 +350,42 @@ select case
         'items', (select coalesce(jsonb_agg(jsonb_build_object(
             'id', p.id, 'class', p.class_code, 'name', p.name, 'lifecycle', p.lifecycle,
             'created_at', p.created_at, 'updated_at', p.updated_at,
-            'organization_id', p.org_id, 'organization_name', p.org_name)
+            'organization_id', p.org_id, 'organization_name', p.org_name, 'criticality', p.criticality)
             order by lower(p.name), p.name, p.id), '[]'::jsonb) from page p))
 end
 """
-LIST_CIS = _LIST_CIS.format(orgs="", filter="", unknown="")
-LIST_CIS_OF_ORGANIZATION = _LIST_CIS.format(
-    orgs="""
+_ORGS = """
 orgs as (
     select case when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
                 else array(select o.id from party.organization_info o where o.id = %(organization)s::uuid)
-           end as ids),""",
-    filter="""
-      and c.org_id = any ((select ids from orgs)::uuid[])""",
-    unknown="""
-    when cardinality((select ids from orgs)) = 0 then jsonb_build_object('unknown', 'organization')""",
+           end as ids),"""
+_ORG_FILTER = """
+      and c.org_id = any ((select ids from orgs)::uuid[])"""
+_ORG_UNKNOWN = """
+    when cardinality((select ids from orgs)) = 0 then jsonb_build_object('unknown', 'organization')"""
+_LEVEL = """
+      and c.criticality = any (%(criticality)s::text[])"""
+LIST_CIS = _LIST_CIS.format(orgs="", filter="", unknown="", level="")
+LIST_CIS_OF_ORGANIZATION = _LIST_CIS.format(orgs=_ORGS, filter=_ORG_FILTER, unknown=_ORG_UNKNOWN, level="")
+LIST_CIS_BY_CRITICALITY = _LIST_CIS.format(orgs="", filter="", unknown="", level=_LEVEL)
+LIST_CIS_OF_ORGANIZATION_BY_CRITICALITY = _LIST_CIS.format(
+    orgs=_ORGS, filter=_ORG_FILTER, unknown=_ORG_UNKNOWN, level=_LEVEL
 )
+
+# The business criticality of a CI and its effective criticality (ADR 0018): the highest among the CI and the CIs its
+# failure impacts, from cmdb.effective_criticality (migration 0017), which walks the full graph and counts only the CIs
+# the caller may read. `source` is the CI that gives the effective value, when it is another one. Null (404) when the
+# CI does not exist or the caller may not read it.
+CI_CRITICALITY = """
+select jsonb_build_object(
+    'ci_id', c.id, 'criticality', c.criticality, 'effective_criticality', e.criticality,
+    'source', case when s.id is not null then jsonb_build_object('id', s.id, 'name', s.name, 'class', k.code) end)
+from cmdb.ci c
+left join lateral cmdb.effective_criticality(c.id) e on true
+left join cmdb.ci s on s.id = e.source_id
+left join cmdb.ci_class k on k.id = s.class_id
+where c.id = %(id)s
+"""
 
 # Both directions of a CI's live relationships, with the other CI. `label` reads from this CI's side.
 # Null when the CI does not exist.

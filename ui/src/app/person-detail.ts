@@ -8,13 +8,14 @@ import { Auth } from './auth';
 import { Author } from './author';
 import { errorText } from './format';
 import { mayChangeParties, partySaveError } from './party';
+import { PartyContacts } from './party-contacts';
 import { PartyHistory } from './party-history';
 import { overseers } from './access-page';
 
 /** A person: organization, manager, teams, the people they manage, and their history. */
 @Component({
   selector: 'app-person-detail',
-  imports: [DatePipe, RouterLink, PartyHistory],
+  imports: [DatePipe, RouterLink, PartyHistory, PartyContacts],
   template: `
     <p><a routerLink="/people">← All people</a></p>
     @if (failure(); as message) {
@@ -101,6 +102,8 @@ import { overseers } from './access-page';
           }
         </ul>
       }
+
+      <app-party-contacts kind="person" [partyId]="p.id" />
 
       <app-party-history [partyId]="p.id" [version]="historyVersion()" caption="History of this person, newest first" />
     } @else {
