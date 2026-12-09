@@ -153,7 +153,8 @@ items come after 2.2 and before 2.4.
   migration 0025, a schema runs on an instance and applications depend on
   it. Network: migration 0026, network devices, subnets and IP addresses,
   an address kept inside its subnet, and the addresses on the page of a
-  subnet.
+  subnet. Storage: migration 0027, arrays, NAS, volumes and shares, and
+  hosts that mount them.
 - 3.6 Allowed lifecycle transitions, retired items hidden by default, and a
   view of deleted items with restore [State machine; Obsolescence flag;
   Archive mode].

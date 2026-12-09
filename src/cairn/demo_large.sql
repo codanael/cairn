@@ -35,6 +35,7 @@
 --   database_schema   100    on database instances 0001-0100; the prod instance of application n uses schema n
 --   network devices     8    per datacenter 2 switches, a router and a firewall, in its first room, cabled together
 --   subnet, ip_address 2+400 10.20.1.0/24 and 10.20.2.0/24, 200 addresses each, assigned to VMs 0001-0400
+--   storage            54    per datacenter an array and a NAS; 40 volumes mounted by database servers, 10 shares
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
@@ -470,6 +471,64 @@ join big g on g.name = l.target
 where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Class pack: storage (migration 0027, ADR 0025). In each datacenter d: an array demo-big-san-d and a NAS
+-- demo-big-nas-d in its second room. Volume n (01-40) is on array n mod 2 + 1 and mounted on /data by database server
+-- 240 + n; share n (01-10) is on NAS n mod 2 + 1 and mounted read-only by VM n.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'storage_array' as class_code, 'demo-big-san-' || d as name,
+           jsonb_build_object('capacity_tb', 500, 'firmware_version', '6.1') as attrs
+    from generate_series(1, 2) as d
+    union all
+    select 'nas', 'demo-big-nas-' || d, jsonb_build_object('capacity_tb', 200) from generate_series(1, 2) as d
+    union all
+    select 'logical_volume', 'demo-big-lun-' || to_char(n, 'FM00'),
+           jsonb_build_object('size_gb', 512, 'raid_level', 'raid6', 'lun_id', n::text)
+    from generate_series(1, 40) as n
+    union all
+    select 'file_share', 'demo-big-share-' || to_char(n, 'FM00'),
+           jsonb_build_object('share_path', '/export/share' || n, 'share_protocol', 'nfs', 'size_gb', 100)
+    from generate_series(1, 10) as n) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)
+with
+links as (
+    select 'located_in' as rel, x.name || d as source, 'demo-big-room-' || d || '-2' as target, '{}'::jsonb as attrs
+    from generate_series(1, 2) as d, (values ('demo-big-san-'), ('demo-big-nas-')) as x(name)
+    union all
+    select 'contains', 'demo-big-san-' || (n % 2 + 1), 'demo-big-lun-' || to_char(n, 'FM00'), '{}'::jsonb
+    from generate_series(1, 40) as n
+    union all
+    select 'contains', 'demo-big-nas-' || (n % 2 + 1), 'demo-big-share-' || to_char(n, 'FM00'), '{}'::jsonb
+    from generate_series(1, 10) as n
+    union all
+    select 'mounts', 'demo-big-srv-' || to_char(240 + n, 'FM0000'), 'demo-big-lun-' || to_char(n, 'FM00'),
+           '{"mount_point": "/data", "access": "read-write"}'::jsonb
+    from generate_series(1, 40) as n
+    union all
+    select 'mounts', 'demo-big-vm-' || to_char(n, 'FM0000'), 'demo-big-share-' || to_char(n, 'FM00'),
+           '{"mount_point": "/mnt/share", "access": "read-only"}'::jsonb
+    from generate_series(1, 10) as n),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id, l.attrs
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+insert into cmdb.ci_identifier (ci_id, kind, value, source)
+select c.id, 'wwn', '60:05:08:b4:00:10:6b:' || lpad(to_hex(substring(c.name from '\d+$')::int), 2, '0'), 'demo'
+from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
+where k.code = 'logical_volume' and c.name like 'demo-big-lun-%' and c.deleted_at is null
+  and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = 'wwn');
 
 -- Fresh statistics, so a plan check right after the load sees the real table sizes.
 analyze cmdb.ci_identifier;

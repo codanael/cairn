@@ -136,6 +136,24 @@ or DHCP and does not hand out free addresses (roadmap, "Not planned").
   out and not counted. The page of a subnet shows it as an "Addresses"
   table, in the main bundle (no new chunk).
 
+## Storage (migration 0027)
+
+- Classes: an abstract `storage_device` with `storage_array` (a SAN array),
+  `nas` and `tape_library`, with a capacity and a firmware version;
+  `logical_volume` (a LUN) with a size, a RAID level (lookup list
+  `raid_level`) and a LUN number; `file_share` (an NFS export or an SMB share)
+  with a path, a protocol (lookup list `share_protocol`) and a size.
+- An array `contains` its volumes, a NAS its shares: a failed device impacts
+  them. A new type `mounts` (host to volume or share) carries the mount point
+  and the access (read-write or read-only) as attributes; a failed volume
+  impacts the host, then what runs on it. SAN switches are network devices
+  (`cabled_to` between storage, network devices and hosts).
+- Identity: the World Wide Name of a volume is an identifier (kind `wwn`,
+  lower case). Suggested rule: global, on `logical_volume`.
+- A storage device is located in a place, and is hardware or an appliance.
+- The HA evaluation does not read `mounts` yet: a failed array shows in the
+  impact list, not in the "keeps working or stops" outcome.
+
 ## Consequences
 
 - Most packs need no API or screen change: the item page, the forms, the CSV

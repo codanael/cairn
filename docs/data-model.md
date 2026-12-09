@@ -160,6 +160,10 @@ Small packs of classes come with Cairn as metamodel data, one migration each
   address inside the network of its subnet and stores addresses and networks
   in one form (`fd00::1`, `10.1.2.0/24`); rules per organization on the
   network and the address are suggested.
+- **Storage.** Arrays, NAS and tape libraries are `storage_device` items. An
+  array `contains` its `logical_volume` items (with a WWN identifier), a NAS
+  its `file_share` items, and a host `mounts` them, with the mount point and
+  the access on the relationship.
 
 ## Tenancy
 
