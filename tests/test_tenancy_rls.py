@@ -52,6 +52,7 @@ DEFINER_FUNCTIONS = {
     "cmdb.trg_ci_rel_symmetric",
     "cmdb.organization_in_use",
     "cmdb.impacted_by_set_full",
+    "cmdb.depends_on_set_full",
     "cmdb.ha_eval_full",
     "cmdb.single_points_of_failure_full",
     "party.trg_party_validate",

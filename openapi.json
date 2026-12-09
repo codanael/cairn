@@ -2009,6 +2009,96 @@
         "title": "ContactVersion",
         "type": "object"
       },
+      "Dependencies": {
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "dependencies": {
+            "description": "The CIs you may read whose failure impacts this CI, nearest first",
+            "items": {
+              "$ref": "#/components/schemas/DependencyCI"
+            },
+            "title": "Dependencies",
+            "type": "array"
+          },
+          "hidden": {
+            "default": 0,
+            "description": "Dependencies of organizations you may not read: counted, not listed (ADR 0017). Only present when there are some",
+            "title": "Hidden",
+            "type": "integer"
+          },
+          "max_depth": {
+            "title": "Max Depth",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ci_id",
+          "max_depth",
+          "dependencies"
+        ],
+        "title": "Dependencies",
+        "type": "object"
+      },
+      "DependencyCI": {
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "depth": {
+            "description": "Number of relationships between this CI and the one it serves (shortest route)",
+            "title": "Depth",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "description": "CI ids from the CI asked about to this one, both included; null for a CI of an organization you may not read",
+            "items": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "via": {
+            "description": "Relationship types crossed along the path",
+            "items": {
+              "type": "string"
+            },
+            "title": "Via",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "depth",
+          "path",
+          "via"
+        ],
+        "title": "DependencyCI",
+        "type": "object"
+      },
       "EffectiveRights": {
         "properties": {
           "actions": {
@@ -2373,6 +2463,189 @@
           "active"
         ],
         "title": "Grantee",
+        "type": "object"
+      },
+      "Graph": {
+        "description": "The impact and the dependencies of a CI as nodes and edges, to draw.",
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "impact",
+              "dependencies",
+              "both"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "edges": {
+            "description": "Impact flows from `from` to `to`",
+            "items": {
+              "$ref": "#/components/schemas/GraphEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "hidden": {
+            "description": "How many of them belong to organizations you may not read (ADR 0017). Such a CI is a node only when it lies on the path of a readable node; the others are only counted here",
+            "title": "Hidden",
+            "type": "integer"
+          },
+          "max_depth": {
+            "title": "Max Depth",
+            "type": "integer"
+          },
+          "max_nodes": {
+            "title": "Max Nodes",
+            "type": "integer"
+          },
+          "nodes": {
+            "description": "The CI asked about first, then the nearest CIs",
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "total": {
+            "description": "Number of CIs reached by the walk (the CI asked about not counted), kept or not",
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "True when a readable CI, or a hidden CI on its path, was left out to keep at most `max_nodes` nodes",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ci_id",
+          "direction",
+          "max_depth",
+          "max_nodes",
+          "total",
+          "hidden",
+          "truncated",
+          "nodes",
+          "edges"
+        ],
+        "title": "Graph",
+        "type": "object"
+      },
+      "GraphEdge": {
+        "properties": {
+          "from": {
+            "description": "Key of the node whose failure impacts the other one",
+            "title": "From",
+            "type": "string"
+          },
+          "rel_type": {
+            "description": "Code of the relationship type",
+            "title": "Rel Type",
+            "type": "string"
+          },
+          "to": {
+            "description": "Key of the node that depends on `from`",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "rel_type"
+        ],
+        "title": "GraphEdge",
+        "type": "object"
+      },
+      "GraphNode": {
+        "properties": {
+          "class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a hidden CI",
+            "title": "Class"
+          },
+          "dependency_depth": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Depth in the dependencies of the CI asked about (0 for that CI); null when that CI does not depend on it",
+            "title": "Dependency Depth"
+          },
+          "hidden": {
+            "description": "A CI of an organization you may not read (ADR 0017)",
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The CI id; null for a hidden CI",
+            "title": "Id"
+          },
+          "impact_depth": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Depth in the impact of the CI asked about (0 for that CI); null when its failure does not reach it",
+            "title": "Impact Depth"
+          },
+          "key": {
+            "description": "The key of the node in this answer: the CI id, or `hidden-N` for a CI of an organization you may not read. N follows the depth and the readable CI behind it, not the CI: a `hidden-N` key is only valid within this answer",
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a hidden CI",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "name",
+          "class",
+          "hidden",
+          "impact_depth",
+          "dependency_depth"
+        ],
+        "title": "GraphNode",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -8647,6 +8920,183 @@
           }
         ],
         "summary": "Ci Criticality",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/dependencies": {
+      "get": {
+        "description": "Every CI this one depends on, transitively, once each, with depth and path: the CIs whose failure impacts it.\n\nThe reverse of `impact`: a relationship is followed against the direction impact flows for its type. A CI is\nlisted once, at its shortest depth, so cycles end.",
+        "operationId": "dependencies",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_depth",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Max Depth",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dependencies"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dependencies",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/graph": {
+      "get": {
+        "description": "The impact and the dependencies of a CI as a graph to draw: nodes (nearest first) and edges.\n\nBounded: at most `max_nodes` nodes; `truncated` says some were left out. A CI of an organization you may not\nread is a node without id or name when it lies on the path of a readable node, otherwise only counted (`hidden`).",
+        "operationId": "ci_graph",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "both",
+              "enum": [
+                "impact",
+                "dependencies",
+                "both"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How far to walk on each side",
+            "in": "query",
+            "name": "depth",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "description": "How far to walk on each side",
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Depth",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The most nodes to return, this CI included",
+            "in": "query",
+            "name": "max_nodes",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "description": "The most nodes to return, this CI included",
+              "maximum": 500,
+              "minimum": 2,
+              "title": "Max Nodes",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Graph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Graph",
         "tags": [
           "cmdb"
         ]

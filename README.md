@@ -48,6 +48,14 @@ the role `admin`, `importer` or `product-owner`. `GET /me` shows who you are and
 [ADR 0010](docs/adr/0010-job-queue-in-postgresql.md)). Each worker uses up to 4 connections. The Jobs page of the
 web UI lists the schedules and the recent jobs.
 
+## Impact, dependencies and printing
+
+The page of an item has two views: Impact (what stops or is degraded if it fails) and Depends on (what it needs to
+work), each as a list and as a graph (`GET /cis/{id}/impact`, `/dependencies` and `/graph`). Items of other
+organizations are counted, never named ([ADR 0022](docs/adr/0022-graph-of-impact-and-dependencies.md)). The Print
+button prints the page without its controls, with the open view (list and graph). To get a PDF file, choose "Save as
+PDF" (or "Microsoft Print to PDF") as the printer in the browser's print dialog; the graph stays a vector drawing.
+
 ## Status
 
 Early development: the API, the data model and a web UI to find, create and edit CIs and

@@ -152,6 +152,12 @@ operating system. The list of CIs filtered on the status takes about 40.
 `tests/test_product_models.py` checks both on the large seed; set
 `CAIRN_EOL_EXPLAIN` to a file name to keep the plans.
 
+The dependencies (`cmdb.depends_on_set`, migration 0021, the reverse of the impact walk) take about 10 to 20
+milliseconds from an application or a business service; the graph (`GET /cis/{id}/graph`) about 0.2 seconds from
+`demo-big-dc-1` (3 steps, 3,000 CIs reached, 200 drawn; almost all of it in the impact walk) and 20 milliseconds from
+`demo-big-srv-0001`. `tests/test_dependencies.py` checks them; set `CAIRN_GRAPH_EXPLAIN` to a file name to keep the
+plans.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
