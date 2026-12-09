@@ -5,7 +5,7 @@ import { AttributeDefinition, Ci, LifecycleState } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
-import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, saveErrorText } from './edit';
+import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, inputTypeFor, saveErrorText } from './edit';
 import { CRITICALITIES, Criticality, criticalityOf, errorText, words } from './format';
 import { Rights } from './rights';
 import { OrganizationChoice, organizationChoices } from './party';
@@ -136,7 +136,7 @@ import { OrganizationChoice, organizationChoices } from './party';
                 @case ('select') {
                   <select [id]="'a-' + d.code" #sel (change)="setText(d.code, sel.value)" [attr.aria-invalid]="!!errors()[d.code]"
                     [attr.aria-required]="d.is_required || null"
-                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null">
+                    [attr.aria-describedby]="describedBy(d)">
                     <option value="" [selected]="!texts()[d.code]">Not set</option>
                     @for (c of choices(d); track c.value) {
                       <option [value]="c.value" [selected]="c.value === texts()[d.code]">{{ c.label }}</option>
@@ -152,7 +152,7 @@ import { OrganizationChoice, organizationChoices } from './party';
                     (input)="setText(d.code, ta.value)"
                     [attr.aria-invalid]="!!errors()[d.code]"
                     [attr.aria-required]="d.is_required || null"
-                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"
+                    [attr.aria-describedby]="describedBy(d)"
                   ></textarea>
                 }
                 @case ('date') {
@@ -164,22 +164,26 @@ import { OrganizationChoice, organizationChoices } from './party';
                     (input)="setText(d.code, dt.value)"
                     [attr.aria-invalid]="!!errors()[d.code]"
                     [attr.aria-required]="d.is_required || null"
-                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"
+                    [attr.aria-describedby]="describedBy(d)"
                   />
                 }
                 @default {
                   <input
                     [id]="'a-' + d.code"
                     #tx
+                    [attr.type]="inputType(d)"
                     [value]="texts()[d.code] ?? ''"
                     [attr.placeholder]="example(d) || null"
                     [attr.inputmode]="d.data_type === 'int' || d.data_type === 'decimal' ? 'decimal' : null"
                     (input)="setText(d.code, tx.value)"
                     [attr.aria-invalid]="!!errors()[d.code]"
                     [attr.aria-required]="d.is_required || null"
-                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"
+                    [attr.aria-describedby]="describedBy(d)"
                   />
                 }
+              }
+              @if (d.help_text) {
+                <p class="muted hint" [id]="'h-' + d.code">{{ d.help_text }}</p>
               }
               @if (errors()[d.code]; as e) {
                 <p class="field-error" [id]="'e-' + d.code">{{ e }}</p>
@@ -274,6 +278,13 @@ export class CiForm {
   protected control = controlFor;
   protected choices = choicesFor;
   protected example = exampleFor;
+  protected inputType = inputTypeFor;
+
+  /** The ids of the error and of the help text of a field, for aria-describedby. */
+  protected describedBy(d: AttributeDefinition): string | null {
+    const ids = [this.errors()[d.code] ? 'e-' + d.code : '', d.help_text ? 'h-' + d.code : ''].filter((id) => id);
+    return ids.length > 0 ? ids.join(' ') : null;
+  }
 
   protected setText(code: string, value: string): void {
     this.texts.update((t) => ({ ...t, [code]: value }));

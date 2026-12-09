@@ -323,6 +323,7 @@
             "enum": [
               "string",
               "text",
+              "markdown",
               "int",
               "decimal",
               "bool",
@@ -333,7 +334,11 @@
               "cidr",
               "mac",
               "ci_ref",
-              "json"
+              "json",
+              "url",
+              "email",
+              "phone",
+              "duration"
             ],
             "title": "Data Type",
             "type": "string"
@@ -352,6 +357,18 @@
             ],
             "description": "The allowed values of an `enum`; null for other types",
             "title": "Enum Values"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to enter, shown under the field; null when none",
+            "title": "Help Text"
           },
           "is_required": {
             "title": "Is Required",
@@ -383,6 +400,228 @@
           "is_required"
         ],
         "title": "AttributeDefinition",
+        "type": "object"
+      },
+      "AttributeIn": {
+        "additionalProperties": false,
+        "description": "A new attribute of a class. Its code is final.",
+        "properties": {
+          "code": {
+            "description": "Not `class`, `name`, `lifecycle`, `organization` or `criticality`",
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Code",
+            "type": "string"
+          },
+          "data_type": {
+            "enum": [
+              "string",
+              "text",
+              "markdown",
+              "int",
+              "decimal",
+              "bool",
+              "date",
+              "timestamp",
+              "enum",
+              "ip",
+              "cidr",
+              "mac",
+              "ci_ref",
+              "json",
+              "url",
+              "email",
+              "phone",
+              "duration"
+            ],
+            "title": "Data Type",
+            "type": "string"
+          },
+          "enum_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an `enum` only: the allowed values",
+            "title": "Enum Values"
+          },
+          "fill_value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `is_required`: the value given first to the live CIs of the class that have none"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "is_required": {
+            "default": false,
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "ref_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `ci_ref` only: the class the CI must be of",
+            "title": "Ref Class"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "data_type"
+        ],
+        "title": "AttributeIn",
+        "type": "object"
+      },
+      "AttributePatch": {
+        "additionalProperties": false,
+        "description": "Changes to an attribute: only the fields sent change. A new type must fit every live value.",
+        "properties": {
+          "data_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "string",
+                  "text",
+                  "markdown",
+                  "int",
+                  "decimal",
+                  "bool",
+                  "date",
+                  "timestamp",
+                  "enum",
+                  "ip",
+                  "cidr",
+                  "mac",
+                  "ci_ref",
+                  "json",
+                  "url",
+                  "email",
+                  "phone",
+                  "duration"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Type"
+          },
+          "enum_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enum Values"
+          },
+          "fill_value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the attribute becomes required: the value given first to the live CIs that have none"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "is_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required only when every live CI of the class has a value, or with `fill_value`",
+            "title": "Is Required"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "ref_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Class"
+          }
+        },
+        "title": "AttributePatch",
         "type": "object"
       },
       "CI": {
@@ -508,6 +747,12 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "deprecated": {
+            "default": false,
+            "description": "The class, or a class above it, is deprecated (ADR 0020): no new CIs; its CIs stay and may change",
+            "title": "Deprecated",
+            "type": "boolean"
           },
           "is_abstract": {
             "description": "Abstract classes group others and have no CIs of their own",
@@ -1040,6 +1285,112 @@
           "request_id"
         ],
         "title": "ChangeSet",
+        "type": "object"
+      },
+      "ClassIn": {
+        "additionalProperties": false,
+        "description": "A new class. Its code and its parent are final.",
+        "properties": {
+          "code": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_abstract": {
+            "default": false,
+            "description": "Abstract classes group others and have no CIs of their own",
+            "title": "Is Abstract",
+            "type": "boolean"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "parent": {
+            "description": "Code of the parent class, e.g. `ci` or `host`",
+            "title": "Parent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "parent"
+        ],
+        "title": "ClassIn",
+        "type": "object"
+      },
+      "ClassPatch": {
+        "additionalProperties": false,
+        "description": "Changes to a class: only the fields sent change.",
+        "properties": {
+          "deprecated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "No new CIs in this class and its subclasses",
+            "title": "Deprecated"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_abstract": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A class with live CIs cannot become abstract",
+            "title": "Is Abstract"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "title": "ClassPatch",
         "type": "object"
       },
       "ClassRights": {
@@ -2364,6 +2715,402 @@
         "title": "MembershipPatch",
         "type": "object"
       },
+      "MetaAttribute": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "data_type": {
+            "enum": [
+              "string",
+              "text",
+              "markdown",
+              "int",
+              "decimal",
+              "bool",
+              "date",
+              "timestamp",
+              "enum",
+              "ip",
+              "cidr",
+              "mac",
+              "ci_ref",
+              "json",
+              "url",
+              "email",
+              "phone",
+              "duration"
+            ],
+            "title": "Data Type",
+            "type": "string"
+          },
+          "enum_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The allowed values of an `enum`; null for other types",
+            "title": "Enum Values"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to enter, shown under the field; null when none",
+            "title": "Help Text"
+          },
+          "is_required": {
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ref_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `ci_ref`: the class the CI must be of; null means any",
+            "title": "Ref Class"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "data_type",
+          "enum_values",
+          "ref_class",
+          "is_required",
+          "help_text"
+        ],
+        "title": "MetaAttribute",
+        "type": "object"
+      },
+      "MetaClass": {
+        "properties": {
+          "attributes": {
+            "description": "The attributes defined on this class, not the inherited ones",
+            "items": {
+              "$ref": "#/components/schemas/MetaAttribute"
+            },
+            "title": "Attributes",
+            "type": "array"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "deprecated": {
+            "description": "Set on this class: no new CIs in it and its subclasses; its CIs stay and may change",
+            "title": "Deprecated",
+            "type": "boolean"
+          },
+          "depth": {
+            "description": "0 for the root class, 1 for its children, and so on",
+            "title": "Depth",
+            "type": "integer"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_abstract": {
+            "description": "Abstract classes group others and have no CIs of their own",
+            "title": "Is Abstract",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "Live CIs of this class itself (not of its subclasses) that you may read",
+            "title": "Items",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Code of the parent class; null for the root",
+            "title": "Parent"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "parent",
+          "description",
+          "is_abstract",
+          "deprecated",
+          "depth",
+          "items",
+          "attributes"
+        ],
+        "title": "MetaClass",
+        "type": "object"
+      },
+      "MetaRelRule": {
+        "properties": {
+          "impact_flows": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "to_source",
+                  "to_target",
+                  "both"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the direction of the relationship type",
+            "title": "Impact Flows"
+          },
+          "max_targets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Most targets per source CI; null means no limit",
+            "title": "Max Targets"
+          },
+          "rel_type": {
+            "title": "Rel Type",
+            "type": "string"
+          },
+          "source_class": {
+            "description": "Its subclasses are allowed too",
+            "title": "Source Class",
+            "type": "string"
+          },
+          "target_class": {
+            "description": "Its subclasses are allowed too",
+            "title": "Target Class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rel_type",
+          "source_class",
+          "target_class",
+          "max_targets",
+          "impact_flows"
+        ],
+        "title": "MetaRelRule",
+        "type": "object"
+      },
+      "MetaRelType": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "forward_label": {
+            "description": "Read from the source, e.g. `runs on`",
+            "title": "Forward Label",
+            "type": "string"
+          },
+          "impact_flows": {
+            "description": "`to_source`: if the target fails, the source is impacted (A depends on B); `to_target`: the other way; `both`; `none`",
+            "enum": [
+              "none",
+              "to_source",
+              "to_target",
+              "both"
+            ],
+            "title": "Impact Flows",
+            "type": "string"
+          },
+          "is_containment": {
+            "title": "Is Containment",
+            "type": "boolean"
+          },
+          "is_symmetric": {
+            "description": "A to B means the same as B to A",
+            "title": "Is Symmetric",
+            "type": "boolean"
+          },
+          "provider_mode": {
+            "description": "`all_required`: one failed provider takes the CI down; `any_of`: providers are alternatives",
+            "enum": [
+              "all_required",
+              "any_of"
+            ],
+            "title": "Provider Mode",
+            "type": "string"
+          },
+          "relationships": {
+            "description": "Live relationships of this type that you may read",
+            "title": "Relationships",
+            "type": "integer"
+          },
+          "reverse_label": {
+            "description": "Read from the target, e.g. `hosts`",
+            "title": "Reverse Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "forward_label",
+          "reverse_label",
+          "impact_flows",
+          "provider_mode",
+          "is_symmetric",
+          "is_containment",
+          "relationships"
+        ],
+        "title": "MetaRelType",
+        "type": "object"
+      },
+      "Metamodel": {
+        "properties": {
+          "classes": {
+            "description": "Every class, parents before children",
+            "items": {
+              "$ref": "#/components/schemas/MetaClass"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "rel_rules": {
+            "description": "Which relationship types may link which classes",
+            "items": {
+              "$ref": "#/components/schemas/MetaRelRule"
+            },
+            "title": "Rel Rules",
+            "type": "array"
+          },
+          "rel_types": {
+            "items": {
+              "$ref": "#/components/schemas/MetaRelType"
+            },
+            "title": "Rel Types",
+            "type": "array"
+          },
+          "version": {
+            "description": "Grows with every change of the metamodel: read the metamodel again when it moves",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "classes",
+          "rel_types",
+          "rel_rules"
+        ],
+        "title": "Metamodel",
+        "type": "object"
+      },
+      "MetamodelChange": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "change_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeSet"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who, why and from where; null for a change made in the database directly (a migration)"
+          },
+          "diff": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "`{\"field\": [old, new]}`, with codes, not ids",
+            "title": "Diff",
+            "type": "object"
+          },
+          "id": {
+            "description": "The version of the metamodel after this change",
+            "title": "Id",
+            "type": "integer"
+          },
+          "item": {
+            "description": "What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`",
+            "title": "Item",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "class",
+              "attribute",
+              "rel_type",
+              "rel_rule"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "op": {
+            "description": "`I` added, `U` changed, `D` deleted",
+            "enum": [
+              "I",
+              "U",
+              "D"
+            ],
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "kind",
+          "item",
+          "op",
+          "diff",
+          "change_set"
+        ],
+        "title": "MetamodelChange",
+        "type": "object"
+      },
       "MyOrganization": {
         "properties": {
           "granted": {
@@ -3581,6 +4328,252 @@
           "checked"
         ],
         "title": "ReadScopeIn",
+        "type": "object"
+      },
+      "RelRuleIn": {
+        "additionalProperties": false,
+        "description": "Allow a relationship type between two classes and their subclasses.",
+        "properties": {
+          "impact_flows": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "to_source",
+                  "to_target",
+                  "both"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the direction of the relationship type",
+            "title": "Impact Flows"
+          },
+          "max_targets": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: no limit",
+            "title": "Max Targets"
+          },
+          "rel_type": {
+            "title": "Rel Type",
+            "type": "string"
+          },
+          "source_class": {
+            "title": "Source Class",
+            "type": "string"
+          },
+          "target_class": {
+            "title": "Target Class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rel_type",
+          "source_class",
+          "target_class"
+        ],
+        "title": "RelRuleIn",
+        "type": "object"
+      },
+      "RelRulePatch": {
+        "additionalProperties": false,
+        "properties": {
+          "impact_flows": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "to_source",
+                  "to_target",
+                  "both"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: the direction of the relationship type",
+            "title": "Impact Flows"
+          },
+          "max_targets": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: no limit. Lower only when no CI has more",
+            "title": "Max Targets"
+          }
+        },
+        "title": "RelRulePatch",
+        "type": "object"
+      },
+      "RelTypeIn": {
+        "additionalProperties": false,
+        "description": "A new relationship type. Its code is final.",
+        "properties": {
+          "code": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Code",
+            "type": "string"
+          },
+          "forward_label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Forward Label",
+            "type": "string"
+          },
+          "impact_flows": {
+            "default": "to_source",
+            "enum": [
+              "none",
+              "to_source",
+              "to_target",
+              "both"
+            ],
+            "title": "Impact Flows",
+            "type": "string"
+          },
+          "is_containment": {
+            "default": false,
+            "title": "Is Containment",
+            "type": "boolean"
+          },
+          "is_symmetric": {
+            "default": false,
+            "title": "Is Symmetric",
+            "type": "boolean"
+          },
+          "provider_mode": {
+            "default": "all_required",
+            "enum": [
+              "all_required",
+              "any_of"
+            ],
+            "title": "Provider Mode",
+            "type": "string"
+          },
+          "reverse_label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reverse Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "forward_label",
+          "reverse_label"
+        ],
+        "title": "RelTypeIn",
+        "type": "object"
+      },
+      "RelTypePatch": {
+        "additionalProperties": false,
+        "properties": {
+          "forward_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forward Label"
+          },
+          "impact_flows": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "to_source",
+                  "to_target",
+                  "both"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impact Flows"
+          },
+          "is_containment": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Containment"
+          },
+          "is_symmetric": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for a type without live relationships",
+            "title": "Is Symmetric"
+          },
+          "provider_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "all_required",
+                  "any_of"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Mode"
+          },
+          "reverse_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverse Label"
+          }
+        },
+        "title": "RelTypePatch",
         "type": "object"
       },
       "Relationship": {
@@ -8072,6 +9065,1491 @@
           }
         ],
         "summary": "My Rights",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel": {
+      "get": {
+        "description": "The whole metamodel: classes with their own attributes, relationship types and rules, and its version. Any role\nmay read it.",
+        "operationId": "get_metamodel",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metamodel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Metamodel",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/classes": {
+      "post": {
+        "description": "Add a class under another one (administrators only). It inherits the attributes, relationship rules and rights\nof the classes above it.",
+        "operationId": "create_class",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaClass"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Class",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/classes/{code}": {
+      "delete": {
+        "description": "Delete a class that was never used (administrators only): no subclass, no CI (deleted ones count), no right set\non it. A class with CIs is deprecated instead.",
+        "operationId": "delete_class",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "404": {
+            "description": "No such class, attribute, relationship type or rule"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Class",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "patch": {
+        "description": "Change the label, the description, or the abstract or deprecated flag of a class (administrators only).",
+        "operationId": "update_class",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaClass"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "404": {
+            "description": "No such class, attribute, relationship type or rule"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Class",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/classes/{code}/attributes": {
+      "post": {
+        "description": "Add an attribute to a class and its subclasses (administrators only).",
+        "operationId": "create_attribute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttributeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaAttribute"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "404": {
+            "description": "No such class, attribute, relationship type or rule"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Attribute",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/classes/{code}/attributes/{attribute}": {
+      "patch": {
+        "description": "Change an attribute defined on this class (administrators only). A new type must fit every live value; the\nattribute becomes required only when every live CI has a value, or with `fill_value`.",
+        "operationId": "update_attribute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attribute",
+            "required": true,
+            "schema": {
+              "title": "Attribute",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttributePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaAttribute"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "404": {
+            "description": "No such class, attribute, relationship type or rule"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Attribute",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/history": {
+      "get": {
+        "description": "The latest changes of the metamodel, newest first, with who made them.",
+        "operationId": "metamodel_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MetamodelChange"
+                  },
+                  "title": "Response Metamodel History",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Metamodel History",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/rel-rules": {
+      "post": {
+        "description": "Allow a relationship type between two classes and their subclasses (administrators only).",
+        "operationId": "create_rel_rule",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelRuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaRelRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Rel Rule",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/rel-rules/{rel_type}/{source_class}/{target_class}": {
+      "delete": {
+        "description": "Delete a rule added through the API that no live relationship needs (administrators only). The rules that come\nwith Cairn stay.",
+        "operationId": "delete_rel_rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rel_type",
+            "required": true,
+            "schema": {
+              "title": "Rel Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_class",
+            "required": true,
+            "schema": {
+              "title": "Source Class",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "target_class",
+            "required": true,
+            "schema": {
+              "title": "Target Class",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "404": {
+            "description": "No such class, attribute, relationship type or rule"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Rel Rule",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "patch": {
+        "description": "Change the maximum number of targets or the direction of impact of a rule (administrators only). A located_in\nrule that comes with Cairn keeps its maximum: it may only be lowered.",
+        "operationId": "update_rel_rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rel_type",
+            "required": true,
+            "schema": {
+              "title": "Rel Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_class",
+            "required": true,
+            "schema": {
+              "title": "Source Class",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "target_class",
+            "required": true,
+            "schema": {
+              "title": "Target Class",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelRulePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaRelRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "404": {
+            "description": "No such class, attribute, relationship type or rule"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Rel Rule",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/rel-types": {
+      "post": {
+        "description": "Add a relationship type (administrators only). Add rules to say which classes it may link.",
+        "operationId": "create_rel_type",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelTypeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaRelType"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Rel Type",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/rel-types/{rel_type}": {
+      "patch": {
+        "description": "Change the labels, the direction of impact, the provider mode, the symmetry or the containment of a relationship\ntype (administrators only). The symmetry and the containment of a type that comes with Cairn do not change.",
+        "operationId": "update_rel_type",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rel_type",
+            "required": true,
+            "schema": {
+              "title": "Rel Type",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelTypePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaRelType"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "404": {
+            "description": "No such class, attribute, relationship type or rule"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Rel Type",
         "tags": [
           "cmdb"
         ]

@@ -84,6 +84,17 @@ it. A place is linked to the place it is in, and a host to its place, with
 location path of a CI are walks up `located_in`
 ([ADR 0019](adr/0019-locations-are-a-class-subtree.md)).
 
+## Changing the model
+
+An administrator adds and changes classes, attributes, relationship types
+and relationship rules through the API (`/metamodel`) or the "Data model"
+page, with no code change. The database checks each change against the data
+already there, refuses reserved codes, and writes it to
+`metamodel.history`; a version number tells the UI to refresh. Attributes
+can also be of type URL, email, phone, duration (ISO 8601) and Markdown
+text, which the UI shows without raw HTML
+([ADR 0020](adr/0020-metamodel-changes-through-the-api.md)).
+
 ## Tenancy
 
 Every CI belongs to one organization of the party tree, its owner

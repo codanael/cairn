@@ -1,5 +1,31 @@
 import { Injectable } from '@angular/core';
 import {
+  AttributeIn,
+  AttributePatch,
+  ClassIn,
+  ClassPatch,
+  MetaAttribute,
+  MetaClass,
+  MetaRelRule,
+  MetaRelType,
+  Metamodel,
+  MetamodelChange,
+  RelRuleIn,
+  RelRulePatch,
+  RelTypeIn,
+  RelTypePatch,
+  createAttribute,
+  createClass,
+  createRelRule,
+  createRelType,
+  deleteClass,
+  deleteRelRule,
+  getMetamodel,
+  metamodelHistory,
+  updateAttribute,
+  updateClass,
+  updateRelRule,
+  updateRelType,
   CiCriticality,
   Contact,
   ContactRole,
@@ -325,6 +351,68 @@ export class ApiService {
 
   setReadScope(checked: boolean, change: Change): Promise<ReadScope> {
     return unwrap(() => setReadScope({ body: { checked }, headers: changeHeaders(change) }));
+  }
+
+  /** The whole data model: classes with their own attributes, relationship types and rules, and its version. */
+  metamodel(): Promise<Metamodel> {
+    return unwrap(() => getMetamodel());
+  }
+
+  /** The latest changes of the data model, newest first. */
+  metamodelHistory(limit = 20): Promise<MetamodelChange[]> {
+    return unwrap(() => metamodelHistory({ query: { limit } }));
+  }
+
+  /** Add a class (administrators only). */
+  createClass(body: ClassIn, change: Change): Promise<MetaClass> {
+    return unwrap(() => createClass({ body, headers: changeHeaders(change) }));
+  }
+
+  /** Change a class (administrators only); only the fields given change. */
+  updateClass(code: string, body: ClassPatch, change: Change): Promise<MetaClass> {
+    return unwrap(() => updateClass({ path: { code }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Delete a class that was never used (administrators only). */
+  deleteClass(code: string, change: Change): Promise<void> {
+    return unwrap(() => deleteClass({ path: { code }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /** Add an attribute to a class (administrators only). */
+  createAttribute(classCode: string, body: AttributeIn, change: Change): Promise<MetaAttribute> {
+    return unwrap(() => createAttribute({ path: { code: classCode }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Change an attribute defined on a class (administrators only); only the fields given change. */
+  updateAttribute(classCode: string, code: string, body: AttributePatch, change: Change): Promise<MetaAttribute> {
+    return unwrap(() => updateAttribute({ path: { code: classCode, attribute: code }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Add a relationship type (administrators only). */
+  createRelType(body: RelTypeIn, change: Change): Promise<MetaRelType> {
+    return unwrap(() => createRelType({ body, headers: changeHeaders(change) }));
+  }
+
+  /** Change a relationship type (administrators only). */
+  updateRelType(code: string, body: RelTypePatch, change: Change): Promise<MetaRelType> {
+    return unwrap(() => updateRelType({ path: { rel_type: code }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Allow a relationship type between two classes (administrators only). */
+  createRelRule(body: RelRuleIn, change: Change): Promise<MetaRelRule> {
+    return unwrap(() => createRelRule({ body, headers: changeHeaders(change) }));
+  }
+
+  /** Change the maximum or the direction of impact of a rule (administrators only). */
+  updateRelRule(rule: MetaRelRule, body: RelRulePatch, change: Change): Promise<MetaRelRule> {
+    const path = { rel_type: rule.rel_type, source_class: rule.source_class, target_class: rule.target_class };
+    return unwrap(() => updateRelRule({ path, body, headers: changeHeaders(change) }));
+  }
+
+  /** Delete a rule that no relationship needs (administrators only). */
+  deleteRelRule(rule: MetaRelRule, change: Change): Promise<void> {
+    const path = { rel_type: rule.rel_type, source_class: rule.source_class, target_class: rule.target_class };
+    return unwrap(() => deleteRelRule({ path, headers: changeHeaders(change) })).then(() => undefined);
   }
 
   /** The rights of every role on every class. */

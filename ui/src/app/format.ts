@@ -1,4 +1,5 @@
-import { CiClass, CiRelationship, ContactVersion, Version } from './api';
+import { AttributeDefinition, CiClass, CiRelationship, ContactVersion, Version } from './api';
+import { safeHref } from './markdown';
 
 /** `virtual_machine` → `Virtual machine`. */
 export function words(code: string): string {
@@ -21,6 +22,41 @@ export function attributeList(attrs: Record<string, unknown>): { key: string; va
   return Object.keys(attrs)
     .sort()
     .map((key) => ({ key, value: show(attrs[key]) }));
+}
+
+/** One attribute of an item page: its label, its text, and how to show it. */
+export interface AttributeRow {
+  key: string;
+  label: string;
+  value: string;
+  /** `link` for a web address or an email address (`href` set), `markdown` for Markdown text, else `text`. */
+  kind: 'text' | 'link' | 'markdown';
+  href: string | null;
+}
+
+/**
+ * The attributes of an item, with the labels and types of `defs` (the class's attributes) when known: a web address and
+ * an email address become links, Markdown text is shown as Markdown. Without a definition, the code and the text.
+ */
+export function attributeRows(attrs: Record<string, unknown>, defs: AttributeDefinition[]): AttributeRow[] {
+  const byCode = new Map(defs.map((d) => [d.code, d]));
+  return attributeList(attrs).map(({ key, value }) => {
+    const def = byCode.get(key);
+    const raw = attrs[key];
+    const row: AttributeRow = { key, label: def?.label ?? key, value, kind: 'text', href: null };
+    if (typeof raw !== 'string' || !def) {
+      return row;
+    }
+    if (def.data_type === 'url') {
+      const href = safeHref(raw);
+      return href && /^https?:/i.test(href) ? { ...row, kind: 'link', href } : row;
+    }
+    if (def.data_type === 'email') {
+      const href = safeHref(`mailto:${raw}`);
+      return href ? { ...row, kind: 'link', href } : row;
+    }
+    return def.data_type === 'markdown' ? { ...row, kind: 'markdown' } : row;
+  });
 }
 
 export interface RelationshipGroup {

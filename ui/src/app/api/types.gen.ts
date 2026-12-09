@@ -189,13 +189,19 @@ export type AttributeDefinition = {
     /**
      * Data Type
      */
-    data_type: 'string' | 'text' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json';
+    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration';
     /**
      * Enum Values
      *
      * The allowed values of an `enum`; null for other types
      */
     enum_values: Array<string> | null;
+    /**
+     * Help Text
+     *
+     * What to enter, shown under the field; null when none
+     */
+    help_text?: string | null;
     /**
      * Is Required
      */
@@ -210,6 +216,90 @@ export type AttributeDefinition = {
      * For a `ci_ref`: the class the CI must be of; null means any
      */
     ref_class: string | null;
+};
+
+/**
+ * AttributeIn
+ *
+ * A new attribute of a class. Its code is final.
+ */
+export type AttributeIn = {
+    /**
+     * Code
+     *
+     * Not `class`, `name`, `lifecycle`, `organization` or `criticality`
+     */
+    code: string;
+    /**
+     * Data Type
+     */
+    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration';
+    /**
+     * Enum Values
+     *
+     * For an `enum` only: the allowed values
+     */
+    enum_values?: Array<string> | null;
+    /**
+     * With `is_required`: the value given first to the live CIs of the class that have none
+     */
+    fill_value?: JsonValue | null;
+    /**
+     * Help Text
+     */
+    help_text?: string | null;
+    /**
+     * Is Required
+     */
+    is_required?: boolean;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Ref Class
+     *
+     * For a `ci_ref` only: the class the CI must be of
+     */
+    ref_class?: string | null;
+};
+
+/**
+ * AttributePatch
+ *
+ * Changes to an attribute: only the fields sent change. A new type must fit every live value.
+ */
+export type AttributePatch = {
+    /**
+     * Data Type
+     */
+    data_type?: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration' | null;
+    /**
+     * Enum Values
+     */
+    enum_values?: Array<string> | null;
+    /**
+     * When the attribute becomes required: the value given first to the live CIs that have none
+     */
+    fill_value?: JsonValue | null;
+    /**
+     * Help Text
+     */
+    help_text?: string | null;
+    /**
+     * Is Required
+     *
+     * Required only when every live CI of the class has a value, or with `fill_value`
+     */
+    is_required?: boolean | null;
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Ref Class
+     */
+    ref_class?: string | null;
 };
 
 /**
@@ -288,6 +378,12 @@ export type CiClass = {
      * Code
      */
     code: string;
+    /**
+     * Deprecated
+     *
+     * The class, or a class above it, is deprecated (ADR 0020): no new CIs; its CIs stay and may change
+     */
+    deprecated?: boolean;
     /**
      * Is Abstract
      *
@@ -584,6 +680,66 @@ export type ChangeSet = {
      * Ticket Ref
      */
     ticket_ref: string | null;
+};
+
+/**
+ * ClassIn
+ *
+ * A new class. Its code and its parent are final.
+ */
+export type ClassIn = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Is Abstract
+     *
+     * Abstract classes group others and have no CIs of their own
+     */
+    is_abstract?: boolean;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Parent
+     *
+     * Code of the parent class, e.g. `ci` or `host`
+     */
+    parent: string;
+};
+
+/**
+ * ClassPatch
+ *
+ * Changes to a class: only the fields sent change.
+ */
+export type ClassPatch = {
+    /**
+     * Deprecated
+     *
+     * No new CIs in this class and its subclasses
+     */
+    deprecated?: boolean | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Is Abstract
+     *
+     * A class with live CIs cannot become abstract
+     */
+    is_abstract?: boolean | null;
+    /**
+     * Label
+     */
+    label?: string | null;
 };
 
 /**
@@ -1411,6 +1567,256 @@ export type MembershipPatch = {
 };
 
 /**
+ * MetaAttribute
+ */
+export type MetaAttribute = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Data Type
+     */
+    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration';
+    /**
+     * Enum Values
+     *
+     * The allowed values of an `enum`; null for other types
+     */
+    enum_values: Array<string> | null;
+    /**
+     * Help Text
+     *
+     * What to enter, shown under the field; null when none
+     */
+    help_text: string | null;
+    /**
+     * Is Required
+     */
+    is_required: boolean;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Ref Class
+     *
+     * For a `ci_ref`: the class the CI must be of; null means any
+     */
+    ref_class: string | null;
+};
+
+/**
+ * MetaClass
+ */
+export type MetaClass = {
+    /**
+     * Attributes
+     *
+     * The attributes defined on this class, not the inherited ones
+     */
+    attributes: Array<MetaAttribute>;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Deprecated
+     *
+     * Set on this class: no new CIs in it and its subclasses; its CIs stay and may change
+     */
+    deprecated: boolean;
+    /**
+     * Depth
+     *
+     * 0 for the root class, 1 for its children, and so on
+     */
+    depth: number;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Is Abstract
+     *
+     * Abstract classes group others and have no CIs of their own
+     */
+    is_abstract: boolean;
+    /**
+     * Items
+     *
+     * Live CIs of this class itself (not of its subclasses) that you may read
+     */
+    items: number;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Parent
+     *
+     * Code of the parent class; null for the root
+     */
+    parent: string | null;
+};
+
+/**
+ * MetaRelRule
+ */
+export type MetaRelRule = {
+    /**
+     * Impact Flows
+     *
+     * Null: the direction of the relationship type
+     */
+    impact_flows: 'none' | 'to_source' | 'to_target' | 'both' | null;
+    /**
+     * Max Targets
+     *
+     * Most targets per source CI; null means no limit
+     */
+    max_targets: number | null;
+    /**
+     * Rel Type
+     */
+    rel_type: string;
+    /**
+     * Source Class
+     *
+     * Its subclasses are allowed too
+     */
+    source_class: string;
+    /**
+     * Target Class
+     *
+     * Its subclasses are allowed too
+     */
+    target_class: string;
+};
+
+/**
+ * MetaRelType
+ */
+export type MetaRelType = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Forward Label
+     *
+     * Read from the source, e.g. `runs on`
+     */
+    forward_label: string;
+    /**
+     * Impact Flows
+     *
+     * `to_source`: if the target fails, the source is impacted (A depends on B); `to_target`: the other way; `both`; `none`
+     */
+    impact_flows: 'none' | 'to_source' | 'to_target' | 'both';
+    /**
+     * Is Containment
+     */
+    is_containment: boolean;
+    /**
+     * Is Symmetric
+     *
+     * A to B means the same as B to A
+     */
+    is_symmetric: boolean;
+    /**
+     * Provider Mode
+     *
+     * `all_required`: one failed provider takes the CI down; `any_of`: providers are alternatives
+     */
+    provider_mode: 'all_required' | 'any_of';
+    /**
+     * Relationships
+     *
+     * Live relationships of this type that you may read
+     */
+    relationships: number;
+    /**
+     * Reverse Label
+     *
+     * Read from the target, e.g. `hosts`
+     */
+    reverse_label: string;
+};
+
+/**
+ * Metamodel
+ */
+export type Metamodel = {
+    /**
+     * Classes
+     *
+     * Every class, parents before children
+     */
+    classes: Array<MetaClass>;
+    /**
+     * Rel Rules
+     *
+     * Which relationship types may link which classes
+     */
+    rel_rules: Array<MetaRelRule>;
+    /**
+     * Rel Types
+     */
+    rel_types: Array<MetaRelType>;
+    /**
+     * Version
+     *
+     * Grows with every change of the metamodel: read the metamodel again when it moves
+     */
+    version: number;
+};
+
+/**
+ * MetamodelChange
+ */
+export type MetamodelChange = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Who, why and from where; null for a change made in the database directly (a migration)
+     */
+    change_set: ChangeSet | null;
+    /**
+     * Diff
+     *
+     * `{"field": [old, new]}`, with codes, not ids
+     */
+    diff: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Id
+     *
+     * The version of the metamodel after this change
+     */
+    id: number;
+    /**
+     * Item
+     *
+     * What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`
+     */
+    item: string;
+    /**
+     * Kind
+     */
+    kind: 'class' | 'attribute' | 'rel_type' | 'rel_rule';
+    /**
+     * Op
+     *
+     * `I` added, `U` changed, `D` deleted
+     */
+    op: 'I' | 'U' | 'D';
+};
+
+/**
  * MyOrganization
  */
 export type MyOrganization = {
@@ -2074,6 +2480,124 @@ export type ReadScopeIn = {
      * Checked
      */
     checked: boolean;
+};
+
+/**
+ * RelRuleIn
+ *
+ * Allow a relationship type between two classes and their subclasses.
+ */
+export type RelRuleIn = {
+    /**
+     * Impact Flows
+     *
+     * Null: the direction of the relationship type
+     */
+    impact_flows?: 'none' | 'to_source' | 'to_target' | 'both' | null;
+    /**
+     * Max Targets
+     *
+     * Null: no limit
+     */
+    max_targets?: number | null;
+    /**
+     * Rel Type
+     */
+    rel_type: string;
+    /**
+     * Source Class
+     */
+    source_class: string;
+    /**
+     * Target Class
+     */
+    target_class: string;
+};
+
+/**
+ * RelRulePatch
+ */
+export type RelRulePatch = {
+    /**
+     * Impact Flows
+     *
+     * Null: the direction of the relationship type
+     */
+    impact_flows?: 'none' | 'to_source' | 'to_target' | 'both' | null;
+    /**
+     * Max Targets
+     *
+     * Null: no limit. Lower only when no CI has more
+     */
+    max_targets?: number | null;
+};
+
+/**
+ * RelTypeIn
+ *
+ * A new relationship type. Its code is final.
+ */
+export type RelTypeIn = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Forward Label
+     */
+    forward_label: string;
+    /**
+     * Impact Flows
+     */
+    impact_flows?: 'none' | 'to_source' | 'to_target' | 'both';
+    /**
+     * Is Containment
+     */
+    is_containment?: boolean;
+    /**
+     * Is Symmetric
+     */
+    is_symmetric?: boolean;
+    /**
+     * Provider Mode
+     */
+    provider_mode?: 'all_required' | 'any_of';
+    /**
+     * Reverse Label
+     */
+    reverse_label: string;
+};
+
+/**
+ * RelTypePatch
+ */
+export type RelTypePatch = {
+    /**
+     * Forward Label
+     */
+    forward_label?: string | null;
+    /**
+     * Impact Flows
+     */
+    impact_flows?: 'none' | 'to_source' | 'to_target' | 'both' | null;
+    /**
+     * Is Containment
+     */
+    is_containment?: boolean | null;
+    /**
+     * Is Symmetric
+     *
+     * Only for a type without live relationships
+     */
+    is_symmetric?: boolean | null;
+    /**
+     * Provider Mode
+     */
+    provider_mode?: 'all_required' | 'any_of' | null;
+    /**
+     * Reverse Label
+     */
+    reverse_label?: string | null;
 };
 
 /**
@@ -4805,6 +5329,806 @@ export type MyRightsResponses = {
 };
 
 export type MyRightsResponse = MyRightsResponses[keyof MyRightsResponses];
+
+export type GetMetamodelData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/metamodel';
+};
+
+export type GetMetamodelErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetMetamodelResponses = {
+    /**
+     * Successful Response
+     */
+    200: Metamodel;
+};
+
+export type GetMetamodelResponse = GetMetamodelResponses[keyof GetMetamodelResponses];
+
+export type CreateClassData = {
+    body: ClassIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/metamodel/classes';
+};
+
+export type CreateClassErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateClassResponses = {
+    /**
+     * Successful Response
+     */
+    201: MetaClass;
+};
+
+export type CreateClassResponse = CreateClassResponses[keyof CreateClassResponses];
+
+export type DeleteClassData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/metamodel/classes/{code}';
+};
+
+export type DeleteClassErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * No such class, attribute, relationship type or rule
+     */
+    404: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteClassResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteClassResponse = DeleteClassResponses[keyof DeleteClassResponses];
+
+export type UpdateClassData = {
+    body: ClassPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/metamodel/classes/{code}';
+};
+
+export type UpdateClassErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * No such class, attribute, relationship type or rule
+     */
+    404: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateClassResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetaClass;
+};
+
+export type UpdateClassResponse = UpdateClassResponses[keyof UpdateClassResponses];
+
+export type CreateAttributeData = {
+    body: AttributeIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/metamodel/classes/{code}/attributes';
+};
+
+export type CreateAttributeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * No such class, attribute, relationship type or rule
+     */
+    404: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateAttributeResponses = {
+    /**
+     * Successful Response
+     */
+    201: MetaAttribute;
+};
+
+export type CreateAttributeResponse = CreateAttributeResponses[keyof CreateAttributeResponses];
+
+export type UpdateAttributeData = {
+    body: AttributePatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+        /**
+         * Attribute
+         */
+        attribute: string;
+    };
+    query?: never;
+    url: '/metamodel/classes/{code}/attributes/{attribute}';
+};
+
+export type UpdateAttributeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * No such class, attribute, relationship type or rule
+     */
+    404: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateAttributeResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetaAttribute;
+};
+
+export type UpdateAttributeResponse = UpdateAttributeResponses[keyof UpdateAttributeResponses];
+
+export type MetamodelHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/metamodel/history';
+};
+
+export type MetamodelHistoryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type MetamodelHistoryError = MetamodelHistoryErrors[keyof MetamodelHistoryErrors];
+
+export type MetamodelHistoryResponses = {
+    /**
+     * Response Metamodel History
+     *
+     * Successful Response
+     */
+    200: Array<MetamodelChange>;
+};
+
+export type MetamodelHistoryResponse = MetamodelHistoryResponses[keyof MetamodelHistoryResponses];
+
+export type CreateRelRuleData = {
+    body: RelRuleIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/metamodel/rel-rules';
+};
+
+export type CreateRelRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateRelRuleResponses = {
+    /**
+     * Successful Response
+     */
+    201: MetaRelRule;
+};
+
+export type CreateRelRuleResponse = CreateRelRuleResponses[keyof CreateRelRuleResponses];
+
+export type DeleteRelRuleData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Rel Type
+         */
+        rel_type: string;
+        /**
+         * Source Class
+         */
+        source_class: string;
+        /**
+         * Target Class
+         */
+        target_class: string;
+    };
+    query?: never;
+    url: '/metamodel/rel-rules/{rel_type}/{source_class}/{target_class}';
+};
+
+export type DeleteRelRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * No such class, attribute, relationship type or rule
+     */
+    404: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteRelRuleResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteRelRuleResponse = DeleteRelRuleResponses[keyof DeleteRelRuleResponses];
+
+export type UpdateRelRuleData = {
+    body: RelRulePatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Rel Type
+         */
+        rel_type: string;
+        /**
+         * Source Class
+         */
+        source_class: string;
+        /**
+         * Target Class
+         */
+        target_class: string;
+    };
+    query?: never;
+    url: '/metamodel/rel-rules/{rel_type}/{source_class}/{target_class}';
+};
+
+export type UpdateRelRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * No such class, attribute, relationship type or rule
+     */
+    404: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateRelRuleResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetaRelRule;
+};
+
+export type UpdateRelRuleResponse = UpdateRelRuleResponses[keyof UpdateRelRuleResponses];
+
+export type CreateRelTypeData = {
+    body: RelTypeIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/metamodel/rel-types';
+};
+
+export type CreateRelTypeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateRelTypeResponses = {
+    /**
+     * Successful Response
+     */
+    201: MetaRelType;
+};
+
+export type CreateRelTypeResponse = CreateRelTypeResponses[keyof CreateRelTypeResponses];
+
+export type UpdateRelTypeData = {
+    body: RelTypePatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Rel Type
+         */
+        rel_type: string;
+    };
+    query?: never;
+    url: '/metamodel/rel-types/{rel_type}';
+};
+
+export type UpdateRelTypeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * No such class, attribute, relationship type or rule
+     */
+    404: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateRelTypeResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetaRelType;
+};
+
+export type UpdateRelTypeResponse = UpdateRelTypeResponses[keyof UpdateRelTypeResponses];
 
 export type CreateOrganizationData = {
     body: OrganizationIn;
