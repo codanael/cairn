@@ -29,7 +29,10 @@ export function safeHref(url: string): string | null {
   return /^(https?:\/\/[^/?#@]+([/?#].*)?|mailto:[^@]+@.+)$/i.test(href) ? href : null;
 }
 
-const INLINE = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|(?<![A-Za-z0-9])_([^_\s][^_]*)_(?![A-Za-z0-9])|\[([^\]]+)\]\(([^)]*)\)|<([^<>\s]+)>/g;
+// Every piece has a bound, so a text with many unclosed `[`, `*` or `` ` `` costs a few hundred steps per character at
+// most, not a scan to the end of the text from each one.
+const INLINE =
+  /`([^`]{1,500})`|\*\*([^*]{1,500})\*\*|\*([^*\s][^*]{0,500})\*|(?<![A-Za-z0-9])_([^_\s][^_]{0,500})_(?![A-Za-z0-9])|\[([^[\]]{1,500})\]\(([^)]{0,2048})\)|<([^<>\s]{1,2048})>/g;
 
 /** The inline parts of one line or paragraph. */
 export function parseInline(text: string): Inline[] {

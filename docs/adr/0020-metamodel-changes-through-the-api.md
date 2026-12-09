@@ -49,12 +49,32 @@ names some classes and types (impact, high availability, locations).
   lower maximum is refused while an item has more; a rule is deleted only
   when no live relationship needs it. A relationship type with live
   relationships keeps its symmetry.
+- **Built-in types and rules**: code reads the relationship types and rules
+  that come with Cairn (impact, high availability, the location tree). Their
+  symmetry and containment do not change, a built-in `located_in` rule keeps
+  its maximum (it may only be lowered), and a built-in rule is never
+  deleted. "Built-in" means: no insert with a change set in the history,
+  as for classes.
+- **Changes at the same time**: a check that counts items (a class becomes
+  abstract or deprecated, a new type, an attribute becomes required) first
+  takes `lock table cmdb.ci in share mode`; a check that counts
+  relationships takes the same lock on `cmdb.ci_rel`. The lock waits for
+  the transactions that write items and holds new writes until the
+  metamodel change commits, so an item written at the same time is counted
+  or sees the new rule. Filling a value takes `share row exclusive` (only
+  one fill at a time), before any weaker lock, so two fills do not
+  deadlock. Writes of items wait for a short time; metamodel changes are
+  rare.
 - **History**: every insert, change and delete of the four tables is kept
   in `metamodel.history` (a schema of the cmdb module, like `rights`), with
   codes instead of ids and the change set of the request; a change made in
   the database directly has no change set and is kept too. Its latest id is
   the *version* of the metamodel (`GET /metamodel`): a client that keeps the
-  metamodel reads it again when the version moves. The web UI reads the
+  metamodel reads it again when the version moves. The version is
+  `max(id)`: a change that took its id early and commits late can be
+  missed by a client that read the version in between. This is accepted:
+  the version only tells clients to refresh, and the next change, or a
+  reload, brings it. The web UI reads the
   rights again after each change, since a new class gets rights.
 - **New types**, checked by `cmdb.attr_value_ok` and by the web UI with the
   same rules: `url` (http or https, no user name before the host), `email`,
@@ -62,7 +82,11 @@ names some classes and types (impact, high availability, locations).
   and brackets allowed), `duration` (ISO 8601, `PT4H`, `P2D`) and `markdown`
   (any text). The web UI shows Markdown without HTML: it reads the text
   into blocks and binds them as text, and keeps only http, https and mailto
-  links. No Markdown library is added.
+  links. No Markdown library is added. A Markdown value has at most
+  20,000 characters, and the reader bounds each piece it looks for, so a
+  long or hostile text cannot make the page slow. The database writes out
+  the white space of a web address (the same characters as `\s` in
+  JavaScript), because `\s` in PostgreSQL follows the locale.
 
 ## Consequences
 

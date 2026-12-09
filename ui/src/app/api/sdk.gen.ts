@@ -606,7 +606,8 @@ export const createRelRule = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Delete Rel Rule
  *
- * Delete a rule that no live relationship needs (administrators only).
+ * Delete a rule added through the API that no live relationship needs (administrators only). The rules that come
+ * with Cairn stay.
  */
 export const deleteRelRule = <ThrowOnError extends boolean = false>(options: Options<DeleteRelRuleData, ThrowOnError>): RequestResult<DeleteRelRuleResponses, DeleteRelRuleErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRelRuleResponses, DeleteRelRuleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -617,7 +618,8 @@ export const deleteRelRule = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Update Rel Rule
  *
- * Change the maximum number of targets or the direction of impact of a rule (administrators only).
+ * Change the maximum number of targets or the direction of impact of a rule (administrators only). A located_in
+ * rule that comes with Cairn keeps its maximum: it may only be lowered.
  */
 export const updateRelRule = <ThrowOnError extends boolean = false>(options: Options<UpdateRelRuleData, ThrowOnError>): RequestResult<UpdateRelRuleResponses, UpdateRelRuleErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRelRuleResponses, UpdateRelRuleErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -647,7 +649,8 @@ export const createRelType = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Update Rel Type
  *
- * Change the labels, the direction of impact or the provider mode of a relationship type (administrators only).
+ * Change the labels, the direction of impact, the provider mode, the symmetry or the containment of a relationship
+ * type (administrators only). The symmetry and the containment of a type that comes with Cairn do not change.
  */
 export const updateRelType = <ThrowOnError extends boolean = false>(options: Options<UpdateRelTypeData, ThrowOnError>): RequestResult<UpdateRelTypeResponses, UpdateRelTypeErrors, ThrowOnError> => (options.client ?? client).patch<UpdateRelTypeResponses, UpdateRelTypeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

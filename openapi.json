@@ -9987,7 +9987,7 @@
     },
     "/metamodel/rel-rules/{rel_type}/{source_class}/{target_class}": {
       "delete": {
-        "description": "Delete a rule that no live relationship needs (administrators only).",
+        "description": "Delete a rule added through the API that no live relationship needs (administrators only). The rules that come\nwith Cairn stay.",
         "operationId": "delete_rel_rule",
         "parameters": [
           {
@@ -10125,7 +10125,7 @@
         ]
       },
       "patch": {
-        "description": "Change the maximum number of targets or the direction of impact of a rule (administrators only).",
+        "description": "Change the maximum number of targets or the direction of impact of a rule (administrators only). A located_in\nrule that comes with Cairn keeps its maximum: it may only be lowered.",
         "operationId": "update_rel_rule",
         "parameters": [
           {
@@ -10415,7 +10415,7 @@
     },
     "/metamodel/rel-types/{rel_type}": {
       "patch": {
-        "description": "Change the labels, the direction of impact or the provider mode of a relationship type (administrators only).",
+        "description": "Change the labels, the direction of impact, the provider mode, the symmetry or the containment of a relationship\ntype (administrators only). The symmetry and the containment of a type that comes with Cairn do not change.",
         "operationId": "update_rel_type",
         "parameters": [
           {

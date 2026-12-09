@@ -25,13 +25,13 @@
 -- `lifecycle` are reserved for attributes, as `organization` and `criticality` (migrations 0014 and 0017): they are
 -- columns of the CSV import.
 --
--- Replaces cmdb.attr_value_ok and cmdb.trg_ci_validate of migration 0002, and cmdb.csv_value and
--- cmdb.import_cis_check of migration 0008 (same signatures).
+-- Replaces cmdb.attr_value_ok and cmdb.trg_ci_validate of migration 0002, cmdb.csv_value of migration 0008 and
+-- cmdb.import_cis_check of migration 0016 (same signatures; each is the latest definition).
 --
 -- Undo: drop schema metamodel cascade; drop the triggers *_0_admin, *_1_rules and *_9_history of cmdb.ci_class,
 -- cmdb.attr_def, cmdb.rel_type and cmdb.rel_rule, and the functions cmdb.metamodel*, cmdb.trg_metamodel_*,
--- cmdb.trg_*_rules; create the four functions above of migrations 0002 and 0008 again; delete the attributes of the
--- new types (or change their type), then put back the data type check of migration 0002; alter table cmdb.attr_def
+-- cmdb.trg_*_rules; create the four functions above of migrations 0002, 0008 and 0016 again; delete the attributes of
+-- the new types (or change their type), then put back the data type check of migration 0002; alter table cmdb.attr_def
 -- drop constraint attr_def_code_not_reserved, drop column help_text; alter table cmdb.ci_class drop column
 -- deprecated. The history of the metamodel changes is lost.
 set local search_path = cmdb, public;
@@ -62,14 +62,19 @@ comment on column ci_class.deprecated is
 
 -- Replaces cmdb.attr_value_ok of migration 0002: the types url, email, phone, duration and markdown. Otherwise the
 -- same. Does a JSON value fit an attribute definition?
+-- The web UI checks the new types with the same rules (ui/src/app/edit.ts). `ws` is the white space of `\s` in
+-- JavaScript, written out: the `\s` of PostgreSQL follows the locale and may miss U+00A0 or U+2028.
 create or replace function attr_value_ok(p_type text, p_enum text[], p_ref smallint, p_value jsonb)
 returns boolean language plpgsql stable set search_path = cmdb, public as $$
 declare
     kind text := jsonb_typeof(p_value);
     txt  text := p_value #>> '{}';
+    ws   constant text := '\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
 begin
     case p_type
-        when 'string', 'text', 'markdown' then return kind = 'string';
+        when 'string', 'text' then return kind = 'string';
+        -- At most 20,000 characters: the web UI renders it on every view.
+        when 'markdown' then return kind = 'string' and length(txt) <= 20000;
         when 'int' then return kind = 'number' and (txt::numeric) = trunc(txt::numeric);
         when 'decimal' then return kind = 'number';
         when 'bool' then return kind = 'boolean';
@@ -87,8 +92,8 @@ begin
                   and (p_ref is null or tc.path <@ (select path from ci_class where id = p_ref)));
         -- A web address: http or https, a host, no space or control character, no user name before the host.
         when 'url' then
-            return kind = 'string' and length(txt) <= 2048 and txt !~ '[[:cntrl:]]'
-                   and txt ~* '^https?://[^\s/?#@]+([/?#]\S*)?$';
+            return kind = 'string' and length(txt) <= 2048 and txt !~ '[\u0001-\u001f\u007f-\u009f]'
+                   and txt ~* ('^https?://[^/?#@' || ws || ']+([/?#][^' || ws || ']*)?$');
         -- An email address, as browsers check it (HTML, input type=email).
         when 'email' then
             return kind = 'string' and length(txt) <= 254
@@ -179,8 +184,10 @@ exception when others then
     return null;
 end $$;
 
--- Replaces cmdb.import_cis_check of migration 0008: messages for the new types, and a row that would create an item
--- in a deprecated class is an error. Otherwise the same.
+-- Replaces cmdb.import_cis_check of migration 0016: messages for the new types, and a row that would create an item
+-- in a deprecated class is an error. Otherwise the same: for a scoped caller (read isolation on), a row matches a live
+-- CI of its class and name only in the organization of the row, or, without one, in the organizations the caller may
+-- write (ADR 0017).
 -- The checks of import_cis() on its temp table `imp`: duplicates in the file, the live CI of each row, the attribute
 -- values and the required attributes. Each problem is added to the row's messages.
 create or replace function import_cis_check(p_decimal_comma boolean)
@@ -203,6 +210,9 @@ begin
                  min(c.lifecycle) as lifecycle
           from imp i2 join ci c on c.class_id = i2.class_id and lower(c.name) = lower(i2.name)
                                 and c.deleted_at is null
+                                and (not (select rights.read_isolated())
+                                     or (i2.org_id is not null and c.org_id = i2.org_id)
+                                     or (i2.org_id is null and c.org_id = any ((select rights.write_orgs())::uuid[])))
           group by i2.line) m
     where i.line = m.line;
 
@@ -237,6 +247,7 @@ begin
                                     when 'phone' then 'a phone number in international format (for example '
                                                       '+33 1 23 45 67 89)'
                                     when 'duration' then 'a duration in ISO 8601 format (for example PT4H or P2D)'
+                                    when 'markdown' then 'a text of at most 20,000 characters'
                                     else 'valid' end)
                        end as problem
                 from (select i2.line, i2.class_code, cell.key, cell.value as cell_text, e.code, e.label, e.data_type,
@@ -357,12 +368,18 @@ end $$;
 
 -- A class with live items cannot become abstract. A class is deleted only without subclasses and without any item,
 -- live or deleted (deleted items keep their history and their class): deprecate it instead.
+-- Before a class becomes abstract or deprecated, `lock table ci in share mode` waits for the transactions that write
+-- items and holds new writes until this one ends (ADR 0020): an item written at the same time is counted, or sees the
+-- new flag in trg_ci_validate.
 create function trg_ci_class_rules() returns trigger
 language plpgsql set search_path = cmdb, public as $$
 declare
     n bigint;
 begin
     if tg_op = 'UPDATE' then
+        if (new.is_abstract and not old.is_abstract) or (new.deprecated and not old.deprecated) then
+            lock table ci in share mode;
+        end if;
         if new.is_abstract and not old.is_abstract then
             select count(*) into n from ci where class_id = new.id and deleted_at is null;
             if n > 0 then
@@ -384,7 +401,9 @@ end $$;
 
 -- The code and the class of an attribute never change, and a code is defined once along a branch of the class tree.
 -- A new type (or list of values, or class of a reference) must fit every live value; an attribute becomes required
--- only when every live item of the class (and its subclasses) has a value. Up to 3 items are named.
+-- only when every live item of the class (and its subclasses) has a value. Up to 3 items are named. Before counting,
+-- `lock table ci in share mode` waits for the transactions that write items and holds new writes until this one ends
+-- (ADR 0020), so an item written at the same time cannot slip past the count.
 create function trg_attr_def_rules() returns trigger
 language plpgsql set search_path = cmdb, public as $$
 declare
@@ -407,6 +426,11 @@ begin
             raise exception 'attribute % is already defined on class %, above or below class %', new.code, other,
                 cls.code using errcode = 'CMD01';
         end if;
+    end if;
+    if (tg_op = 'UPDATE' and (new.data_type, new.enum_values, new.ref_class_id)
+                             is distinct from (old.data_type, old.enum_values, old.ref_class_id))
+       or (new.is_required and (tg_op = 'INSERT' or not old.is_required)) then
+        lock table ci in share mode;
     end if;
     if tg_op = 'UPDATE' and (new.data_type, new.enum_values, new.ref_class_id)
                             is distinct from (old.data_type, old.enum_values, old.ref_class_id) then
@@ -434,12 +458,16 @@ begin
 end $$;
 
 -- The code of a relationship type never changes. A type with live relationships keeps its symmetry: the existing
--- relationships were checked with it (migration 0007).
+-- relationships were checked with it (migration 0007). The lock in share mode holds new relationships until this
+-- transaction ends, as for the items (ADR 0020).
 create function trg_rel_type_rules() returns trigger
 language plpgsql set search_path = cmdb, public as $$
 begin
     if new.code <> old.code then
         raise exception 'the code of a relationship type cannot change: %', old.code using errcode = 'CMD01';
+    end if;
+    if new.is_symmetric <> old.is_symmetric then
+        lock table ci_rel in share mode;
     end if;
     if new.is_symmetric <> old.is_symmetric
        and exists (select 1 from ci_rel where rel_type_id = new.id and deleted_at is null) then
@@ -451,7 +479,8 @@ end $$;
 
 -- The type and the classes of a rule never change (delete it and add another). A lower maximum is refused while an
 -- item has more relationships of the type than the new maximum (counted as ci_rel_validate counts them); a rule is
--- deleted only when no live relationship needs it (no other rule allows it).
+-- deleted only when no live relationship needs it (no other rule allows it). Before counting, the lock in share mode
+-- holds new relationships until this transaction ends, as for the items (ADR 0020).
 create function trg_rel_rule_rules() returns trigger
 language plpgsql set search_path = cmdb, public as $$
 declare
@@ -467,6 +496,7 @@ begin
                 using errcode = 'CMD01';
         end if;
         if new.max_targets is not null and (old.max_targets is null or new.max_targets < old.max_targets) then
+            lock table ci_rel in share mode;
             select count(*) into n from (
                 select r.source_ci_id
                 from ci_rel r join ci s on s.id = r.source_ci_id join ci_class sk on sk.id = s.class_id
@@ -484,6 +514,7 @@ begin
         end if;
         return new;
     end if;
+    lock table ci_rel in share mode;
     select count(*) into n
     from ci_rel r
     join ci s on s.id = r.source_ci_id join ci_class sk on sk.id = s.class_id
@@ -675,6 +706,15 @@ begin
     return v_ref;
 end $$;
 
+-- Did this class, relationship type or rule come with Cairn (a migration)? Those added through the API have an
+-- insert with a change set in the history; `p_item` is the item as the history names it. Code names the built-in
+-- ones (impact, high availability, locations), so some of their settings stay.
+create function metamodel_builtin(p_kind text, p_item text) returns boolean
+language sql stable set search_path = cmdb, public as $$
+    select not exists (select 1 from metamodel.history h
+                       where h.kind = p_kind and h.item = p_item and h.op = 'I' and h.change_set_id is not null)
+$$;
+
 -- The text values of a JSON array, or null when it is not an array.
 create function metamodel_text_array(p_value jsonb) returns text[]
 language sql immutable set search_path = cmdb, public as $$
@@ -683,7 +723,8 @@ $$;
 
 -- Give p_value to every live item of the class p_class_id (and its subclasses) that has no value for p_code, so the
 -- attribute can become required. Each item gets a new version in the change set of the transaction. Nothing when
--- p_value is null.
+-- p_value is null. The lock (share row exclusive: share mode, and only one at a time, so two fills do not deadlock)
+-- holds new items until the transaction ends, so none is left without a value when the attribute becomes required.
 create function metamodel_fill(p_class_id smallint, p_code text, p_value jsonb) returns void
 language plpgsql set search_path = cmdb, public as $$
 declare
@@ -696,6 +737,7 @@ begin
     if not attr_value_ok(a.data_type, a.enum_values, a.ref_class_id, p_value) then
         raise exception 'the value to fill is not a valid % value', a.data_type using errcode = 'CMD01';
     end if;
+    lock table ci in share row exclusive mode;
     update ci c set attrs = c.attrs || jsonb_build_object(p_code, p_value)
     where c.deleted_at is null and not c.attrs ? p_code
       and c.class_id in (select k.id from ci_class k
@@ -774,8 +816,7 @@ begin
         raise exception 'the root class cannot be deleted' using errcode = 'CMD01';
     end if;
     -- A class that came with a migration may be named in code (impact, high availability, locations): it stays.
-    if not exists (select 1 from metamodel.history h
-                   where h.kind = 'class' and h.item = k.code and h.op = 'I' and h.change_set_id is not null) then
+    if metamodel_builtin('class', k.code) then
         raise exception 'class % comes with Cairn: deprecate it instead', k.code using errcode = 'CMD01';
     end if;
     if exists (select 1 from ci_class where parent_id = k.id) then
@@ -888,6 +929,10 @@ begin
     if v_filling and not (v_required and not a.is_required) then
         raise exception 'a value to fill is only used when the attribute becomes required' using errcode = 'CMD01';
     end if;
+    if v_filling then
+        -- The lock of metamodel_fill, before the trigger takes a weaker one: a lock is never upgraded (deadlocks).
+        lock table ci in share row exclusive mode;
+    end if;
     update attr_def set
         label = case when p_changes ? 'label' then btrim(p_changes ->> 'label') else label end,
         data_type = v_type,
@@ -968,6 +1013,13 @@ begin
     then
         raise exception 'the provider mode is all_required or any_of' using errcode = 'CMD01';
     end if;
+    -- Impact, high availability and the location tree read these of the built-in types.
+    if (coalesce((p_changes ->> 'is_symmetric')::boolean, t.is_symmetric) <> t.is_symmetric
+        or coalesce((p_changes ->> 'is_containment')::boolean, t.is_containment) <> t.is_containment)
+       and metamodel_builtin('rel_type', t.code) then
+        raise exception 'relationship type % comes with Cairn: its symmetry and containment cannot change', t.code
+            using errcode = 'CMD01';
+    end if;
     update rel_type set
         forward_label = case when p_changes ? 'forward_label' then btrim(p_changes ->> 'forward_label')
                              else forward_label end,
@@ -1047,6 +1099,12 @@ begin
     if p_changes ? 'impact_flows' then
         perform metamodel_check_flow(p_changes ->> 'impact_flows', true);
     end if;
+    -- The location tree (migration 0018) needs one place per item: the built-in located_in rules keep their maximum.
+    if p_type = 'located_in' and r.max_targets is not null and (cap is null or cap > r.max_targets)
+       and metamodel_builtin('rel_rule', format('%s: %s to %s', p_type, p_source, p_target)) then
+        raise exception 'this located_in rule comes with Cairn: its maximum (%) cannot be raised or removed',
+            r.max_targets using errcode = 'CMD01';
+    end if;
     update rel_rule set
         max_targets = cap,
         impact_flows = case when p_changes ? 'impact_flows' then p_changes ->> 'impact_flows' else impact_flows end
@@ -1054,8 +1112,8 @@ begin
     return metamodel_rel_rule(r.rel_type_id, r.source_class_id, r.target_class_id);
 end $$;
 
--- Delete a rule that no live relationship needs (the trigger checks it). Returns the type's code; null when the rule
--- does not exist.
+-- Delete a rule added through the API that no live relationship needs (the trigger checks it). Returns the type's
+-- code; null when the rule does not exist.
 create function metamodel_delete_rel_rule(p_type text, p_source text, p_target text)
 returns text language plpgsql set search_path = cmdb, public as $$
 declare
@@ -1069,6 +1127,9 @@ begin
     for update of x;
     if r.rel_type_id is null then
         return null;
+    end if;
+    if metamodel_builtin('rel_rule', format('%s: %s to %s', p_type, p_source, p_target)) then
+        raise exception 'this rule comes with Cairn: it cannot be deleted' using errcode = 'CMD01';
     end if;
     delete from rel_rule
     where rel_type_id = r.rel_type_id and source_class_id = r.source_class_id and target_class_id = r.target_class_id;

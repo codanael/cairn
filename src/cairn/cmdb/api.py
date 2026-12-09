@@ -260,7 +260,7 @@ DataType = Literal[
 ]
 """The type of an attribute. `url`: http or https only; `email`; `phone`: international format, `+` then 7 to 15
 digits, spaces, dots, dashes and brackets allowed; `duration`: ISO 8601 (`PT4H`, `P2D`); `markdown`: text shown as
-Markdown, without HTML."""
+Markdown, without HTML, at most 20,000 characters."""
 
 
 class AttributeDefinition(BaseModel):
@@ -1568,7 +1568,8 @@ async def update_rel_type(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> MetaRelType:
-    """Change the labels, the direction of impact or the provider mode of a relationship type (administrators only)."""
+    """Change the labels, the direction of impact, the provider mode, the symmetry or the containment of a relationship
+    type (administrators only). The symmetry and the containment of a type that comes with Cairn do not change."""
     params = {"code": rel_type, "changes": _changes(body)}
     async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("update relationship type", store.UPDATE_REL_TYPE, params)
@@ -1606,7 +1607,8 @@ async def update_rel_rule(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> MetaRelRule:
-    """Change the maximum number of targets or the direction of impact of a rule (administrators only)."""
+    """Change the maximum number of targets or the direction of impact of a rule (administrators only). A located_in
+    rule that comes with Cairn keeps its maximum: it may only be lowered."""
     params = {"rel_type": rel_type, "source": source_class, "target": target_class, "changes": _changes(body)}
     async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("update relationship rule", store.UPDATE_REL_RULE, params)
@@ -1624,7 +1626,8 @@ async def delete_rel_rule(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> Response:
-    """Delete a rule that no live relationship needs (administrators only)."""
+    """Delete a rule added through the API that no live relationship needs (administrators only). The rules that come
+    with Cairn stay."""
     params = {"rel_type": rel_type, "source": source_class, "target": target_class}
     async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         _or_404(await s.fetch("delete relationship rule", store.DELETE_REL_RULE, params), "relationship rule")

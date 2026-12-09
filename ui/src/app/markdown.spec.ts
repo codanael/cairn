@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { AttributeDefinition } from './api';
+import { MARKDOWN_MAX, isWebAddress, parseField } from './edit';
 import { Markdown, parseInline, parseMarkdown, safeHref } from './markdown';
 
 /** Render a Markdown value and return its element. */
@@ -102,5 +104,47 @@ describe('Markdown of attribute values', () => {
     expect(el.querySelector('a')).toBeNull();
     expect(el.textContent).toContain('[click](javascript:alert(1))');
     expect(render('<script>alert(1)</script>').textContent).toContain('<script>alert(1)</script>');
+  });
+});
+
+describe('Markdown: long and hostile texts', () => {
+  const ms = (run: () => void): number => {
+    const start = performance.now();
+    run();
+    return performance.now() - start;
+  };
+
+  for (const ch of ['[', '*', '_', '`', '<', '[x](']) {
+    it(`renders 50,000 x ${JSON.stringify(ch)} fast (no quadratic scan)`, () => {
+      const text = 'x ' + ch.repeat(Math.ceil(50000 / ch.length)); // 'x ': a paragraph, not a code fence
+      expect(ms(() => parseInline(text))).toBeLessThan(1000);
+      let el: HTMLElement | null = null;
+      expect(ms(() => (el = render(text)))).toBeLessThan(2000);
+      expect((el as HTMLElement | null)?.textContent?.length).toBeGreaterThanOrEqual(50000);
+    });
+  }
+
+  it('still reads links and emphasis inside a long text', () => {
+    const parts = parseInline('['.repeat(5000) + ' [wiki](https://wiki.example.org) and **bold**');
+    expect(parts).toContainEqual({ kind: 'link', text: 'wiki', href: 'https://wiki.example.org' });
+    expect(parts).toContainEqual({ kind: 'strong', text: 'bold' });
+  });
+
+  it('refuses a Markdown value over 20,000 characters in the form, as the database does', () => {
+    const def: AttributeDefinition = { code: 'n', label: 'Notes', data_type: 'markdown', enum_values: null, ref_class: null, is_required: false };
+    expect(MARKDOWN_MAX).toBe(20000);
+    expect(parseField(def, 'a'.repeat(20000))).toEqual({ ok: true, value: 'a'.repeat(20000) });
+    expect(parseField(def, 'a'.repeat(20001))).toEqual({ ok: false, error: 'Notes is too long: at most 20,000 characters, now 20,001.' });
+  });
+});
+
+describe('web addresses: the same white space as the database', () => {
+  it('refuses every white space of JavaScript and the C1 controls, anywhere', () => {
+    for (const space of [' ', '\t', '\n', '\u000b', '\u00a0', '\u1680', '\u2000', '\u200a', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff', '\u0085']) {
+      expect(isWebAddress(`https://a${space}b.example/`)).toBe(false);
+      expect(isWebAddress(`https://a.example/x${space}y`)).toBe(false);
+    }
+    expect(isWebAddress('https://a.example/x\u200by')).toBe(true); // zero width space: not white space in \s either
+    expect(isWebAddress('HTTPS://Example.org/caf\u00e9?q=1#top')).toBe(true);
   });
 });

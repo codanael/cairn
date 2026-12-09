@@ -75,11 +75,19 @@ export function inputTypeFor(def: AttributeDefinition): 'url' | 'email' | 'tel' 
 
 // The same checks as the database (cmdb.attr_value_ok, migration 0019).
 
-/** A web address: http or https, a host, no space, no user name before the host. */
+// The white space of `\s`, written out with the same characters as the database (`ws` in cmdb.attr_value_ok).
+const SPACE = '\\u0009-\\u000d\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff';
+const WEB_ADDRESS = new RegExp(`^https?://[^/?#@${SPACE}]+([/?#][^${SPACE}]*)?$`, 'i');
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+
+/** A web address: http or https, a host, no space or control character, no user name before the host. */
 export function isWebAddress(text: string): boolean {
-  // eslint-disable-next-line no-control-regex
-  return text.length <= 2048 && !/[\u0000-\u001f\u007f]/.test(text) && /^https?:\/\/[^\s/?#@]+([/?#]\S*)?$/i.test(text);
+  return text.length <= 2048 && !CONTROL.test(text) && WEB_ADDRESS.test(text);
 }
+
+/** The longest Markdown value, in characters (as cmdb.attr_value_ok). */
+export const MARKDOWN_MAX = 20000;
 
 /** An email address, as browsers check it. */
 export function isEmail(text: string): boolean {
@@ -147,6 +155,10 @@ export function parseField(def: AttributeDefinition, text: string): Parsed {
         : { ok: false, error: `${def.label} must be a phone number in international format, for example +33 1 23 45 67 89.` };
     case 'duration':
       return isDuration(raw) ? { ok: true, value: raw } : { ok: false, error: `${def.label} must be a duration such as PT4H (4 hours) or P2D (2 days).` };
+    case 'markdown':
+      return raw.length <= MARKDOWN_MAX
+        ? { ok: true, value: raw }
+        : { ok: false, error: `${def.label} is too long: at most 20,000 characters, now ${raw.length.toLocaleString('en')}.` };
     case 'json':
       try {
         return { ok: true, value: JSON.parse(raw) as Json };

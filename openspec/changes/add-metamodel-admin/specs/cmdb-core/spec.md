@@ -6,7 +6,7 @@
 
 The metamodel SHALL offer the attribute types `url` (http or https only),
 `email`, `phone` (international format, `+` and 7 to 15 digits), `duration`
-(ISO 8601) and `markdown` (text). A value that does not fit its type SHALL
+(ISO 8601) and `markdown` (text of at most 20,000 characters). A value that does not fit its type SHALL
 be refused (422), through the API and the CSV import, with a message that
 names the expected format.
 
@@ -76,3 +76,30 @@ the classes above it.
   attributes
 - **THEN** items of it are created through the API and the CSV import, a
   wrong value is named in the CSV check, and the rights matrix lists it
+
+### Requirement: Built-in relationship types and rules stay
+
+The relationship types and rules that come with Cairn SHALL keep what code
+reads: their symmetry and containment SHALL NOT change, a built-in
+`located_in` rule SHALL NOT get a higher maximum or none, and a built-in
+rule SHALL NOT be deleted (422). The CSV import of a scoped caller SHALL
+still match an item only in the organization of the row.
+
+#### Scenario: AC8 built-in
+
+- **WHEN** an administrator makes `runs_on` symmetric or `contains` not a
+  containment, removes the maximum of the `located_in` rule from a room to a
+  building, or deletes the rule `runs_on` from software to a host
+- **THEN** each change is refused with 422, while the same changes on a
+  type or rule added through the API work
+
+### Requirement: Changes at the same time
+
+A metamodel change that counts items or relationships SHALL lock them
+first, so an item written at the same time is counted or sees the new rule.
+
+#### Scenario: AC9 a required attribute and a new item at the same time
+
+- **WHEN** an item without a value is being written while an administrator
+  makes the attribute required
+- **THEN** the change waits for the item and is then refused
