@@ -12,6 +12,7 @@ import { CiContacts } from './ci-contacts';
 import { CiImpact } from './ci-impact';
 import { RelAdd } from './rel-add';
 import { RelEdit } from './rel-attributes';
+import { SubnetAddressList } from './subnet-addresses';
 import { Markdown } from './markdown';
 import {
   AttributeRow,
@@ -38,9 +39,25 @@ interface HistoryRow {
 
 type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; value: T };
 
+/**
+ * Is class `code` the class `ancestor` or under it? Follows the parents of the class tree of the metamodel (`parents`:
+ * code to parent code), so a subclass an administrator adds under `subnet` gets the same tables (ADR 0025). A class
+ * not in the tree is only itself.
+ */
+export function classUnder(parents: ReadonlyMap<string, string | null>, code: string, ancestor: string): boolean {
+  let current: string | null | undefined = code;
+  for (let steps = 0; current && steps <= parents.size; steps++) {
+    if (current === ancestor) {
+      return true;
+    }
+    current = parents.get(current);
+  }
+  return false;
+}
+
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, SubnetAddressList],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -261,6 +278,10 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
         }
       }
 
+      @if (isUnder(c.class, 'subnet')) {
+        <app-subnet-addresses [ciId]="c.id" [rels]="currentRels()" />
+      }
+
       @if (!c.deleted_at && rights.can('link') && rights.canWriteOrg(c.organization_id)) {
         <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
       }
@@ -356,6 +377,8 @@ export class CiDetail {
   protected readonly eolText = eolText;
   protected readonly modelText = modelText;
   protected readonly labelMap = signal(new Map<string, string>());
+  /** The parent of each class (class tree of the metamodel), to show the tables of a class and of its subclasses. */
+  private readonly classParents = signal(new Map<string, string | null>());
   protected readonly confirmDelete = signal(false);
   protected readonly deleteError = signal<string | null>(null);
   protected readonly unlinking = signal<string | null>(null);
@@ -373,13 +396,20 @@ export class CiDetail {
 
   constructor() {
     this.api.classes().then(
-      (classes) => this.labelMap.set(new Map(classes.map((c) => [c.code, c.label]))),
+      (classes) => {
+        this.labelMap.set(new Map(classes.map((c) => [c.code, c.label])));
+        this.classParents.set(new Map(classes.map((c) => [c.code, c.parent])));
+      },
       () => undefined,
     );
     effect(() => {
       const id = this.id();
       untracked(() => void this.load(id));
     });
+  }
+
+  protected isUnder(code: string, ancestor: string): boolean {
+    return classUnder(this.classParents(), code, ancestor);
   }
 
   protected classLabel(code: string): string {

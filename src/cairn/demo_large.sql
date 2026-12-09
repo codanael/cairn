@@ -33,6 +33,8 @@
 --   namespace          20    on the platforms; each OpenShift workload runs in one
 --   container_image    40    each with a digest; each workload uses one
 --   database_schema   100    on database instances 0001-0100; the prod instance of application n uses schema n
+--   network devices     8    per datacenter 2 switches, a router and a firewall, in its first room, cabled together
+--   subnet, ip_address 2+400 10.20.1.0/24 and 10.20.2.0/24, 200 addresses each, assigned to VMs 0001-0400
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
@@ -396,6 +398,71 @@ links as (
     from generate_series(1, 100) as n),
 big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
 select t.id, s.id, g.id
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Class pack: network (migration 0026, ADR 0025). In each datacenter d: 2 switches (demo-big-swi-d-1, -2), a router
+-- and a firewall, in its first room, cabled together; subnet d (10.20.d.0/24) holds 200 addresses, .11 to .210,
+-- assigned to the VMs 0001-0400 (VM n gets 10.20.(n - 1) / 200 + 1.(n - 1) mod 200 + 11).
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'network_switch' as class_code, 'demo-big-swi-' || d || '-' || j as name,
+           jsonb_build_object('network_role', case j when 1 then 'core' else 'access' end, 'port_count', 48,
+                              'management_ip', '10.0.' || d || '.' || j) as attrs
+    from generate_series(1, 2) as d, generate_series(1, 2) as j
+    union all
+    select 'network_router', 'demo-big-rtr-' || d, jsonb_build_object('network_role', 'edge', 'management_ip', '10.0.' || d || '.10')
+    from generate_series(1, 2) as d
+    union all
+    select 'network_firewall', 'demo-big-fw-' || d,
+           jsonb_build_object('network_role', 'edge', 'management_ip', '10.0.' || d || '.20')
+    from generate_series(1, 2) as d
+    union all
+    select 'subnet', 'demo-big-net-' || d,
+           jsonb_build_object('network', '10.20.' || d || '.0/24', 'gateway', '10.20.' || d || '.1', 'vlan_id', 100 + d)
+    from generate_series(1, 2) as d
+    union all
+    select 'ip_address', 'demo-big-ip-' || to_char(n, 'FM0000'),
+           jsonb_build_object('address', '10.20.' || ((n - 1) / 200 + 1) || '.' || ((n - 1) % 200 + 11),
+                              'dns_name', 'demo-big-vm-' || to_char(n, 'FM0000') || '.demo.invalid',
+                              'allocation', 'static')
+    from generate_series(1, 400) as n) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)
+with
+links as (
+    select 'located_in' as rel, x.name as source, 'demo-big-room-' || x.d || '-1' as target, '{}'::jsonb as attrs
+    from (select 'demo-big-swi-' || d || '-' || j as name, d from generate_series(1, 2) as d, generate_series(1, 2) as j
+          union all select 'demo-big-rtr-' || d, d from generate_series(1, 2) as d
+          union all select 'demo-big-fw-' || d, d from generate_series(1, 2) as d) x
+    union all
+    select 'cabled_to', 'demo-big-swi-' || d || '-2', 'demo-big-swi-' || d || '-1',
+           '{"source_port": "Te1/0/1", "target_port": "Te1/0/48"}'::jsonb
+    from generate_series(1, 2) as d
+    union all
+    select 'cabled_to', 'demo-big-swi-' || d || '-1', 'demo-big-fw-' || d,
+           '{"source_port": "Te1/0/47", "target_port": "port1"}'::jsonb
+    from generate_series(1, 2) as d
+    union all
+    select 'cabled_to', 'demo-big-fw-' || d, 'demo-big-rtr-' || d, '{"source_port": "port2", "target_port": "Gi0/0"}'::jsonb
+    from generate_series(1, 2) as d
+    union all
+    select 'in_subnet', 'demo-big-ip-' || to_char(n, 'FM0000'), 'demo-big-net-' || ((n - 1) / 200 + 1), '{}'::jsonb
+    from generate_series(1, 400) as n
+    union all
+    select 'assigned_to', 'demo-big-ip-' || to_char(n, 'FM0000'), 'demo-big-vm-' || to_char(n, 'FM0000'), '{}'::jsonb
+    from generate_series(1, 400) as n),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id, l.attrs
 from links l
 join cmdb.rel_type t on t.code = l.rel
 join big s on s.name = l.source

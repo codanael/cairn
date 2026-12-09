@@ -4352,6 +4352,76 @@ export type SinglePointOfFailure = {
 };
 
 /**
+ * SubnetAddress
+ */
+export type SubnetAddress = {
+    /**
+     * Address
+     *
+     * The address, e.g. `10.1.2.15`
+     */
+    address: string | null;
+    /**
+     * Allocation
+     *
+     * The label of the allocation, e.g. `Static`
+     */
+    allocation?: string | null;
+    /**
+     * The item the address is assigned to
+     */
+    assigned_to?: CiRef | null;
+    /**
+     * Dns Name
+     */
+    dns_name?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * SubnetAddresses
+ */
+export type SubnetAddresses = {
+    /**
+     * Addresses
+     */
+    addresses: Array<SubnetAddress>;
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Network
+     *
+     * The network of the subnet; null when the CI is not a subnet
+     */
+    network: string | null;
+    /**
+     * Size
+     *
+     * The number of addresses of an IPv4 network; null for IPv6
+     */
+    size: number | null;
+    /**
+     * Used
+     *
+     * The number of addresses recorded (that you may read)
+     */
+    used: number;
+};
+
+/**
  * Team
  */
 export type Team = {
@@ -5225,6 +5295,52 @@ export type UpdateCiResponses = {
 };
 
 export type UpdateCiResponse = UpdateCiResponses[keyof UpdateCiResponses];
+
+export type SubnetAddressesData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/addresses';
+};
+
+export type SubnetAddressesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SubnetAddressesError = SubnetAddressesErrors[keyof SubnetAddressesErrors];
+
+export type SubnetAddressesResponses = {
+    /**
+     * Successful Response
+     */
+    200: SubnetAddresses;
+};
+
+export type SubnetAddressesResponse = SubnetAddressesResponses[keyof SubnetAddressesResponses];
 
 export type CiContactsData = {
     body?: never;

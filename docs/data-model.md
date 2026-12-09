@@ -153,6 +153,13 @@ Small packs of classes come with Cairn as metamodel data, one migration each
 - **Database schemas.** A `database_schema` runs on one database instance;
   applications and their instances depend on it (and may have a data flow to
   it), so the impact of an instance reaches them through their schemas.
+- **Network (inventory only).** Switches, routers, firewalls and load
+  balancers are `network_device` items, located in a place and cabled to
+  hosts. A `subnet` has a network (`cidr`); an `ip_address` is `in_subnet`
+  one subnet and `assigned_to` one host or device. The database keeps each
+  address inside the network of its subnet and stores addresses and networks
+  in one form (`fd00::1`, `10.1.2.0/24`); rules per organization on the
+  network and the address are suggested.
 
 ## Tenancy
 

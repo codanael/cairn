@@ -415,6 +415,24 @@ class CIRelationship(BaseModel):
     row_version: int = Field(default=1, description="Send it back to change the attributes")
 
 
+class SubnetAddress(BaseModel):
+    id: uuid.UUID
+    name: str
+    lifecycle: str
+    address: str | None = Field(description="The address, e.g. `10.1.2.15`")
+    dns_name: str | None = None
+    allocation: str | None = Field(default=None, description="The label of the allocation, e.g. `Static`")
+    assigned_to: CIRef | None = Field(default=None, description="The item the address is assigned to")
+
+
+class SubnetAddresses(BaseModel):
+    ci_id: uuid.UUID
+    network: str | None = Field(description="The network of the subnet; null when the CI is not a subnet")
+    size: int | None = Field(description="The number of addresses of an IPv4 network; null for IPv6")
+    used: int = Field(description="The number of addresses recorded (that you may read)")
+    addresses: list[SubnetAddress]
+
+
 class CIClass(BaseModel):
     code: str
     label: str
@@ -947,6 +965,15 @@ async def ci_relationships(ci_id: uuid.UUID, request: Request) -> list[CIRelatio
     async with store.session(request) as s:
         row = await s.fetch("ci relationships", store.CI_RELATIONSHIPS, {"id": ci_id})
     return [CIRelationship.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+@router.get("/cis/{ci_id}/addresses", operation_id="subnet_addresses", responses={404: _ERRORS[404]})
+async def subnet_addresses(ci_id: uuid.UUID, request: Request) -> SubnetAddresses:
+    """The IP addresses recorded in a subnet, by address, each with the item it is assigned to (ADR 0025). Addresses
+    and items of organizations you may not read are left out and not counted. Empty for a CI that is not a subnet."""
+    async with store.session(request) as s:
+        row = await s.fetch("subnet addresses", store.SUBNET_ADDRESSES, {"id": ci_id})
+    return SubnetAddresses.model_validate(_or_404(row, "CI"))
 
 
 @router.get("/locations/tree", operation_id="location_tree")

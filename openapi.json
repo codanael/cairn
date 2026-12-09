@@ -7589,6 +7589,131 @@
         "title": "SinglePointOfFailure",
         "type": "object"
       },
+      "SubnetAddress": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address, e.g. `10.1.2.15`",
+            "title": "Address"
+          },
+          "allocation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the allocation, e.g. `Static`",
+            "title": "Allocation"
+          },
+          "assigned_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CIRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item the address is assigned to"
+          },
+          "dns_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dns Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "lifecycle",
+          "address"
+        ],
+        "title": "SubnetAddress",
+        "type": "object"
+      },
+      "SubnetAddresses": {
+        "properties": {
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/SubnetAddress"
+            },
+            "title": "Addresses",
+            "type": "array"
+          },
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "network": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The network of the subnet; null when the CI is not a subnet",
+            "title": "Network"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The number of addresses of an IPv4 network; null for IPv6",
+            "title": "Size"
+          },
+          "used": {
+            "description": "The number of addresses recorded (that you may read)",
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ci_id",
+          "network",
+          "size",
+          "used",
+          "addresses"
+        ],
+        "title": "SubnetAddresses",
+        "type": "object"
+      },
       "Team": {
         "properties": {
           "active": {
@@ -9161,6 +9286,67 @@
           }
         ],
         "summary": "Update Ci",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/addresses": {
+      "get": {
+        "description": "The IP addresses recorded in a subnet, by address, each with the item it is assigned to (ADR 0025). Addresses\nand items of organizations you may not read are left out and not counted. Empty for a CI that is not a subnet.",
+        "operationId": "subnet_addresses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubnetAddresses"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Subnet Addresses",
         "tags": [
           "cmdb"
         ]

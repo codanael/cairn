@@ -1,6 +1,8 @@
 import { Injectable } from '@angular/core';
 import {
   IdentifierKind,
+  SubnetAddresses,
+  subnetAddresses,
   listIdentifierKinds,
   ModelKinds,
   ProductModel,
@@ -478,6 +480,11 @@ export class ApiService {
   /** The impact or the dependencies of an item as nodes and edges to draw. */
   graph(id: string, direction: Graph['direction'], depth: number, maxNodes: number): Promise<Graph> {
     return unwrap(() => ciGraph({ path: { ci_id: id }, query: { direction, depth, max_nodes: maxNodes } }));
+  }
+
+  /** The IP addresses recorded in a subnet, by address (ADR 0025). */
+  subnetAddresses(id: string): Promise<SubnetAddresses> {
+    return unwrap(() => subnetAddresses({ path: { ci_id: id } }));
   }
 
   /** The business criticality of an item and the one that counts for it. */

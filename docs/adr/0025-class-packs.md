@@ -18,9 +18,9 @@ pack is what is data, and what, if anything, needs code.
 
 - **One migration per pack, data only by default.** A pack inserts classes,
   attributes, lists, identifier kinds, uniqueness rules, relationship types,
-  relationship attributes, relationship rules and product model rules. It adds
-  no table. Code (a trigger, a read) is added only when a rule of integrity or
-  a screen needs it, and the pack's section says so.
+  relationship attributes, relationship rules and product model rules. Code (a
+  trigger, a read, a key table) is added only when a rule of integrity or a
+  screen needs it, and the pack's section says so.
 - **Seeded without metamodel history**, as in migration 0023: a pack comes with
   Cairn, so the metamodel version of a new database stays 0 and
   `cmdb.metamodel_builtin` treats its classes, types and rules as built-in.
@@ -45,8 +45,9 @@ pack is what is data, and what, if anything, needs code.
   its classes to `demo_large.sql` (names `demo-big-...`), in a block of its
   own.
 - **Codes avoid the codes that tests make.** Some tests create classes such as
-  `firewall`, `printer` or `appliance` through the API; the packs use other
-  codes (`network_firewall`, `peripheral`).
+  `firewall`, `printer` or `appliance` through the API, or use `router` as an
+  unknown class; the packs use other codes (`network_firewall`,
+  `network_router`).
 
 ## Containers and images (migration 0024)
 
@@ -92,6 +93,48 @@ pack is what is data, and what, if anything, needs code.
 - Product owners get on schemas the rights they have on database instances
   (create, change, delete, link), written without history as the seed of
   migration 0011.
+
+## Network devices, subnets and IP addresses (migration 0026)
+
+Inventory only: Cairn records networks and addresses, it does not run DNS
+or DHCP and does not hand out free addresses (roadmap, "Not planned").
+
+- Classes: an abstract `network_device` with `network_switch`, `network_router`,
+  `network_firewall` and `load_balancer` (codes chosen not to clash with the
+  classes that tests make), with a management address, a firmware version, a
+  role (lookup list `network_role`) and a number of ports; `subnet` with a
+  network (type `cidr`, required), a gateway and a VLAN number; `ip_address`
+  with an address (type `ip`, required), a DNS name and an allocation (lookup
+  list `ip_allocation`). VLANs and interfaces are not items: a VLAN is a
+  number on the subnet, a port is an attribute of `cabled_to`.
+- Relationships: an address `in_subnet` one subnet, and is `assigned_to`
+  one host or network device. A failed subnet impacts its addresses, a failed
+  address the item it is assigned to. A device is `located_in` a place and
+  `cabled_to` hosts and other devices (ADR 0024, with the ports).
+- Product models: a device is hardware or an appliance, and runs an
+  operating system model.
+- Suggested rules: a network and an address once per organization (two units
+  may use the same private range). A rule compares the value as text in
+  lower case (ADR 0023), so the pack keeps one form: a small trigger
+  (`ci_3_net_normalize`) writes an address as `host(v::inet)` and a network
+  as `v::cidr::text`. `FD00:0:0::1` and `fd00::1` are then one value.
+- **Code: one check of integrity.** The address of an IP address must be
+  inside the network of its subnet (CMD01). Two triggers check it: on the
+  link (`ci_rel_validate_subnet`), and on a change of the address or of the
+  network (`ci_4_subnet`). Advisory locks (per subnet, and per address) make
+  a link, a new address and a new network of one subnet take turns. The
+  triggers read as the caller, with no SECURITY DEFINER function, so a
+  scoped caller does not see the addresses of organizations they may not
+  read. Therefore a scoped caller may only make the network of a subnet
+  larger (the old network inside the new one, so no address can fall
+  outside); a smaller or another network needs a caller who reads every
+  organization, such as an administrator (CMD03, 403).
+- **Code: one read.** `GET /cis/{ci_id}/addresses` lists the addresses of a
+  subnet, by address (not as text), with the item each one is assigned to,
+  and the number recorded out of the size of an IPv4 network. It is one
+  statement, read as the caller: addresses of other organizations are left
+  out and not counted. The page of a subnet shows it as an "Addresses"
+  table, in the main bundle (no new chunk).
 
 ## Consequences
 
