@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddContactData, AddContactErrors, AddContactResponses, AddTeamMemberData, AddTeamMemberErrors, AddTeamMemberResponses, CiContactsData, CiContactsErrors, CiContactsResponses, CiCriticalityData, CiCriticalityErrors, CiCriticalityResponses, CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, ContactHistoryData, ContactHistoryErrors, ContactHistoryResponses, CreateAttributeData, CreateAttributeErrors, CreateAttributeResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateClassData, CreateClassErrors, CreateClassResponses, CreateGrantData, CreateGrantErrors, CreateGrantResponses, CreateOrganizationData, CreateOrganizationErrors, CreateOrganizationResponses, CreatePersonData, CreatePersonErrors, CreatePersonResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelRuleData, CreateRelRuleErrors, CreateRelRuleResponses, CreateRelTypeData, CreateRelTypeErrors, CreateRelTypeResponses, CreateTeamData, CreateTeamErrors, CreateTeamResponses, DeactivateOrganizationData, DeactivateOrganizationErrors, DeactivateOrganizationResponses, DeactivatePersonData, DeactivatePersonErrors, DeactivatePersonResponses, DeactivateTeamData, DeactivateTeamErrors, DeactivateTeamResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteClassData, DeleteClassErrors, DeleteClassResponses, DeleteGrantData, DeleteGrantErrors, DeleteGrantResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelRuleData, DeleteRelRuleErrors, DeleteRelRuleResponses, GetCiData, GetCiErrors, GetCiResponses, GetMetamodelData, GetMetamodelErrors, GetMetamodelResponses, GetOrganizationData, GetOrganizationErrors, GetOrganizationResponses, GetPersonData, GetPersonErrors, GetPersonResponses, GetReadScopeData, GetReadScopeErrors, GetReadScopeResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetRightsData, GetRightsErrors, GetRightsResponses, GetTeamData, GetTeamErrors, GetTeamResponses, GetWriteScopeData, GetWriteScopeErrors, GetWriteScopeResponses, GrantHistoryData, GrantHistoryErrors, GrantHistoryResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListApiCallsData, ListApiCallsErrors, ListApiCallsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListContactRolesData, ListContactRolesErrors, ListContactRolesResponses, ListGrantsData, ListGrantsErrors, ListGrantsResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListPeopleData, ListPeopleErrors, ListPeopleResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListTeamsData, ListTeamsErrors, ListTeamsResponses, LocationTreeData, LocationTreeErrors, LocationTreeResponses, MeData, MeErrors, MeResponses, MetamodelHistoryData, MetamodelHistoryErrors, MetamodelHistoryResponses, MyOrganizationsData, MyOrganizationsErrors, MyOrganizationsResponses, MyRightsData, MyRightsErrors, MyRightsResponses, OrganizationTreeData, OrganizationTreeErrors, OrganizationTreeResponses, PartyHistoryData, PartyHistoryErrors, PartyHistoryResponses, PersonContactsData, PersonContactsErrors, PersonContactsResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RemoveContactData, RemoveContactErrors, RemoveContactResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, RightsHistoryData, RightsHistoryErrors, RightsHistoryResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SetReadScopeData, SetReadScopeErrors, SetReadScopeResponses, SetRightsData, SetRightsErrors, SetRightsResponses, SetWriteScopeData, SetWriteScopeErrors, SetWriteScopeResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, TeamContactsData, TeamContactsErrors, TeamContactsResponses, UpdateAttributeData, UpdateAttributeErrors, UpdateAttributeResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateClassData, UpdateClassErrors, UpdateClassResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateGrantData, UpdateGrantErrors, UpdateGrantResponses, UpdateOrganizationData, UpdateOrganizationErrors, UpdateOrganizationResponses, UpdatePersonData, UpdatePersonErrors, UpdatePersonResponses, UpdateRelRuleData, UpdateRelRuleErrors, UpdateRelRuleResponses, UpdateRelTypeData, UpdateRelTypeErrors, UpdateRelTypeResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateTeamData, UpdateTeamErrors, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTeamResponses } from './types.gen';
+import type { AddContactData, AddContactErrors, AddContactResponses, AddTeamMemberData, AddTeamMemberErrors, AddTeamMemberResponses, CatalogHistoryData, CatalogHistoryErrors, CatalogHistoryResponses, CiContactsData, CiContactsErrors, CiContactsResponses, CiCriticalityData, CiCriticalityErrors, CiCriticalityResponses, CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassModelKindsData, ClassModelKindsErrors, ClassModelKindsResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, ContactHistoryData, ContactHistoryErrors, ContactHistoryResponses, CreateAttributeData, CreateAttributeErrors, CreateAttributeResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateClassData, CreateClassErrors, CreateClassResponses, CreateGrantData, CreateGrantErrors, CreateGrantResponses, CreateLookupListData, CreateLookupListErrors, CreateLookupListResponses, CreateLookupValueData, CreateLookupValueErrors, CreateLookupValueResponses, CreateManufacturerData, CreateManufacturerErrors, CreateManufacturerResponses, CreateModelRuleData, CreateModelRuleErrors, CreateModelRuleResponses, CreateOrganizationData, CreateOrganizationErrors, CreateOrganizationResponses, CreatePersonData, CreatePersonErrors, CreatePersonResponses, CreateProductModelData, CreateProductModelErrors, CreateProductModelResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelRuleData, CreateRelRuleErrors, CreateRelRuleResponses, CreateRelTypeData, CreateRelTypeErrors, CreateRelTypeResponses, CreateTeamData, CreateTeamErrors, CreateTeamResponses, DeactivateOrganizationData, DeactivateOrganizationErrors, DeactivateOrganizationResponses, DeactivatePersonData, DeactivatePersonErrors, DeactivatePersonResponses, DeactivateTeamData, DeactivateTeamErrors, DeactivateTeamResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteClassData, DeleteClassErrors, DeleteClassResponses, DeleteGrantData, DeleteGrantErrors, DeleteGrantResponses, DeleteLookupListData, DeleteLookupListErrors, DeleteLookupListResponses, DeleteManufacturerData, DeleteManufacturerErrors, DeleteManufacturerResponses, DeleteModelRuleData, DeleteModelRuleErrors, DeleteModelRuleResponses, DeleteProductModelData, DeleteProductModelErrors, DeleteProductModelResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelRuleData, DeleteRelRuleErrors, DeleteRelRuleResponses, EndOfSupportData, EndOfSupportErrors, EndOfSupportResponses, GetCiData, GetCiErrors, GetCiResponses, GetMetamodelData, GetMetamodelErrors, GetMetamodelResponses, GetOrganizationData, GetOrganizationErrors, GetOrganizationResponses, GetPersonData, GetPersonErrors, GetPersonResponses, GetReadScopeData, GetReadScopeErrors, GetReadScopeResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetRightsData, GetRightsErrors, GetRightsResponses, GetTeamData, GetTeamErrors, GetTeamResponses, GetWriteScopeData, GetWriteScopeErrors, GetWriteScopeResponses, GrantHistoryData, GrantHistoryErrors, GrantHistoryResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListApiCallsData, ListApiCallsErrors, ListApiCallsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListContactRolesData, ListContactRolesErrors, ListContactRolesResponses, ListGrantsData, ListGrantsErrors, ListGrantsResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListLookupListsData, ListLookupListsErrors, ListLookupListsResponses, ListManufacturersData, ListManufacturersErrors, ListManufacturersResponses, ListModelRulesData, ListModelRulesErrors, ListModelRulesResponses, ListPeopleData, ListPeopleErrors, ListPeopleResponses, ListProductModelsData, ListProductModelsErrors, ListProductModelsResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListTeamsData, ListTeamsErrors, ListTeamsResponses, LocationTreeData, LocationTreeErrors, LocationTreeResponses, MeData, MeErrors, MeResponses, MetamodelHistoryData, MetamodelHistoryErrors, MetamodelHistoryResponses, MyOrganizationsData, MyOrganizationsErrors, MyOrganizationsResponses, MyRightsData, MyRightsErrors, MyRightsResponses, OrganizationTreeData, OrganizationTreeErrors, OrganizationTreeResponses, PartyHistoryData, PartyHistoryErrors, PartyHistoryResponses, PersonContactsData, PersonContactsErrors, PersonContactsResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RemoveContactData, RemoveContactErrors, RemoveContactResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, RightsHistoryData, RightsHistoryErrors, RightsHistoryResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SetReadScopeData, SetReadScopeErrors, SetReadScopeResponses, SetRightsData, SetRightsErrors, SetRightsResponses, SetWriteScopeData, SetWriteScopeErrors, SetWriteScopeResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, TeamContactsData, TeamContactsErrors, TeamContactsResponses, UpdateAttributeData, UpdateAttributeErrors, UpdateAttributeResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateClassData, UpdateClassErrors, UpdateClassResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateGrantData, UpdateGrantErrors, UpdateGrantResponses, UpdateLookupListData, UpdateLookupListErrors, UpdateLookupListResponses, UpdateLookupValueData, UpdateLookupValueErrors, UpdateLookupValueResponses, UpdateManufacturerData, UpdateManufacturerErrors, UpdateManufacturerResponses, UpdateOrganizationData, UpdateOrganizationErrors, UpdateOrganizationResponses, UpdatePersonData, UpdatePersonErrors, UpdatePersonResponses, UpdateProductModelData, UpdateProductModelErrors, UpdateProductModelResponses, UpdateRelRuleData, UpdateRelRuleErrors, UpdateRelRuleResponses, UpdateRelTypeData, UpdateRelTypeErrors, UpdateRelTypeResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateTeamData, UpdateTeamErrors, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTeamResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -26,6 +26,17 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 export const listApiCalls = <ThrowOnError extends boolean = false>(options?: Options<ListApiCallsData, ThrowOnError>): RequestResult<ListApiCallsResponses, ListApiCallsErrors, ThrowOnError> => (options?.client ?? client).get<ListApiCallsResponses, ListApiCallsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/audit/calls',
+    ...options
+});
+
+/**
+ * Catalog History
+ *
+ * The latest changes of lists, values, manufacturers, product models and rules, newest first.
+ */
+export const catalogHistory = <ThrowOnError extends boolean = false>(options?: Options<CatalogHistoryData, ThrowOnError>): RequestResult<CatalogHistoryResponses, CatalogHistoryErrors, ThrowOnError> => (options?.client ?? client).get<CatalogHistoryResponses, CatalogHistoryErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/catalog/history',
     ...options
 });
 
@@ -80,7 +91,7 @@ export const getCi = <ThrowOnError extends boolean = false>(options: Options<Get
 /**
  * Update Ci
  *
- * Change the name, lifecycle, attributes, owner organization or business criticality of a CI.
+ * Change the name, lifecycle, attributes, owner organization, business criticality or product models of a CI.
  *
  * Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
  */
@@ -229,6 +240,18 @@ export const classAttributes = <ThrowOnError extends boolean = false>(options: O
 });
 
 /**
+ * Class Model Kinds
+ *
+ * The kinds of product model a CI of this class may point to, in each field (rules of the classes above it
+ * included).
+ */
+export const classModelKinds = <ThrowOnError extends boolean = false>(options: Options<ClassModelKindsData, ThrowOnError>): RequestResult<ClassModelKindsResponses, ClassModelKindsErrors, ThrowOnError> => (options.client ?? client).get<ClassModelKindsResponses, ClassModelKindsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/classes/{code}/model-kinds',
+    ...options
+});
+
+/**
  * Class Relationship Rules
  *
  * The relationships a CI of this class may have, in both directions, read from its side.
@@ -330,8 +353,11 @@ export const healthz = <ThrowOnError extends boolean = false>(options?: Options<
 /**
  * Import Cis
  *
- * Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization` and
- * `criticality` (critical, high, medium or low), then attribute codes.
+ * Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization`,
+ * `criticality` (critical, high, medium or low), `product_model` and `os`, then attribute codes.
+ *
+ * `product_model` and `os` name the product model of the item and of its operating system (ADR 0021):
+ * `manufacturer/model`, or `manufacturer/model/version` for a model with a version.
  *
  * `organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several
  * have that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.
@@ -455,6 +481,142 @@ export const locationTree = <ThrowOnError extends boolean = false>(options?: Opt
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/locations/tree',
     ...options
+});
+
+/**
+ * List Lookup Lists
+ *
+ * Every list with its values (inactive ones too) and the attributes that use it. Any role may read them.
+ */
+export const listLookupLists = <ThrowOnError extends boolean = false>(options?: Options<ListLookupListsData, ThrowOnError>): RequestResult<ListLookupListsResponses, ListLookupListsErrors, ThrowOnError> => (options?.client ?? client).get<ListLookupListsResponses, ListLookupListsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/lookup-lists',
+    ...options
+});
+
+/**
+ * Create Lookup List
+ *
+ * Add a list (administrators only). Its code is final.
+ */
+export const createLookupList = <ThrowOnError extends boolean = false>(options: Options<CreateLookupListData, ThrowOnError>): RequestResult<CreateLookupListResponses, CreateLookupListErrors, ThrowOnError> => (options.client ?? client).post<CreateLookupListResponses, CreateLookupListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/lookup-lists',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Lookup List
+ *
+ * Delete a list that no attribute uses, with its values (administrators only).
+ */
+export const deleteLookupList = <ThrowOnError extends boolean = false>(options: Options<DeleteLookupListData, ThrowOnError>): RequestResult<DeleteLookupListResponses, DeleteLookupListErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLookupListResponses, DeleteLookupListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/lookup-lists/{code}',
+    ...options
+});
+
+/**
+ * Update Lookup List
+ *
+ * Change the label or the description of a list (administrators only).
+ */
+export const updateLookupList = <ThrowOnError extends boolean = false>(options: Options<UpdateLookupListData, ThrowOnError>): RequestResult<UpdateLookupListResponses, UpdateLookupListErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLookupListResponses, UpdateLookupListErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/lookup-lists/{code}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Create Lookup Value
+ *
+ * Add a value to a list (administrators only). Its code is final; a value is never deleted, it becomes
+ * inactive.
+ */
+export const createLookupValue = <ThrowOnError extends boolean = false>(options: Options<CreateLookupValueData, ThrowOnError>): RequestResult<CreateLookupValueResponses, CreateLookupValueErrors, ThrowOnError> => (options.client ?? client).post<CreateLookupValueResponses, CreateLookupValueErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/lookup-lists/{code}/values',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Update Lookup Value
+ *
+ * Change the label, the order or the active flag of a value (administrators only).
+ */
+export const updateLookupValue = <ThrowOnError extends boolean = false>(options: Options<UpdateLookupValueData, ThrowOnError>): RequestResult<UpdateLookupValueResponses, UpdateLookupValueErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLookupValueResponses, UpdateLookupValueErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/lookup-lists/{code}/values/{value}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Manufacturers
+ *
+ * Every manufacturer, by name, with its number of product models.
+ */
+export const listManufacturers = <ThrowOnError extends boolean = false>(options?: Options<ListManufacturersData, ThrowOnError>): RequestResult<ListManufacturersResponses, ListManufacturersErrors, ThrowOnError> => (options?.client ?? client).get<ListManufacturersResponses, ListManufacturersErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/manufacturers',
+    ...options
+});
+
+/**
+ * Create Manufacturer
+ *
+ * Add a manufacturer (administrators and importers). Two manufacturers never have the same name (case
+ * ignored).
+ */
+export const createManufacturer = <ThrowOnError extends boolean = false>(options: Options<CreateManufacturerData, ThrowOnError>): RequestResult<CreateManufacturerResponses, CreateManufacturerErrors, ThrowOnError> => (options.client ?? client).post<CreateManufacturerResponses, CreateManufacturerErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/manufacturers',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Manufacturer
+ *
+ * Delete a manufacturer without product models (administrators and importers).
+ */
+export const deleteManufacturer = <ThrowOnError extends boolean = false>(options: Options<DeleteManufacturerData, ThrowOnError>): RequestResult<DeleteManufacturerResponses, DeleteManufacturerErrors, ThrowOnError> => (options.client ?? client).delete<DeleteManufacturerResponses, DeleteManufacturerErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/manufacturers/{manufacturer_id}',
+    ...options
+});
+
+/**
+ * Update Manufacturer
+ *
+ * Change the name or the notes of a manufacturer (administrators and importers).
+ */
+export const updateManufacturer = <ThrowOnError extends boolean = false>(options: Options<UpdateManufacturerData, ThrowOnError>): RequestResult<UpdateManufacturerResponses, UpdateManufacturerErrors, ThrowOnError> => (options.client ?? client).patch<UpdateManufacturerResponses, UpdateManufacturerErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/manufacturers/{manufacturer_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -815,6 +977,97 @@ export const personContacts = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
+ * List Model Rules
+ *
+ * Which kinds of product model the CIs of each class (and of its subclasses) may point to, per field.
+ */
+export const listModelRules = <ThrowOnError extends boolean = false>(options?: Options<ListModelRulesData, ThrowOnError>): RequestResult<ListModelRulesResponses, ListModelRulesErrors, ThrowOnError> => (options?.client ?? client).get<ListModelRulesResponses, ListModelRulesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/product-model-rules',
+    ...options
+});
+
+/**
+ * Create Model Rule
+ *
+ * Let the CIs of a class and its subclasses point to models of a kind, in a field (administrators only).
+ */
+export const createModelRule = <ThrowOnError extends boolean = false>(options: Options<CreateModelRuleData, ThrowOnError>): RequestResult<CreateModelRuleResponses, CreateModelRuleErrors, ThrowOnError> => (options.client ?? client).post<CreateModelRuleResponses, CreateModelRuleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/product-model-rules',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Model Rule
+ *
+ * Remove a rule that no live CI needs (administrators only).
+ */
+export const deleteModelRule = <ThrowOnError extends boolean = false>(options: Options<DeleteModelRuleData, ThrowOnError>): RequestResult<DeleteModelRuleResponses, DeleteModelRuleErrors, ThrowOnError> => (options.client ?? client).delete<DeleteModelRuleResponses, DeleteModelRuleErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/product-model-rules/{class_code}/{field}/{kind}',
+    ...options
+});
+
+/**
+ * List Product Models
+ *
+ * Every product model, by manufacturer, name and version, with its end-of-life dates and the number of CIs that
+ * use it. Any role may read them.
+ */
+export const listProductModels = <ThrowOnError extends boolean = false>(options?: Options<ListProductModelsData, ThrowOnError>): RequestResult<ListProductModelsResponses, ListProductModelsErrors, ThrowOnError> => (options?.client ?? client).get<ListProductModelsResponses, ListProductModelsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/product-models',
+    ...options
+});
+
+/**
+ * Create Product Model
+ *
+ * Add a product model (administrators and importers). A manufacturer has one model of a name and version (case
+ * ignored). Its kind is final.
+ */
+export const createProductModel = <ThrowOnError extends boolean = false>(options: Options<CreateProductModelData, ThrowOnError>): RequestResult<CreateProductModelResponses, CreateProductModelErrors, ThrowOnError> => (options.client ?? client).post<CreateProductModelResponses, CreateProductModelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/product-models',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Product Model
+ *
+ * Delete a product model that no CI uses, deleted CIs too (administrators and importers).
+ */
+export const deleteProductModel = <ThrowOnError extends boolean = false>(options: Options<DeleteProductModelData, ThrowOnError>): RequestResult<DeleteProductModelResponses, DeleteProductModelErrors, ThrowOnError> => (options.client ?? client).delete<DeleteProductModelResponses, DeleteProductModelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/product-models/{model_id}',
+    ...options
+});
+
+/**
+ * Update Product Model
+ *
+ * Change a product model (administrators and importers): its manufacturer, name, version, dates or notes.
+ */
+export const updateProductModel = <ThrowOnError extends boolean = false>(options: Options<UpdateProductModelData, ThrowOnError>): RequestResult<UpdateProductModelResponses, UpdateProductModelErrors, ThrowOnError> => (options.client ?? client).patch<UpdateProductModelResponses, UpdateProductModelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/product-models/{model_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Get Read Scope
  *
  * Whether reads are limited to the organizations of the caller (ADR 0017, step 3).
@@ -883,6 +1136,18 @@ export const deleteRelationship = <ThrowOnError extends boolean = false>(options
 export const getRelationship = <ThrowOnError extends boolean = false>(options: Options<GetRelationshipData, ThrowOnError>): RequestResult<GetRelationshipResponses, GetRelationshipErrors, ThrowOnError> => (options.client ?? client).get<GetRelationshipResponses, GetRelationshipErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/relationships/{rel_id}',
+    ...options
+});
+
+/**
+ * End Of Support
+ *
+ * The live CIs you may read whose end of support (the earliest of their product model and operating system) has
+ * passed or comes within `within_days` days, earliest first. Retired and disposed CIs are left out.
+ */
+export const endOfSupport = <ThrowOnError extends boolean = false>(options?: Options<EndOfSupportData, ThrowOnError>): RequestResult<EndOfSupportResponses, EndOfSupportErrors, ThrowOnError> => (options?.client ?? client).get<EndOfSupportResponses, EndOfSupportErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/reports/end-of-support',
     ...options
 });
 

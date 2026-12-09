@@ -189,7 +189,7 @@ export type AttributeDefinition = {
     /**
      * Data Type
      */
-    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration';
+    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration' | 'lookup';
     /**
      * Enum Values
      *
@@ -211,6 +211,18 @@ export type AttributeDefinition = {
      */
     label: string;
     /**
+     * Lookup List
+     *
+     * For a `lookup`: the code of its list. Only present for a lookup
+     */
+    lookup_list?: string | null;
+    /**
+     * Lookup Values
+     *
+     * For a `lookup`: the values of its list, in their order. Only present for a lookup
+     */
+    lookup_values?: Array<LookupChoice> | null;
+    /**
      * Ref Class
      *
      * For a `ci_ref`: the class the CI must be of; null means any
@@ -227,13 +239,13 @@ export type AttributeIn = {
     /**
      * Code
      *
-     * Not `class`, `name`, `lifecycle`, `organization` or `criticality`
+     * Not `class`, `name`, `lifecycle`, `organization`, `criticality`, `product_model` or `os`
      */
     code: string;
     /**
      * Data Type
      */
-    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration';
+    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration' | 'lookup';
     /**
      * Enum Values
      *
@@ -257,6 +269,12 @@ export type AttributeIn = {
      */
     label: string;
     /**
+     * Lookup List
+     *
+     * For a `lookup` only: the code of its list
+     */
+    lookup_list?: string | null;
+    /**
      * Ref Class
      *
      * For a `ci_ref` only: the class the CI must be of
@@ -273,7 +291,7 @@ export type AttributePatch = {
     /**
      * Data Type
      */
-    data_type?: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration' | null;
+    data_type?: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration' | 'lookup' | null;
     /**
      * Enum Values
      */
@@ -296,6 +314,12 @@ export type AttributePatch = {
      * Label
      */
     label?: string | null;
+    /**
+     * Lookup List
+     *
+     * For a `lookup`: the code of its list
+     */
+    lookup_list?: string | null;
     /**
      * Ref Class
      */
@@ -331,6 +355,18 @@ export type Ci = {
      */
     deleted_at: string | null;
     /**
+     * End Of Support
+     *
+     * The earliest end of support of its product model and operating system
+     */
+    end_of_support?: string | null;
+    /**
+     * Eol Status
+     *
+     * Where `end_of_support` stands
+     */
+    eol_status?: 'ended' | 'ending_soon' | 'supported' | 'unknown';
+    /**
      * Id
      */
     id: string;
@@ -360,6 +396,14 @@ export type Ci = {
      * The name of that organization
      */
     organization_name?: string | null;
+    /**
+     * The model of its operating system
+     */
+    os_model?: ProductModelRef | null;
+    /**
+     * Its product model (ADR 0021)
+     */
+    product_model?: ProductModelRef | null;
     /**
      * Row Version
      */
@@ -476,6 +520,18 @@ export type CiIn = {
      * The active organization that owns the CI (ADR 0017). Without it: the caller's only write grant when the write scope is checked (422 when they have several: choose one), else the default organization
      */
     organization_id?: string | null;
+    /**
+     * Os Model Id
+     *
+     * The product model of its operating system, of a kind its class takes
+     */
+    os_model_id?: string | null;
+    /**
+     * Product Model Id
+     *
+     * Its product model, of a kind its class takes (`GET /classes/{code}/model-kinds`)
+     */
+    product_model_id?: string | null;
 };
 
 /**
@@ -534,6 +590,18 @@ export type CiPatch = {
      * Move the CI to this active organization (ADR 0017)
      */
     organization_id?: string | null;
+    /**
+     * Os Model Id
+     *
+     * The model of its operating system. Sent as null, it removes it
+     */
+    os_model_id?: string | null;
+    /**
+     * Product Model Id
+     *
+     * Its product model (ADR 0021). Sent as null, it removes the product model
+     */
+    product_model_id?: string | null;
     /**
      * Row Version
      *
@@ -613,6 +681,18 @@ export type CiSummary = {
      */
     criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
     /**
+     * End Of Support
+     *
+     * The earliest end of support of its product model and operating system (ADR 0021)
+     */
+    end_of_support?: string | null;
+    /**
+     * Eol Status
+     *
+     * Where `end_of_support` stands
+     */
+    eol_status?: 'ended' | 'ending_soon' | 'supported' | 'unknown';
+    /**
      * Id
      */
     id: string;
@@ -640,6 +720,54 @@ export type CiSummary = {
      * Updated At
      */
     updated_at: string;
+};
+
+/**
+ * CatalogChange
+ */
+export type CatalogChange = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Who and why; null for a change made by a migration
+     */
+    change_set: ChangeSet | null;
+    /**
+     * Diff
+     *
+     * `{"field": [old, new]}`
+     */
+    diff: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Item
+     *
+     * What changed, in words
+     */
+    item: string;
+    /**
+     * Item Id
+     *
+     * The id, or the code, of what changed
+     */
+    item_id: string;
+    /**
+     * Kind
+     */
+    kind: 'lookup_list' | 'lookup_value' | 'manufacturer' | 'product_model' | 'model_rule';
+    /**
+     * Op
+     *
+     * `I` added, `U` changed, `D` deleted
+     */
+    op: 'I' | 'U' | 'D';
 };
 
 /**
@@ -996,6 +1124,71 @@ export type EffectiveRights = {
      * Role
      */
     role: string;
+};
+
+/**
+ * EndOfSupportItem
+ */
+export type EndOfSupportItem = {
+    ci: CiRef;
+    /**
+     * Criticality
+     */
+    criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * End Of Support
+     *
+     * The earliest end of support of its product model and operating system
+     */
+    end_of_support: string;
+    /**
+     * Eol Status
+     *
+     * `ended` or `ending_soon` (within `within_days`)
+     */
+    eol_status: 'ended' | 'ending_soon' | 'supported' | 'unknown';
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Organization Id
+     */
+    organization_id: string | null;
+    /**
+     * Organization Name
+     */
+    organization_name: string | null;
+    os_model: ProductModelRef | null;
+    product_model: ProductModelRef | null;
+};
+
+/**
+ * EndOfSupportReport
+ */
+export type EndOfSupportReport = {
+    /**
+     * Items
+     */
+    items: Array<EndOfSupportItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     *
+     * CIs that match, all pages together
+     */
+    total: number;
+    /**
+     * Within Days
+     */
+    within_days: number;
 };
 
 /**
@@ -1469,6 +1662,286 @@ export type LocationNode = {
 };
 
 /**
+ * LookupAttribute
+ */
+export type LookupAttribute = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * LookupChoice
+ */
+export type LookupChoice = {
+    /**
+     * Active
+     *
+     * An inactive value is not offered any more; the items that have it keep it
+     */
+    active: boolean;
+    /**
+     * Code
+     *
+     * What is stored
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * LookupList
+ */
+export type LookupList = {
+    /**
+     * Attributes
+     *
+     * The attributes that take their values from this list
+     */
+    attributes: Array<LookupAttribute>;
+    /**
+     * Code
+     *
+     * It never changes
+     */
+    code: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Values
+     */
+    values: Array<LookupValue>;
+};
+
+/**
+ * LookupListIn
+ */
+export type LookupListIn = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * LookupListPatch
+ */
+export type LookupListPatch = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Label
+     */
+    label?: string | null;
+};
+
+/**
+ * LookupValue
+ */
+export type LookupValue = {
+    /**
+     * Active
+     *
+     * An inactive value is not offered any more; the items that have it keep it
+     */
+    active: boolean;
+    /**
+     * Code
+     *
+     * What items store; it never changes
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Sort Order
+     *
+     * Values are shown by this number, then by label
+     */
+    sort_order: number;
+};
+
+/**
+ * LookupValueIn
+ */
+export type LookupValueIn = {
+    /**
+     * Active
+     */
+    active?: boolean;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Sort Order
+     */
+    sort_order?: number;
+};
+
+/**
+ * LookupValueOut
+ */
+export type LookupValueOut = {
+    /**
+     * Active
+     *
+     * An inactive value is not offered any more; the items that have it keep it
+     */
+    active: boolean;
+    /**
+     * Code
+     *
+     * What items store; it never changes
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * List
+     *
+     * The code of its list
+     */
+    list: string;
+    /**
+     * Sort Order
+     *
+     * Values are shown by this number, then by label
+     */
+    sort_order: number;
+};
+
+/**
+ * LookupValuePatch
+ */
+export type LookupValuePatch = {
+    /**
+     * Active
+     */
+    active?: boolean | null;
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Sort Order
+     */
+    sort_order?: number | null;
+};
+
+/**
+ * Manufacturer
+ */
+export type Manufacturer = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Models
+     *
+     * Its product models
+     */
+    models: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     */
+    notes: string | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+};
+
+/**
+ * ManufacturerIn
+ */
+export type ManufacturerIn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+};
+
+/**
+ * ManufacturerPatch
+ */
+export type ManufacturerPatch = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Row Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+};
+
+/**
+ * ManufacturerRef
+ */
+export type ManufacturerRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * Me
  *
  * The caller, as the token says.
@@ -1577,7 +2050,7 @@ export type MetaAttribute = {
     /**
      * Data Type
      */
-    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration';
+    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'ci_ref' | 'json' | 'url' | 'email' | 'phone' | 'duration' | 'lookup';
     /**
      * Enum Values
      *
@@ -1598,6 +2071,12 @@ export type MetaAttribute = {
      * Label
      */
     label: string;
+    /**
+     * Lookup List
+     *
+     * For a `lookup`: the code of its list (ADR 0021). Only present for a lookup
+     */
+    lookup_list?: string | null;
     /**
      * Ref Class
      *
@@ -1814,6 +2293,68 @@ export type MetamodelChange = {
      * `I` added, `U` changed, `D` deleted
      */
     op: 'I' | 'U' | 'D';
+};
+
+/**
+ * ModelKinds
+ */
+export type ModelKinds = {
+    /**
+     * Os Model
+     *
+     * The kinds its operating system model may have; empty: none
+     */
+    os_model: Array<'hardware' | 'os' | 'software' | 'appliance'>;
+    /**
+     * Product Model
+     *
+     * The kinds its product model may have; empty: none
+     */
+    product_model: Array<'hardware' | 'os' | 'software' | 'appliance'>;
+};
+
+/**
+ * ModelRule
+ */
+export type ModelRule = {
+    /**
+     * Class
+     *
+     * Its subclasses follow the rule too
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Field
+     *
+     * `product_model`: what the item is; `os_model`: the system it runs
+     */
+    field: 'product_model' | 'os_model';
+    /**
+     * Kind
+     */
+    kind: 'hardware' | 'os' | 'software' | 'appliance';
+};
+
+/**
+ * ModelRuleIn
+ */
+export type ModelRuleIn = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Field
+     */
+    field: 'product_model' | 'os_model';
+    /**
+     * Kind
+     */
+    kind: 'hardware' | 'os' | 'software' | 'appliance';
 };
 
 /**
@@ -2458,6 +2999,198 @@ export type PersonTeam = {
      */
     role: 'member' | 'lead';
     team: PartyRef;
+};
+
+/**
+ * ProductModel
+ */
+export type ProductModel = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * End Of Extended Support
+     */
+    end_of_extended_support: string | null;
+    /**
+     * End Of Sale
+     */
+    end_of_sale: string | null;
+    /**
+     * End Of Support
+     *
+     * End of standard support (end of life)
+     */
+    end_of_support: string | null;
+    /**
+     * Eol Status
+     *
+     * Where `end_of_support` stands
+     */
+    eol_status: 'ended' | 'ending_soon' | 'supported' | 'unknown';
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Items
+     *
+     * Live CIs you may read whose product model or operating system it is
+     */
+    items: number;
+    /**
+     * Kind
+     */
+    kind: 'hardware' | 'os' | 'software' | 'appliance';
+    manufacturer: ManufacturerRef;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     */
+    notes: string | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Version
+     *
+     * Empty when the model has no version
+     */
+    version: string;
+};
+
+/**
+ * ProductModelIn
+ */
+export type ProductModelIn = {
+    /**
+     * End Of Extended Support
+     */
+    end_of_extended_support?: string | null;
+    /**
+     * End Of Sale
+     */
+    end_of_sale?: string | null;
+    /**
+     * End Of Support
+     */
+    end_of_support?: string | null;
+    /**
+     * Kind
+     *
+     * It never changes
+     */
+    kind: 'hardware' | 'os' | 'software' | 'appliance';
+    /**
+     * Manufacturer Id
+     */
+    manufacturer_id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Version
+     */
+    version?: string;
+};
+
+/**
+ * ProductModelPatch
+ *
+ * Changes to a product model: only the fields sent change; null clears a date or the notes. The kind never
+ * changes.
+ */
+export type ProductModelPatch = {
+    /**
+     * End Of Extended Support
+     */
+    end_of_extended_support?: string | null;
+    /**
+     * End Of Sale
+     */
+    end_of_sale?: string | null;
+    /**
+     * End Of Support
+     */
+    end_of_support?: string | null;
+    /**
+     * Manufacturer Id
+     */
+    manufacturer_id?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Row Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+    /**
+     * Version
+     */
+    version?: string | null;
+};
+
+/**
+ * ProductModelRef
+ *
+ * A product model as an item shows it.
+ */
+export type ProductModelRef = {
+    /**
+     * End Of Extended Support
+     */
+    end_of_extended_support: string | null;
+    /**
+     * End Of Support
+     */
+    end_of_support: string | null;
+    /**
+     * Eol Status
+     */
+    eol_status: 'ended' | 'ending_soon' | 'supported' | 'unknown';
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'hardware' | 'os' | 'software' | 'appliance';
+    /**
+     * Manufacturer
+     */
+    manufacturer: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Version
+     *
+     * Empty when the model has no version
+     */
+    version: string;
 };
 
 /**
@@ -3315,7 +4048,7 @@ export type Version = {
     /**
      * Refs
      *
-     * Names of the organizations whose ids are in the diff (`org_id`), by id
+     * Names of the organizations (`org_id`) and of the product models (`product_model_id`, `os_model_id`) whose ids are in the diff, by id
      */
     refs?: {
         [key: string]: string;
@@ -3428,6 +4161,50 @@ export type ListApiCallsResponses = {
 
 export type ListApiCallsResponse = ListApiCallsResponses[keyof ListApiCallsResponses];
 
+export type CatalogHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/catalog/history';
+};
+
+export type CatalogHistoryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CatalogHistoryError = CatalogHistoryErrors[keyof CatalogHistoryErrors];
+
+export type CatalogHistoryResponses = {
+    /**
+     * Response Catalog History
+     *
+     * Successful Response
+     */
+    200: Array<CatalogChange>;
+};
+
+export type CatalogHistoryResponse = CatalogHistoryResponses[keyof CatalogHistoryResponses];
+
 export type ListCisData = {
     body?: never;
     path?: never;
@@ -3462,6 +4239,18 @@ export type ListCisData = {
          * Only the CIs with one of these business criticalities
          */
         criticality?: Array<'critical' | 'high' | 'medium' | 'low'> | null;
+        /**
+         * Product Model
+         *
+         * Only the CIs whose product model or operating system is this model
+         */
+        product_model?: string | null;
+        /**
+         * Eol Status
+         *
+         * Only the CIs whose end of support has one of these statuses
+         */
+        eol_status?: Array<'ended' | 'ending_soon' | 'supported' | 'unknown'> | null;
         /**
          * Limit
          */
@@ -4357,6 +5146,52 @@ export type ClassAttributesResponses = {
 
 export type ClassAttributesResponse = ClassAttributesResponses[keyof ClassAttributesResponses];
 
+export type ClassModelKindsData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/classes/{code}/model-kinds';
+};
+
+export type ClassModelKindsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ClassModelKindsError = ClassModelKindsErrors[keyof ClassModelKindsErrors];
+
+export type ClassModelKindsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ModelKinds;
+};
+
+export type ClassModelKindsResponse = ClassModelKindsResponses[keyof ClassModelKindsResponses];
+
 export type ClassRelationshipRulesData = {
     body?: never;
     path: {
@@ -5238,6 +6073,650 @@ export type LocationTreeResponses = {
 };
 
 export type LocationTreeResponse = LocationTreeResponses[keyof LocationTreeResponses];
+
+export type ListLookupListsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/lookup-lists';
+};
+
+export type ListLookupListsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListLookupListsResponses = {
+    /**
+     * Response List Lookup Lists
+     *
+     * Successful Response
+     */
+    200: Array<LookupList>;
+};
+
+export type ListLookupListsResponse = ListLookupListsResponses[keyof ListLookupListsResponses];
+
+export type CreateLookupListData = {
+    body: LookupListIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/lookup-lists';
+};
+
+export type CreateLookupListErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes lists
+     */
+    403: unknown;
+    /**
+     * A list or a value with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateLookupListResponses = {
+    /**
+     * Successful Response
+     */
+    201: LookupList;
+};
+
+export type CreateLookupListResponse = CreateLookupListResponses[keyof CreateLookupListResponses];
+
+export type DeleteLookupListData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/lookup-lists/{code}';
+};
+
+export type DeleteLookupListErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes lists
+     */
+    403: unknown;
+    /**
+     * No such list or value
+     */
+    404: unknown;
+    /**
+     * A list or a value with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteLookupListResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteLookupListResponse = DeleteLookupListResponses[keyof DeleteLookupListResponses];
+
+export type UpdateLookupListData = {
+    body: LookupListPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/lookup-lists/{code}';
+};
+
+export type UpdateLookupListErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes lists
+     */
+    403: unknown;
+    /**
+     * No such list or value
+     */
+    404: unknown;
+    /**
+     * A list or a value with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateLookupListResponses = {
+    /**
+     * Successful Response
+     */
+    200: LookupList;
+};
+
+export type UpdateLookupListResponse = UpdateLookupListResponses[keyof UpdateLookupListResponses];
+
+export type CreateLookupValueData = {
+    body: LookupValueIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/lookup-lists/{code}/values';
+};
+
+export type CreateLookupValueErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes lists
+     */
+    403: unknown;
+    /**
+     * No such list or value
+     */
+    404: unknown;
+    /**
+     * A list or a value with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateLookupValueResponses = {
+    /**
+     * Successful Response
+     */
+    201: LookupValueOut;
+};
+
+export type CreateLookupValueResponse = CreateLookupValueResponses[keyof CreateLookupValueResponses];
+
+export type UpdateLookupValueData = {
+    body: LookupValuePatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+        /**
+         * Value
+         */
+        value: string;
+    };
+    query?: never;
+    url: '/lookup-lists/{code}/values/{value}';
+};
+
+export type UpdateLookupValueErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes lists
+     */
+    403: unknown;
+    /**
+     * No such list or value
+     */
+    404: unknown;
+    /**
+     * A list or a value with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateLookupValueResponses = {
+    /**
+     * Successful Response
+     */
+    200: LookupValueOut;
+};
+
+export type UpdateLookupValueResponse = UpdateLookupValueResponses[keyof UpdateLookupValueResponses];
+
+export type ListManufacturersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/manufacturers';
+};
+
+export type ListManufacturersErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListManufacturersResponses = {
+    /**
+     * Response List Manufacturers
+     *
+     * Successful Response
+     */
+    200: Array<Manufacturer>;
+};
+
+export type ListManufacturersResponse = ListManufacturersResponses[keyof ListManufacturersResponses];
+
+export type CreateManufacturerData = {
+    body: ManufacturerIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/manufacturers';
+};
+
+export type CreateManufacturerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator or an importer changes manufacturers and product models
+     */
+    403: unknown;
+    /**
+     * One with this name exists already, or it changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateManufacturerResponses = {
+    /**
+     * Successful Response
+     */
+    201: Manufacturer;
+};
+
+export type CreateManufacturerResponse = CreateManufacturerResponses[keyof CreateManufacturerResponses];
+
+export type DeleteManufacturerData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Manufacturer Id
+         */
+        manufacturer_id: string;
+    };
+    query?: never;
+    url: '/manufacturers/{manufacturer_id}';
+};
+
+export type DeleteManufacturerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator or an importer changes manufacturers and product models
+     */
+    403: unknown;
+    /**
+     * No such manufacturer or product model
+     */
+    404: unknown;
+    /**
+     * One with this name exists already, or it changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteManufacturerResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteManufacturerResponse = DeleteManufacturerResponses[keyof DeleteManufacturerResponses];
+
+export type UpdateManufacturerData = {
+    body: ManufacturerPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Manufacturer Id
+         */
+        manufacturer_id: string;
+    };
+    query?: never;
+    url: '/manufacturers/{manufacturer_id}';
+};
+
+export type UpdateManufacturerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator or an importer changes manufacturers and product models
+     */
+    403: unknown;
+    /**
+     * No such manufacturer or product model
+     */
+    404: unknown;
+    /**
+     * One with this name exists already, or it changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateManufacturerResponses = {
+    /**
+     * Successful Response
+     */
+    200: Manufacturer;
+};
+
+export type UpdateManufacturerResponse = UpdateManufacturerResponses[keyof UpdateManufacturerResponses];
 
 export type MeData = {
     body?: never;
@@ -6861,6 +8340,469 @@ export type PersonContactsResponses = {
 
 export type PersonContactsResponse = PersonContactsResponses[keyof PersonContactsResponses];
 
+export type ListModelRulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/product-model-rules';
+};
+
+export type ListModelRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListModelRulesResponses = {
+    /**
+     * Response List Model Rules
+     *
+     * Successful Response
+     */
+    200: Array<ModelRule>;
+};
+
+export type ListModelRulesResponse = ListModelRulesResponses[keyof ListModelRulesResponses];
+
+export type CreateModelRuleData = {
+    body: ModelRuleIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/product-model-rules';
+};
+
+export type CreateModelRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the rules
+     */
+    403: unknown;
+    /**
+     * The rule exists already
+     */
+    409: unknown;
+    /**
+     * Unknown class, or items need the rule (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateModelRuleResponses = {
+    /**
+     * Successful Response
+     */
+    201: ModelRule;
+};
+
+export type CreateModelRuleResponse = CreateModelRuleResponses[keyof CreateModelRuleResponses];
+
+export type DeleteModelRuleData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Class Code
+         */
+        class_code: string;
+        /**
+         * Field
+         */
+        field: 'product_model' | 'os_model';
+        /**
+         * Kind
+         */
+        kind: 'hardware' | 'os' | 'software' | 'appliance';
+    };
+    query?: never;
+    url: '/product-model-rules/{class_code}/{field}/{kind}';
+};
+
+export type DeleteModelRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the rules
+     */
+    403: unknown;
+    /**
+     * No such rule
+     */
+    404: unknown;
+    /**
+     * The rule exists already
+     */
+    409: unknown;
+    /**
+     * Unknown class, or items need the rule (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteModelRuleResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteModelRuleResponse = DeleteModelRuleResponses[keyof DeleteModelRuleResponses];
+
+export type ListProductModelsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         *
+         * Case-insensitive part of the manufacturer, the name or the version
+         */
+        q?: string | null;
+        /**
+         * Kind
+         *
+         * Only the models of this kind
+         */
+        kind?: 'hardware' | 'os' | 'software' | 'appliance' | null;
+        /**
+         * Manufacturer
+         *
+         * Only the models of this manufacturer
+         */
+        manufacturer?: string | null;
+        /**
+         * Id
+         *
+         * Only these models
+         */
+        id?: Array<string> | null;
+        /**
+         * Eol Status
+         *
+         * Only the models with one of these statuses
+         */
+        eol_status?: Array<'ended' | 'ending_soon' | 'supported' | 'unknown'> | null;
+    };
+    url: '/product-models';
+};
+
+export type ListProductModelsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListProductModelsError = ListProductModelsErrors[keyof ListProductModelsErrors];
+
+export type ListProductModelsResponses = {
+    /**
+     * Response List Product Models
+     *
+     * Successful Response
+     */
+    200: Array<ProductModel>;
+};
+
+export type ListProductModelsResponse = ListProductModelsResponses[keyof ListProductModelsResponses];
+
+export type CreateProductModelData = {
+    body: ProductModelIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/product-models';
+};
+
+export type CreateProductModelErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator or an importer changes manufacturers and product models
+     */
+    403: unknown;
+    /**
+     * One with this name exists already, or it changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateProductModelResponses = {
+    /**
+     * Successful Response
+     */
+    201: ProductModel;
+};
+
+export type CreateProductModelResponse = CreateProductModelResponses[keyof CreateProductModelResponses];
+
+export type DeleteProductModelData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Model Id
+         */
+        model_id: string;
+    };
+    query?: never;
+    url: '/product-models/{model_id}';
+};
+
+export type DeleteProductModelErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator or an importer changes manufacturers and product models
+     */
+    403: unknown;
+    /**
+     * No such manufacturer or product model
+     */
+    404: unknown;
+    /**
+     * One with this name exists already, or it changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteProductModelResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteProductModelResponse = DeleteProductModelResponses[keyof DeleteProductModelResponses];
+
+export type UpdateProductModelData = {
+    body: ProductModelPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Model Id
+         */
+        model_id: string;
+    };
+    query?: never;
+    url: '/product-models/{model_id}';
+};
+
+export type UpdateProductModelErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator or an importer changes manufacturers and product models
+     */
+    403: unknown;
+    /**
+     * No such manufacturer or product model
+     */
+    404: unknown;
+    /**
+     * One with this name exists already, or it changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the data does not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateProductModelResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductModel;
+};
+
+export type UpdateProductModelResponse = UpdateProductModelResponses[keyof UpdateProductModelResponses];
+
 export type GetReadScopeData = {
     body?: never;
     path?: never;
@@ -7156,6 +9098,58 @@ export type GetRelationshipResponses = {
 };
 
 export type GetRelationshipResponse = GetRelationshipResponses[keyof GetRelationshipResponses];
+
+export type EndOfSupportData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Within Days
+         *
+         * Also the CIs whose end of support comes within this many days
+         */
+        within_days?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/reports/end-of-support';
+};
+
+export type EndOfSupportErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type EndOfSupportError = EndOfSupportErrors[keyof EndOfSupportErrors];
+
+export type EndOfSupportResponses = {
+    /**
+     * Successful Response
+     */
+    200: EndOfSupportReport;
+};
+
+export type EndOfSupportResponse = EndOfSupportResponses[keyof EndOfSupportResponses];
 
 export type SinglePointsOfFailureData = {
     body?: never;
