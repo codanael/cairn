@@ -260,6 +260,23 @@ GET_REL = f"""
 select {REL_COLUMNS} from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id where r.id = %(id)s
 """  # noqa: S608
 
+# A merge patch of the attributes of a live relationship (ADR 0024): a key set to null is removed. The triggers check
+# the rights, the write scope and the values, and write a version. `{"conflict": true}` when `row_version` is not
+# the current one; null (404) when the relationship does not exist, is deleted or is hidden (read isolation).
+UPDATE_REL = f"""
+with upd as (
+    update cmdb.ci_rel
+    set attrs = (attrs || %(attrs)s::jsonb)
+                - array(select e.key from jsonb_each(%(attrs)s::jsonb) e where e.value = 'null'::jsonb)
+    where id = %(id)s and deleted_at is null
+      and (%(row_version)s::int is null or row_version = %(row_version)s::int)
+    returning *)
+select coalesce(
+    (select {REL_COLUMNS} from upd r join cmdb.rel_type t on t.id = r.rel_type_id),
+    case when exists (select 1 from cmdb.ci_rel where id = %(id)s and deleted_at is null)
+         then jsonb_build_object('conflict', true) end)
+"""  # noqa: S608
+
 DELETE_REL = "update cmdb.ci_rel set deleted_at = now() where id = %(id)s and deleted_at is null returning id"
 
 # The whole impact computation is cmdb.impacted_by_set(): one recursive statement. Here it is only joined to names.
@@ -336,8 +353,9 @@ end
 #   the readable CI behind it, never by its id: the key is only valid within this answer (ADR 0017: shown as "an item
 #   of another organization", never opened). Every other hidden CI is only counted in `hidden`.
 # - Edges say "impact flows from `from` to `to`" (`to` depends on `from`), between kept nodes. Between two CIs the
-#   caller may read: every live relationship along which impact flows (`cmdb.rel_flow`), read as the caller. With a
-#   hidden end: only the step of the walk that reached the CI (its path), without the relationship.
+#   caller may read: every live relationship along which impact flows (`cmdb.rel_flow`), read as the caller, with its
+#   attributes (ADR 0024) when it has some. With a hidden end: only the step of the walk that reached the CI (its
+#   path), without the relationship and its attributes.
 # - `total` and `hidden` count every CI of the walks, kept or not; `truncated` says that `max_nodes` left out a CI the
 #   caller may read, or a hidden CI on its path.
 # Null (404) when the CI does not exist, is deleted or is hidden.
@@ -414,7 +432,7 @@ everyone as (
 rel_edges as (
     select case when f.impact_flows = 'to_source' then b.key else a.key end as from_key,
            case when f.impact_flows = 'to_source' then a.key else b.key end as to_key,
-           t.code as rel_type
+           t.code as rel_type, nullif(r.attrs, '{}'::jsonb) as attrs
     from cmdb.ci_rel r
     join readable a on a.id = r.source_ci_id
     join readable b on b.id = r.target_ci_id
@@ -431,16 +449,16 @@ steps as (
 hidden_edges as (
     select case when s.side = 'impact' then p.key else c.key end as from_key,
            case when s.side = 'impact' then c.key else p.key end as to_key,
-           s.rel_type
+           s.rel_type, null::jsonb as attrs
     from steps s
     join everyone p on p.id = s.before
     join everyone c on c.id = s.ci_id
     where not exists (select 1 from readable x where x.id = s.before)
        or not exists (select 1 from readable x where x.id = s.ci_id)),
 edges as (
-    select from_key, to_key, rel_type from rel_edges
+    select from_key, to_key, rel_type, attrs from rel_edges
     union
-    select from_key, to_key, rel_type from hidden_edges)
+    select from_key, to_key, rel_type, attrs from hidden_edges)
 select case when exists (select 1 from root) then jsonb_build_object(
     'ci_id', %(id)s::uuid, 'direction', %(direction)s::text, 'max_depth', %(max_depth)s::int,
     'max_nodes', %(max_nodes)s::int,
@@ -457,6 +475,8 @@ select case when exists (select 1 from root) then jsonb_build_object(
                   'hidden', not k.visible, 'impact_depth', k.impact_depth, 'dependency_depth', k.dependency_depth)
                   order by k.n) from kept k), '[]'::jsonb),
     'edges', (select coalesce(jsonb_agg(jsonb_build_object('from', e.from_key, 'to', e.to_key, 'rel_type', e.rel_type)
+                                        || case when e.attrs is not null then jsonb_build_object('attrs', e.attrs)
+                                                else '{}'::jsonb end
                                         order by e.from_key, e.to_key, e.rel_type), '[]'::jsonb)
               from edges e))
 end
@@ -645,20 +665,23 @@ left join cmdb.ci_class k on k.id = s.class_id
 where c.id = %(id)s
 """
 
-# Both directions of a CI's live relationships, with the other CI. `label` reads from this CI's side.
+# Both directions of a CI's live relationships, with the other CI and the attributes of the relationship (ADR 0024).
+# `label` reads from this CI's side.
 # Null when the CI does not exist.
 CI_RELATIONSHIPS = """
 select case when exists (select 1 from cmdb.ci where id = %(id)s) then
     (select coalesce(jsonb_agg(jsonb_build_object(
         'id', x.id, 'rel_type', x.code, 'direction', x.direction, 'label', x.label,
-        'ci', jsonb_build_object('id', o.id, 'class', k.code, 'name', o.name))
+        'ci', jsonb_build_object('id', o.id, 'class', k.code, 'name', o.name),
+        'attrs', x.attrs, 'row_version', x.row_version)
         order by x.code, x.direction, lower(o.name), o.id), '[]'::jsonb)
      from (
-        select r.id, t.code, 'outgoing' as direction, t.forward_label as label, r.target_ci_id as other
+        select r.id, t.code, 'outgoing' as direction, t.forward_label as label, r.target_ci_id as other, r.attrs,
+               r.row_version
         from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id
         where r.source_ci_id = %(id)s and r.deleted_at is null
         union all
-        select r.id, t.code, 'incoming', t.reverse_label, r.source_ci_id
+        select r.id, t.code, 'incoming', t.reverse_label, r.source_ci_id, r.attrs, r.row_version
         from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id
         where r.target_ci_id = %(id)s and r.deleted_at is null) x
      join cmdb.ci o on o.id = x.other and o.deleted_at is null
@@ -753,8 +776,9 @@ from cmdb.lifecycle_state s
 """
 
 # The relationships a CI of this class may have, read from its side: each rule whose source (outgoing) or target
-# (incoming) class is this class or an ancestor. A symmetric type between one class and itself is listed once.
-# Null when the class does not exist.
+# (incoming) class is this class or an ancestor. A symmetric type between one class and itself is listed once. Each
+# rule gives the attributes of its type (ADR 0024), for the form that adds a relationship. Null when the class does
+# not exist.
 CLASS_RELATIONSHIP_RULES = """
 with cls as (select id, path from cmdb.ci_class where code = %(class)s::text),
 allowed as (
@@ -770,7 +794,8 @@ select case when exists (select 1 from cls) then
     (select coalesce(jsonb_agg(jsonb_build_object(
         'rel_type', t.code, 'direction', a.direction,
         'label', case a.direction when 'outgoing' then t.forward_label else t.reverse_label end,
-        'other_class', o.code, 'other_class_label', o.label, 'max_targets', a.max_targets)
+        'other_class', o.code, 'other_class_label', o.label, 'max_targets', a.max_targets,
+        'attributes', cmdb.rel_attributes(t.id))
         order by t.code, a.direction desc, o.label), '[]'::jsonb)
      from allowed a
      join cmdb.rel_type t on t.id = a.rel_type_id
@@ -781,7 +806,7 @@ end
 # CSV import (migration 0008): the functions check every row set-based and write only when `apply` and no row has an
 # error. They return the outcome of each row.
 IMPORT_CIS = "select cmdb.import_cis(%(rows)s, %(apply)s, %(decimal_comma)s)"
-IMPORT_RELATIONSHIPS = "select cmdb.import_relationships(%(rows)s, %(apply)s)"
+IMPORT_RELATIONSHIPS = "select cmdb.import_relationships(%(rows)s, %(apply)s, %(decimal_comma)s)"
 
 # Rights (migration 0011): the matrix, a change of it (admin only, checked in the database; refused when the rights
 # changed since `version`), its history, and the actions a caller's roles allow per class (null roles: sign-in off,
@@ -869,6 +894,8 @@ CREATE_ATTRIBUTE = "select cmdb.metamodel_create_attribute(%(class)s, %(attr)s)"
 UPDATE_ATTRIBUTE = "select cmdb.metamodel_update_attribute(%(class)s, %(code)s, %(changes)s)"
 CREATE_REL_TYPE = "select cmdb.metamodel_create_rel_type(%(rel_type)s)"
 UPDATE_REL_TYPE = "select cmdb.metamodel_update_rel_type(%(code)s, %(changes)s)"
+CREATE_REL_ATTRIBUTE = "select cmdb.metamodel_create_rel_attribute(%(rel_type)s, %(attr)s)"
+UPDATE_REL_ATTRIBUTE = "select cmdb.metamodel_update_rel_attribute(%(rel_type)s, %(code)s, %(changes)s)"
 CREATE_REL_RULE = "select cmdb.metamodel_create_rel_rule(%(rule)s)"
 UPDATE_REL_RULE = "select cmdb.metamodel_update_rel_rule(%(rel_type)s, %(source)s, %(target)s, %(changes)s)"
 DELETE_REL_RULE = "select cmdb.metamodel_delete_rel_rule(%(rel_type)s, %(source)s, %(target)s)"
@@ -879,7 +906,8 @@ DELETE_REL_RULE = "select cmdb.metamodel_delete_rel_rule(%(rel_type)s, %(source)
 # check who changes them (CMD03: administrators for lists and rules, administrators and importers for manufacturers and
 # product models), check the values (CMD01) and write their history.
 
-# A list `l` with its values (by sort order) and the attributes that take their values from it.
+# A list `l` with its values (by sort order) and the attributes of classes and of relationship types (ADR 0024) that
+# take their values from it.
 _LOOKUP_LIST = """
     jsonb_build_object(
         'code', l.code, 'label', l.label, 'description', l.description,
@@ -889,7 +917,12 @@ _LOOKUP_LIST = """
                    from catalog.lookup_value v where v.list_id = l.id),
         'attributes', (select coalesce(jsonb_agg(jsonb_build_object('class', k.code, 'code', a.code, 'label', a.label)
                                                  order by k.code, a.code), '[]'::jsonb)
-                       from cmdb.attr_def a join cmdb.ci_class k on k.id = a.class_id where a.lookup_list_id = l.id))
+                       from cmdb.attr_def a join cmdb.ci_class k on k.id = a.class_id where a.lookup_list_id = l.id),
+        'rel_attributes', (select coalesce(jsonb_agg(jsonb_build_object('rel_type', t.code, 'code', d.code,
+                                                                         'label', d.label)
+                                                     order by t.code, d.code), '[]'::jsonb)
+                           from cmdb.rel_attr_def d join cmdb.rel_type t on t.id = d.rel_type_id
+                           where d.lookup_list_id = l.id))
 """
 LOOKUP_LISTS = f"""
 select coalesce(jsonb_agg({_LOOKUP_LIST} order by lower(l.label), l.code), '[]'::jsonb) from catalog.lookup_list l

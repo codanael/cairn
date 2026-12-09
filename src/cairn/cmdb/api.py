@@ -183,7 +183,23 @@ class RelationshipIn(BaseModel):
     rel_type: str = Field(description="Code of a relationship type, e.g. `depends_on`")
     source_id: uuid.UUID
     target_id: uuid.UUID
-    attrs: dict[str, JsonValue] = Field(default_factory=dict)
+    attrs: dict[str, JsonValue] = Field(
+        default_factory=dict,
+        description="Attributes the relationship type defines (ADR 0024, `GET /metamodel`), each of its type",
+    )
+
+
+class RelationshipPatch(BaseModel):
+    """Changes to the attributes of a relationship (ADR 0024). Its type and its two ends never change."""
+
+    model_config = ConfigDict(extra="forbid")
+    attrs: dict[str, JsonValue] = Field(description="A merge patch: a key set to null is removed")
+    row_version: int | None = Field(
+        default=None,
+        ge=1,
+        le=2_147_483_647,
+        description="Change the relationship only if it is still at this version; else 409",
+    )
 
 
 class Relationship(BaseModel):
@@ -288,6 +304,12 @@ class GraphEdge(BaseModel):
     from_: str = Field(alias="from", description="Key of the node whose failure impacts the other one")
     to: str = Field(description="Key of the node that depends on `from`")
     rel_type: str = Field(description="Code of the relationship type")
+    attrs: dict[str, JsonValue] | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="The attributes of the relationship (ADR 0024), between two items you may read. Only present "
+        "when it has some",
+    )
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -387,6 +409,10 @@ class CIRelationship(BaseModel):
     )
     label: str = Field(description="The relationship read from this CI, e.g. `runs on` or `hosts`")
     ci: CIRef = Field(description="The CI at the other end")
+    attrs: dict[str, JsonValue] = Field(
+        default_factory=dict, description="The attributes of the relationship (ADR 0024)"
+    )
+    row_version: int = Field(default=1, description="Send it back to change the attributes")
 
 
 class CIClass(BaseModel):
@@ -467,6 +493,9 @@ class RelationshipRule(BaseModel):
     other_class: str = Field(description="Code of the class at the other end; its subclasses are allowed too")
     other_class_label: str
     max_targets: int | None = Field(description="For `outgoing`: most targets per source; null means no limit")
+    attributes: list[AttributeDefinition] = Field(
+        default_factory=list, description="The attributes a relationship of this type may have (ADR 0024), by code"
+    )
 
 
 class SinglePointOfFailure(BaseModel):
@@ -783,6 +812,38 @@ async def get_relationship(rel_id: uuid.UUID, request: Request) -> Relationship:
     return Relationship.model_validate(_or_404(row, "relationship"))
 
 
+@router.patch(
+    "/relationships/{rel_id}",
+    operation_id="update_relationship",
+    responses={
+        403: _ERRORS[403],
+        404: _ERRORS[404],
+        409: {"description": "The relationship changed since `row_version`: read it again"},
+        422: _ERRORS[422],
+    },
+)
+async def update_relationship(
+    rel_id: uuid.UUID,
+    body: RelationshipPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Relationship:
+    """Change the attributes of a live relationship (ADR 0024). The same rights as adding or removing it: the `link`
+    right on the class of either end, and write access to the organization of one end with read access to the other.
+
+    Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
+    """
+    params = {"id": rel_id, "attrs": store.json_param(body.attrs), "row_version": body.row_version}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update relationship", store.UPDATE_REL, params)
+    if isinstance(row, dict) and row.get("conflict") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the relationship was changed by someone else: read it again")
+    return Relationship.model_validate(_or_404(row, "relationship"))
+
+
 @router.delete(
     "/relationships/{rel_id}",
     operation_id="delete_relationship",
@@ -1058,10 +1119,12 @@ async def import_relationships(
     request: Request, apply: Apply = False, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
 ) -> Response | ImportResult:
     """Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,
-    `target_name`. A class may be one that groups others, such as `host`.
+    `target_name`, then attribute codes of the relationship types (ADR 0024). A class may be one that groups others,
+    such as `host`.
 
-    A relationship that is already live is unchanged. Without `apply`, nothing is written. With it, everything is
-    written in one transaction, or nothing when any row has an error.
+    A relationship that is already live gets the attribute values of its row (an empty cell changes nothing): it is
+    updated when one changes, else unchanged. Without `apply`, nothing is written. With it, everything is written in
+    one transaction, or nothing when any row has an error.
     """
     change = _change(request, x_actor, x_reason, x_ticket, "csv")  # a CSV import is always `csv`, from any client
     table = await _csv_table(request)
@@ -1069,7 +1132,7 @@ async def import_relationships(
         rows = csv_rows.relationship_rows(table)
     except csv_rows.CsvError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-    params: dict[str, object] = {"rows": store.json_array_param(rows)}
+    params: dict[str, object] = {"rows": store.json_array_param(rows), "decimal_comma": table.decimal_comma}
     return await _run_import(request, "import relationships", store.IMPORT_RELATIONSHIPS, params, apply, change)
 
 
@@ -1551,6 +1614,12 @@ class MetaRelType(BaseModel):
     is_symmetric: bool = Field(description="A to B means the same as B to A")
     is_containment: bool
     relationships: int = Field(description="Live relationships of this type that you may read")
+    attributes: list[MetaAttribute] = Field(
+        default_factory=list,
+        exclude_if=lambda v: not v,
+        description="The attributes a relationship of this type may have (ADR 0024), by code; `ref_class` is always "
+        "null. Only present when it has some",
+    )
 
 
 class MetaRelRule(BaseModel):
@@ -1571,8 +1640,12 @@ class Metamodel(BaseModel):
 class MetamodelChange(BaseModel):
     id: int = Field(description="The version of the metamodel after this change")
     at: datetime
-    kind: Literal["class", "attribute", "rel_type", "rel_rule"]
-    item: str = Field(description="What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`")
+    kind: Literal["class", "attribute", "rel_type", "rel_rule", "rel_attribute"] = Field(
+        description="`rel_attribute`: an attribute of a relationship type (ADR 0024)"
+    )
+    item: str = Field(
+        description="What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`"
+    )
     op: Literal["I", "U", "D"] = Field(description="`I` added, `U` changed, `D` deleted")
     diff: dict[str, JsonValue] = Field(description='`{"field": [old, new]}`, with codes, not ids')
     change_set: ChangeSet | None = Field(
@@ -1668,6 +1741,63 @@ class RelTypePatch(BaseModel):
     provider_mode: Literal["all_required", "any_of"] | None = None
     is_symmetric: bool | None = Field(default=None, description="Only for a type without live relationships")
     is_containment: bool | None = None
+
+
+RelDataType = Literal[
+    "string",
+    "text",
+    "markdown",
+    "int",
+    "decimal",
+    "bool",
+    "date",
+    "timestamp",
+    "enum",
+    "ip",
+    "cidr",
+    "mac",
+    "json",
+    "url",
+    "email",
+    "phone",
+    "duration",
+    "lookup",
+]
+"""The type of an attribute of a relationship (ADR 0024): every type of an attribute of a class but `ci_ref`."""
+
+
+class RelAttributeIn(BaseModel):
+    """A new attribute of a relationship type (ADR 0024). Its code is final."""
+
+    model_config = ConfigDict(extra="forbid")
+    code: Code = Field(
+        description="Not `source_class`, `source_name`, `rel_type`, `target_class` or `target_name` (CSV columns)"
+    )
+    label: Label
+    data_type: RelDataType
+    enum_values: list[Annotated[str, Field(max_length=200)]] | None = Field(
+        default=None, max_length=500, description="For an `enum` only: the allowed values"
+    )
+    lookup_list: str | None = Field(default=None, description="For a `lookup` only: the code of its list")
+    is_required: bool = Field(
+        default=False, description="Only when every live relationship of the type has a value already"
+    )
+    help_text: Text | None = None
+
+
+class RelAttributePatch(BaseModel):
+    """Changes to an attribute of a relationship type: only the fields sent change. A new type must fit every live
+    value."""
+
+    model_config = ConfigDict(extra="forbid")
+    label: Label | None = None
+    data_type: RelDataType | None = None
+    enum_values: list[Annotated[str, Field(max_length=200)]] | None = Field(default=None, max_length=500)
+    lookup_list: str | None = Field(default=None, description="For a `lookup`: the code of its list")
+    is_required: bool | None = Field(
+        default=None, description="Required only when every live relationship of the type has a value"
+    )
+    help_text: Text | None = None
 
 
 class RelRuleIn(BaseModel):
@@ -1839,6 +1969,51 @@ async def update_rel_type(
     return MetaRelType.model_validate(_or_404(row, "relationship type"))
 
 
+@router.post(
+    "/metamodel/rel-types/{rel_type}/attributes",
+    operation_id="create_rel_attribute",
+    status_code=201,
+    responses=_META_ERRORS,
+)
+async def create_rel_attribute(
+    rel_type: str,
+    body: RelAttributeIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaAttribute:
+    """Add an attribute to the relationships of a type (administrators only, ADR 0024)."""
+    params = {"rel_type": rel_type, "attr": store.json_param(body.model_dump(mode="json"))}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create relationship attribute", store.CREATE_REL_ATTRIBUTE, params)
+    return MetaAttribute.model_validate(_or_404(row, "relationship type"))
+
+
+@router.patch(
+    "/metamodel/rel-types/{rel_type}/attributes/{attribute}",
+    operation_id="update_rel_attribute",
+    responses=_META_ERRORS,
+)
+async def update_rel_attribute(
+    rel_type: str,
+    attribute: str,
+    body: RelAttributePatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> MetaAttribute:
+    """Change an attribute of a relationship type (administrators only). A new type must fit every live value; the
+    attribute becomes required only when every live relationship of the type has a value."""
+    params = {"rel_type": rel_type, "code": attribute, "changes": _changes(body)}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update relationship attribute", store.UPDATE_REL_ATTRIBUTE, params)
+    return MetaAttribute.model_validate(_or_404(row, "relationship attribute"))
+
+
 @router.post("/metamodel/rel-rules", operation_id="create_rel_rule", status_code=201, responses=_META_CREATE_ERRORS)
 async def create_rel_rule(
     body: RelRuleIn,
@@ -1940,12 +2115,22 @@ class LookupAttribute(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
 
+class LookupRelAttribute(BaseModel):
+    rel_type: str
+    code: str
+    label: str
+
+
 class LookupList(BaseModel):
     code: str = Field(description="It never changes")
     label: str
     description: str | None
     values: list[LookupValue]
     attributes: list[LookupAttribute] = Field(description="The attributes that take their values from this list")
+    rel_attributes: list[LookupRelAttribute] = Field(
+        default_factory=list,
+        description="The attributes of relationship types (ADR 0024) that take their values from this list",
+    )
 
 
 class LookupListIn(BaseModel):

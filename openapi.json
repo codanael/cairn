@@ -1269,6 +1269,14 @@
       },
       "CIRelationship": {
         "properties": {
+          "attrs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "The attributes of the relationship (ADR 0024)",
+            "title": "Attrs",
+            "type": "object"
+          },
           "ci": {
             "$ref": "#/components/schemas/CIRef",
             "description": "The CI at the other end"
@@ -1296,6 +1304,12 @@
             "description": "Code of the relationship type, e.g. `runs_on`",
             "title": "Rel Type",
             "type": "string"
+          },
+          "row_version": {
+            "default": 1,
+            "description": "Send it back to change the attributes",
+            "title": "Row Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -2750,6 +2764,21 @@
       },
       "GraphEdge": {
         "properties": {
+          "attrs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The attributes of the relationship (ADR 0024), between two items you may read. Only present when it has some",
+            "title": "Attrs"
+          },
           "from": {
             "description": "Key of the node whose failure impacts the other one",
             "title": "From",
@@ -3642,6 +3671,14 @@
             "title": "Label",
             "type": "string"
           },
+          "rel_attributes": {
+            "description": "The attributes of relationship types (ADR 0024) that take their values from this list",
+            "items": {
+              "$ref": "#/components/schemas/LookupRelAttribute"
+            },
+            "title": "Rel Attributes",
+            "type": "array"
+          },
           "values": {
             "items": {
               "$ref": "#/components/schemas/LookupValue"
@@ -3726,6 +3763,29 @@
           }
         },
         "title": "LookupListPatch",
+        "type": "object"
+      },
+      "LookupRelAttribute": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "rel_type": {
+            "title": "Rel Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rel_type",
+          "code",
+          "label"
+        ],
+        "title": "LookupRelAttribute",
         "type": "object"
       },
       "LookupValue": {
@@ -4422,6 +4482,14 @@
       },
       "MetaRelType": {
         "properties": {
+          "attributes": {
+            "description": "The attributes a relationship of this type may have (ADR 0024), by code; `ref_class` is always null. Only present when it has some",
+            "items": {
+              "$ref": "#/components/schemas/MetaAttribute"
+            },
+            "title": "Attributes",
+            "type": "array"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -4556,16 +4624,18 @@
             "type": "integer"
           },
           "item": {
-            "description": "What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`",
+            "description": "What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`",
             "title": "Item",
             "type": "string"
           },
           "kind": {
+            "description": "`rel_attribute`: an attribute of a relationship type (ADR 0024)",
             "enum": [
               "class",
               "attribute",
               "rel_type",
-              "rel_rule"
+              "rel_rule",
+              "rel_attribute"
             ],
             "title": "Kind",
             "type": "string"
@@ -6325,6 +6395,208 @@
         "title": "ReadScopeIn",
         "type": "object"
       },
+      "RelAttributeIn": {
+        "additionalProperties": false,
+        "description": "A new attribute of a relationship type (ADR 0024). Its code is final.",
+        "properties": {
+          "code": {
+            "description": "Not `source_class`, `source_name`, `rel_type`, `target_class` or `target_name` (CSV columns)",
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Code",
+            "type": "string"
+          },
+          "data_type": {
+            "enum": [
+              "string",
+              "text",
+              "markdown",
+              "int",
+              "decimal",
+              "bool",
+              "date",
+              "timestamp",
+              "enum",
+              "ip",
+              "cidr",
+              "mac",
+              "json",
+              "url",
+              "email",
+              "phone",
+              "duration",
+              "lookup"
+            ],
+            "title": "Data Type",
+            "type": "string"
+          },
+          "enum_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an `enum` only: the allowed values",
+            "title": "Enum Values"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "is_required": {
+            "default": false,
+            "description": "Only when every live relationship of the type has a value already",
+            "title": "Is Required",
+            "type": "boolean"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "lookup_list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `lookup` only: the code of its list",
+            "title": "Lookup List"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "data_type"
+        ],
+        "title": "RelAttributeIn",
+        "type": "object"
+      },
+      "RelAttributePatch": {
+        "additionalProperties": false,
+        "description": "Changes to an attribute of a relationship type: only the fields sent change. A new type must fit every live\nvalue.",
+        "properties": {
+          "data_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "string",
+                  "text",
+                  "markdown",
+                  "int",
+                  "decimal",
+                  "bool",
+                  "date",
+                  "timestamp",
+                  "enum",
+                  "ip",
+                  "cidr",
+                  "mac",
+                  "json",
+                  "url",
+                  "email",
+                  "phone",
+                  "duration",
+                  "lookup"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Type"
+          },
+          "enum_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enum Values"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
+          },
+          "is_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required only when every live relationship of the type has a value",
+            "title": "Is Required"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "lookup_list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `lookup`: the code of its list",
+            "title": "Lookup List"
+          }
+        },
+        "title": "RelAttributePatch",
+        "type": "object"
+      },
       "RelRuleIn": {
         "additionalProperties": false,
         "description": "Allow a relationship type between two classes and their subclasses.",
@@ -6641,6 +6913,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
             },
+            "description": "Attributes the relationship type defines (ADR 0024, `GET /metamodel`), each of its type",
             "title": "Attrs",
             "type": "object"
           },
@@ -6668,8 +6941,49 @@
         "title": "RelationshipIn",
         "type": "object"
       },
+      "RelationshipPatch": {
+        "additionalProperties": false,
+        "description": "Changes to the attributes of a relationship (ADR 0024). Its type and its two ends never change.",
+        "properties": {
+          "attrs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "A merge patch: a key set to null is removed",
+            "title": "Attrs",
+            "type": "object"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change the relationship only if it is still at this version; else 409",
+            "title": "Row Version"
+          }
+        },
+        "required": [
+          "attrs"
+        ],
+        "title": "RelationshipPatch",
+        "type": "object"
+      },
       "RelationshipRule": {
         "properties": {
+          "attributes": {
+            "description": "The attributes a relationship of this type may have (ADR 0024), by code",
+            "items": {
+              "$ref": "#/components/schemas/AttributeDefinition"
+            },
+            "title": "Attributes",
+            "type": "array"
+          },
           "direction": {
             "description": "`outgoing`: a CI of this class is the source; `incoming`: it is the target",
             "enum": [
@@ -11254,7 +11568,7 @@
     },
     "/imports/relationships": {
       "post": {
-        "description": "Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,\n`target_name`. A class may be one that groups others, such as `host`.\n\nA relationship that is already live is unchanged. Without `apply`, nothing is written. With it, everything is\nwritten in one transaction, or nothing when any row has an error.",
+        "description": "Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,\n`target_name`, then attribute codes of the relationship types (ADR 0024). A class may be one that groups others,\nsuch as `host`.\n\nA relationship that is already live gets the attribute values of its row (an empty cell changes nothing): it is\nupdated when one changes, else unchanged. Without `apply`, nothing is written. With it, everything is written in\none transaction, or nothing when any row has an error.",
         "operationId": "import_relationships",
         "parameters": [
           {
@@ -14622,6 +14936,299 @@
         ]
       }
     },
+    "/metamodel/rel-types/{rel_type}/attributes": {
+      "post": {
+        "description": "Add an attribute to the relationships of a type (administrators only, ADR 0024).",
+        "operationId": "create_rel_attribute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rel_type",
+            "required": true,
+            "schema": {
+              "title": "Rel Type",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelAttributeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaAttribute"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "404": {
+            "description": "No such class, attribute, relationship type or rule"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Rel Attribute",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/metamodel/rel-types/{rel_type}/attributes/{attribute}": {
+      "patch": {
+        "description": "Change an attribute of a relationship type (administrators only). A new type must fit every live value; the\nattribute becomes required only when every live relationship of the type has a value.",
+        "operationId": "update_rel_attribute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rel_type",
+            "required": true,
+            "schema": {
+              "title": "Rel Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attribute",
+            "required": true,
+            "schema": {
+              "title": "Attribute",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelAttributePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaAttribute"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the data model"
+          },
+          "404": {
+            "description": "No such class, attribute, relationship type or rule"
+          },
+          "409": {
+            "description": "An item with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the stored items do not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Rel Attribute",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/organizations": {
       "post": {
         "description": "Create an organization, as a root or under a parent organization.",
@@ -17260,6 +17867,147 @@
           }
         ],
         "summary": "Get Relationship",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "patch": {
+        "description": "Change the attributes of a live relationship (ADR 0024). The same rights as adding or removing it: the `link`\nright on the class of either end, and write access to the organization of one end with read access to the other.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
+        "operationId": "update_relationship",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rel Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationshipPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Relationship"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "409": {
+            "description": "The relationship changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Relationship",
         "tags": [
           "cmdb"
         ]
