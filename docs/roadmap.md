@@ -147,6 +147,19 @@ items come after 2.2 and before 2.4.
   power; end-user devices; CI groups [Containers; Database schemas; Network
   devices; IP address management (inventory only); Storage; Racks;
   End-user devices; CI groups].
+  Containers and images: migration 0024
+  ([ADR 0026](adr/0026-class-packs.md)): container platforms, namespaces and
+  images with a digest, and the type `uses_image`. Database schemas:
+  migration 0025, a schema runs on an instance and applications depend on
+  it. Network: migration 0026, network devices, subnets and IP addresses,
+  an address kept inside its subnet, and the addresses on the page of a
+  subnet. Storage: migration 0027, arrays, NAS, volumes and shares, and
+  hosts that mount them. Racks and power: migration 0028, racks and
+  enclosures as places, positions in units on `located_in`, PDUs and power
+  sources, and the units on the page of a rack. End-user devices:
+  migration 0029, PCs, phones, tablets and peripherals, with their user as a
+  contact. CI groups: migration 0030, groups of any CIs with the type
+  `in_group`, and the members on the page of a group.
 - 3.6 Allowed lifecycle transitions, retired items hidden by default, and a
   view of deleted items with restore [State machine; Obsolescence flag;
   Archive mode].

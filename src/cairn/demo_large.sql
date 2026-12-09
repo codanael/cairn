@@ -28,6 +28,18 @@
 --                            critical, high, medium, low in turn (001 critical); applications 0005, 0010, ... high
 --   software          400    each installed on (runs on) 8 hosts; prod instances depend on one of 001-040
 --
+-- Class packs (ADR 0026), each in its own block below:
+--   container_platform  2    demo-big-ocpc-1 and 2, with the OpenShift node VMs as members
+--   namespace          20    on the platforms; each OpenShift workload runs in one
+--   container_image    40    each with a digest; each workload uses one
+--   database_schema   100    on database instances 0001-0100; the prod instance of application n uses schema n
+--   network devices     8    per datacenter 2 switches, a router and a firewall, in its first room, cabled together
+--   subnet, ip_address 2+400 10.20.1.0/24 and 10.20.2.0/24, 200 addresses each, assigned to VMs 0001-0400
+--   storage            54    per datacenter an array and a NAS; 40 volumes mounted by database servers, 10 shares
+--   racks and power    18    a rack per room with a blade enclosure in units 10-19 and 2 PDUs; a UPS per datacenter
+--   end-user devices   34    20 PCs, 10 phones, 4 printers of the business units; software 001 runs on every PC
+--   ci_group            5    4 patch groups of 100 VMs each; a billing landscape with applications 0001-0010
+--
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
 --
@@ -312,6 +324,341 @@ from (
     from generate_series(1, 2100) as n) v
 join cmdb.ci c on c.name = v.name and c.deleted_at is null
 where not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = v.kind);
+
+-- Class pack: containers and images (migration 0024, ADR 0026). Platform p (1, 2) has the OpenShift node VMs of its
+-- parity (2041-2100) as members; namespace n (01-20) runs on platform n mod 2 + 1; workload o runs in namespace
+-- (o - 1) mod 20 + 1 and uses image (o - 1) mod 40 + 1 in its container `main`; every image has a digest.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'container_platform' as class_code, 'demo-big-ocpc-' || n as name,
+           jsonb_build_object('distribution', 'openshift', 'platform_version', '4.16',
+                              'api_url', 'https://api.ocpc-' || n || '.demo.invalid:6443') as attrs
+    from generate_series(1, 2) as n
+    union all
+    select 'namespace', 'demo-big-ns-' || to_char(n, 'FM00'), '{}'::jsonb from generate_series(1, 20) as n
+    union all
+    select 'container_image', 'demo-big-img-' || to_char(n, 'FM00'),
+           jsonb_build_object('registry', 'registry.demo.invalid', 'repository', 'demo/app-' || to_char(n, 'FM00'),
+                              'tag', '1.' || n % 7)
+    from generate_series(1, 40) as n) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)
+with
+links as (
+    select 'member_of' as rel, 'demo-big-vm-' || to_char(n, 'FM0000') as source, 'demo-big-ocpc-' || (n % 2 + 1) as target,
+           '{}'::jsonb as attrs
+    from generate_series(2041, 2100) as n
+    union all
+    select 'runs_on', 'demo-big-ns-' || to_char(n, 'FM00'), 'demo-big-ocpc-' || (n % 2 + 1), '{}'::jsonb
+    from generate_series(1, 20) as n
+    union all
+    select 'runs_on', 'demo-big-ocp-' || to_char(o, 'FM00'), 'demo-big-ns-' || to_char((o - 1) % 20 + 1, 'FM00'),
+           '{}'::jsonb
+    from generate_series(1, 50) as o
+    union all
+    select 'uses_image', 'demo-big-ocp-' || to_char(o, 'FM00'), 'demo-big-img-' || to_char((o - 1) % 40 + 1, 'FM00'),
+           '{"container": "main"}'::jsonb
+    from generate_series(1, 50) as o),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id, l.attrs
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+insert into cmdb.ci_identifier (ci_id, kind, value, source)
+select c.id, 'image_digest', 'sha256:' || encode(sha256(convert_to(c.name, 'UTF8')), 'hex'), 'demo'
+from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
+where k.code = 'container_image' and c.name like 'demo-big-img-%' and c.deleted_at is null
+  and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = 'image_digest');
+
+-- Class pack: database schemas (migration 0025, ADR 0026). Schema n (0001-0100) runs on database instance n and
+-- belongs to its owner; the prod instance of application n depends on it.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, 'demo-big-sch-' || to_char(n, 'FM0000'), 'active',
+       jsonb_build_object('size_mb', n * 100, 'character_set', 'UTF8', 'schema_account', 'app_' || n), o.id
+from generate_series(1, 100) as n
+join cmdb.ci_class k on k.code = 'database_schema'
+join party.party o on o.kind = 'organization'
+ and o.external_id = (array['demo-org-commerce', 'demo-org-energy', 'demo-org-finance', 'demo-org-health'])[1 + n % 4]
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = 'demo-big-sch-' || to_char(n, 'FM0000')
+                  and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
+with
+links as (
+    select 'runs_on' as rel, 'demo-big-sch-' || to_char(n, 'FM0000') as source,
+           'demo-big-db-' || to_char(n, 'FM0000') as target
+    from generate_series(1, 100) as n
+    union all
+    select 'depends_on', 'demo-big-app-' || to_char(n, 'FM0000') || '-prod', 'demo-big-sch-' || to_char(n, 'FM0000')
+    from generate_series(1, 100) as n),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Class pack: network (migration 0026, ADR 0026). In each datacenter d: 2 switches (demo-big-swi-d-1, -2), a router
+-- and a firewall, in its first room, cabled together; subnet d (10.20.d.0/24) holds 200 addresses, .11 to .210,
+-- assigned to the VMs 0001-0400 (VM n gets 10.20.(n - 1) / 200 + 1.(n - 1) mod 200 + 11).
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'network_switch' as class_code, 'demo-big-swi-' || d || '-' || j as name,
+           jsonb_build_object('network_role', case j when 1 then 'core' else 'access' end, 'port_count', 48,
+                              'management_ip', '10.0.' || d || '.' || j) as attrs
+    from generate_series(1, 2) as d, generate_series(1, 2) as j
+    union all
+    select 'network_router', 'demo-big-rtr-' || d, jsonb_build_object('network_role', 'edge', 'management_ip', '10.0.' || d || '.10')
+    from generate_series(1, 2) as d
+    union all
+    select 'network_firewall', 'demo-big-fw-' || d,
+           jsonb_build_object('network_role', 'edge', 'management_ip', '10.0.' || d || '.20')
+    from generate_series(1, 2) as d
+    union all
+    select 'subnet', 'demo-big-net-' || d,
+           jsonb_build_object('network', '10.20.' || d || '.0/24', 'gateway', '10.20.' || d || '.1', 'vlan_id', 100 + d)
+    from generate_series(1, 2) as d
+    union all
+    select 'ip_address', 'demo-big-ip-' || to_char(n, 'FM0000'),
+           jsonb_build_object('address', '10.20.' || ((n - 1) / 200 + 1) || '.' || ((n - 1) % 200 + 11),
+                              'dns_name', 'demo-big-vm-' || to_char(n, 'FM0000') || '.demo.invalid',
+                              'allocation', 'static')
+    from generate_series(1, 400) as n) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)
+with
+links as (
+    select 'located_in' as rel, x.name as source, 'demo-big-room-' || x.d || '-1' as target, '{}'::jsonb as attrs
+    from (select 'demo-big-swi-' || d || '-' || j as name, d from generate_series(1, 2) as d, generate_series(1, 2) as j
+          union all select 'demo-big-rtr-' || d, d from generate_series(1, 2) as d
+          union all select 'demo-big-fw-' || d, d from generate_series(1, 2) as d) x
+    union all
+    select 'cabled_to', 'demo-big-swi-' || d || '-2', 'demo-big-swi-' || d || '-1',
+           '{"source_port": "Te1/0/1", "target_port": "Te1/0/48"}'::jsonb
+    from generate_series(1, 2) as d
+    union all
+    select 'cabled_to', 'demo-big-swi-' || d || '-1', 'demo-big-fw-' || d,
+           '{"source_port": "Te1/0/47", "target_port": "port1"}'::jsonb
+    from generate_series(1, 2) as d
+    union all
+    select 'cabled_to', 'demo-big-fw-' || d, 'demo-big-rtr-' || d, '{"source_port": "port2", "target_port": "Gi0/0"}'::jsonb
+    from generate_series(1, 2) as d
+    union all
+    select 'in_subnet', 'demo-big-ip-' || to_char(n, 'FM0000'), 'demo-big-net-' || ((n - 1) / 200 + 1), '{}'::jsonb
+    from generate_series(1, 400) as n
+    union all
+    select 'assigned_to', 'demo-big-ip-' || to_char(n, 'FM0000'), 'demo-big-vm-' || to_char(n, 'FM0000'), '{}'::jsonb
+    from generate_series(1, 400) as n),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id, l.attrs
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Class pack: storage (migration 0027, ADR 0026). In each datacenter d: an array demo-big-san-d and a NAS
+-- demo-big-nas-d in its second room. Volume n (01-40) is on array n mod 2 + 1 and mounted on /data by database server
+-- 240 + n; share n (01-10) is on NAS n mod 2 + 1 and mounted read-only by VM n.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'storage_array' as class_code, 'demo-big-san-' || d as name,
+           jsonb_build_object('capacity_tb', 500, 'firmware_version', '6.1') as attrs
+    from generate_series(1, 2) as d
+    union all
+    select 'nas', 'demo-big-nas-' || d, jsonb_build_object('capacity_tb', 200) from generate_series(1, 2) as d
+    union all
+    select 'logical_volume', 'demo-big-lun-' || to_char(n, 'FM00'),
+           jsonb_build_object('size_gb', 512, 'raid_level', 'raid6', 'lun_id', n::text)
+    from generate_series(1, 40) as n
+    union all
+    select 'file_share', 'demo-big-share-' || to_char(n, 'FM00'),
+           jsonb_build_object('share_path', '/export/share' || n, 'share_protocol', 'nfs', 'size_gb', 100)
+    from generate_series(1, 10) as n) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)
+with
+links as (
+    select 'located_in' as rel, x.name || d as source, 'demo-big-room-' || d || '-2' as target, '{}'::jsonb as attrs
+    from generate_series(1, 2) as d, (values ('demo-big-san-'), ('demo-big-nas-')) as x(name)
+    union all
+    select 'contains', 'demo-big-san-' || (n % 2 + 1), 'demo-big-lun-' || to_char(n, 'FM00'), '{}'::jsonb
+    from generate_series(1, 40) as n
+    union all
+    select 'contains', 'demo-big-nas-' || (n % 2 + 1), 'demo-big-share-' || to_char(n, 'FM00'), '{}'::jsonb
+    from generate_series(1, 10) as n
+    union all
+    select 'mounts', 'demo-big-srv-' || to_char(240 + n, 'FM0000'), 'demo-big-lun-' || to_char(n, 'FM00'),
+           '{"mount_point": "/data", "access": "read-write"}'::jsonb
+    from generate_series(1, 40) as n
+    union all
+    select 'mounts', 'demo-big-vm-' || to_char(n, 'FM0000'), 'demo-big-share-' || to_char(n, 'FM00'),
+           '{"mount_point": "/mnt/share", "access": "read-only"}'::jsonb
+    from generate_series(1, 10) as n),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id, l.attrs
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+insert into cmdb.ci_identifier (ci_id, kind, value, source)
+select c.id, 'wwn', '60:05:08:b4:00:10:6b:' || lpad(to_hex(substring(c.name from '\d+$')::int), 2, '0'), 'demo'
+from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
+where k.code = 'logical_volume' and c.name like 'demo-big-lun-%' and c.deleted_at is null
+  and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = 'wwn');
+
+-- Class pack: racks and power (migration 0028, ADR 0026). Each room d-r has a 42-unit rack demo-big-rack-d-r with
+-- a blade enclosure demo-big-encl-d-r in units 10 to 19 and two PDUs (-1, -2; numbers, so that the duplicates report
+-- does not see two alike names) on its sides; the PDUs of datacenter d
+-- are powered by the UPS demo-big-ups-d, and each enclosure by its two PDUs.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'rack' as class_code, 'demo-big-rack-' || d || '-' || r as name, '{"height_u": 42}'::jsonb as attrs
+    from generate_series(1, 2) as d, generate_series(1, 2) as r
+    union all
+    select 'enclosure', 'demo-big-encl-' || d || '-' || r, '{"slot_count": 16}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r
+    union all
+    select 'pdu', 'demo-big-pdu-' || d || '-' || r || '-' || p, '{"outlet_count": 24}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r, (values ('1'), ('2')) as x(p)
+    union all
+    select 'power_source', 'demo-big-ups-' || d, '{"source_kind": "ups", "capacity_kva": 400}'::jsonb
+    from generate_series(1, 2) as d) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)
+with
+links as (
+    select 'located_in' as rel, 'demo-big-rack-' || d || '-' || r as source, 'demo-big-room-' || d || '-' || r as target,
+           '{}'::jsonb as attrs
+    from generate_series(1, 2) as d, generate_series(1, 2) as r
+    union all
+    select 'located_in', 'demo-big-encl-' || d || '-' || r, 'demo-big-rack-' || d || '-' || r,
+           '{"position_u": 10, "height_units": 10}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r
+    union all
+    select 'located_in', 'demo-big-pdu-' || d || '-' || r || '-' || p, 'demo-big-rack-' || d || '-' || r, '{}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r, (values ('1'), ('2')) as x(p)
+    union all
+    select 'powered_by', 'demo-big-pdu-' || d || '-' || r || '-' || p, 'demo-big-ups-' || d, '{}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r, (values ('1'), ('2')) as x(p)
+    union all
+    select 'powered_by', 'demo-big-encl-' || d || '-' || r, 'demo-big-pdu-' || d || '-' || r || '-' || p,
+           '{"outlet": "A1"}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r, (values ('1'), ('2')) as x(p)),
+big as materialized (select id, name from cmdb.ci where name like 'demo-big-%' and deleted_at is null)
+select t.id, s.id, g.id, l.attrs
+from links l
+join cmdb.rel_type t on t.code = l.rel
+join big s on s.name = l.source
+join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Class pack: end-user devices (migration 0029, ADR 0026). 20 PCs (laptops, every fifth a desktop) with a serial
+-- number, 10 phones with an IMEI, 4 printers; they belong to the business units in turn (number mod 4). Software 001
+-- runs on every PC. No contact is added: the demo people stay as they are.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'pc' as class_code, 'demo-big-pc-' || to_char(n, 'FM00') as name, n,
+           jsonb_build_object('form_factor', case when n % 5 = 0 then 'desktop' else 'laptop' end,
+                              'purchase_date', '2025-01-' || to_char(n, 'FM00')) as attrs
+    from generate_series(1, 20) as n
+    union all
+    select 'mobile_phone', 'demo-big-phone-' || to_char(n, 'FM00'), n,
+           jsonb_build_object('phone_number', '+33 6 00 00 00 ' || to_char(n, 'FM00'))
+    from generate_series(1, 10) as n
+    union all
+    select 'peripheral', 'demo-big-prn-' || n, n, '{"peripheral_kind": "printer"}'::jsonb
+    from generate_series(1, 4) as n) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization'
+ and o.external_id = (array['demo-org-commerce', 'demo-org-energy', 'demo-org-finance', 'demo-org-health'])[1 + v.n % 4]
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_identifier (ci_id, kind, value, source)
+select c.id, v.kind, v.value, 'demo'
+from (
+    select 'demo-big-pc-' || to_char(n, 'FM00') as name, 'serial_number' as kind, 'DBPC' || to_char(n, 'FM000000') as value
+    from generate_series(1, 20) as n
+    union all
+    select 'demo-big-phone-' || to_char(n, 'FM00'), 'imei', '35000000000' || to_char(n, 'FM0000')
+    from generate_series(1, 10) as n) v
+join cmdb.ci c on c.name = v.name and c.deleted_at is null
+where not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = v.kind);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
+select t.id, s.id, g.id
+from generate_series(1, 20) as n
+join cmdb.rel_type t on t.code = 'runs_on'
+join cmdb.ci s on s.name = 'demo-big-sw-001' and s.deleted_at is null
+join cmdb.ci g on g.name = 'demo-big-pc-' || to_char(n, 'FM00') and g.deleted_at is null
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Class pack: CI groups (migration 0030, ADR 0026). Patch groups demo-big-patch-1 to -4: VM n (0001-0400) is in
+-- group n mod 4 + 1, 100 VMs each. The landscape demo-big-landscape-billing holds applications 0001-0010 and
+-- service 001.
+insert into cmdb.ci (class_id, name, lifecycle, attrs)
+select k.id, v.name, 'active', v.attrs
+from (
+    select 'demo-big-patch-' || n as name,
+           jsonb_build_object('group_kind', 'patch_group', 'purpose', 'VMs patched in wave ' || n) as attrs
+    from generate_series(1, 4) as n
+    union all
+    select 'demo-big-landscape-billing',
+           '{"group_kind": "application_landscape", "purpose": "The billing applications and their service"}'::jsonb) v
+join cmdb.ci_class k on k.code = 'ci_group'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
+select t.id, s.id, g.id
+from (
+    select 'demo-big-vm-' || to_char(n, 'FM0000') as source, 'demo-big-patch-' || (n % 4 + 1) as target
+    from generate_series(1, 400) as n
+    union all
+    select 'demo-big-app-' || to_char(n, 'FM0000'), 'demo-big-landscape-billing'
+    from generate_series(1, 10) as n
+    union all
+    select 'demo-big-svc-001', 'demo-big-landscape-billing') v
+join cmdb.rel_type t on t.code = 'in_group'
+join cmdb.ci s on s.name = v.source and s.deleted_at is null
+join cmdb.ci g on g.name = v.target and g.deleted_at is null
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
 
 -- Fresh statistics, so a plan check right after the load sees the real table sizes.
 analyze cmdb.ci_identifier;

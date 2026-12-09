@@ -689,6 +689,43 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
 end
 """
 
+# The IP addresses recorded in a subnet (class pack "network", migration 0026, ADR 0026): the live items of class
+# `ip_address` (or below) that are `in_subnet` this CI, by address, each with the item it is `assigned_to`. `size`
+# is the number of addresses of an IPv4 network (null for IPv6 and for a CI that is not a subnet). As the caller:
+# the addresses and the items the caller may not read are left out, and not counted. Null when the CI does not exist.
+SUBNET_ADDRESSES = """
+select jsonb_build_object(
+    'ci_id', c.id,
+    'network', case when sn then c.attrs ->> 'network' end,
+    'size', case when sn and family((c.attrs ->> 'network')::cidr) = 4
+                 then 1::bigint << (32 - masklen((c.attrs ->> 'network')::cidr)) end,
+    'used', coalesce(jsonb_array_length(a.list), 0),
+    'addresses', coalesce(a.list, '[]'::jsonb))
+from cmdb.ci c
+cross join lateral (select cmdb.class_under(c.class_id, 'subnet') as sn) k
+left join lateral (
+    select jsonb_agg(jsonb_build_object(
+        'id', ip.id, 'name', ip.name, 'lifecycle', ip.lifecycle, 'address', ip.attrs ->> 'address',
+        'dns_name', ip.attrs ->> 'dns_name',
+        'allocation', (select v.label from catalog.lookup_value v
+                       join catalog.lookup_list l on l.id = v.list_id and l.code = 'ip_allocation'
+                       where v.code = ip.attrs ->> 'allocation'),
+        'assigned_to', (select jsonb_build_object('id', h.id, 'name', h.name, 'class', hk.code)
+                        from cmdb.ci_rel x
+                        join cmdb.rel_type xt on xt.id = x.rel_type_id and xt.code = 'assigned_to'
+                        join cmdb.ci h on h.id = x.target_ci_id and h.deleted_at is null
+                        join cmdb.ci_class hk on hk.id = h.class_id
+                        where x.source_ci_id = ip.id and x.deleted_at is null
+                        order by h.name limit 1))
+        order by (ip.attrs ->> 'address')::inet, ip.id) as list
+    from cmdb.ci_rel r
+    join cmdb.rel_type t on t.id = r.rel_type_id and t.code = 'in_subnet'
+    join cmdb.ci ip on ip.id = r.source_ci_id and ip.deleted_at is null
+    where r.target_ci_id = c.id and r.deleted_at is null and cmdb.class_under(ip.class_id, 'ip_address')
+) a on true
+where c.id = %(id)s
+"""
+
 # Every place (a CI of a class under `location`, migration 0018) as a tree, depth first, places by name under the place
 # they are located in (`located_in`). As the caller: the places, relationships and items the caller may not read are
 # left out (migration 0016), so a place whose parent is hidden is a root. `items` counts the CIs that are not places

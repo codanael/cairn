@@ -139,6 +139,45 @@ codes, wrong types and missing required values. A change of the values is a
 change of the relationship: same rights, same organization rules, same
 history ([ADR 0025](adr/0025-attributes-on-relationships.md)).
 
+## Class packs
+
+Small packs of classes come with Cairn as metamodel data, one migration each
+([ADR 0026](adr/0026-class-packs.md)).
+
+- **Containers and images.** A `container_platform` (an OpenShift or
+  Kubernetes cluster) has its nodes as members. A
+  `namespace` runs on one platform, and an OpenShift workload in one
+  namespace. A workload or an application instance `uses_image` a
+  `container_image`, whose digest is an identifier (`image_digest`; a
+  global rule is suggested). A bad image impacts who uses it.
+- **Database schemas.** A `database_schema` runs on one database instance;
+  applications and their instances depend on it (and may have a data flow to
+  it), so the impact of an instance reaches them through their schemas.
+- **Network (inventory only).** Switches, routers, firewalls and load
+  balancers are `network_device` items, located in a place and cabled to
+  hosts. A `subnet` has a network (`cidr`); an `ip_address` is `in_subnet`
+  one subnet and `assigned_to` one host or device. The database keeps each
+  address inside the network of its subnet and stores addresses and networks
+  in one form (`fd00::1`, `10.1.2.0/24`); rules per organization on the
+  network and the address are suggested.
+- **Storage.** Arrays, NAS and tape libraries are `storage_device` items. An
+  array `contains` its `logical_volume` items (with a WWN identifier), a NAS
+  its `file_share` items, and a host `mounts` them, with the mount point and
+  the access on the relationship.
+- **Racks and power.** A `rack` and an `enclosure` are places. An item in a
+  rack has its position (`position_u`, `height_units`) on its `located_in`
+  link; the database keeps the units inside the rack and free (a key table,
+  `cmdb.rack_unit`, holds each unit taken, over every organization). PDUs
+  and power sources power devices with `powered_by`; several power providers
+  are alternatives.
+- **End-user devices.** PCs, mobile phones, tablets and peripherals are
+  `end_user_device` items; a global rule on the IMEI is suggested. The
+  person who uses one is a contact with the role `device_user`; software
+  runs on a PC.
+- **CI groups.** A `ci_group` (an application landscape, a patch group, a
+  project) has members: any CI may be `in_group` any number of groups, and a
+  group may be in a group. Membership carries no impact.
+
 ## Tenancy
 
 Every CI belongs to one organization of the party tree, its owner
