@@ -905,6 +905,122 @@ export type ChangeSetRef = {
 };
 
 /**
+ * CiSources
+ */
+export type CiSources = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Fields
+     */
+    fields: Array<FieldSources>;
+    /**
+     * May Unlock
+     *
+     * You may change the item, so you may unlock its fields
+     */
+    may_unlock: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Records
+     */
+    records: Array<SourceRecordRef>;
+};
+
+/**
+ * Claim
+ *
+ * What one source says about one field of the item.
+ */
+export type Claim = {
+    /**
+     * Actor
+     *
+     * Who made the edit, for edits by hand; null when `hidden`
+     */
+    actor: string | null;
+    /**
+     * Hidden
+     *
+     * Written while the item belonged to an organization you may not read: value, time and actor are not shown
+     */
+    hidden: boolean;
+    /**
+     * Kind
+     */
+    kind: 'manual' | 'file' | 'push' | 'connector';
+    /**
+     * Observed At
+     *
+     * When the source last gave it; null when `hidden`
+     */
+    observed_at: string | null;
+    /**
+     * Priority
+     *
+     * Lower wins
+     */
+    priority: number;
+    /**
+     * The rule that gave the priority; null: the source's own priority
+     */
+    rule: ClaimRule | null;
+    /**
+     * Run Id
+     */
+    run_id: number | null;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+    /**
+     * As the item stores it; null when empty, or when `hidden`
+     */
+    value: JsonValue;
+    /**
+     * Why
+     *
+     * Why it lost, in plain words; null for the winner
+     */
+    why: string | null;
+    /**
+     * Wins
+     */
+    wins: boolean;
+};
+
+/**
+ * ClaimRule
+ *
+ * The "which source wins" rule that gave a claim its priority.
+ */
+export type ClaimRule = {
+    /**
+     * Attr
+     *
+     * The field, or `*` for every field
+     */
+    attr: string;
+    /**
+     * Class Code
+     */
+    class_code: string;
+    /**
+     * Class Label
+     */
+    class_label: string | null;
+};
+
+/**
  * ClassIn
  *
  * A new class. Its code and its parent are final.
@@ -1564,6 +1680,47 @@ export type EndOfSupportReport = {
      * Within Days
      */
     within_days: number;
+};
+
+/**
+ * FieldSources
+ */
+export type FieldSources = {
+    /**
+     * Claimed
+     *
+     * False: no source claims this value
+     */
+    claimed: boolean;
+    /**
+     * Claims
+     *
+     * Every claim, the winner first
+     */
+    claims: Array<Claim>;
+    /**
+     * Differs
+     *
+     * The winning value is not the value on the item yet
+     */
+    differs: boolean;
+    /**
+     * Field
+     */
+    field: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * The edit by hand that locks this field, if any
+     */
+    set_by_hand: SetByHand | null;
+    /**
+     * The value on the item
+     */
+    value: JsonValue;
+    winner: Claim | null;
 };
 
 /**
@@ -4195,6 +4352,82 @@ export type ReadScopeIn = {
 };
 
 /**
+ * ReconRule
+ */
+export type ReconRule = {
+    /**
+     * Attr
+     */
+    attr: string;
+    /**
+     * Attr Label
+     */
+    attr_label: string;
+    /**
+     * Class Code
+     */
+    class_code: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Priority
+     */
+    priority: number;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+};
+
+/**
+ * ReconRuleIn
+ */
+export type ReconRuleIn = {
+    /**
+     * Attr
+     *
+     * A field of the item (`name`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `attr:<code>`), or `*` for every field
+     */
+    attr: string;
+    /**
+     * Class Code
+     *
+     * Holds for this class and its subclasses
+     */
+    class_code: string;
+    /**
+     * Priority
+     *
+     * Lower wins; edits by hand have 0 by default
+     */
+    priority: number;
+    /**
+     * Source
+     *
+     * e.g. `vcenter-dc1`
+     */
+    source: string;
+};
+
+/**
+ * ReconRulesIn
+ */
+export type ReconRulesIn = {
+    /**
+     * Rules
+     *
+     * Replaces every rule
+     */
+    rules: Array<ReconRuleIn>;
+};
+
+/**
  * RelAttributeIn
  *
  * A new attribute of a relationship type (ADR 0025). Its code is final.
@@ -5232,6 +5465,30 @@ export type SchedulePatch = {
 };
 
 /**
+ * SetByHand
+ */
+export type SetByHand = {
+    /**
+     * Actor
+     *
+     * Null when hidden from you
+     */
+    actor: string | null;
+    /**
+     * At
+     *
+     * Null when hidden from you
+     */
+    at: string | null;
+    /**
+     * Wins
+     *
+     * False when a rule puts another source above edits by hand
+     */
+    wins: boolean;
+};
+
+/**
  * SinglePointOfFailure
  */
 export type SinglePointOfFailure = {
@@ -5598,6 +5855,62 @@ export type SourcePatch = {
      * Subject
      */
     subject?: string | null;
+};
+
+/**
+ * SourceRecordRef
+ *
+ * A record of a source that is linked to the item (only those of sources whose runs you may read).
+ */
+export type SourceRecordRef = {
+    /**
+     * First Seen Run
+     */
+    first_seen_run: number;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Last Seen At
+     */
+    last_seen_at: string;
+    /**
+     * Last Seen Run
+     */
+    last_seen_run: number;
+    /**
+     * Matched By
+     */
+    matched_by: string | null;
+    /**
+     * Payload
+     *
+     * The record as the source gave it
+     */
+    payload: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Record Type
+     */
+    record_type: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+    /**
+     * Status
+     */
+    status: string;
 };
 
 /**
@@ -6597,6 +6910,80 @@ export type SubnetAddressesResponses = {
 
 export type SubnetAddressesResponse = SubnetAddressesResponses[keyof SubnetAddressesResponses];
 
+export type UnlockCiFieldData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+        /**
+         * Attr
+         */
+        attr: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/claims/{attr}';
+};
+
+export type UnlockCiFieldErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write scope do not allow changing this CI
+     */
+    403: unknown;
+    /**
+     * No such CI, or the field is not set by hand
+     */
+    404: unknown;
+    /**
+     * The value of the next source breaks a rule (e.g. a lifecycle transition)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UnlockCiFieldResponses = {
+    /**
+     * Successful Response
+     */
+    200: CiSources;
+};
+
+export type UnlockCiFieldResponse = UnlockCiFieldResponses[keyof UnlockCiFieldResponses];
+
 export type CiContactsData = {
     body?: never;
     path: {
@@ -7501,6 +7888,52 @@ export type RestoreCiResponses = {
 };
 
 export type RestoreCiResponse = RestoreCiResponses[keyof RestoreCiResponses];
+
+export type CiSourcesData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/sources';
+};
+
+export type CiSourcesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such CI
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiSourcesError = CiSourcesErrors[keyof CiSourcesErrors];
+
+export type CiSourcesResponses = {
+    /**
+     * Successful Response
+     */
+    200: CiSources;
+};
+
+export type CiSourcesResponse = CiSourcesResponses[keyof CiSourcesResponses];
 
 export type ListClassesData = {
     body?: never;
@@ -11855,6 +12288,102 @@ export type ReadyzResponses = {
 };
 
 export type ReadyzResponse = ReadyzResponses[keyof ReadyzResponses];
+
+export type ListReconRulesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/recon-rules';
+};
+
+export type ListReconRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListReconRulesResponses = {
+    /**
+     * Response List Recon Rules
+     *
+     * Successful Response
+     */
+    200: Array<ReconRule>;
+};
+
+export type ListReconRulesResponse = ListReconRulesResponses[keyof ListReconRulesResponses];
+
+export type SetReconRulesData = {
+    body: ReconRulesIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/recon-rules';
+};
+
+export type SetReconRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators change the rules
+     */
+    403: unknown;
+    /**
+     * An unknown class, attribute or source, a rule given twice, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetReconRulesResponses = {
+    /**
+     * Response Set Recon Rules
+     *
+     * Successful Response
+     */
+    200: Array<ReconRule>;
+};
+
+export type SetReconRulesResponse = SetReconRulesResponses[keyof SetReconRulesResponses];
 
 export type CreateRelationshipData = {
     body: RelationshipIn;
