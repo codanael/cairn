@@ -576,6 +576,11 @@
             "description": "The highest criticality among the CI and the CIs its failure impacts (only those you may read); null when none has one",
             "title": "Effective Criticality"
           },
+          "hidden_impacted": {
+            "description": "Impacted CIs of organizations you may not read: not counted in the effective criticality, which may then be too low (ADR 0017, ADR 0018). 0 when you read them all",
+            "title": "Hidden Impacted",
+            "type": "integer"
+          },
           "source": {
             "anyOf": [
               {
@@ -592,7 +597,8 @@
           "ci_id",
           "criticality",
           "effective_criticality",
-          "source"
+          "source",
+          "hidden_impacted"
         ],
         "title": "CICriticality",
         "type": "object"
@@ -6049,7 +6055,7 @@
     },
     "/cis/{ci_id}/criticality": {
       "get": {
-        "description": "The business criticality of a CI and its effective criticality: the highest among the CI and every CI its\nfailure impacts (ADR 0018). A server that runs a critical service is critical.",
+        "description": "The business criticality of a CI and its effective criticality: the highest among the CI and every CI its\nfailure impacts (ADR 0018). A server that runs a critical service is critical. Only the CIs you may read count;\n`hidden_impacted` says how many impacted CIs are not counted.",
         "operationId": "ci_criticality",
         "parameters": [
           {

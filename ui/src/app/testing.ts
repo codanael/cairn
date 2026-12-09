@@ -111,7 +111,7 @@ export class FakeApi implements Partial<ApiService> {
     return settle(this.owned);
   }
   criticality(id: string): Promise<CiCriticality> {
-    return settle(this.effectiveCriticality ?? { ci_id: id, criticality: null, effective_criticality: null, source: null });
+    return settle(this.effectiveCriticality ?? { ci_id: id, criticality: null, effective_criticality: null, source: null, hidden_impacted: 0 });
   }
   addContact(ciId: string, partyId: string, role: string, change: Change): Promise<Contact> {
     return this.write(['addContact', ciId, partyId, role, change], {

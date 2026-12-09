@@ -135,8 +135,10 @@ seed (about 13 seconds on a developer machine), almost all of it in
 
 The effective criticality of a CI (`cmdb.effective_criticality`, ADR 0018)
 walks the same graph: about 0.3 seconds from `demo-big-dc-1` and 20
-milliseconds from `demo-big-srv-0001`. `tests/test_contacts.py` checks it;
-set `CAIRN_CONTACTS_EXPLAIN` to a file name to keep the plans.
+milliseconds from `demo-big-srv-0001`. `tests/test_contacts.py` checks it,
+and the owned items, as a trusted caller and as a scoped caller
+(`cairn_scoped`); set `CAIRN_CONTACTS_EXPLAIN` to a file name to keep the
+plans.
 
 ## Known gaps
 

@@ -33,6 +33,13 @@ organization. The contacts of a deleted CI SHALL not change.
   adds a contact
 - **THEN** the answer is 403 and nothing changes
 
+#### Scenario: AC3b changes at the same time
+
+- **WHEN** a contact is added while another transaction deletes the CI, or makes the person inactive, and commits
+  first
+- **THEN** the contact waits for that transaction and is refused; no contact is added to a deleted CI or an inactive
+  person
+
 ### Requirement: Contacts follow the read scope
 
 When read isolation is on, a contact SHALL be visible when its CI and its person or team are visible. A hidden CI or

@@ -374,12 +374,14 @@ LIST_CIS_OF_ORGANIZATION_BY_CRITICALITY = _LIST_CIS.format(
 
 # The business criticality of a CI and its effective criticality (ADR 0018): the highest among the CI and the CIs its
 # failure impacts, from cmdb.effective_criticality (migration 0017), which walks the full graph and counts only the CIs
-# the caller may read. `source` is the CI that gives the effective value, when it is another one. Null (404) when the
+# the caller may read. `source` is the CI that gives the effective value, when it is another one. `hidden_impacted`
+# counts the impacted CIs the caller may not read (not counted, as the `hidden` of the impact). Null (404) when the
 # CI does not exist or the caller may not read it.
 CI_CRITICALITY = """
 select jsonb_build_object(
     'ci_id', c.id, 'criticality', c.criticality, 'effective_criticality', e.criticality,
-    'source', case when s.id is not null then jsonb_build_object('id', s.id, 'name', s.name, 'class', k.code) end)
+    'source', case when s.id is not null then jsonb_build_object('id', s.id, 'name', s.name, 'class', k.code) end,
+    'hidden_impacted', coalesce(e.hidden_impacted, 0))
 from cmdb.ci c
 left join lateral cmdb.effective_criticality(c.id) e on true
 left join cmdb.ci s on s.id = e.source_id

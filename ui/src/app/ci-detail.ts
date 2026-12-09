@@ -80,13 +80,20 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
         <dt>Criticality</dt>
         <dd>{{ criticalityText(c.criticality) }}</dd>
         @if (effective(); as e) {
-          @if (e.source && e.effective_criticality) {
+          @if ((e.source && e.effective_criticality) || e.hidden_impacted > 0) {
             <dt>Effective criticality</dt>
             <dd>
               {{ criticalityText(e.effective_criticality) }}
-              <span class="muted">
-                · from <a [routerLink]="['/cis', e.source.id]">{{ e.source.name }}</a>, which its failure impacts
-              </span>
+              @if (e.source) {
+                <span class="muted">
+                  · from <a [routerLink]="['/cis', e.source.id]">{{ e.source.name }}</a>, which its failure impacts
+                </span>
+              }
+              @if (e.hidden_impacted > 0) {
+                <span class="muted">
+                  · Items of other organizations are not counted ({{ e.hidden_impacted }})
+                </span>
+              }
             </dd>
           }
         }

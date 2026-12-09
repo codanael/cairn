@@ -176,6 +176,7 @@ describe('Business criticality', () => {
       criticality: null,
       effective_criticality: 'critical',
       source: { id: '9', name: 'svc-pay', class: 'business_service' },
+      hidden_impacted: 0,
     };
     const el = (await openDetail(api)).routeNativeElement as HTMLElement;
     const facts = el.querySelector('dl.facts') as HTMLElement;
@@ -190,10 +191,23 @@ describe('Business criticality', () => {
   it('does not repeat the effective criticality when it is the item own', async () => {
     const api = new FakeApi();
     api.ci = { ...ci('1', 'svc', 'business_service'), criticality: 'high' };
-    api.effectiveCriticality = { ci_id: '1', criticality: 'high', effective_criticality: 'high', source: null };
+    api.effectiveCriticality = { ci_id: '1', criticality: 'high', effective_criticality: 'high', source: null, hidden_impacted: 0 };
     const el = (await openDetail(api)).routeNativeElement as HTMLElement;
     expect(el.textContent).toContain('High');
     expect(el.textContent).not.toContain('Effective criticality');
+    expect(el.textContent).not.toContain('Items of other organizations');
+  });
+
+  it('says how many impacted items of other organizations are not counted', async () => {
+    const api = new FakeApi();
+    api.ci = { ...ci('1', 'srv-01', 'server'), criticality: 'low' };
+    api.effectiveCriticality = { ci_id: '1', criticality: 'low', effective_criticality: 'low', source: null, hidden_impacted: 3 };
+    const el = (await openDetail(api)).routeNativeElement as HTMLElement;
+    const facts = el.querySelector('dl.facts') as HTMLElement;
+    const terms = Array.from(facts.querySelectorAll('dt')).map((t) => t.textContent?.trim());
+    expect(terms).toContain('Effective criticality');
+    expect(facts.textContent).toContain('Items of other organizations are not counted (3)');
+    expect(facts.textContent).not.toContain('which its failure impacts');
   });
 
   it('is a field of the form: set on create, removed on edit', async () => {

@@ -186,6 +186,10 @@ class CICriticality(BaseModel):
     source: CIRef | None = Field(
         description="The impacted CI that gives the effective criticality; null when it is the CI's own"
     )
+    hidden_impacted: int = Field(
+        description="Impacted CIs of organizations you may not read: not counted in the effective criticality, which "
+        "may then be too low (ADR 0017, ADR 0018). 0 when you read them all"
+    )
 
 
 class CIRelationship(BaseModel):
@@ -569,7 +573,8 @@ async def single_points_of_failure(request: Request) -> list[SinglePointOfFailur
 @router.get("/cis/{ci_id}/criticality", operation_id="ci_criticality", responses={404: _ERRORS[404]})
 async def ci_criticality(ci_id: uuid.UUID, request: Request) -> CICriticality:
     """The business criticality of a CI and its effective criticality: the highest among the CI and every CI its
-    failure impacts (ADR 0018). A server that runs a critical service is critical."""
+    failure impacts (ADR 0018). A server that runs a critical service is critical. Only the CIs you may read count;
+    `hidden_impacted` says how many impacted CIs are not counted."""
     async with store.session(request) as s:
         row = await s.fetch("ci criticality", store.CI_CRITICALITY, {"id": ci_id})
     return CICriticality.model_validate(_or_404(row, "CI"))

@@ -17,7 +17,9 @@ as the code of an attribute.
 ### Requirement: Effective criticality
 
 The effective criticality of a CI SHALL be the highest criticality among the CI and the CIs its failure impacts, with
-the CI it comes from (the nearest, then by name). Only the CIs the caller may read SHALL count.
+the CI it comes from (the nearest, then by name). Only the CIs the caller may read SHALL count, and the answer SHALL
+give the number of impacted CIs the caller may not read (`hidden_impacted`), as the impact does, so that a caller knows
+the value may be too low.
 
 #### Scenario: AC2 a server under a critical service
 
@@ -28,7 +30,8 @@ the CI it comes from (the nearest, then by name). Only the CIs the caller may re
 
 - **WHEN** a server of unit A also runs an application of unit B whose service is critical, and a product owner of
   unit A reads its effective criticality
-- **THEN** it counts only the items of unit A and of shared organizations, and names no item of unit B
+- **THEN** it counts only the items of unit A and of shared organizations, names no item of unit B, and says that
+  one impacted item is not counted (`hidden_impacted` is 1); an administrator gets critical and 0
 
 ### Requirement: Criticality in the CSV import
 
@@ -42,7 +45,8 @@ value than the four levels SHALL be refused with the line number.
 
 ### Requirement: Plan check
 
-The effective criticality and the owned items SHALL be checked with `EXPLAIN` on the large seed.
+The effective criticality and the owned items SHALL be checked with `EXPLAIN` on the large seed, as a trusted caller
+and as a scoped caller (role `cairn_scoped`).
 
 #### Scenario: AC5 large seed
 

@@ -11,6 +11,7 @@ CI and the CIs its failure impacts that the caller may read.
 
 import json
 import os
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -469,7 +470,13 @@ def test_effective_criticality_is_the_highest_of_what_a_failure_impacts(database
         assert top["effective_criticality"] == "critical" and top["source"] is None
         # Its own value wins over a lower one; a planned service carries no impact.
         mine = ok(await api("GET", f"/cis/{own}/criticality"))
-        assert mine == {"ci_id": own, "criticality": "high", "effective_criticality": "high", "source": None}
+        assert mine == {
+            "ci_id": own,
+            "criticality": "high",
+            "effective_criticality": "high",
+            "source": None,
+            "hidden_impacted": 0,
+        }
         nothing = ok(await api("GET", f"/cis/{lone}/criticality"))
         assert nothing["criticality"] is None and nothing["effective_criticality"] is None
         assert (await api("GET", "/cis/00000000-0000-4000-8000-000000000000/criticality")).status == 404
@@ -540,16 +547,19 @@ def test_csv_import_takes_a_criticality_column(database: str) -> None:
 EFFECTIVE_MS = 5_000
 
 
-def _inner_plans(conn: psycopg.Connection[tuple[object, ...]], name: str, ci: object) -> list[str]:
+def _inner_plans(
+    conn: psycopg.Connection[tuple[object, ...]], name: str, ci: object, *, scoped: bool = False
+) -> list[str]:
     """The plans inside cmdb.effective_criticality (EXPLAIN shows only a Function Scan), through auto_explain sent to
-    the client as notices, without the many calls of cmdb.criticality_rank. Empty when auto_explain cannot be loaded
-    (it needs a superuser and the contrib module)."""
+    the client as notices. Empty when auto_explain cannot be loaded (it needs a superuser and the contrib module); a
+    failure then when CAIRN_CONTACTS_EXPLAIN asks for the plans. `scoped`: the call runs as cairn_scoped, with the
+    scope already set in the transaction (auto_explain is set up before, as only a superuser may)."""
     notes: list[str] = []
 
     def keep(diag: psycopg.errors.Diagnostic) -> None:
         notes.append(diag.message_primary or "")
 
-    conn.add_notice_handler(keep)
+    loaded = True
     try:
         conn.execute(b"load 'auto_explain'")
         for setting in (
@@ -560,26 +570,34 @@ def _inner_plans(conn: psycopg.Connection[tuple[object, ...]], name: str, ci: ob
             b"set auto_explain.log_level = notice",
         ):
             conn.execute(setting)
-        conn.execute(b"select * from cmdb.effective_criticality(%s)", (ci,))
-        conn.execute(b"reset auto_explain.log_min_duration")
     except psycopg.Error:
         conn.rollback()
-        return []
-    finally:
-        conn.remove_notice_handler(keep)
-    return [
-        f"-- inside the effective criticality of {name} (auto_explain)\n{n}"
-        for n in notes
-        if "plan:" in n and "then 4" not in n
-    ]
+        loaded = False
+    if loaded:
+        conn.add_notice_handler(keep)
+        try:
+            if scoped:
+                conn.execute(b"set local role cairn_scoped")
+            conn.execute(b"select * from cmdb.effective_criticality(%s)", (ci,))
+        finally:
+            conn.remove_notice_handler(keep)
+        if scoped:
+            conn.execute(b"reset role")
+        conn.execute(b"reset auto_explain.log_min_duration")
+    found = [f"-- inside the effective criticality of {name} (auto_explain)\n{n}" for n in notes if "plan:" in n]
+    if not found and os.environ.get("CAIRN_CONTACTS_EXPLAIN"):
+        pytest.fail("auto_explain unavailable (needs superuser and contrib)")
+    return found
 
 
 def test_effective_criticality_and_owned_items_on_the_large_seed(postgres: Postgres) -> None:
     """The effective criticality from the widest walk (a datacenter) and from an ESXi host, and the contact lists, on
-    the large seed. Set CAIRN_CONTACTS_EXPLAIN to a file name to keep the plans (docs/data-access.md rule 7)."""
+    the large seed, as a trusted caller and as a scoped caller (role cairn_scoped, the scope of a unit). Set
+    CAIRN_CONTACTS_EXPLAIN to a file name to keep the plans (docs/data-access.md rule 7)."""
     url = _new_database(postgres, "contacts_large")
     assert demo.load(url, large=True) >= 5_000
     plans: list[str] = []
+    ids: dict[str, object] = {}
     with psycopg.connect(url) as conn:
         counted = conn.execute(b"select count(*) from cmdb.ci where criticality is not null").fetchone()
         assert counted is not None and counted[0] >= 180
@@ -590,7 +608,9 @@ def test_effective_criticality_and_owned_items_on_the_large_seed(postgres: Postg
             got = conn.execute(store.CI_CRITICALITY.encode(), {"id": row[0]}).fetchone()
             elapsed = (time.perf_counter() - start) * 1000
             assert got is not None and as_dict(got[0])["effective_criticality"] == expected, got
+            assert as_dict(got[0])["hidden_impacted"] == 0, got
             assert elapsed < EFFECTIVE_MS, f"{name}: {elapsed:.0f} ms"
+            ids[name] = row[0]
             plan = conn.execute(
                 b"explain (analyze, buffers) select * from cmdb.effective_criticality(%s)", (row[0],)
             ).fetchall()
@@ -607,6 +627,134 @@ def test_effective_criticality_and_owned_items_on_the_large_seed(postgres: Postg
         assert got is not None and len(got[0]) >= 2
         plan = conn.execute(b"explain (analyze, buffers) " + party_store.PARTY_CONTACTS.encode(), params).fetchall()
         plans.append("-- contacts of a person, with their teams\n" + "\n".join(r[0] for r in plan))
+
+        # The same as a scoped caller of Demo Finance (which owns the billing application of the person) that also
+        # reads the organization of the person, and the shared ones, as rights.set_caller sets them (migration 0016).
+        # The policies are computed once per statement (InitPlan).
+        scope = conn.execute(
+            b"select array_agg(o.id)::text from party.party o where o.kind = 'organization' "
+            b"and (o.shared_read or o.external_id = 'demo-org-finance' "
+            b"     or o.id = (select p.parent_id from party.party p where p.id = %s))",
+            (person[0],),
+        ).fetchone()
+        assert scope is not None and scope[0]
+        for setting, value in (("cairn.read_orgs", scope[0]), ("cairn.covered_orgs", scope[0])):
+            conn.execute(b"select set_config(%s, %s, true)", (setting, value))
+        conn.execute(b"select set_config('cairn.read_isolated', 'on', true)")
+        for name, ci in ids.items():
+            conn.execute(b"set local role cairn_scoped")
+            start = time.perf_counter()
+            got = conn.execute(store.CI_CRITICALITY.encode(), {"id": ci}).fetchone()
+            elapsed = (time.perf_counter() - start) * 1000
+            assert elapsed < EFFECTIVE_MS, f"{name}, scoped: {elapsed:.0f} ms"
+            plan = conn.execute(b"explain (analyze, buffers) " + store.CI_CRITICALITY.encode(), {"id": ci}).fetchall()
+            conn.execute(b"reset role")
+            answer = as_dict(got[0]) if got is not None and got[0] is not None else None
+            # The walk from the data centre reaches items of other units: counted, not named.
+            assert answer is not None and (name != "demo-big-dc-1" or int(str(answer["hidden_impacted"])) > 0), answer
+            plans.append(
+                f"-- criticality answer of {name} as a scoped caller ({elapsed:.1f} ms): {json.dumps(answer)}\n"
+                + "\n".join(r[0] for r in plan)
+            )
+            plans.extend(_inner_plans(conn, f"{name}, scoped", ci, scoped=True))
+        conn.execute(b"set local role cairn_scoped")
+        got = conn.execute(party_store.PARTY_CONTACTS.encode(), params).fetchone()
+        assert got is not None and len(got[0]) >= 2
+        plan = conn.execute(b"explain (analyze, buffers) " + party_store.PARTY_CONTACTS.encode(), params).fetchall()
+        conn.execute(b"reset role")
+        plan_text = "\n".join(r[0] for r in plan)
+        assert "InitPlan" in plan_text, plan_text
+        plans.append("-- contacts of a person, with their teams, as a scoped caller\n" + plan_text)
     out = os.environ.get("CAIRN_CONTACTS_EXPLAIN")
     if out:
         Path(out).write_text("\n\n".join(plans) + "\n", encoding="utf-8")
+
+
+# --- Review fixes: what the effective criticality does not count, and changes at the same time ----------------------
+
+
+def test_effective_criticality_says_how_many_impacted_items_it_does_not_count(database: str, key: TestKey) -> None:
+    """A scoped caller gets the masked value and the number of impacted CIs it may not read (as the `hidden` count of
+    the impact); an administrator gets the true value and 0. No hidden item is named."""
+    e = build(database)
+    sql(database, "update cmdb.ci set criticality = 'critical' where id = %s", e.zeta_app)
+    sql(database, "update cmdb.ci set criticality = 'medium' where id = %s", e.alpha_app2)
+    alma = token(key, "alma", "product-owner")
+    admin = token(key, "ada", "admin")
+
+    async def scenario(api: Api) -> None:
+        mine = ok(await api("GET", f"/cis/{e.it_esx}/criticality", token=alma))
+        impact = ok(await api("GET", f"/cis/{e.it_esx}/impact?max_depth=50", token=alma))
+        assert mine["effective_criticality"] == "medium"
+        assert mine["hidden_impacted"] == 2 == impact["hidden"], (mine, impact)  # zeta-inst and zeta-app
+        _assert_no_leak(e, "criticality", await api("GET", f"/cis/{e.it_esx}/criticality", token=alma))
+        everything = ok(await api("GET", f"/cis/{e.it_esx}/criticality", token=admin))
+        assert everything["effective_criticality"] == "critical" and everything["hidden_impacted"] == 0
+        # Nothing hidden below alpha-app2: 0, and the field is always there.
+        assert ok(await api("GET", f"/cis/{e.alpha_app2}/criticality", token=alma))["hidden_impacted"] == 0
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def _wait_until_blocked(url: str, pid: int) -> bool:
+    """True when backend `pid` waits for a lock (within 5 s)."""
+    with psycopg.connect(url, autocommit=True) as watch:
+        for _ in range(100):
+            row = watch.execute(b"select wait_event_type from pg_stat_activity where pid = %s", (pid,)).fetchone()
+            if row is not None and row[0] == "Lock":
+                return True
+            time.sleep(0.05)
+    return False
+
+
+def _add_contact_while(url: str, first: str, first_params: tuple[object, ...], ci: str, party: str) -> Exception:
+    """Run `first` in a transaction, then add a contact in another one before the first commits. The contact must
+    wait for the first transaction (row lock), then be refused. Returns the error of the contact."""
+    errors: list[Exception] = []
+    with psycopg.connect(url) as one, psycopg.connect(url) as two:
+        one.execute(b"select cmdb.begin_change('test', 'first')")
+        one.execute(first.encode(), first_params)
+        two.execute(b"select cmdb.begin_change('test', 'second')")
+        pid = two.info.backend_pid
+
+        def add() -> None:
+            try:
+                two.execute(
+                    b"insert into party.ci_contact (ci_id, party_id, role) values (%s, %s, 'owner')", (ci, party)
+                )
+                two.commit()
+            except psycopg.Error as error:
+                two.rollback()
+                errors.append(error)
+
+        worker = threading.Thread(target=add)
+        worker.start()
+        blocked = _wait_until_blocked(url, pid)
+        one.commit()
+        worker.join(10)
+        assert not worker.is_alive()
+        assert blocked, "the contact did not wait for the other transaction"
+    assert len(errors) == 1, "the contact was added"
+    return errors[0]
+
+
+def test_a_contact_added_while_its_item_is_deleted_is_refused(database: str) -> None:
+    async def scenario(api: Api) -> tuple[str, str]:
+        return await _ci(api, "shop", "application"), await _id(api, "/people", {"name": "Pat Sample"})
+
+    app, pat = run(open_mode(database), scenario)
+    error = _add_contact_while(database, "update cmdb.ci set deleted_at = now() where id = %s", (app,), app, pat)
+    assert "the item is deleted" in str(error), error
+    with psycopg.connect(database) as conn:
+        assert conn.execute(b"select count(*) from party.ci_contact").fetchone() == (0,)
+
+
+def test_a_contact_added_while_its_person_is_made_inactive_is_refused(database: str) -> None:
+    async def scenario(api: Api) -> tuple[str, str]:
+        return await _ci(api, "shop", "application"), await _id(api, "/people", {"name": "Pat Sample"})
+
+    app, pat = run(open_mode(database), scenario)
+    error = _add_contact_while(database, "update party.party set active = false where id = %s", (pat,), app, pat)
+    assert "inactive" in str(error), error
+    with psycopg.connect(database) as conn:
+        assert conn.execute(b"select count(*) from party.ci_contact").fetchone() == (0,)

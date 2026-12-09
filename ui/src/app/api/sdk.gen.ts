@@ -162,7 +162,8 @@ export const updateContact = <ThrowOnError extends boolean = false>(options: Opt
  * Ci Criticality
  *
  * The business criticality of a CI and its effective criticality: the highest among the CI and every CI its
- * failure impacts (ADR 0018). A server that runs a critical service is critical.
+ * failure impacts (ADR 0018). A server that runs a critical service is critical. Only the CIs you may read count;
+ * `hidden_impacted` says how many impacted CIs are not counted.
  */
 export const ciCriticality = <ThrowOnError extends boolean = false>(options: Options<CiCriticalityData, ThrowOnError>): RequestResult<CiCriticalityResponses, CiCriticalityErrors, ThrowOnError> => (options.client ?? client).get<CiCriticalityResponses, CiCriticalityErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

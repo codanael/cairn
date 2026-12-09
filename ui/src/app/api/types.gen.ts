@@ -323,6 +323,12 @@ export type CiCriticality = {
      */
     effective_criticality: 'critical' | 'high' | 'medium' | 'low' | null;
     /**
+     * Hidden Impacted
+     *
+     * Impacted CIs of organizations you may not read: not counted in the effective criticality, which may then be too low (ADR 0017, ADR 0018). 0 when you read them all
+     */
+    hidden_impacted: number;
+    /**
      * The impacted CI that gives the effective criticality; null when it is the CI's own
      */
     source: CiRef | null;

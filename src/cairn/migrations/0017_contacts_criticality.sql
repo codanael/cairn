@@ -60,35 +60,46 @@ comment on column ci.criticality is
 create index ci_criticality on ci (criticality) where deleted_at is null and criticality is not null;
 
 -- The order of the scale: 4 for critical down to 1 for low; null for no criticality. Published for other modules and
--- for the ranking of vulnerabilities (roadmap 5.3).
+-- for the ranking of vulnerabilities (roadmap 5.3). No `set search_path`: it reads no table, and without it PostgreSQL
+-- inlines it into the calling statement.
 create function criticality_rank(p_level text)
-returns int language sql immutable set search_path = cmdb, public as $$
+returns int language sql immutable as $$
     select case p_level when 'critical' then 4 when 'high' then 3 when 'medium' then 2 when 'low' then 1 end
 $$;
 
 -- The effective criticality of a CI: the highest criticality among the CI itself and every CI its failure impacts
 -- (the impact walk of migration 0004, on the full graph: cmdb.impacted_by_set_full of migration 0016). `source_id` is
 -- the CI that gives it, null when it is the CI's own value; on a tie the CI's own value wins, then the nearest CI,
--- then the name. No row when neither the CI nor any impacted CI has a criticality, or when the CI is deleted.
+-- then the name. `criticality`, `source_id` and `depth` are null when neither the CI nor any impacted CI the caller
+-- may read has a criticality. `hidden_impacted` counts the impacted CIs the caller may not read, as the `hidden` count
+-- of the impact (they are not counted in the criticality). No row when the CI is deleted or the caller may not read it.
 -- Runs with the rights of the caller: the walk crosses every organization, so an item of another organization in the
--- middle of a path does not cut it, but only the CIs the caller may read count (read isolation, ADR 0017). Deleted
--- and non-operational CIs neither carry nor receive impact, as in the impact walk. Used by the CI page, and later by
--- the ranking of vulnerabilities (roadmap 5.3).
+-- middle of a path does not cut it, but only the CIs the caller may read count (read isolation, ADR 0017). So the
+-- value is masked: it may be lower than the true one for a caller who does not read every organization (for example
+-- the staff of a provider with a scope), and `hidden_impacted` says so. Deleted and non-operational CIs neither carry
+-- nor receive impact, as in the impact walk. Used by the CI page. The ranking of vulnerabilities (roadmap 5.3) uses it
+-- for the users of a unit only; a ranking across organizations needs a trusted evaluation of the full graph (ADR 0018).
 create function effective_criticality(p_ci uuid)
-returns table (criticality text, source_id uuid, depth int)
+returns table (criticality text, source_id uuid, depth int, hidden_impacted int)
 language sql stable set search_path = cmdb, public as $$
-    with walk as (
-        select c.id as ci_id, 0 as depth from cmdb.ci c where c.id = p_ci and c.deleted_at is null
-        union all
+    with self as (
+        select c.id, c.name, c.criticality from cmdb.ci c where c.id = p_ci and c.deleted_at is null),
+    walk as materialized (
         select i.ci_id, i.depth from cmdb.impacted_by_set_full(array[p_ci], 50) i),
-    rated as (
-        select c.id, c.name, c.criticality, w.depth
-        from walk w join cmdb.ci c on c.id = w.ci_id
-        where c.criticality is not null)
-    select r.criticality, case when r.depth > 0 then r.id end, r.depth
-    from rated r
-    order by cmdb.criticality_rank(r.criticality) desc, r.depth, lower(r.name), r.id
-    limit 1
+    shown as materialized (
+        select c.id, c.name, c.criticality, w.depth from walk w join cmdb.ci c on c.id = w.ci_id),
+    top as (
+        select r.id, r.name, r.criticality, r.depth
+        from (select s.id, s.name, s.criticality, 0 as depth from self s
+              union all
+              select v.id, v.name, v.criticality, v.depth from shown v) r
+        where r.criticality is not null
+        order by cmdb.criticality_rank(r.criticality) desc, r.depth, lower(r.name), r.id
+        limit 1)
+    select t.criticality, case when t.depth > 0 then t.id end, t.depth,
+           ((select count(*) from walk) - (select count(*) from shown))::int
+    from self
+    left join top t on true
 $$;
 
 -- The CIs as other modules may read them (ADR 0003): the party module names the CIs of contacts with it. Part of the
@@ -106,14 +117,18 @@ grant select on ci_info to cairn_scoped;
 -- organization of the CI (CMD03), as an update of the CI. A CI the caller may not read is unknown (CMD01), as one that
 -- does not exist; a deleted CI keeps its contacts as they were (CMD01). Messages name no item and no organization.
 -- Runs with the rights of the caller, so read isolation applies.
+-- The CI row is locked (FOR SHARE) until the end of the transaction: a concurrent delete, move to another
+-- organization or change of class waits for it, and one that came first is seen (READ COMMITTED reads the row again
+-- after the wait). So a contact is never added to a CI deleted at the same time. Not STABLE: a STABLE function may
+-- not lock rows.
 create function check_contact_change(p_ci uuid)
-returns void language plpgsql stable set search_path = cmdb, public as $$
+returns void language plpgsql set search_path = cmdb, public as $$
 declare
     cls smallint;
     org uuid;
     gone timestamptz;
 begin
-    select c.class_id, c.org_id, c.deleted_at into cls, org, gone from ci c where c.id = p_ci;
+    select c.class_id, c.org_id, c.deleted_at into cls, org, gone from ci c where c.id = p_ci for share;
     if cls is null then
         raise exception 'unknown configuration item' using errcode = 'CMD01';
     end if;
@@ -300,6 +315,8 @@ end $$;
 -- Check a contact before it is written: it never moves to another CI or party and a removed one stays removed; the
 -- role is an active role (when set or changed); the party is an active person or team the caller may see (a party
 -- the caller cannot see is unknown, as one that does not exist). Messages name no one: names are personal data.
+-- The party row is locked (FOR SHARE) until the end of the transaction, so a contact is never added to a person or
+-- team made inactive at the same time.
 create function trg_ci_contact_validate()
 returns trigger language plpgsql set search_path = party, public as $$
 declare
@@ -323,7 +340,7 @@ begin
         end if;
     end if;
     if tg_op = 'INSERT' then
-        select p.kind, p.active into ref_kind, ref_active from party p where p.id = new.party_id;
+        select p.kind, p.active into ref_kind, ref_active from party p where p.id = new.party_id for share;
         if ref_kind is null then
             raise exception 'unknown person or team' using errcode = 'CMD01';
         elsif ref_kind not in ('person', 'team') then

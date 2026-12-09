@@ -43,6 +43,20 @@ of many rows on every change of a relationship.
   may read count. So the value may differ between callers: a unit does not
   learn that its server runs a critical service of another unit. An
   administrator sees the true value.
+- The value is **masked**: for a caller who does not read every
+  organization it may be too low. This matters most for the staff of a
+  provider (the IT department) with a scope: their server may run a
+  critical service of a unit they do not read. So the answer also gives
+  `hidden_impacted`, the number of impacted CIs the caller may not read (as
+  the `hidden` count of the impact), and the CI page says "Items of other
+  organizations are not counted (N)". It names none of them.
+- **Ranking of vulnerabilities (roadmap 5.3).** A ranking for the users of a
+  unit uses this masked value, so it never tells them about another unit. A
+  ranking at the level of the provider (across organizations, for the
+  people who patch the servers) must not use it: it must use a trusted
+  evaluation of the full graph (a SECURITY DEFINER function or the worker,
+  added to the tested list), whose result shows only CIs the reader may
+  read, or counts.
 - On the large seed (about 5,000 CIs) the walk from a data centre takes
   about 0.3 s and from one server about 20 ms on a laptop. It is read on the
   CI detail only (`GET /cis/{id}/criticality`), never on lists.
@@ -71,6 +85,11 @@ of many rows on every change of a relationship.
   right `update` ([ADR 0013](0013-rights-in-the-database.md)) and write
   scope on the organization of the CI (ADR 0017, step 2). A CI that is
   deleted keeps its contacts, and they cannot change.
+- **Changes at the same time.** The checks lock the CI and the person or
+  team (`select ... for share`) until the end of the transaction. A delete
+  of the CI or a deactivation of the person that runs at the same time waits,
+  or, if it came first, is seen: no contact is added to a deleted CI or an
+  inactive person.
 - **Read isolation.** A contact is visible when its CI and its person or team
   are visible. No new SECURITY DEFINER function is added: the checks run as
   the caller, so a hidden CI or party is "unknown", as an id that does not
