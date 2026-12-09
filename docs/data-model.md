@@ -95,6 +95,24 @@ can also be of type URL, email, phone, duration (ISO 8601) and Markdown
 text, which the UI shows without raw HTML
 ([ADR 0020](adr/0020-metamodel-changes-through-the-api.md)).
 
+## Lists, product models and end of support
+
+Lists of values that administrators edit (such as the OS families) live in
+`catalog.lookup_list` and `catalog.lookup_value`; an attribute of type
+`lookup` takes its values from one list. A value is never deleted: it
+becomes inactive and stays valid on the items that have it.
+
+Manufacturers and product models (manufacturer, name, version, kind and the
+dates of end of sale, end of support and end of extended support) live in
+`catalog.manufacturer` and `catalog.product_model`. An item points to its
+model and to its operating system with two columns,
+`ci.product_model_id` and `ci.os_model_id`; the rules in
+`catalog.class_model_rule` say which kind of model each class may have.
+The end of support of an item is the earliest of its two models, with a
+status: ended, ending soon (within 180 days), supported or unknown. These
+tables belong to no organization: every role reads them
+([ADR 0021](adr/0021-lookup-lists-and-product-models.md)).
+
 ## Tenancy
 
 Every CI belongs to one organization of the party tree, its owner
