@@ -8,9 +8,12 @@
 -- relationship that exists is skipped.
 --
 -- The shape (n is the number in the name):
---   datacenter          2    demo-big-dc-1, demo-big-dc-2
+--   datacenter          2    demo-big-dc-1, demo-big-dc-2, each in a building of a site (ADR 0020)
+--   site, building      2+2  demo-big-site-1 and 2, demo-big-bldg-1 and 2: datacenter d is in building d of site d
+--   room                4    demo-big-room-1-1 to demo-big-room-2-2: 2 data halls in each datacenter
 --   server            400    0001-0240 ESXi hosts (12 per VMware cluster), 0241-0340 database servers,
---                            0341-0400 Red Hat cluster nodes (2 per cluster, one in each datacenter)
+--                            0341-0400 Red Hat cluster nodes (2 per cluster, one in each datacenter); the ESXi
+--                            hosts are located in their datacenter, the others in a room of it
 --   vmware_cluster     20    HA on, except 10 and 20 (off) and 05 and 15 (not recorded)
 --   redhat_cluster     30    for database instances in `cluster` mode
 --   windows_cluster    10    2 Windows VMs each
@@ -35,6 +38,18 @@ with
 datacenters as (
     select 'datacenter' as class_code, 'demo-big-dc-' || n as name, 'active' as lifecycle, '{}'::jsonb as attrs
     from generate_series(1, 2) as n),
+-- the places around each datacenter (migration 0019): fictional towns, the user-assigned country code ZZ
+locations as (
+    select 'site', 'demo-big-site-' || n, 'active',
+           jsonb_build_object('address', n || ' Demo Street', 'postal_code', '0000' || n,
+                              'city', 'Demo Town ' || n, 'country', 'ZZ')
+    from generate_series(1, 2) as n
+    union all
+    select 'building', 'demo-big-bldg-' || n, 'active', jsonb_build_object('address', n || ' Demo Street')
+    from generate_series(1, 2) as n
+    union all
+    select 'room', 'demo-big-room-' || d || '-' || r, 'active', '{}'::jsonb
+    from generate_series(1, 2) as d, generate_series(1, 2) as r),
 servers as (
     select 'server', 'demo-big-srv-' || to_char(n, 'FM0000'),
            case when n % 50 = 0 then 'maintenance' else 'active' end,
@@ -104,6 +119,7 @@ software as (
     from generate_series(1, 400) as n),
 all_cis as (
     select * from datacenters
+    union all select * from locations
     union all select * from servers
     union all select * from vmware_clusters
     union all select * from redhat_clusters
@@ -137,6 +153,15 @@ analyze cmdb.ci;
 -- Relationships, by name. Numbers follow the shape described at the top of this file.
 insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
 with
+-- each datacenter in a building of a site, and its 2 rooms in it
+location_links as (
+    select 'located_in' as rel, 'demo-big-bldg-' || n as source, 'demo-big-site-' || n as target
+    from generate_series(1, 2) as n
+    union all
+    select 'located_in', 'demo-big-dc-' || n, 'demo-big-bldg-' || n from generate_series(1, 2) as n
+    union all
+    select 'located_in', 'demo-big-room-' || d || '-' || r, 'demo-big-dc-' || d
+    from generate_series(1, 2) as d, generate_series(1, 2) as r),
 -- an ESXi host is in VMware cluster ((n - 1) / 12) + 1; odd clusters are in dc-1, even ones in dc-2
 esx_placement as (
     select n, (n - 1) / 12 + 1 as cluster, (n - 1) / 12 % 2 + 1 as dc from generate_series(1, 240) as n),
@@ -151,7 +176,8 @@ server_links as (
     select 'member_of', 'demo-big-srv-' || to_char(n, 'FM0000'), 'demo-big-vmw-' || to_char(cluster, 'FM00')
     from esx_placement
     union all
-    select 'located_in', 'demo-big-srv-' || to_char(n, 'FM0000'), 'demo-big-dc-' || (n % 2 + 1)
+    select 'located_in', 'demo-big-srv-' || to_char(n, 'FM0000'),
+           'demo-big-room-' || (n % 2 + 1) || '-' || (n / 2 % 2 + 1)
     from generate_series(241, 400) as n
     union all
     select 'member_of', 'demo-big-srv-' || to_char(n, 'FM0000'), 'demo-big-rhc-' || to_char((n - 341) / 2 + 1, 'FM00')
@@ -236,7 +262,8 @@ software_links as (
     from generate_series(1, 400) as k, generate_series(0, 7) as j,
          lateral (select (k * 37 + j * 311) % 2500 + 1 as h) as host),
 all_links as (
-    select * from server_links
+    select * from location_links
+    union all select * from server_links
     union all select * from vm_links
     union all select * from database_links
     union all select * from instance_links

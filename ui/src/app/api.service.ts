@@ -42,6 +42,7 @@ import {
   ImportResult,
   Job,
   LifecycleState,
+  LocationNode,
   Me,
   Relationship,
   RelationshipIn,
@@ -68,6 +69,7 @@ import {
   listClasses,
   listJobs,
   listLifecycleStates,
+  locationTree,
   listSchedules,
   me,
   myRights,
@@ -441,6 +443,11 @@ export class ApiService {
     return kind === 'person'
       ? unwrap(() => personContacts({ path: { person_id: id }, query: { include_teams: true } }))
       : unwrap(() => teamContacts({ path: { team_id: id } }));
+  }
+
+  /** Every place (site, building, room, datacenter), depth first. */
+  locationTree(): Promise<LocationNode[]> {
+    return unwrap(() => locationTree());
   }
 
   /** Every organization, depth first. */

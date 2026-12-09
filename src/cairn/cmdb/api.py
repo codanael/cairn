@@ -68,6 +68,14 @@ class CIPatch(BaseModel):
     )
 
 
+class CIRef(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
 class CI(BaseModel):
     id: uuid.UUID
     class_: str = Field(alias="class")
@@ -83,6 +91,11 @@ class CI(BaseModel):
     )
     organization_name: str | None = Field(default=None, description="The name of that organization")
     criticality: Criticality | None = Field(default=None, description="Business criticality (ADR 0018); null: not set")
+    location_path: list[CIRef] = Field(
+        default_factory=list,
+        description="The places the CI is in, from the outermost (a site) to the one it is located in directly "
+        "(ADR 0020); empty when it is in no place. It stops below a place of an organization you may not read",
+    )
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -141,14 +154,6 @@ class Impact(BaseModel):
     )
 
 
-class CIRef(BaseModel):
-    id: uuid.UUID
-    name: str
-    class_: str = Field(alias="class")
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
 class CISummary(BaseModel):
     """A CI as one row of a list."""
 
@@ -190,6 +195,26 @@ class CICriticality(BaseModel):
         description="Impacted CIs of organizations you may not read: not counted in the effective criticality, which "
         "may then be too low (ADR 0017, ADR 0018). 0 when you read them all"
     )
+
+
+class LocationNode(BaseModel):
+    """One place of the location tree (ADR 0020)."""
+
+    id: uuid.UUID
+    name: str
+    class_: str = Field(
+        alias="class", description="`site`, `building`, `floor`, `room`, `datacenter` or another class under `location`"
+    )
+    lifecycle: str
+    parent_id: uuid.UUID | None = Field(
+        description="The place it is located in; null for a root, or when that place is of an organization you may "
+        "not read"
+    )
+    depth: int = Field(description="0 for a root, 1 for the places in it, and so on")
+    children: int = Field(description="Places located directly in this one, in this list")
+    items: int = Field(description="Other configuration items located directly in this place, that you may read")
+
+    model_config = ConfigDict(populate_by_name=True)
 
 
 class CIRelationship(BaseModel):
@@ -586,6 +611,15 @@ async def ci_relationships(ci_id: uuid.UUID, request: Request) -> list[CIRelatio
     async with store.session(request) as s:
         row = await s.fetch("ci relationships", store.CI_RELATIONSHIPS, {"id": ci_id})
     return [CIRelationship.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+@router.get("/locations/tree", operation_id="location_tree")
+async def location_tree(request: Request) -> list[LocationNode]:
+    """Every place (site, building, floor, room, datacenter), depth first, places by name under the place they are
+    located in. Places of organizations you may not read are left out."""
+    async with store.session(request) as s:
+        row = await s.fetch("location tree", store.LOCATION_TREE)
+    return [LocationNode.model_validate(v) for v in _as_list(row)]
 
 
 @router.get("/classes", operation_id="list_classes")

@@ -75,6 +75,15 @@ criticality (`ci.criticality`: critical, high, medium or low); its
 effective criticality is the highest among the CIs its failure impacts
 ([ADR 0018](adr/0018-contacts-and-business-criticality.md)).
 
+## Locations
+
+Places are CIs, because a place that fails has impact: an abstract class
+`location` with `site`, `building`, `floor`, `room` and `datacenter` under
+it. A place is linked to the place it is in, and a host to its place, with
+`located_in`; a CI is in one place at most. The location tree and the
+location path of a CI are walks up `located_in`
+([ADR 0020](adr/0020-locations-are-a-class-subtree.md)).
+
 ## Tenancy
 
 Every CI belongs to one organization of the party tree, its owner

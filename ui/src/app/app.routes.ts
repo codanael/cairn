@@ -7,6 +7,7 @@ import { CiForm } from './ci-form';
 import { CsvImport } from './csv-import';
 import { CiList } from './ci-list';
 import { Jobs } from './jobs';
+import { Locations } from './locations';
 import { NotFound } from './not-found';
 import { SignInPage } from './title';
 import { RightsPage } from './rights-page';
@@ -27,6 +28,7 @@ export const routes: Routes = [
   { path: 'cis/:id', component: CiDetail },
   { path: 'import', component: CsvImport, canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
   { path: 'cis/:id/edit', component: CiForm, canActivate: [writersOnly, mayUpdateCi] },
+  { path: 'locations', component: Locations, title: 'Locations · Cairn' },
   { path: 'organizations', component: Organizations, title: 'Organizations · Cairn' },
   { path: 'organizations/new', component: OrganizationForm, canActivate: [partyWriters], title: 'New organization · Cairn' },
   { path: 'organizations/:id', component: OrganizationDetail },
