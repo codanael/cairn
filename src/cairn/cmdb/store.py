@@ -17,6 +17,7 @@ from opentelemetry.trace import Status, StatusCode
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool, PoolTimeout
 
+from cairn.auth.api import identity
 from cairn.db import http_error
 from cairn.telemetry import LOGGER_NAME, Telemetry
 
@@ -25,6 +26,7 @@ log = logging.getLogger(f"{LOGGER_NAME}.db")
 _RULE_VIOLATION = "CMD01"  # raised by the cmdb triggers: attribute, class pair or lifecycle rule broken
 _RIGHT_REFUSED = "CMD03"  # raised by the rights checks (migration 0011): the caller's roles do not allow the write
 _RIGHTS_STALE = "CMD04"  # raised by rights.set_rights (migration 0011): the rights changed since the caller read them
+_NO_PRIVILEGE = "42501"  # insufficient_privilege: also a row that row level security refuses (migration 0016)
 
 
 def json_param(value: Mapping[str, object]) -> Jsonb:
@@ -99,8 +101,10 @@ async def session(
 
     The change set also tells the database the caller's roles (`change.roles`) and subject, so its triggers check the
     rights and the write scope of every write. Without a change, `roles` and `subject` do the same for a statement
-    that checks rights but writes nothing (a CSV check). This first statement is the session's set-up: the request
-    still runs one statement of its own.
+    that checks rights but writes nothing (a CSV check). With neither, and sign-in on, the roles and subject of the
+    signed-in caller are used: every request of a signed-in caller resolves their scope, so read isolation (migration
+    0016, ADR 0017) applies to reads too. This first statement is the session's set-up: the request still runs one
+    statement of its own.
 
     Refused rights become 403, database rule violations 422, duplicates and stale rights 409, an unreachable database
     503.
@@ -125,8 +129,13 @@ async def session(
                         "roles": None if change.roles is None else list(change.roles),
                     },
                 )
-            elif roles is not None:
-                await s.fetch("set_caller", SET_CALLER, {"roles": list(roles), "subject": subject})
+            else:
+                if roles is None:
+                    who = identity(request)
+                    if who.mode != "open":
+                        roles, subject = tuple(sorted(who.roles)), who.subject
+                if roles is not None:
+                    await s.fetch("set_caller", SET_CALLER, {"roles": list(roles), "subject": subject})
             yield s
         # Committed: the log of API calls records the change set of the call.
         if isinstance(change_set, int):
@@ -134,6 +143,9 @@ async def session(
     except (PoolTimeout, psycopg.Error) as exc:
         if isinstance(exc, psycopg.Error) and exc.sqlstate == _RIGHT_REFUSED:
             raise HTTPException(status.HTTP_403_FORBIDDEN, exc.diag.message_primary) from exc
+        if isinstance(exc, psycopg.Error) and exc.sqlstate == _NO_PRIVILEGE and "row-level security" in str(exc):
+            # A row outside the caller's scope: the checks before it should have refused it with a clearer message.
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "you have no access to this item") from exc
         if isinstance(exc, psycopg.Error) and exc.sqlstate == _RIGHTS_STALE:
             raise HTTPException(status.HTTP_409_CONFLICT, exc.diag.message_primary) from exc
         answer = http_error(exc, (_RULE_VIOLATION,))
@@ -212,60 +224,86 @@ DELETE_REL = "update cmdb.ci_rel set deleted_at = now() where id = %(id)s and de
 # `id` is the failing CI, or a list of CIs failing at the same time (the first one is reported as `ci_id`).
 # `outcome` and `reason` come from cmdb.ha_eval() and only exist for applications, application and database
 # instances and business services; one of those without a stored HA explanation is `unknown`, never safe.
+# Read isolation (migration 0016, ADR 0017): the walk runs on the full graph (`*_full`, as the owner), and this
+# statement, as the caller, keeps what the caller may see: impacted CIs of other organizations are only counted
+# (`hidden`), and their ids in a path are null. Null (404) when a failing CI does not exist or is hidden.
 IMPACT = """
 with failing as (select array[]::uuid[] || %(id)s as ids),
-ha as materialized (select h.ci_id, h.outcome, h.reason from cmdb.ha_eval((select ids from failing)) h)
+walk as materialized (select i.* from cmdb.impacted_by_set_full((select ids from failing), %(max_depth)s) i),
+ha as materialized (select h.ci_id, h.outcome, h.reason from cmdb.ha_eval_full((select ids from failing)) h),
+shown as (
+    select i.ci_id, i.depth, i.severity, i.path, i.via, c.name, k.code
+    from walk i join cmdb.ci c on c.id = i.ci_id join cmdb.ci_class k on k.id = c.class_id)
 select case when (select count(*) from cmdb.ci, failing where id = any(failing.ids) and deleted_at is null)
                  = (select cardinality(failing.ids) from failing) then
     (select jsonb_build_object(
         'ci_id', (select ids[1] from failing), 'max_depth', %(max_depth)s::int,
+        'hidden', (select count(*) from walk) - (select count(*) from shown),
         'impacted', coalesce(jsonb_agg(jsonb_build_object(
-            'id', i.ci_id, 'name', c.name, 'class', k.code, 'depth', i.depth, 'severity', i.severity,
-            'path', i.path, 'via', i.via,
-            'outcome', case when k.code in ('application', 'application_instance', 'database_instance',
+            'id', i.ci_id, 'name', i.name, 'class', i.code, 'depth', i.depth, 'severity', i.severity,
+            'path', (select jsonb_agg(case when exists (select 1 from cmdb.ci v where v.id = u.id) then to_jsonb(u.id)
+                                           else 'null'::jsonb end order by u.n)
+                     from unnest(i.path) with ordinality as u(id, n)),
+            'via', i.via,
+            'outcome', case when i.code in ('application', 'application_instance', 'database_instance',
                                             'business_service')
                             then coalesce(h.outcome, 'unknown') end,
-            'reason', case when k.code in ('application', 'application_instance', 'database_instance',
+            'reason', case when i.code in ('application', 'application_instance', 'database_instance',
                                            'business_service')
                            then coalesce(h.reason, 'no stored HA data explains this impact') end)
-            order by i.depth, c.name, i.ci_id), '[]'::jsonb))
-     from cmdb.impacted_by_set((select ids from failing), %(max_depth)s) i
-     join cmdb.ci c on c.id = i.ci_id
-     join cmdb.ci_class k on k.id = c.class_id
+            order by i.depth, i.name, i.ci_id), '[]'::jsonb))
+     from shown i
      left join ha h on h.ci_id = i.ci_id)
 end
 """
 
 # Applications and business services that stop, or may stop (unknown), when one host, node or datacenter fails.
+# Read isolation (migration 0016): the report runs on the full graph (`*_full`) and keeps the items the caller may
+# see. A single point of failure of another organization is not named (`single_point_of_failure_hidden`), and the
+# CIs of other organizations on a path are only counted (`hidden_in_path`).
 SPOF = """
+with s as materialized (select * from cmdb.single_points_of_failure_full())
 select coalesce(jsonb_agg(jsonb_build_object(
     'ci', jsonb_build_object('id', c.id, 'name', c.name, 'class', k.code),
-    'single_point_of_failure', case when s.spof_id is not null then
-        jsonb_build_object('id', s.spof_id, 'name', f.name, 'class', fk.code) end,
+    'single_point_of_failure', case when f.id is not null then
+        jsonb_build_object('id', f.id, 'name', f.name, 'class', fk.code) end,
+    'single_point_of_failure_hidden', s.spof_id is not null and f.id is null,
     'outcome', s.outcome, 'reason', s.reason,
-    'path', (select jsonb_agg(jsonb_build_object('id', pc.id, 'name', pc.name, 'class', pk.code) order by u.n)
+    'path', (select coalesce(jsonb_agg(jsonb_build_object('id', pc.id, 'name', pc.name, 'class', pk.code)
+                                       order by u.n), '[]'::jsonb)
              from unnest(s.path) with ordinality as u(id, n)
-             join cmdb.ci pc on pc.id = u.id join cmdb.ci_class pk on pk.id = pc.class_id))
+             join cmdb.ci pc on pc.id = u.id join cmdb.ci_class pk on pk.id = pc.class_id),
+    'hidden_in_path', (select count(*) from unnest(s.path) as u(id)
+                       where not exists (select 1 from cmdb.ci v where v.id = u.id)))
     order by c.name, c.id, f.name, s.spof_id), '[]'::jsonb)
-from cmdb.single_points_of_failure() s
+from s
 join cmdb.ci c on c.id = s.ci_id join cmdb.ci_class k on k.id = c.class_id
 left join cmdb.ci f on f.id = s.spof_id left join cmdb.ci_class fk on fk.id = f.class_id
 """
 
-# Versions of the CI and of the relationships touching it, oldest first.
+# Versions of the CI and of the relationships touching it, oldest first. Read isolation (migration 0016): the policies
+# keep the versions the caller may see (a CI version by its owner when written, a relationship version by its two
+# ends). The version that moved the CI in from an organization the caller cannot see shows no old values.
 HISTORY = """
 select case when exists (select 1 from cmdb.ci where id = %(id)s) then
     (select coalesce(jsonb_agg(v.item order by v.at, v.version), '[]'::jsonb) from (
         select h.valid_from as at, h.row_version as version, jsonb_build_object(
             'kind', 'ci', 'entity_id', h.ci_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
-            'rel_type', null, 'diff', h.diff,
+            'rel_type', null, 'diff', d.diff,
             'refs', (select coalesce(jsonb_object_agg(o.id, o.name), '{}'::jsonb)
                      from party.organization_info o
-                     where o.id::text in (select jsonb_array_elements_text(h.diff -> 'org_id'))),
+                     where o.id::text in (select jsonb_array_elements_text(d.diff -> 'org_id'))),
             'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'actor_subject', cs.actor_subject,
                                              'origin', cs.origin, 'reason', cs.reason,
                                              'ticket_ref', cs.ticket_ref, 'request_id', cs.request_id)) as item
         from cmdb.ci_history h join cmdb.change_set cs on cs.id = h.change_set_id
+        cross join lateral (
+            select case when h.diff -> 'org_id' ->> 0 is not null
+                             and not exists (select 1 from party.organization_info o
+                                             where o.id::text = h.diff -> 'org_id' ->> 0)
+                        then (select jsonb_object_agg(e.key, jsonb_build_array(null, e.value -> 1))
+                              from jsonb_each(h.diff) e)
+                        else h.diff end as diff) d
         where h.ci_id = %(id)s
         union all
         select h.valid_from, h.row_version, jsonb_build_object(
@@ -477,4 +515,7 @@ DELETE_GRANT = "delete from rights.org_grant where id = %(id)s returning id"
 GRANT_HISTORY = "select rights.access_history(%(limit)s)"
 WRITE_SCOPE = "select jsonb_build_object('checked', rights.scope_checked())"
 SET_WRITE_SCOPE = "select rights.set_write_scope_checked(%(checked)s)"
+# Read isolation (migration 0016): the switch and its change (administrators only, checked in the database).
+READ_SCOPE = "select jsonb_build_object('checked', rights.read_scope_checked())"
+SET_READ_SCOPE = "select rights.set_read_scope_checked(%(checked)s)"
 MY_ORGANIZATIONS = "select rights.my_organizations(%(roles)s::text[], %(subject)s)"

@@ -23,7 +23,7 @@ export type AccessChange = {
     /**
      * Checked
      *
-     * For `switch`: the new state of the check
+     * For `switch` and `read_switch`: the new state
      */
     checked: boolean | null;
     /**
@@ -33,9 +33,9 @@ export type AccessChange = {
     /**
      * Kind
      *
-     * `grant`: a grant changed; `switch`: the check was turned
+     * `grant`: a grant changed; `switch`: the check of writes was turned; `read_switch`: reading by organization was turned
      */
-    kind: 'grant' | 'switch';
+    kind: 'grant' | 'switch' | 'read_switch';
     /**
      * New Level
      *
@@ -721,7 +721,15 @@ export type Impact = {
      */
     ci_id: string;
     /**
+     * Hidden
+     *
+     * Impacted CIs of organizations you may not read: counted, not listed (ADR 0017). Only present when there are some
+     */
+    hidden?: number;
+    /**
      * Impacted
+     *
+     * The impacted CIs you may read
      */
     impacted: Array<ImpactedCi>;
     /**
@@ -761,9 +769,9 @@ export type ImpactedCi = {
     /**
      * Path
      *
-     * CI ids from the failing CI to this one, both included
+     * CI ids from the failing CI to this one, both included; null for a CI of an organization you may not read
      */
-    path: Array<string>;
+    path: Array<string | null>;
     /**
      * Reason
      *
@@ -1712,6 +1720,28 @@ export type PersonTeam = {
 };
 
 /**
+ * ReadScope
+ */
+export type ReadScope = {
+    /**
+     * Checked
+     *
+     * True: each signed-in caller sees only the items of the organizations their grants cover and of the shared organizations (administrators: all). Needs the check of writes. False: everyone sees everything
+     */
+    checked: boolean;
+};
+
+/**
+ * ReadScopeIn
+ */
+export type ReadScopeIn = {
+    /**
+     * Checked
+     */
+    checked: boolean;
+};
+
+/**
  * Relationship
  */
 export type Relationship = {
@@ -2128,6 +2158,12 @@ export type SinglePointOfFailure = {
      */
     ci: CiRef;
     /**
+     * Hidden In Path
+     *
+     * CIs of the path of organizations you may not read, not listed in `path`. Only present when there are some
+     */
+    hidden_in_path?: number;
+    /**
      * Outcome
      *
      * `unknown`: HA data is missing, so it may stop
@@ -2136,7 +2172,7 @@ export type SinglePointOfFailure = {
     /**
      * Path
      *
-     * From the item down to the single point of failure
+     * From the item down to the single point of failure, without the CIs you may not read
      */
     path: Array<CiRef>;
     /**
@@ -2147,6 +2183,12 @@ export type SinglePointOfFailure = {
      * The host, node or datacenter that stops it alone; null when no placement is recorded
      */
     single_point_of_failure: CiRef | null;
+    /**
+     * Single Point Of Failure Hidden
+     *
+     * True when the single point of failure is a CI of an organization you may not read (ADR 0017): then `single_point_of_failure` is null. Only present when true
+     */
+    single_point_of_failure_hidden?: boolean;
 };
 
 /**
@@ -2704,7 +2746,7 @@ export type DeleteCiErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -2750,7 +2792,7 @@ export type GetCiErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -2822,7 +2864,7 @@ export type UpdateCiErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -2870,7 +2912,7 @@ export type HistoryErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -2929,7 +2971,7 @@ export type ImpactErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -2975,7 +3017,7 @@ export type CiRelationshipsErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -3056,7 +3098,7 @@ export type ClassAttributesErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -3104,7 +3146,7 @@ export type ClassRelationshipRulesErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -4148,7 +4190,7 @@ export type DeactivateOrganizationErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -4192,7 +4234,7 @@ export type GetOrganizationErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -4264,7 +4306,7 @@ export type UpdateOrganizationErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -4312,7 +4354,7 @@ export type PartyHistoryErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -4515,7 +4557,7 @@ export type DeactivatePersonErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -4561,7 +4603,7 @@ export type GetPersonErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -4633,7 +4675,7 @@ export type UpdatePersonErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -4658,6 +4700,98 @@ export type UpdatePersonResponses = {
 };
 
 export type UpdatePersonResponse = UpdatePersonResponses[keyof UpdatePersonResponses];
+
+export type GetReadScopeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/read-scope';
+};
+
+export type GetReadScopeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetReadScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReadScope;
+};
+
+export type GetReadScopeResponse = GetReadScopeResponses[keyof GetReadScopeResponses];
+
+export type SetReadScopeData = {
+    body: ReadScopeIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/read-scope';
+};
+
+export type SetReadScopeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes access by organization
+     */
+    403: unknown;
+    /**
+     * The check of writes is off: turn it on first
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetReadScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReadScope;
+};
+
+export type SetReadScopeResponse = SetReadScopeResponses[keyof SetReadScopeResponses];
 
 export type ReadyzData = {
     body?: never;
@@ -4793,7 +4927,7 @@ export type DeleteRelationshipErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -4839,7 +4973,7 @@ export type GetRelationshipErrors = {
      */
     403: unknown;
     /**
-     * No such item
+     * No such item, or an item of an organization you may not read (ADR 0017)
      */
     404: unknown;
     /**
@@ -5213,7 +5347,7 @@ export type DeactivateTeamErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -5259,7 +5393,7 @@ export type GetTeamErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -5331,7 +5465,7 @@ export type UpdateTeamErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -5405,7 +5539,7 @@ export type AddTeamMemberErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -5483,7 +5617,7 @@ export type RemoveTeamMemberErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -5559,7 +5693,7 @@ export type UpdateTeamMemberErrors = {
      */
     403: unknown;
     /**
-     * No such organization, team or person
+     * No such organization, team or person, or one outside the organizations you may read (ADR 0017)
      */
     404: unknown;
     /**
@@ -5659,16 +5793,14 @@ export type SetWriteScopeErrors = {
      */
     403: unknown;
     /**
-     * Validation Error
+     * Reading by organization is on: turn it off first
      */
-    422: HttpValidationError;
+    422: unknown;
     /**
      * The signing keys of the sign-in service cannot be read (sign-in on)
      */
     503: unknown;
 };
-
-export type SetWriteScopeError = SetWriteScopeErrors[keyof SetWriteScopeErrors];
 
 export type SetWriteScopeResponses = {
     /**

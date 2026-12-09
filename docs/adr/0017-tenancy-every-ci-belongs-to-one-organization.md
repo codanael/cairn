@@ -90,7 +90,8 @@ Three pull requests, in this order (roadmap, phase 2, "Tenancy"):
      organization (the row's organization, or the caller's only
      organization), inside the caller's scope. Names stay not unique; no
      unique index per tenant is added.
-   - **Leaks left by step 2, to close in step 3.** Two answers of step 2
+   - **Leaks left by step 2, closed in step 3** (see "Decision (step 3)").
+     Two answers of step 2
      tell a caller something about organizations outside their scope:
      - The CSV import echoes the organization name the caller typed
        ("you have no write access to organization \"Health\""), and the
@@ -255,6 +256,137 @@ above did not fix:
   try it: set the sign-in subject of a demo person to the id of a Keycloak
   user, give grants on the Access page, and turn the check on.
 
+## Decision (step 3)
+
+Migration 0016 adds read isolation. Where it differs from the plan above, or
+fills it in:
+
+- **One database user, a role per request.** The plan asked for a separate
+  API database role. Cairn has one database user (one `CAIRN_DATABASE_URL`)
+  that owns the tables and runs the migrations; asking every install for a
+  second set of credentials is a large step. Instead, the migration creates
+  `cairn_scoped`, a role that cannot log in, has no `BYPASSRLS`, is not a
+  superuser and owns nothing, and grants it to the Cairn user. The set-up
+  statement of a request (`rights.set_caller`) resolves the scope as in step
+  2 and, last, switches the transaction to that role
+  (`set_config('role', 'cairn_scoped', true)`). Commit or rollback ends the
+  switch, so a pooled connection never keeps it. A DBA who does not let the
+  Cairn user create roles creates it once (deploy/README.md); the migration
+  stops with the commands to run.
+- **Who switches.** A signed-in caller without the `admin` role, while both
+  switches are on. Everyone else keeps the owner role and sees everything:
+  administrators, sign-in off, the worker, migrations, the demo loader, and
+  everyone while reading by organization is off. This is the "explicit"
+  path of the plan: being trusted is the role, not a forgotten setting.
+- **Fail closed.** The policies apply to `cairn_scoped` only and read the
+  scope from transaction settings. Without settings (or with `*`), that role
+  sees no row. Any other role that is not the owner sees no row either: no
+  policy lets it in. A request that forgot the set-up statement would run as
+  the owner and see everything: so `store.session()` runs it for every
+  request with sign-in on (reads too, not only writes), the other modules use
+  that session, and the leak suite of `tests/test_tenancy_rls.py` calls every
+  GET operation of the OpenAPI document as a unit user. A new GET operation
+  is in the suite at once; one with a new kind of path parameter fails it
+  until the suite knows ids for it.
+- **No FORCE ROW LEVEL SECURITY.** The plan asked for it. With FORCE, the
+  owner goes through the policies too, so the SECURITY DEFINER checks, the
+  migrations and the worker would each have to set an "all" marker; a
+  forgotten marker in a migration would silently update no row, a worse
+  failure than the one it prevents (the owner is never the role of a scoped
+  request). The owner stays trusted by design.
+- **Not a sandbox.** The role and the settings protect against mistakes in
+  Cairn's own SQL, not against SQL written by an attacker: a session can
+  `reset role` or change its settings. The API runs only fixed statements
+  with parameters (docs/data-access.md rule 5).
+- **A second switch, off after the migration.** `rights.tenancy_setting.
+  read_scope_checked` ("Reading by organization", `PUT /read-scope`), so an
+  upgrade hides nothing and the tests of step 2 keep their meaning. It needs
+  the check of writes on (CMD01, 422); the check of writes cannot be turned
+  off while it is on. Its changes are in the access history (`read_switch`).
+- **What a scoped caller sees.** CIs of the organizations their grants cover
+  (any level, each with its subtree), and of the `shared_read` organizations
+  (that organization only). Relationships whose two ends they see. CI
+  versions by the owner when the version was written (`ci_history.org_id`,
+  from the snapshot; null before migration 0014: then the current owner).
+  Relationship versions by the owners of their two ends when the version was
+  written (`ci_rel_history.source_org_id` and `target_org_id`, filled by a
+  trigger; the older versions got the owners of the day of the migration).
+  The version that moved a CI in from a hidden organization shows no old
+  values.
+- **Parties.** Organizations in the read scope or under an organization the
+  grants cover (a new sub-organization is in scope at once). Teams and people
+  of an organization in the read scope. People of no organization belong to
+  no tenant: every caller sees them. The caller's own person and teams. A
+  membership when its team and person are visible; a party version when all
+  its parties are, and the organizations it belonged to when it was written
+  (`party.history.org_ids`: of a team, of a person, of the two of a
+  membership) are in the read scope; the caller's own versions always. The
+  version that moved a party in from a hidden organization shows no old
+  values. Names of organizations outside the scope are hidden too: the tree
+  shows an organization whose parent is hidden as a root, and a hidden parent
+  or manager is null. Writes to teams and people stay checked by role, as in
+  step 2.
+- **Organizations are managed by administrators** while the check of writes
+  is on (`party.trg_grants_guard`, CMD03, 403): a non-administrator (the
+  `importer` role) may not create, change or delete an organization. A move
+  in the tree changes the scope of every grant above or below it: an
+  importer could move a shared organization under their own, or detach their
+  own from its parent, and so get write access to more. A new name could also
+  tell them, through the unique names, which names exist outside their
+  scope.
+- **Grants.** A scoped caller sees only their own grants and their history.
+  `PATCH` and `DELETE /grants/{id}` answer 403 to a non-administrator before
+  any lookup.
+- **Hidden means unknown.** A CI, relationship, organization, team or person
+  the caller may not see answers 404, and as a reference "unknown" (422), the
+  same as an id that does not exist. The checks that must see every row (the
+  relationship rules, the symmetric pair, history, the soft delete cascade,
+  the checks of the party module, `cmdb.organization_in_use`,
+  `rights.party_has_grants`) run as SECURITY DEFINER with a fixed
+  `search_path`, and their messages name nothing. Small invoker triggers run
+  before them (`ci_rel_0_visible`, `party_0_visible`,
+  `team_member_0_visible`), so a hidden reference is reported as unknown
+  first. A test keeps the list of definer functions: a new one is a reviewed
+  choice.
+- **Impact and reports.** `cmdb.impacted_by_set_full`, `cmdb.ha_eval_full`
+  and `cmdb.single_points_of_failure_full` run the walks as the owner; the
+  statement of the API joins the result to `cmdb.ci` as the caller. Impact
+  lists the visible CIs and counts the others (`hidden`, "N hidden items of
+  other organizations"); an id of a hidden CI in a path is null. The report
+  lists the visible items; a hidden single point of failure is not named
+  (`single_point_of_failure_hidden`) and hidden CIs of a path are counted
+  (`hidden_in_path`). `cmdb.ha_eval` writes "an item of another
+  organization" instead of a hidden name in its reasons.
+- **CSV import.** The organization resolver sees only the organizations in
+  scope: an organization outside it gets "unknown organization", as an
+  unknown name. An organization whose parent is hidden starts a path, as in
+  the tree: a unit user writes "Alpha Retail", not "Group/Alpha Retail". For a scoped caller, a row matches a CI by class, name and
+  organization: the organization of the row, or else one the caller may
+  write. A name of another unit is then a new item of the caller's unit.
+- **Views** run with the rights of the caller (`security_invoker`), so the
+  policies apply through them. A test checks every view.
+- **Tables added later** need a grant to `cairn_scoped`, and a policy when
+  they hold data of an organization. A test lists the tables the role may
+  read that have no policy, against a reviewed list of tables without
+  tenant data (metamodel, rights per class, settings, change sets).
+- **Upgrade.** Migration 0016 adds a stored generated column to
+  `cmdb.ci_history`: PostgreSQL rewrites the table under an exclusive lock,
+  so plan the upgrade in a quiet moment on a large history.
+- **Known limits.** An attribute of type `ci_ref` that names a CI of another
+  organization still shows its id (the CI answers 404). The audit log is
+  outside the policies: only administrators and the RSSI read it, as before.
+  The jobs are outside the policies too: every Cairn role reads them, and
+  they hold no data of an organization (a job type, its state and counts). A
+  CI change by a unit user re-checks its `ci_ref` attributes as that user: a
+  reference set by someone with a wider scope to a CI the user cannot see
+  makes the change fail as a wrong value. The account (`username`) and the
+  directory id (`external_id`) of a person are unique over all
+  organizations: an importer who creates a person learns, from a 409
+  ("already exists", without the value), that the account or id is taken
+  somewhere. People data is managed by administrators and importers, who
+  load it from the directory; it is not a secret of a unit. The names of
+  organizations are unique per parent, but only administrators change them.
+
 ## Coupling between the party and cmdb modules
 
 The two modules now call each other synchronously, in the database, in both
@@ -268,6 +400,9 @@ directions:
   `party.check_grantee(party)`, `party.parties_of_subject(subject)`, and the
   views `party.grantee_info` and `party.organization_info` (grants and their
   names).
+- party calls cmdb since step 3: the policies on `party.party` read the
+  caller's scope through `rights.read_orgs()`, `rights.covered_orgs()` and
+  `rights.caller_parties()`.
 - party calls cmdb: `cmdb.organization_in_use(org)` (trigger on
   `party.party`), since step 2 `rights.party_has_grants(party)`,
   `rights.organization_granted(org)` and `rights.scope_checked()` (triggers
@@ -302,8 +437,8 @@ change: it is not planned.
   the new organization (step 2).
 - `organization` is a fixed column of the CSV import: it is refused as the
   code of an attribute (a check on `cmdb.attr_def`).
-- Step 3 changes every read path. Until then nothing is hidden: the data
-  foundation must not be mistaken for isolation.
+- Step 3 changes every read path. Nothing is hidden until an administrator
+  turns reading by organization on.
 - Read leaks across tenants become the main risk of the tenancy steps (see
   the roadmap risks): every new query must go through the policies, and the
   tests of step 3 must try to read across tenants on every endpoint.

@@ -14,7 +14,10 @@ Read this file before you change SQL, a `store.py` file or a migration.
 1. FastAPI and Pydantic check the shape of the request (`<module>/api.py`).
 2. `store.session()` takes a pooled connection and opens one transaction.
    For a write, it first calls `cmdb.begin_change()`, so every version gets
-   a change set.
+   a change set. For any other request with sign-in on, it first calls
+   `rights.set_caller()`. Both resolve the caller's scope and, with reading
+   by organization on, switch the transaction to the role `cairn_scoped`, so
+   row level security applies ([ADR 0017](adr/0017-tenancy-every-ci-belongs-to-one-organization.md)).
 3. `Session.fetch()` runs one SQL statement and records a span, a metric and
    a log line.
 4. Database triggers validate the data, bump `row_version` and write history.
@@ -27,7 +30,8 @@ Read this file before you change SQL, a `store.py` file or a migration.
    A query builder (SQLAlchemy Core) needs an ADR and the owner's approval
    first.
 2. **One request, one statement.** An endpoint runs one SQL statement
-   through `store.session()` and `Session.fetch()`. SQL lives in the
+   through `store.session()` and `Session.fetch()`, after the set-up
+   statement of the session (rule 11). SQL lives in the
    module's `store.py` as named constants, or in a database function. No SQL
    text in `api.py`.
    The log of API calls ([ADR 0014](adr/0014-log-of-api-calls.md)) is not a
@@ -67,12 +71,25 @@ Read this file before you change SQL, a `store.py` file or a migration.
     HTTP codes.
 11. **Every write has a change set.** Open the session with a `Change`
     (actor, reason, ticket, roles), so history says who and why, and the
-    database checks the rights of the roles. The change set (or, for a check
-    that writes nothing, `rights.set_roles()`) is the session's set-up
-    statement; the request still runs one statement of its own.
+    database checks the rights of the roles. The change set (or, for any
+    other request with sign-in on, `rights.set_caller()`) is the session's
+    set-up statement; the request still runs one statement of its own.
+    In a request, never read or write the schemas `cmdb`, `party` and
+    `rights` outside `store.session()`: a request without the set-up
+    statement runs as the owner and sees every organization.
 12. **Telemetry names, never data.** The `name` given to `Session.fetch()` is
     a short, stable operation name. Never put SQL text, values or secrets in
     spans, metrics or logs.
+13. **Every read follows the read scope.** Data of an organization is read
+    as the caller, so the policies of migration 0016 filter it: no SECURITY
+    DEFINER function returns rows of a table with a policy to a request,
+    except the reviewed walks (`*_full`), whose result the statement joins
+    to `cmdb.ci` as the caller and masks. A new table that holds data of an
+    organization gets `enable row level security`, a policy for
+    `cairn_scoped` and a grant; a new view gets `security_invoker = true`; a
+    new SECURITY DEFINER function gets a fixed `search_path`, messages that
+    name nothing, and its place in the list of `tests/test_tenancy_rls.py`.
+    A new GET operation is in the leak suite of that file at once.
 
 ## Large seed for plan checks
 

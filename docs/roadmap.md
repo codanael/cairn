@@ -99,7 +99,10 @@ items come after 2.2 and before 2.4.
   only the CIs of their read scope and of `shared_read` organizations, and
   no scope means no rows. Matching CIs by name becomes per organization.
   Impact still walks the full graph, but masks the CIs the caller may not
-  see.
+  see. Done in migration 0016: a database role `cairn_scoped` that the
+  request switches to, policies on CIs, relationships, history, parties and
+  grants, and a second switch ("Reading by organization") that an
+  administrator turns on after the check of writes.
 
 ### Phase 3: a richer model
 
