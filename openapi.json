@@ -1686,6 +1686,195 @@
         "title": "ChangeSetRef",
         "type": "object"
       },
+      "CiSources": {
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldSources"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "may_unlock": {
+            "description": "You may change the item, so you may unlock its fields",
+            "title": "May Unlock",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRecordRef"
+            },
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ci_id",
+          "name",
+          "may_unlock",
+          "fields",
+          "records"
+        ],
+        "title": "CiSources",
+        "type": "object"
+      },
+      "Claim": {
+        "description": "What one source says about one field of the item.",
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who made the edit, for edits by hand; null when `hidden`",
+            "title": "Actor"
+          },
+          "hidden": {
+            "description": "Written while the item belonged to an organization you may not read: value, time and actor are not shown",
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "manual",
+              "file",
+              "push",
+              "connector"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the source last gave it; null when `hidden`",
+            "title": "Observed At"
+          },
+          "priority": {
+            "description": "Lower wins",
+            "title": "Priority",
+            "type": "integer"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule that gave the priority; null: the source's own priority"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonValue",
+            "description": "As the item stores it; null when empty, or when `hidden`"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it lost, in plain words; null for the winner",
+            "title": "Why"
+          },
+          "wins": {
+            "title": "Wins",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "source_label",
+          "kind",
+          "value",
+          "observed_at",
+          "actor",
+          "run_id",
+          "hidden",
+          "priority",
+          "rule",
+          "wins",
+          "why"
+        ],
+        "title": "Claim",
+        "type": "object"
+      },
+      "ClaimRule": {
+        "description": "The \"which source wins\" rule that gave a claim its priority.",
+        "properties": {
+          "attr": {
+            "description": "The field, or `*` for every field",
+            "title": "Attr",
+            "type": "string"
+          },
+          "class_code": {
+            "title": "Class Code",
+            "type": "string"
+          },
+          "class_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Label"
+          }
+        },
+        "required": [
+          "class_code",
+          "class_label",
+          "attr"
+        ],
+        "title": "ClaimRule",
+        "type": "object"
+      },
       "ClassIn": {
         "additionalProperties": false,
         "description": "A new class. Its code and its parent are final.",
@@ -2776,6 +2965,73 @@
           "items"
         ],
         "title": "EndOfSupportReport",
+        "type": "object"
+      },
+      "FieldSources": {
+        "properties": {
+          "claimed": {
+            "description": "False: no source claims this value",
+            "title": "Claimed",
+            "type": "boolean"
+          },
+          "claims": {
+            "description": "Every claim, the winner first",
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "title": "Claims",
+            "type": "array"
+          },
+          "differs": {
+            "description": "The winning value is not the value on the item yet",
+            "title": "Differs",
+            "type": "boolean"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "set_by_hand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetByHand"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The edit by hand that locks this field, if any"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonValue",
+            "description": "The value on the item"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Claim"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "value",
+          "claimed",
+          "winner",
+          "differs",
+          "set_by_hand",
+          "claims"
+        ],
+        "title": "FieldSources",
         "type": "object"
       },
       "Grant": {
@@ -7247,6 +7503,108 @@
         "title": "ReadScopeIn",
         "type": "object"
       },
+      "ReconRule": {
+        "properties": {
+          "attr": {
+            "title": "Attr",
+            "type": "string"
+          },
+          "attr_label": {
+            "title": "Attr Label",
+            "type": "string"
+          },
+          "class_code": {
+            "title": "Class Code",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_code",
+          "class_label",
+          "attr",
+          "attr_label",
+          "source",
+          "source_label",
+          "priority"
+        ],
+        "title": "ReconRule",
+        "type": "object"
+      },
+      "ReconRuleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "attr": {
+            "description": "A field of the item (`name`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `attr:<code>`), or `*` for every field",
+            "maxLength": 70,
+            "pattern": "^(\\*|name|lifecycle|organization|criticality|product_model|os_model|attr:[a-z][a-z0-9_]*)$",
+            "title": "Attr",
+            "type": "string"
+          },
+          "class_code": {
+            "description": "Holds for this class and its subclasses",
+            "maxLength": 63,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Class Code",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Lower wins; edits by hand have 0 by default",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "source": {
+            "description": "e.g. `vcenter-dc1`",
+            "pattern": "^[a-z][a-z0-9_-]{1,62}$",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_code",
+          "attr",
+          "source",
+          "priority"
+        ],
+        "title": "ReconRuleIn",
+        "type": "object"
+      },
+      "ReconRulesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "description": "Replaces every rule",
+            "items": {
+              "$ref": "#/components/schemas/ReconRuleIn"
+            },
+            "maxItems": 1000,
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "title": "ReconRulesIn",
+        "type": "object"
+      },
       "RelAttributeIn": {
         "additionalProperties": false,
         "description": "A new attribute of a relationship type (ADR 0025). Its code is final.",
@@ -9097,6 +9455,47 @@
         "title": "SchedulePatch",
         "type": "object"
       },
+      "SetByHand": {
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when hidden from you",
+            "title": "Actor"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when hidden from you",
+            "title": "At"
+          },
+          "wins": {
+            "description": "False when a rule puts another source above edits by hand",
+            "title": "Wins",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor",
+          "at",
+          "wins"
+        ],
+        "title": "SetByHand",
+        "type": "object"
+      },
       "SinglePointOfFailure": {
         "properties": {
           "ci": {
@@ -9918,6 +10317,82 @@
           }
         },
         "title": "SourcePatch",
+        "type": "object"
+      },
+      "SourceRecordRef": {
+        "description": "A record of a source that is linked to the item (only those of sources whose runs you may read).",
+        "properties": {
+          "first_seen_run": {
+            "title": "First Seen Run",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "last_seen_run": {
+            "title": "Last Seen Run",
+            "type": "integer"
+          },
+          "matched_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched By"
+          },
+          "payload": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "The record as the source gave it",
+            "title": "Payload",
+            "type": "object"
+          },
+          "record_type": {
+            "title": "Record Type",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_label",
+          "record_type",
+          "key",
+          "status",
+          "matched_by",
+          "first_seen_run",
+          "last_seen_run",
+          "last_seen_at",
+          "payload"
+        ],
+        "title": "SourceRecordRef",
         "type": "object"
       },
       "SubnetAddress": {
@@ -11695,6 +12170,147 @@
         ]
       }
     },
+    "/cis/{ci_id}/claims/{attr}": {
+      "delete": {
+        "description": "Unlock a field set by hand: its manual claim goes, and the value of the next winning source (if any) is\nwritten to the CI in the same statement. Returns what the sources say about the CI now.",
+        "operationId": "unlock_ci_field",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attr",
+            "required": true,
+            "schema": {
+              "maxLength": 70,
+              "pattern": "^(name|lifecycle|organization|criticality|product_model|os_model|attr:[a-z][a-z0-9_]*)$",
+              "title": "Attr",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiSources"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles or your write scope do not allow changing this CI"
+          },
+          "404": {
+            "description": "No such CI, or the field is not set by hand"
+          },
+          "422": {
+            "description": "The value of the next source breaks a rule (e.g. a lifecycle transition)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unlock Ci Field",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
     "/cis/{ci_id}/contacts": {
       "get": {
         "description": "The people and teams with a role on a CI, by role then name.",
@@ -13183,6 +13799,67 @@
         "summary": "Restore Ci",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/sources": {
+      "get": {
+        "description": "What the sources say about a CI: for each field the winning source, the other claims and why they lost, and\nwho set it by hand; the records of the sources linked to it.",
+        "operationId": "ci_sources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiSources"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such CI"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Sources",
+        "tags": [
+          "recon"
         ]
       }
     },
@@ -20743,6 +21420,175 @@
           }
         },
         "summary": "Readiness"
+      }
+    },
+    "/recon-rules": {
+      "get": {
+        "description": "Which source wins: the priority of a source for a field of a class. Without a rule, the source's own priority\nholds.",
+        "operationId": "list_recon_rules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReconRule"
+                  },
+                  "title": "Response List Recon Rules",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Recon Rules",
+        "tags": [
+          "recon"
+        ]
+      },
+      "put": {
+        "description": "Replace every \"which source wins\" rule (administrators only). Returns every rule.",
+        "operationId": "set_recon_rules",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconRulesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReconRule"
+                  },
+                  "title": "Response Set Recon Rules",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only administrators change the rules"
+          },
+          "422": {
+            "description": "An unknown class, attribute or source, a rule given twice, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Recon Rules",
+        "tags": [
+          "recon"
+        ]
       }
     },
     "/relationships": {
