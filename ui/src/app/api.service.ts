@@ -1,5 +1,18 @@
 import { Injectable } from '@angular/core';
 import {
+  AccessChange,
+  Grant,
+  GrantIn,
+  MyOrganizations,
+  WriteScope,
+  createGrant,
+  deleteGrant,
+  getWriteScope,
+  grantHistory,
+  listGrants,
+  myOrganizations,
+  setWriteScope,
+  updateGrant,
   ApiCallPage,
   AttributeDefinition,
   Ci,
@@ -245,6 +258,44 @@ export class ApiService {
   /** What the signed-in user may do on each class. */
   myRights(): Promise<ClassRights[]> {
     return unwrap(() => myRights());
+  }
+
+  /** The organizations the signed-in user may read or write, with the level. */
+  myOrganizations(): Promise<MyOrganizations> {
+    return unwrap(() => myOrganizations());
+  }
+
+  /** Every grant, or those of one person or team. */
+  grants(partyId?: string): Promise<Grant[]> {
+    return unwrap(() => listGrants({ query: partyId ? { party_id: partyId } : {} }));
+  }
+
+  /** Give a person, a team or a machine client access to an organization (administrators only). */
+  createGrant(body: GrantIn, change: Change): Promise<Grant> {
+    return unwrap(() => createGrant({ body, headers: changeHeaders(change) }));
+  }
+
+  /** Change the level of a grant; `rowVersion` is the one read: 409 if it changed since. */
+  setGrantLevel(id: string, level: Grant['level'], rowVersion: number, change: Change): Promise<Grant> {
+    return unwrap(() => updateGrant({ path: { grant_id: id }, body: { level, row_version: rowVersion }, headers: changeHeaders(change) }));
+  }
+
+  removeGrant(id: string, change: Change): Promise<void> {
+    return unwrap(() => deleteGrant({ path: { grant_id: id }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  /** The latest changes of grants and of the check, newest first. */
+  grantHistory(limit = 20): Promise<AccessChange[]> {
+    return unwrap(() => grantHistory({ query: { limit } }));
+  }
+
+  /** Whether writes are checked against the grants. */
+  writeScope(): Promise<WriteScope> {
+    return unwrap(() => getWriteScope());
+  }
+
+  setWriteScope(checked: boolean, change: Change): Promise<WriteScope> {
+    return unwrap(() => setWriteScope({ body: { checked }, headers: changeHeaders(change) }));
   }
 
   /** The rights of every role on every class. */

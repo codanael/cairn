@@ -83,18 +83,24 @@ class Session:
 BEGIN_CHANGE = """
 select cmdb.begin_change(%(actor)s, %(reason)s, %(request)s, %(ticket)s, %(origin)s, %(subject)s, %(roles)s::text[])
 """
-SET_ROLES = "select rights.set_roles(%(roles)s::text[])"
+# The roles and the write scope of the caller (migration 0015), for a statement that checks rights but writes nothing.
+SET_CALLER = "select rights.set_caller(%(roles)s::text[], %(subject)s)"
 
 
 @asynccontextmanager
 async def session(
-    request: Request, change: Change | None = None, *, roles: tuple[str, ...] | None = None
+    request: Request,
+    change: Change | None = None,
+    *,
+    roles: tuple[str, ...] | None = None,
+    subject: str | None = None,
 ) -> AsyncIterator[Session]:
     """A transaction on a pooled connection; with `change`, its change set is opened first.
 
-    The change set also tells the database the caller's roles (`change.roles`), so its triggers check the rights of
-    every write. Without a change, `roles` does the same for a statement that checks rights but writes nothing (a
-    CSV check). This first statement is the session's set-up: the request still runs one statement of its own.
+    The change set also tells the database the caller's roles (`change.roles`) and subject, so its triggers check the
+    rights and the write scope of every write. Without a change, `roles` and `subject` do the same for a statement
+    that checks rights but writes nothing (a CSV check). This first statement is the session's set-up: the request
+    still runs one statement of its own.
 
     Refused rights become 403, database rule violations 422, duplicates and stale rights 409, an unreachable database
     503.
@@ -120,7 +126,7 @@ async def session(
                     },
                 )
             elif roles is not None:
-                await s.fetch("set_roles", SET_ROLES, {"roles": list(roles)})
+                await s.fetch("set_caller", SET_CALLER, {"roles": list(roles), "subject": subject})
             yield s
         # Committed: the log of API calls records the change set of the call.
         if isinstance(change_set, int):
@@ -414,3 +420,61 @@ RIGHTS = "select rights.rights_matrix()"
 SET_RIGHTS = "select rights.set_rights(%(rules)s, %(version)s)"
 RIGHTS_HISTORY = "select rights.rights_history(%(limit)s)"
 RIGHTS_OF = "select rights.rights_of(%(roles)s::text[])"
+
+# --- Access by organization (migration 0015, ADR 0017) ----------------------------------------------------------------
+
+# A grant with the names of its grantee and organization, read through what the party module publishes (ADR 0003).
+# `g` is the grant row, `p` the grantee (party.grantee_info, left join) and `o` the organization (left join).
+_GRANT_COLUMNS = """
+    jsonb_build_object(
+        'id', g.id, 'level', g.level, 'row_version', g.row_version, 'created_at', g.created_at,
+        'updated_at', g.updated_at, 'subject', g.subject,
+        'grantee', jsonb_build_object(
+            'kind', case when g.subject is not null then 'machine' else coalesce(p.kind, 'person') end,
+            'id', g.party_id, 'name', coalesce(p.name, g.subject, 'unknown'),
+            'active', coalesce(p.active, g.subject is not null)),
+        'organization', jsonb_build_object('id', g.org_id, 'name', coalesce(o.name, 'unknown organization'),
+                                           'active', coalesce(o.active, false)))
+"""
+_GRANT_JOINS = """
+    left join party.grantee_info p on p.id = g.party_id
+    left join party.organization_info o on o.id = g.org_id
+"""
+
+# Every grant, by grantee then organization; `party` and `organization` keep the grants of one of them.
+LIST_GRANTS = f"""
+select coalesce(jsonb_agg({_GRANT_COLUMNS}
+                order by lower(coalesce(p.name, g.subject)), g.party_id, g.subject, lower(o.name), g.org_id),
+                '[]'::jsonb)
+from rights.org_grant g {_GRANT_JOINS}
+where (%(party)s::uuid is null or g.party_id = %(party)s::uuid)
+  and (%(organization)s::uuid is null or g.org_id = %(organization)s::uuid)
+"""  # noqa: S608 (constant fragments only, no values)
+
+# A new grant. The triggers check the administrator, the grantee and the organization; a second grant of one grantee
+# on one organization is a duplicate (409).
+CREATE_GRANT = f"""
+with g as (
+    insert into rights.org_grant (party_id, subject, org_id, level)
+    values (%(party)s, %(subject)s, %(organization)s, %(level)s)
+    returning *)
+select {_GRANT_COLUMNS} from g {_GRANT_JOINS}
+"""  # noqa: S608
+
+# A new level. Null when no grant has this id; `{"conflict": true}` when it changed since `row_version`.
+UPDATE_GRANT = f"""
+with g as (
+    update rights.org_grant set level = %(level)s
+    where id = %(id)s and (%(row_version)s::int is null or row_version = %(row_version)s::int)
+    returning *)
+select coalesce(
+    (select {_GRANT_COLUMNS} from g {_GRANT_JOINS}),
+    case when exists (select 1 from rights.org_grant where id = %(id)s) then jsonb_build_object('conflict', true) end)
+"""  # noqa: S608
+
+DELETE_GRANT = "delete from rights.org_grant where id = %(id)s returning id"
+
+GRANT_HISTORY = "select rights.access_history(%(limit)s)"
+WRITE_SCOPE = "select jsonb_build_object('checked', rights.scope_checked())"
+SET_WRITE_SCOPE = "select rights.set_write_scope_checked(%(checked)s)"
+MY_ORGANIZATIONS = "select rights.my_organizations(%(roles)s::text[], %(subject)s)"

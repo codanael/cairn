@@ -1,6 +1,132 @@
 {
   "components": {
     "schemas": {
+      "AccessChange": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "actor_subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Subject"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `switch`: the new state of the check",
+            "title": "Checked"
+          },
+          "grantee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Grantee"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `grant`"
+          },
+          "kind": {
+            "description": "`grant`: a grant changed; `switch`: the check was turned",
+            "enum": [
+              "grant",
+              "switch"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "new_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "read",
+                  "write",
+                  "overseer"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `grant`: null for a removed grant",
+            "title": "New Level"
+          },
+          "old_level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "read",
+                  "write",
+                  "overseer"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `grant`: null for a new grant",
+            "title": "Old Level"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrganizationRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `grant`"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "at",
+          "kind",
+          "grantee",
+          "organization",
+          "old_level",
+          "new_level",
+          "checked",
+          "actor",
+          "actor_subject",
+          "reason"
+        ],
+        "title": "AccessChange",
+        "type": "object"
+      },
       "ApiCall": {
         "description": "One write call or refused call. Never the body, the token or the query string.",
         "properties": {
@@ -430,7 +556,7 @@
                 "type": "null"
               }
             ],
-            "description": "The active organization that owns the CI (ADR 0017); without it, the default organization",
+            "description": "The active organization that owns the CI (ADR 0017). Without it: the caller's only write grant when the write scope is checked (422 when they have several: choose one), else the default organization",
             "title": "Organization Id"
           }
         },
@@ -869,6 +995,200 @@
           "actions"
         ],
         "title": "EffectiveRights",
+        "type": "object"
+      },
+      "Grant": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "grantee": {
+            "$ref": "#/components/schemas/Grantee"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "read",
+              "write",
+              "overseer"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/OrganizationRef"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a machine client: its Keycloak subject",
+            "title": "Subject"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "grantee",
+          "subject",
+          "organization",
+          "level",
+          "row_version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "Grant",
+        "type": "object"
+      },
+      "GrantIn": {
+        "additionalProperties": false,
+        "description": "A grant: a level on an organization and its whole subtree, for a person or a team, or a machine client.",
+        "properties": {
+          "level": {
+            "description": "`read`; `write`; `overseer`: the same access as `write`, shown as an overseer in the web UI",
+            "enum": [
+              "read",
+              "write",
+              "overseer"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "organization_id": {
+            "description": "An active organization; the grant covers its sub-organizations",
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "party_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An active person or team; or give `subject`",
+            "title": "Party Id"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A machine client (service account): the Keycloak subject (`sub`) of its tokens",
+            "title": "Subject"
+          }
+        },
+        "required": [
+          "organization_id",
+          "level"
+        ],
+        "title": "GrantIn",
+        "type": "object"
+      },
+      "GrantPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "enum": [
+              "read",
+              "write",
+              "overseer"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change it only if it is still at this version; else 409",
+            "title": "Row Version"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "GrantPatch",
+        "type": "object"
+      },
+      "Grantee": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person or team; null for a machine client",
+            "title": "Id"
+          },
+          "kind": {
+            "enum": [
+              "person",
+              "team",
+              "machine"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the person or team, or the subject of a machine client",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "active"
+        ],
+        "title": "Grantee",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1525,6 +1845,91 @@
         "title": "MembershipPatch",
         "type": "object"
       },
+      "MyOrganization": {
+        "properties": {
+          "granted": {
+            "description": "True when a grant is on this organization itself, not only on a parent",
+            "title": "Granted",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "description": "The highest level that covers it; `read` for a shared organization",
+            "enum": [
+              "read",
+              "write",
+              "overseer"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "shared_read": {
+            "description": "Shared infrastructure that every organization may read",
+            "title": "Shared Read",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "level",
+          "granted",
+          "shared_read"
+        ],
+        "title": "MyOrganization",
+        "type": "object"
+      },
+      "MyOrganizations": {
+        "properties": {
+          "all": {
+            "description": "True when the caller may write in every organization",
+            "title": "All",
+            "type": "boolean"
+          },
+          "checked": {
+            "description": "Whether the write scope is checked",
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "default_organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner of a new item created without one: the caller's only write grant; null when the caller writes everywhere (the default organization) or must choose",
+            "title": "Default Organization Id"
+          },
+          "organizations": {
+            "description": "Active organizations the caller may read or write",
+            "items": {
+              "$ref": "#/components/schemas/MyOrganization"
+            },
+            "title": "Organizations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked",
+          "all",
+          "default_organization_id",
+          "organizations"
+        ],
+        "title": "MyOrganizations",
+        "type": "object"
+      },
       "Organization": {
         "properties": {
           "active": {
@@ -1868,6 +2273,30 @@
           }
         },
         "title": "OrganizationPatch",
+        "type": "object"
+      },
+      "OrganizationRef": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "active"
+        ],
+        "title": "OrganizationRef",
         "type": "object"
       },
       "PartyRef": {
@@ -3707,6 +4136,34 @@
         ],
         "title": "Version",
         "type": "object"
+      },
+      "WriteScope": {
+        "properties": {
+          "checked": {
+            "description": "True: each signed-in writer changes only the items of the organizations their grants cover (administrators: all). False: every writer may write in every organization",
+            "title": "Checked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checked"
+        ],
+        "title": "WriteScope",
+        "type": "object"
+      },
+      "WriteScopeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checked"
+        ],
+        "title": "WriteScopeIn",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -4135,7 +4592,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
@@ -4255,7 +4712,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
           "404": {
             "description": "No such item"
@@ -4459,7 +4916,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
           "404": {
             "description": "No such item"
@@ -4898,6 +5355,559 @@
         "summary": "Client Config",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/grants": {
+      "get": {
+        "description": "Who may read or write the items of which organization. Any role may read them.",
+        "operationId": "list_grants",
+        "parameters": [
+          {
+            "description": "Only the grants of this person or team",
+            "in": "query",
+            "name": "party_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the grants of this person or team",
+              "title": "Party Id"
+            }
+          },
+          {
+            "description": "Only the grants on this organization",
+            "in": "query",
+            "name": "organization_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the grants on this organization",
+              "title": "Organization Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Grant"
+                  },
+                  "title": "Response List Grants",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Grants",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "post": {
+        "description": "Give a person, a team or a machine client a level on an organization and its subtree (administrators only).",
+        "operationId": "create_grant",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grant"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes access by organization"
+          },
+          "409": {
+            "description": "The grantee has a grant on this organization already, or the grant changed: read it again"
+          },
+          "422": {
+            "description": "Unknown or inactive person, team or organization, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Grant",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/grants/history": {
+      "get": {
+        "description": "The latest changes of grants and of the check, newest first, with who made them.",
+        "operationId": "grant_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccessChange"
+                  },
+                  "title": "Response Grant History",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Grant History",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/grants/{grant_id}": {
+      "delete": {
+        "description": "Remove a grant (administrators only). Its history stays.",
+        "operationId": "delete_grant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Grant Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes access by organization"
+          },
+          "404": {
+            "description": "No such grant"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Grant",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "patch": {
+        "description": "Change the level of a grant (administrators only). 409 on a stale `row_version`.",
+        "operationId": "update_grant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Grant Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Grant"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes access by organization"
+          },
+          "404": {
+            "description": "No such grant"
+          },
+          "409": {
+            "description": "The grantee has a grant on this organization already, or the grant changed: read it again"
+          },
+          "422": {
+            "description": "Unknown or inactive person, team or organization, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Grant",
+        "tags": [
+          "cmdb"
         ]
       }
     },
@@ -5665,6 +6675,42 @@
         "summary": "Me",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/me/organizations": {
+      "get": {
+        "description": "The organizations the caller may read or write, with the level, and the owner a new item gets without a\nchoice. With sign-in off, every organization.",
+        "operationId": "my_organizations",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyOrganizations"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My Organizations",
+        "tags": [
+          "cmdb"
         ]
       }
     },
@@ -7005,7 +8051,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
           "422": {
             "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
@@ -7125,7 +8171,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "Your roles do not allow this action on this class (see `GET /me/rights`)"
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
           "404": {
             "description": "No such item"
@@ -8492,6 +9538,174 @@
         "summary": "Update Team Member",
         "tags": [
           "party"
+        ]
+      }
+    },
+    "/write-scope": {
+      "get": {
+        "description": "Whether writes are checked against the grants.",
+        "operationId": "get_write_scope",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteScope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Write Scope",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "put": {
+        "description": "Turn the check of writes against the grants on or off (administrators only). Give the grants first: once on,\na writer without a grant changes nothing.",
+        "operationId": "set_write_scope",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteScopeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteScope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes access by organization"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Write Scope",
+        "tags": [
+          "cmdb"
         ]
       }
     }

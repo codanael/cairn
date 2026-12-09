@@ -1,0 +1,455 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AccessChange, Grant, GrantIn, Grantee, TeamSummary } from './api';
+import { ApiError, ApiService } from './api.service';
+import { Author } from './author';
+import { ChangeFields } from './change-fields';
+import { saveErrorText } from './edit';
+import { errorText } from './format';
+import { OrganizationChoice, organizationChoices } from './party';
+import { PersonPicker } from './person-picker';
+import { Rights } from './rights';
+
+export type Level = Grant['level'];
+
+export const LEVELS: readonly { code: Level; label: string }[] = [
+  { code: 'read', label: 'Read' },
+  { code: 'write', label: 'Write' },
+  { code: 'overseer', label: 'Overseer' },
+];
+
+export function levelLabel(level: Level | null | undefined): string {
+  return LEVELS.find((l) => l.code === level)?.label ?? '—';
+}
+
+/** The kind of a grantee, in words. */
+export function granteeKind(grantee: Grantee): string {
+  return { person: 'Person', team: 'Team', machine: 'Machine client' }[grantee.kind];
+}
+
+/** One overseer: a person, team or machine client, and the organizations they oversee, by name. */
+export interface Overseer {
+  grantee: Grantee;
+  organizations: string[];
+}
+
+/** The grantees with at least one `overseer` grant, by name, each with the organizations they oversee, by name. */
+export function overseers(grants: readonly Grant[]): Overseer[] {
+  const byGrantee = new Map<string, Overseer>();
+  for (const g of grants) {
+    if (g.level !== 'overseer') {
+      continue;
+    }
+    const key = g.grantee.id ?? `machine:${g.grantee.name}`;
+    const entry = byGrantee.get(key) ?? { grantee: g.grantee, organizations: [] };
+    entry.organizations.push(g.organization.name);
+    byGrantee.set(key, entry);
+  }
+  const sorted = Array.from(byGrantee.values());
+  for (const o of sorted) {
+    o.organizations.sort((a, b) => a.localeCompare(b));
+  }
+  return sorted.sort((a, b) => a.grantee.name.localeCompare(b.grantee.name));
+}
+
+/** A change of the history, in words: "Write → Overseer", "Check turned on". */
+export function accessChangeText(change: AccessChange): string {
+  if (change.kind === 'switch') {
+    return change.checked ? 'Check turned on' : 'Check turned off';
+  }
+  if (change.old_level === null) {
+    return `Given: ${levelLabel(change.new_level)}`;
+  }
+  if (change.new_level === null) {
+    return `Removed: ${levelLabel(change.old_level)}`;
+  }
+  return `${levelLabel(change.old_level)} → ${levelLabel(change.new_level)}`;
+}
+
+/** Who may change or read the items of which organization (`/access`). Administrators change it here. */
+@Component({
+  selector: 'app-access-page',
+  imports: [DatePipe, RouterLink, ChangeFields, PersonPicker],
+  template: `
+    <h1>Access by organization</h1>
+    <p>
+      Who may change the items of which organization. Access to an organization also counts for the organizations under it. Read access lets
+      people link their items to the items of that organization. What each role may do on each class is set on the
+      <a routerLink="/rights">Rights</a> page; a change needs both.
+    </p>
+    @if (failure(); as message) {
+      <p class="message error" role="alert">{{ message }}</p>
+    } @else if (loaded()) {
+      <h2>Check</h2>
+      @if (checked()) {
+        <p>On: people change only the items of the organizations they have access to. Administrators change everything.</p>
+      } @else {
+        <p>Off: everyone whose role allows a change may make it in every organization. Give access first, then turn the check on.</p>
+      }
+      @if (rights.isAdmin()) {
+        <p class="actions">
+          <button type="button" (click)="toggle()" [disabled]="busy()">{{ checked() ? 'Turn the check off' : 'Turn the check on' }}</button>
+        </p>
+      }
+
+      <h2>Overseers</h2>
+      @if (overseerList().length === 0) {
+        <p class="muted">No one oversees organizations.</p>
+      } @else {
+        <table>
+          <caption class="visually-hidden">
+            Overseers
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Who</th>
+              <th scope="col">Overseer of</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (o of overseerList(); track o.grantee.id ?? o.grantee.name) {
+              <tr>
+                <th scope="row">{{ o.grantee.name }}</th>
+                <td>{{ o.organizations.join(', ') }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      <h2>Access</h2>
+      @if (saveError(); as message) {
+        <p class="message error" role="alert">{{ message }}</p>
+      }
+      @if (grants().length === 0) {
+        <p class="muted">No one has access to an organization yet.</p>
+      } @else {
+        <table>
+          <caption class="visually-hidden">
+            Access by organization
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Who</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Organization</th>
+              <th scope="col">Access</th>
+              @if (rights.isAdmin()) {
+                <th scope="col"><span class="visually-hidden">Remove</span></th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (g of grants(); track g.id) {
+              <tr>
+                <th scope="row">
+                  @if (g.grantee.kind === 'person' && g.grantee.id) {
+                    <a [routerLink]="['/people', g.grantee.id]">{{ g.grantee.name }}</a>
+                  } @else if (g.grantee.kind === 'team' && g.grantee.id) {
+                    <a [routerLink]="['/teams', g.grantee.id]">{{ g.grantee.name }}</a>
+                  } @else {
+                    {{ g.grantee.name }}
+                  }
+                  @if (!g.grantee.active) {
+                    <span class="muted"> (inactive)</span>
+                  }
+                </th>
+                <td>{{ kind(g.grantee) }}</td>
+                <td>
+                  <a [routerLink]="['/organizations', g.organization.id]">{{ g.organization.name }}</a>
+                  @if (!g.organization.active) {
+                    <span class="muted"> (inactive)</span>
+                  }
+                </td>
+                <td>
+                  @if (rights.isAdmin()) {
+                    <select #lv [attr.aria-label]="'Access of ' + g.grantee.name + ' to ' + g.organization.name" (change)="setLevel(g, lv.value)" [disabled]="busy()">
+                      @for (l of levels; track l.code) {
+                        <option [value]="l.code" [selected]="l.code === g.level">{{ l.label }}</option>
+                      }
+                    </select>
+                  } @else {
+                    {{ label(g.level) }}
+                  }
+                </td>
+                @if (rights.isAdmin()) {
+                  <td>
+                    <button type="button" (click)="remove(g)" [disabled]="busy()" [attr.aria-label]="'Remove the access of ' + g.grantee.name + ' to ' + g.organization.name">
+                      Remove
+                    </button>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      @if (rights.isAdmin()) {
+        <form class="edit" (submit)="add($event)" novalidate aria-labelledby="add-title">
+          <h2 id="add-title">Give access</h2>
+          @if (addError(); as message) {
+            <p class="message error" role="alert">{{ message }}</p>
+          }
+          <div class="field">
+            <label for="g-kind">To</label>
+            <select id="g-kind" #kd (change)="chooseKind(kd.value)">
+              <option value="person" [selected]="newKind() === 'person'">A person</option>
+              <option value="team" [selected]="newKind() === 'team'">A team</option>
+              <option value="machine" [selected]="newKind() === 'machine'">A machine client</option>
+            </select>
+          </div>
+          @switch (newKind()) {
+            @case ('person') {
+              <app-person-picker label="Person" prefix="g-person" [(value)]="newPerson" />
+            }
+            @case ('team') {
+              <div class="field">
+                <label for="g-team">Team</label>
+                <select id="g-team" #tm (change)="newTeam.set(tm.value)">
+                  <option value="" [selected]="!newTeam()">Choose a team</option>
+                  @for (t of teams(); track t.id) {
+                    <option [value]="t.id" [selected]="t.id === newTeam()">{{ t.name }} ({{ t.organization.name }})</option>
+                  }
+                </select>
+              </div>
+            }
+            @case ('machine') {
+              <div class="field">
+                <label for="g-subject">Sign-in subject of the machine client</label>
+                <input id="g-subject" #sb [value]="newSubject()" (input)="newSubject.set(sb.value)" autocomplete="off" />
+              </div>
+            }
+          }
+          <div class="field">
+            <label for="g-org">Organization</label>
+            <select id="g-org" #og (change)="newOrg.set(og.value)">
+              <option value="" [selected]="!newOrg()">Choose an organization</option>
+              @for (o of orgChoices(); track o.id) {
+                <option [value]="o.id" [selected]="o.id === newOrg()">{{ o.label }}</option>
+              }
+            </select>
+          </div>
+          <div class="field">
+            <label for="g-level">Access</label>
+            <select id="g-level" #nl (change)="newLevel.set(asLevel(nl.value))">
+              @for (l of levels; track l.code) {
+                <option [value]="l.code" [selected]="l.code === newLevel()">{{ l.label }}</option>
+              }
+            </select>
+          </div>
+          <app-change-fields prefix="g" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+          <div class="actions">
+            <button type="submit" class="primary" [disabled]="busy()">Give access</button>
+            @if (done(); as message) {
+              <p class="message" role="status">{{ message }}</p>
+            }
+          </div>
+        </form>
+      }
+
+      <h2>Recent changes</h2>
+      @if (history().length === 0) {
+        <p class="muted">Access has not been changed yet.</p>
+      } @else {
+        <table>
+          <caption class="visually-hidden">
+            Recent changes of access, newest first
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Who</th>
+              <th scope="col">Organization</th>
+              <th scope="col">Change</th>
+              <th scope="col">By</th>
+              <th scope="col">Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (h of history(); track $index) {
+              <tr>
+                <td>{{ h.at | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
+                <td>{{ h.grantee?.name ?? '—' }}</td>
+                <td>{{ h.organization?.name ?? '—' }}</td>
+                <td>{{ changeText(h) }}</td>
+                <td>{{ h.actor }}</td>
+                <td>{{ h.reason ?? '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    } @else {
+      <p class="message" role="status">Loading…</p>
+    }
+  `,
+})
+export class AccessPage {
+  private readonly api = inject(ApiService);
+  private readonly writer = inject(Author);
+  protected readonly rights = inject(Rights);
+
+  protected readonly levels = LEVELS;
+  protected readonly label = levelLabel;
+  protected readonly kind = granteeKind;
+  protected readonly changeText = accessChangeText;
+
+  protected readonly loaded = signal(false);
+  protected readonly failure = signal<string | null>(null);
+  protected readonly grants = signal<Grant[]>([]);
+  protected readonly checked = signal(false);
+  protected readonly history = signal<AccessChange[]>([]);
+  protected readonly teams = signal<TeamSummary[]>([]);
+  protected readonly orgChoices = signal<OrganizationChoice[]>([]);
+  protected readonly overseerList = computed(() => overseers(this.grants()));
+
+  protected readonly newKind = signal<Grantee['kind']>('person');
+  protected readonly newPerson = signal<string | null>(null);
+  protected readonly newTeam = signal('');
+  protected readonly newSubject = signal('');
+  protected readonly newOrg = signal('');
+  protected readonly newLevel = signal<Level>('write');
+  protected readonly author = signal(this.writer.name());
+  protected readonly reason = signal('');
+  protected readonly ticket = signal('');
+  protected readonly busy = signal(false);
+  protected readonly saveError = signal<string | null>(null);
+  protected readonly addError = signal<string | null>(null);
+  protected readonly done = signal<string | null>(null);
+
+  constructor() {
+    void this.load();
+  }
+
+  protected asLevel(value: string): Level {
+    return LEVELS.find((l) => l.code === value)?.code ?? 'read';
+  }
+
+  protected chooseKind(value: string): void {
+    this.newKind.set(value === 'team' ? 'team' : value === 'machine' ? 'machine' : 'person');
+    if (value === 'team' && this.teams().length === 0) {
+      void this.api
+        .listTeams({ limit: 200 })
+        .then((page) => this.teams.set(page.items))
+        .catch(() => this.teams.set([]));
+    }
+  }
+
+  private change() {
+    this.writer.remember(this.author());
+    return { actor: this.author(), reason: this.reason(), ticket: this.ticket() };
+  }
+
+  protected async toggle(): Promise<void> {
+    await this.run(this.saveError, async () => {
+      const scope = await this.api.setWriteScope(!this.checked(), this.change());
+      this.checked.set(scope.checked);
+      this.rights.reload();
+    }, 'The check');
+  }
+
+  protected async setLevel(grant: Grant, value: string): Promise<void> {
+    await this.run(this.saveError, async () => {
+      await this.api.setGrantLevel(grant.id, this.asLevel(value), grant.row_version, this.change());
+    }, 'The access');
+  }
+
+  protected async remove(grant: Grant): Promise<void> {
+    await this.run(this.saveError, async () => {
+      await this.api.removeGrant(grant.id, this.change());
+    }, 'The access');
+  }
+
+  protected async add(event: Event): Promise<void> {
+    event.preventDefault();
+    this.done.set(null);
+    const kind = this.newKind();
+    const grantee: Partial<GrantIn> =
+      kind === 'person'
+        ? { party_id: this.newPerson() }
+        : kind === 'team'
+          ? { party_id: this.newTeam() || null }
+          : { subject: this.newSubject().trim() || null };
+    if (!grantee.party_id && !grantee.subject) {
+      this.addError.set(kind === 'person' ? 'Choose a person.' : kind === 'team' ? 'Choose a team.' : 'Give the sign-in subject.');
+      return;
+    }
+    if (!this.newOrg()) {
+      this.addError.set('Choose an organization.');
+      return;
+    }
+    const body: GrantIn = { ...grantee, organization_id: this.newOrg(), level: this.newLevel() };
+    const ok = await this.run(this.addError, async () => {
+      await this.api.createGrant(body, this.change());
+    }, 'The access', 'This person, team or machine client has access to this organization already.');
+    if (ok) {
+      this.done.set('The access is given.');
+      this.newPerson.set(null);
+      this.newTeam.set('');
+      this.newSubject.set('');
+    }
+  }
+
+  /** Run a change, then read the grants and the history again. A failure is shown in `target`. */
+  private async run(target: typeof this.saveError, work: () => Promise<void>, what: string, taken = ''): Promise<boolean> {
+    if (this.busy()) {
+      return false;
+    }
+    this.busy.set(true);
+    this.saveError.set(null);
+    this.addError.set(null);
+    try {
+      await work();
+      this.reason.set('');
+      this.ticket.set('');
+      return true;
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : null;
+      const detail = e instanceof ApiError ? e.message : '';
+      target.set(
+        status === 409 && detail === 'already exists' && taken
+          ? taken
+          : status === 409
+            ? 'Someone else changed this access since you opened the page. Nothing is saved. Reload the page to see the change.'
+            : saveErrorText(status, detail, what),
+      );
+      return false;
+    } finally {
+      this.busy.set(false);
+      await this.refresh();
+    }
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const [grants, scope] = await Promise.all([this.api.grants(), this.api.writeScope()]);
+      this.grants.set(grants);
+      this.checked.set(scope.checked);
+    } catch (e) {
+      this.failure.set(errorText(e instanceof ApiError ? e.status : null, 'Access by organization'));
+      return;
+    }
+    this.loaded.set(true);
+    void organizationChoices(this.api).then((choices) => this.orgChoices.set(choices));
+    await this.loadHistory();
+  }
+
+  private async refresh(): Promise<void> {
+    try {
+      this.grants.set(await this.api.grants());
+    } catch {
+      // The list stays as it was; the next action reads it again.
+    }
+    await this.loadHistory();
+  }
+
+  private async loadHistory(): Promise<void> {
+    try {
+      this.history.set(await this.api.grantHistory());
+    } catch {
+      this.history.set([]);
+    }
+  }
+}

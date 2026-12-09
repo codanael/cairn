@@ -1,12 +1,18 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Ci, ClassRights } from './api';
+import { Ci, ClassRights, MyOrganization, MyOrganizations } from './api';
 import { ApiService } from './api.service';
 import { Auth } from './auth';
 
 export type RightAction = ClassRights['actions'][number];
 
 type State = { state: 'none' } | { state: 'loading' } | { state: 'failed' } | { state: 'ready'; byClass: Map<string, Set<RightAction>> };
+type Scope = { state: 'none' } | { state: 'loading' } | { state: 'failed' } | { state: 'ready'; mine: MyOrganizations };
+
+/** True for a level that lets the user change the items of an organization. */
+export function writes(level: MyOrganization['level'] | undefined): boolean {
+  return level === 'write' || level === 'overseer';
+}
 
 /**
  * What the signed-in user may do on each class (`GET /me/rights`), so screens show only the actions the API allows.
@@ -17,11 +23,30 @@ export class Rights {
   private readonly auth = inject(Auth);
   private readonly api = inject(ApiService);
   private readonly loaded = signal<State>({ state: 'none' });
+  private readonly scope = signal<Scope>({ state: 'none' });
   private latest = 0;
   private pending: Promise<void> = Promise.resolve();
 
   /** True for an administrator, or for everyone with sign-in off: they may change the rights. */
   readonly isAdmin = computed(() => this.auth.mode() === 'open' || (this.auth.user()?.roles ?? []).includes('admin'));
+
+  /**
+   * The organizations whose items the user may change (`GET /me/organizations`), or null when there is no limit: sign-in
+   * off, an administrator, the check turned off, or the scope cannot be read (the API still decides).
+   */
+  readonly writableOrganizations = computed<MyOrganization[] | null>(() => {
+    const current = this.scope();
+    if (this.auth.mode() === 'open' || current.state !== 'ready' || current.mine.all) {
+      return null;
+    }
+    return current.mine.organizations.filter((o) => writes(o.level));
+  });
+
+  /** The organization a new item gets when the user does not choose: their only write grant. */
+  readonly defaultOrganization = computed(() => {
+    const current = this.scope();
+    return current.state === 'ready' ? (current.mine.default_organization_id ?? null) : null;
+  });
 
   constructor() {
     effect(() => {
@@ -52,6 +77,28 @@ export class Rights {
     return current.byClass.get(classCode)?.has(action) ?? false;
   }
 
+  /**
+   * May the user change the items of organization `orgId`? Without an id: of at least one organization. While the
+   * scope loads, no; if it cannot be read, yes (the API decides).
+   */
+  canWriteOrg(orgId?: string | null): boolean {
+    if (this.auth.mode() === 'open') {
+      return true;
+    }
+    const current = this.scope();
+    if (current.state === 'failed') {
+      return true;
+    }
+    if (current.state !== 'ready') {
+      return false;
+    }
+    if (current.mine.all) {
+      return true;
+    }
+    const writable = current.mine.organizations.filter((o) => writes(o.level));
+    return orgId === undefined ? writable.length > 0 : writable.some((o) => o.id === orgId);
+  }
+
   /** Read the rights again, after an administrator changed them. */
   reload(): void {
     this.pending = this.load(this.roles());
@@ -63,7 +110,7 @@ export class Rights {
     if (roles !== null && roles.length > 0 && this.loaded().state === 'none') {
       this.reload(); // the effect has not run yet
     }
-    while (this.loaded().state === 'loading') {
+    while (this.loaded().state === 'loading' || this.scope().state === 'loading') {
       await this.pending;
     }
   }
@@ -76,9 +123,28 @@ export class Rights {
     const ticket = ++this.latest;
     if (roles === null || roles.length === 0) {
       this.loaded.set({ state: 'none' });
+      this.scope.set({ state: 'none' });
       return;
     }
     this.loaded.set({ state: 'loading' });
+    this.scope.set({ state: 'loading' });
+    await Promise.all([this.loadClasses(ticket), this.loadScope(ticket)]);
+  }
+
+  private async loadScope(ticket: number): Promise<void> {
+    try {
+      const mine = await this.api.myOrganizations();
+      if (ticket === this.latest) {
+        this.scope.set({ state: 'ready', mine });
+      }
+    } catch {
+      if (ticket === this.latest) {
+        this.scope.set({ state: 'failed' });
+      }
+    }
+  }
+
+  private async loadClasses(ticket: number): Promise<void> {
     try {
       const rights = await this.api.myRights();
       if (ticket === this.latest) {
@@ -93,8 +159,8 @@ export class Rights {
 }
 
 /**
- * Guard of `/cis/:id/edit`: users who may not change items of the CI's class go to the CI page instead. When the CI
- * cannot be read, the form opens and says why.
+ * Guard of `/cis/:id/edit`: users who may not change items of the CI's class, or of its organization, go to the CI page
+ * instead. When the CI cannot be read, the form opens and says why.
  */
 export const mayUpdateCi: CanActivateFn = async (route) => {
   const rights = inject(Rights);
@@ -108,5 +174,5 @@ export const mayUpdateCi: CanActivateFn = async (route) => {
     return true;
   }
   await rights.settled();
-  return rights.can('update', ci.class) || router.createUrlTree(['/cis', id]);
+  return (rights.can('update', ci.class) && rights.canWriteOrg(ci.organization_id)) || router.createUrlTree(['/cis', id]);
 };

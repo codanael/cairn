@@ -76,6 +76,11 @@ A tenant is an organization with its sub-organizations; the IT department
 that runs the shared infrastructure is an organization too, and its
 organizations can be marked `shared_read`. A CI written without an owner
 gets the default organization. The owner is checked by triggers through
-functions the two modules publish, not by a foreign key across modules. Who
-may change and see the CIs of an organization (grants, then row level
-security) comes in the next steps of the tenancy plan.
+functions the two modules publish, not by a foreign key across modules.
+
+Who may change the CIs of an organization is data too: a grant
+(`rights.org_grant`) gives a person, a team or a machine client `read`,
+`write` or `overseer` on an organization and its subtree, with its history.
+Once an administrator turns the check on, triggers refuse a write outside
+the caller's write scope (step 2 of ADR 0017). Who may see them (row level
+security) comes in step 3.

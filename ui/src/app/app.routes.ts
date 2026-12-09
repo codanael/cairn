@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { AccessPage } from './access-page';
 import { ApiLog, apiLogReaders } from './api-log';
 import { CALLBACK_PAGE, SIGNED_OUT_PAGE, writersOnly } from './auth';
 import { CiDetail } from './ci-detail';
@@ -42,6 +43,7 @@ export const routes: Routes = [
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },
   { path: 'rights', component: RightsPage, title: 'Rights · Cairn' },
+  { path: 'access', component: AccessPage, title: 'Access by organization · Cairn' },
   { path: 'api-log', component: ApiLog, canActivate: [apiLogReaders], title: 'API log · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];

@@ -9,6 +9,7 @@ import { Author } from './author';
 import { errorText } from './format';
 import { mayChangeParties, partySaveError } from './party';
 import { PartyHistory } from './party-history';
+import { overseers } from './access-page';
 
 /** A person: organization, manager, teams, the people they manage, and their history. */
 @Component({
@@ -68,6 +69,10 @@ import { PartyHistory } from './party-history';
           <dt>Directory id</dt>
           <dd>{{ p.external_id }}</dd>
         }
+        @if (overseerOf().length > 0) {
+          <dt>Overseer of</dt>
+          <dd>{{ overseerOf().join(', ') }}</dd>
+        }
         <dt>Last update</dt>
         <dd>{{ p.updated_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
       </dl>
@@ -113,6 +118,7 @@ export class PersonDetail {
   protected readonly canWrite = computed(() => mayChangeParties(this.auth));
 
   protected readonly person = signal<Detail | null>(null);
+  protected readonly overseerOf = signal<string[]>([]);
   protected readonly failure = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -142,9 +148,23 @@ export class PersonDetail {
     }
   }
 
+  /** The organizations this person oversees (grants of level `overseer`), by name; empty when they cannot be read. */
+  private async loadOverseer(id: string, ticket: number): Promise<void> {
+    let names: string[];
+    try {
+      names = overseers(await this.api.grants(id)).flatMap((o) => o.organizations);
+    } catch {
+      names = [];
+    }
+    if (ticket === this.latest) {
+      this.overseerOf.set(names);
+    }
+  }
+
   private async load(id: string): Promise<void> {
     const ticket = ++this.latest;
     this.title.setTitle('Person · Cairn');
+    void this.loadOverseer(id, ticket);
     try {
       const person = await this.api.getPerson(id);
       if (ticket === this.latest) {

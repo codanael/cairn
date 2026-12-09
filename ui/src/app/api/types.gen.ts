@@ -5,6 +5,60 @@ export type ClientOptions = {
 };
 
 /**
+ * AccessChange
+ */
+export type AccessChange = {
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * Actor Subject
+     */
+    actor_subject: string | null;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Checked
+     *
+     * For `switch`: the new state of the check
+     */
+    checked: boolean | null;
+    /**
+     * For `grant`
+     */
+    grantee: Grantee | null;
+    /**
+     * Kind
+     *
+     * `grant`: a grant changed; `switch`: the check was turned
+     */
+    kind: 'grant' | 'switch';
+    /**
+     * New Level
+     *
+     * For `grant`: null for a removed grant
+     */
+    new_level: 'read' | 'write' | 'overseer' | null;
+    /**
+     * Old Level
+     *
+     * For `grant`: null for a new grant
+     */
+    old_level: 'read' | 'write' | 'overseer' | null;
+    /**
+     * For `grant`
+     */
+    organization: OrganizationRef | null;
+    /**
+     * Reason
+     */
+    reason: string | null;
+};
+
+/**
  * ApiCall
  *
  * One write call or refused call. Never the body, the token or the query string.
@@ -271,7 +325,7 @@ export type CiIn = {
     /**
      * Organization Id
      *
-     * The active organization that owns the CI (ADR 0017); without it, the default organization
+     * The active organization that owns the CI (ADR 0017). Without it: the caller's only write grant when the write scope is checked (422 when they have several: choose one), else the default organization
      */
     organization_id?: string | null;
 };
@@ -526,6 +580,114 @@ export type EffectiveRights = {
      * Role
      */
     role: string;
+};
+
+/**
+ * Grant
+ */
+export type Grant = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    grantee: Grantee;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Level
+     */
+    level: 'read' | 'write' | 'overseer';
+    organization: OrganizationRef;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Subject
+     *
+     * For a machine client: its Keycloak subject
+     */
+    subject: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * GrantIn
+ *
+ * A grant: a level on an organization and its whole subtree, for a person or a team, or a machine client.
+ */
+export type GrantIn = {
+    /**
+     * Level
+     *
+     * `read`; `write`; `overseer`: the same access as `write`, shown as an overseer in the web UI
+     */
+    level: 'read' | 'write' | 'overseer';
+    /**
+     * Organization Id
+     *
+     * An active organization; the grant covers its sub-organizations
+     */
+    organization_id: string;
+    /**
+     * Party Id
+     *
+     * An active person or team; or give `subject`
+     */
+    party_id?: string | null;
+    /**
+     * Subject
+     *
+     * A machine client (service account): the Keycloak subject (`sub`) of its tokens
+     */
+    subject?: string | null;
+};
+
+/**
+ * GrantPatch
+ */
+export type GrantPatch = {
+    /**
+     * Level
+     */
+    level: 'read' | 'write' | 'overseer';
+    /**
+     * Row Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+};
+
+/**
+ * Grantee
+ */
+export type Grantee = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Id
+     *
+     * The person or team; null for a machine client
+     */
+    id: string | null;
+    /**
+     * Kind
+     */
+    kind: 'person' | 'team' | 'machine';
+    /**
+     * Name
+     *
+     * The name of the person or team, or the subject of a machine client
+     */
+    name: string;
 };
 
 /**
@@ -931,6 +1093,68 @@ export type MembershipPatch = {
 };
 
 /**
+ * MyOrganization
+ */
+export type MyOrganization = {
+    /**
+     * Granted
+     *
+     * True when a grant is on this organization itself, not only on a parent
+     */
+    granted: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Level
+     *
+     * The highest level that covers it; `read` for a shared organization
+     */
+    level: 'read' | 'write' | 'overseer';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Shared Read
+     *
+     * Shared infrastructure that every organization may read
+     */
+    shared_read: boolean;
+};
+
+/**
+ * MyOrganizations
+ */
+export type MyOrganizations = {
+    /**
+     * All
+     *
+     * True when the caller may write in every organization
+     */
+    all: boolean;
+    /**
+     * Checked
+     *
+     * Whether the write scope is checked
+     */
+    checked: boolean;
+    /**
+     * Default Organization Id
+     *
+     * The owner of a new item created without one: the caller's only write grant; null when the caller writes everywhere (the default organization) or must choose
+     */
+    default_organization_id: string | null;
+    /**
+     * Organizations
+     *
+     * Active organizations the caller may read or write
+     */
+    organizations: Array<MyOrganization>;
+};
+
+/**
  * Organization
  */
 export type Organization = {
@@ -1128,6 +1352,24 @@ export type OrganizationPatch = {
      * Change it only if it is still at this version; else 409
      */
     row_version?: number | null;
+};
+
+/**
+ * OrganizationRef
+ */
+export type OrganizationRef = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -2187,6 +2429,28 @@ export type Version = {
     version: number;
 };
 
+/**
+ * WriteScope
+ */
+export type WriteScope = {
+    /**
+     * Checked
+     *
+     * True: each signed-in writer changes only the items of the organizations their grants cover (administrators: all). False: every writer may write in every organization
+     */
+    checked: boolean;
+};
+
+/**
+ * WriteScopeIn
+ */
+export type WriteScopeIn = {
+    /**
+     * Checked
+     */
+    checked: boolean;
+};
+
 export type ListApiCallsData = {
     body?: never;
     path?: never;
@@ -2370,7 +2634,7 @@ export type CreateCiErrors = {
      */
     401: unknown;
     /**
-     * Your roles do not allow this action on this class (see `GET /me/rights`)
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
      */
     403: unknown;
     /**
@@ -2436,7 +2700,7 @@ export type DeleteCiErrors = {
      */
     401: unknown;
     /**
-     * Your roles do not allow this action on this class (see `GET /me/rights`)
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
      */
     403: unknown;
     /**
@@ -2554,7 +2818,7 @@ export type UpdateCiErrors = {
      */
     401: unknown;
     /**
-     * Your roles do not allow this action on this class (see `GET /me/rights`)
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
      */
     403: unknown;
     /**
@@ -2881,6 +3145,313 @@ export type ClientConfigResponses = {
 };
 
 export type ClientConfigResponse = ClientConfigResponses[keyof ClientConfigResponses];
+
+export type ListGrantsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Party Id
+         *
+         * Only the grants of this person or team
+         */
+        party_id?: string | null;
+        /**
+         * Organization Id
+         *
+         * Only the grants on this organization
+         */
+        organization_id?: string | null;
+    };
+    url: '/grants';
+};
+
+export type ListGrantsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListGrantsError = ListGrantsErrors[keyof ListGrantsErrors];
+
+export type ListGrantsResponses = {
+    /**
+     * Response List Grants
+     *
+     * Successful Response
+     */
+    200: Array<Grant>;
+};
+
+export type ListGrantsResponse = ListGrantsResponses[keyof ListGrantsResponses];
+
+export type CreateGrantData = {
+    body: GrantIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/grants';
+};
+
+export type CreateGrantErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes access by organization
+     */
+    403: unknown;
+    /**
+     * The grantee has a grant on this organization already, or the grant changed: read it again
+     */
+    409: unknown;
+    /**
+     * Unknown or inactive person, team or organization, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateGrantResponses = {
+    /**
+     * Successful Response
+     */
+    201: Grant;
+};
+
+export type CreateGrantResponse = CreateGrantResponses[keyof CreateGrantResponses];
+
+export type GrantHistoryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/grants/history';
+};
+
+export type GrantHistoryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GrantHistoryError = GrantHistoryErrors[keyof GrantHistoryErrors];
+
+export type GrantHistoryResponses = {
+    /**
+     * Response Grant History
+     *
+     * Successful Response
+     */
+    200: Array<AccessChange>;
+};
+
+export type GrantHistoryResponse = GrantHistoryResponses[keyof GrantHistoryResponses];
+
+export type DeleteGrantData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Grant Id
+         */
+        grant_id: string;
+    };
+    query?: never;
+    url: '/grants/{grant_id}';
+};
+
+export type DeleteGrantErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes access by organization
+     */
+    403: unknown;
+    /**
+     * No such grant
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteGrantError = DeleteGrantErrors[keyof DeleteGrantErrors];
+
+export type DeleteGrantResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteGrantResponse = DeleteGrantResponses[keyof DeleteGrantResponses];
+
+export type UpdateGrantData = {
+    body: GrantPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Grant Id
+         */
+        grant_id: string;
+    };
+    query?: never;
+    url: '/grants/{grant_id}';
+};
+
+export type UpdateGrantErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes access by organization
+     */
+    403: unknown;
+    /**
+     * No such grant
+     */
+    404: unknown;
+    /**
+     * The grantee has a grant on this organization already, or the grant changed: read it again
+     */
+    409: unknown;
+    /**
+     * Unknown or inactive person, team or organization, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateGrantResponses = {
+    /**
+     * Successful Response
+     */
+    200: Grant;
+};
+
+export type UpdateGrantResponse = UpdateGrantResponses[keyof UpdateGrantResponses];
 
 export type HealthzData = {
     body?: never;
@@ -3353,6 +3924,37 @@ export type MeResponses = {
 };
 
 export type MeResponse = MeResponses[keyof MeResponses];
+
+export type MyOrganizationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/me/organizations';
+};
+
+export type MyOrganizationsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type MyOrganizationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MyOrganizations;
+};
+
+export type MyOrganizationsResponse = MyOrganizationsResponses[keyof MyOrganizationsResponses];
 
 export type MyRightsData = {
     body?: never;
@@ -4121,7 +4723,7 @@ export type CreateRelationshipErrors = {
      */
     401: unknown;
     /**
-     * Your roles do not allow this action on this class (see `GET /me/rights`)
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
      */
     403: unknown;
     /**
@@ -4187,7 +4789,7 @@ export type DeleteRelationshipErrors = {
      */
     401: unknown;
     /**
-     * Your roles do not allow this action on this class (see `GET /me/rights`)
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
      */
     403: unknown;
     /**
@@ -4982,3 +5584,97 @@ export type UpdateTeamMemberResponses = {
 };
 
 export type UpdateTeamMemberResponse = UpdateTeamMemberResponses[keyof UpdateTeamMemberResponses];
+
+export type GetWriteScopeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/write-scope';
+};
+
+export type GetWriteScopeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetWriteScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: WriteScope;
+};
+
+export type GetWriteScopeResponse = GetWriteScopeResponses[keyof GetWriteScopeResponses];
+
+export type SetWriteScopeData = {
+    body: WriteScopeIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/write-scope';
+};
+
+export type SetWriteScopeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes access by organization
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetWriteScopeError = SetWriteScopeErrors[keyof SetWriteScopeErrors];
+
+export type SetWriteScopeResponses = {
+    /**
+     * Successful Response
+     */
+    200: WriteScope;
+};
+
+export type SetWriteScopeResponse = SetWriteScopeResponses[keyof SetWriteScopeResponses];

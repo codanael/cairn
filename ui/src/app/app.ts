@@ -21,6 +21,7 @@ import { statusTitle } from './title';
           <a routerLink="/people" routerLinkActive="current" ariaCurrentWhenActive="page">People</a>
           <a routerLink="/jobs" routerLinkActive="current" ariaCurrentWhenActive="page">Jobs</a>
           <a routerLink="/rights" routerLinkActive="current" ariaCurrentWhenActive="page">Rights</a>
+          <a routerLink="/access" routerLinkActive="current" ariaCurrentWhenActive="page">Access</a>
           @if (apiLog()) {
             <a routerLink="/api-log" routerLinkActive="current" ariaCurrentWhenActive="page">API log</a>
           }
