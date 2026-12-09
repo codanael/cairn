@@ -51,7 +51,7 @@ export type AccessChange = {
     /**
      * For `grant`
      */
-    organization: OrganizationRef | null;
+    organization: CairnCmdbApiOrganizationRef | null;
     /**
      * Reason
      */
@@ -324,6 +324,46 @@ export type AttributePatch = {
      * Ref Class
      */
     ref_class?: string | null;
+};
+
+/**
+ * BatchResult
+ */
+export type BatchResult = {
+    /**
+     * Accepted
+     *
+     * Records in the batch
+     */
+    accepted: number;
+    /**
+     * Changed
+     *
+     * Records whose content changed
+     */
+    changed: number;
+    /**
+     * New
+     *
+     * Records first seen in this run
+     */
+    new: number;
+    /**
+     * Received
+     *
+     * Records of the run so far, every batch together
+     */
+    received: number;
+    /**
+     * Run Id
+     */
+    run_id: number;
+    /**
+     * Written
+     *
+     * Records stored or changed by the batch; 0 when it was sent before
+     */
+    written: number;
 };
 
 /**
@@ -840,6 +880,28 @@ export type ChangeSet = {
      * Ticket Ref
      */
     ticket_ref: string | null;
+};
+
+/**
+ * ChangeSetRef
+ */
+export type ChangeSetRef = {
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * Origin
+     */
+    origin: string | null;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Ticket
+     */
+    ticket: string | null;
 };
 
 /**
@@ -1503,7 +1565,7 @@ export type Grant = {
      * Level
      */
     level: 'read' | 'write' | 'overseer';
-    organization: OrganizationRef;
+    organization: CairnCmdbApiOrganizationRef;
     /**
      * Row Version
      */
@@ -2110,6 +2172,28 @@ export type LastJob = {
      * State
      */
     state: 'queued' | 'running' | 'done' | 'failed';
+};
+
+/**
+ * LastRun
+ */
+export type LastRun = {
+    /**
+     * Ended At
+     */
+    ended_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * State
+     */
+    state: 'open' | 'loaded' | 'matching' | 'planned' | 'applying' | 'done' | 'held' | 'failed' | 'cancelled';
 };
 
 /**
@@ -3231,24 +3315,6 @@ export type OrganizationPatch = {
 };
 
 /**
- * OrganizationRef
- */
-export type OrganizationRef = {
-    /**
-     * Active
-     */
-    active: boolean;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Name
-     */
-    name: string;
-};
-
-/**
  * PartyContact
  *
  * A role of a person or a team on a CI.
@@ -3824,6 +3890,48 @@ export type ReadScopeIn = {
      * Checked
      */
     checked: boolean;
+};
+
+/**
+ * RecordBatch
+ */
+export type RecordBatch = {
+    /**
+     * Records
+     */
+    records: Array<RecordIn>;
+};
+
+/**
+ * RecordIn
+ */
+export type RecordIn = {
+    /**
+     * Key
+     *
+     * The id of the record in the source
+     */
+    key: string;
+    /**
+     * Links
+     */
+    links?: Array<{
+        [key: string]: JsonValue;
+    }>;
+    /**
+     * Payload
+     *
+     * The record as the source gives it
+     */
+    payload: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Type
+     *
+     * e.g. `vm`, `host`, `person`
+     */
+    type: string;
 };
 
 /**
@@ -4407,6 +4515,152 @@ export type RoleInfo = {
 };
 
 /**
+ * Run
+ */
+export type Run = {
+    /**
+     * Counts
+     */
+    counts: {
+        [key: string]: number;
+    };
+    /**
+     * Ended At
+     */
+    ended_at: string | null;
+    /**
+     * Expected
+     *
+     * Records by type the source said it sent
+     */
+    expected: {
+        [key: string]: number;
+    } | null;
+    /**
+     * Full
+     */
+    full: boolean;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Loaded At
+     */
+    loaded_at: string | null;
+    /**
+     * Message
+     *
+     * Why the run failed or was cancelled
+     */
+    message: string | null;
+    /**
+     * Mode
+     */
+    mode: 'auto' | 'review';
+    /**
+     * Received
+     *
+     * Records by type that arrived (filled when completed)
+     */
+    received: {
+        [key: string]: number;
+    };
+    /**
+     * Record Types
+     */
+    record_types: Array<string>;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * Started By
+     */
+    started_by: string;
+    /**
+     * State
+     */
+    state: 'open' | 'loaded' | 'matching' | 'planned' | 'applying' | 'done' | 'held' | 'failed' | 'cancelled';
+    /**
+     * Uid
+     *
+     * The request id of every change set the run writes
+     */
+    uid: string;
+};
+
+/**
+ * RunComplete
+ */
+export type RunComplete = {
+    /**
+     * Counts
+     *
+     * Records sent by type; a type with none may be left out
+     */
+    counts: {
+        [key: string]: unknown | number;
+    };
+};
+
+/**
+ * RunIn
+ */
+export type RunIn = {
+    /**
+     * Full
+     *
+     * The source sends its whole list of `record_types`: missing records can be found
+     */
+    full?: boolean;
+    /**
+     * Mode
+     *
+     * `review`: wait for a person after the plan (later steps)
+     */
+    mode?: 'auto' | 'review';
+    /**
+     * Record Types
+     */
+    record_types?: Array<string>;
+};
+
+/**
+ * RunPage
+ */
+export type RunPage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<Run>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     *
+     * True when older runs match too: ask again with `offset` + `limit`
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
  * Schedule
  */
 export type Schedule = {
@@ -4558,6 +4812,317 @@ export type SinglePointOfFailure = {
      * True when the single point of failure is a CI of an organization you may not read (ADR 0017): then `single_point_of_failure` is null. Only present when true
      */
     single_point_of_failure_hidden?: boolean;
+};
+
+/**
+ * Source
+ */
+export type Source = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Its settings; only for administrators
+     */
+    config: SourceConfig | null;
+    /**
+     * Connector
+     */
+    connector: 'ldap' | 'vcenter' | 'openshift' | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * First Run Approved
+     */
+    first_run_approved: boolean;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     */
+    kind: 'manual' | 'file' | 'push' | 'connector';
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Its latest run, when you may read its runs
+     */
+    last_run: LastRun | null;
+    /**
+     * Missing Grace Runs
+     */
+    missing_grace_runs: number;
+    /**
+     * On Missing
+     */
+    on_missing: 'nothing' | 'mark' | 'retire' | 'delete';
+    /**
+     * Null when you may not read the organization
+     */
+    organization: CairnReconApiOrganizationRef | null;
+    /**
+     * Priority
+     */
+    priority: number;
+    /**
+     * Roles
+     */
+    roles: Array<string>;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Stale After Hours
+     */
+    stale_after_hours: number | null;
+    /**
+     * Stop Create Pct
+     */
+    stop_create_pct: number | null;
+    /**
+     * Stop Min Records Pct
+     */
+    stop_min_records_pct: number | null;
+    /**
+     * Stop Missing Pct
+     */
+    stop_missing_pct: number | null;
+    /**
+     * Stop Update Pct
+     */
+    stop_update_pct: number | null;
+    /**
+     * Subject
+     */
+    subject: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * SourceChange
+ */
+export type SourceChange = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Null for a change made without a change set (a migration)
+     */
+    change_set: ChangeSetRef | null;
+    /**
+     * Diff
+     *
+     * `{"field": [old, new]}`
+     */
+    diff: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Kind
+     *
+     * `source`: the source; `config`: its settings
+     */
+    kind: 'source' | 'config';
+    /**
+     * Op
+     */
+    op: 'I' | 'U' | 'D';
+};
+
+/**
+ * SourceConfig
+ *
+ * Connection settings of a connector. Never a password or a token: name the secret instead.
+ */
+export type SourceConfig = {
+    /**
+     * Secret Name
+     *
+     * The name of the secret the worker reads (a mounted file or a variable)
+     */
+    secret_name?: string | null;
+    /**
+     * Settings
+     *
+     * e.g. the URL, base DN, filters
+     */
+    settings?: {
+        [key: string]: JsonValue;
+    };
+};
+
+/**
+ * SourceIn
+ */
+export type SourceIn = {
+    /**
+     * Code
+     *
+     * Never changes
+     */
+    code: string;
+    config?: SourceConfig | null;
+    /**
+     * Connector
+     *
+     * Only for the kind `connector`, and required there
+     */
+    connector?: 'ldap' | 'vcenter' | 'openshift' | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Kind
+     */
+    kind: 'file' | 'push' | 'connector';
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Missing Grace Runs
+     */
+    missing_grace_runs?: number;
+    /**
+     * On Missing
+     */
+    on_missing?: 'nothing' | 'mark' | 'retire' | 'delete';
+    /**
+     * Organization Id
+     *
+     * Default owner organization of the items the source creates
+     */
+    organization_id: string;
+    /**
+     * Priority
+     *
+     * Lower wins; default 50 for files, 100 for the others
+     */
+    priority?: number | null;
+    /**
+     * Roles
+     *
+     * The roles its runs write with
+     */
+    roles?: Array<'admin' | 'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'>;
+    /**
+     * Stale After Hours
+     */
+    stale_after_hours?: number | null;
+    /**
+     * Stop Create Pct
+     */
+    stop_create_pct?: number | null;
+    /**
+     * Stop Min Records Pct
+     */
+    stop_min_records_pct?: number | null;
+    /**
+     * Stop Missing Pct
+     */
+    stop_missing_pct?: number | null;
+    /**
+     * Stop Update Pct
+     */
+    stop_update_pct?: number | null;
+    /**
+     * Subject
+     */
+    subject?: string | null;
+};
+
+/**
+ * SourcePatch
+ *
+ * Changes to a source: only the fields sent change. The code and the kind never change.
+ */
+export type SourcePatch = {
+    /**
+     * Replaces the settings
+     */
+    config?: SourceConfig | null;
+    /**
+     * Connector
+     */
+    connector?: 'ldap' | 'vcenter' | 'openshift' | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean | null;
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Missing Grace Runs
+     */
+    missing_grace_runs?: number | null;
+    /**
+     * On Missing
+     */
+    on_missing?: 'nothing' | 'mark' | 'retire' | 'delete' | null;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Priority
+     */
+    priority?: number | null;
+    /**
+     * Roles
+     */
+    roles?: Array<'admin' | 'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'> | null;
+    /**
+     * Row Version
+     *
+     * Change it only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+    /**
+     * Stale After Hours
+     */
+    stale_after_hours?: number | null;
+    /**
+     * Stop Create Pct
+     */
+    stop_create_pct?: number | null;
+    /**
+     * Stop Min Records Pct
+     */
+    stop_min_records_pct?: number | null;
+    /**
+     * Stop Missing Pct
+     */
+    stop_missing_pct?: number | null;
+    /**
+     * Stop Update Pct
+     */
+    stop_update_pct?: number | null;
+    /**
+     * Subject
+     */
+    subject?: string | null;
 };
 
 /**
@@ -5040,6 +5605,38 @@ export type WriteScopeIn = {
      * Checked
      */
     checked: boolean;
+};
+
+/**
+ * OrganizationRef
+ */
+export type CairnCmdbApiOrganizationRef = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * OrganizationRef
+ */
+export type CairnReconApiOrganizationRef = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
 };
 
 export type ListApiCallsData = {
@@ -11314,6 +11911,645 @@ export type RightsHistoryResponses = {
 };
 
 export type RightsHistoryResponse = RightsHistoryResponses[keyof RightsHistoryResponses];
+
+export type ListSourcesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/sources';
+};
+
+export type ListSourcesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListSourcesResponses = {
+    /**
+     * Response List Sources
+     *
+     * Successful Response
+     */
+    200: Array<Source>;
+};
+
+export type ListSourcesResponse = ListSourcesResponses[keyof ListSourcesResponses];
+
+export type CreateSourceData = {
+    body: SourceIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/sources';
+};
+
+export type CreateSourceErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators change sources and read their history
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * The code is taken, or the source changed since `row_version` (read it again)
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. the run is not open, the source is off), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateSourceResponses = {
+    /**
+     * Successful Response
+     */
+    201: Source;
+};
+
+export type CreateSourceResponse = CreateSourceResponses[keyof CreateSourceResponses];
+
+export type GetSourceData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/sources/{code}';
+};
+
+export type GetSourceErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetSourceError = GetSourceErrors[keyof GetSourceErrors];
+
+export type GetSourceResponses = {
+    /**
+     * Successful Response
+     */
+    200: Source;
+};
+
+export type GetSourceResponse = GetSourceResponses[keyof GetSourceResponses];
+
+export type UpdateSourceData = {
+    body: SourcePatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/sources/{code}';
+};
+
+export type UpdateSourceErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators change sources and read their history
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * The code is taken, or the source changed since `row_version` (read it again)
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. the run is not open, the source is off), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateSourceResponses = {
+    /**
+     * Successful Response
+     */
+    200: Source;
+};
+
+export type UpdateSourceResponse = UpdateSourceResponses[keyof UpdateSourceResponses];
+
+export type SourceHistoryData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/sources/{code}/history';
+};
+
+export type SourceHistoryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only administrators change sources and read their history
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SourceHistoryError = SourceHistoryErrors[keyof SourceHistoryErrors];
+
+export type SourceHistoryResponses = {
+    /**
+     * Response Source History
+     *
+     * Successful Response
+     */
+    200: Array<SourceChange>;
+};
+
+export type SourceHistoryResponse = SourceHistoryResponses[keyof SourceHistoryResponses];
+
+export type OpenRunData = {
+    body: RunIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/sources/{code}/runs';
+};
+
+export type OpenRunErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the client of the source (role `importer`, the source's subject) or an administrator sends records
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * A rule is broken (e.g. the run is not open, the source is off), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type OpenRunResponses = {
+    /**
+     * Successful Response
+     */
+    201: Run;
+};
+
+export type OpenRunResponse = OpenRunResponses[keyof OpenRunResponses];
+
+export type AbortRunData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+        /**
+         * Run Id
+         */
+        run_id: number;
+    };
+    query?: never;
+    url: '/sources/{code}/runs/{run_id}/abort';
+};
+
+export type AbortRunErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the client of the source (role `importer`, the source's subject) or an administrator sends records
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * A rule is broken (e.g. the run is not open, the source is off), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AbortRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: Run;
+};
+
+export type AbortRunResponse = AbortRunResponses[keyof AbortRunResponses];
+
+export type CompleteRunData = {
+    body: RunComplete;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+        /**
+         * Run Id
+         */
+        run_id: number;
+    };
+    query?: never;
+    url: '/sources/{code}/runs/{run_id}/complete';
+};
+
+export type CompleteRunErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the client of the source (role `importer`, the source's subject) or an administrator sends records
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * The counts do not match what arrived: the run failed
+     */
+    409: unknown;
+    /**
+     * A rule is broken (e.g. the run is not open, the source is off), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CompleteRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: Run;
+};
+
+export type CompleteRunResponse = CompleteRunResponses[keyof CompleteRunResponses];
+
+export type SendRecordsData = {
+    body: RecordBatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+        /**
+         * Run Id
+         */
+        run_id: number;
+    };
+    query?: never;
+    url: '/sources/{code}/runs/{run_id}/records';
+};
+
+export type SendRecordsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the client of the source (role `importer`, the source's subject) or an administrator sends records
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * The body is larger than 10 MiB
+     */
+    413: unknown;
+    /**
+     * A rule is broken (e.g. the run is not open, the source is off), or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SendRecordsResponses = {
+    /**
+     * Successful Response
+     */
+    200: BatchResult;
+};
+
+export type SendRecordsResponse = SendRecordsResponses[keyof SendRecordsResponses];
+
+export type ListSyncRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Source
+         *
+         * Only the runs of this source (its code)
+         */
+        source?: string | null;
+        /**
+         * Run Id
+         *
+         * Only this run
+         */
+        run_id?: number | null;
+        /**
+         * State
+         *
+         * Only the runs in this state
+         */
+        state?: 'open' | 'loaded' | 'matching' | 'planned' | 'applying' | 'done' | 'held' | 'failed' | 'cancelled' | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/sync-runs';
+};
+
+export type ListSyncRunsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListSyncRunsError = ListSyncRunsErrors[keyof ListSyncRunsErrors];
+
+export type ListSyncRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunPage;
+};
+
+export type ListSyncRunsResponse = ListSyncRunsResponses[keyof ListSyncRunsResponses];
 
 export type ListTeamsData = {
     body?: never;

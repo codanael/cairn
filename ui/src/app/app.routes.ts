@@ -8,6 +8,7 @@ import { NotFound } from './not-found';
 import { SignInPage } from './title';
 import { mayUpdateCi } from './rights';
 import { partyWriters } from './party';
+import { sourceAdmins } from './sources-access';
 
 // Only the item list, the item page and the sign-in pages are in the first download. Every other page is loaded on
 // first use (`loadComponent`), so that the first download stays under the size budget of angular.json. A new page
@@ -15,6 +16,7 @@ import { partyWriters } from './party';
 const ciForm = () => import('./ci-form').then((m) => m.CiForm);
 const party = () => import('./party-pages');
 const catalog = () => import('./catalog-pages');
+const sources = () => import('./sources');
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -55,6 +57,11 @@ export const routes: Routes = [
   { path: 'lists', loadComponent: () => catalog().then((m) => m.LookupLists), title: 'Lists · Cairn' },
   { path: 'uniqueness-rules', loadComponent: () => catalog().then((m) => m.UniquenessRules), title: 'Uniqueness rules · Cairn' },
   { path: 'duplicates', loadComponent: () => catalog().then((m) => m.Duplicates), title: 'Possible duplicates · Cairn' },
+  // Sources of the reconciliation: one download for their pages.
+  { path: 'sources', loadComponent: () => sources().then((m) => m.Sources), title: 'Sources · Cairn' },
+  { path: 'sources/new', loadComponent: () => sources().then((m) => m.SourceForm), canActivate: [sourceAdmins], title: 'New source · Cairn' },
+  { path: 'sources/:code', loadComponent: () => sources().then((m) => m.SourceDetail), title: 'Source · Cairn' },
+  { path: 'sources/:code/edit', loadComponent: () => sources().then((m) => m.SourceForm), canActivate: [sourceAdmins], title: 'Edit source · Cairn' },
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },
