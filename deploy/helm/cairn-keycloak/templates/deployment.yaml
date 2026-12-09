@@ -7,6 +7,8 @@ metadata:
     {{- include "kc.labels" . | nindent 4 }}
 spec:
   replicas: 1
+  # Keep few old ReplicaSets: the sandbox allows 30 in the namespace, and each deploy adds one per Deployment.
+  revisionHistoryLimit: 2
   # One Keycloak with a local cache: stop the old pod before the new one starts, so two never share the database.
   strategy:
     type: Recreate
