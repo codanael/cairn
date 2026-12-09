@@ -1,5 +1,5 @@
 import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { AttributeDefinition, Ci, CiClass, CiCriticality, CiIn, EndOfSupportReport, ImportResult, CiPage, CiPatch, CiRelationship, Contact, ContactRole, ContactVersion, LifecycleState, LookupList, LookupValueIn, LookupValueOut, LookupValuePatch, Manufacturer, ManufacturerIn, ModelKinds, ModelRule, ModelRuleIn, PartyContact, ProductModel, ProductModelIn, ProductModelPatch, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
+import { AttributeDefinition, Ci, CiClass, CiCriticality, Dependencies, Graph, Impact, CiIn, EndOfSupportReport, ImportResult, CiPage, CiPatch, CiRelationship, Contact, ContactRole, ContactVersion, LifecycleState, LookupList, LookupValueIn, LookupValueOut, LookupValuePatch, Manufacturer, ManufacturerIn, ModelKinds, ModelRule, ModelRuleIn, PartyContact, ProductModel, ProductModelIn, ProductModelPatch, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
 import { ApiError, ApiService, Change, ProductModelQuery } from './api.service';
 import { routes } from './app.routes';
 import { CatalogApi } from './catalog-api';
@@ -184,6 +184,29 @@ export class FakeApi implements Partial<ApiService>, Partial<CatalogApi> {
   endOfSupport(withinDays = 180): Promise<EndOfSupportReport> {
     this.writes.push(['endOfSupport', withinDays]);
     return settle(this.eosReport);
+  }
+
+  /** Impact, dependencies and the graph (roadmap 2.5): nothing by default. */
+  impactAnswer: Impact | ApiError | null = null;
+  dependencyAnswer: Dependencies | ApiError | null = null;
+  /** The graph for an item, by its id; an empty graph of the item itself when missing. */
+  graphs = new Map<string, Graph | ApiError>();
+  graphCalls: unknown[][] = [];
+
+  impact(id: string): Promise<Impact> {
+    return settle(this.impactAnswer ?? { ci_id: id, max_depth: 10, impacted: [] });
+  }
+  dependencies(id: string): Promise<Dependencies> {
+    return settle(this.dependencyAnswer ?? { ci_id: id, max_depth: 10, dependencies: [] });
+  }
+  graph(id: string, direction: Graph['direction'], depth: number, maxNodes: number): Promise<Graph> {
+    this.graphCalls.push([id, direction, depth, maxNodes]);
+    const empty: Graph = {
+      ci_id: id, direction, max_depth: depth, max_nodes: maxNodes, total: 0, hidden: 0, truncated: false,
+      nodes: [{ key: id, id, name: 'x', class: 'server', hidden: false, impact_depth: 0, dependency_depth: 0 }],
+      edges: [],
+    };
+    return settle(this.graphs.get(id) ?? empty);
   }
 
   private write<T>(call: unknown[], result: T): Promise<T> {

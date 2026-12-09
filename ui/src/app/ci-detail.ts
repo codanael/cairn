@@ -9,6 +9,7 @@ import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
 import { CiContacts } from './ci-contacts';
+import { CiImpact } from './ci-impact';
 import { RelAdd } from './rel-add';
 import { Markdown } from './markdown';
 import {
@@ -37,7 +38,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, ChangeFields, CiContacts, Markdown],
+  imports: [DatePipe, RouterLink, RelAdd, ChangeFields, CiContacts, Markdown, CiImpact],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -46,15 +47,18 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (ci(); as c) {
       <h1>{{ c.name }}</h1>
-      @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && (rights.can('update', c.class) || rights.can('delete', c.class))) {
-        <div class="actions">
+      <div class="actions">
+        @if (!c.deleted_at && rights.canWriteOrg(c.organization_id)) {
           @if (rights.can('update', c.class)) {
             <a [routerLink]="['/cis', c.id, 'edit']">Edit</a>
           }
           @if (!confirmDelete() && rights.can('delete', c.class)) {
             <button type="button" id="delete-ci" (click)="askDelete()">Delete</button>
           }
-        </div>
+        }
+        <button type="button" id="print-ci" (click)="print()">Print</button>
+      </div>
+      @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && rights.can('delete', c.class)) {
         @if (confirmDelete()) {
           <form class="edit confirm" (submit)="remove($event, c)" novalidate aria-labelledby="del-title">
             <h2 id="del-title" tabindex="-1">Delete {{ c.name }}?</h2>
@@ -224,6 +228,13 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
         (changed)="refresh(c.id)"
       />
 
+      @if (!c.deleted_at) {
+        <!-- A chunk of its own: the graph is only needed on this page. -->
+        @defer (on immediate) {
+          <app-ci-impact [ciId]="c.id" [ciName]="c.name" [view]="view()" />
+        }
+      }
+
       <h2>History</h2>
       @switch (history().state) {
         @case ('loading') {
@@ -279,6 +290,8 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
 export class CiDetail {
   /** The `:id` of the route. */
   readonly id = input.required<string>();
+  /** The `view` query parameter: `impact` or `dependencies` opens that view (see CiImpact). */
+  readonly view = input<string | undefined>(undefined);
 
   private readonly api = inject(ApiService);
   private readonly title = inject(Title);
@@ -328,6 +341,11 @@ export class CiDetail {
 
   protected sectionError(section: Section<unknown>): string {
     return section.state === 'error' ? section.message : '';
+  }
+
+  /** Print the page as it is shown (the browser can also save it as a PDF file). */
+  protected print(): void {
+    window.print();
   }
 
   protected askDelete(): void {

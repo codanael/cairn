@@ -290,6 +290,139 @@ select case when (select count(*) from cmdb.ci, failing where id = any(failing.i
 end
 """
 
+# Every CI this one depends on, transitively, once each, with depth, path and the relationship types crossed: the CIs
+# whose failure impacts it (cmdb.depends_on_set, migration 0021, the reverse of the impact walk). As for IMPACT, the
+# walk runs on the full graph (`cmdb.impacted_by_set_full` with the direction `dependencies`, as the owner), and this
+# statement, as the caller, keeps what the caller may see: CIs of other organizations are only counted (`hidden`), and
+# their ids in a path are null. Null (404) when the CI does not exist, is deleted or is hidden.
+DEPENDENCIES = """
+with walk as materialized (
+    select i.ci_id, i.depth, i.path, i.via
+    from cmdb.impacted_by_set_full(array[%(id)s::uuid], %(max_depth)s, 'dependencies') i),
+shown as (
+    select i.ci_id, i.depth, i.path, i.via, c.name, k.code
+    from walk i join cmdb.ci c on c.id = i.ci_id join cmdb.ci_class k on k.id = c.class_id)
+select case when exists (select 1 from cmdb.ci where id = %(id)s and deleted_at is null) then
+    (select jsonb_build_object(
+        'ci_id', %(id)s::uuid, 'max_depth', %(max_depth)s::int,
+        'hidden', (select count(*) from walk) - (select count(*) from shown),
+        'dependencies', coalesce(jsonb_agg(jsonb_build_object(
+            'id', i.ci_id, 'name', i.name, 'class', i.code, 'depth', i.depth,
+            'path', (select jsonb_agg(case when exists (select 1 from cmdb.ci v where v.id = u.id) then to_jsonb(u.id)
+                                           else 'null'::jsonb end order by u.n)
+                     from unnest(i.path) with ordinality as u(id, n)),
+            'via', i.via)
+            order by i.depth, i.name, i.ci_id), '[]'::jsonb))
+     from shown i)
+end
+"""
+
+# The impact and the dependencies of a CI as a graph to draw: nodes and edges, at most `max_nodes` nodes (the CI
+# itself included). `direction` is `impact`, `dependencies` or `both`. The walks are those of IMPACT and DEPENDENCIES
+# (full graph, as the owner); the rest runs as the caller:
+# - `reached`: every CI of the walks once, with its depth on each side (null when not reached on that side).
+# - `kept`: the nearest CIs first, the CIs the caller may read before the others at the same depth, then by name. A CI
+#   of another organization is a node without id, name or class; its key (`hidden-1`, ...) holds only within this
+#   answer (ADR 0017: shown as "an item of another organization", never opened).
+# - Edges say "impact flows from `from` to `to`" (`to` depends on `from`), between kept nodes. Between two CIs the
+#   caller may read: every live relationship along which impact flows (`cmdb.rel_flow`), read as the caller. With a
+#   hidden end: only the step of the walk that reached the CI (its path), without the relationship.
+# - `total` and `hidden` count every CI of the walks, kept or not; `truncated` says some were left out.
+# Null (404) when the CI does not exist, is deleted or is hidden.
+GRAPH = """
+with
+walk as materialized (
+    select 'impact'::text as side, i.ci_id, i.depth, i.path, i.via
+    from cmdb.impacted_by_set_full(array[%(id)s::uuid], %(max_depth)s, 'impact') i
+    where %(direction)s::text in ('impact', 'both')
+    union all
+    select 'dependencies'::text, d.ci_id, d.depth, d.path, d.via
+    from cmdb.impacted_by_set_full(array[%(id)s::uuid], %(max_depth)s, 'dependencies') d
+    where %(direction)s::text in ('dependencies', 'both')),
+root as (
+    select c.id, c.name, k.code as class
+    from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
+    where c.id = %(id)s and c.deleted_at is null),
+reached as (
+    select w.ci_id,
+           min(w.depth) filter (where w.side = 'impact') as impact_depth,
+           min(w.depth) filter (where w.side = 'dependencies') as dependency_depth,
+           min(w.depth) as depth
+    from walk w
+    where w.ci_id <> %(id)s
+    group by w.ci_id),
+seen as (
+    select r.ci_id, r.impact_depth, r.dependency_depth, r.depth, c.id is not null as visible, c.name, k.code as class
+    from reached r
+    left join cmdb.ci c on c.id = r.ci_id
+    left join cmdb.ci_class k on k.id = c.class_id),
+ranked as (
+    select s.*, row_number() over (order by s.depth, s.visible desc, lower(s.name), s.ci_id) as n from seen s),
+kept as (
+    select r.*, case when r.visible then r.ci_id::text
+                     else 'hidden-' || row_number() over (partition by r.visible order by r.n) end as key
+    from ranked r
+    where r.n < %(max_nodes)s),
+-- the nodes the caller may read, the CI itself included, by id
+readable as (
+    select k.ci_id as id, k.key from kept k where k.visible
+    union all
+    select r.id, r.id::text from root r),
+everyone as (
+    select k.ci_id as id, k.key from kept k
+    union all
+    select r.id, r.id::text from root r),
+rel_edges as (
+    select case when f.impact_flows = 'to_source' then b.key else a.key end as from_key,
+           case when f.impact_flows = 'to_source' then a.key else b.key end as to_key,
+           t.code as rel_type
+    from cmdb.ci_rel r
+    join readable a on a.id = r.source_ci_id
+    join readable b on b.id = r.target_ci_id
+    join cmdb.ci s on s.id = r.source_ci_id
+    join cmdb.ci g on g.id = r.target_ci_id
+    join cmdb.rel_flow f on f.rel_type_id = r.rel_type_id and f.source_class_id = s.class_id
+                        and f.target_class_id = g.class_id and f.impact_flows <> 'none'
+    join cmdb.rel_type t on t.id = r.rel_type_id
+    where r.deleted_at is null),
+-- the step of the walk that reached each CI: from the one before it on its path
+steps as (
+    select w.side, w.path[cardinality(w.path) - 1] as before, w.ci_id, w.via[cardinality(w.via)] as rel_type
+    from walk w),
+hidden_edges as (
+    select case when s.side = 'impact' then p.key else c.key end as from_key,
+           case when s.side = 'impact' then c.key else p.key end as to_key,
+           s.rel_type
+    from steps s
+    join everyone p on p.id = s.before
+    join everyone c on c.id = s.ci_id
+    where not exists (select 1 from readable x where x.id = s.before)
+       or not exists (select 1 from readable x where x.id = s.ci_id)),
+edges as (
+    select from_key, to_key, rel_type from rel_edges
+    union
+    select from_key, to_key, rel_type from hidden_edges)
+select case when exists (select 1 from root) then jsonb_build_object(
+    'ci_id', %(id)s::uuid, 'direction', %(direction)s::text, 'max_depth', %(max_depth)s::int,
+    'max_nodes', %(max_nodes)s::int,
+    'total', (select count(*) from reached),
+    'hidden', (select count(*) from seen where not visible),
+    'truncated', (select count(*) from reached) > (select count(*) from kept),
+    'nodes', (select jsonb_build_array(jsonb_build_object(
+                  'key', r.id::text, 'id', r.id, 'name', r.name, 'class', r.class, 'hidden', false,
+                  'impact_depth', case when %(direction)s::text in ('impact', 'both') then 0 end,
+                  'dependency_depth', case when %(direction)s::text in ('dependencies', 'both') then 0 end))
+              from root r)
+             || coalesce((select jsonb_agg(jsonb_build_object(
+                  'key', k.key, 'id', case when k.visible then k.ci_id end, 'name', k.name, 'class', k.class,
+                  'hidden', not k.visible, 'impact_depth', k.impact_depth, 'dependency_depth', k.dependency_depth)
+                  order by k.n) from kept k), '[]'::jsonb),
+    'edges', (select coalesce(jsonb_agg(jsonb_build_object('from', e.from_key, 'to', e.to_key, 'rel_type', e.rel_type)
+                                        order by e.from_key, e.to_key, e.rel_type), '[]'::jsonb)
+              from edges e))
+end
+"""
+
 # Applications and business services that stop, or may stop (unknown), when one host, node or datacenter fails.
 # Read isolation (migration 0016): the report runs on the full graph (`*_full`) and keeps the items the caller may
 # see. A single point of failure of another organization is not named (`single_point_of_failure_hidden`), and the

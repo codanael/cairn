@@ -1107,6 +1107,68 @@ export type ContactVersion = {
 };
 
 /**
+ * Dependencies
+ */
+export type Dependencies = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Dependencies
+     *
+     * The CIs you may read whose failure impacts this CI, nearest first
+     */
+    dependencies: Array<DependencyCi>;
+    /**
+     * Hidden
+     *
+     * Dependencies of organizations you may not read: counted, not listed (ADR 0017). Only present when there are some
+     */
+    hidden?: number;
+    /**
+     * Max Depth
+     */
+    max_depth: number;
+};
+
+/**
+ * DependencyCI
+ */
+export type DependencyCi = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Depth
+     *
+     * Number of relationships between this CI and the one it serves (shortest route)
+     */
+    depth: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Path
+     *
+     * CI ids from the CI asked about to this one, both included; null for a CI of an organization you may not read
+     */
+    path: Array<string | null>;
+    /**
+     * Via
+     *
+     * Relationship types crossed along the path
+     */
+    via: Array<string>;
+};
+
+/**
  * EffectiveRights
  */
 export type EffectiveRights = {
@@ -1297,6 +1359,132 @@ export type Grantee = {
      * The name of the person or team, or the subject of a machine client
      */
     name: string;
+};
+
+/**
+ * Graph
+ *
+ * The impact and the dependencies of a CI as nodes and edges, to draw.
+ */
+export type Graph = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Direction
+     */
+    direction: 'impact' | 'dependencies' | 'both';
+    /**
+     * Edges
+     *
+     * Impact flows from `from` to `to`
+     */
+    edges: Array<GraphEdge>;
+    /**
+     * Hidden
+     *
+     * How many of them belong to organizations you may not read (ADR 0017)
+     */
+    hidden: number;
+    /**
+     * Max Depth
+     */
+    max_depth: number;
+    /**
+     * Max Nodes
+     */
+    max_nodes: number;
+    /**
+     * Nodes
+     *
+     * The CI asked about first, then the nearest CIs
+     */
+    nodes: Array<GraphNode>;
+    /**
+     * Total
+     *
+     * Number of CIs reached by the walk (the CI asked about not counted), kept or not
+     */
+    total: number;
+    /**
+     * Truncated
+     *
+     * True when some CIs were left out to keep at most `max_nodes` nodes
+     */
+    truncated: boolean;
+};
+
+/**
+ * GraphEdge
+ */
+export type GraphEdge = {
+    /**
+     * From
+     *
+     * Key of the node whose failure impacts the other one
+     */
+    from: string;
+    /**
+     * Rel Type
+     *
+     * Code of the relationship type
+     */
+    rel_type: string;
+    /**
+     * To
+     *
+     * Key of the node that depends on `from`
+     */
+    to: string;
+};
+
+/**
+ * GraphNode
+ */
+export type GraphNode = {
+    /**
+     * Class
+     *
+     * Null for a hidden CI
+     */
+    class: string | null;
+    /**
+     * Dependency Depth
+     *
+     * Depth in the dependencies of the CI asked about (0 for that CI); null when that CI does not depend on it
+     */
+    dependency_depth: number | null;
+    /**
+     * Hidden
+     *
+     * A CI of an organization you may not read (ADR 0017)
+     */
+    hidden: boolean;
+    /**
+     * Id
+     *
+     * The CI id; null for a hidden CI
+     */
+    id: string | null;
+    /**
+     * Impact Depth
+     *
+     * Depth in the impact of the CI asked about (0 for that CI); null when its failure does not reach it
+     */
+    impact_depth: number | null;
+    /**
+     * Key
+     *
+     * The key of the node in this answer: the CI id, or `hidden-N` for a CI of an organization you may not read (only valid within this answer)
+     */
+    key: string;
+    /**
+     * Name
+     *
+     * Null for a hidden CI
+     */
+    name: string | null;
 };
 
 /**
@@ -4911,6 +5099,120 @@ export type CiCriticalityResponses = {
 };
 
 export type CiCriticalityResponse = CiCriticalityResponses[keyof CiCriticalityResponses];
+
+export type DependenciesData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: {
+        /**
+         * Max Depth
+         */
+        max_depth?: number;
+    };
+    url: '/cis/{ci_id}/dependencies';
+};
+
+export type DependenciesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DependenciesError = DependenciesErrors[keyof DependenciesErrors];
+
+export type DependenciesResponses = {
+    /**
+     * Successful Response
+     */
+    200: Dependencies;
+};
+
+export type DependenciesResponse = DependenciesResponses[keyof DependenciesResponses];
+
+export type CiGraphData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: {
+        /**
+         * Direction
+         */
+        direction?: 'impact' | 'dependencies' | 'both';
+        /**
+         * Depth
+         *
+         * How far to walk on each side
+         */
+        depth?: number;
+        /**
+         * Max Nodes
+         *
+         * The most nodes to return, this CI included
+         */
+        max_nodes?: number;
+    };
+    url: '/cis/{ci_id}/graph';
+};
+
+export type CiGraphErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiGraphError = CiGraphErrors[keyof CiGraphErrors];
+
+export type CiGraphResponses = {
+    /**
+     * Successful Response
+     */
+    200: Graph;
+};
+
+export type CiGraphResponse = CiGraphResponses[keyof CiGraphResponses];
 
 export type HistoryData = {
     body?: never;

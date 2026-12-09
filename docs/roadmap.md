@@ -74,6 +74,9 @@ No gap row, but later phases need them.
   (built on 2.8) [Rights limited to some organizations].
 - 2.5 Dependency analysis and a graph view of impact and dependencies, with a
   print layout [Dependency analysis; Graphical impact view; Print a CI page].
+  Done in migration 0021 ([ADR 0022](adr/0022-graph-of-impact-and-dependencies.md)):
+  dependencies as the reverse of impact, a bounded graph API, Impact and
+  Depends on views with a list and an SVG graph, and a print style sheet.
 - 2.6 Site, building and room classes [Locations].
 
 #### Tenancy

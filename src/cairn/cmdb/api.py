@@ -192,6 +192,79 @@ class Impact(BaseModel):
     )
 
 
+class DependencyCI(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    depth: int = Field(description="Number of relationships between this CI and the one it serves (shortest route)")
+    path: list[uuid.UUID | None] = Field(
+        description="CI ids from the CI asked about to this one, both included; null for a CI of an organization you "
+        "may not read"
+    )
+    via: list[str] = Field(description="Relationship types crossed along the path")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class Dependencies(BaseModel):
+    ci_id: uuid.UUID
+    max_depth: int
+    dependencies: list[DependencyCI] = Field(
+        description="The CIs you may read whose failure impacts this CI, nearest first"
+    )
+    hidden: int = Field(
+        default=0,
+        exclude_if=lambda v: v == 0,
+        description="Dependencies of organizations you may not read: counted, not listed (ADR 0017). Only present "
+        "when there are some",
+    )
+
+
+GraphDirection = Literal["impact", "dependencies", "both"]
+
+
+class GraphNode(BaseModel):
+    key: str = Field(
+        description="The key of the node in this answer: the CI id, or `hidden-N` for a CI of an organization you may "
+        "not read (only valid within this answer)"
+    )
+    id: uuid.UUID | None = Field(description="The CI id; null for a hidden CI")
+    name: str | None = Field(description="Null for a hidden CI")
+    class_: str | None = Field(alias="class", description="Null for a hidden CI")
+    hidden: bool = Field(description="A CI of an organization you may not read (ADR 0017)")
+    impact_depth: int | None = Field(
+        description="Depth in the impact of the CI asked about (0 for that CI); null when its failure does not reach it"
+    )
+    dependency_depth: int | None = Field(
+        description="Depth in the dependencies of the CI asked about (0 for that CI); null when that CI does not "
+        "depend on it"
+    )
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class GraphEdge(BaseModel):
+    from_: str = Field(alias="from", description="Key of the node whose failure impacts the other one")
+    to: str = Field(description="Key of the node that depends on `from`")
+    rel_type: str = Field(description="Code of the relationship type")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class Graph(BaseModel):
+    """The impact and the dependencies of a CI as nodes and edges, to draw."""
+
+    ci_id: uuid.UUID
+    direction: GraphDirection
+    max_depth: int
+    max_nodes: int
+    total: int = Field(description="Number of CIs reached by the walk (the CI asked about not counted), kept or not")
+    hidden: int = Field(description="How many of them belong to organizations you may not read (ADR 0017)")
+    truncated: bool = Field(description="True when some CIs were left out to keep at most `max_nodes` nodes")
+    nodes: list[GraphNode] = Field(description="The CI asked about first, then the nearest CIs")
+    edges: list[GraphEdge] = Field(description="Impact flows from `from` to `to`")
+
+
 class CISummary(BaseModel):
     """A CI as one row of a list."""
 
@@ -683,6 +756,41 @@ async def impact(
     async with store.session(request) as s:
         row = await s.fetch("impact", store.IMPACT, {"id": ids, "max_depth": max_depth})
     return Impact.model_validate(_or_404(row, "CI"))
+
+
+@router.get("/cis/{ci_id}/dependencies", operation_id="dependencies", responses={404: _ERRORS[404]})
+async def dependencies(
+    ci_id: uuid.UUID,
+    request: Request,
+    max_depth: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> Dependencies:
+    """Every CI this one depends on, transitively, once each, with depth and path: the CIs whose failure impacts it.
+
+    The reverse of `impact`: a relationship is followed against the direction impact flows for its type. A CI is
+    listed once, at its shortest depth, so cycles end.
+    """
+    async with store.session(request) as s:
+        row = await s.fetch("dependencies", store.DEPENDENCIES, {"id": ci_id, "max_depth": max_depth})
+    return Dependencies.model_validate(_or_404(row, "CI"))
+
+
+@router.get("/cis/{ci_id}/graph", operation_id="ci_graph", responses={404: _ERRORS[404]})
+async def ci_graph(
+    ci_id: uuid.UUID,
+    request: Request,
+    direction: GraphDirection = "both",
+    depth: Annotated[int, Query(ge=1, le=20, description="How far to walk on each side")] = 3,
+    max_nodes: Annotated[int, Query(ge=2, le=500, description="The most nodes to return, this CI included")] = 200,
+) -> Graph:
+    """The impact and the dependencies of a CI as a graph to draw: nodes (nearest first) and edges.
+
+    Bounded: at most `max_nodes` nodes; `truncated` says some were left out. A CI of an organization you may not
+    read is a node without id or name.
+    """
+    params = {"id": ci_id, "direction": direction, "max_depth": depth, "max_nodes": max_nodes}
+    async with store.session(request) as s:
+        row = await s.fetch("ci graph", store.GRAPH, params)
+    return Graph.model_validate(_or_404(row, "CI"))
 
 
 @router.get("/reports/single-points-of-failure", operation_id="single_points_of_failure")

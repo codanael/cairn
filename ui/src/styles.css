@@ -101,3 +101,47 @@ code { font-size: 0.9em; }
 .markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown blockquote { margin: 0 0 0.4rem; }
 .markdown blockquote { padding-left: 0.75rem; border-left: 3px solid var(--line); color: var(--muted); }
 .markdown pre { background: var(--soft); padding: 0.4rem 0.6rem; overflow-x: auto; }
+
+/* Impact and dependencies: the choice of view, the list, and the graph. */
+.views { display: flex; gap: 1.25rem; margin: 0.25rem 0 0.75rem; }
+.views a[aria-current] { font-weight: 700; text-decoration: none; color: var(--ink); }
+button.sort { font-size: inherit; font-weight: inherit; padding: 0; color: var(--ink); }
+th[aria-sort=ascending] button.sort::after { content: ' ▲'; font-size: 0.75em; }
+th[aria-sort=descending] button.sort::after { content: ' ▼'; font-size: 0.75em; }
+.hidden-count { color: var(--muted); }
+.graph { margin: 0.5rem 0 1rem; }
+.graph-canvas { display: block; width: 100%; height: 28rem; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: grab; touch-action: none; }
+.graph-canvas .edge { fill: none; stroke: #8a949e; stroke-width: 1.2; }
+.graph-canvas .node rect { fill: #fff; stroke: #8a949e; }
+.graph-canvas .node text { font-size: 12px; fill: var(--ink); }
+.graph-canvas .node a text { fill: var(--link); text-decoration: underline; }
+.graph-canvas .node a:focus-visible rect { stroke: #f0a000; stroke-width: 3; }
+.graph-canvas .node a { cursor: pointer; }
+/* The item the graph is about. */
+.graph-canvas .node.root rect { stroke: var(--ink); stroke-width: 2; }
+.graph-canvas .node.root text { font-weight: 700; }
+/* An item of another organization: no name, cannot be opened. */
+.graph-canvas .node.hidden rect { fill: var(--soft); stroke-dasharray: 4 3; }
+.graph-canvas .node.hidden text { fill: var(--muted); }
+.graph-canvas .expand { cursor: pointer; }
+.graph-canvas .expand rect { fill: var(--soft); stroke: #8a949e; }
+.graph-canvas .expand text { font-size: 13px; fill: var(--ink); }
+.graph-canvas .expand:focus-visible rect { stroke: #f0a000; stroke-width: 3; }
+.graph-canvas .expand:focus { outline: none; }
+
+/* Print: the content of the page, without the controls. A CI page prints its facts, attributes, relationships,
+   contacts, the open view of impact or dependencies (list and graph) and its history. */
+@media print {
+  .top, .skip, .actions, .views, .graph-controls, form, button:not(.sort), app-rel-add, .graph-canvas .expand { display: none !important; }
+  main { max-width: none; padding: 0; }
+  a { color: inherit; text-decoration: none; }
+  h2 { break-after: avoid; }
+  tr, .facts, .group { break-inside: avoid; }
+  button.sort { text-decoration: none; }
+  th[aria-sort] button.sort::after { content: none; }
+  .graph { break-inside: avoid; }
+  .graph-canvas { height: auto; max-height: 24cm; border: none; }
+  /* The whole graph, whatever was moved or zoomed on screen. */
+  .graph-canvas .viewport { transform: none !important; }
+  .graph-canvas .node a text { fill: var(--ink); text-decoration: none; }
+}

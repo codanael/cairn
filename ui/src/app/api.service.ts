@@ -6,6 +6,12 @@ import {
   listLookupLists,
   LookupList,
   listProductModels,
+  Dependencies,
+  Graph,
+  Impact,
+  ciGraph,
+  dependencies,
+  impact,
   CiCriticality,
   Contact,
   ContactRole,
@@ -443,6 +449,21 @@ export class ApiService {
       }
       throw e;
     }
+  }
+
+  /** Every item impacted if this one fails, nearest first. */
+  impact(id: string): Promise<Impact> {
+    return unwrap(() => impact({ path: { ci_id: id } }));
+  }
+
+  /** Every item this one depends on, nearest first. */
+  dependencies(id: string): Promise<Dependencies> {
+    return unwrap(() => dependencies({ path: { ci_id: id } }));
+  }
+
+  /** The impact or the dependencies of an item as nodes and edges to draw. */
+  graph(id: string, direction: Graph['direction'], depth: number, maxNodes: number): Promise<Graph> {
+    return unwrap(() => ciGraph({ path: { ci_id: id }, query: { direction, depth, max_nodes: maxNodes } }));
   }
 
   /** The business criticality of an item and the one that counts for it. */
