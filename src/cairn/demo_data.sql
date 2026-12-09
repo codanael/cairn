@@ -103,8 +103,8 @@ select k.id, v.name, 'active', v.attrs::jsonb, o.id, case v.name
     when 'demo-app-portal' then 'medium'
     when 'demo-app-crm' then 'medium' end
 from (values
-    ('datacenter', 'demo-dc-north', '{}'),
-    ('datacenter', 'demo-dc-south', '{}'),
+    ('datacenter', 'demo-dc-north', '{"city": "North Demo City", "country": "ZZ"}'),
+    ('datacenter', 'demo-dc-south', '{"city": "South Demo City", "country": "ZZ"}'),
     ('vmware_cluster', 'demo-cluster-vmware-01', '{"ha_enabled": true}'),
     ('server', 'demo-esx-01', '{"fqdn": "demo-esx-01.demo.invalid", "os_family": "linux", "cpu_count": 64, "memory_mb": 524288}'),
     ('server', 'demo-esx-02', '{"fqdn": "demo-esx-02.demo.invalid", "os_family": "linux", "cpu_count": 64, "memory_mb": 524288}'),

@@ -442,6 +442,14 @@
             "title": "Lifecycle",
             "type": "string"
           },
+          "location_path": {
+            "description": "The places the CI is in, from the outermost (a site) to the one it is located in directly (ADR 0019); empty when it is in no place. It stops below a place of an organization you may not read",
+            "items": {
+              "$ref": "#/components/schemas/CIRef"
+            },
+            "title": "Location Path",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2118,6 +2126,69 @@
           "is_operational"
         ],
         "title": "LifecycleState",
+        "type": "object"
+      },
+      "LocationNode": {
+        "description": "One place of the location tree (ADR 0019).",
+        "properties": {
+          "children": {
+            "description": "Places located directly in this one, in this list",
+            "title": "Children",
+            "type": "integer"
+          },
+          "class": {
+            "description": "`site`, `building`, `floor`, `room`, `datacenter` or another class under `location`",
+            "title": "Class",
+            "type": "string"
+          },
+          "depth": {
+            "description": "0 for a root, 1 for the places in it, and so on",
+            "title": "Depth",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "description": "Other configuration items located directly in this place, that you may read",
+            "title": "Items",
+            "type": "integer"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The place it is located in; null for a root, or when that place is of an organization you may not read",
+            "title": "Parent Id"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "lifecycle",
+          "parent_id",
+          "depth",
+          "children",
+          "items"
+        ],
+        "title": "LocationNode",
         "type": "object"
       },
       "Me": {
@@ -7852,6 +7923,46 @@
           }
         ],
         "summary": "List Lifecycle States",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/locations/tree": {
+      "get": {
+        "description": "Every place (site, building, floor, room, datacenter), depth first, places by name under the place they are\nlocated in. Places of organizations you may not read are left out.",
+        "operationId": "location_tree",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocationNode"
+                  },
+                  "title": "Response Location Tree",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Location Tree",
         "tags": [
           "cmdb"
         ]

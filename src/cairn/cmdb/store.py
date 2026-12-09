@@ -154,13 +154,34 @@ async def session(
         raise answer from exc
 
 
+# The places a CI is in (migration 0018, ADR 0019), from the outermost (a site) to the one it is located in directly:
+# a walk up the live `located_in` relationships of the CI `c`. It runs as the caller: a relationship to a place the
+# caller may not read is hidden (migration 0016), so the path stops below that place. A CI is in one place at most
+# (rule max_targets 1); the walk stops at a cycle and after 20 levels.
+_LOCATION_PATH = """
+    (with recursive up(id, n, seen) as (
+         select r.target_ci_id, 1, array[c.id, r.target_ci_id]
+         from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id and t.code = 'located_in'
+         where r.source_ci_id = c.id and r.deleted_at is null
+         union all
+         select r.target_ci_id, u.n + 1, u.seen || r.target_ci_id
+         from up u
+         join cmdb.ci_rel r on r.source_ci_id = u.id and r.deleted_at is null
+         join cmdb.rel_type t on t.id = r.rel_type_id and t.code = 'located_in'
+         where r.target_ci_id <> all (u.seen) and u.n < 20)
+     select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'class', lk.code) order by u.n desc),
+                     '[]'::jsonb)
+     from up u join cmdb.ci l on l.id = u.id and l.deleted_at is null join cmdb.ci_class lk on lk.id = l.class_id)
+"""
+
 # The name of the owner organization comes from `party.organization_name()`, which the party module publishes
 # (ADR 0003); it also sees a default organization that the insert of this statement has just created.
-CI_COLUMNS = """
+CI_COLUMNS = f"""
     jsonb_build_object('id', c.id, 'class', k.code, 'name', c.name, 'lifecycle', c.lifecycle, 'attrs', c.attrs,
                        'row_version', c.row_version, 'created_at', c.created_at, 'updated_at', c.updated_at,
                        'deleted_at', c.deleted_at, 'organization_id', c.org_id,
-                       'organization_name', party.organization_name(c.org_id), 'criticality', c.criticality)
+                       'organization_name', party.organization_name(c.org_id), 'criticality', c.criticality,
+                       'location_path', {_LOCATION_PATH})
 """
 
 # Without an organization, the database gives the CI the default organization (migration 0014).
@@ -408,6 +429,47 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
      join cmdb.ci o on o.id = x.other and o.deleted_at is null
      join cmdb.ci_class k on k.id = o.class_id)
 end
+"""
+
+# Every place (a CI of a class under `location`, migration 0018) as a tree, depth first, places by name under the place
+# they are located in (`located_in`). As the caller: the places, relationships and items the caller may not read are
+# left out (migration 0016), so a place whose parent is hidden is a root. `items` counts the CIs that are not places
+# and are located directly in the place; `children` the places directly in it.
+LOCATION_TREE = """
+with recursive
+loc as materialized (
+    select c.id, c.name, c.lifecycle, k.code as class
+    from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
+    where c.deleted_at is null and k.path <@ (select path from cmdb.ci_class where code = 'location')),
+located as materialized (
+    select r.source_ci_id as id, r.target_ci_id as parent_id
+    from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id and t.code = 'located_in'
+    where r.deleted_at is null),
+parent as materialized (
+    select l.id, l.parent_id from located l
+    where l.id in (select id from loc) and l.parent_id in (select id from loc)),
+tree as (
+    select l.id, l.name, l.lifecycle, l.class, null::uuid as parent_id, 0 as depth,
+           array[lower(l.name), l.id::text] as sort_key, array[l.id] as seen
+    from loc l where not exists (select 1 from parent p where p.id = l.id)
+    union all
+    select l.id, l.name, l.lifecycle, l.class, p.parent_id, t.depth + 1,
+           t.sort_key || array[lower(l.name), l.id::text], t.seen || l.id
+    from tree t join parent p on p.parent_id = t.id join loc l on l.id = p.id
+    where l.id <> all (t.seen)),
+children as (select parent_id, count(*) as n from tree where parent_id is not null group by parent_id),
+items as (
+    select l.parent_id, count(*) as n
+    from located l join cmdb.ci s on s.id = l.id and s.deleted_at is null
+    where l.parent_id in (select id from loc) and l.id not in (select id from loc)
+    group by l.parent_id)
+select coalesce(jsonb_agg(jsonb_build_object(
+    'id', t.id, 'name', t.name, 'class', t.class, 'lifecycle', t.lifecycle, 'parent_id', t.parent_id,
+    'depth', t.depth, 'children', coalesce(c.n, 0), 'items', coalesce(i.n, 0))
+    order by t.sort_key), '[]'::jsonb)
+from tree t
+left join children c on c.parent_id = t.id
+left join items i on i.parent_id = t.id
 """
 
 # The classes of the metamodel, parents before children.

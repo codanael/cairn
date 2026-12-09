@@ -77,6 +77,17 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
             <a [routerLink]="['/organizations', c.organization_id]">{{ c.organization_name ?? 'Unknown organization' }}</a>
           </dd>
         }
+        @if (c.location_path?.length) {
+          <dt>Location</dt>
+          <dd class="location-path">
+            @for (p of c.location_path; track p.id) {
+              @if (!$first) {
+                <span aria-hidden="true"> &gt; </span>
+              }
+              <a [routerLink]="['/cis', p.id]">{{ p.name }}</a>
+            }
+          </dd>
+        }
         <dt>Criticality</dt>
         <dd>{{ criticalityText(c.criticality) }}</dd>
         @if (effective(); as e) {
@@ -355,7 +366,17 @@ export class CiDetail {
 
   /** Load the relationships and the history again, after a change. */
   protected refresh(id: string): void {
-    this.loadSections(id, this.latest);
+    const ticket = this.latest;
+    this.loadSections(id, ticket);
+    // A relationship added or removed may change the location of the item.
+    this.api.getCi(id).then(
+      (ci) => {
+        if (ticket === this.latest) {
+          this.ci.set(ci);
+        }
+      },
+      () => undefined, // the item stays as it was read
+    );
   }
 
   private async load(id: string): Promise<void> {

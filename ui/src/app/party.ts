@@ -17,54 +17,9 @@ export function mayChangeParties(auth: Pick<Auth, 'mode' | 'user'>): boolean {
 /** Guard of the forms: other users go to the list of organizations. */
 export const partyWriters: CanActivateFn = () => mayChangeParties(inject(Auth)) || inject(Router).parseUrl('/organizations');
 
-/** One organization of the tree view, with what the view needs. */
-export interface TreeRow {
-  node: OrganizationNode;
-  /** 1 for a root (aria-level). */
-  level: number;
-  hasChildren: boolean;
-  expanded: boolean;
-  /** Position among its siblings, from 1, and their number (aria-posinset, aria-setsize). */
-  position: number;
-  siblings: number;
-}
-
-/**
- * The rows to show: the API gives the tree depth first, so a node is visible when every ancestor is expanded.
- * `expanded` holds the ids of the expanded organizations.
- */
-export function visibleRows(nodes: OrganizationNode[], expanded: ReadonlySet<string>): TreeRow[] {
-  const siblings = new Map<string | null, number>();
-  for (const n of nodes) {
-    siblings.set(n.parent_id, (siblings.get(n.parent_id) ?? 0) + 1);
-  }
-  const seen = new Map<string | null, number>();
-  const shown = new Set<string>();
-  const rows: TreeRow[] = [];
-  for (const n of nodes) {
-    const position = (seen.get(n.parent_id) ?? 0) + 1;
-    seen.set(n.parent_id, position);
-    const visible = n.parent_id === null || (shown.has(n.parent_id) && expanded.has(n.parent_id));
-    if (!visible) {
-      continue;
-    }
-    shown.add(n.id);
-    rows.push({
-      node: n,
-      level: n.depth + 1,
-      hasChildren: n.children > 0,
-      expanded: n.children > 0 && expanded.has(n.id),
-      position,
-      siblings: siblings.get(n.parent_id) ?? 1,
-    });
-  }
-  return rows;
-}
-
-/** The organizations to expand at first: the roots, so the first two levels are visible. */
-export function initiallyExpanded(nodes: OrganizationNode[]): Set<string> {
-  return new Set(nodes.filter((n) => n.parent_id === null && n.children > 0).map((n) => n.id));
-}
+// The tree view helpers are shared with the location tree (tree.ts); the organization pages import them from here.
+export { initiallyExpanded, visibleRows } from './tree';
+export type { TreeRow } from './tree';
 
 /** An organization as a choice of a drop-down: its id and its name, indented by its depth. */
 export interface OrganizationChoice {

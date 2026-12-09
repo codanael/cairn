@@ -249,6 +249,12 @@ export type Ci = {
      */
     lifecycle: string;
     /**
+     * Location Path
+     *
+     * The places the CI is in, from the outermost (a site) to the one it is located in directly (ADR 0019); empty when it is in no place. It stops below a place of an organization you may not read
+     */
+    location_path?: Array<CiRef>;
+    /**
      * Name
      */
     name: string;
@@ -1254,6 +1260,56 @@ export type LifecycleState = {
      * Label
      */
     label: string;
+};
+
+/**
+ * LocationNode
+ *
+ * One place of the location tree (ADR 0019).
+ */
+export type LocationNode = {
+    /**
+     * Children
+     *
+     * Places located directly in this one, in this list
+     */
+    children: number;
+    /**
+     * Class
+     *
+     * `site`, `building`, `floor`, `room`, `datacenter` or another class under `location`
+     */
+    class: string;
+    /**
+     * Depth
+     *
+     * 0 for a root, 1 for the places in it, and so on
+     */
+    depth: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Items
+     *
+     * Other configuration items located directly in this place, that you may read
+     */
+    items: number;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Parent Id
+     *
+     * The place it is located in; null for a root, or when that place is of an organization you may not read
+     */
+    parent_id: string | null;
 };
 
 /**
@@ -4625,6 +4681,39 @@ export type ListLifecycleStatesResponses = {
 };
 
 export type ListLifecycleStatesResponse = ListLifecycleStatesResponses[keyof ListLifecycleStatesResponses];
+
+export type LocationTreeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/locations/tree';
+};
+
+export type LocationTreeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type LocationTreeResponses = {
+    /**
+     * Response Location Tree
+     *
+     * Successful Response
+     */
+    200: Array<LocationNode>;
+};
+
+export type LocationTreeResponse = LocationTreeResponses[keyof LocationTreeResponses];
 
 export type MeData = {
     body?: never;
