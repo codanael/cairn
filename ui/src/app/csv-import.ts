@@ -42,7 +42,9 @@ const ACTIONS: Record<ImportRow['action'], string> = {
       } @else {
         <p class="muted" id="columns">
           Columns: <code>source_class</code>, <code>source_name</code>, <code>rel_type</code>, <code>target_class</code>,
-          <code>target_name</code>. For example: <code>application_instance, billing-prod, runs_on, host, web01</code>.
+          <code>target_name</code>, then one column per attribute of the relationship type, for example <code>port</code>.
+          For example: <code>application_instance, billing-prod, runs_on, host, web01</code>. A relationship that exists
+          already gets the values of its row; an empty cell changes nothing.
         </p>
       }
       <div class="field">

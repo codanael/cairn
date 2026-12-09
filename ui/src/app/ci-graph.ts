@@ -3,7 +3,7 @@ import { Component, ElementRef, computed, effect, inject, input, signal, untrack
 import { Router } from '@angular/router';
 import { Graph, GraphNode } from './api';
 import { ApiError, ApiService } from './api.service';
-import { errorText, words } from './format';
+import { errorText, show, words } from './format';
 import { Layout, NODE_HEIGHT, NODE_WIDTH, PlacedNode, edgePath, layoutGraph } from './graph-layout';
 
 export type GraphDirection = 'impact' | 'dependencies';
@@ -22,6 +22,8 @@ export interface DrawnEdge {
   from: string;
   to: string;
   rel_type: string;
+  /** The attributes of the relationship (ADR 0024), when it has some. */
+  attrs?: Record<string, unknown>;
 }
 
 /** How far the first drawing goes, and how many items it may have. */
@@ -66,7 +68,7 @@ export function mergeGraph(
   const seen = new Set(edges.map((e) => `${e.from} ${e.to} ${e.rel_type}`));
   const added = [...edges];
   for (const e of answer.edges) {
-    const edge = { from: keyOf(e.from, hiddenKeys.has(e.from)), to: keyOf(e.to, hiddenKeys.has(e.to)), rel_type: e.rel_type };
+    const edge: DrawnEdge = { from: keyOf(e.from, hiddenKeys.has(e.from)), to: keyOf(e.to, hiddenKeys.has(e.to)), rel_type: e.rel_type, ...(e.attrs ? { attrs: e.attrs } : {}) };
     const id = `${edge.from} ${edge.to} ${edge.rel_type}`;
     if (!seen.has(id)) {
       seen.add(id);
@@ -74,6 +76,13 @@ export function mergeGraph(
     }
   }
   return { nodes: next, edges: added };
+}
+
+/** The attributes of the relationship of an edge (ADR 0024), for its tooltip: ` · port: 5432`, or nothing. */
+export function edgeAttributes(attrs: Record<string, unknown> | null | undefined): string {
+  return Object.entries(attrs ?? {})
+    .map(([key, value]) => ` · ${words(key).toLowerCase()}: ${show(value)}`)
+    .join('');
 }
 
 /** A name cut to fit in a node. */
@@ -258,7 +267,7 @@ export class CiGraph {
       .map((e) => ({
         id: `${e.from} ${e.to} ${e.rel_type}`,
         d: edgePath(placed.get(e.from) as PlacedNode, placed.get(e.to) as PlacedNode),
-        title: `${name(e.to)} depends on ${name(e.from)} (${words(e.rel_type).toLowerCase()})`,
+        title: `${name(e.to)} depends on ${name(e.from)} (${words(e.rel_type).toLowerCase()})${edgeAttributes(e.attrs)}`,
       }));
   });
 

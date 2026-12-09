@@ -3,7 +3,8 @@ import { CiSummary, RelationshipRule } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
-import { saveErrorText } from './edit';
+import { attributeChanges, saveErrorText } from './edit';
+import { AttrFields } from './rel-attributes';
 import { errorText } from './format';
 
 const MATCHES = 20;
@@ -11,7 +12,7 @@ const MATCHES = 20;
 /** The form that links a CI to another one, with the relationship types its class allows. */
 @Component({
   selector: 'app-rel-add',
-  imports: [ChangeFields],
+  imports: [ChangeFields, AttrFields],
   template: `
     @if (rulesError(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
@@ -63,6 +64,9 @@ const MATCHES = 20;
               }
             }
           }
+          @if (r.attributes?.length) {
+            <app-attr-fields prefix="r" [defs]="r.attributes ?? []" [(texts)]="texts" [errors]="errors()" />
+          }
           <app-change-fields prefix="r" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
           <div class="actions">
             <button type="submit" class="primary" [disabled]="!picked() || saving()">Add</button>
@@ -97,6 +101,9 @@ export class RelAdd {
   protected readonly failure = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly query = signal('');
+  /** The texts of the attribute fields of the chosen relationship type (ADR 0024), and their errors. */
+  protected readonly texts = signal<Record<string, string>>({});
+  protected readonly errors = signal<Record<string, string>>({});
   private latest = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -128,6 +135,8 @@ export class RelAdd {
     this.picked.set(null);
     this.failure.set(null);
     this.query.set('');
+    this.texts.set({});
+    this.errors.set({});
     void this.find();
   }
 
@@ -178,17 +187,24 @@ export class RelAdd {
       return;
     }
     const [source, target] = rule.direction === 'outgoing' ? [this.ciId(), other] : [other, this.ciId()];
+    const { attrs, errors } = attributeChanges(rule.attributes ?? [], this.texts());
+    this.errors.set(errors);
+    if (Object.keys(errors).length > 0) {
+      this.failure.set('Some fields need a fix before saving.');
+      return;
+    }
     this.writer.remember(this.author());
     this.saving.set(true);
     this.failure.set(null);
     try {
       await this.api.createRelationship(
-        { rel_type: rule.rel_type, source_id: source, target_id: target },
+        { rel_type: rule.rel_type, source_id: source, target_id: target, ...(Object.keys(attrs).length > 0 ? { attrs } : {}) },
         { actor: this.author(), reason: this.reason(), ticket: this.ticket() },
       );
       this.reason.set('');
       this.ticket.set('');
       this.picked.set(null);
+      this.texts.set({});
       this.added.emit();
     } catch (e) {
       const status = e instanceof ApiError ? e.status : null;

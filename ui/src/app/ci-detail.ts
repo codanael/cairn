@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { ChangeSet, Ci, CiCriticality, CiRelationship, ContactVersion, Version } from './api';
+import { AttributeDefinition, ChangeSet, Ci, CiCriticality, CiRelationship, ContactVersion, Version } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
 import { Author } from './author';
@@ -11,6 +11,7 @@ import { saveErrorText } from './edit';
 import { CiContacts } from './ci-contacts';
 import { CiImpact } from './ci-impact';
 import { RelAdd } from './rel-add';
+import { RelEdit } from './rel-attributes';
 import { Markdown } from './markdown';
 import {
   AttributeRow,
@@ -23,6 +24,7 @@ import {
   errorText,
   groupRelationships,
   modelText,
+  relAttributeText,
   words,
 } from './format';
 
@@ -38,7 +40,7 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, ChangeFields, CiContacts, Markdown, CiImpact],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -210,8 +212,13 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
                   <li>
                     <a [routerLink]="['/cis', r.ci.id]">{{ r.ci.name }}</a>
                     <span class="muted"> · {{ classLabel(r.ci.class) }}</span>
+                    @if (relText(r); as text) {
+                      <span class="rel-attrs"> · {{ text }}</span>
+                    }
                     @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && (rights.can('link', c.class) || rights.can('link', r.ci.class))) {
-                      @if (unlinking() === r.id) {
+                      @if (changingRel() === r.id) {
+                        <app-rel-edit [rel]="r" [defs]="relDefs(r)" [title]="g.label + ' ' + r.ci.name" (saved)="afterRelChange(r.id)" (cancelled)="cancelRelChange(r.id)" />
+                      } @else if (unlinking() === r.id) {
                         <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
                           <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
                           @if (unlinkError(); as message) {
@@ -224,6 +231,17 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
                           </div>
                         </form>
                       } @else {
+                        @if (relDefs(r).length > 0) {
+                          <button
+                            type="button"
+                            class="link"
+                            [id]="'change-' + r.id"
+                            (click)="askRelChange(r.id)"
+                            [attr.aria-label]="'Change ' + g.label + ' ' + r.ci.name"
+                          >
+                            Change
+                          </button>
+                        }
                         <button
                           type="button"
                           class="link"
@@ -342,6 +360,10 @@ export class CiDetail {
   protected readonly deleteError = signal<string | null>(null);
   protected readonly unlinking = signal<string | null>(null);
   protected readonly unlinkError = signal<string | null>(null);
+  /** The relationship whose attributes are being changed, if any. */
+  protected readonly changingRel = signal<string | null>(null);
+  /** The attributes of each relationship type this item may have (ADR 0024), by type code. */
+  private readonly relAttributes = signal(new Map<string, AttributeDefinition[]>());
   protected readonly busy = signal(false);
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
@@ -384,7 +406,32 @@ export class CiDetail {
     focusSoon('delete-ci');
   }
 
+  protected relDefs(r: CiRelationship): AttributeDefinition[] {
+    return this.relAttributes().get(r.rel_type) ?? [];
+  }
+
+  protected relText(r: CiRelationship): string {
+    return relAttributeText(r.attrs, this.relDefs(r));
+  }
+
+  protected askRelChange(id: string): void {
+    this.unlinking.set(null);
+    this.changingRel.set(id);
+  }
+
+  protected cancelRelChange(id: string): void {
+    this.changingRel.set(null);
+    focusSoon(`change-${id}`);
+  }
+
+  protected afterRelChange(id: string): void {
+    this.changingRel.set(null);
+    this.refresh(this.id());
+    focusSoon(`change-${id}`);
+  }
+
   protected askUnlink(id: string): void {
+    this.changingRel.set(null);
     this.unlinking.set(id);
     this.unlinkError.set(null);
     focusSoon(`unlink-${id}`);
@@ -464,6 +511,7 @@ export class CiDetail {
     this.deleteError.set(null);
     this.unlinking.set(null);
     this.unlinkError.set(null);
+    this.changingRel.set(null);
     this.relationships.set({ state: 'loading' });
     this.history.set({ state: 'loading' });
     this.effective.set(null);
@@ -480,6 +528,11 @@ export class CiDetail {
         // The labels and types of the attributes: links and Markdown. Without them, codes and plain text.
         this.api.attributes(ci.class).then(
           (defs) => current() && this.attributes.set(attributeRows(ci.attrs, defs)),
+          () => undefined,
+        );
+        // The attributes of the relationship types: labels and list values. Without them, codes and stored values.
+        this.api.relationshipRules(ci.class).then(
+          (rules) => current() && this.relAttributes.set(new Map(rules.map((r) => [r.rel_type, r.attributes ?? []]))),
           () => undefined,
         );
         this.title.setTitle(`${ci.name} · Cairn`);

@@ -88,8 +88,12 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
             <dt>Used by</dt>
             <dd>
               @for (a of l.attributes; track a.class + a.code; let last = $last) {
-                <a routerLink="/data-model" [queryParams]="{ class: a.class }">{{ a.label }}</a>{{ last ? '' : ', ' }}
-              } @empty {
+                <a routerLink="/data-model" [queryParams]="{ class: a.class }">{{ a.label }}</a>{{ last && !l.rel_attributes?.length ? '' : ', ' }}
+              }
+              @for (a of l.rel_attributes ?? []; track a.rel_type + a.code; let last = $last) {
+                <a routerLink="/data-model" fragment="rel-types">{{ a.label }} ({{ a.rel_type }})</a>{{ last ? '' : ', ' }}
+              }
+              @if (l.attributes.length === 0 && !l.rel_attributes?.length) {
                 No attribute
               }
             </dd>
@@ -198,7 +202,7 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
                 @if (editing().kind === 'none') {
                   <div class="actions">
                     <button type="button" (click)="open({ kind: 'add-value', list: l.code })">Add a value to {{ l.label }}</button>
-                    @if (l.attributes.length === 0) {
+                    @if (l.attributes.length === 0 && !l.rel_attributes?.length) {
                       <button type="button" class="danger" (click)="open({ kind: 'delete-list', list: l.code })">Delete the list</button>
                     }
                   </div>
