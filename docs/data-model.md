@@ -210,3 +210,23 @@ can be restored by someone who may delete items of its class: its values must
 still be free under the uniqueness rules, and its relationships come back when
 the relationship rules still allow them
 ([ADR 0027](adr/0027-lifecycle-transitions-retired-and-deleted-items.md)).
+
+## Sources and runs
+
+Reconciliation (phase 4) lives in the module `recon`, schema `recon`
+([ADR 0027](adr/0027-reconciliation-sources-runs-and-the-identity-of-a-run.md)).
+A source (`recon.source`) is an origin of data: vCenter DC1, the directory, a
+finance file. It has a code that never changes, a kind (`file`, `push`,
+`connector`, and one seeded `manual` source for edits by hand), a default
+owner organization, the Keycloak subject of its machine client and the roles
+its runs write with. Its connection settings (`recon.source_config`) name a
+secret and never hold one. Only administrators change sources; every change
+is in `recon.config_history` with its change set.
+
+A run (`recon.run`) is one delivery of records. The source's client opens it,
+sends batches of records and completes it with the counts it sent; a run
+whose counts differ from what arrived fails, so a half-sent list never counts
+as a full one. `recon.source_record` keeps the latest state of each record
+of each source (source, type, key), not one copy per run: a new payload moves
+`last_changed_run`, and a batch sent twice changes nothing. Runs and records
+are read only by those who may write the source's organization.
