@@ -51,8 +51,9 @@ The short answer:
   source with a REST API by configuration only: URL, auth by secret name,
   paging, where the items and the key are, then the usual phase 4 mapping.
   No code in the configuration, an allowed hosts list, `GET` only. Most
-  named connectors (SonarQube, Artifactory, RHACS) are presets of it
-  (section 6.1).
+  named connectors (SonarQube, Artifactory, RHACS) are presets of it.
+  An OpenAPI spec can fill the form: base URL, auth kind, list calls,
+  paging, item path, key and fields (section 6.1).
 - **Roadmap.** A new phase 8, "Application delivery sources and API map".
   It needs phase 4 (engine, toolkit, OpenShift connector), the container
   pack of 3.5, and phase 5.1 for SBOM components. Section 7 gives the
@@ -571,6 +572,38 @@ configuration could reach internal systems that Cairn should not touch.
   of create, update, link, review), as for the CSV import.
 - The runs page of 4.8 shows REST runs like any other.
 
+**Start from an OpenAPI spec.** Most internal APIs have an OpenAPI
+(version 3.0 or 3.1) or Swagger 2 file. The administrator can give it, as
+an upload or a URL on an allowed host, and Cairn fills the form from it.
+The spec only helps to write the configuration: the saved configuration
+is the same as one typed by hand, and a person checks it before it runs.
+
+| From the spec | Fills |
+|---|---|
+| `servers` | `base_url` (the administrator picks one when there are several). |
+| `securitySchemes` | `auth`: `http basic`, `http bearer`, `apiKey` in a header, `oauth2` client credentials with its token URL. Never a secret value. |
+| `GET` operations that return a list | The choice of `requests`: Cairn lists them with their summary, and the administrator ticks the ones to read. Operations with a path parameter (`/projects/{id}`) are offered as `details` calls. |
+| Query parameters named like `page`, `size`, `limit`, `offset`, `cursor`, `after`, `since`, `updatedSince` | A guess of `pagination` and `incremental`, shown as a guess. |
+| The response schema (`$ref` resolved) | `items`: the first array of objects in the answer. `key`: a required field named `id`, `uuid` or `key`. The list of fields, so the mapping step offers them in a list instead of free text. |
+| `x-` extensions and descriptions | Ignored. |
+
+Rules:
+
+- The spec is parsed in the API process. JSON works with the standard
+  library. Cairn has no YAML reader at run time today (`pyproject.toml`
+  has YAML only in the development tools), so a YAML spec needs a new
+  dependency such as PyYAML (MIT licence), through ADR 0004 (question 11).
+  `$ref` is resolved only inside the same file. No external reference is
+  fetched.
+- A size limit on the spec (for example 5 MB) and on the depth of `$ref`.
+- The spec is kept with the version of the configuration it filled, so a
+  later spec can be compared: "the field `owner` is gone from the answer"
+  is shown before a run fails on it.
+- **Link to the API map.** When the spec describes one of our in-house
+  APIs, it is the same file as the `spec_url` of an `api` item (section
+  5.3). The form offers to record the source as a consumer of that API, so
+  Cairn itself appears in the API map.
+
 **Named connectors on top of it.** SonarQube, Artifactory, Xray and RHACS
 all have REST APIs with simple paging. Where the generic connector is
 enough, the "connector" of section 6 is only a **preset**: a configuration
@@ -607,7 +640,7 @@ earlier than phase 6 and 7. A possible order:
 |---|---|---|
 | 8.1 | Class `component`, identifier kinds of 3.2 (with the `git_url` normalization), `instance_of` links. Screens: components on the application page. | 3.3, 3.5 |
 | 8.2 | `recon.record_link`, refusals, the "Sources" tab, the "Link a source" dialog, the "Records to link" page. | 4.1, 4.2, 8.1 |
-| 8.3 | Generic REST connector (6.1): configuration screen, allowed hosts, "Test" and "Dry run". | 4.5 |
+| 8.3 | Generic REST connector (6.1): configuration screen, allowed hosts, "Test" and "Dry run", fill the form from an OpenAPI spec. | 4.5 |
 | 8.4 | Git connector, `.cairn.yaml` reading (components only). | 4.5, 8.2 |
 | 8.5 | Artifactory connector (a REST preset plus the chains by hash of 4.2), deploy records (4.5). | 8.3, 8.4, 4.7 |
 | 8.6 | Xray connector, SBOM into the `vuln` module. | 8.5, 5.1 |
@@ -679,6 +712,9 @@ These are product facts. Agents must not invent the answers.
     way first? This tells us which auth and paging kinds to build first.
     Recommended default: `bearer`, `basic` and `header` auth, and all five
     paging kinds, as they are small.
+11. **YAML specs:** may we add a YAML reader (PyYAML, MIT) at run time to
+    read OpenAPI specs in YAML? Recommended: yes. Without it, only JSON
+    specs can fill the REST form.
 
 ## Sources checked
 
