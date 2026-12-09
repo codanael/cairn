@@ -6,7 +6,8 @@ imports (see `HANDLER_MODULES` in `cairn.jobs.worker`).
 
 import logging
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from cairn.jobs import store
@@ -27,6 +28,22 @@ class JobContext:
     async def fetch(self, name: str, sql: str, params: Mapping[str, object] | None = None) -> object | None:
         """Run one statement in its own transaction (span, metric and log, like every SQL call)."""
         return await self._db.fetch(name, sql, params)
+
+    @asynccontextmanager
+    async def transaction(
+        self, setup_name: str, setup_sql: str, setup_params: Mapping[str, object] | None = None
+    ) -> AsyncIterator[store.Tx]:
+        """A transaction opened like a request: its set-up statement runs first, then the handler's statement.
+
+        A worker runs as the owner of the tables, with no roles: a handler that must act as someone (the identity of
+        a sync run: its roles and subject, ADR 0029) opens the transaction with the statement a request would use,
+        such as `rights.set_caller` or `cmdb.begin_change`. Rights, the write scope and row level security then
+        apply to the statements of the block, as for an API call. Committed at the end of the block, rolled back on an
+        error. The set-up is a statement of its own (span, metric and log), like every SQL call.
+        """
+        async with self._db.transaction() as tx:
+            await tx.fetch(setup_name, setup_sql, setup_params)
+            yield tx
 
 
 Payload = Mapping[str, object]

@@ -57,3 +57,49 @@ select jsonb_build_object(
     'items', (select coalesce(jsonb_agg(recon.run_json(p.id) order by p.id desc), '[]'::jsonb)
               from (select id from hit order by id desc limit %(limit)s::int) p))
 """
+
+# --- Step 2: mapping, rules, the plan and the review queue (migration 0033) ------------------------------------------
+
+# Null for an unknown source.
+GET_MAPPING = "select recon.mapping_json(%(code)s)"
+
+# Null for an unknown source; `{"conflict": true}` when the mapping changed since `version`.
+SET_MAPPING = "select recon.set_mapping(%(code)s, %(rows)s::jsonb, %(version)s::bigint)"
+
+GET_OWNER_RULES = "select recon.owner_rules_json(%(code)s)"
+
+SET_OWNER_RULES = "select recon.set_owner_rules(%(code)s, %(rules)s::jsonb)"
+
+LIST_IDENT_RULES = "select recon.ident_rules_json()"
+
+# Null for an unknown class.
+SET_IDENT_RULES = "select recon.set_ident_rules(%(class)s, %(rules)s::jsonb)"
+
+# Null when the caller may not read the run (row level security) or it does not exist.
+RUN_ITEMS = "select recon.run_items_json(%(run)s::bigint, %(action)s::text, %(limit)s::int, %(offset)s::int)"
+
+REVIEW_PAGE = "select recon.review_page(%(source)s::text, %(status)s::text, %(limit)s::int, %(offset)s::int)"
+
+# Null for an unknown record (or one the caller may not read).
+DECIDE = "select recon.decide(%(record)s::bigint, %(decision)s::text, %(ci)s::uuid)"
+
+# --- The job `recon.run` (cairn.recon.jobs) ------------------------------------------------------------------------
+
+# Read by the worker (the owner, no roles): who the run writes as, and its state. Null for an unknown run.
+RUN_IDENTITY = """
+select jsonb_build_object('state', r.state, 'roles', to_jsonb(r.run_as_roles), 'subject', r.run_as_subject)
+from recon.run r where r.id = %(run)s::bigint
+"""
+
+# The set-up statement of each step: the run's roles and subject, as a request of its source would have (migration
+# 0016). With reading by organization on, the transaction becomes cairn_scoped.
+SET_CALLER = "select rights.set_caller(%(roles)s::text[], %(subject)s)"
+
+PREPARE_RUN = "select recon.prepare_run(%(run)s::bigint)"
+MATCH_RUN = "select recon.match_run(%(run)s::bigint)"
+PLAN_RUN = "select recon.plan_run(%(run)s::bigint)"
+
+# Run by the worker: the run fails with the message. Null when the run was not loaded or matching.
+FAIL_RUN = "select recon.fail_run(%(run)s::bigint, %(message)s)"
+
+CLEANUP_RUN_ITEMS = "select recon.cleanup_run_items(%(days)s::int)"
