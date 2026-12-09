@@ -33,7 +33,11 @@ Facts that shape the choices:
     the sender or a connector.
   - **The identity mapping**: a record type without rows already uses
     Cairn's field names (`class`, `name`, `lifecycle`, `organization`,
-    `attrs`, `identifiers`). This keeps simple push clients simple.
+    `attrs`, `identifiers`). This keeps simple push clients simple. Such a
+    type creates no items: a new source must not fill the CMDB by
+    mistake. To let it create items, an administrator saves one row
+    `identity` for the type (no field of the record, no transform) with
+    `may_create`; it must be the only row of its type.
   - `org_rule`: owner rules of a source, in order. A field of the record
     `equals` a value, starts with a `prefix`, or names an organization
     (`org_path`: its name or path). Each rule says whether an item that
@@ -80,16 +84,27 @@ Facts that shape the choices:
 - **The jobs grant.** `cairn_scoped` gets `usage` on schema `jobs` and
   `insert (kind, payload, created_by)` on `jobs.job` (and the sequence), so
   `complete_run` can add the job in the caller's statement. It still has no
-  `select` on any `jobs` table.
+  `select` on any `jobs` table. `jobs.job` gets row level security: a
+  policy lets `cairn_scoped` insert only jobs of kind `recon.run`, and
+  reads nothing (`using (false)`); it has no update or delete. The worker
+  owns the table, so no policy applies to it.
 - **What the records keep.** The plan writes the status, the item (the
   link the next run starts from), the rule that matched and the candidates
   to `recon.source_record`, also before step 4. A person's decision
   (`POST /sync-review/{record_id}/decide`: `link`, `create`, `ignore`,
-  `clear`) is kept on the record and followed by the next run.
+  `clear`) is kept on the record and followed by the next run. `link`
+  needs write access to the organization of the item too. `create` holds
+  only while the record has no item; once its new item exists, the record
+  is linked to it. `clear` or `ignore` after a `link` drops that link.
 - **A record is processed again** when it is new or changed in the run, its
   mapping changed, it is not settled (new, error, unmatched, ambiguous,
-  conflict), it has a new decision, or its item is gone. Other records are
-  counted as `unchanged`.
+  conflict), it has a new decision, its item is gone, or the last run that
+  processed it was never applied (cancelled or failed): its planned change
+  is not lost. Other records are counted as `unchanged`.
+- **Two records on one item.** A record of the run whose item is also the
+  item of another record of the same source is `ambiguous`: the other record
+  may be in the run, or linked to the item by an earlier run and still sent.
+  A record a person linked stays matched.
 - **API.** `GET/PUT /sources/{code}/mapping` (with a version: 409 when
   someone saved in between), `GET/PUT /sources/{code}/owner-rules`,
   `GET /identification-rules`, `PUT /identification-rules/{code}`,
@@ -107,10 +122,9 @@ Facts that shape the choices:
   cancels a run that is `matching` or `planned`. Until step 4 exists, a
   source that sends often must cancel its planned run before the next one.
 - The link of a record is written at plan time. A record whose `update`
-  was planned but never applied (the run was cancelled) is linked to a live
-  item and has not changed, so the next run leaves it out. Step 4 must also
-  take such records, for example by keeping on each record the last run
-  that was applied.
+  was planned but never applied (the run was cancelled or failed) is taken
+  again by the next run, because its last run is not applied. Step 4 marks a
+  run `done` when it is applied.
 - An owner rule names an organization by id. A reader who may not read it
   sees the rule without the name.
 - A mapping saved while a run is planned does not change that plan; the next

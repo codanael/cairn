@@ -193,7 +193,7 @@ The job `recon.run` (ADR 0029) maps, matches and plans a run in three calls,
 each one statement per step (`recon.prepare_run`, `recon.match_run`: one
 statement per rule level, `recon.plan_run`), as the source with
 `rights.set_caller`. `tests/test_recon_match_scale.py` sends 100,000 records
-on the large seed and keeps each step under 60 seconds; on a developer
+on the large seed and keeps each step under 30 seconds; on a developer
 machine (PostgreSQL 16) prepare takes about 9 seconds (one set-based insert
 into `run_item`, with the identifiers normalized as `cmdb.ci_identifier`
 does), match about 3 (the index on `ci_identifier (kind, normalized)` for each

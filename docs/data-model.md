@@ -245,7 +245,8 @@ the items the source may read, and it writes nothing to items yet:
   the item (class, name, lifecycle, organization, an attribute or an
   identifier), from one field of the record with a small transform (trim,
   lower, upper, a value table, a fixed value). A type without rows uses
-  Cairn's own field names. Only the `name` row lets a source create items.
+  Cairn's own field names and creates no items. Only the `name` row, or an
+  `identity` row (Cairn's own field names), lets a source create items.
 - **Owner** (`recon.org_rule`): the first owner rule of the source that fits
   a field of the record, else the organization the record names, else the
   source's own. An item that exists keeps its owner unless the rule says

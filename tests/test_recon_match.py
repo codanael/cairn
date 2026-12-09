@@ -174,6 +174,13 @@ def rec(key: str, payload: dict[str, object], kind: str = "host") -> dict[str, o
     return {"type": kind, "key": key, "payload": payload}
 
 
+async def allow_create(api: Api, code: str, *types: str, token: str | None = None) -> None:
+    """Records of `types` keep Cairn's field names (an `identity` row) and may create items: without rows they may
+    not."""
+    rows = [{"record_type": t, "target": "identity", "may_create": True} for t in types]
+    ok(await api("PUT", f"/sources/{code}/mapping", body={"rows": rows}, headers=ACTOR, token=token))
+
+
 # --- AC1: serial number, host name in the organization, sticky link ------------------------------------------------
 
 
@@ -187,6 +194,7 @@ def test_ac1_match_by_serial_by_host_name_in_the_organization_and_sticky_on_the_
         await new_ci(api, "server", "web01-retail", retail, hostname="web01.example")
         srv_c = await new_ci(api, "server", "web01-it", it, hostname="web01.example")
         app = await new_ci(api, "application", "Billing", it)
+        await allow_create(api, "vc", "host", "app")
         before = scalar(database, "select count(*) from cmdb.ci_history")
 
         rid = await send(
@@ -232,8 +240,8 @@ def test_ac1_match_by_serial_by_host_name_in_the_organization_and_sticky_on_the_
         refused(await api("POST", "/sources/vc/runs", body={}, headers=ACTOR), 422, "planned")
         ok(await api("POST", f"/sources/vc/runs/{rid}/abort", headers=ACTOR))
 
-        # Next run: r1 loses its serial number (changed), r2 is the same (not processed), r3 is the same but not
-        # created yet (processed again). r1 keeps its item: the link of the run before.
+        # Next run: r1 loses its serial number (changed). The run before was cancelled: its plan was never applied,
+        # so every record is processed again. r1 keeps its item: the link of the run before.
         rid2 = await send(
             api,
             "vc",
@@ -246,10 +254,11 @@ def test_ac1_match_by_serial_by_host_name_in_the_organization_and_sticky_on_the_
         )
         await process(database)
         plan2 = await items(api, rid2)
-        assert set(plan2) == {"r1", "r3"}
+        assert set(plan2) == {"r1", "r2", "r3", "r4"}
         assert item_id(plan2["r1"]) == srv_a and plan2["r1"]["matched_by"] == "sticky"
+        assert plan2["r4"]["action"] == "update"
         counts2 = as_dict((await get_run(api, rid2))["counts"])
-        assert counts2["unchanged"] == 2 and counts2["create"] == 1 and counts2["processed"] == 2
+        assert counts2["unchanged"] == 1 and counts2["create"] == 1 and counts2["processed"] == 4
         # The record keeps the rule that first matched it.
         assert scalar(database, "select matched_by from recon.source_record where external_key = 'r1'") == (
             "serial_number"
@@ -485,6 +494,7 @@ def test_ac5_a_scoped_source_does_not_match_an_item_it_cannot_read(database: str
             ),
             201,
         )
+        await allow_create(api, "alpha-src", "app", token=admin)
         ok(await api("POST", "/sources", token=admin,
                      body={"code": "zeta-src", "label": "Zeta", "kind": "push", "organization_id": e.health,
                            "subject": "sub-zelda"}), 201)  # fmt: skip
@@ -746,3 +756,183 @@ def test_the_work_rows_of_old_runs_are_deleted_by_a_daily_job(database: str) -> 
     assert asyncio.run(clean()) == 1
     assert scalar(database, "select count(*) from recon.run_item where run_id = %s", rid) == 0
     assert scalar(database, "select result from jobs.job order by id desc limit 1") == {"deleted": 1}
+
+
+# --- Review of the first version: fixes ------------------------------------------------------------------------------
+
+
+def applied(url: str, rid: int) -> None:
+    """Mark run `rid` as applied (step 4 does it, it does not exist yet)."""
+    with psycopg.connect(url) as conn:
+        conn.execute(b"update recon.run set state = 'done', ended_at = now() where id = %s", (rid,))
+
+
+async def new_source(api: Api, org: str, token: str | None = None) -> None:
+    body = {"code": "vc", "label": "VC", "kind": "push", "organization_id": org}
+    ok(await api("POST", "/sources", body=body, headers=ACTOR, token=token), 201)
+
+
+def test_two_records_of_one_source_on_one_item_over_two_runs_are_ambiguous(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        it = await new_org(api, "IT")
+        await new_source(api, it)
+        srv = await new_ci(api, "server", "srv", it, serial_number="SN-1")
+        rid = await send(
+            api, "vc", [rec("a", {"class": "server", "name": "srv", "identifiers": {"serial_number": "SN-1"}})]
+        )
+        await process(database)
+        assert item_id((await items(api, rid))["a"]) == srv
+        applied(database, rid)
+
+        # Next run: `a` is the same and its run was applied (not processed again); `b` is new and has the same serial.
+        rid2 = await send(
+            api,
+            "vc",
+            [
+                rec("a", {"class": "server", "name": "srv", "identifiers": {"serial_number": "SN-1"}}),
+                rec("b", {"class": "server", "name": "srv-b", "identifiers": {"serial_number": "sn-1"}}),
+            ],
+        )
+        await process(database)
+        plan = await items(api, rid2)
+        assert set(plan) == {"b"}
+        assert plan["b"]["status"] == "ambiguous" and plan["b"]["action"] == "review" and plan["b"]["item"] is None
+        assert "another record of this source" in str(plan["b"]["note"])
+        # `a` keeps its link.
+        assert str(scalar(database, "select ci_id from recon.source_record where external_key = 'a'")) == srv
+
+    run(open_mode(database), scenario)
+
+
+def test_an_update_planned_by_a_cancelled_run_is_planned_again(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        it = await new_org(api, "IT")
+        await new_source(api, it)
+        srv = await new_ci(api, "server", "srv-a", it, serial_number="SN-1")
+        renamed = rec("r", {"class": "server", "name": "srv-renamed", "identifiers": {"serial_number": "SN-1"}})
+        rid = await send(api, "vc", [renamed])
+        await process(database)
+        assert (await items(api, rid))["r"]["changes"] == {"name": ["srv-a", "srv-renamed"]}
+        ok(await api("POST", f"/sources/vc/runs/{rid}/abort", headers=ACTOR))
+
+        # The same record again: its plan was never applied, so it is planned again.
+        rid2 = await send(api, "vc", [renamed])
+        await process(database)
+        plan = await items(api, rid2)
+        assert item_id(plan["r"]) == srv and plan["r"]["action"] == "update"
+        assert plan["r"]["changes"] == {"name": ["srv-a", "srv-renamed"]}
+        assert as_dict((await get_run(api, rid2))["counts"])["update"] == 1
+
+    run(open_mode(database), scenario)
+
+
+def test_without_mapping_rows_a_source_creates_nothing_and_a_create_decision_holds_until_the_item_exists(
+    database: str,
+) -> None:
+    async def scenario(api: Api) -> None:
+        it = await new_org(api, "IT")
+        await new_source(api, it)
+        payload: dict[str, object] = {"class": "server", "name": "new-one"}
+        rid = await send(api, "vc", [rec("n", payload)])
+        await process(database)
+        plan = await items(api, rid)
+        # No mapping rows: Cairn's field names, but no item is created.
+        assert plan["n"]["action"] == "skip" and plan["n"]["status"] == "unmatched"
+        assert "does not let this source create items" in str(plan["n"]["note"])
+        record = scalar(database, "select id from recon.source_record where external_key = 'n'")
+        ok(await api("POST", f"/sync-review/{record}/decide", body={"decision": "create"}, headers=ACTOR))
+        ok(await api("POST", f"/sources/vc/runs/{rid}/abort", headers=ACTOR))
+
+        rid2 = await send(api, "vc", [rec("n", payload)])
+        await process(database)
+        plan2 = await items(api, rid2)
+        assert plan2["n"]["action"] == "create" and plan2["n"]["matched_by"] == "decision"
+        # Step 4 would create the item and link the record to it.
+        made = await new_ci(api, "server", "new-one", it)
+        with psycopg.connect(database) as conn:
+            conn.execute(b"update recon.source_record set ci_id = %s, status = 'matched' where id = %s", (made, record))
+        applied(database, rid2)
+
+        # The decision `create` still stands, but the record has its item now: it is linked, not created again.
+        rid3 = await send(api, "vc", [rec("n", {**payload, "lifecycle": "active", "name": "new-one-b"})])
+        await process(database)
+        plan3 = await items(api, rid3)
+        assert item_id(plan3["n"]) == made and plan3["n"]["matched_by"] == "sticky"
+        assert plan3["n"]["action"] == "update" and plan3["n"]["changes"] == {"name": ["new-one", "new-one-b"]}
+
+        # An `identity` row lets the source create items; it must be the only row of its type.
+        await allow_create(api, "vc", "host")
+        rows = [
+            {"record_type": "host", "target": "identity"},
+            {"record_type": "host", "target": "name", "from_field": "n"},
+        ]
+        refused(await api("PUT", "/sources/vc/mapping", body={"rows": rows}, headers=ACTOR), 422, "only row")
+        bad = [{"record_type": "host", "target": "identity", "from_field": "name"}]
+        refused(await api("PUT", "/sources/vc/mapping", body={"rows": bad}, headers=ACTOR), 422)
+        applied(database, rid3)
+        rid4 = await send(api, "vc", [rec("other", {"class": "server", "name": "other-one"})])
+        await process(database)
+        assert (await items(api, rid4))["other"]["action"] == "create"
+
+    run(open_mode(database), scenario)
+
+
+def test_clear_or_ignore_after_a_link_drops_the_link(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        it = await new_org(api, "IT")
+        await new_source(api, it)
+        srv = await new_ci(api, "server", "srv", it)
+        await send(api, "vc", [rec("x", {"class": "server", "name": "nothing-like-it"})])
+        record = scalar(database, "select id from recon.source_record where external_key = 'x'")
+        path = f"/sync-review/{record}/decide"
+        linked = ok(await api("POST", path, body={"decision": "link", "ci_id": srv}, headers=ACTOR))
+        assert item_id(linked) == srv
+        cleared = ok(await api("POST", path, body={"decision": "clear"}, headers=ACTOR))
+        assert cleared["item"] is None and cleared["decision"] is None
+        ok(await api("POST", path, body={"decision": "link", "ci_id": srv}, headers=ACTOR))
+        ignored = ok(await api("POST", path, body={"decision": "ignore"}, headers=ACTOR))
+        assert ignored["item"] is None and ignored["decision"] == "ignore"
+        assert scalar(database, "select ci_id from recon.source_record where id = %s", record) is None
+
+    run(open_mode(database), scenario)
+
+
+def test_a_link_needs_write_access_to_the_organization_of_the_item(database: str, key: TestKey) -> None:
+    e = build(database)
+    admin = user(key, "ada", "admin")
+    alma = user(key, "alma", "importer")  # writes Alpha Retail; reads IT Shared (shared read)
+
+    async def scenario(api: Api) -> None:
+        ok(await api("POST", "/sources", token=admin,
+                     body={"code": "alpha-src", "label": "Alpha", "kind": "push", "organization_id": e.retail}),
+           201)  # fmt: skip
+        await send(api, "alpha-src", [rec("x", {"class": "server", "name": "x"})], token=admin)
+        record = scalar(database, "select id from recon.source_record where external_key = 'x'")
+        path = f"/sync-review/{record}/decide"
+        refused(await api("POST", path, body={"decision": "link", "ci_id": e.it_esx}, token=alma), 403, "item to link")
+        assert scalar(database, "select decision from recon.source_record where id = %s", record) is None
+        done = ok(await api("POST", path, body={"decision": "link", "ci_id": e.alpha_app}, token=alma))
+        assert item_id(done) == e.alpha_app
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_a_scoped_caller_adds_only_jobs_of_a_run_and_reads_none(database: str) -> None:
+    with psycopg.connect(database) as conn:
+        guarded = conn.execute(b"select relrowsecurity from pg_class where oid = 'jobs.job'::regclass").fetchone()
+        assert guarded == (True,)
+        conn.execute(b"set local role cairn_scoped")
+        conn.execute(b"insert into jobs.job (kind, payload, created_by) values ('recon.run', '{\"run_id\": 0}', 't')")
+        conn.rollback()
+        conn.execute(b"set local role cairn_scoped")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(b"insert into jobs.job (kind, created_by) values ('noop', 't')")
+        conn.rollback()
+        conn.execute(b"set local role cairn_scoped")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(b"select count(*) from jobs.job")
+        conn.rollback()
+    # The owner (the worker) still adds and reads every job.
+    with psycopg.connect(database) as conn:
+        conn.execute(b"insert into jobs.job (kind, created_by) values ('noop', 't')")
+    assert scalar(database, "select count(*) from jobs.job where kind = 'noop'") == 1

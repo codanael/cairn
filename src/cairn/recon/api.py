@@ -527,8 +527,11 @@ _CONFIG_ERRORS: dict[int | str, dict[str, object]] = {
 Target = Annotated[
     str,
     Field(
-        pattern=r"^(class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*|identifier:[a-z][a-z0-9_]*)$",
-        description="`class`, `name`, `lifecycle`, `organization`, `attr:<code>` or `identifier:<kind>`",
+        pattern=r"^(identity|class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*|identifier:[a-z][a-z0-9_]*)$",
+        description=(
+            "`class`, `name`, `lifecycle`, `organization`, `attr:<code>` or `identifier:<kind>`; or `identity`: the"
+            " record type uses Cairn's field names (the only row of its type, no field of the record)"
+        ),
     ),
 ]
 FieldPath = Annotated[
@@ -555,16 +558,24 @@ class MappingRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
     record_type: RecordType
     target: Target
-    from_field: FieldPath | None = Field(default=None, description="Null only for `const`")
+    from_field: FieldPath | None = Field(default=None, description="Null only for `const` and `identity`")
     transform: Transform = "none"
     transform_arg: JsonValue = Field(
         default=None, description='For `map`: `{"from": "to"}` (`"*"` for any other value); for `const`: the value'
     )
     class_code: ClassCode | None = Field(default=None, description="The class of the items of this record type")
-    may_create: bool = Field(default=False, description="On the `name` row: the source may create items")
+    may_create: bool = Field(
+        default=False, description="On the `name` or `identity` row: the source may create items (default: it may not)"
+    )
 
     @model_validator(mode="after")
     def _consistent(self) -> MappingRow:
+        if self.target == "identity":
+            if self.from_field is not None or self.transform != "none" or self.transform_arg is not None:
+                raise ValueError("the row `identity` takes no field of the record and no transform")
+            if self.class_code is not None:
+                raise ValueError("the row `identity` takes no class: the records give it")
+            return self
         if (self.transform == "const") != (self.from_field is None):
             raise ValueError("give `from_field`, except for the transform `const`")
         if self.transform == "map" and not isinstance(self.transform_arg, dict):
@@ -572,7 +583,7 @@ class MappingRow(BaseModel):
         if self.transform == "const" and self.transform_arg is None:
             raise ValueError("the transform `const` needs its value in `transform_arg`")
         if self.may_create and self.target != "name":
-            raise ValueError("`may_create` goes on the `name` row")
+            raise ValueError("`may_create` goes on the `name` or the `identity` row")
         return self
 
 
@@ -588,7 +599,7 @@ class Mapping(BaseModel):
     source: str
     version: int | None = Field(description="The last save; null when the source uses the identity mapping only")
     rows: list[MappingRow] = Field(
-        description="By record type and target; a type without rows uses the identity mapping"
+        description="By record type and target; a type without rows uses the identity mapping and creates no items"
     )
 
 
@@ -858,7 +869,10 @@ async def list_sync_review(
     "/sync-review/{record_id}/decide",
     operation_id="decide_sync_record",
     responses={
-        403: {"description": "Only an administrator, or an importer who may write the source's organization"},
+        403: {
+            "description": "Only an administrator, or an importer who may write the source's organization (and, to"
+            " link, the item's organization)"
+        },
         404: {"description": "No such record that you may read"},
         422: {"description": "The item to link does not exist, or invalid request"},
     },

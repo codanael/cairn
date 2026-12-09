@@ -351,6 +351,23 @@ describe('reconciliation rule helpers', () => {
     expect(fixed).toEqual([expect.objectContaining({ from_field: null, transform_arg: 'host' })]);
     expect(fromDrafts([{ ...draft, transform: 'none', from_field: ' ' }])).toContain('field of the record');
   });
+
+  it('keep an identity row with no field of the record, and let it create items', () => {
+    expect(targetText('identity')).toBe("Cairn's field names");
+    const draft = toDraft({ record_type: 'host', target: 'identity', may_create: true });
+    expect(fromDrafts([{ ...draft, from_field: 'ignored', class_code: 'server' }])).toEqual([
+      {
+        record_type: 'host',
+        target: 'identity',
+        from_field: null,
+        transform: 'none',
+        transform_arg: null,
+        class_code: null,
+        may_create: true,
+      },
+    ]);
+    expect(fromDrafts([{ ...draft, record_type: 'Host' }])).toContain('lower case');
+  });
 });
 
 describe('Mapping page', () => {

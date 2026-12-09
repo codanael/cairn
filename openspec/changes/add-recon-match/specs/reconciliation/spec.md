@@ -19,9 +19,16 @@ error SHALL fail the run with a message. A `planned` run SHALL block the next ru
 
 An administrator SHALL set the mapping of a source: per record type, one row per field of the item (class, name,
 lifecycle, organization, `attr:<code>`, `identifier:<kind>`) from one field of the record with one transform (none,
-trim, lower, upper, a value table, a fixed value). A record type without rows SHALL use Cairn's own field names. A
-source SHALL create items only when the `name` row allows it. A save with an old version SHALL get 409. Every change
+trim, lower, upper, a value table, a fixed value). A record type without rows, or with only an `identity` row, SHALL
+use Cairn's own field names. A source SHALL create items only when the `name` row or the `identity` row allows it: a
+record type without rows SHALL NOT create items. A save with an old version SHALL get 409. Every change
 SHALL be in the history of the source; other roles SHALL read the mapping and get 403 on a change.
+
+#### Scenario: No mapping creates nothing
+
+- **WHEN** a source without mapping rows sends a record that matches no item
+- **THEN** the record is `unmatched` and nothing is planned; with an `identity` row that allows creating, it is planned
+  as `create`
 
 #### Scenario: A value of the wrong type
 
@@ -48,6 +55,17 @@ organization.
 
 - **WHEN** a record matches two items, or two records match one item
 - **THEN** they are `ambiguous`, nothing is planned for them, and they wait in the review queue with their candidates
+
+#### Scenario: Two records on one item over two runs
+
+- **WHEN** a record of the source is linked to an item by an earlier run, and a new record of the same source matches
+  the same item
+- **THEN** the new record is `ambiguous`
+
+#### Scenario: A plan that was never applied
+
+- **WHEN** a run plans an update of a record and is cancelled, and the next run sends the same record unchanged
+- **THEN** the next run plans the update again
 
 #### Scenario: AC3 class conflict
 
@@ -80,8 +98,9 @@ may write the source's organization, and an item or organization the reader cann
 
 `GET /sync-review` SHALL list the records that wait for a person (ambiguous, conflict, unmatched), oldest first. An
 administrator, or an importer who may write the source's organization, SHALL decide with
-`POST /sync-review/{record_id}/decide`: link to a live item, create a new item, ignore, or clear. The next run SHALL
-follow the decision.
+`POST /sync-review/{record_id}/decide`: link to a live item, create a new item, ignore, or clear. To link, the person
+SHALL also have write access to the organization of the item. The next run SHALL follow the decision; `create` SHALL
+hold only while the record has no item, and `clear` or `ignore` after `link` SHALL drop the link.
 
 #### Scenario: A person links a record
 
@@ -95,4 +114,4 @@ Prepare, match and plan of 100,000 records on the large seed SHALL each finish w
 #### Scenario: 100,000 records
 
 - **WHEN** a run of 100,000 generated records is planned
-- **THEN** each step takes less than 60 seconds
+- **THEN** each step takes less than 30 seconds

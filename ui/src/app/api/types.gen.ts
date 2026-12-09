@@ -2737,7 +2737,7 @@ export type Mapping = {
     /**
      * Rows
      *
-     * By record type and target; a type without rows uses the identity mapping
+     * By record type and target; a type without rows uses the identity mapping and creates no items
      */
     rows: Array<MappingRow>;
     /**
@@ -2785,13 +2785,13 @@ export type MappingRow = {
     /**
      * From Field
      *
-     * Null only for `const`
+     * Null only for `const` and `identity`
      */
     from_field?: string | null;
     /**
      * May Create
      *
-     * On the `name` row: the source may create items
+     * On the `name` or `identity` row: the source may create items (default: it may not)
      */
     may_create?: boolean;
     /**
@@ -2803,7 +2803,7 @@ export type MappingRow = {
     /**
      * Target
      *
-     * `class`, `name`, `lifecycle`, `organization`, `attr:<code>` or `identifier:<kind>`
+     * `class`, `name`, `lifecycle`, `organization`, `attr:<code>` or `identifier:<kind>`; or `identity`: the record type uses Cairn's field names (the only row of its type, no field of the record)
      */
     target: string;
     /**
@@ -13418,7 +13418,7 @@ export type DecideSyncRecordErrors = {
      */
     401: unknown;
     /**
-     * Only an administrator, or an importer who may write the source's organization
+     * Only an administrator, or an importer who may write the source's organization (and, to link, the item's organization)
      */
     403: unknown;
     /**

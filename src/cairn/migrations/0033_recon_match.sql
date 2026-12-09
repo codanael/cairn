@@ -1,8 +1,10 @@
 -- Reconciliation, step 2: mapping, identification and the plan (roadmap 4.1, part 2, ADR 0029), in the schema `recon`.
 --
 -- - `recon.source_mapping`: how a raw record of a source becomes the fields of an item (class, name, lifecycle,
---   organization, attributes, identifiers). A record type without rows uses the identity mapping: the record already
---   uses Cairn's field names (`class`, `name`, `lifecycle`, `organization`, `attrs`, `identifiers`).
+--   organization, attributes, identifiers). A record type without rows, or with only an `identity` row, uses the
+--   identity mapping: the record already uses Cairn's field names (`class`, `name`, `lifecycle`, `organization`,
+--   `attrs`, `identifiers`). Without rows it creates no item: the `identity` row (or the `name` row of a mapping) with
+--   may_create lets the source create items.
 -- - `recon.org_rule`: owner rules of a source: a field of the record gives the owner organization of a new item
 --   (equals, prefix, or the name or path of an organization). Without a rule, the source's own organization.
 -- - `recon.ident_rule`: ordered identification rules per class (and its subclasses; the nearest class with rules
@@ -21,7 +23,8 @@
 -- Undo: drop the tables source_mapping, org_rule, ident_rule, run_item and the sequence mapping_version_seq; drop the
 -- columns processed_run, processed_at, candidates, class_code, name of recon.source_record; drop the functions of
 -- this file; put back complete_run and abort_run of migration 0032; delete the schedule `recon_cleanup_items`;
--- revoke usage on schema jobs and insert on jobs.job from cairn_scoped. The mappings and rules are lost.
+-- revoke usage on schema jobs and insert on jobs.job from cairn_scoped, drop the policies of jobs.job and disable
+-- its row level security. The mappings and rules are lost.
 
 set local search_path = recon, public;
 
@@ -37,22 +40,28 @@ create table source_mapping (
     target_kind   text not null default 'ci' check (target_kind = 'ci'),
     class_code    text check (class_code ~ '^[a-z][a-z0-9_]*$'),
     target        text not null
-                  check (target ~ '^(class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*|identifier:[a-z][a-z0-9_]*)$'),
+                  check (target ~ ('^(identity|class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*'
+                                   '|identifier:[a-z][a-z0-9_]*)$')),
     from_field    text check (from_field ~ '^[^.]+(\.[^.]+)*$' and length(from_field) <= 200),
     transform     text not null default 'none' check (transform in ('none', 'trim', 'lower', 'upper', 'map', 'const')),
     transform_arg jsonb,
     may_create    boolean not null default false,
     version       bigint not null,
     unique (source_id, record_type, target),
-    check ((transform = 'const') = (from_field is null)),
+    check (target = 'identity' or (transform = 'const') = (from_field is null)),
+    check (target <> 'identity' or (from_field is null and transform = 'none' and transform_arg is null
+                                    and class_code is null)),
     check (transform <> 'const' or transform_arg is not null),
     check (transform <> 'map' or jsonb_typeof(transform_arg) = 'object'),
-    check (not may_create or target = 'name')
+    check (not may_create or target in ('name', 'identity'))
 );
 comment on table source_mapping is 'How a record of a source becomes the fields of an item (ADR 0029)';
 comment on column source_mapping.from_field is 'A key of the payload; a dot goes one level down (config.hardware.numCPU)';
 comment on column source_mapping.transform_arg is 'For `map`: {"from": "to"} ("*" for any other value); for `const`: the value';
-comment on column source_mapping.may_create is 'On the `name` row: the source may create items of this record type';
+comment on column source_mapping.target is
+    'A field of the item, or `identity`: the record type uses Cairn''s field names (the only row of its type)';
+comment on column source_mapping.may_create is
+    'On the `name` or `identity` row: the source may create items of this record type (default: it may not)';
 comment on column source_mapping.version is 'The save that wrote the row (mapping_version_seq)';
 
 -- 2. Owner rules -------------------------------------------------------------------------------------------------------
@@ -292,6 +301,13 @@ begin
     if twice is not null then
         raise exception 'the mapping of record type % names more than one class', twice using errcode = 'CMD01';
     end if;
+    select x.record_type into twice
+    from jsonb_to_recordset(p_rows) as x(record_type text, target text)
+    group by x.record_type having bool_or(x.target = 'identity') and count(*) > 1
+    limit 1;
+    if twice is not null then
+        raise exception 'the row `identity` of record type % must be its only row', twice using errcode = 'CMD01';
+    end if;
     old_rows := mapping_rows(s.id);
     select coalesce(jsonb_agg(jsonb_build_object(
         'record_type', x.record_type, 'target', x.target, 'from_field', x.from_field,
@@ -434,11 +450,12 @@ returns jsonb language sql immutable set search_path = recon, public as $$
     end
 $$;
 
--- The current mapping version of each record type of a source (null: the identity mapping).
+-- The current mapping version of each record type of a source that has rows (a type without rows: the identity
+-- mapping, version null), whether it uses Cairn's field names (an `identity` row), and whether it may create items.
 create function mapping_versions(p_source smallint)
-returns table (record_type text, version bigint, class_code text)
+returns table (record_type text, version bigint, class_code text, identity boolean, may_create boolean)
 language sql stable set search_path = recon, public as $$
-    select m.record_type, max(m.version), max(m.class_code)
+    select m.record_type, max(m.version), max(m.class_code), bool_or(m.target = 'identity'), bool_or(m.may_create)
     from source_mapping m
     where m.source_id = p_source
     group by m.record_type
@@ -462,7 +479,8 @@ end $$;
 -- Step 1 of the job `recon.run`: fill run_item with the records of the run that need work, mapped. A record that did
 -- not change, keeps its mapping and is linked to a live item is left out: its item already holds what it says. Taken:
 -- a record that is new or changed in this run, whose mapping changed, that is not settled (new, error, unmatched,
--- ambiguous, conflict), that has a new decision of a person, or whose item is gone (or hidden from the source). Then
+-- ambiguous, conflict), that has a new decision of a person, whose item is gone (or hidden from the source), or whose
+-- last run was never applied (cancelled or failed after it planned the record: its plan is lost). Then
 -- the owner organization of a new item: the first owner rule that fits, else the organization the record names, else
 -- the source's own. Safe to run again: the run's items are made again. Runs as the run's source. Returns the state.
 create function prepare_run(p_run bigint)
@@ -483,23 +501,26 @@ begin
     with types as (select * from mapping_versions(s.id)),
     todo as (
         select x.id, x.record_type, x.payload, x.decision, x.ci_id, t.version, t.class_code,
-               t.record_type is not null as mapped
+               t.record_type is not null and not t.identity as mapped, coalesce(t.may_create, false) as may_create
         from source_record x
         left join types t on t.record_type = x.record_type
+        left join run p on p.id = x.processed_run
         where x.source_id = s.id and x.last_seen_run = r.id
           and (x.last_changed_run = r.id
                or x.mapping_version is distinct from t.version
                or x.status in ('new', 'error', 'unmatched', 'ambiguous', 'conflict')
+               or p.state in ('cancelled', 'failed')
                or (x.decided_at is not null and x.decided_at > coalesce(x.processed_at, '-infinity'))
                or (x.ci_id is not null
                    and not exists (select 1 from cmdb.ci c where c.id = x.ci_id and c.deleted_at is null)))),
     field as (
-        select t.id, m.target, m.may_create,
+        select t.id, m.target,
                mapped_value(case when m.from_field is not null
                                  then t.payload #> string_to_array(m.from_field, '.') end,
                             m.transform, m.transform_arg) as v
         from todo t
-        join source_mapping m on m.source_id = s.id and m.record_type = t.record_type),
+        join source_mapping m on m.source_id = s.id and m.record_type = t.record_type
+        where t.mapped),
     by_record as (
         select f.id,
                (array_agg(f.v) filter (where f.target = 'class' and f.v is not null))[1] as class_v,
@@ -509,13 +530,13 @@ begin
                coalesce(jsonb_object_agg(substr(f.target, 6), f.v)
                             filter (where f.target like 'attr:%' and f.v is not null), '{}') as attrs,
                coalesce(jsonb_object_agg(substr(f.target, 12), f.v)
-                            filter (where f.target like 'identifier:%' and f.v is not null), '{}') as idents,
-               coalesce(bool_or(f.may_create), false) as may_create
+                            filter (where f.target like 'identifier:%' and f.v is not null), '{}') as idents
         from field f
         group by f.id),
-    -- The fields of each record: from its mapping, or from Cairn's own field names (the identity mapping).
+    -- The fields of each record: from its mapping, or from Cairn's own field names (the identity mapping). It may
+    -- create items only when its `name` or `identity` row says so.
     rec as (
-        select t.id, t.decision, t.ci_id, t.version,
+        select t.id, t.decision, t.ci_id, t.version, t.may_create,
                nullif(btrim(case when t.mapped then coalesce(b.class_v #>> '{}', t.class_code)
                                  else t.payload ->> 'class' end), '') as class_code,
                nullif(btrim(case when t.mapped then b.name_v #>> '{}' else t.payload ->> 'name' end), '') as name,
@@ -528,8 +549,7 @@ begin
                     else '{}' end as attrs,
                case when t.mapped then coalesce(b.idents, '{}')
                     when jsonb_typeof(t.payload -> 'identifiers') = 'object' then t.payload -> 'identifiers'
-                    else '{}' end as idents,
-               case when t.mapped then coalesce(b.may_create, false) else true end as may_create
+                    else '{}' end as idents
         from todo t
         left join by_record b on b.id = t.id)
     select r.id, x.id, s.id, x.class_code, k.id, x.name, x.lifecycle, av.attrs, idf.list, x.org_text,
@@ -647,13 +667,15 @@ end $$;
 -- 8. Matching ----------------------------------------------------------------------------------------------------------
 
 -- Step 2 of the job: find the item of each record, as the source (it sees only the items it may read). In order:
--- 1. the decision of a person (ignore, create, link to an item that is still live);
+-- 1. the decision of a person (ignore; create, while the record has no item yet; link to an item that is still
+--    live);
 -- 2. the item the record was linked to before (sticky), when it is still live;
 -- 3. the identification rules of the nearest class with rules, by priority: the first rule for which the record has
 --    every kind, and at least one item matches, decides: one item is a match, several are ambiguous. `name` is the
 --    class and the name. Scope `organization`: only items of the owner organization the record gets.
--- Then a matched item of another class branch than the record is a conflict, and two records that match the same item
--- are both ambiguous (unless a person linked one of them). The engine never merges items and never changes a class.
+-- Then a matched item of another class branch than the record is a conflict, and two records of the source on the same
+-- item are ambiguous (unless a person linked it): two records of the run, or a record of the run and a record of an
+-- earlier run that is linked to the item and still sent (seen in this run, matched, not taken again). The engine never merges items and never changes a class.
 -- One statement per rule level. Safe to run again. Returns the counts by status.
 create function match_run(p_run bigint)
 returns jsonb language plpgsql set search_path = recon, public as $$
@@ -670,8 +692,9 @@ begin
     -- 1. Decisions of a person.
     update run_item set status = 'suppressed', matched_by = 'decision'
     where run_id = r.id and decision = 'ignore';
+    -- `create` holds until the new item exists: then the record is linked to it (sticky).
     update run_item set status = 'new', matched_by = 'decision'
-    where run_id = r.id and decision = 'create';
+    where run_id = r.id and decision = 'create' and prev_ci_id is null;
     update run_item i set ci_id = c.id, candidates = array[c.id], status = 'matched', matched_by = 'decision'
     from cmdb.ci c
     where i.run_id = r.id and i.decision = 'link' and c.id = i.prev_ci_id and c.deleted_at is null;
@@ -755,12 +778,23 @@ begin
     where i.run_id = r.id and i.status = 'matched' and c.id = i.ci_id and kc.id = c.class_id and kr.id = i.class_id
       and not kr.path @> kc.path;
 
-    -- Two records of the run on one item: both wait for a person, unless a person linked one of them.
+    -- Two records of the source on one item: those of the run wait for a person, unless a person linked them. The
+    -- other record may be of the run, or linked to the item before and not taken again by this run.
+    with mine as (
+        select x.ci_id from run_item x where x.run_id = r.id and x.status = 'matched'),
+    linked as (
+        select y.ci_id
+        from source_record y
+        where y.source_id = r.source_id and y.last_seen_run = r.id and y.status = 'matched'
+          and y.ci_id in (select m.ci_id from mine m)
+          and not exists (select 1 from run_item z where z.run_id = r.id and z.record_id = y.id)),
+    twice as (
+        select a.ci_id from (select ci_id from mine union all select ci_id from linked) a
+        group by a.ci_id having count(*) > 1)
     update run_item i set ci_id = null, status = 'ambiguous',
         note = 'another record of this source matches the same item'
     where i.run_id = r.id and i.status = 'matched' and i.matched_by <> 'decision'
-      and i.ci_id in (select x.ci_id from run_item x where x.run_id = r.id and x.status = 'matched'
-                      group by x.ci_id having count(*) > 1);
+      and i.ci_id in (select t.ci_id from twice t);
 
     return jsonb_build_object('run_id', r.id, 'state', r.state, 'status',
         (select coalesce(jsonb_object_agg(coalesce(x.status, 'none'), x.n), '{}')
@@ -994,13 +1028,15 @@ $$;
 
 -- A person decides about record p_record: `link` it to item p_ci, `create` a new item, `ignore` it, or `clear` the
 -- decision. The next run of the source follows it. An administrator, or an importer who may write the organization
--- of the source (CMD03). The item to link must be live and readable by the caller. Null for an unknown record (or one
--- the caller may not read).
+-- of the source (CMD03). The item to link must be live and readable by the caller, who must also have write access
+-- to its organization (CMD03). `clear` or `ignore` after a `link` also drops the link to that item. Null for an
+-- unknown record (or one the caller may not read).
 create function decide(p_record bigint, p_decision text, p_ci uuid)
 returns jsonb language plpgsql set search_path = recon, public as $$
 declare
     x source_record;
     s source;
+    item_org uuid;
     roles text[] := rights.current_roles();
 begin
     select * into x from source_record where id = p_record for update;
@@ -1015,15 +1051,22 @@ begin
     if not rights.may_write_org(s.org_id) then
         raise exception 'you have no write access to the organization of this source' using errcode = 'CMD03';
     end if;
-    if p_decision = 'link'
-       and not exists (select 1 from cmdb.ci c where c.id = p_ci and c.deleted_at is null) then
-        raise exception 'the item to link does not exist' using errcode = 'CMD01';
+    if p_decision = 'link' then
+        select c.org_id into item_org from cmdb.ci c where c.id = p_ci and c.deleted_at is null;
+        if not found then
+            raise exception 'the item to link does not exist' using errcode = 'CMD01';
+        end if;
+        if not rights.may_write_org(item_org) then
+            raise exception 'you have no write access to the organization of the item to link' using errcode = 'CMD03';
+        end if;
     end if;
     update source_record set
         decision = nullif(p_decision, 'clear'),
         decided_by = current_actor(),
         decided_at = now(),
-        ci_id = case p_decision when 'link' then p_ci when 'create' then null else ci_id end
+        ci_id = case when p_decision = 'link' then p_ci
+                     when p_decision = 'create' or x.decision = 'link' then null
+                     else ci_id end
     where id = x.id;
     return review_json(x.id);
 end $$;
@@ -1127,12 +1170,16 @@ values ('recon_cleanup_items', 'recon.cleanup_items',
 
 -- Mappings and rules: every row (configuration, no data of an organization); only administrators write them, and
 -- they are never scoped. The items of a run: as its run (the sources whose organization the caller may write).
--- `complete_run` adds a job as the caller: insert only, on the columns it gives (jobs stay unreadable to cairn_scoped).
+-- `complete_run` adds a job as the caller: insert only, on the columns it gives, and only of the kind `recon.run`
+-- (row level security); jobs stay unreadable to cairn_scoped. The worker owns the table: no policy applies to it.
 grant select on source_mapping, org_rule, ident_rule to cairn_scoped;
 grant select, insert, update, delete on run_item to cairn_scoped;
 grant usage on schema jobs to cairn_scoped;
 grant insert (kind, payload, created_by) on jobs.job to cairn_scoped;
 grant usage on sequence jobs.job_id_seq to cairn_scoped;
+alter table jobs.job enable row level security;
+create policy job_scoped_insert on jobs.job for insert to cairn_scoped with check (kind = 'recon.run');
+create policy job_scoped_select on jobs.job for select to cairn_scoped using (false);
 
 alter table source_mapping enable row level security;
 create policy source_mapping_all on source_mapping for select to cairn_scoped using (true);

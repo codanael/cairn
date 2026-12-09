@@ -42,6 +42,7 @@ export function targetText(target: string): string {
   if (kind === 'identifier') return `Identifier ${code}`;
   return (
     {
+      identity: "Cairn's field names",
       class: 'Class',
       name: 'Name',
       lifecycle: 'Lifecycle',
@@ -97,8 +98,22 @@ export function fromDrafts(drafts: RowDraft[]): MappingRow[] | string {
   for (const [i, d] of drafts.entries()) {
     const line = `Row ${i + 1}`;
     if (!/^[a-z][a-z0-9_]{0,62}$/.test(d.record_type.trim())) return `${line}: give the record type in lower case, e.g. vm.`;
-    if (!/^(class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*|identifier:[a-z][a-z0-9_]*)$/.test(d.target.trim())) {
-      return `${line}: give the field of the item: class, name, lifecycle, organization, attr:<code> or identifier:<kind>.`;
+    const target = d.target.trim();
+    if (target === 'identity') {
+      // The record type uses Cairn's field names: no field of the record, no change, no class.
+      rows.push({
+        record_type: d.record_type.trim(),
+        target,
+        from_field: null,
+        transform: 'none',
+        transform_arg: null,
+        class_code: null,
+        may_create: d.may_create,
+      });
+      continue;
+    }
+    if (!/^(class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*|identifier:[a-z][a-z0-9_]*)$/.test(target)) {
+      return `${line}: give the field of the item: class, name, lifecycle, organization, attr:<code>, identifier:<kind> or identity.`;
     }
     let arg: unknown = null;
     if (d.transform === 'map') {
@@ -121,12 +136,12 @@ export function fromDrafts(drafts: RowDraft[]): MappingRow[] | string {
     if (d.transform !== 'const' && !d.from_field.trim()) return `${line}: give the field of the record.`;
     rows.push({
       record_type: d.record_type.trim(),
-      target: d.target.trim(),
+      target,
       from_field: d.transform === 'const' ? null : d.from_field.trim(),
       transform: d.transform,
       transform_arg: arg as MappingRow['transform_arg'],
       class_code: d.class_code.trim() || null,
-      may_create: d.target.trim() === 'name' && d.may_create,
+      may_create: target === 'name' && d.may_create,
     });
   }
   return rows;
@@ -148,7 +163,10 @@ function failure(e: unknown, what: string): string {
     } @else if (ready()) {
       <h2>Fields</h2>
       @if (rows().length === 0) {
-        <p class="muted">No mapping: the records of this source use Cairn's field names (class, name, attrs, identifiers).</p>
+        <p class="muted">
+          No mapping: the records of this source use Cairn's field names (class, name, attrs, identifiers) and create no items. To let them
+          create items, add a row with the field of the item <code>identity</code> and check Creates items.
+        </p>
       }
       @if (admin()) {
         <form (submit)="saveMapping($event)" novalidate aria-label="Mapping">
@@ -202,7 +220,7 @@ function failure(e: unknown, what: string): string {
                       <input [attr.aria-label]="'Class, row ' + (i + 1)" [value]="r.class_code" #cc (input)="edit(i, 'class_code', cc.value)" />
                     </td>
                     <td>
-                      @if (r.target === 'name') {
+                      @if (r.target === 'name' || r.target === 'identity') {
                         <input
                           type="checkbox"
                           [attr.aria-label]="'Creates items, row ' + (i + 1)"

@@ -25,8 +25,8 @@ import psycopg
 from cairn import demo, migrate
 
 RECORDS = 100_000
-# Seconds per step. The design aims at 30 seconds for prepare and for match; the limits leave room for a slow runner.
-LIMITS = {"prepare": 60.0, "match": 60.0, "plan": 60.0}
+# Seconds per step.
+LIMITS = {"prepare": 30.0, "match": 30.0, "plan": 30.0}
 
 SETUP = """
 insert into recon.source (code, label, kind, org_id, subject)
@@ -55,6 +55,9 @@ cross join lateral (select case
             'hostname', 'gen-vm-' || n || '.scale.example'))
     end as payload) p
 where s.code = 'scale';
+-- Cairn's own field names, and the source may create items.
+insert into recon.source_mapping (source_id, record_type, target, may_create, version)
+select id, 'host', 'identity', true, nextval('recon.mapping_version_seq') from recon.source where code = 'scale';
 analyze recon.source_record;
 """
 

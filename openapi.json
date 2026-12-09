@@ -4603,7 +4603,7 @@
       "Mapping": {
         "properties": {
           "rows": {
-            "description": "By record type and target; a type without rows uses the identity mapping",
+            "description": "By record type and target; a type without rows uses the identity mapping and creates no items",
             "items": {
               "$ref": "#/components/schemas/MappingRow"
             },
@@ -4697,12 +4697,12 @@
                 "type": "null"
               }
             ],
-            "description": "Null only for `const`",
+            "description": "Null only for `const` and `identity`",
             "title": "From Field"
           },
           "may_create": {
             "default": false,
-            "description": "On the `name` row: the source may create items",
+            "description": "On the `name` or `identity` row: the source may create items (default: it may not)",
             "title": "May Create",
             "type": "boolean"
           },
@@ -4713,8 +4713,8 @@
             "type": "string"
           },
           "target": {
-            "description": "`class`, `name`, `lifecycle`, `organization`, `attr:<code>` or `identifier:<kind>`",
-            "pattern": "^(class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*|identifier:[a-z][a-z0-9_]*)$",
+            "description": "`class`, `name`, `lifecycle`, `organization`, `attr:<code>` or `identifier:<kind>`; or `identity`: the record type uses Cairn's field names (the only row of its type, no field of the record)",
+            "pattern": "^(identity|class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*|identifier:[a-z][a-z0-9_]*)$",
             "title": "Target",
             "type": "string"
           },
@@ -23493,7 +23493,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "Only an administrator, or an importer who may write the source's organization"
+            "description": "Only an administrator, or an importer who may write the source's organization (and, to link, the item's organization)"
           },
           "404": {
             "description": "No such record that you may read"
