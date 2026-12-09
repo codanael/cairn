@@ -107,7 +107,15 @@ with "auth.mode is required".
   to the real PostgreSQL. No code change. If the migration role may not
   create extensions there, the DBA first runs
   `create extension ltree; create extension pg_trgm;` in the Cairn database
-  (see the [README](../README.md#database)).
+  (see the [README](../README.md#database)). Migration 0016 also needs the
+  database role `cairn_scoped` (read isolation, ADR 0017). It creates it when
+  the Cairn user may create roles (superuser or `CREATEROLE`); otherwise the
+  DBA runs once, per PostgreSQL cluster:
+  `create role cairn_scoped nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;`
+  and, per Cairn user, `grant cairn_scoped to <cairn user> with set true, inherit false;`.
+  The role must never get `BYPASSRLS`, `LOGIN` or the rights of the Cairn
+  user. The PUBLIC right `TEMP` on the database must stay (the CSV import
+  uses temporary tables).
 - **Something else** (plain Kubernetes, a VM with Podman, ...): add
   `targets/<name>/deploy` (it can reuse [cd/lib.sh](cd/lib.sh) and the Helm
   chart with `--set route.enabled=false`), then set `CAIRN_DEPLOY_TARGET` to

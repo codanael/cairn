@@ -82,5 +82,8 @@ Who may change the CIs of an organization is data too: a grant
 (`rights.org_grant`) gives a person, a team or a machine client `read`,
 `write` or `overseer` on an organization and its subtree, with its history.
 Once an administrator turns the check on, triggers refuse a write outside
-the caller's write scope (step 2 of ADR 0017). Who may see them (row level
-security) comes in step 3.
+the caller's write scope (step 2 of ADR 0017). Once reading by organization
+is on too, PostgreSQL row level security shows a signed-in caller only the
+CIs of their organizations and of the shared ones, the relationships whose
+two ends they see, and the versions written while the CI belonged to one of
+them (step 3). Impact walks the full graph and counts the hidden CIs.

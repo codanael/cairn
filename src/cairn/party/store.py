@@ -10,11 +10,19 @@ def _ref(alias: str) -> str:
     return f"jsonb_build_object('id', {alias}.id, 'name', {alias}.name, 'active', {alias}.active)"
 
 
+def _seen(column: str) -> str:
+    """The party id in `column`, or null when the caller may not read that party (read isolation, ADR 0017): the
+    policies of migration 0016 hide it from the subquery. `column` is a constant column reference, never input."""
+    return f"(select v.id from party.party v where v.id = {column})"  # noqa: S608 (constant fragment, no values)
+
+
 def _columns(alias: str) -> str:
-    """Every column of a party. A team or a person shows its organization (`parent_id`) as `organization_id`."""
+    """Every column of a party. A team or a person shows its organization (`parent_id`) as `organization_id`. A parent
+    or manager the caller may not read is null."""
     return f"""jsonb_build_object(
-        'id', {alias}.id, 'kind', {alias}.kind, 'name', {alias}.name, 'parent_id', {alias}.parent_id,
-        'organization_id', {alias}.parent_id, 'manager_id', {alias}.manager_id, 'email', {alias}.email,
+        'id', {alias}.id, 'kind', {alias}.kind, 'name', {alias}.name, 'parent_id', {_seen(f"{alias}.parent_id")},
+        'organization_id', {_seen(f"{alias}.parent_id")}, 'manager_id', {_seen(f"{alias}.manager_id")},
+        'email', {alias}.email,
         'username', {alias}.username, 'keycloak_subject', {alias}.keycloak_subject,
         'external_id', {alias}.external_id, 'active', {alias}.active, 'row_version', {alias}.row_version,
         'created_at', {alias}.created_at, 'updated_at', {alias}.updated_at)"""
@@ -102,12 +110,14 @@ delete from party.team_member where team_id = %(team_id)s and person_id = %(pers
 # --- Reads -------------------------------------------------------------------------------------------------------
 
 # The organization tree, depth first, siblings by name: each organization with its parent, depth, number of
-# sub-organizations shown, and of active teams and people. Inactive organizations only with `all`.
+# sub-organizations shown, and of active teams and people. Inactive organizations only with `all`. With read isolation
+# (ADR 0017), an organization whose parent the caller may not read is shown as a root, without its parent.
 ORGANIZATION_TREE = """
 with recursive tree as (
-    select o.id, o.name, o.parent_id, o.active, 0 as depth, array[lower(o.name), o.id::text] as sort_key
+    select o.id, o.name, null::uuid as parent_id, o.active, 0 as depth, array[lower(o.name), o.id::text] as sort_key
     from party.party o
-    where o.kind = 'organization' and o.parent_id is null and (%(all)s or o.active)
+    where o.kind = 'organization' and (%(all)s or o.active)
+      and (o.parent_id is null or not exists (select 1 from party.party x where x.id = o.parent_id))
     union all
     select o.id, o.name, o.parent_id, o.active, t.depth + 1, t.sort_key || array[lower(o.name), o.id::text]
     from party.party o join tree t on o.parent_id = t.id
@@ -218,12 +228,19 @@ from party.party p where p.id = %(id)s and p.kind = 'person'
 # Versions of the party and of the memberships it is part of, oldest first, each with its change set (read through
 # `cmdb.change_set_info`, the view the cmdb module publishes for other modules, ADR 0003). `refs` names the parties
 # whose ids appear in the diff (parent, manager, team, person), so a client can show names. Null when the party does
-# not exist.
+# not exist. With read isolation (ADR 0017), the policies keep the versions whose parties the caller may read, and
+# the ids of parties the caller may not read are null in the diff.
 HISTORY = """
 select case when exists (select 1 from party.party where id = %(id)s) then
     (select coalesce(jsonb_agg(jsonb_build_object(
         'entity', h.entity, 'entity_id', h.entity_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
-        'diff', h.diff,
+        'diff', (select coalesce(jsonb_object_agg(d.key, case
+                     when d.key in ('parent_id', 'manager_id', 'team_id', 'person_id') then
+                         (select jsonb_agg(case when exists (select 1 from party.party r where r.id::text = v.value)
+                                                then to_jsonb(v.value) else 'null'::jsonb end order by v.n)
+                          from jsonb_array_elements_text(d.value) with ordinality as v(value, n))
+                     else d.value end), '{}'::jsonb)
+                 from jsonb_each(h.diff) d),
         'refs', (select coalesce(jsonb_object_agg(r.id, r.name), '{}'::jsonb)
                  from party.party r
                  where r.id in (select v.value::uuid

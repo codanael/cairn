@@ -22,7 +22,9 @@ router = APIRouter(tags=["party"])
 _WRITERS = "Only administrators and importers change organizations, teams and people"
 _ERRORS: dict[int | str, dict[str, object]] = {
     403: {"description": _WRITERS},
-    404: {"description": "No such organization, team or person"},
+    404: {
+        "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
+    },
     409: {"description": "It changed since `row_version` (read it again), or the name, account or id is taken"},
     422: {"description": "A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request"},
 }

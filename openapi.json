@@ -32,7 +32,7 @@
                 "type": "null"
               }
             ],
-            "description": "For `switch`: the new state of the check",
+            "description": "For `switch` and `read_switch`: the new state",
             "title": "Checked"
           },
           "grantee": {
@@ -47,10 +47,11 @@
             "description": "For `grant`"
           },
           "kind": {
-            "description": "`grant`: a grant changed; `switch`: the check was turned",
+            "description": "`grant`: a grant changed; `switch`: the check of writes was turned; `read_switch`: reading by organization was turned",
             "enum": [
               "grant",
-              "switch"
+              "switch",
+              "read_switch"
             ],
             "title": "Kind",
             "type": "string"
@@ -1229,7 +1230,14 @@
             "title": "Ci Id",
             "type": "string"
           },
+          "hidden": {
+            "default": 0,
+            "description": "Impacted CIs of organizations you may not read: counted, not listed (ADR 0017). Only present when there are some",
+            "title": "Hidden",
+            "type": "integer"
+          },
           "impacted": {
+            "description": "The impacted CIs you may read",
             "items": {
               "$ref": "#/components/schemas/ImpactedCI"
             },
@@ -1287,10 +1295,17 @@
             "title": "Outcome"
           },
           "path": {
-            "description": "CI ids from the failing CI to this one, both included",
+            "description": "CI ids from the failing CI to this one, both included; null for a CI of an organization you may not read",
             "items": {
-              "format": "uuid",
-              "type": "string"
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "title": "Path",
             "type": "array"
@@ -2995,6 +3010,34 @@
         "title": "PersonTeam",
         "type": "object"
       },
+      "ReadScope": {
+        "properties": {
+          "checked": {
+            "description": "True: each signed-in caller sees only the items of the organizations their grants cover and of the shared organizations (administrators: all). Needs the check of writes. False: everyone sees everything",
+            "title": "Checked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checked"
+        ],
+        "title": "ReadScope",
+        "type": "object"
+      },
+      "ReadScopeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checked"
+        ],
+        "title": "ReadScopeIn",
+        "type": "object"
+      },
       "Relationship": {
         "properties": {
           "attrs": {
@@ -3644,6 +3687,12 @@
             "$ref": "#/components/schemas/CIRef",
             "description": "The application or business service, or an instance with no live host or cluster recorded"
           },
+          "hidden_in_path": {
+            "default": 0,
+            "description": "CIs of the path of organizations you may not read, not listed in `path`. Only present when there are some",
+            "title": "Hidden In Path",
+            "type": "integer"
+          },
           "outcome": {
             "description": "`unknown`: HA data is missing, so it may stop",
             "enum": [
@@ -3654,7 +3703,7 @@
             "type": "string"
           },
           "path": {
-            "description": "From the item down to the single point of failure",
+            "description": "From the item down to the single point of failure, without the CIs you may not read",
             "items": {
               "$ref": "#/components/schemas/CIRef"
             },
@@ -3675,6 +3724,12 @@
               }
             ],
             "description": "The host, node or datacenter that stops it alone; null when no placement is recorded"
+          },
+          "single_point_of_failure_hidden": {
+            "default": false,
+            "description": "True when the single point of failure is a CI of an organization you may not read (ADR 0017): then `single_point_of_failure` is null. Only present when true",
+            "title": "Single Point Of Failure Hidden",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4715,7 +4770,7 @@
             "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -4774,7 +4829,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -4919,7 +4974,7 @@
             "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "409": {
             "description": "The CI changed since `row_version`: read it again"
@@ -4980,7 +5035,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -5076,7 +5131,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -5141,7 +5196,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -5245,7 +5300,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -5309,7 +5364,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -7051,7 +7106,7 @@
             "description": "Only administrators and importers change organizations, teams and people"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "422": {
             "description": "A rule is broken (e.g. a cycle in the tree, an inactive organization), or invalid request"
@@ -7103,7 +7158,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -7248,7 +7303,7 @@
             "description": "Only administrators and importers change organizations, teams and people"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "409": {
             "description": "It changed since `row_version` (read it again), or the name, account or id is taken"
@@ -7309,7 +7364,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -7688,7 +7743,7 @@
             "description": "Only administrators and importers change organizations, teams and people"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -7747,7 +7802,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -7892,7 +7947,7 @@
             "description": "Only administrators and importers change organizations, teams and people"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "409": {
             "description": "It changed since `row_version` (read it again), or the name, account or id is taken"
@@ -7912,6 +7967,167 @@
         "summary": "Update Person",
         "tags": [
           "party"
+        ]
+      }
+    },
+    "/read-scope": {
+      "get": {
+        "description": "Whether reads are limited to the organizations of the caller (ADR 0017, step 3).",
+        "operationId": "get_read_scope",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadScope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Read Scope",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "put": {
+        "description": "Turn reading by organization on or off (administrators only). Once on, each signed-in caller sees only the\nitems of the organizations their grants cover, and of the shared organizations. It needs the check of writes\n(`PUT /write-scope`), which cannot be turned off while it is on.",
+        "operationId": "set_read_scope",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadScopeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadScope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes access by organization"
+          },
+          "422": {
+            "description": "The check of writes is off: turn it on first"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Read Scope",
+        "tags": [
+          "cmdb"
         ]
       }
     },
@@ -8174,7 +8390,7 @@
             "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -8233,7 +8449,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such item"
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -8880,7 +9096,7 @@
             "description": "Only administrators and importers change organizations, teams and people"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -8939,7 +9155,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -9084,7 +9300,7 @@
             "description": "Only administrators and importers change organizations, teams and people"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "409": {
             "description": "It changed since `row_version` (read it again), or the name, account or id is taken"
@@ -9227,7 +9443,7 @@
             "description": "Only administrators and importers change organizations, teams and people"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "409": {
             "description": "It changed since `row_version` (read it again), or the name, account or id is taken"
@@ -9363,7 +9579,7 @@
             "description": "Only administrators and importers change organizations, teams and people"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "422": {
             "content": {
@@ -9518,7 +9734,7 @@
             "description": "Only administrators and importers change organizations, teams and people"
           },
           "404": {
-            "description": "No such organization, team or person"
+            "description": "No such organization, team or person, or one outside the organizations you may read (ADR 0017)"
           },
           "409": {
             "description": "It changed since `row_version` (read it again), or the name, account or id is taken"
@@ -9685,14 +9901,7 @@
             "description": "Only an administrator changes access by organization"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "Reading by organization is on: turn it off first"
           },
           "503": {
             "description": "The signing keys of the sign-in service cannot be read (sign-in on)"

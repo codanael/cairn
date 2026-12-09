@@ -58,6 +58,9 @@ export function accessChangeText(change: AccessChange): string {
   if (change.kind === 'switch') {
     return change.checked ? 'Check turned on' : 'Check turned off';
   }
+  if (change.kind === 'read_switch') {
+    return change.checked ? 'Reading by organization turned on' : 'Reading by organization turned off';
+  }
   if (change.old_level === null) {
     return `Given: ${levelLabel(change.new_level)}`;
   }
@@ -91,6 +94,24 @@ export function accessChangeText(change: AccessChange): string {
         <p class="actions">
           <button type="button" (click)="toggle()" [disabled]="busy()">{{ checked() ? 'Turn the check off' : 'Turn the check on' }}</button>
         </p>
+      }
+      @if (readChecked() !== null) {
+        <h2>Reading by organization</h2>
+        @if (readChecked()) {
+          <p>
+            On: people see only the items of the organizations they have access to, and of the shared organizations. Other items are not
+            found, and impact shows them only as a number. Administrators see everything.
+          </p>
+        } @else {
+          <p>Off: everyone sees every item. Turn the check of changes on first, then this.</p>
+        }
+        @if (rights.isAdmin()) {
+          <p class="actions">
+            <button type="button" (click)="toggleRead()" [disabled]="busy() || (!readChecked() && !checked())">
+              {{ readChecked() ? 'Turn reading by organization off' : 'Turn reading by organization on' }}
+            </button>
+          </p>
+        }
       }
 
       <h2>Overseers</h2>
@@ -348,6 +369,8 @@ export class AccessPage {
   protected readonly failure = signal<string | null>(null);
   protected readonly grants = signal<Grant[]>([]);
   protected readonly checked = signal(false);
+  /** Reading by organization (ADR 0017, step 3); null while unknown. */
+  protected readonly readChecked = signal<boolean | null>(null);
   protected readonly history = signal<AccessChange[]>([]);
   protected readonly teams = signal<TeamSummary[]>([]);
   protected readonly orgChoices = signal<OrganizationChoice[]>([]);
@@ -405,6 +428,17 @@ export class AccessPage {
       this.checked.set(scope.checked);
       this.rights.reload();
     }, 'The check');
+    if (ok) {
+      this.reason.set('');
+      this.ticket.set('');
+    }
+  }
+
+  protected async toggleRead(): Promise<void> {
+    const ok = await this.run(this.saveError, async () => {
+      const scope = await this.api.setReadScope(!this.readChecked(), this.change());
+      this.readChecked.set(scope.checked);
+    }, 'Reading by organization');
     if (ok) {
       this.reason.set('');
       this.ticket.set('');
@@ -550,6 +584,10 @@ export class AccessPage {
       return;
     }
     this.loaded.set(true);
+    void Promise.resolve()
+      .then(() => this.api.readScope())
+      .then((scope) => this.readChecked.set(scope.checked))
+      .catch(() => this.readChecked.set(null));
     void organizationChoices(this.api).then((choices) => this.orgChoices.set(choices));
     await this.loadHistory();
   }

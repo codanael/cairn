@@ -24,7 +24,7 @@ _ERRORS: dict[int | str, dict[str, object]] = {
         "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no "
         "write access to the organization of the item (see `GET /me/organizations`)"
     },
-    404: {"description": "No such item"},
+    404: {"description": "No such item, or an item of an organization you may not read (ADR 0017)"},
     409: {"description": "The CI changed since `row_version`: read it again"},
     422: {"description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"},
 }
@@ -105,7 +105,10 @@ class ImpactedCI(BaseModel):
     severity: Literal["down", "degraded"] = Field(
         description="`down`: no working provider is left; `degraded`: a redundant provider still works"
     )
-    path: list[uuid.UUID] = Field(description="CI ids from the failing CI to this one, both included")
+    path: list[uuid.UUID | None] = Field(
+        description="CI ids from the failing CI to this one, both included; null for a CI of an organization you may "
+        "not read"
+    )
     via: list[str] = Field(description="Relationship types crossed along the path")
     outcome: Literal["stops", "keeps_working", "unknown"] | None = Field(
         default=None,
@@ -120,7 +123,13 @@ class ImpactedCI(BaseModel):
 class Impact(BaseModel):
     ci_id: uuid.UUID
     max_depth: int
-    impacted: list[ImpactedCI]
+    impacted: list[ImpactedCI] = Field(description="The impacted CIs you may read")
+    hidden: int = Field(
+        default=0,
+        exclude_if=lambda v: v == 0,
+        description="Impacted CIs of organizations you may not read: counted, not listed (ADR 0017). Only present "
+        "when there are some",
+    )
 
 
 class CIRef(BaseModel):
@@ -207,9 +216,23 @@ class SinglePointOfFailure(BaseModel):
     single_point_of_failure: CIRef | None = Field(
         description="The host, node or datacenter that stops it alone; null when no placement is recorded"
     )
+    single_point_of_failure_hidden: bool = Field(
+        default=False,
+        exclude_if=lambda v: not v,
+        description="True when the single point of failure is a CI of an organization you may not read (ADR 0017): "
+        "then `single_point_of_failure` is null. Only present when true",
+    )
     outcome: Literal["stops", "unknown"] = Field(description="`unknown`: HA data is missing, so it may stop")
     reason: str
-    path: list[CIRef] = Field(description="From the item down to the single point of failure")
+    path: list[CIRef] = Field(
+        description="From the item down to the single point of failure, without the CIs you may not read"
+    )
+    hidden_in_path: int = Field(
+        default=0,
+        exclude_if=lambda v: v == 0,
+        description="CIs of the path of organizations you may not read, not listed in `path`. Only present when "
+        "there are some",
+    )
 
 
 class ChangeSet(BaseModel):
@@ -878,12 +901,15 @@ class Grant(BaseModel):
 
 class AccessChange(BaseModel):
     at: datetime
-    kind: Literal["grant", "switch"] = Field(description="`grant`: a grant changed; `switch`: the check was turned")
+    kind: Literal["grant", "switch", "read_switch"] = Field(
+        description="`grant`: a grant changed; `switch`: the check of writes was turned; `read_switch`: reading by "
+        "organization was turned"
+    )
     grantee: Grantee | None = Field(description="For `grant`")
     organization: OrganizationRef | None = Field(description="For `grant`")
     old_level: GrantLevel | None = Field(description="For `grant`: null for a new grant")
     new_level: GrantLevel | None = Field(description="For `grant`: null for a removed grant")
-    checked: bool | None = Field(description="For `switch`: the new state of the check")
+    checked: bool | None = Field(description="For `switch` and `read_switch`: the new state")
     actor: str
     actor_subject: str | None
     reason: str | None
@@ -897,6 +923,18 @@ class WriteScope(BaseModel):
 
 
 class WriteScopeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    checked: bool
+
+
+class ReadScope(BaseModel):
+    checked: bool = Field(
+        description="True: each signed-in caller sees only the items of the organizations their grants cover and of "
+        "the shared organizations (administrators: all). Needs the check of writes. False: everyone sees everything"
+    )
+
+
+class ReadScopeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     checked: bool
 
@@ -917,6 +955,13 @@ class MyOrganizations(BaseModel):
         "caller writes everywhere (the default organization) or must choose"
     )
     organizations: list[MyOrganization] = Field(description="Active organizations the caller may read or write")
+
+
+def _admin_only(request: Request) -> None:
+    """Refuse a non-administrator before any lookup, so they cannot learn whether a grant exists (ADR 0017)."""
+    who = identity(request)
+    if who.mode != "open" and "admin" not in who.roles:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "only an administrator can change access by organization")
 
 
 def _grant(row: object | None) -> Grant:
@@ -976,6 +1021,7 @@ async def update_grant(
     x_origin: Origin = None,
 ) -> Grant:
     """Change the level of a grant (administrators only). 409 on a stale `row_version`."""
+    _admin_only(request)
     params = {"id": grant_id, "level": body.level, "row_version": body.row_version}
     async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("update grant", store.UPDATE_GRANT, params)
@@ -997,6 +1043,7 @@ async def delete_grant(
     x_origin: Origin = None,
 ) -> Response:
     """Remove a grant (administrators only). Its history stays."""
+    _admin_only(request)
     async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         _or_404(await s.fetch("delete grant", store.DELETE_GRANT, {"id": grant_id}), "grant")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -1021,7 +1068,7 @@ async def get_write_scope(request: Request) -> WriteScope:
 @router.put(
     "/write-scope",
     operation_id="set_write_scope",
-    responses={403: _GRANT_ERRORS[403]},
+    responses={403: _GRANT_ERRORS[403], 422: {"description": "Reading by organization is on: turn it off first"}},
 )
 async def set_write_scope(
     body: WriteScopeIn,
@@ -1036,6 +1083,35 @@ async def set_write_scope(
     async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("set write scope", store.SET_WRITE_SCOPE, {"checked": body.checked})
     return WriteScope.model_validate(row)
+
+
+@router.get("/read-scope", operation_id="get_read_scope")
+async def get_read_scope(request: Request) -> ReadScope:
+    """Whether reads are limited to the organizations of the caller (ADR 0017, step 3)."""
+    async with store.session(request) as s:
+        row = await s.fetch("read scope", store.READ_SCOPE)
+    return ReadScope.model_validate(row)
+
+
+@router.put(
+    "/read-scope",
+    operation_id="set_read_scope",
+    responses={403: _GRANT_ERRORS[403], 422: {"description": "The check of writes is off: turn it on first"}},
+)
+async def set_read_scope(
+    body: ReadScopeIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> ReadScope:
+    """Turn reading by organization on or off (administrators only). Once on, each signed-in caller sees only the
+    items of the organizations their grants cover, and of the shared organizations. It needs the check of writes
+    (`PUT /write-scope`), which cannot be turned off while it is on."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("set read scope", store.SET_READ_SCOPE, {"checked": body.checked})
+    return ReadScope.model_validate(row)
 
 
 @router.get("/me/organizations", operation_id="my_organizations")

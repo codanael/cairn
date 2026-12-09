@@ -4,13 +4,16 @@ import {
   Grant,
   GrantIn,
   MyOrganizations,
+  ReadScope,
   WriteScope,
   createGrant,
   deleteGrant,
+  getReadScope,
   getWriteScope,
   grantHistory,
   listGrants,
   myOrganizations,
+  setReadScope,
   setWriteScope,
   updateGrant,
   ApiCallPage,
@@ -296,6 +299,15 @@ export class ApiService {
 
   setWriteScope(checked: boolean, change: Change): Promise<WriteScope> {
     return unwrap(() => setWriteScope({ body: { checked }, headers: changeHeaders(change) }));
+  }
+
+  /** Whether reads are limited to the organizations of the caller (ADR 0017, step 3). */
+  readScope(): Promise<ReadScope> {
+    return unwrap(() => getReadScope());
+  }
+
+  setReadScope(checked: boolean, change: Change): Promise<ReadScope> {
+    return unwrap(() => setReadScope({ body: { checked }, headers: changeHeaders(change) }));
   }
 
   /** The rights of every role on every class. */
