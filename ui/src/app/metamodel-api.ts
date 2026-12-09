@@ -85,7 +85,7 @@ export class MetamodelApi {
     return unwrap(() => updateRelType({ path: { rel_type: code }, body, headers: changeHeaders(change) }));
   }
 
-  /** Add an attribute to the relationships of a type (administrators only, ADR 0024). */
+  /** Add an attribute to the relationships of a type (administrators only, ADR 0025). */
   createRelAttribute(relType: string, body: RelAttributeIn, change: Change): Promise<MetaAttribute> {
     return unwrap(() => createRelAttribute({ path: { rel_type: relType }, body, headers: changeHeaders(change) }));
   }

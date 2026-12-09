@@ -362,7 +362,7 @@ export class CiDetail {
   protected readonly unlinkError = signal<string | null>(null);
   /** The relationship whose attributes are being changed, if any. */
   protected readonly changingRel = signal<string | null>(null);
-  /** The attributes of each relationship type this item may have (ADR 0024), by type code. */
+  /** The attributes of each relationship type this item may have (ADR 0025), by type code. */
   private readonly relAttributes = signal(new Map<string, AttributeDefinition[]>());
   protected readonly busy = signal(false);
   protected readonly author = signal(this.writer.name());

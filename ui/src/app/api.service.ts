@@ -440,7 +440,7 @@ export class ApiService {
     return unwrap(() => createRelationship({ body, headers: changeHeaders(change) }));
   }
 
-  /** Change the attributes of a relationship (ADR 0024): a merge patch, refused (409) when it changed since `row_version`. */
+  /** Change the attributes of a relationship (ADR 0025): a merge patch, refused (409) when it changed since `row_version`. */
   updateRelationship(id: string, body: RelationshipPatch, change: Change): Promise<Relationship> {
     return unwrap(() => updateRelationship({ path: { rel_id: id }, body, headers: changeHeaders(change) }));
   }

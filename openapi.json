@@ -1273,7 +1273,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
             },
-            "description": "The attributes of the relationship (ADR 0024)",
+            "description": "The attributes of the relationship (ADR 0025)",
             "title": "Attrs",
             "type": "object"
           },
@@ -2776,7 +2776,7 @@
                 "type": "null"
               }
             ],
-            "description": "The attributes of the relationship (ADR 0024), between two items you may read. Only present when it has some",
+            "description": "The attributes of the relationship (ADR 0025), between two items you may read. Only present when it has some",
             "title": "Attrs"
           },
           "from": {
@@ -3672,7 +3672,7 @@
             "type": "string"
           },
           "rel_attributes": {
-            "description": "The attributes of relationship types (ADR 0024) that take their values from this list",
+            "description": "The attributes of relationship types (ADR 0025) that take their values from this list",
             "items": {
               "$ref": "#/components/schemas/LookupRelAttribute"
             },
@@ -4483,7 +4483,7 @@
       "MetaRelType": {
         "properties": {
           "attributes": {
-            "description": "The attributes a relationship of this type may have (ADR 0024), by code; `ref_class` is always null. Only present when it has some",
+            "description": "The attributes a relationship of this type may have (ADR 0025), by code; `ref_class` is always null. Only present when it has some",
             "items": {
               "$ref": "#/components/schemas/MetaAttribute"
             },
@@ -4629,7 +4629,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "`rel_attribute`: an attribute of a relationship type (ADR 0024)",
+            "description": "`rel_attribute`: an attribute of a relationship type (ADR 0025)",
             "enum": [
               "class",
               "attribute",
@@ -6397,7 +6397,7 @@
       },
       "RelAttributeIn": {
         "additionalProperties": false,
-        "description": "A new attribute of a relationship type (ADR 0024). Its code is final.",
+        "description": "A new attribute of a relationship type (ADR 0025). Its code is final.",
         "properties": {
           "code": {
             "description": "Not `source_class`, `source_name`, `rel_type`, `target_class` or `target_name` (CSV columns)",
@@ -6913,7 +6913,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
             },
-            "description": "Attributes the relationship type defines (ADR 0024, `GET /metamodel`), each of its type",
+            "description": "Attributes the relationship type defines (ADR 0025, `GET /metamodel`), each of its type",
             "title": "Attrs",
             "type": "object"
           },
@@ -6943,7 +6943,7 @@
       },
       "RelationshipPatch": {
         "additionalProperties": false,
-        "description": "Changes to the attributes of a relationship (ADR 0024). Its type and its two ends never change.",
+        "description": "Changes to the attributes of a relationship (ADR 0025). Its type and its two ends never change.",
         "properties": {
           "attrs": {
             "additionalProperties": {
@@ -6977,7 +6977,7 @@
       "RelationshipRule": {
         "properties": {
           "attributes": {
-            "description": "The attributes a relationship of this type may have (ADR 0024), by code",
+            "description": "The attributes a relationship of this type may have (ADR 0025), by code",
             "items": {
               "$ref": "#/components/schemas/AttributeDefinition"
             },
@@ -11568,7 +11568,7 @@
     },
     "/imports/relationships": {
       "post": {
-        "description": "Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,\n`target_name`, then attribute codes of the relationship types (ADR 0024). A class may be one that groups others,\nsuch as `host`.\n\nA relationship that is already live gets the attribute values of its row (an empty cell changes nothing): it is\nupdated when one changes, else unchanged. Without `apply`, nothing is written. With it, everything is written in\none transaction, or nothing when any row has an error.",
+        "description": "Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,\n`target_name`, then attribute codes of the relationship types (ADR 0025). A class may be one that groups others,\nsuch as `host`.\n\nA relationship that is already live gets the attribute values of its row (an empty cell changes nothing): it is\nupdated when one changes, else unchanged. Without `apply`, nothing is written. With it, everything is written in\none transaction, or nothing when any row has an error.",
         "operationId": "import_relationships",
         "parameters": [
           {
@@ -14938,7 +14938,7 @@
     },
     "/metamodel/rel-types/{rel_type}/attributes": {
       "post": {
-        "description": "Add an attribute to the relationships of a type (administrators only, ADR 0024).",
+        "description": "Add an attribute to the relationships of a type (administrators only, ADR 0025).",
         "operationId": "create_rel_attribute",
         "parameters": [
           {
@@ -17872,7 +17872,7 @@
         ]
       },
       "patch": {
-        "description": "Change the attributes of a live relationship (ADR 0024). The same rights as adding or removing it: the `link`\nright on the class of either end, and write access to the organization of one end with read access to the other.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
+        "description": "Change the attributes of a live relationship (ADR 0025). The same rights as adding or removing it: the `link`\nright on the class of either end, and write access to the organization of one end with read access to the other.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
         "operationId": "update_relationship",
         "parameters": [
           {

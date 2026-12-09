@@ -1,4 +1,4 @@
-"""End-to-end UI tests of attributes on relationships (roadmap 3.4, ADR 0024).
+"""End-to-end UI tests of attributes on relationships (roadmap 3.4, ADR 0025).
 
 Same harness as tests/test_e2e_ui.py (sign-in off, so the user is an administrator); the module-scoped fixtures give
 this file its own database. The tests run in order: a data flow with a protocol, a port and a direction is shown on the

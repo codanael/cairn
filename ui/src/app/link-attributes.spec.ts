@@ -10,7 +10,7 @@ import { edgeAttributes, mergeGraph } from './ci-graph';
 import { relAttributeText } from './format';
 import { FakeApi, providers, settled } from './testing';
 
-/** The fake API, with the change of the attributes of a relationship (ADR 0024). */
+/** The fake API, with the change of the attributes of a relationship (ADR 0025). */
 class LinkApi extends FakeApi {
   updateRelationship(id: string, body: RelationshipPatch, change: Change): Promise<Relationship> {
     this.writes.push(['updateRelationship', id, body, change]);

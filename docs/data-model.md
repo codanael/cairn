@@ -137,7 +137,7 @@ checks as the attributes of classes, lookup lists included, but not
 `ci_ref`. The values live in `cmdb.ci_rel.attrs`; a trigger refuses unknown
 codes, wrong types and missing required values. A change of the values is a
 change of the relationship: same rights, same organization rules, same
-history ([ADR 0024](adr/0024-attributes-on-relationships.md)).
+history ([ADR 0025](adr/0025-attributes-on-relationships.md)).
 
 ## Tenancy
 

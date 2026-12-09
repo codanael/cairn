@@ -22,7 +22,7 @@ export interface DrawnEdge {
   from: string;
   to: string;
   rel_type: string;
-  /** The attributes of the relationship (ADR 0024), when it has some. */
+  /** The attributes of the relationship (ADR 0025), when it has some. */
   attrs?: Record<string, unknown>;
 }
 
@@ -78,7 +78,7 @@ export function mergeGraph(
   return { nodes: next, edges: added };
 }
 
-/** The attributes of the relationship of an edge (ADR 0024), for its tooltip: ` · port: 5432`, or nothing. */
+/** The attributes of the relationship of an edge (ADR 0025), for its tooltip: ` · port: 5432`, or nothing. */
 export function edgeAttributes(attrs: Record<string, unknown> | null | undefined): string {
   return Object.entries(attrs ?? {})
     .map(([key, value]) => ` · ${words(key).toLowerCase()}: ${show(value)}`)

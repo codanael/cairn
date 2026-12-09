@@ -141,7 +141,7 @@ items come after 2.2 and before 2.4.
   relationship, the types `data_flow` and `cabled_to`, attribute columns in
   the CSV import, and the attributes on the item page, in the graph and on
   the "Data model" page
-  ([ADR 0024](adr/0024-attributes-on-relationships.md)).
+  ([ADR 0025](adr/0025-attributes-on-relationships.md)).
 - 3.5 Class packs, one small PR each: containers and images; database
   schemas; network devices, subnets and IP addresses; storage; racks and
   power; end-user devices; CI groups [Containers; Database schemas; Network

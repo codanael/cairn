@@ -465,7 +465,7 @@ export const importCis = <ThrowOnError extends boolean = false>(options: Options
  * Import Relationships
  *
  * Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,
- * `target_name`, then attribute codes of the relationship types (ADR 0024). A class may be one that groups others,
+ * `target_name`, then attribute codes of the relationship types (ADR 0025). A class may be one that groups others,
  * such as `host`.
  *
  * A relationship that is already live gets the attribute values of its row (an empty cell changes nothing): it is
@@ -911,7 +911,7 @@ export const updateRelType = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Create Rel Attribute
  *
- * Add an attribute to the relationships of a type (administrators only, ADR 0024).
+ * Add an attribute to the relationships of a type (administrators only, ADR 0025).
  */
 export const createRelAttribute = <ThrowOnError extends boolean = false>(options: Options<CreateRelAttributeData, ThrowOnError>): RequestResult<CreateRelAttributeResponses, CreateRelAttributeErrors, ThrowOnError> => (options.client ?? client).post<CreateRelAttributeResponses, CreateRelAttributeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1257,7 +1257,7 @@ export const getRelationship = <ThrowOnError extends boolean = false>(options: O
 /**
  * Update Relationship
  *
- * Change the attributes of a live relationship (ADR 0024). The same rights as adding or removing it: the `link`
+ * Change the attributes of a live relationship (ADR 0025). The same rights as adding or removing it: the `link`
  * right on the class of either end, and write access to the organization of one end with read access to the other.
  *
  * Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.

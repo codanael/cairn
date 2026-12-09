@@ -101,7 +101,7 @@ export class RelAdd {
   protected readonly failure = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly query = signal('');
-  /** The texts of the attribute fields of the chosen relationship type (ADR 0024), and their errors. */
+  /** The texts of the attribute fields of the chosen relationship type (ADR 0025), and their errors. */
   protected readonly texts = signal<Record<string, string>>({});
   protected readonly errors = signal<Record<string, string>>({});
   private latest = 0;

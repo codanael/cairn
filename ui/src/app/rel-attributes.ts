@@ -6,7 +6,7 @@ import { ChangeFields } from './change-fields';
 import { attributeChanges, choicesFor, controlFor, exampleFor, fieldText, inputTypeFor, saveErrorText } from './edit';
 
 /**
- * The fields of the attributes of a relationship (ADR 0024), one per definition, with the controls and checks of the
+ * The fields of the attributes of a relationship (ADR 0025), one per definition, with the controls and checks of the
  * attributes of items. `prefix` makes the ids unique on the page.
  */
 @Component({

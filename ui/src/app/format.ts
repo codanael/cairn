@@ -64,7 +64,7 @@ export function attributeRows(attrs: Record<string, unknown>, defs: AttributeDef
 }
 
 /**
- * The attributes of a relationship on one line (ADR 0024), with the labels and the list values of its type when known,
+ * The attributes of a relationship on one line (ADR 0025), with the labels and the list values of its type when known,
  * e.g. `Protocol: HTTPS · Port: 443`. Empty when it has none.
  */
 export function relAttributeText(attrs: Record<string, unknown> | undefined, defs: AttributeDefinition[]): string {

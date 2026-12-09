@@ -176,7 +176,7 @@ export class ClassForm extends MetaForm implements OnInit {
 
 /**
  * Add an attribute to class `classCode`, or change `existing` (an attribute defined on that class). With `relType`, the
- * attribute belongs to the relationships of that type instead (ADR 0024): no link to an item, no value to fill.
+ * attribute belongs to the relationships of that type instead (ADR 0025): no link to an item, no value to fill.
  */
 @Component({
   selector: 'app-attribute-form',

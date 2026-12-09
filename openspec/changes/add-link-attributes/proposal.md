@@ -7,7 +7,7 @@ management]. A relationship says that two items are linked, but not how: the
 protocol and the port of a data flow between two applications, or the ports
 at both ends of a cable. `cmdb.ci_rel` has had an `attrs` column since
 migration 0002, but nothing defined or checked its values.
-[ADR 0024](../../../docs/adr/0024-attributes-on-relationships.md) gives the
+[ADR 0025](../../../docs/adr/0025-attributes-on-relationships.md) gives the
 decisions.
 
 ## What changes

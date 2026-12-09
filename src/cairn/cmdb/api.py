@@ -185,12 +185,12 @@ class RelationshipIn(BaseModel):
     target_id: uuid.UUID
     attrs: dict[str, JsonValue] = Field(
         default_factory=dict,
-        description="Attributes the relationship type defines (ADR 0024, `GET /metamodel`), each of its type",
+        description="Attributes the relationship type defines (ADR 0025, `GET /metamodel`), each of its type",
     )
 
 
 class RelationshipPatch(BaseModel):
-    """Changes to the attributes of a relationship (ADR 0024). Its type and its two ends never change."""
+    """Changes to the attributes of a relationship (ADR 0025). Its type and its two ends never change."""
 
     model_config = ConfigDict(extra="forbid")
     attrs: dict[str, JsonValue] = Field(description="A merge patch: a key set to null is removed")
@@ -307,7 +307,7 @@ class GraphEdge(BaseModel):
     attrs: dict[str, JsonValue] | None = Field(
         default=None,
         exclude_if=lambda v: v is None,
-        description="The attributes of the relationship (ADR 0024), between two items you may read. Only present "
+        description="The attributes of the relationship (ADR 0025), between two items you may read. Only present "
         "when it has some",
     )
 
@@ -410,7 +410,7 @@ class CIRelationship(BaseModel):
     label: str = Field(description="The relationship read from this CI, e.g. `runs on` or `hosts`")
     ci: CIRef = Field(description="The CI at the other end")
     attrs: dict[str, JsonValue] = Field(
-        default_factory=dict, description="The attributes of the relationship (ADR 0024)"
+        default_factory=dict, description="The attributes of the relationship (ADR 0025)"
     )
     row_version: int = Field(default=1, description="Send it back to change the attributes")
 
@@ -494,7 +494,7 @@ class RelationshipRule(BaseModel):
     other_class_label: str
     max_targets: int | None = Field(description="For `outgoing`: most targets per source; null means no limit")
     attributes: list[AttributeDefinition] = Field(
-        default_factory=list, description="The attributes a relationship of this type may have (ADR 0024), by code"
+        default_factory=list, description="The attributes a relationship of this type may have (ADR 0025), by code"
     )
 
 
@@ -831,7 +831,7 @@ async def update_relationship(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> Relationship:
-    """Change the attributes of a live relationship (ADR 0024). The same rights as adding or removing it: the `link`
+    """Change the attributes of a live relationship (ADR 0025). The same rights as adding or removing it: the `link`
     right on the class of either end, and write access to the organization of one end with read access to the other.
 
     Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
@@ -1119,7 +1119,7 @@ async def import_relationships(
     request: Request, apply: Apply = False, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
 ) -> Response | ImportResult:
     """Create relationships from a CSV file: columns `source_class`, `source_name`, `rel_type`, `target_class`,
-    `target_name`, then attribute codes of the relationship types (ADR 0024). A class may be one that groups others,
+    `target_name`, then attribute codes of the relationship types (ADR 0025). A class may be one that groups others,
     such as `host`.
 
     A relationship that is already live gets the attribute values of its row (an empty cell changes nothing): it is
@@ -1617,7 +1617,7 @@ class MetaRelType(BaseModel):
     attributes: list[MetaAttribute] = Field(
         default_factory=list,
         exclude_if=lambda v: not v,
-        description="The attributes a relationship of this type may have (ADR 0024), by code; `ref_class` is always "
+        description="The attributes a relationship of this type may have (ADR 0025), by code; `ref_class` is always "
         "null. Only present when it has some",
     )
 
@@ -1641,7 +1641,7 @@ class MetamodelChange(BaseModel):
     id: int = Field(description="The version of the metamodel after this change")
     at: datetime
     kind: Literal["class", "attribute", "rel_type", "rel_rule", "rel_attribute"] = Field(
-        description="`rel_attribute`: an attribute of a relationship type (ADR 0024)"
+        description="`rel_attribute`: an attribute of a relationship type (ADR 0025)"
     )
     item: str = Field(
         description="What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`"
@@ -1763,11 +1763,11 @@ RelDataType = Literal[
     "duration",
     "lookup",
 ]
-"""The type of an attribute of a relationship (ADR 0024): every type of an attribute of a class but `ci_ref`."""
+"""The type of an attribute of a relationship (ADR 0025): every type of an attribute of a class but `ci_ref`."""
 
 
 class RelAttributeIn(BaseModel):
-    """A new attribute of a relationship type (ADR 0024). Its code is final."""
+    """A new attribute of a relationship type (ADR 0025). Its code is final."""
 
     model_config = ConfigDict(extra="forbid")
     code: Code = Field(
@@ -1984,7 +1984,7 @@ async def create_rel_attribute(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> MetaAttribute:
-    """Add an attribute to the relationships of a type (administrators only, ADR 0024)."""
+    """Add an attribute to the relationships of a type (administrators only, ADR 0025)."""
     params = {"rel_type": rel_type, "attr": store.json_param(body.model_dump(mode="json"))}
     async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("create relationship attribute", store.CREATE_REL_ATTRIBUTE, params)
@@ -2129,7 +2129,7 @@ class LookupList(BaseModel):
     attributes: list[LookupAttribute] = Field(description="The attributes that take their values from this list")
     rel_attributes: list[LookupRelAttribute] = Field(
         default_factory=list,
-        description="The attributes of relationship types (ADR 0024) that take their values from this list",
+        description="The attributes of relationship types (ADR 0025) that take their values from this list",
     )
 
 

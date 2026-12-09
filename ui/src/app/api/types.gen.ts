@@ -653,7 +653,7 @@ export type CiRelationship = {
     /**
      * Attrs
      *
-     * The attributes of the relationship (ADR 0024)
+     * The attributes of the relationship (ADR 0025)
      */
     attrs?: {
         [key: string]: JsonValue;
@@ -1559,7 +1559,7 @@ export type GraphEdge = {
     /**
      * Attrs
      *
-     * The attributes of the relationship (ADR 0024), between two items you may read. Only present when it has some
+     * The attributes of the relationship (ADR 0025), between two items you may read. Only present when it has some
      */
     attrs?: {
         [key: string]: JsonValue;
@@ -2153,7 +2153,7 @@ export type LookupList = {
     /**
      * Rel Attributes
      *
-     * The attributes of relationship types (ADR 0024) that take their values from this list
+     * The attributes of relationship types (ADR 0025) that take their values from this list
      */
     rel_attributes?: Array<LookupRelAttribute>;
     /**
@@ -2629,7 +2629,7 @@ export type MetaRelType = {
     /**
      * Attributes
      *
-     * The attributes a relationship of this type may have (ADR 0024), by code; `ref_class` is always null. Only present when it has some
+     * The attributes a relationship of this type may have (ADR 0025), by code; `ref_class` is always null. Only present when it has some
      */
     attributes?: Array<MetaAttribute>;
     /**
@@ -2741,7 +2741,7 @@ export type MetamodelChange = {
     /**
      * Kind
      *
-     * `rel_attribute`: an attribute of a relationship type (ADR 0024)
+     * `rel_attribute`: an attribute of a relationship type (ADR 0025)
      */
     kind: 'class' | 'attribute' | 'rel_type' | 'rel_rule' | 'rel_attribute';
     /**
@@ -3675,7 +3675,7 @@ export type ReadScopeIn = {
 /**
  * RelAttributeIn
  *
- * A new attribute of a relationship type (ADR 0024). Its code is final.
+ * A new attribute of a relationship type (ADR 0025). Its code is final.
  */
 export type RelAttributeIn = {
     /**
@@ -3918,7 +3918,7 @@ export type RelationshipIn = {
     /**
      * Attrs
      *
-     * Attributes the relationship type defines (ADR 0024, `GET /metamodel`), each of its type
+     * Attributes the relationship type defines (ADR 0025, `GET /metamodel`), each of its type
      */
     attrs?: {
         [key: string]: JsonValue;
@@ -3942,7 +3942,7 @@ export type RelationshipIn = {
 /**
  * RelationshipPatch
  *
- * Changes to the attributes of a relationship (ADR 0024). Its type and its two ends never change.
+ * Changes to the attributes of a relationship (ADR 0025). Its type and its two ends never change.
  */
 export type RelationshipPatch = {
     /**
@@ -3968,7 +3968,7 @@ export type RelationshipRule = {
     /**
      * Attributes
      *
-     * The attributes a relationship of this type may have (ADR 0024), by code
+     * The attributes a relationship of this type may have (ADR 0025), by code
      */
     attributes?: Array<AttributeDefinition>;
     /**

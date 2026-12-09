@@ -151,7 +151,7 @@ def ci_rows(table: Table) -> list[dict[str, object]]:
 
 def relationship_rows(table: Table) -> list[dict[str, object]]:
     """Rows for cmdb.import_relationships(): the columns of REL_COLUMNS, in any order, then attribute codes of the
-    relationship types (ADR 0024). Empty cells are left out."""
+    relationship types (ADR 0025). Empty cells are left out."""
     missing = [c for c in REL_COLUMNS if c not in table.header]
     if missing:
         raise CsvError(f"the header needs the columns: {', '.join(missing)}")

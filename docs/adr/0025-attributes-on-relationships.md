@@ -1,4 +1,4 @@
-# ADR 0024: Attributes on relationships
+# ADR 0025: Attributes on relationships
 
 - Status: proposed
 - Date: 2026-12-09

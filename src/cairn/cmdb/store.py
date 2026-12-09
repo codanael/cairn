@@ -260,7 +260,7 @@ GET_REL = f"""
 select {REL_COLUMNS} from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id where r.id = %(id)s
 """  # noqa: S608
 
-# A merge patch of the attributes of a live relationship (ADR 0024): a key set to null is removed. The triggers check
+# A merge patch of the attributes of a live relationship (ADR 0025): a key set to null is removed. The triggers check
 # the rights, the write scope and the values, and write a version. `{"conflict": true}` when `row_version` is not
 # the current one; null (404) when the relationship does not exist, is deleted or is hidden (read isolation).
 UPDATE_REL = f"""
@@ -354,7 +354,7 @@ end
 #   of another organization", never opened). Every other hidden CI is only counted in `hidden`.
 # - Edges say "impact flows from `from` to `to`" (`to` depends on `from`), between kept nodes. Between two CIs the
 #   caller may read: every live relationship along which impact flows (`cmdb.rel_flow`), read as the caller, with its
-#   attributes (ADR 0024) when it has some. With a hidden end: only the step of the walk that reached the CI (its
+#   attributes (ADR 0025) when it has some. With a hidden end: only the step of the walk that reached the CI (its
 #   path), without the relationship and its attributes.
 # - `total` and `hidden` count every CI of the walks, kept or not; `truncated` says that `max_nodes` left out a CI the
 #   caller may read, or a hidden CI on its path.
@@ -665,7 +665,7 @@ left join cmdb.ci_class k on k.id = s.class_id
 where c.id = %(id)s
 """
 
-# Both directions of a CI's live relationships, with the other CI and the attributes of the relationship (ADR 0024).
+# Both directions of a CI's live relationships, with the other CI and the attributes of the relationship (ADR 0025).
 # `label` reads from this CI's side.
 # Null when the CI does not exist.
 CI_RELATIONSHIPS = """
@@ -777,7 +777,7 @@ from cmdb.lifecycle_state s
 
 # The relationships a CI of this class may have, read from its side: each rule whose source (outgoing) or target
 # (incoming) class is this class or an ancestor. A symmetric type between one class and itself is listed once. Each
-# rule gives the attributes of its type (ADR 0024), for the form that adds a relationship. Null when the class does
+# rule gives the attributes of its type (ADR 0025), for the form that adds a relationship. Null when the class does
 # not exist.
 CLASS_RELATIONSHIP_RULES = """
 with cls as (select id, path from cmdb.ci_class where code = %(class)s::text),
@@ -906,7 +906,7 @@ DELETE_REL_RULE = "select cmdb.metamodel_delete_rel_rule(%(rel_type)s, %(source)
 # check who changes them (CMD03: administrators for lists and rules, administrators and importers for manufacturers and
 # product models), check the values (CMD01) and write their history.
 
-# A list `l` with its values (by sort order) and the attributes of classes and of relationship types (ADR 0024) that
+# A list `l` with its values (by sort order) and the attributes of classes and of relationship types (ADR 0025) that
 # take their values from it.
 _LOOKUP_LIST = """
     jsonb_build_object(

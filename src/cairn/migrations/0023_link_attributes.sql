@@ -1,4 +1,4 @@
--- Attributes on relationships, such as the protocol and the port of a data flow (roadmap 3.4, ADR 0024).
+-- Attributes on relationships, such as the protocol and the port of a data flow (roadmap 3.4, ADR 0025).
 --
 -- A relationship type declares typed attributes in `cmdb.rel_attr_def`, as a class does in `cmdb.attr_def`: the same
 -- types and the same check (`cmdb.attr_value_ok`), lookup lists included (ADR 0021). Only `ci_ref` is left out: a
@@ -58,7 +58,7 @@ create table rel_attr_def (
         check (code not in ('source_class', 'source_name', 'rel_type', 'target_class', 'target_name'))
 );
 comment on table rel_attr_def is
-    'Typed attributes of the relationships of a type (ADR 0024); the values are in cmdb.ci_rel.attrs';
+    'Typed attributes of the relationships of a type (ADR 0025); the values are in cmdb.ci_rel.attrs';
 
 -- The history of the metamodel names the definitions of relationship attributes too.
 alter table metamodel.history drop constraint history_kind_check;

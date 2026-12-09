@@ -1,4 +1,4 @@
-"""Attributes on relationships (roadmap 3.4, ADR 0024, migration 0023).
+"""Attributes on relationships (roadmap 3.4, ADR 0025, migration 0023).
 
 A relationship type declares typed attributes, with the types and the checks of the attributes of classes (lookup
 lists included). The database checks the values of every relationship, keeps their versions in the history of the
