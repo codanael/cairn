@@ -581,13 +581,15 @@ end
 # - `product_model`: the CIs whose product model or operating system is this model (served by ci_product_model and
 #   ci_os_model).
 # - `eol`: a list of end-of-support statuses (`cmdb.eol_status`).
+# Without `include_obsolete`, the CIs in an obsolete lifecycle state (Retired, Disposed: `lifecycle_state.is_obsolete`,
+# ADR 0026) are left out.
 _LIST_CIS = """
 with cls as (select path from cmdb.ci_class where code = %(class)s::text),{orgs}
 hit as (
     select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id, c.org_id, c.criticality,
            c.product_model_id, c.os_model_id
     from cmdb.ci c
-    where c.deleted_at is null{level}{model}{eol}
+    where c.deleted_at is null{obsolete}{level}{model}{eol}
       and (%(q)s::text is null
            or lower(c.name) like '%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'),
                                                   '_', '\\_') || '%%')
@@ -626,14 +628,23 @@ _MODEL = """
       and (c.product_model_id = %(product_model)s::uuid or c.os_model_id = %(product_model)s::uuid)"""
 _EOL = """
       and cmdb.eol_status(cmdb.ci_end_of_support(c.product_model_id, c.os_model_id)) = any (%(eol)s::text[])"""
+# The CIs in an obsolete lifecycle state (migration 0031, ADR 0026) are left out: a constant fragment, no parameter.
+_NOT_OBSOLETE = """
+      and c.lifecycle not in (select s.code from cmdb.lifecycle_state s where s.is_obsolete)"""
 
 
 @cache
 def list_cis_sql(
-    *, organization: bool = False, criticality: bool = False, model: bool = False, eol: bool = False
+    *,
+    organization: bool = False,
+    criticality: bool = False,
+    model: bool = False,
+    eol: bool = False,
+    include_obsolete: bool = False,
 ) -> str:
     """The list of CIs with the filters asked for: constant fragments only, values stay parameters."""
     return _LIST_CIS.format(
+        obsolete="" if include_obsolete else _NOT_OBSOLETE,
         orgs=_ORGS if organization else "",
         filter=_ORG_FILTER if organization else "",
         unknown=_ORG_UNKNOWN if organization else "",
@@ -805,10 +816,11 @@ select case when exists (select 1 from cls) then
 end
 """
 
-# The lifecycle states, in their natural order.
+# The lifecycle states, in their natural order. `is_obsolete` (migration 0031): left out of lists unless asked for.
 LIFECYCLE_STATES = """
 select coalesce(jsonb_agg(jsonb_build_object(
-    'code', s.code, 'label', s.label, 'is_operational', s.is_operational) order by s.sort_order), '[]'::jsonb)
+    'code', s.code, 'label', s.label, 'is_operational', s.is_operational, 'is_obsolete', s.is_obsolete)
+    order by s.sort_order), '[]'::jsonb)
 from cmdb.lifecycle_state s
 """
 
@@ -1129,10 +1141,11 @@ from cmdb.ci_class k where k.code = %(class)s
 CATALOG_HISTORY = "select cmdb.catalog_history_list(%(limit)s)"
 
 # The live CIs whose end of support (the earliest of their product model and operating system) is passed or comes
-# within `within_days` days, earliest first, without the retired and disposed ones. One page and the total count. The
-# status of each item uses the window of the item page (180 days): `within_days` only chooses the items listed. It
-# starts from the few models with such a date (product_model_end_of_support) and reaches their CIs through the indexes
-# ci_product_model and ci_os_model. As the caller: row level security keeps the CIs of the caller's read scope.
+# within `within_days` days, earliest first, without the obsolete ones (Retired and Disposed: is_obsolete of the
+# lifecycle state, migration 0031). One page and the total count. The status of each item uses the window of the
+# item page (180 days): `within_days` only chooses the items listed. It starts from the few models with such a date
+# (product_model_end_of_support) and reaches their CIs through the indexes ci_product_model and ci_os_model. As the
+# caller: row level security keeps the CIs of the caller's read scope.
 END_OF_SUPPORT = """
 with due as materialized (
     select m.id from catalog.product_model m
@@ -1145,7 +1158,8 @@ hit as materialized (
     select c.id, c.name, c.class_id, c.lifecycle, c.org_id, c.criticality, c.product_model_id, c.os_model_id,
            cmdb.ci_end_of_support(c.product_model_id, c.os_model_id) as end_of_support
     from cmdb.ci c
-    where c.id in (select id from due_ci) and c.deleted_at is null and c.lifecycle not in ('retired', 'disposed')),
+    where c.id in (select id from due_ci) and c.deleted_at is null
+      and c.lifecycle not in (select s.code from cmdb.lifecycle_state s where s.is_obsolete)),
 page as (
     select h.*, k.code as class_code, o.name as org_name
     from hit h join cmdb.ci_class k on k.id = h.class_id
@@ -1213,12 +1227,13 @@ UNIQUENESS_RULE_HISTORY = "select cmdb.uniqueness_rule_history_list(%(limit)s)"
 # `class` (with its subclasses) limits both items; null when that class does not exist. One page, the pairs with a
 # shared identifier first, and the total (pairs is computed once). The documents of the items of the page are one
 # jsonb object by id: a join there made the planner expect a million rows and compile the query (JIT, 100 ms).
-DUPLICATES = """
+# Items in an obsolete lifecycle state (migration 0031, ADR 0026) are left out, unless asked for (`duplicates_sql`).
+_DUPLICATES = """
 with cls as (select path from cmdb.ci_class where code = %(class)s::text),
 live as materialized (
     select c.id, c.class_id, c.name, c.org_id, c.lifecycle, c.created_at
     from cmdb.ci c
-    where c.deleted_at is null
+    where c.deleted_at is null{obsolete}
       and (%(class)s::text is null
            or c.class_id in (select k.id from cmdb.ci_class k, cls where k.path <@ cls.path))),
 shared as (
@@ -1299,4 +1314,59 @@ select case when %(class)s::text is null or exists (select 1 from cls) then json
                   'a', i.docs -> p.a::text, 'b', i.docs -> p.b::text, 'reasons', p.reasons)
                   order by p.by_id desc, lower(p.a_name), p.a, p.b), '[]'::jsonb)
               from page p, item i)) end
+"""
+
+
+@cache
+def duplicates_sql(*, include_obsolete: bool = False) -> str:
+    """The duplicates report, with or without the obsolete items: a constant fragment, values stay parameters."""
+    return _DUPLICATES.replace("{obsolete}", "" if include_obsolete else _NOT_OBSOLETE)
+
+
+DUPLICATES = duplicates_sql()
+
+
+# --- Lifecycle transitions and deleted items (migration 0031, ADR 0026) ----------------------------------------------
+
+LIFECYCLE_TRANSITIONS = "select cmdb.lifecycle_transitions()"
+# Null when the class does not exist (404).
+CLASS_LIFECYCLE_TRANSITIONS = "select cmdb.lifecycle_transitions_of(%(class)s)"
+# Administrators only (CMD03); null when the class does not exist (404).
+SET_LIFECYCLE_TRANSITIONS = "select cmdb.lifecycle_transitions_set(%(class)s, %(transitions)s)"
+
+# Null when the CI does not exist or the caller may not read it (404); `{"restored": false}` when it is not deleted.
+RESTORE_CI = "select cmdb.restore_ci(%(id)s)"
+
+# One page of deleted CIs, the latest deleted first (index ci_deleted), and the total count, as the caller: row level
+# security keeps the CIs of the read scope. `q` and `class` filter as in the list of CIs; null when that class does not
+# exist. Who deleted each one and why come from the version that deleted it (its latest: a deleted CI does not change),
+# when the caller may read that version.
+DELETED_CIS = """
+with cls as (select path from cmdb.ci_class where code = %(class)s::text),
+hit as (
+    select c.id, c.name, c.class_id, c.lifecycle, c.org_id, c.deleted_at, c.row_version
+    from cmdb.ci c
+    where c.deleted_at is not null
+      and (%(q)s::text is null
+           or lower(c.name) like '%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'),
+                                                  '_', '\\_') || '%%')
+      and (%(class)s::text is null or c.class_id in (
+               select k.id from cmdb.ci_class k, cls where k.path <@ cls.path))),
+page as (
+    select h.*, k.code as class_code, o.name as org_name, cs.actor, cs.reason
+    from hit h join cmdb.ci_class k on k.id = h.class_id
+    left join party.organization_info o on o.id = h.org_id
+    left join cmdb.ci_history v on v.ci_id = h.id and v.row_version = h.row_version
+    left join cmdb.change_set cs on cs.id = v.change_set_id
+    order by h.deleted_at desc, h.id limit %(limit)s offset %(offset)s)
+select case
+    when %(class)s::text is not null and not exists (select 1 from cls) then null
+    else jsonb_build_object(
+        'total', (select count(*) from hit), 'limit', %(limit)s::int, 'offset', %(offset)s::int,
+        'items', (select coalesce(jsonb_agg(jsonb_build_object(
+            'id', p.id, 'class', p.class_code, 'name', p.name, 'lifecycle', p.lifecycle,
+            'organization_id', p.org_id, 'organization_name', p.org_name, 'deleted_at', p.deleted_at,
+            'deleted_by', p.actor, 'reason', p.reason)
+            order by p.deleted_at desc, p.id), '[]'::jsonb) from page p))
+end
 """

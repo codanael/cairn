@@ -1643,6 +1643,42 @@
         "title": "ClassIn",
         "type": "object"
       },
+      "ClassLifecycleTransitions": {
+        "description": "The rules that hold for the items of a class.",
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "defined_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The class whose rules hold: this class or the nearest one above it with rules; null when none has rules, and every change of lifecycle is allowed",
+            "title": "Defined On"
+          },
+          "transitions": {
+            "description": "Empty when `defined_on` is null",
+            "items": {
+              "$ref": "#/components/schemas/LifecycleTransition"
+            },
+            "title": "Transitions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "class",
+          "defined_on",
+          "transitions"
+        ],
+        "title": "ClassLifecycleTransitions",
+        "type": "object"
+      },
       "ClassPatch": {
         "additionalProperties": false,
         "description": "Changes to a class: only the fields sent change.",
@@ -2061,6 +2097,125 @@
           "change_set"
         ],
         "title": "ContactVersion",
+        "type": "object"
+      },
+      "DeletedCI": {
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "deleted_at": {
+            "format": "date-time",
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "deleted_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who deleted it; null when you may not read that version",
+            "title": "Deleted By"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The organization that owns the CI",
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why, as given with the deletion",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "id",
+          "class",
+          "name",
+          "lifecycle",
+          "organization_id",
+          "organization_name",
+          "deleted_at",
+          "deleted_by",
+          "reason"
+        ],
+        "title": "DeletedCI",
+        "type": "object"
+      },
+      "DeletedCIPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeletedCI"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Number of deleted CIs that match, all pages together",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "DeletedCIPage",
         "type": "object"
       },
       "Dependencies": {
@@ -3512,6 +3667,12 @@
             "title": "Code",
             "type": "string"
           },
+          "is_obsolete": {
+            "default": false,
+            "description": "CIs in this state (Retired, Disposed) are left out of lists, search and reports unless asked for (ADR 0026); they stay live",
+            "title": "Is Obsolete",
+            "type": "boolean"
+          },
           "is_operational": {
             "description": "Operational CIs carry and receive impact",
             "title": "Is Operational",
@@ -3528,6 +3689,73 @@
           "is_operational"
         ],
         "title": "LifecycleState",
+        "type": "object"
+      },
+      "LifecycleTransition": {
+        "properties": {
+          "from": {
+            "description": "Code of the lifecycle state the item is in",
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "description": "Code of the lifecycle state it may go to",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "LifecycleTransition",
+        "type": "object"
+      },
+      "LifecycleTransitions": {
+        "description": "The allowed changes of lifecycle of a class and of its subclasses that have no rules of their own.",
+        "properties": {
+          "class": {
+            "description": "Code of the class that holds these rules",
+            "title": "Class",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "transitions": {
+            "items": {
+              "$ref": "#/components/schemas/LifecycleTransition"
+            },
+            "title": "Transitions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "class",
+          "class_label",
+          "transitions"
+        ],
+        "title": "LifecycleTransitions",
+        "type": "object"
+      },
+      "LifecycleTransitionsIn": {
+        "additionalProperties": false,
+        "description": "The whole list of the transitions of a class; an empty list removes its rules (it follows the class above).",
+        "properties": {
+          "transitions": {
+            "items": {
+              "$ref": "#/components/schemas/LifecycleTransition"
+            },
+            "maxItems": 500,
+            "title": "Transitions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "transitions"
+        ],
+        "title": "LifecycleTransitionsIn",
         "type": "object"
       },
       "LocationNode": {
@@ -4624,18 +4852,19 @@
             "type": "integer"
           },
           "item": {
-            "description": "What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`",
+            "description": "What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`, `host: active to retired`",
             "title": "Item",
             "type": "string"
           },
           "kind": {
-            "description": "`rel_attribute`: an attribute of a relationship type (ADR 0025)",
+            "description": "`rel_attribute`: an attribute of a relationship type (ADR 0024); `lifecycle_transition`: an allowed change of lifecycle (ADR 0026)",
             "enum": [
               "class",
               "attribute",
               "rel_type",
               "rel_rule",
-              "rel_attribute"
+              "rel_attribute",
+              "lifecycle_transition"
             ],
             "title": "Kind",
             "type": "string"
@@ -6941,6 +7170,46 @@
         "title": "RelationshipIn",
         "type": "object"
       },
+      "RelationshipNotRestored": {
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/CIRef",
+            "description": "The CI at the other end"
+          },
+          "direction": {
+            "description": "Read from the restored CI",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why a rule refuses it now",
+            "title": "Reason",
+            "type": "string"
+          },
+          "rel_type": {
+            "title": "Rel Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rel_type",
+          "direction",
+          "ci",
+          "reason"
+        ],
+        "title": "RelationshipNotRestored",
+        "type": "object"
+      },
       "RelationshipPatch": {
         "additionalProperties": false,
         "description": "Changes to the attributes of a relationship (ADR 0025). Its type and its two ends never change.",
@@ -7034,6 +7303,35 @@
           "max_targets"
         ],
         "title": "RelationshipRule",
+        "type": "object"
+      },
+      "RestoreResult": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "relationships_not_restored": {
+            "description": "Relationships deleted with the CI that a rule or your rights refuse now: they stay deleted",
+            "items": {
+              "$ref": "#/components/schemas/RelationshipNotRestored"
+            },
+            "title": "Relationships Not Restored",
+            "type": "array"
+          },
+          "relationships_restored": {
+            "description": "Relationships deleted with the CI that are live again",
+            "title": "Relationships Restored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "relationships_restored",
+          "relationships_not_restored"
+        ],
+        "title": "RestoreResult",
         "type": "object"
       },
       "Right": {
@@ -8629,7 +8927,7 @@
     },
     "/cis": {
       "get": {
-        "description": "A page of CIs that are not deleted, sorted by name, with the total count.",
+        "description": "A page of CIs that are not deleted, sorted by name, with the total count. CIs in an obsolete lifecycle state\n(Retired, Disposed) are left out unless `include_obsolete` (ADR 0026); they still open by their id.",
         "operationId": "list_cis",
         "parameters": [
           {
@@ -8772,6 +9070,18 @@
               ],
               "description": "Only the CIs whose end of support has one of these statuses",
               "title": "Eol Status"
+            }
+          },
+          {
+            "description": "Also the CIs in an obsolete lifecycle state (Retired, Disposed), left out by default",
+            "in": "query",
+            "name": "include_obsolete",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also the CIs in an obsolete lifecycle state (Retired, Disposed), left out by default",
+              "title": "Include Obsolete",
+              "type": "boolean"
             }
           },
           {
@@ -10710,6 +11020,139 @@
         ]
       }
     },
+    "/cis/{ci_id}/restore": {
+      "post": {
+        "description": "Bring a deleted CI back, with the relationships deleted with it. Needs the right to delete items of its class.\nIts identifiers and values must still be free under the uniqueness rules (409 otherwise, and nothing changes).\nA relationship that a rule refuses now stays deleted and is listed with the reason.",
+        "operationId": "restore_ci",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow deleting (so restoring) items of this class, or you have no write access to the organization of the item"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "409": {
+            "description": "The item is not deleted, or an identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it"
+          },
+          "422": {
+            "description": "The organization of the item is inactive, or its attributes no longer fit its class"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Restore Ci",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/classes": {
       "get": {
         "description": "The classes of the metamodel, parents before children.",
@@ -10809,6 +11252,66 @@
           }
         ],
         "summary": "Class Attributes",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/classes/{code}/lifecycle-transitions": {
+      "get": {
+        "description": "The allowed changes of lifecycle of the items of a class: its own rules, or those of the nearest class above\nit with rules.",
+        "operationId": "class_lifecycle_transitions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassLifecycleTransitions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Class Lifecycle Transitions",
         "tags": [
           "cmdb"
         ]
@@ -10997,6 +11500,108 @@
         "summary": "List Contact Roles",
         "tags": [
           "party"
+        ]
+      }
+    },
+    "/deleted-cis": {
+      "get": {
+        "description": "A page of the deleted CIs you may read, the latest deleted first, with who deleted them and why.",
+        "operationId": "list_deleted_cis",
+        "parameters": [
+          {
+            "description": "Case-insensitive part of the name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive part of the name",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Class code; its subclasses are included",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Class code; its subclasses are included",
+              "title": "Class"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedCIPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Deleted Cis",
+        "tags": [
+          "cmdb"
         ]
       }
     },
@@ -12322,6 +12927,185 @@
           }
         ],
         "summary": "List Lifecycle States",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/lifecycle-transitions": {
+      "get": {
+        "description": "Every class with lifecycle rules of its own, parents first. A class without rules follows the nearest class\nabove it with rules; with none, every change of lifecycle is allowed. Any role may read them.",
+        "operationId": "list_lifecycle_transitions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LifecycleTransitions"
+                  },
+                  "title": "Response List Lifecycle Transitions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Lifecycle Transitions",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/lifecycle-transitions/{code}": {
+      "put": {
+        "description": "Set the allowed changes of lifecycle of a class (administrators only). They hold for its subclasses too, unless\na subclass has rules of its own. An empty list removes the rules of the class. Each change is in the history of\nthe data model.",
+        "operationId": "set_lifecycle_transitions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifecycleTransitionsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecycleTransitions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the lifecycle transitions"
+          },
+          "404": {
+            "description": "No such class"
+          },
+          "422": {
+            "description": "Unknown lifecycle state, or a transition from a state to itself"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Lifecycle Transitions",
         "tags": [
           "cmdb"
         ]
@@ -18201,7 +18985,7 @@
     },
     "/reports/duplicates": {
       "get": {
-        "description": "Pairs of live CIs you may read that may be the same thing: they share an identifier, or they are of the same\nclass with the same or a very similar name. A candidate, never a merge: check each pair.",
+        "description": "Pairs of live CIs you may read that may be the same thing: they share an identifier, or they are of the same\nclass with the same or a very similar name. A candidate, never a merge: check each pair. CIs in an obsolete\nlifecycle state are left out unless `include_obsolete` (ADR 0026).",
         "operationId": "duplicates",
         "parameters": [
           {
@@ -18221,6 +19005,18 @@
               ],
               "description": "Class code; its subclasses are included",
               "title": "Class"
+            }
+          },
+          {
+            "description": "Also the CIs in an obsolete lifecycle state (Retired, Disposed), left out by default",
+            "in": "query",
+            "name": "include_obsolete",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also the CIs in an obsolete lifecycle state (Retired, Disposed), left out by default",
+              "title": "Include Obsolete",
+              "type": "boolean"
             }
           },
           {
