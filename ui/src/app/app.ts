@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { mayReadApiLog } from './api-log';
+import { mayReadApiLog } from './api-log-access';
 import { Auth } from './auth';
 import { statusTitle } from './title';
 

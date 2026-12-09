@@ -1,23 +1,14 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, CanActivateFn, ParamMap, Router } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { ApiCall } from './api';
 import { ApiCallQuery, ApiError, ApiService } from './api.service';
-import { Auth } from './auth';
 import { errorText } from './format';
 
-/** Roles that may read the API log. The API checks them too. */
-export const API_LOG_ROLES: readonly string[] = ['admin', 'rssi'];
+// Kept here too for the older imports (tests).
+export { API_LOG_ROLES, apiLogReaders, mayReadApiLog } from './api-log-access';
 const LIMIT = 50;
-
-/** May this user read the API log? Always with sign-in off. */
-export function mayReadApiLog(auth: Pick<Auth, 'mode' | 'user'>): boolean {
-  return auth.mode() === 'open' || (auth.user()?.roles ?? []).some((r) => API_LOG_ROLES.includes(r));
-}
-
-/** Guard of `/api-log`: other users go to the home page. */
-export const apiLogReaders: CanActivateFn = () => mayReadApiLog(inject(Auth)) || inject(Router).parseUrl('/');
 
 /** The choices of the result filter, and the statuses each one asks for. */
 export const RESULTS: { value: string; label: string; statuses: number[] }[] = [

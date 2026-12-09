@@ -1,65 +1,64 @@
 import { Routes } from '@angular/router';
-import { AccessPage } from './access-page';
-import { ApiLog, apiLogReaders } from './api-log';
+import { apiLogReaders } from './api-log-access';
 import { CALLBACK_PAGE, SIGNED_OUT_PAGE, writersOnly } from './auth';
 import { catalogWriters } from './catalog';
 import { CiDetail } from './ci-detail';
-import { CiForm } from './ci-form';
-import { CsvImport } from './csv-import';
 import { CiList } from './ci-list';
-import { Jobs } from './jobs';
-import { Locations } from './locations';
 import { NotFound } from './not-found';
 import { SignInPage } from './title';
-import { RightsPage } from './rights-page';
 import { mayUpdateCi } from './rights';
-import { OrganizationDetail } from './organization-detail';
-import { OrganizationForm } from './organization-form';
-import { Organizations } from './organizations';
 import { partyWriters } from './party';
-import { PeopleList, TeamList } from './party-lists';
-import { PersonDetail } from './person-detail';
-import { PersonForm } from './person-form';
-import { TeamDetail } from './team-detail';
-import { TeamForm } from './team-form';
+
+// Only the item list, the item page and the sign-in pages are in the first download. Every other page is loaded on
+// first use (`loadComponent`), so that the first download stays under the size budget of angular.json. A new page
+// follows this rule: see "Pages loaded on first use" in docs/ui-design.md. Guards stay here, in small files.
+const ciForm = () => import('./ci-form').then((m) => m.CiForm);
+const party = () => import('./party-pages');
+const catalog = () => import('./catalog-pages');
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
-  { path: 'cis/new', component: CiForm, canActivate: [writersOnly], title: 'New configuration item · Cairn' },
+  { path: 'cis/new', loadComponent: ciForm, canActivate: [writersOnly], title: 'New configuration item · Cairn' },
   { path: 'cis/:id', component: CiDetail },
-  { path: 'import', component: CsvImport, canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
-  { path: 'cis/:id/edit', component: CiForm, canActivate: [writersOnly, mayUpdateCi] },
-  { path: 'locations', component: Locations, title: 'Locations · Cairn' },
-  { path: 'organizations', component: Organizations, title: 'Organizations · Cairn' },
-  { path: 'organizations/new', component: OrganizationForm, canActivate: [partyWriters], title: 'New organization · Cairn' },
-  { path: 'organizations/:id', component: OrganizationDetail },
-  { path: 'organizations/:id/edit', component: OrganizationForm, canActivate: [partyWriters] },
-  { path: 'teams', component: TeamList, title: 'Teams · Cairn' },
-  { path: 'teams/new', component: TeamForm, canActivate: [partyWriters], title: 'New team · Cairn' },
-  { path: 'teams/:id', component: TeamDetail },
-  { path: 'teams/:id/edit', component: TeamForm, canActivate: [partyWriters] },
-  { path: 'people', component: PeopleList, title: 'People · Cairn' },
-  { path: 'people/new', component: PersonForm, canActivate: [partyWriters], title: 'New person · Cairn' },
-  { path: 'people/:id', component: PersonDetail },
-  { path: 'people/:id/edit', component: PersonForm, canActivate: [partyWriters] },
-  // Product models and lists: loaded on first use, like the data model.
-  { path: 'product-models', loadComponent: () => import('./catalog-pages').then((m) => m.ProductModels), title: 'Product models · Cairn' },
+  { path: 'import', loadComponent: () => import('./csv-import').then((m) => m.CsvImport), canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
+  { path: 'cis/:id/edit', loadComponent: ciForm, canActivate: [writersOnly, mayUpdateCi] },
+  { path: 'locations', loadComponent: () => import('./locations').then((m) => m.Locations), title: 'Locations · Cairn' },
+  // Organizations, teams and people: one download for all their pages.
+  { path: 'organizations', loadComponent: () => party().then((m) => m.Organizations), title: 'Organizations · Cairn' },
+  {
+    path: 'organizations/new',
+    loadComponent: () => party().then((m) => m.OrganizationForm),
+    canActivate: [partyWriters],
+    title: 'New organization · Cairn',
+  },
+  { path: 'organizations/:id', loadComponent: () => party().then((m) => m.OrganizationDetail) },
+  { path: 'organizations/:id/edit', loadComponent: () => party().then((m) => m.OrganizationForm), canActivate: [partyWriters] },
+  { path: 'teams', loadComponent: () => party().then((m) => m.TeamList), title: 'Teams · Cairn' },
+  { path: 'teams/new', loadComponent: () => party().then((m) => m.TeamForm), canActivate: [partyWriters], title: 'New team · Cairn' },
+  { path: 'teams/:id', loadComponent: () => party().then((m) => m.TeamDetail) },
+  { path: 'teams/:id/edit', loadComponent: () => party().then((m) => m.TeamForm), canActivate: [partyWriters] },
+  { path: 'people', loadComponent: () => party().then((m) => m.PeopleList), title: 'People · Cairn' },
+  { path: 'people/new', loadComponent: () => party().then((m) => m.PersonForm), canActivate: [partyWriters], title: 'New person · Cairn' },
+  { path: 'people/:id', loadComponent: () => party().then((m) => m.PersonDetail) },
+  { path: 'people/:id/edit', loadComponent: () => party().then((m) => m.PersonForm), canActivate: [partyWriters] },
+  // Product models and lists: one download for all their pages.
+  { path: 'product-models', loadComponent: () => catalog().then((m) => m.ProductModels), title: 'Product models · Cairn' },
   {
     path: 'product-models/new',
-    loadComponent: () => import('./catalog-pages').then((m) => m.ProductModelForm),
+    loadComponent: () => catalog().then((m) => m.ProductModelForm),
     canActivate: [catalogWriters],
     title: 'New product model · Cairn',
   },
-  { path: 'product-models/:id/edit', loadComponent: () => import('./catalog-pages').then((m) => m.ProductModelForm), canActivate: [catalogWriters] },
-  { path: 'end-of-support', loadComponent: () => import('./catalog-pages').then((m) => m.EndOfSupport), title: 'Items past or near the end of support · Cairn' },
-  { path: 'lists', loadComponent: () => import('./catalog-pages').then((m) => m.LookupLists), title: 'Lists · Cairn' },
-  { path: 'jobs', component: Jobs, title: 'Jobs · Cairn' },
+  { path: 'product-models/:id/edit', loadComponent: () => catalog().then((m) => m.ProductModelForm), canActivate: [catalogWriters] },
+  { path: 'end-of-support', loadComponent: () => catalog().then((m) => m.EndOfSupport), title: 'Items past or near the end of support · Cairn' },
+  { path: 'lists', loadComponent: () => catalog().then((m) => m.LookupLists), title: 'Lists · Cairn' },
+  { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },
-  { path: 'rights', component: RightsPage, title: 'Rights · Cairn' },
-  // Loaded on first use: administrators mostly, and rarely.
+  // Administration pages: administrators mostly, and rarely.
+  { path: 'rights', loadComponent: () => import('./rights-page').then((m) => m.RightsPage), title: 'Rights · Cairn' },
   { path: 'data-model', loadComponent: () => import('./data-model').then((m) => m.DataModel), title: 'Data model · Cairn' },
-  { path: 'access', component: AccessPage, title: 'Access by organization · Cairn' },
-  { path: 'api-log', component: ApiLog, canActivate: [apiLogReaders], title: 'API log · Cairn' },
+  { path: 'access', loadComponent: () => import('./access-page').then((m) => m.AccessPage), title: 'Access by organization · Cairn' },
+  { path: 'api-log', loadComponent: () => import('./api-log').then((m) => m.ApiLog), canActivate: [apiLogReaders], title: 'API log · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];
