@@ -20,14 +20,15 @@
 -- names up to 3 values (administrators read every organization). Rules never change: delete one and add another.
 --
 -- Rights: changing the identifiers of a CI is changing the CI (class right `update`, write access to its organization,
--- as for contacts); only administrators change rules (CMD03). Read isolation: an identifier is visible when its CI is;
+-- as for contacts), and it raises the row_version of the CI once per transaction (no lost update of a full list); only
+-- administrators change rules (CMD03). Only the triggers write the keys. Read isolation: an identifier is visible when its CI is;
 -- the versions of identifiers by the owner of the CI when they were written, as the versions of CIs.
 --
 -- History: every version of an identifier goes to `cmdb.ci_identifier_history` (with the change set; the CI history
 -- of the API shows them), every added or deleted rule to `cmdb.uniqueness_rule_history`.
 --
 -- CSV import: a column `identifier:<kind>` (for example `identifier:serial_number`) adds that identifier to the item
--- of the row; an identifier the item has already changes nothing.
+-- of the row; an identifier the item has already changes nothing. The dry run checks the values of every rule.
 --
 -- Replaces cmdb.import_cis of migration 0020 (same signature; the latest definition).
 --
@@ -105,8 +106,10 @@ comment on column ci_identifier.source is 'Where the value comes from (free text
 -- May the caller change the identifiers of CI p_ci? As for its contacts (cmdb.check_contact_change): the class right
 -- `update` and write access to the organization of the CI (CMD03); a CI the caller may not read is unknown (CMD01), as
 -- one that does not exist; a deleted CI keeps its identifiers as they were (CMD01). Messages name no item and no
--- organization. Runs as the caller, so read isolation applies. The CI row is locked (FOR SHARE) until the end of the
--- transaction, so it is not deleted or moved at the same time. Not STABLE: a STABLE function may not lock rows.
+-- organization. Runs as the caller, so read isolation applies. The CI row is locked (FOR NO KEY UPDATE) until the end
+-- of the transaction, so it is not deleted or moved at the same time, and two writers of the identifiers of one CI take
+-- turns (ci_identifier_touch raises its row_version: with a weaker lock, both would wait for each other). Not STABLE: a
+-- STABLE function may not lock rows.
 create function check_identifier_change(p_ci uuid)
 returns void language plpgsql set search_path = cmdb, public as $$
 declare
@@ -114,7 +117,7 @@ declare
     org uuid;
     gone timestamptz;
 begin
-    select c.class_id, c.org_id, c.deleted_at into cls, org, gone from ci c where c.id = p_ci for share;
+    select c.class_id, c.org_id, c.deleted_at into cls, org, gone from ci c where c.id = p_ci for no key update;
     if cls is null then
         raise exception 'unknown configuration item' using errcode = 'CMD01';
     end if;
@@ -181,6 +184,47 @@ end $$;
 create trigger ci_identifier_0_rules before insert or update or delete on ci_identifier
     for each row execute function trg_ci_identifier_rules();
 
+-- The identifiers are part of the CI: a change of them raises the row_version of the CI, so a client that sends a full
+-- list read before (PATCH /cis/{id} with `row_version`) gets 409 instead of undoing the change of someone else (lost
+-- update). Once per transaction. Not when this transaction has already given the CI a new version: written in its
+-- history with this change set, or not yet written there because the statement that changes the CI is still running
+-- (the create or the update of a CI with its identifiers, in one statement: the row is from this transaction, and the
+-- history has no row for its row_version yet). An update of the CI that changed nothing (a CSV row that only adds
+-- identifiers) does not count: its row_version is in the history already. The new version of the CI has an empty diff;
+-- the history of the API shows the identifiers instead (store.HISTORY leaves such versions out). Runs as the caller,
+-- who has just passed check_identifier_change (the same rights as a change of the CI) and holds the row lock.
+create function ci_identifier_touch(p_ci uuid)
+returns void language plpgsql set search_path = cmdb, public as $$
+declare
+    c ci;
+    mine boolean;
+begin
+    select * into c from ci where id = p_ci and deleted_at is null;
+    if c.id is null then
+        return;
+    end if;
+    mine := (select x.xmin = pg_current_xact_id_if_assigned()::xid from ci x where x.id = p_ci);
+    if exists (select 1 from ci_history h
+               where h.ci_id = p_ci and h.row_version = c.row_version and h.change_set_id = current_change_set())
+       or (mine and not exists (select 1 from ci_history h where h.ci_id = p_ci and h.row_version = c.row_version))
+    then
+        return;
+    end if;
+    update ci set row_version = row_version + 1 where id = p_ci;
+end $$;
+
+create function trg_ci_identifier_touch() returns trigger
+language plpgsql set search_path = cmdb, public as $$
+begin
+    if tg_op = 'UPDATE' and new.row_version = old.row_version then
+        return null;  -- nothing changed
+    end if;
+    perform ci_identifier_touch(coalesce(new.ci_id, old.ci_id));
+    return null;
+end $$;
+create trigger ci_identifier_7_touch after insert or update or delete on ci_identifier
+    for each row execute function trg_ci_identifier_touch();
+
 -- The identifiers of CI p_ci as the API gives them, by kind then value. Runs as the caller.
 create function ci_identifier_list(p_ci uuid)
 returns jsonb language sql stable set search_path = cmdb, public as $$
@@ -191,6 +235,38 @@ returns jsonb language sql stable set search_path = cmdb, public as $$
     from ci_identifier i join identifier_kind k on k.code = i.kind
     where i.ci_id = p_ci
 $$;
+
+-- POST /cis/{id}/identifiers: add an identifier to CI p_ci and return it as ci_identifier_list gives it; null when
+-- the CI does not exist or the caller may not read it. DELETE /cis/{id}/identifiers/{identifier}: remove identifier
+-- p_id of CI p_ci and return its id; null when there is none. Both lock cmdb.ci (ROW EXCLUSIVE) before they write
+-- cmdb.ci_identifier, the order of every other writer of identifiers (the create and the update of a CI, the CSV
+-- import): a change of identifiers raises the row_version of the CI (ci_identifier_touch), and a new uniqueness rule
+-- locks the two tables in that order too (unique_keys_fill), so the two cannot wait for each other. Run as the caller.
+create function ci_identifier_add(p_ci uuid, p_kind text, p_value text, p_source text)
+returns jsonb language plpgsql set search_path = cmdb, public as $$
+declare
+    r ci_identifier;
+begin
+    lock table ci in row exclusive mode;
+    if not exists (select 1 from ci c where c.id = p_ci) then
+        return null;
+    end if;
+    insert into ci_identifier (ci_id, kind, value, source) values (p_ci, p_kind, p_value, p_source) returning * into r;
+    return (select jsonb_build_object(
+        'id', r.id, 'kind', r.kind, 'kind_label', k.label, 'value', r.value, 'normalized', r.normalized,
+        'source', r.source, 'row_version', r.row_version, 'created_at', r.created_at, 'updated_at', r.updated_at)
+        from identifier_kind k where k.code = r.kind);
+end $$;
+
+create function ci_identifier_remove(p_ci uuid, p_id uuid)
+returns uuid language plpgsql set search_path = cmdb, public as $$
+declare
+    gone uuid;
+begin
+    lock table ci in row exclusive mode;
+    delete from ci_identifier where id = p_id and ci_id = p_ci returning id into gone;
+    return gone;
+end $$;
 
 -- The entries of a list of identifiers ([{kind, value, source}]) with their normalized value (null for an unknown
 -- kind or a value that is not valid), each kind and normalized value once (the first one wins).
@@ -204,7 +280,8 @@ language sql stable set search_path = cmdb, public as $$
     order by e ->> 'kind', coalesce(normalize_identifier(k.normalize, e ->> 'value'), e ->> 'value'), x.n
 $$;
 
--- Make the identifiers of CI p_ci the list p_list ([{kind, value, source}]) and return them (ci_identifier_list).
+-- Make the identifiers of CI p_ci the list p_list ([{kind, value, source}]) and return {"identifiers": the identifiers
+-- (ci_identifier_list), "row_version": the row_version of the CI now} (a change of the identifiers may raise it).
 -- An identifier of the list that the item has (same kind and normalized value) stays, with the new value as written
 -- and the new source when the entry has one; the item's other identifiers are removed; the others are added. With a
 -- null list, nothing changes. Used by the create and the update of a CI, in the same statement: it is VOLATILE, so it
@@ -233,7 +310,8 @@ begin
            or not exists (select 1 from ci_identifier i
                           where i.ci_id = p_ci and i.kind = w.kind and i.normalized = w.normalized);
     end if;
-    return ci_identifier_list(p_ci);
+    return jsonb_build_object('identifiers', ci_identifier_list(p_ci),
+                              'row_version', (select c.row_version from ci c where c.id = p_ci));
 end $$;
 
 -- 3. History of identifiers ------------------------------------------------------------------------------------------
@@ -327,11 +405,24 @@ returns text language sql immutable as $$
                 then 'sha256:' || encode(sha256(convert_to(p_value, 'UTF8')), 'hex') else p_value end
 $$;
 
--- The value of attribute p_attribute of a CI as a rule compares it: case and spaces around ignored. `name` is the
--- name of the CI. Null when it has none.
-create function unique_attr_value(p_attribute text, p_name text, p_attrs jsonb)
+-- The value of attribute p_attribute (of type p_type) of a CI as a rule compares it: case and spaces around ignored;
+-- a MAC address as the identifier kind `mac` writes it (00-50-56-AB-CD-EF is 00:50:56:ab:cd:ef); a number without its
+-- trailing zeros (1.50 is 1.5). `name` is the name of the CI. Null when it has none. A value that does not fit its
+-- type (only in a CSV dry run: the CI triggers refuse it) compares as text.
+create function unique_attr_value(p_type text, p_attribute text, p_name text, p_attrs jsonb)
 returns text language sql immutable as $$
-    select nullif(lower(btrim(case when p_attribute = 'name' then p_name else p_attrs ->> p_attribute end)), '')
+    select case
+        when p_type = 'mac' then coalesce(cmdb.normalize_identifier('mac', t.v), lower(t.v))
+        when p_type in ('int', 'decimal') and t.v ~ '^-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$'
+            then trim_scale(t.v::numeric)::text
+        else lower(t.v) end
+    from (select nullif(btrim(case when p_attribute = 'name' then p_name else p_attrs ->> p_attribute end), '') as v) t
+$$;
+
+-- The type of the attribute of rule p_rule (null for an identifier kind or the name).
+create function uniqueness_rule_type(p_rule uniqueness_rule)
+returns text language sql stable set search_path = cmdb, public as $$
+    select e.data_type from class_attr_effective e where e.class_id = p_rule.class_id and e.code = p_rule.attribute
 $$;
 
 -- What a rule is about, in words, for messages: "serial number", "attribute FQDN", "name".
@@ -346,14 +437,14 @@ returns text language sql stable set search_path = cmdb, public as $$
     end
 $$;
 
--- The keys the rules give CI c: one per rule of its class (or of a class above it) for which it has a value. None for
--- a deleted CI.
+-- The keys the rules give CI c: one per rule of its class (or of a class above it) for which it has a value, with
+-- that value (`shown`, for messages). None for a deleted CI.
 create function unique_keys_wanted(c ci)
-returns table (rule_id int, scope_org uuid, value text)
+returns table (rule_id int, scope_org uuid, value text, shown text)
 language sql stable set search_path = cmdb, public as $$
     select distinct r.id,
            case r.scope when 'global' then '00000000-0000-0000-0000-000000000000'::uuid else c.org_id end,
-           unique_key_value(v.val)
+           unique_key_value(v.val), v.val
     from uniqueness_rule r
     join ci_class rk on rk.id = r.class_id
     join ci_class k on k.id = c.class_id and k.path <@ rk.path
@@ -361,14 +452,19 @@ language sql stable set search_path = cmdb, public as $$
         select i.normalized as val from ci_identifier i
         where r.identifier_kind is not null and i.ci_id = c.id and i.kind = r.identifier_kind
         union all
-        select unique_attr_value(r.attribute, c.name, c.attrs) where r.attribute is not null) v
+        select unique_attr_value(uniqueness_rule_type(r), r.attribute, c.name, c.attrs)
+        where r.attribute is not null) v
     where c.deleted_at is null and v.val is not null
 $$;
 
 -- Keep the keys of CI p_ci in step with its values and the rules of its class: remove those it no longer has, add the
 -- new ones. A new key that another CI holds (the insert waits for a transaction that writes the same key) is refused
--- with CMD05; the message names that CI only when the caller may read it (read isolation, ADR 0017). Runs as the
--- caller: the policies show it the keys of the CIs it may read, and the primary key sees every row.
+-- with CMD05; the message names that CI only when the caller may read it (read isolation, ADR 0017), and cuts a value
+-- past 100 characters. Runs as the caller: the policies show it the keys of the CIs it may read, and the primary key
+-- sees every row.
+-- The rules of the class are locked first (FOR KEY SHARE): a rule deleted at the same time is either gone when the
+-- lock is granted (the statements after it, with a new snapshot, no longer see it) or waits for this transaction and
+-- then removes its keys. Without the lock, a key of a rule deleted meanwhile failed its foreign key (23503, a 422).
 create function unique_keys_sync(p_ci uuid)
 returns void language plpgsql set search_path = cmdb, public as $$
 declare
@@ -380,8 +476,13 @@ declare
 begin
     select * into c from ci where id = p_ci;
     -- Most classes have no rule, and a CI keeps its class: nothing to do.
-    if c.id is null or not exists (select 1 from uniqueness_rule r join ci_class rk on rk.id = r.class_id
-                                   join ci_class k on k.id = c.class_id where k.path <@ rk.path) then
+    if c.id is null then
+        return;
+    end if;
+    perform 1 from uniqueness_rule r join ci_class rk on rk.id = r.class_id join ci_class k on k.id = c.class_id
+    where k.path <@ rk.path
+    for key share of r;
+    if not found then
         return;
     end if;
 
@@ -419,7 +520,8 @@ begin
     from ci_unique_key u join ci o on o.id = u.ci_id
     where u.rule_id = taken.rule_id and u.scope_org = taken.scope_org and u.value = taken.value;
     raise exception '% "%" is already used by %: items of class % must have different values%',
-        upper(left(field, 1)) || substr(field, 2), taken.value,
+        upper(left(field, 1)) || substr(field, 2),
+        case when char_length(taken.shown) > 100 then left(taken.shown, 100) || '...' else taken.shown end,
         case when holder is null then 'another item' else format('the item "%s"', holder) end,
         (select k.label from ci_class k where k.id = rule.class_id),
         case rule.scope when 'organization' then ' within an organization' else '' end
@@ -447,12 +549,12 @@ create trigger ci_8_unique after insert or update of name, attrs, org_id, delete
 create trigger ci_identifier_8_unique after insert or update or delete on ci_identifier
     for each row execute function trg_ci_unique_keys();
 
--- The keys rule r gives every live CI of its class and subclasses, with the name of the CI.
+-- The keys rule r gives every live CI of its class and subclasses, with the name of the CI and the value (`shown`).
 create function unique_keys_of_rule(r uniqueness_rule)
-returns table (scope_org uuid, value text, ci_id uuid, name text)
+returns table (scope_org uuid, value text, ci_id uuid, name text, shown text)
 language sql stable set search_path = cmdb, public as $$
     select case r.scope when 'global' then '00000000-0000-0000-0000-000000000000'::uuid else c.org_id end,
-           unique_key_value(v.val), c.id, c.name
+           unique_key_value(v.val), c.id, c.name, v.val
     from ci_class rk
     join ci_class k on k.path <@ rk.path
     join ci c on c.class_id = k.id and c.deleted_at is null
@@ -460,15 +562,17 @@ language sql stable set search_path = cmdb, public as $$
         select i.normalized as val from ci_identifier i
         where r.identifier_kind is not null and i.ci_id = c.id and i.kind = r.identifier_kind
         union all
-        select unique_attr_value(r.attribute, c.name, c.attrs) where r.attribute is not null) v
+        select unique_attr_value(uniqueness_rule_type(r), r.attribute, c.name, c.attrs)
+        where r.attribute is not null) v
     where rk.id = r.class_id and v.val is not null
 $$;
 
 -- Write the keys of a new rule p_rule for every live CI of its class (and subclasses). Refused (CMD01) while live
--- items share a value: the message gives how many values and up to 3 of them with their items, so the administrator
--- can fix the data first (the duplicates report lists them). `lock table ... in share mode` waits for the transactions
--- that write items or identifiers and holds new writes until this one ends (as for the metamodel, ADR 0020), so an
--- item written at the same time is counted. Run by administrators, who read every organization.
+-- items share a value: the message gives how many values and up to 3 of them (cut past 100 characters) with their
+-- items, so the administrator can fix the data first (the duplicates report lists them). `lock table ... in share
+-- mode` waits for the transactions that write items or identifiers and holds new writes until this one ends (as for
+-- the metamodel, ADR 0020), so an item written at the same time is counted. Run by administrators, who read every
+-- organization.
 create function unique_keys_fill(p_rule int)
 returns void language plpgsql set search_path = cmdb, public as $$
 declare
@@ -479,10 +583,12 @@ begin
     lock table ci in share mode;
     lock table ci_identifier in share mode;
     select * into r from uniqueness_rule where id = p_rule;
-    select count(*), string_agg(format('"%s" (%s)', d.value, d.names), ', ' order by d.value)
+    select count(*), string_agg(format('"%s" (%s)', d.shown, d.names), ', ' order by d.value)
                      filter (where d.rn <= 3)
     into n, examples
     from (select f.value, string_agg(f.name, ', ' order by f.name) as names,
+                 case when char_length(min(f.shown)) > 100 then left(min(f.shown), 100) || '...'
+                      else min(f.shown) end as shown,
                  row_number() over (order by f.value) as rn
           from unique_keys_of_rule(r) f
           group by f.scope_org, f.value
@@ -613,17 +719,14 @@ $$;
 -- 5. CSV import ------------------------------------------------------------------------------------------------------
 
 -- The identifiers of the rows of import_cis() (columns `identifier:<kind>`, in `idents` as {kind: value}): an unknown
--- kind or a value not valid for its kind is an error; `new_idents` gets those the item does not have yet. A value
--- that the file gives to several items, or that another live item the caller may read holds, is an error when a
--- uniqueness rule covers the class of the row. Values held by items the caller may not read are found when the rows
--- are written (CMD05, the API answers 409).
+-- kind or a value not valid for its kind is an error; `new_idents` gets those the item does not have yet. The
+-- uniqueness rules are checked by import_cis_unique.
 create function import_cis_identifiers()
 returns void language plpgsql set search_path = cmdb, public as $$
 begin
     create temp table imp_ident on commit drop as
-    select i.line, i.class_id, i.ci_id, coalesce(i.org_id, i.old_org_id) as org_id, e.key as kind, k.label,
-           btrim(e.value) as value, normalize_identifier(k.normalize, e.value) as normalized,
-           k.code is not null as known
+    select i.line, i.ci_id, e.key as kind, k.label, btrim(e.value) as value,
+           normalize_identifier(k.normalize, e.value) as normalized, k.code is not null as known
     from imp i
     cross join lateral jsonb_each_text(i.idents) e
     left join identifier_kind k on k.code = e.key
@@ -649,33 +752,65 @@ begin
                             where ci.ci_id = x.ci_id and ci.kind = x.kind and ci.normalized = x.normalized)
           group by x.line) n
     where i.line = n.line;
+end $$;
 
-    -- A value the file gives to several items, under a rule of the classes of both.
+-- The uniqueness rules over the rows of import_cis(), for a dry run as for an import: the keys each row gives (its
+-- identifiers, its name and its attributes after the import: the attributes of the item with those of the row over
+-- them), in the organization of the row, else of the item, else, for a new item of a caller who writes every
+-- organization, the default organization, which the insert gives it. A value that the file gives to several items,
+-- or that another live item the caller may read holds, is an error. Values held by items the caller may not read are
+-- found when the rows are written (CMD05, the API answers 409). Messages cut a value past 100 characters.
+create function import_cis_unique()
+returns void language plpgsql set search_path = cmdb, public as $$
+declare
+    fallback uuid;
+begin
+    if rights.scope_all() and exists (select 1 from imp where class_id is not null and ci_id is null and org_id is null)
+       and exists (select 1 from uniqueness_rule where scope = 'organization') then
+        fallback := party.default_organization();
+    end if;
+    create temp table imp_key on commit drop as
+    select i.line, i.ci_id, r.id as rule_id, uniqueness_rule_field(r) as field, v.given,
+           case when char_length(v.shown) > 100 then left(v.shown, 100) || '...' else v.shown end as shown,
+           case r.scope when 'global' then '00000000-0000-0000-0000-000000000000'::uuid
+                else coalesce(i.org_id, i.old_org_id, fallback) end as scope_org,
+           unique_key_value(v.val) as value
+    from imp i
+    join ci_class k on k.id = i.class_id
+    join uniqueness_rule r on r.class_id in (select rk.id from ci_class rk where k.path <@ rk.path)
+    cross join lateral (
+        select btrim(e.value) as shown, normalize_identifier(ik.normalize, e.value) as val, true as given
+        from jsonb_each_text(i.idents) e join identifier_kind ik on ik.code = e.key
+        where r.identifier_kind = e.key
+        union all
+        select a.v, a.v, i.ci_id is null or (r.attribute <> 'name' and i.attrs ? r.attribute)
+        from (select unique_attr_value(uniqueness_rule_type(r), r.attribute, i.name,
+                                       coalesce(i.old_attrs, '{}'::jsonb) || i.attrs) as v) a
+        where r.attribute is not null) v
+    where v.val is not null;
+    analyze imp_key;
+
+    -- A value the file gives to several items, under one rule: a value of a cell, or any value of a new item (not one
+    -- an existing item keeps, such as its name: the next check finds those).
     update imp i set messages = i.messages || d.problems
     from (select a.line, array_agg(distinct format('the file gives the %s "%s" to several items (lines %s)',
-                                                   label_noun(a.label), a.value,
+                                                   a.field, a.shown,
                                                    least(a.line, b.line) || ', ' || greatest(a.line, b.line)))
                  as problems
-          from imp_ident a
-          join imp_ident b on b.kind = a.kind and b.normalized = a.normalized and b.line <> a.line
-          where exists (select 1 from uniqueness_rule r join ci_class rk on rk.id = r.class_id
-                        join ci_class ka on ka.id = a.class_id join ci_class kb on kb.id = b.class_id
-                        where r.identifier_kind = a.kind and ka.path <@ rk.path and kb.path <@ rk.path
-                          and (r.scope = 'global' or a.org_id = b.org_id))
+          from imp_key a
+          join imp_key b on b.rule_id = a.rule_id and b.scope_org = a.scope_org and b.value = a.value
+                         and b.line <> a.line and (a.ci_id is null or b.ci_id is distinct from a.ci_id)
+                         and a.given and b.given
           group by a.line) d
     where i.line = d.line;
 
     -- A value another live item the caller may read holds, under a rule of the class of the row.
     update imp i set messages = i.messages || t.problems
     from (select x.line, array_agg(distinct format('the %s "%s" is already used by the item "%s"',
-                                                   label_noun(x.label), x.value, o.name)) as problems
-          from imp_ident x
-          join ci_class kx on kx.id = x.class_id
-          join uniqueness_rule r on r.identifier_kind = x.kind
-          join ci_class rk on rk.id = r.class_id and kx.path <@ rk.path
-          join ci_unique_key u on u.rule_id = r.id and u.value = unique_key_value(x.normalized)
+                                                   x.field, x.shown, o.name)) as problems
+          from imp_key x
+          join ci_unique_key u on u.rule_id = x.rule_id and u.scope_org = x.scope_org and u.value = x.value
                                and u.ci_id is distinct from x.ci_id
-                               and (r.scope = 'global' or u.scope_org = x.org_id)
           join ci o on o.id = u.ci_id
           group by x.line) t
     where i.line = t.line;
@@ -742,6 +877,9 @@ begin
 
     if exists (select 1 from imp where idents <> '{}'::jsonb) then
         perform import_cis_identifiers();
+    end if;
+    if exists (select 1 from uniqueness_rule) then
+        perform import_cis_unique();
     end if;
 
     update imp set action = case
@@ -831,9 +969,14 @@ end $$;
 -- version was written, for the history). Kinds, rules and the history of rules hold none: every role reads them, and
 -- the policies let every row through (the tenancy tests require row level security on every table cairn_scoped reads).
 grant select on identifier_kind, uniqueness_rule, uniqueness_rule_history to cairn_scoped;
-grant select, insert, update, delete on ci_identifier, ci_unique_key to cairn_scoped;
+grant select, insert, update, delete on ci_identifier to cairn_scoped;
+-- The keys are written by the triggers only (cmdb.unique_keys_sync): the policies below let a write through only from
+-- inside a trigger, as for the history tables.
+grant select, insert, delete on ci_unique_key to cairn_scoped;
 -- Writes of rules are granted too, so that the trigger refuses a non-administrator with a plain message (CMD03).
-grant insert, delete on uniqueness_rule to cairn_scoped;
+-- `update` is needed by the FOR KEY SHARE lock of cmdb.unique_keys_sync; an update itself is always refused
+-- (uniqueness_rule_0_admin, uniqueness_rule_1_final).
+grant insert, update, delete on uniqueness_rule to cairn_scoped;
 -- The history triggers run as the caller (they are not security definer: the tenancy tests keep a short list of
 -- those), so cairn_scoped needs the insert privilege; the policies below limit it to those triggers.
 grant select, insert on ci_identifier_history to cairn_scoped;
@@ -847,9 +990,12 @@ create policy ci_identifier_scoped on ci_identifier to cairn_scoped
     with check (exists (select 1 from cmdb.ci c where c.id = ci_id));
 
 alter table ci_unique_key enable row level security;
-create policy ci_unique_key_scoped on ci_unique_key to cairn_scoped
-    using (exists (select 1 from cmdb.ci c where c.id = ci_id))
-    with check (exists (select 1 from cmdb.ci c where c.id = ci_id));
+create policy ci_unique_key_read on ci_unique_key for select to cairn_scoped
+    using (exists (select 1 from cmdb.ci c where c.id = ci_id));
+create policy ci_unique_key_insert on ci_unique_key for insert to cairn_scoped
+    with check (pg_trigger_depth() > 0 and exists (select 1 from cmdb.ci c where c.id = ci_id));
+create policy ci_unique_key_delete on ci_unique_key for delete to cairn_scoped
+    using (pg_trigger_depth() > 0 and exists (select 1 from cmdb.ci c where c.id = ci_id));
 
 alter table ci_identifier_history enable row level security;
 create policy ci_identifier_history_read on ci_identifier_history for select to cairn_scoped

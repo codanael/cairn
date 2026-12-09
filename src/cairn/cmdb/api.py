@@ -131,7 +131,8 @@ class CIPatch(BaseModel):
         default=None,
         max_length=100,
         description="All the identifiers of the CI (ADR 0023): those it has and the list does not give are removed. "
-        "Left out, they do not change. An entry without `source` keeps the source of the identifier",
+        "Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of "
+        "identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`",
     )
     row_version: int | None = Field(
         default=None, ge=1, le=2_147_483_647, description="Change the CI only if it is still at this version; else 409"

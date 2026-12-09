@@ -591,7 +591,7 @@ export type CiPatch = {
     /**
      * Identifiers
      *
-     * All the identifiers of the CI (ADR 0023): those it has and the list does not give are removed. Left out, they do not change. An entry without `source` keeps the source of the identifier
+     * All the identifiers of the CI (ADR 0023): those it has and the list does not give are removed. Left out, they do not change. An entry without `source` keeps the source of the identifier. A change of identifiers (here or with `/cis/{ci_id}/identifiers`) gives the CI a new `row_version`
      */
     identifiers?: Array<IdentifierIn> | null;
     /**

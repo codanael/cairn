@@ -11,6 +11,8 @@ identifier or have the same or a very similar name, within the caller's read sco
 
 import json
 import os
+import random
+import string
 import threading
 import time
 from collections.abc import Iterator
@@ -394,6 +396,19 @@ def test_identifiers_rules_and_duplicates_follow_the_read_scope(database: str, k
         refused(await api("POST", "/imports/cis?apply=true", body=csv, headers=ACTOR, token=alma), 409,
                 "another item")  # fmt: skip
 
+        # A scoped caller changes identifiers of its own items: the version of the item moves on (no lost update).
+        before = ok(await api("GET", f"/cis/{e.alpha_app}", token=alma))["row_version"]
+        host = {"kind": "hostname", "value": "alpha.example"}
+        ok(await api("POST", f"/cis/{e.alpha_app}/identifiers", body=host, headers=ACTOR, token=alma), 201)
+        after = ok(await api("GET", f"/cis/{e.alpha_app}", token=alma))["row_version"]
+        assert after == int(str(before)) + 1
+        stale = {"identifiers": [host], "row_version": before}
+        refused(await api("PATCH", f"/cis/{e.alpha_app}", body=stale, headers=ACTOR, token=alma), 409)
+        fresh = {"identifiers": [host], "row_version": after}
+        assert ok(await api("PATCH", f"/cis/{e.alpha_app}", body=fresh, headers=ACTOR, token=alma))["row_version"] == (
+            int(str(after)) + 1
+        )
+
     run(oidc(database), as_alma, FakeIssuer([key]))
 
     async def as_admin(api: Api) -> None:
@@ -509,7 +524,8 @@ def test_the_identifier_endpoints_are_in_the_committed_openapi() -> None:
 
 # --- Plan check on the large seed ------------------------------------------------------------------------------------
 
-REPORT_MS = 2_000
+# About 80 ms on the large seed (ADR 0023); the margin is for slow CI machines.
+REPORT_MS = 500
 
 
 def test_duplicates_report_on_the_large_seed(postgres: Postgres) -> None:
@@ -561,3 +577,319 @@ def test_duplicates_report_on_the_large_seed(postgres: Postgres) -> None:
     out = os.environ.get("CAIRN_DUPLICATES_EXPLAIN")
     if out:
         Path(out).write_text("\n".join(plans), encoding="utf-8")
+
+
+# --- Review fixes ----------------------------------------------------------------------------------------------------
+
+# A class of 2,000 items whose names have no digits took 12.7 s (every pair of names was compared). Now well under a
+# second (about 200 ms here); the margin is for slow CI machines.
+LARGE_GROUP_MS = 1_500
+
+
+def _insert_servers(url: str, names: list[str]) -> None:
+    """Servers with these names, in the default organization, written in one statement (fast)."""
+    with psycopg.connect(url) as conn:
+        conn.execute(b"select cmdb.begin_change('loader')")
+        conn.execute(
+            b"insert into cmdb.ci (class_id, name, lifecycle, attrs) "
+            b"select (select id from cmdb.ci_class where code = 'server'), n, 'active', '{}' "
+            b"from unnest(%s::text[]) with ordinality as x(n, o) order by o",
+            (names,),
+        )
+        conn.execute(b"analyze cmdb.ci")
+
+
+def _names_without_digits(rnd: random.Random, count: int) -> list[str]:
+    def word() -> str:
+        return "".join(rnd.choice(string.ascii_lowercase) for _ in range(rnd.randint(3, 8)))
+
+    return ["-".join(word() for _ in range(rnd.randint(1, 3))) for _ in range(count)]
+
+
+def _report(conn: psycopg.Connection[tuple[object, ...]], limit: int = 200) -> tuple[dict[str, object], float]:
+    params: dict[str, object] = {"class": None, "limit": limit, "offset": 0}
+    sql = store.DUPLICATES.encode()
+    conn.execute(sql, params).fetchone()  # warm
+    start = time.perf_counter()
+    row = conn.execute(sql, params).fetchone()
+    elapsed_ms = (time.perf_counter() - start) * 1000
+    assert row is not None
+    return as_dict(row[0]), elapsed_ms
+
+
+def _scoped(conn: psycopg.Connection[tuple[object, ...]]) -> None:
+    """Read as a scoped caller (cairn_scoped) that reads every organization: row level security applies."""
+    scope = conn.execute(b"select array_agg(id)::text from party.party where kind = 'organization'").fetchone()
+    assert scope is not None and scope[0]
+    for setting, value in (("cairn.read_orgs", scope[0]), ("cairn.covered_orgs", scope[0])):
+        conn.execute(b"select set_config(%s, %s, true)", (setting, value))
+    conn.execute(b"select set_config('cairn.read_isolated', 'on', true)")
+    conn.execute(b"set local role cairn_scoped")
+
+
+def test_duplicates_report_stays_fast_on_a_large_class_of_names_without_digits(database: str) -> None:
+    """2,000 servers with names without digits (one group for the comparison of names), and a few typos and copies
+    among them: the report finds them, fast, as the owner and as a scoped caller."""
+    rnd = random.Random(33)  # noqa: S311 (test data, not a secret)
+    names = _names_without_digits(rnd, 2_000)
+    names += ["payroll-portal", "payrol-portal", "Laptop", "laptop", "LAPTOP"]
+    _insert_servers(database, names)
+    with psycopg.connect(database) as conn:
+        for who in ("owner", "scoped"):
+            if who == "scoped":
+                _scoped(conn)
+            report, elapsed_ms = _report(conn, limit=1000)
+            assert elapsed_ms < LARGE_GROUP_MS, (who, elapsed_ms)
+            found = {
+                frozenset((str(as_dict(as_dict(p)["a"])["name"]), str(as_dict(as_dict(p)["b"])["name"]))):
+                [str(as_dict(r)["reason"]) for r in as_list(as_dict(p)["reasons"])]
+                for p in as_list(report["pairs"])
+            }  # fmt: skip
+            assert found[frozenset(("payroll-portal", "payrol-portal"))] == ["similar_name"], who
+            # Items with the same name are paired with the oldest of them: 2 pairs, not 3.
+            laptops = [pair for pair, reasons in found.items() if reasons == ["same_name"]]
+            assert len(laptops) == 2 and len(laptops[0] & laptops[1]) == 1, (who, laptops)
+            assert report["total"] == len(found), who
+
+
+def test_the_candidate_filter_of_names_finds_every_similar_pair(database: str) -> None:
+    """A group of more than 50 names goes through the filter of candidates: it finds the same pairs as a
+    comparison of every pair (pg_trgm similarity of at least 0.8)."""
+    rnd = random.Random(7)  # noqa: S311 (test data, not a secret)
+    base = _names_without_digits(rnd, 150)
+    names = list(base)
+    for b in base:  # a typo of each name: a letter dropped, changed, doubled or a space added
+        i = rnd.randrange(len(b))
+        names.append(b[:i] + rnd.choice(["", "x", b[i] * 2, " "]) + b[i + 1 :])
+    _insert_servers(database, names)
+    with psycopg.connect(database) as conn:
+        report, _ = _report(conn, limit=1000)
+        got = {
+            (str(as_dict(as_dict(p)["a"])["id"]), str(as_dict(as_dict(p)["b"])["id"]))
+            for p in as_list(report["pairs"])
+            if any(as_dict(r)["reason"] == "similar_name" for r in as_list(as_dict(p)["reasons"]))
+        }
+        every = {
+            (str(a), str(b))
+            for a, b in conn.execute(
+                b"with n as (select id, created_at, lower(name) as l, "
+                b"lower(regexp_replace(name, '[^[:alnum:]]', '', 'g')) as t from cmdb.ci where deleted_at is null) "
+                b"select a.id, b.id from n a join n b on (b.created_at, b.id) > (a.created_at, a.id) "
+                b"where a.t <> b.t and similarity(a.l, b.l) >= 0.8"
+            )
+        }
+        assert len(every) > 20 and got == every
+
+
+def as_list(value: object) -> list[object]:
+    assert isinstance(value, list), value
+    return value
+
+
+def test_a_change_of_identifiers_raises_the_version_of_the_item(database: str) -> None:
+    """No lost update: a client that sends a full list of identifiers read before someone else changed them gets
+    409. Every way of changing identifiers raises the row_version of the item, once per request."""
+
+    async def scenario(api: Api) -> None:
+        sn = [{"kind": "serial_number", "value": "SN-1"}]
+        srv = ok(await new_ci(api, "server", "srv-1", identifiers=sn), 201)
+        assert srv["row_version"] == 1  # created with its identifiers: one version
+        path = f"/cis/{srv['id']}"
+        stale = srv["row_version"]
+
+        # Someone adds an identifier: the version of the item moves on.
+        tag = {"kind": "asset_tag", "value": "INV-1"}
+        added = ok(await api("POST", f"{path}/identifiers", body=tag, headers=ACTOR), 201)
+        now = ok(await api("GET", path))
+        assert now["row_version"] == 2
+        # The full list read before would remove that identifier: refused.
+        body = {"identifiers": [*sn, {"kind": "hostname", "value": "srv-1.example"}], "row_version": stale}
+        refused(await api("PATCH", path, body=body, headers=ACTOR), 409)
+        assert idents(ok(await api("GET", path))) == {"serial_number": "SN-1", "asset_tag": "INV-1"}
+
+        # With the current version it is written, and the answer gives the version after the identifiers.
+        body["row_version"] = now["row_version"]
+        patched = ok(await api("PATCH", path, body=body, headers=ACTOR))
+        assert patched["row_version"] == 3 == ok(await api("GET", path))["row_version"]
+        # A change of the item and of its identifiers in one request: one version.
+        both = {"lifecycle": "maintenance", "identifiers": sn, "row_version": 3}
+        patched = ok(await api("PATCH", path, body=both, headers=ACTOR))
+        assert patched["row_version"] == 4 == ok(await api("GET", path))["row_version"]
+        # The same list again changes nothing: same version.
+        again = ok(await api("PATCH", path, body={"identifiers": sn, "row_version": 4}, headers=ACTOR))
+        assert again["row_version"] == 4
+
+        # Removing an identifier moves the version on too.
+        assert (await api("DELETE", f"{path}/identifiers/{added['id']}", headers=ACTOR)).status in (204, 404)
+        ok(await api("POST", f"{path}/identifiers", body=tag, headers=ACTOR), 201)
+        listed = rows(await api("GET", f"{path}/identifiers"))
+        tag_id = next(i["id"] for i in listed if i["kind"] == "asset_tag")
+        before = ok(await api("GET", path))["row_version"]
+        assert (await api("DELETE", f"{path}/identifiers/{tag_id}", headers=ACTOR)).status == 204
+        assert ok(await api("GET", path))["row_version"] == int(str(before)) + 1
+
+        # The CSV import too, for a row that only adds an identifier to an existing item.
+        before = ok(await api("GET", path))["row_version"]
+        csv = "class,name,identifier:hostname\nserver,srv-1,srv-1.example\n"
+        applied = ok(await api("POST", "/imports/cis?apply=true", body=csv, headers=ACTOR))
+        assert applied["updated"] == 1
+        assert ok(await api("GET", path))["row_version"] == int(str(before)) + 1
+
+        # The history shows the identifiers, not the empty versions of the item that only raised its version.
+        history = rows(await api("GET", f"{path}/history"))
+        assert all(as_dict(v["diff"]) for v in history if v["kind"] == "ci")
+        assert [v["op"] for v in history if v["kind"] == "ci"] == ["I", "U"]  # created, then maintenance
+
+    run(open_mode(database), scenario)
+
+
+def _wait_then(database: str, first: bytes, first_args: tuple[object, ...], second: bytes,
+               second_args: tuple[object, ...]) -> object:  # fmt: skip
+    """Run `first` in a transaction left open, then `second` in another one, which must wait; commit the first and
+    return what the second gave: "written" or the SQLSTATE of its error."""
+    outcome: dict[str, object] = {}
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('first')")
+        conn.execute(first, first_args)  # not committed yet
+
+        def other() -> None:
+            with psycopg.connect(database) as other_conn:
+                other_conn.execute(b"select cmdb.begin_change('second')")
+                try:
+                    other_conn.execute(second, second_args)
+                    other_conn.commit()
+                    outcome["result"] = "written"
+                except psycopg.Error as exc:
+                    outcome["result"] = exc.sqlstate
+
+        waiter = threading.Thread(target=other)
+        waiter.start()
+        time.sleep(0.5)
+        assert waiter.is_alive(), "the second transaction must wait for the first"
+        conn.commit()
+        waiter.join(10)
+        assert not waiter.is_alive()
+    return outcome["result"]
+
+
+ADD = b"select cmdb.ci_identifier_add(%s, 'serial_number', %s, null)"
+RULE = b"select cmdb.uniqueness_rule_create('host', 'serial_number', null, 'global')"
+
+
+def test_a_rule_created_while_an_item_is_written_sees_its_value(database: str) -> None:
+    async def scenario(api: Api) -> tuple[str, str, str]:
+        a = str(ok(await new_ci(api, "server", "srv-a", identifiers=[{"kind": "serial_number", "value": "R-1"}]),
+                   201)["id"])  # fmt: skip
+        b = str(ok(await new_ci(api, "server", "srv-b"), 201)["id"])
+        c = str(ok(await new_ci(api, "server", "srv-c"), 201)["id"])
+        return a, b, c
+
+    _, b, c = run(open_mode(database), scenario)
+    # The item is written first: the rule waits for it, then sees the shared value and is refused.
+    assert _wait_then(database, ADD, (b, "r-1"), RULE, ()) == "CMD01"
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('fix')")
+        conn.execute(b"delete from cmdb.ci_identifier where ci_id = %s", (b,))
+        conn.commit()
+    # The rule is written first: the item waits for it, then is refused by it.
+    assert _wait_then(database, RULE, (), ADD, (c, "R-1")) == "CMD05"
+
+
+def test_a_rule_deleted_while_an_item_is_written(database: str) -> None:
+    """The write waits for the delete of the rule and then goes through (it failed with 23503 before: 422)."""
+
+    async def scenario(api: Api) -> tuple[str, str]:
+        made = ok(await rule(api, "host", identifier_kind="serial_number"), 201)
+        return str(made["id"]), str(ok(await new_ci(api, "server", "srv-a"), 201)["id"])
+
+    rule_id, srv = run(open_mode(database), scenario)
+    delete = b"delete from cmdb.uniqueness_rule where id = %s"
+    assert _wait_then(database, delete, (int(rule_id),), ADD, (srv, "D-1")) == "written"
+    with psycopg.connect(database) as conn:
+        row = conn.execute(b"select count(*) from cmdb.ci_unique_key").fetchone()
+        assert row is not None and row[0] == 0
+
+
+def test_moving_an_item_and_a_new_value_at_the_same_time(database: str) -> None:
+    async def scenario(api: Api) -> tuple[str, str, str]:
+        org_a = str(ok(await api("POST", "/organizations", body={"name": "Unit A"}, headers=ACTOR), 201)["id"])
+        org_b = str(ok(await api("POST", "/organizations", body={"name": "Unit B"}, headers=ACTOR), 201)["id"])
+        ok(await rule(api, "server", attribute="name", scope="organization"), 201)
+        moving = str(ok(await new_ci(api, "server", "web", organization_id=org_b), 201)["id"])
+        return org_a, org_b, moving
+
+    org_a, _, moving = run(open_mode(database), scenario)
+    move = b"update cmdb.ci set org_id = %s where id = %s"
+    create = (
+        b"insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id) "
+        b"select id, 'WEB', 'active', '{}', %s from cmdb.ci_class where code = 'server'"
+    )
+    # The move into Unit A is not committed yet: a new "WEB" in Unit A waits for it, then is refused.
+    assert _wait_then(database, move, (org_a, moving), create, (org_a,)) == "CMD05"
+
+
+def test_retired_items_keep_their_values_and_a_moved_item_frees_its_name(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        org_a = str(ok(await api("POST", "/organizations", body={"name": "Unit A"}, headers=ACTOR), 201)["id"])
+        org_b = str(ok(await api("POST", "/organizations", body={"name": "Unit B"}, headers=ACTOR), 201)["id"])
+        ok(await rule(api, "host", identifier_kind="serial_number"), 201)
+        ok(await rule(api, "server", attribute="name", scope="organization"), 201)
+
+        # A retired item is still live: it keeps its values.
+        sn = [{"kind": "serial_number", "value": "OLD-1"}]
+        old = ok(await new_ci(api, "server", "old-1", identifiers=sn, organization_id=org_a), 201)
+        ok(await api("PATCH", f"/cis/{old['id']}", body={"lifecycle": "retired"}, headers=ACTOR))
+        refused(await new_ci(api, "virtual_machine", "vm-1", identifiers=sn), 409, "old-1")
+
+        # A server takes a name once the item that held it moved to another organization.
+        web = ok(await new_ci(api, "server", "web", organization_id=org_a), 201)
+        refused(await new_ci(api, "server", "Web", organization_id=org_a), 409, "within an organization")
+        ok(await api("PATCH", f"/cis/{web['id']}", body={"organization_id": org_b}, headers=ACTOR))
+        ok(await new_ci(api, "server", "Web", organization_id=org_a), 201)
+
+    run(open_mode(database), scenario)
+
+
+def test_csv_dry_run_checks_name_and_attribute_rules_and_new_items_without_organization(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        ok(await rule(api, "host", attribute="name", scope="organization"), 201)
+        ok(await rule(api, "host", attribute="fqdn"), 201)
+        ok(await new_ci(api, "server", "db-1", attrs={"fqdn": "db1.example"}), 201)  # the default organization
+        csv = (
+            "class,name,fqdn\n"
+            "virtual_machine,DB-1,\n"  # a new item, no organization: the default one, where "db-1" is
+            "server,web-x,\n"
+            "virtual_machine,WEB-X,\n"  # twice in the file
+            "virtual_machine,vm-1,DB1.example\n"  # the FQDN of db-1 (case does not count)
+            "server,ok-1,ok1.example\n"
+        )
+        result = ok(await api("POST", "/imports/cis", body=csv, headers=ACTOR))
+        by_line = {r["line"]: r for r in result["rows"]}  # type: ignore[union-attr]
+        assert 'the name \\"db-1\\" is already used by the item \\"db-1\\"' in json.dumps(by_line[2]["messages"])
+        assert "gives the name" in str(by_line[3]["messages"]) and "(lines 3, 4)" in str(by_line[4]["messages"])
+        assert "already used by the item" in str(by_line[5]["messages"]) and "FQDN" in str(by_line[5]["messages"])
+        assert by_line[6]["action"] == "create" and result["errors"] == 4
+
+    run(open_mode(database), scenario)
+
+
+def test_attribute_rules_compare_mac_addresses_and_numbers_as_values(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        for code, label, data_type in (("nic_mac", "NIC MAC", "mac"), ("asset_no", "Asset number", "decimal"),
+                                       ("long_key", "Long key", "string")):  # fmt: skip
+            body = {"code": code, "label": label, "data_type": data_type}
+            ok(await api("POST", "/metamodel/classes/server/attributes", body=body, headers=ACTOR), 201)
+            ok(await rule(api, "server", attribute=code), 201)
+        ok(await new_ci(api, "server", "a", attrs={"nic_mac": "00:50:56:aa:bb:cc", "asset_no": 1.5}), 201)
+        refused(await new_ci(api, "server", "b", attrs={"nic_mac": "00-50-56-AA-BB-CC"}), 409, "NIC MAC")
+        refused(await new_ci(api, "server", "c", attrs={"asset_no": 1.50}), 409, "Asset number")
+        refused(await new_ci(api, "server", "d", attrs={"asset_no": 15e-1}), 409, "Asset number")
+        ok(await new_ci(api, "server", "e", attrs={"asset_no": 1.25}), 201)
+
+        # A value past 1,000 characters is kept by its SHA-256; the message shows the start of the value.
+        long = "k" * 1_500
+        ok(await new_ci(api, "server", "f", attrs={"long_key": long}), 201)
+        text = refused(await new_ci(api, "server", "g", attrs={"long_key": long}), 409, "k" * 100 + "...")
+        assert "sha256" not in text and "k" * 101 not in text
+
+    run(open_mode(database), scenario)
