@@ -80,7 +80,7 @@ export const getCi = <ThrowOnError extends boolean = false>(options: Options<Get
 /**
  * Update Ci
  *
- * Change the name, lifecycle or attributes of a CI.
+ * Change the name, lifecycle, attributes or owner organization of a CI.
  *
  * Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
  */
@@ -179,7 +179,11 @@ export const healthz = <ThrowOnError extends boolean = false>(options?: Options<
 /**
  * Import Cis
  *
- * Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.
+ * Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle` and `organization`, then
+ * attribute codes.
+ *
+ * `organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several
+ * have that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.
  *
  * In a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).
  *
@@ -341,7 +345,9 @@ export const organizationTree = <ThrowOnError extends boolean = false>(options?:
 /**
  * Deactivate Organization
  *
- * Deactivate an organization (it and its history stay). Refused while it has active parties under it.
+ * Deactivate an organization (it and its history stay).
+ *
+ * Refused while it has active parties under it, owns configuration items, or is their default owner.
  */
 export const deactivateOrganization = <ThrowOnError extends boolean = false>(options: Options<DeactivateOrganizationData, ThrowOnError>): RequestResult<DeactivateOrganizationResponses, DeactivateOrganizationErrors, ThrowOnError> => (options.client ?? client).delete<DeactivateOrganizationResponses, DeactivateOrganizationErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

@@ -65,11 +65,38 @@ No gap row, but later phases need them.
 - 2.2 People and teams, with a manager [People and teams].
 - 2.3 Contacts with a role on a CI (owner, support team), and a business
   criticality attribute [Contacts with a role; Business criticality].
-- 2.4 A product owner may change only the applications they own
-  [Rights limited to some organizations].
+- 2.4 Rights limited to organizations: a product owner changes only the
+  applications they own, inside the organizations their grants cover
+  (built on 2.8) [Rights limited to some organizations].
 - 2.5 Dependency analysis and a graph view of impact and dependencies, with a
   print layout [Dependency analysis; Graphical impact view; Print a CI page].
 - 2.6 Site, building and room classes [Locations].
+
+#### Tenancy
+
+The owner wants Cairn to serve an IT department that runs the
+infrastructure and applications of several business units. Each unit sees
+and changes only its own items, plus the IT department's shared
+infrastructure (read only), enforced in PostgreSQL. People who oversee
+several organizations see all of them. The plan is in
+[ADR 0017](adr/0017-tenancy-every-ci-belongs-to-one-organization.md). These
+items come after 2.2 and before 2.4.
+
+- 2.7 An owner organization on every CI: `org_id`, a default organization
+  for clients that do not send one, a `shared_read` flag on organizations,
+  the organization on the CI screens, list filter and CSV import. Data only:
+  nothing is hidden yet.
+- 2.8 Write scope with grants: a person or a team gets `read`, `write` or
+  `overseer` on an organization and its subtree. An overseer is not a
+  Keycloak role: it is a grant on several organizations or on a parent
+  organization, named so the UI can show "Overseer of: A, B, C". Provider
+  staff (admin, or a grant on the root) have every organization. Triggers
+  refuse writes outside the caller's write scope.
+- 2.9 Read isolation with row level security, failing closed: callers see
+  only the CIs of their read scope and of `shared_read` organizations, and
+  no scope means no rows. Matching CIs by name becomes per organization.
+  Impact still walks the full graph, but masks the CIs the caller may not
+  see.
 
 ### Phase 3: a richer model
 
@@ -95,14 +122,18 @@ No gap row, but later phases need them.
 
 - 4.1 Sources, raw records (`source_record`), runs and identification rules
   [Data synchronization engine; Choose the matching keys; Import of linked
-  objects by an attribute].
+  objects by an attribute]. Tenancy: each source has a default owner
+  organization, and rules may set the owner from a record field; a sync
+  never moves a CI to another organization without a rule.
 - 4.2 Each source's claims (`ci_attr_claim`), "which source wins" rules
   (`recon_rule`), manual edits as a lock, and a panel that explains where a
   value comes from [Per-field policy; Explain where a value comes from].
 - 4.3 Policy for missing items, stale items and a safety stop [Missing items;
   Safety stop; Stale items].
 - 4.4 CSV import moves onto the engine, with a column mapping step; a JSON
-  bundle loader [XML data loader, as JSON].
+  bundle loader [XML data loader, as JSON]. Tenancy: the `organization`
+  column of 2.7 maps to the owner, and an import stays inside the
+  importer's write scope.
 - 4.5 A connector toolkit and the LDAP connector [Collector toolkit; Import
   people and teams from LDAP].
 - 4.6 vCenter connector (tested with `vcsim`) [Ready-made collectors].
@@ -123,10 +154,16 @@ wants it sooner.
 - 5.2 Feed import from the internal mirror: OSV, NVD, CISA KEV, EPSS, then
   Red Hat CSAF ([ADR 0006](adr/0006-cve-feeds.md)).
 - 5.3 Matching, a CVE page ranked by business impact, and exposure over time.
+  Tenancy: a unit sees its own exposure; an overseer and the IT department
+  see every organization they cover, with a filter by organization.
 - 5.4 Fixed versions and patches; licences as a simple class [Patches;
   Software licences].
 
 ### Phase 6: search, data quality and reporting
+
+Tenancy, for every item of this phase: filters, exports, saved queries,
+audit results and dashboards follow the caller's read scope (2.9), and the
+owner organization is a filter and a grouping field.
 
 - 6.1 Filters on any attribute, an advanced search screen, search inside
   attributes [Advanced search; Global search; Query language, as filters].
@@ -143,7 +180,9 @@ wants it sooner.
 
 - 7.1 Attachments and web links, dated notes [Attachments; Rich text and case
   logs].
-- 7.2 Events, triggers and webhooks [Triggers; Webhooks].
+- 7.2 Events, triggers and webhooks [Triggers; Webhooks]. Tenancy: an
+  event carries the owner organization, and a subscription only gets the
+  events of the organizations it may read.
 - 7.3 Email and in-app notifications, mentions, alerts before a date
   [Email notifications; In-app notifications; Mentions; Alerts before a date].
 - 7.4 Links to tickets in an external tool, with a URL template [Link a CI
@@ -155,8 +194,9 @@ wants it sooner.
 
 - 1.1 comes before every other write feature: changes need a real actor, and
   rights need roles.
-- 2.4 needs 1.3 and 2.3: a signed-in user maps to a person who is a contact
-  of the CI.
+- 2.4 needs 1.3, 2.3 and 2.8: a signed-in user maps to a person who is a
+  contact of the CI, inside their write scope.
+- 2.7 needs 2.1; 2.8 needs 1.3, 2.2 and 2.7; 2.9 needs 2.8.
 - 3.3 comes before 4.1: identification rules read `ci_identifier`.
 - 0.2 comes before 4.x, 5.2, 6.4 and 7.x: sync runs, feed imports, audits
   and notifications run as jobs.
@@ -186,6 +226,14 @@ These are directions. Each big item gets its own ADR when it starts.
   `party` module and tables. They have no lifecycle and no impact, and
   people are personal data. Locations stay CIs, because a datacenter failure
   has impact.
+- **Tenancy.** Every CI belongs to one organization; a tenant is an
+  organization with its subtree, and the IT department is one too. Grants
+  per person or team on an organization subtree give read or write; an
+  overseer has grants on several organizations or a parent. Triggers check
+  writes, row level security filters reads, and organizations marked
+  `shared_read` are readable by all. Impact walks the whole graph and masks
+  what the caller may not see, so its answer stays right
+  ([ADR 0017](adr/0017-tenancy-every-ci-belongs-to-one-organization.md)).
 - **Reconciliation is set-based SQL.** Connectors only write raw records. One
   SQL function applies a run: identify, store claims, choose winners, write
   CIs in one change set. Ambiguous matches go to a review queue and are never
@@ -223,5 +271,9 @@ Work goes on with these defaults. The owner can change any of them.
   Cairn. Each ecosystem needs a test set of versions.
 - Reconciliation mistakes can merge or retire real CIs. The review queue and
   the safety stop are required, not optional.
+- Read leak across tenants. One query that skips the row level security
+  (a security definer function, a report, an export, a cache) shows one
+  unit's items to another. Every read path of 2.9 and later needs a test
+  that tries to read across tenants.
 - Parity can push out the vision. Phases 3.5, 6.6 and 7 serve the iTop list
   more than the four personas, so they come last.

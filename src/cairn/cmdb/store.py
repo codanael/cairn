@@ -136,16 +136,20 @@ async def session(
         raise answer from exc
 
 
+# The name of the owner organization comes from `party.organization_name()`, which the party module publishes
+# (ADR 0003); it also sees a default organization that the insert of this statement has just created.
 CI_COLUMNS = """
     jsonb_build_object('id', c.id, 'class', k.code, 'name', c.name, 'lifecycle', c.lifecycle, 'attrs', c.attrs,
                        'row_version', c.row_version, 'created_at', c.created_at, 'updated_at', c.updated_at,
-                       'deleted_at', c.deleted_at)
+                       'deleted_at', c.deleted_at, 'organization_id', c.org_id,
+                       'organization_name', party.organization_name(c.org_id))
 """
 
+# Without an organization, the database gives the CI the default organization (migration 0014).
 CREATE_CI = f"""
 with new as (
-    insert into cmdb.ci (class_id, name, lifecycle, attrs)
-    select k.id, %(name)s, coalesce(%(lifecycle)s, 'planned'), %(attrs)s
+    insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+    select k.id, %(name)s, coalesce(%(lifecycle)s, 'planned'), %(attrs)s, %(organization)s::uuid
     from cmdb.ci_class k where k.code = %(class)s
     returning *)
 select {CI_COLUMNS} from new c join cmdb.ci_class k on k.id = c.class_id
@@ -162,6 +166,7 @@ with upd as (
     update cmdb.ci set
         name = coalesce(%(name)s, name),
         lifecycle = coalesce(%(lifecycle)s, lifecycle),
+        org_id = coalesce(%(organization)s::uuid, org_id),
         attrs = case when %(attrs)s::jsonb is null then attrs
                      else (attrs || %(attrs)s::jsonb)
                           - array(select e.key from jsonb_each(%(attrs)s::jsonb) e where e.value = 'null'::jsonb)
@@ -248,6 +253,9 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
         select h.valid_from as at, h.row_version as version, jsonb_build_object(
             'kind', 'ci', 'entity_id', h.ci_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
             'rel_type', null, 'diff', h.diff,
+            'refs', (select coalesce(jsonb_object_agg(o.id, o.name), '{}'::jsonb)
+                     from party.organization_info o
+                     where o.id::text in (select jsonb_array_elements_text(h.diff -> 'org_id'))),
             'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'actor_subject', cs.actor_subject,
                                              'origin', cs.origin, 'reason', cs.reason,
                                              'ticket_ref', cs.ticket_ref, 'request_id', cs.request_id)) as item
@@ -257,7 +265,7 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
         select h.valid_from, h.row_version, jsonb_build_object(
             'kind', 'relationship', 'entity_id', h.rel_id, 'version', h.row_version, 'op', h.op, 'at', h.valid_from,
             'rel_type', (select t.code from cmdb.rel_type t where t.id = (h.snapshot ->> 'rel_type_id')::smallint),
-            'diff', h.diff,
+            'diff', h.diff, 'refs', '{}'::jsonb,
             'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'actor_subject', cs.actor_subject,
                                              'origin', cs.origin, 'reason', cs.reason,
                                              'ticket_ref', cs.ticket_ref, 'request_id', cs.request_id))
@@ -267,31 +275,50 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
 end
 """
 
-# One page of live CIs, sorted by name, and the total count. `q` is a case-insensitive part of the name (served by
-# ci_name_trgm_idx); `class` is a class code and takes its subclasses too. Null when that class does not exist.
-LIST_CIS = """
-with cls as (select path from cmdb.ci_class where code = %(class)s::text),
+# One page of live CIs, sorted by name, and the total count, each with its owner organization. `q` is a
+# case-insensitive part of the name (served by ci_name_trgm_idx); `class` is a class code and takes its subclasses too.
+# Null when that class does not exist. LIST_CIS_OF_ORGANIZATION also keeps the CIs of one organization (`organization`),
+# and with `subtree` those of its sub-organizations too (served by ci_org_class); `{"unknown": "organization"}` when
+# that organization does not exist. The organizations are read through what the party module publishes (ADR 0003).
+_LIST_CIS = """
+with cls as (select path from cmdb.ci_class where code = %(class)s::text),{orgs}
 hit as (
-    select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id
+    select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id, c.org_id
     from cmdb.ci c
     where c.deleted_at is null
       and (%(q)s::text is null
            or lower(c.name) like '%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'),
                                                   '_', '\\_') || '%%')
       and (%(class)s::text is null or c.class_id in (
-               select k.id from cmdb.ci_class k, cls where k.path <@ cls.path))),
+               select k.id from cmdb.ci_class k, cls where k.path <@ cls.path)){filter}),
 page as (
-    select h.*, k.code as class_code from hit h join cmdb.ci_class k on k.id = h.class_id
+    select h.*, k.code as class_code, o.name as org_name
+    from hit h join cmdb.ci_class k on k.id = h.class_id
+    left join party.organization_info o on o.id = h.org_id
     order by lower(h.name), h.name, h.id limit %(limit)s offset %(offset)s)
-select case when %(class)s::text is null or exists (select 1 from cls) then
-    jsonb_build_object(
+select case
+    when %(class)s::text is not null and not exists (select 1 from cls) then null{unknown}
+    else jsonb_build_object(
         'total', (select count(*) from hit), 'limit', %(limit)s::int, 'offset', %(offset)s::int,
         'items', (select coalesce(jsonb_agg(jsonb_build_object(
             'id', p.id, 'class', p.class_code, 'name', p.name, 'lifecycle', p.lifecycle,
-            'created_at', p.created_at, 'updated_at', p.updated_at)
+            'created_at', p.created_at, 'updated_at', p.updated_at,
+            'organization_id', p.org_id, 'organization_name', p.org_name)
             order by lower(p.name), p.name, p.id), '[]'::jsonb) from page p))
 end
 """
+LIST_CIS = _LIST_CIS.format(orgs="", filter="", unknown="")
+LIST_CIS_OF_ORGANIZATION = _LIST_CIS.format(
+    orgs="""
+orgs as (
+    select case when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
+                else array(select o.id from party.organization_info o where o.id = %(organization)s::uuid)
+           end as ids),""",
+    filter="""
+      and c.org_id = any ((select ids from orgs)::uuid[])""",
+    unknown="""
+    when cardinality((select ids from orgs)) = 0 then jsonb_build_object('unknown', 'organization')""",
+)
 
 # Both directions of a CI's live relationships, with the other CI. `label` reads from this CI's side.
 # Null when the CI does not exist.

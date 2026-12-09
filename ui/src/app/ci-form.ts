@@ -8,6 +8,7 @@ import { ChangeFields } from './change-fields';
 import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, saveErrorText } from './edit';
 import { errorText, words } from './format';
 import { Rights } from './rights';
+import { OrganizationChoice, organizationChoices } from './party';
 
 /** Create a configuration item (`/cis/new`) or edit one (`/cis/:id/edit`). */
 @Component({
@@ -78,6 +79,20 @@ import { Rights } from './rights';
             }
           </select>
         </div>
+
+        @if (orgChoices().length > 0) {
+          <div class="field">
+            <label for="f-organization">Organization</label>
+            <select id="f-organization" #og (change)="organization.set(og.value)">
+              @if (!id()) {
+                <option value="" [selected]="!organization()">The default organization</option>
+              }
+              @for (o of orgChoices(); track o.id) {
+                <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
+              }
+            </select>
+          </div>
+        }
 
         @if (classCode()) {
           <h2>Attributes</h2>
@@ -191,6 +206,10 @@ export class CiForm {
   protected readonly defsLoading = signal(false);
   protected readonly name = signal('');
   protected readonly lifecycle = signal('planned');
+  /** The owner organization; empty when creating means the default organization of the API. */
+  protected readonly organization = signal('');
+  /** The active organizations; empty (and the field hidden) when they cannot be read. */
+  protected readonly orgChoices = signal<OrganizationChoice[]>([]);
   protected readonly texts = signal<Record<string, string>>({});
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
@@ -227,6 +246,7 @@ export class CiForm {
 
   private async load(id: string | undefined, preset: string | undefined): Promise<void> {
     this.title.setTitle(id ? 'Edit configuration item · Cairn' : 'New configuration item · Cairn');
+    void organizationChoices(this.api).then((choices) => this.orgChoices.set(choices));
     try {
       const [classes, states] = await Promise.all([this.api.classes(), this.api.lifecycleStates()]);
       this.labels.set(new Map(classes.map((c) => [c.code, c.label])));
@@ -242,6 +262,7 @@ export class CiForm {
         this.classCode.set(ci.class);
         this.name.set(ci.name);
         this.lifecycle.set(ci.lifecycle);
+        this.organization.set(ci.organization_id ?? '');
         this.title.setTitle(`Edit ${ci.name} · Cairn`);
         await this.loadDefs(ci.class, ci.attrs);
       } else if (preset && classes.some((c) => c.code === preset && !c.is_abstract)) {
@@ -309,6 +330,7 @@ export class CiForm {
         const patch = {
           ...(name !== original.name ? { name } : {}),
           ...(this.lifecycle() !== original.lifecycle ? { lifecycle: this.lifecycle() } : {}),
+          ...(this.organization() && this.organization() !== original.organization_id ? { organization_id: this.organization() } : {}),
           ...(Object.keys(attrs).length > 0 ? { attrs } : {}),
         };
         if (Object.keys(patch).length === 0) {
@@ -317,7 +339,8 @@ export class CiForm {
         }
         saved = await this.api.updateCi(original.id, { ...patch, row_version: original.row_version }, change);
       } else {
-        saved = await this.api.createCi({ class: this.classCode(), name, lifecycle: this.lifecycle(), attrs }, change);
+        const owner = this.organization() ? { organization_id: this.organization() } : {};
+        saved = await this.api.createCi({ class: this.classCode(), name, lifecycle: this.lifecycle(), attrs, ...owner }, change);
       }
       await this.router.navigate(['/cis', saved.id]);
     } catch (e) {

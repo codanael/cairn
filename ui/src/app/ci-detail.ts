@@ -60,6 +60,12 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
         <dd>{{ classLabel(c.class) }}</dd>
         <dt>Lifecycle</dt>
         <dd>{{ words(c.lifecycle) }}</dd>
+        @if (c.organization_id) {
+          <dt>Organization</dt>
+          <dd>
+            <a [routerLink]="['/organizations', c.organization_id]">{{ c.organization_name ?? 'Unknown organization' }}</a>
+          </dd>
+        }
         <dt>Created</dt>
         <dd>{{ c.created_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
         <dt>Last update</dt>

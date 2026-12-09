@@ -23,9 +23,13 @@
 --                            HA mode not recorded for apps 0050, 0100, ...; test and dev: none
 --   business_service  100    each depends on 4 applications; 001-010 also depend on 2 other services
 --   software          400    each installed on (runs on) 8 hosts; prod instances depend on one of 001-040
+--
+-- Owners (ADR 0017): applications, their instances, database instances and business services belong to the four
+-- business units of the small demo estate (number in the name mod 4); everything else is shared infrastructure of
+-- Demo Infrastructure. So an application of one unit runs on hosts of the IT department, as in real life.
 select cmdb.begin_change('demo-data', 'Load the large fictional demo estate', gen_random_uuid(), null);
 
-insert into cmdb.ci (class_id, name, lifecycle, attrs)
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
 with
 datacenters as (
     select 'datacenter' as class_code, 'demo-big-dc-' || n as name, 'active' as lifecycle, '{}'::jsonb as attrs
@@ -110,9 +114,14 @@ all_cis as (
     union all select * from instances
     union all select * from services
     union all select * from software)
-select k.id, a.name, a.lifecycle, a.attrs
+select k.id, a.name, a.lifecycle, a.attrs, o.id
 from all_cis a
 join cmdb.ci_class k on k.code = a.class_code
+join party.party o on o.kind = 'organization' and o.external_id = case
+    when a.class_code in ('application', 'application_instance', 'database_instance', 'business_service')
+    then (array['demo-org-commerce', 'demo-org-energy', 'demo-org-finance', 'demo-org-health'])[
+             1 + substring(a.name from '\d+')::int % 4]
+    else 'demo-org-infra' end
 where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = a.name and c.deleted_at is null);
 
 -- Statistics for the 5,000 new rows: without them the relationship triggers below plan a scan of the whole ci table

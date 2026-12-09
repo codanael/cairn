@@ -1,11 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, CiPage } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
 import { classOptions, errorText, words } from './format';
+import { OrganizationChoice, organizationChoices } from './party';
 
 const PAGE_SIZE = 50;
 
@@ -44,6 +45,23 @@ const PAGE_SIZE = 50;
           }
         </select>
       </label>
+      @if (orgChoices().length > 1 || organization()) {
+        <label>
+          Organization
+          <select #org (change)="onOrganization(org.value)">
+            <option value="" [selected]="!organization()">All organizations</option>
+            @for (o of filterChoices(); track o.id) {
+              <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
+            }
+          </select>
+        </label>
+        @if (organization()) {
+          <label class="check">
+            <input type="checkbox" #sub [checked]="withSubs()" (change)="onSubs(sub.checked)" />
+            Include sub-organizations
+          </label>
+        }
+      }
     </div>
 
     @if (error(); as message) {
@@ -66,6 +84,9 @@ const PAGE_SIZE = 50;
               <th scope="col">Name</th>
               <th scope="col">Class</th>
               <th scope="col">Lifecycle</th>
+              @if (orgChoices().length > 1) {
+                <th scope="col">Organization</th>
+              }
               <th scope="col">Last update</th>
             </tr>
           </thead>
@@ -77,6 +98,9 @@ const PAGE_SIZE = 50;
                 </th>
                 <td>{{ label(ci.class) }}</td>
                 <td>{{ words(ci.lifecycle) }}</td>
+                @if (orgChoices().length > 1) {
+                  <td>{{ ci.organization_name ?? '—' }}</td>
+                }
                 <td>{{ ci.updated_at | date: 'yyyy-MM-dd HH:mm' }}</td>
               </tr>
             }
@@ -108,6 +132,22 @@ export class CiList {
 
   protected readonly q = signal('');
   protected readonly cls = signal('');
+  protected readonly organization = signal('');
+  protected readonly withSubs = signal(true);
+  /** The active organizations. With one or none, the column and the filter say nothing: hidden (unless a filter is set). */
+  protected readonly orgChoices = signal<OrganizationChoice[]>([]);
+  /**
+   * The choices of the organization filter. A filter in the URL is always shown, even with one organization, and
+   * even when it names an organization that is not in the list (inactive or unknown): a filter is never invisible.
+   */
+  protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
+    const choices = this.orgChoices();
+    const current = this.organization();
+    if (!current || choices.some((c) => c.id === current)) {
+      return choices;
+    }
+    return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
+  });
   protected readonly page = signal<CiPage | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly options = signal<{ code: string; label: string; depth: number }[]>([]);
@@ -126,9 +166,12 @@ export class CiList {
       },
       () => undefined,
     );
+    void organizationChoices(this.api).then((choices) => this.orgChoices.set(choices));
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.q.set(params.get('q') ?? '');
       this.cls.set(params.get('class') ?? '');
+      this.organization.set(params.get('organization') ?? '');
+      this.withSubs.set(params.get('sub') !== 'no');
       const offset = Number(params.get('offset') ?? 0);
       void this.load(Number.isInteger(offset) && offset > 0 ? offset : 0);
     });
@@ -151,6 +194,14 @@ export class CiList {
     void this.go({ class: value || null, offset: null });
   }
 
+  protected onOrganization(value: string): void {
+    void this.go({ organization: value || null, sub: null, offset: null });
+  }
+
+  protected onSubs(checked: boolean): void {
+    void this.go({ sub: checked ? null : 'no', offset: null });
+  }
+
   private go(params: Record<string, string | null>): Promise<boolean> {
     return this.router.navigate([], { relativeTo: this.route, queryParams: params, queryParamsHandling: 'merge' });
   }
@@ -161,6 +212,8 @@ export class CiList {
       const page = await this.api.listCis({
         q: this.q() || undefined,
         class: this.cls() || undefined,
+        organization: this.organization() || undefined,
+        include_sub_organizations: this.organization() ? this.withSubs() : undefined,
         limit: PAGE_SIZE,
         offset,
       });
@@ -173,7 +226,7 @@ export class CiList {
         const status = e instanceof ApiError ? e.status : null;
         this.page.set(null);
         this.error.set(
-          status === 422 ? 'This class is not known. Choose another class.' : errorText(status, 'The list of configuration items'),
+          status === 422 ? 'This class or organization is not known. Choose another one.' : errorText(status, 'The list of configuration items'),
         );
       }
     }

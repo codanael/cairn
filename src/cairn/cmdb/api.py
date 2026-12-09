@@ -35,6 +35,10 @@ class CIIn(BaseModel):
     name: str = Field(min_length=1)
     lifecycle: str | None = Field(default=None, description="Lifecycle state code; the database default is `planned`")
     attrs: dict[str, JsonValue] = Field(default_factory=dict)
+    organization_id: uuid.UUID | None = Field(
+        default=None,
+        description="The active organization that owns the CI (ADR 0017); without it, the default organization",
+    )
 
 
 class CIPatch(BaseModel):
@@ -44,6 +48,9 @@ class CIPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1)
     lifecycle: str | None = None
     attrs: dict[str, JsonValue] | None = None
+    organization_id: uuid.UUID | None = Field(
+        default=None, description="Move the CI to this active organization (ADR 0017)"
+    )
     row_version: int | None = Field(
         default=None, ge=1, le=2_147_483_647, description="Change the CI only if it is still at this version; else 409"
     )
@@ -59,6 +66,10 @@ class CI(BaseModel):
     created_at: datetime
     updated_at: datetime
     deleted_at: datetime | None
+    organization_id: uuid.UUID | None = Field(
+        default=None, description="The organization that owns the CI (ADR 0017); always set in answers"
+    )
+    organization_name: str | None = Field(default=None, description="The name of that organization")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -125,6 +136,10 @@ class CISummary(BaseModel):
     lifecycle: str
     created_at: datetime
     updated_at: datetime
+    organization_id: uuid.UUID | None = Field(
+        default=None, description="The organization that owns the CI (ADR 0017); always set in answers"
+    )
+    organization_name: str | None = Field(default=None, description="The name of that organization")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -217,6 +232,9 @@ class Version(BaseModel):
     at: datetime
     rel_type: str | None
     diff: dict[str, JsonValue] = Field(description='`{"field": [old, new]}`; attributes are `attrs.<key>`')
+    refs: dict[str, str] = Field(
+        default_factory=dict, description="Names of the organizations whose ids are in the diff (`org_id`), by id"
+    )
     change_set: ChangeSet
 
 
@@ -297,6 +315,7 @@ async def create_ci(
                 "lifecycle": body.lifecycle,
                 "attrs": store.json_param(body.attrs),
                 "class": body.class_,
+                "organization": body.organization_id,
             },
         )
     return CI.model_validate(_or_422(row, "class"))
@@ -309,16 +328,25 @@ async def list_cis(
     class_: Annotated[
         str | None, Query(alias="class", description="Class code; its subclasses are included", max_length=100)
     ] = None,
+    organization: Annotated[
+        uuid.UUID | None, Query(description="Only the CIs this organization owns (ADR 0017)")
+    ] = None,
+    include_sub_organizations: Annotated[
+        bool, Query(description="With `organization`: also the CIs of its sub-organizations, at any depth")
+    ] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> CIPage:
     """A page of CIs that are not deleted, sorted by name, with the total count."""
     async with store.session(request) as s:
-        row = await s.fetch(
-            "list cis",
-            store.LIST_CIS,
-            {"q": q or None, "class": class_ or None, "limit": limit, "offset": offset},
-        )
+        params: dict[str, object] = {"q": q or None, "class": class_ or None, "limit": limit, "offset": offset}
+        if organization is None:
+            row = await s.fetch("list cis", store.LIST_CIS, params)
+        else:
+            params |= {"organization": organization, "subtree": include_sub_organizations}
+            row = await s.fetch("list cis of organization", store.LIST_CIS_OF_ORGANIZATION, params)
+    if isinstance(row, dict) and row.get("unknown") == "organization":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown organization")
     return CIPage.model_validate(_or_422(row, "class"))
 
 
@@ -344,7 +372,7 @@ async def update_ci(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> CI:
-    """Change the name, lifecycle or attributes of a CI.
+    """Change the name, lifecycle, attributes or owner organization of a CI.
 
     Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
     """
@@ -357,6 +385,7 @@ async def update_ci(
                 "name": body.name,
                 "lifecycle": body.lifecycle,
                 "attrs": None if body.attrs is None else store.json_param(body.attrs),
+                "organization": body.organization_id,
                 "row_version": body.row_version,
             },
         )
@@ -599,7 +628,11 @@ async def _run_import(
 async def import_cis(
     request: Request, apply: Apply = False, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
 ) -> Response | ImportResult:
-    """Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, then attribute codes.
+    """Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle` and `organization`, then
+    attribute codes.
+
+    `organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several
+    have that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.
 
     In a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).
 
