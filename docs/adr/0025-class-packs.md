@@ -196,6 +196,30 @@ or DHCP and does not hand out free addresses (roadmap, "Not planned").
   takes it, and the items with no position (no new chunk; the units come from
   the relationships the page reads already).
 
+## End-user devices (migration 0029)
+
+- Classes: an abstract `end_user_device` with `pc` (form factor from the
+  lookup list `pc_form_factor`), `mobile_phone` (a number of type `phone`),
+  `tablet` and `peripheral` (kind from the lookup list `peripheral_kind`;
+  the code `printer` is left to administrators). Every device has a purchase
+  date and an end of warranty.
+- **The user of a device is a contact, not an attribute.** People are not
+  CIs and are personal data (ADR 0015): a new contact role `device_user`
+  ("User of the device", ADR 0018) links a person to a device, with the
+  rights and history of contacts.
+- Identity: phones and tablets get the new identifier kind `imei`. Suggested
+  rule: an IMEI once over all organizations (global, on `end_user_device`).
+  No rule on serial numbers is suggested: an existing test of ADR 0023 reads
+  the rule on hosts as the only one, and an administrator chooses the
+  classes.
+- Product models: hardware, and an operating system model, so the
+  end-of-support report covers devices. Software `runs_on` a PC, so the CVE
+  ranking of phase 5 reaches PCs.
+- A device is located in one place (an office is a room), cabled to
+  peripherals and network devices, and may have an IP address.
+- Laptops are in the estate but not a priority of the vision; the pack is
+  small on purpose, and the connectors (Tanium, AD) of phase 4 will fill it.
+
 ## Consequences
 
 - Most packs need no API or screen change: the item page, the forms, the CSV

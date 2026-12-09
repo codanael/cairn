@@ -170,6 +170,10 @@ Small packs of classes come with Cairn as metamodel data, one migration each
   `cmdb.rack_unit`, holds each unit taken, over every organization). PDUs
   and power sources power devices with `powered_by`; several power providers
   are alternatives.
+- **End-user devices.** PCs, mobile phones, tablets and peripherals are
+  `end_user_device` items; a global rule on the IMEI is suggested. The
+  person who uses one is a contact with the role `device_user`; software
+  runs on a PC.
 
 ## Tenancy
 

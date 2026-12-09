@@ -37,6 +37,7 @@
 --   subnet, ip_address 2+400 10.20.1.0/24 and 10.20.2.0/24, 200 addresses each, assigned to VMs 0001-0400
 --   storage            54    per datacenter an array and a NAS; 40 volumes mounted by database servers, 10 shares
 --   racks and power    18    a rack per room with a blade enclosure in units 10-19 and 2 PDUs; a UPS per datacenter
+--   end-user devices   34    20 PCs, 10 phones, 4 printers of the business units; software 001 runs on every PC
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
@@ -579,6 +580,49 @@ from links l
 join cmdb.rel_type t on t.code = l.rel
 join big s on s.name = l.source
 join big g on g.name = l.target
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Class pack: end-user devices (migration 0029, ADR 0025). 20 PCs (laptops, every fifth a desktop) with a serial
+-- number, 10 phones with an IMEI, 4 printers; they belong to the business units in turn (number mod 4). Software 001
+-- runs on every PC. No contact is added: the demo people stay as they are.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'pc' as class_code, 'demo-big-pc-' || to_char(n, 'FM00') as name, n,
+           jsonb_build_object('form_factor', case when n % 5 = 0 then 'desktop' else 'laptop' end,
+                              'purchase_date', '2025-01-' || to_char(n, 'FM00')) as attrs
+    from generate_series(1, 20) as n
+    union all
+    select 'mobile_phone', 'demo-big-phone-' || to_char(n, 'FM00'), n,
+           jsonb_build_object('phone_number', '+33 6 00 00 00 ' || to_char(n, 'FM00'))
+    from generate_series(1, 10) as n
+    union all
+    select 'peripheral', 'demo-big-prn-' || n, n, '{"peripheral_kind": "printer"}'::jsonb
+    from generate_series(1, 4) as n) v
+join cmdb.ci_class k on k.code = v.class_code
+join party.party o on o.kind = 'organization'
+ and o.external_id = (array['demo-org-commerce', 'demo-org-energy', 'demo-org-finance', 'demo-org-health'])[1 + v.n % 4]
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_identifier (ci_id, kind, value, source)
+select c.id, v.kind, v.value, 'demo'
+from (
+    select 'demo-big-pc-' || to_char(n, 'FM00') as name, 'serial_number' as kind, 'DBPC' || to_char(n, 'FM000000') as value
+    from generate_series(1, 20) as n
+    union all
+    select 'demo-big-phone-' || to_char(n, 'FM00'), 'imei', '35000000000' || to_char(n, 'FM0000')
+    from generate_series(1, 10) as n) v
+join cmdb.ci c on c.name = v.name and c.deleted_at is null
+where not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = v.kind);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
+select t.id, s.id, g.id
+from generate_series(1, 20) as n
+join cmdb.rel_type t on t.code = 'runs_on'
+join cmdb.ci s on s.name = 'demo-big-sw-001' and s.deleted_at is null
+join cmdb.ci g on g.name = 'demo-big-pc-' || to_char(n, 'FM00') and g.deleted_at is null
 where not exists (
     select 1 from cmdb.ci_rel r
     where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);

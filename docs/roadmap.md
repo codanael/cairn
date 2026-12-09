@@ -156,7 +156,9 @@ items come after 2.2 and before 2.4.
   subnet. Storage: migration 0027, arrays, NAS, volumes and shares, and
   hosts that mount them. Racks and power: migration 0028, racks and
   enclosures as places, positions in units on `located_in`, PDUs and power
-  sources, and the units on the page of a rack.
+  sources, and the units on the page of a rack. End-user devices:
+  migration 0029, PCs, phones, tablets and peripherals, with their user as a
+  contact.
 - 3.6 Allowed lifecycle transitions, retired items hidden by default, and a
   view of deleted items with restore [State machine; Obsolescence flag;
   Archive mode].
