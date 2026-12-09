@@ -94,7 +94,7 @@ def test_ac1_migrations_create_the_metamodel_the_supertable_and_the_edge_table(d
     )
     assert tables == (
         "attr_def,change_set,ci,ci_class,ci_history,ci_identifier,ci_identifier_history,ci_rel,ci_rel_history,"
-        "ci_unique_key,identifier_kind,lifecycle_state,rel_attr_def,rel_rule,rel_type,uniqueness_rule,"
+        "ci_unique_key,identifier_kind,lifecycle_state,rack_unit,rel_attr_def,rel_rule,rel_type,uniqueness_rule,"
         "uniqueness_rule_history"
     )
     assert (
