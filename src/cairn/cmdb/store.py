@@ -486,8 +486,9 @@ left join cmdb.ci f on f.id = s.spof_id left join cmdb.ci_class fk on fk.id = f.
 
 # Versions of the CI, of the relationships touching it and of its identifiers (ADR 0023; `refs` names the kind), oldest
 # first. Read isolation (migration 0016): the policies keep the versions the caller may see (a CI version by its owner
-# when written, a relationship version by its two ends, an identifier version by the owner of the CI). The version that moved the CI in from an organization the caller cannot see shows no old values. `refs` names
-# the organizations and the product models (ADR 0021) whose ids are in the diff.
+# when written, a relationship version by its two ends, an identifier version by the owner of the CI). The version
+# that moved the CI in from an organization the caller cannot see shows no old values. `refs` names the organizations
+# and the product models (ADR 0021) whose ids are in the diff.
 HISTORY = """
 select case when exists (select 1 from cmdb.ci where id = %(id)s) then
     (select coalesce(jsonb_agg(v.item order by v.at, v.item ->> 'kind' = 'identifier', v.version), '[]'::jsonb) from (
