@@ -8,7 +8,7 @@
 -- relationship that exists is skipped.
 --
 -- The shape (n is the number in the name):
---   datacenter          2    demo-big-dc-1, demo-big-dc-2, each in a building of a site (ADR 0020)
+--   datacenter          2    demo-big-dc-1, demo-big-dc-2, each in a building of a site (ADR 0019)
 --   site, building      2+2  demo-big-site-1 and 2, demo-big-bldg-1 and 2: datacenter d is in building d of site d
 --   room                4    demo-big-room-1-1 to demo-big-room-2-2: 2 data halls in each datacenter
 --   server            400    0001-0240 ESXi hosts (12 per VMware cluster), 0241-0340 database servers,
@@ -38,7 +38,7 @@ with
 datacenters as (
     select 'datacenter' as class_code, 'demo-big-dc-' || n as name, 'active' as lifecycle, '{}'::jsonb as attrs
     from generate_series(1, 2) as n),
--- the places around each datacenter (migration 0019): fictional towns, the user-assigned country code ZZ
+-- the places around each datacenter (migration 0018): fictional towns, the user-assigned country code ZZ
 locations as (
     select 'site', 'demo-big-site-' || n, 'active',
            jsonb_build_object('address', n || ' Demo Street', 'postal_code', '0000' || n,

@@ -82,7 +82,7 @@ Places are CIs, because a place that fails has impact: an abstract class
 it. A place is linked to the place it is in, and a host to its place, with
 `located_in`; a CI is in one place at most. The location tree and the
 location path of a CI are walks up `located_in`
-([ADR 0020](adr/0020-locations-are-a-class-subtree.md)).
+([ADR 0019](adr/0019-locations-are-a-class-subtree.md)).
 
 ## Tenancy
 

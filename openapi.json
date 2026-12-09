@@ -443,7 +443,7 @@
             "type": "string"
           },
           "location_path": {
-            "description": "The places the CI is in, from the outermost (a site) to the one it is located in directly (ADR 0020); empty when it is in no place. It stops below a place of an organization you may not read",
+            "description": "The places the CI is in, from the outermost (a site) to the one it is located in directly (ADR 0019); empty when it is in no place. It stops below a place of an organization you may not read",
             "items": {
               "$ref": "#/components/schemas/CIRef"
             },
@@ -2129,7 +2129,7 @@
         "type": "object"
       },
       "LocationNode": {
-        "description": "One place of the location tree (ADR 0020).",
+        "description": "One place of the location tree (ADR 0019).",
         "properties": {
           "children": {
             "description": "Places located directly in this one, in this list",

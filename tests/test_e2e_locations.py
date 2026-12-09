@@ -1,4 +1,4 @@
-"""End-to-end UI tests of locations (roadmap 2.6, ADR 0020).
+"""End-to-end UI tests of locations (roadmap 2.6, ADR 0019).
 
 Same harness as tests/test_e2e_ui.py (sign-in off, the demo estate); the module-scoped fixtures give this file its own
 database. Each test places the demo datacenter `demo-dc-north` in a building of a site, with a room in it, through SQL

@@ -5,11 +5,11 @@
 Roadmap phase 2, item 2.6, closes the gap "Locations (sites, buildings)
 linked to CIs"; iTop has a location tree. Locations stay CIs, because a
 place that fails has impact (ADR 0015). Decisions in
-[ADR 0020](../../../docs/adr/0020-locations-are-a-class-subtree.md).
+[ADR 0019](../../../docs/adr/0019-locations-are-a-class-subtree.md).
 
 ## What changes
 
-- Migration 0019 (metamodel data):
+- Migration 0018 (metamodel data):
   - an abstract class `location` with `site`, `building`, `floor` and
     `room`; the class `datacenter` moves under `location`
   - address, postal code, city and country on site, building and

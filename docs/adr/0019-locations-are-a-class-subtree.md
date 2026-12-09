@@ -1,4 +1,4 @@
-# ADR 0020: Locations are a subtree of CI classes, linked with located_in
+# ADR 0019: Locations are a subtree of CI classes, linked with located_in
 
 - Status: proposed
 - Date: 2026-12-09
@@ -24,7 +24,7 @@ nest, and where the datacenter fits.
 
 ## Decision
 
-- **Classes are data** (migration 0019): an abstract `location` under `ci`,
+- **Classes are data** (migration 0018): an abstract `location` under `ci`,
   with `site`, `building`, `floor` and `room`. `datacenter` moves under
   `location` (its path becomes `ci.location.datacenter`). The migration
   turns off the trigger `ci_class_path` for this move only. Datacenter CIs,

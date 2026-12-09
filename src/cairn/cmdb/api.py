@@ -94,7 +94,7 @@ class CI(BaseModel):
     location_path: list[CIRef] = Field(
         default_factory=list,
         description="The places the CI is in, from the outermost (a site) to the one it is located in directly "
-        "(ADR 0020); empty when it is in no place. It stops below a place of an organization you may not read",
+        "(ADR 0019); empty when it is in no place. It stops below a place of an organization you may not read",
     )
 
     model_config = ConfigDict(populate_by_name=True)
@@ -198,7 +198,7 @@ class CICriticality(BaseModel):
 
 
 class LocationNode(BaseModel):
-    """One place of the location tree (ADR 0020)."""
+    """One place of the location tree (ADR 0019)."""
 
     id: uuid.UUID
     name: str

@@ -1,4 +1,4 @@
--- Locations (roadmap 2.6, ADR 0020): sites, buildings, floors and rooms, as CI classes under an abstract `location`.
+-- Locations (roadmap 2.6, ADR 0019): sites, buildings, floors and rooms, as CI classes under an abstract `location`.
 --
 -- Locations stay CIs (ADR 0015): a site or a datacenter that fails has impact, so they are in the impact walk, have
 -- a lifecycle and an owner organization (ADR 0017; shared locations usually belong to the IT department, marked

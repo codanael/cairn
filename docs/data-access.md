@@ -140,7 +140,7 @@ and the owned items, as a trusted caller and as a scoped caller
 (`cairn_scoped`); set `CAIRN_CONTACTS_EXPLAIN` to a file name to keep the
 plans.
 
-The location tree (`GET /locations/tree`, ADR 0020) takes about 10
+The location tree (`GET /locations/tree`, ADR 0019) takes about 10
 milliseconds on the large seed, and the location path of a CI about 2.
 
 ## Known gaps

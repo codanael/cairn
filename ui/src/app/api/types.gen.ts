@@ -251,7 +251,7 @@ export type Ci = {
     /**
      * Location Path
      *
-     * The places the CI is in, from the outermost (a site) to the one it is located in directly (ADR 0020); empty when it is in no place. It stops below a place of an organization you may not read
+     * The places the CI is in, from the outermost (a site) to the one it is located in directly (ADR 0019); empty when it is in no place. It stops below a place of an organization you may not read
      */
     location_path?: Array<CiRef>;
     /**
@@ -1265,7 +1265,7 @@ export type LifecycleState = {
 /**
  * LocationNode
  *
- * One place of the location tree (ADR 0020).
+ * One place of the location tree (ADR 0019).
  */
 export type LocationNode = {
     /**

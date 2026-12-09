@@ -154,7 +154,7 @@ async def session(
         raise answer from exc
 
 
-# The places a CI is in (migration 0019, ADR 0020), from the outermost (a site) to the one it is located in directly:
+# The places a CI is in (migration 0018, ADR 0019), from the outermost (a site) to the one it is located in directly:
 # a walk up the live `located_in` relationships of the CI `c`. It runs as the caller: a relationship to a place the
 # caller may not read is hidden (migration 0016), so the path stops below that place. A CI is in one place at most
 # (rule max_targets 1); the walk stops at a cycle and after 20 levels.
@@ -431,7 +431,7 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
 end
 """
 
-# Every place (a CI of a class under `location`, migration 0019) as a tree, depth first, places by name under the place
+# Every place (a CI of a class under `location`, migration 0018) as a tree, depth first, places by name under the place
 # they are located in (`located_in`). As the caller: the places, relationships and items the caller may not read are
 # left out (migration 0016), so a place whose parent is hidden is a root. `items` counts the CIs that are not places
 # and are located directly in the place; `children` the places directly in it.

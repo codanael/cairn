@@ -1,4 +1,4 @@
-"""Locations (roadmap 2.6, ADR 0020, migration 0019): sites, buildings, floors and rooms as CI classes.
+"""Locations (roadmap 2.6, ADR 0019, migration 0018): sites, buildings, floors and rooms as CI classes.
 
 Locations stay CIs (ADR 0015): a place that fails impacts what is located in it, at every level. The datacenter is a
 kind of location. The tree of places and the location path of a CI are read as the caller, so read isolation
@@ -154,7 +154,7 @@ def test_places_nest_with_located_in_and_a_ci_is_in_one_place_only(database: str
         vm = await ci(api, "vm-1", "virtual_machine")
         ok(await link(api, "located_in", server, room), 201)
         ok(await link(api, "located_in", vm, site), 201)  # a host may be in a place of any level
-        ok(await link(api, "located_in", await ci(api, "srv-2", "server"), dc), 201)  # as before migration 0019
+        ok(await link(api, "located_in", await ci(api, "srv-2", "server"), dc), 201)  # as before migration 0018
         assert (await link(api, "located_in", server, hall)).status == 422  # one place only
         assert (await link(api, "located_in", room, other_room)).status == 422  # one place only, and no rule
         assert (await link(api, "located_in", site, room)).status == 422  # no rule: a site is in nothing
