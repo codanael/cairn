@@ -651,6 +651,14 @@ export type CiRef = {
  */
 export type CiRelationship = {
     /**
+     * Attrs
+     *
+     * The attributes of the relationship (ADR 0025)
+     */
+    attrs?: {
+        [key: string]: JsonValue;
+    };
+    /**
      * The CI at the other end
      */
     ci: CiRef;
@@ -676,6 +684,12 @@ export type CiRelationship = {
      * Code of the relationship type, e.g. `runs_on`
      */
     rel_type: string;
+    /**
+     * Row Version
+     *
+     * Send it back to change the attributes
+     */
+    row_version?: number;
 };
 
 /**
@@ -1543,6 +1557,14 @@ export type Graph = {
  */
 export type GraphEdge = {
     /**
+     * Attrs
+     *
+     * The attributes of the relationship (ADR 0025), between two items you may read. Only present when it has some
+     */
+    attrs?: {
+        [key: string]: JsonValue;
+    } | null;
+    /**
      * From
      *
      * Key of the node whose failure impacts the other one
@@ -2129,6 +2151,12 @@ export type LookupList = {
      */
     label: string;
     /**
+     * Rel Attributes
+     *
+     * The attributes of relationship types (ADR 0025) that take their values from this list
+     */
+    rel_attributes?: Array<LookupRelAttribute>;
+    /**
      * Values
      */
     values: Array<LookupValue>;
@@ -2164,6 +2192,24 @@ export type LookupListPatch = {
      * Label
      */
     label?: string | null;
+};
+
+/**
+ * LookupRelAttribute
+ */
+export type LookupRelAttribute = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Rel Type
+     */
+    rel_type: string;
 };
 
 /**
@@ -2581,6 +2627,12 @@ export type MetaRelRule = {
  */
 export type MetaRelType = {
     /**
+     * Attributes
+     *
+     * The attributes a relationship of this type may have (ADR 0025), by code; `ref_class` is always null. Only present when it has some
+     */
+    attributes?: Array<MetaAttribute>;
+    /**
      * Code
      */
     code: string;
@@ -2683,13 +2735,15 @@ export type MetamodelChange = {
     /**
      * Item
      *
-     * What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`
+     * What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`
      */
     item: string;
     /**
      * Kind
+     *
+     * `rel_attribute`: an attribute of a relationship type (ADR 0025)
      */
-    kind: 'class' | 'attribute' | 'rel_type' | 'rel_rule';
+    kind: 'class' | 'attribute' | 'rel_type' | 'rel_rule' | 'rel_attribute';
     /**
      * Op
      *
@@ -3619,6 +3673,87 @@ export type ReadScopeIn = {
 };
 
 /**
+ * RelAttributeIn
+ *
+ * A new attribute of a relationship type (ADR 0025). Its code is final.
+ */
+export type RelAttributeIn = {
+    /**
+     * Code
+     *
+     * Not `source_class`, `source_name`, `rel_type`, `target_class` or `target_name` (CSV columns)
+     */
+    code: string;
+    /**
+     * Data Type
+     */
+    data_type: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'json' | 'url' | 'email' | 'phone' | 'duration' | 'lookup';
+    /**
+     * Enum Values
+     *
+     * For an `enum` only: the allowed values
+     */
+    enum_values?: Array<string> | null;
+    /**
+     * Help Text
+     */
+    help_text?: string | null;
+    /**
+     * Is Required
+     *
+     * Only when every live relationship of the type has a value already
+     */
+    is_required?: boolean;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Lookup List
+     *
+     * For a `lookup` only: the code of its list
+     */
+    lookup_list?: string | null;
+};
+
+/**
+ * RelAttributePatch
+ *
+ * Changes to an attribute of a relationship type: only the fields sent change. A new type must fit every live
+ * value.
+ */
+export type RelAttributePatch = {
+    /**
+     * Data Type
+     */
+    data_type?: 'string' | 'text' | 'markdown' | 'int' | 'decimal' | 'bool' | 'date' | 'timestamp' | 'enum' | 'ip' | 'cidr' | 'mac' | 'json' | 'url' | 'email' | 'phone' | 'duration' | 'lookup' | null;
+    /**
+     * Enum Values
+     */
+    enum_values?: Array<string> | null;
+    /**
+     * Help Text
+     */
+    help_text?: string | null;
+    /**
+     * Is Required
+     *
+     * Required only when every live relationship of the type has a value
+     */
+    is_required?: boolean | null;
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Lookup List
+     *
+     * For a `lookup`: the code of its list
+     */
+    lookup_list?: string | null;
+};
+
+/**
  * RelRuleIn
  *
  * Allow a relationship type between two classes and their subclasses.
@@ -3782,6 +3917,8 @@ export type Relationship = {
 export type RelationshipIn = {
     /**
      * Attrs
+     *
+     * Attributes the relationship type defines (ADR 0025, `GET /metamodel`), each of its type
      */
     attrs?: {
         [key: string]: JsonValue;
@@ -3803,9 +3940,37 @@ export type RelationshipIn = {
 };
 
 /**
+ * RelationshipPatch
+ *
+ * Changes to the attributes of a relationship (ADR 0025). Its type and its two ends never change.
+ */
+export type RelationshipPatch = {
+    /**
+     * Attrs
+     *
+     * A merge patch: a key set to null is removed
+     */
+    attrs: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Row Version
+     *
+     * Change the relationship only if it is still at this version; else 409
+     */
+    row_version?: number | null;
+};
+
+/**
  * RelationshipRule
  */
 export type RelationshipRule = {
+    /**
+     * Attributes
+     *
+     * The attributes a relationship of this type may have (ADR 0025), by code
+     */
+    attributes?: Array<AttributeDefinition>;
     /**
      * Direction
      *
@@ -8469,6 +8634,158 @@ export type UpdateRelTypeResponses = {
 
 export type UpdateRelTypeResponse = UpdateRelTypeResponses[keyof UpdateRelTypeResponses];
 
+export type CreateRelAttributeData = {
+    body: RelAttributeIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Rel Type
+         */
+        rel_type: string;
+    };
+    query?: never;
+    url: '/metamodel/rel-types/{rel_type}/attributes';
+};
+
+export type CreateRelAttributeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * No such class, attribute, relationship type or rule
+     */
+    404: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateRelAttributeResponses = {
+    /**
+     * Successful Response
+     */
+    201: MetaAttribute;
+};
+
+export type CreateRelAttributeResponse = CreateRelAttributeResponses[keyof CreateRelAttributeResponses];
+
+export type UpdateRelAttributeData = {
+    body: RelAttributePatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Rel Type
+         */
+        rel_type: string;
+        /**
+         * Attribute
+         */
+        attribute: string;
+    };
+    query?: never;
+    url: '/metamodel/rel-types/{rel_type}/attributes/{attribute}';
+};
+
+export type UpdateRelAttributeErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the data model
+     */
+    403: unknown;
+    /**
+     * No such class, attribute, relationship type or rule
+     */
+    404: unknown;
+    /**
+     * An item with this code exists already
+     */
+    409: unknown;
+    /**
+     * Invalid request, or a change the stored items do not allow (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateRelAttributeResponses = {
+    /**
+     * Successful Response
+     */
+    200: MetaAttribute;
+};
+
+export type UpdateRelAttributeResponse = UpdateRelAttributeResponses[keyof UpdateRelAttributeResponses];
+
 export type CreateOrganizationData = {
     body: OrganizationIn;
     headers?: {
@@ -9958,6 +10275,80 @@ export type GetRelationshipResponses = {
 };
 
 export type GetRelationshipResponse = GetRelationshipResponses[keyof GetRelationshipResponses];
+
+export type UpdateRelationshipData = {
+    body: RelationshipPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Rel Id
+         */
+        rel_id: string;
+    };
+    query?: never;
+    url: '/relationships/{rel_id}';
+};
+
+export type UpdateRelationshipErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * The relationship changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * Unknown attribute, wrong type, class pair no rule allows, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateRelationshipResponses = {
+    /**
+     * Successful Response
+     */
+    200: Relationship;
+};
+
+export type UpdateRelationshipResponse = UpdateRelationshipResponses[keyof UpdateRelationshipResponses];
 
 export type DuplicatesData = {
     body?: never;

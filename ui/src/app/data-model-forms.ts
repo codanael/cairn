@@ -1,11 +1,26 @@
 import { Component, OnInit, OutputEmitterRef, computed, inject, input, output, signal } from '@angular/core';
-import { AttributeDefinition, AttributePatch, LookupList, MetaAttribute, MetaClass, MetaRelRule, MetaRelType, Metamodel, RelTypePatch } from './api';
+import {
+  AttributeDefinition,
+  AttributePatch,
+  LookupList,
+  MetaAttribute,
+  MetaClass,
+  MetaRelRule,
+  MetaRelType,
+  Metamodel,
+  RelAttributeIn,
+  RelAttributePatch,
+  RelTypePatch,
+} from './api';
 import { ApiError, ApiService, Change } from './api.service';
 import { Author } from './author';
 import { MetamodelApi } from './metamodel-api';
 import { ChangeFields } from './change-fields';
 import { DATA_TYPES, DataType, IMPACT_FLOWS, ImpactFlow, classChoices } from './data-model-logic';
 import { parseField, saveErrorText } from './edit';
+
+/** The types of an attribute of a relationship: every type of an attribute of a class but a link to an item. */
+type RelDataType = RelAttributeIn['data_type'];
 
 const CODE = /^[a-z][a-z0-9_]{0,49}$/;
 const CODE_HINT = 'Lower-case letters, digits and _, starting with a letter. It cannot change later.';
@@ -159,7 +174,10 @@ export class ClassForm extends MetaForm implements OnInit {
   }
 }
 
-/** Add an attribute to class `classCode`, or change `existing` (an attribute defined on that class). */
+/**
+ * Add an attribute to class `classCode`, or change `existing` (an attribute defined on that class). With `relType`, the
+ * attribute belongs to the relationships of that type instead (ADR 0025): no link to an item, no value to fill.
+ */
 @Component({
   selector: 'app-attribute-form',
   imports: [ChangeFields],
@@ -190,12 +208,12 @@ export class ClassForm extends MetaForm implements OnInit {
       <div class="field">
         <label for="af-type">Type</label>
         <select id="af-type" #tp (change)="type.set(asType(tp.value))" aria-describedby="af-type-hint">
-          @for (t of types; track t.code) {
+          @for (t of types(); track t.code) {
             <option [value]="t.code" [selected]="t.code === type()">{{ t.label }}</option>
           }
         </select>
         @if (existing()) {
-          <p class="muted" id="af-type-hint">A new type must fit the values the items have.</p>
+          <p class="muted" id="af-type-hint">A new type must fit the values {{ relType() ? 'the relationships' : 'the items' }} have.</p>
         }
       </div>
       @if (type() === 'enum') {
@@ -265,10 +283,12 @@ export class ClassForm extends MetaForm implements OnInit {
 export class AttributeForm extends MetaForm implements OnInit {
   readonly cancelled = output<void>();
   readonly saved = output<void>();
-  readonly classCode = input.required<string>();
+  readonly classCode = input<string>('');
+  /** The relationship type whose attribute this is; empty for an attribute of a class. */
+  readonly relType = input<string>('');
   readonly existing = input<MetaAttribute | null>(null);
   readonly model = input.required<Metamodel>();
-  protected readonly types = DATA_TYPES;
+  protected readonly types = computed(() => (this.relType() ? DATA_TYPES.filter((t) => t.code !== 'ci_ref') : DATA_TYPES));
   protected readonly codeHint = CODE_HINT;
   protected readonly code = signal('');
   protected readonly label = signal('');
@@ -283,7 +303,7 @@ export class AttributeForm extends MetaForm implements OnInit {
   protected readonly help = signal('');
   protected readonly classes = computed(() => classChoices(this.model()));
   /** A value to fill is asked when the attribute becomes required. */
-  protected readonly asksFill = computed(() => this.required() && !this.existing()?.is_required);
+  protected readonly asksFill = computed(() => !this.relType() && this.required() && !this.existing()?.is_required);
 
   ngOnInit(): void {
     this.api.lookupLists().then(
@@ -349,6 +369,25 @@ export class AttributeForm extends MetaForm implements OnInit {
     this.errors.set(errors);
     const help = this.help().trim() || null;
     const fill = fillValue === null ? {} : { fill_value: fillValue as AttributePatch['fill_value'] };
+    const relType = this.relType();
+    if (relType) {
+      await this.run('The attribute', () => {
+        if (!existing) {
+          const body = { code: this.code().trim(), label, data_type: type as RelDataType, enum_values: values, is_required: this.required(), help_text: help };
+          return this.meta.createRelAttribute(relType, list ? { ...body, lookup_list: list } : body, this.change());
+        }
+        const patch: RelAttributePatch = {
+          ...(label !== existing.label ? { label } : {}),
+          ...(type !== existing.data_type ? { data_type: type as RelDataType } : {}),
+          ...(JSON.stringify(values) !== JSON.stringify(existing.enum_values) ? { enum_values: values } : {}),
+          ...(list && list !== existing.lookup_list ? { lookup_list: list } : {}),
+          ...(this.required() !== existing.is_required ? { is_required: this.required() } : {}),
+          ...(help !== existing.help_text ? { help_text: help } : {}),
+        };
+        return this.meta.updateRelAttribute(relType, existing.code, patch, this.change());
+      });
+      return;
+    }
     await this.run('The attribute', () => {
       if (!existing) {
         return this.meta.createAttribute(

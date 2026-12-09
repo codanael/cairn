@@ -10,12 +10,15 @@ import {
   MetaRelType,
   Metamodel,
   MetamodelChange,
+  RelAttributeIn,
+  RelAttributePatch,
   RelRuleIn,
   RelRulePatch,
   RelTypeIn,
   RelTypePatch,
   createAttribute,
   createClass,
+  createRelAttribute,
   createRelRule,
   createRelType,
   deleteClass,
@@ -24,6 +27,7 @@ import {
   metamodelHistory,
   updateAttribute,
   updateClass,
+  updateRelAttribute,
   updateRelRule,
   updateRelType,
 } from './api';
@@ -79,6 +83,17 @@ export class MetamodelApi {
   /** Change a relationship type (administrators only). */
   updateRelType(code: string, body: RelTypePatch, change: Change): Promise<MetaRelType> {
     return unwrap(() => updateRelType({ path: { rel_type: code }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Add an attribute to the relationships of a type (administrators only, ADR 0025). */
+  createRelAttribute(relType: string, body: RelAttributeIn, change: Change): Promise<MetaAttribute> {
+    return unwrap(() => createRelAttribute({ path: { rel_type: relType }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Change an attribute of a relationship type (administrators only); only the fields given change. */
+  updateRelAttribute(relType: string, code: string, body: RelAttributePatch, change: Change): Promise<MetaAttribute> {
+    const path = { rel_type: relType, attribute: code };
+    return unwrap(() => updateRelAttribute({ path, body, headers: changeHeaders(change) }));
   }
 
   /** Allow a relationship type between two classes (administrators only). */

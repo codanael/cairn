@@ -150,17 +150,19 @@ def ci_rows(table: Table) -> list[dict[str, object]]:
 
 
 def relationship_rows(table: Table) -> list[dict[str, object]]:
-    """Rows for cmdb.import_relationships(): the columns of REL_COLUMNS, in any order."""
+    """Rows for cmdb.import_relationships(): the columns of REL_COLUMNS, in any order, then attribute codes of the
+    relationship types (ADR 0025). Empty cells are left out."""
     missing = [c for c in REL_COLUMNS if c not in table.header]
     if missing:
         raise CsvError(f"the header needs the columns: {', '.join(missing)}")
-    extra = [h for h in table.header if h not in REL_COLUMNS]
-    if extra:
-        raise CsvError(f"unknown columns: {', '.join(extra)}")
+    bad = [h for h in table.header if h not in REL_COLUMNS and not _CODE.match(h)]
+    if bad:
+        raise CsvError(f"these columns are not attribute codes: {', '.join(bad)}")
     out: list[dict[str, object]] = []
     for line, cells in table.rows:
         value = dict(zip(table.header, cells, strict=False))
         row: dict[str, object] = {"line": line, **{c: value.get(c, "") for c in REL_COLUMNS}}
+        row["attrs"] = {h: v for h, v in value.items() if h not in REL_COLUMNS and v.strip()}
         for code in ("source_class", "rel_type", "target_class"):
             row[code] = str(row[code]).strip().lower()
         error = _shape_error(table.header, cells)

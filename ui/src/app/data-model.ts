@@ -21,6 +21,7 @@ type Editing =
   | { kind: 'attribute'; attribute: MetaAttribute | null }
   | { kind: 'rule'; rule: MetaRelRule | null }
   | { kind: 'rel-type'; relType: MetaRelType | null }
+  | { kind: 'rel-attribute'; relType: MetaRelType; attribute: MetaAttribute | null }
   | { kind: 'delete-rule'; rule: MetaRelRule }
   | { kind: 'delete-class' };
 
@@ -254,7 +255,7 @@ type Editing =
         }
       </div>
 
-      <h2>Relationship types</h2>
+      <h2 id="rel-types">Relationship types</h2>
       <table>
         <caption class="visually-hidden">Relationship types</caption>
         <thead>
@@ -264,6 +265,7 @@ type Editing =
             <th scope="col">Code</th>
             <th scope="col">Impact</th>
             <th scope="col">Relationships</th>
+            <th scope="col">Attributes</th>
             @if (rights.isAdmin()) {
               <th scope="col"><span class="visually-hidden">Actions</span></th>
             }
@@ -277,9 +279,20 @@ type Editing =
               <td>{{ t.code }}</td>
               <td>{{ impactText(t.impact_flows) }}</td>
               <td>{{ t.relationships }}</td>
+              <td>
+                @for (a of t.attributes ?? []; track a.code) {
+                  <div>
+                    {{ a.label }} <span class="muted">· {{ typeText(a) }}{{ a.is_required ? ' · required' : '' }}</span>
+                    @if (rights.isAdmin() && editing().kind === 'none') {
+                      <button type="button" class="link" [attr.aria-label]="'Change the attribute ' + a.label + ' of ' + t.forward_label" (click)="open({ kind: 'rel-attribute', relType: t, attribute: a })">Change</button>
+                    }
+                  </div>
+                }
+              </td>
               @if (rights.isAdmin()) {
                 <td>
                   <button type="button" class="link" [attr.aria-label]="'Change ' + t.forward_label" (click)="open({ kind: 'rel-type', relType: t })">Change</button>
+                  <button type="button" class="link" [attr.aria-label]="'New attribute of ' + t.forward_label" (click)="open({ kind: 'rel-attribute', relType: t, attribute: null })">New attribute</button>
                 </td>
               }
             </tr>
@@ -294,6 +307,10 @@ type Editing =
       @if (editing(); as e) {
         @if (e.kind === 'rel-type') {
           <app-rel-type-form [existing]="e.relType" (saved)="afterSave('The relationship type is saved.')" (cancelled)="close()" />
+        }
+        @if (e.kind === 'rel-attribute') {
+          <h3>{{ e.attribute ? e.attribute.label : 'New attribute' }} · {{ e.relType.forward_label }}</h3>
+          <app-attribute-form [relType]="e.relType.code" [existing]="e.attribute" [model]="m" (saved)="afterSave('The attribute is saved.')" (cancelled)="close()" />
         }
       }
 
