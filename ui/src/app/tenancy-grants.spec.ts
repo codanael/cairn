@@ -64,7 +64,10 @@ class ScopeApi extends FakeApi {
   changes: AccessChange[] = [];
   created: GrantIn[] = [];
   levels: [string, string, number][] = [];
+  levelChanges: Change[] = [];
   removed: string[] = [];
+  removeChanges: Change[] = [];
+  refuse: ApiError | null = null;
   switched: boolean[] = [];
 
   myRights(): Promise<ClassRights[]> {
@@ -95,12 +98,20 @@ class ScopeApi extends FakeApi {
     this.created.push(body);
     return Promise.resolve(grant('9', 'New', 'Health', body.level));
   }
-  setGrantLevel(id: string, level: string, rowVersion: number): Promise<Grant> {
+  setGrantLevel(id: string, level: string, rowVersion: number, change: Change): Promise<Grant> {
+    if (this.refuse) {
+      return Promise.reject(this.refuse);
+    }
     this.levels.push([id, level, rowVersion]);
+    this.levelChanges.push(change);
     return Promise.resolve(this.stored[0]);
   }
-  removeGrant(id: string): Promise<void> {
+  removeGrant(id: string, change: Change): Promise<void> {
+    if (this.refuse) {
+      return Promise.reject(this.refuse);
+    }
     this.removed.push(id);
+    this.removeChanges.push(change);
     return Promise.resolve();
   }
 }
@@ -121,6 +132,12 @@ function text(el: Element | null): string {
 
 function count(el: Element, tag: 'a' | 'button', name: string): number {
   return Array.from(el.querySelectorAll(tag)).filter((x) => x.textContent?.trim() === name).length;
+}
+
+function type(form: Element, selector: string, value: string): void {
+  const input = form.querySelector<HTMLInputElement>(selector)!;
+  input.value = value;
+  input.dispatchEvent(new Event('input'));
 }
 
 async function flush(): Promise<void> {
@@ -287,11 +304,29 @@ describe('the access page', () => {
     level.value = 'overseer';
     level.dispatchEvent(new Event('change'));
     await settled(fixture);
+    expect(api.levels).toEqual([]); // nothing is saved before the confirmation
+    const confirmLevel = page.querySelector<HTMLFormElement>('form[aria-labelledby="change-3"]')!;
+    expect(text(confirmLevel)).toContain('Change the access of Rita to Retail from Write to Overseer?');
+    type(confirmLevel, '#lv-reason', 'Rita oversees Retail');
+    confirmLevel.dispatchEvent(new Event('submit'));
+    await settled(fixture);
     expect(api.levels).toEqual([['3', 'overseer', 1]]);
+    expect(api.levelChanges[0].reason).toBe('Rita oversees Retail');
+    expect(page.querySelector('form[aria-labelledby="change-3"]')).toBeNull();
 
     page.querySelector<HTMLButtonElement>('button[aria-label="Remove the access of Rita to Retail"]')!.click();
     await settled(fixture);
+    expect(api.removed).toEqual([]);
+    const confirmRemove = page.querySelector<HTMLFormElement>('form[aria-labelledby="unset-3"]')!;
+    expect(text(confirmRemove)).toContain('Remove the access of Rita to Retail?');
+    type(confirmRemove, '#rm-reason', 'Rita left');
+    type(confirmRemove, '#rm-ticket', 'CHG-7');
+    confirmRemove.dispatchEvent(new Event('submit'));
+    await settled(fixture);
     expect(api.removed).toEqual(['3']);
+    expect(api.removeChanges[0]).toEqual(expect.objectContaining({ reason: 'Rita left', ticket: 'CHG-7' }));
+    // The "Give access" form keeps its own, empty fields.
+    expect(page.querySelector<HTMLInputElement>('#g-reason')!.value).toBe('');
 
     const kind = page.querySelector<HTMLSelectElement>('#g-kind')!;
     kind.value = 'machine';
@@ -307,6 +342,51 @@ describe('the access page', () => {
     await settled(fixture);
     expect(api.created).toEqual([{ subject: 'sub-importer', organization_id: 'g', level: 'write' }]);
     expect(text(page)).toContain('The access is given.');
+  });
+
+  it('puts the select back to the stored level when a change is refused or cancelled', async () => {
+    const api = setUp(['admin']);
+    const fixture = TestBed.createComponent(AccessPage);
+    await settled(fixture);
+    const page = fixture.nativeElement as HTMLElement;
+    const select = () => page.querySelector<HTMLSelectElement>('select[aria-label="Access of Rita to Retail"]')!;
+
+    select().value = 'read';
+    select().dispatchEvent(new Event('change'));
+    await settled(fixture);
+    page.querySelector<HTMLFormElement>('form[aria-labelledby="change-3"] button[type=button]')!.click();
+    await settled(fixture);
+    expect(page.querySelector('form[aria-labelledby="change-3"]')).toBeNull();
+    expect(select().value).toBe('write');
+
+    api.refuse = new ApiError(403, 'only an administrator can change access by organization');
+    select().value = 'overseer';
+    select().dispatchEvent(new Event('change'));
+    await settled(fixture);
+    page.querySelector<HTMLFormElement>('form[aria-labelledby="change-3"]')!.dispatchEvent(new Event('submit'));
+    await settled(fixture);
+    expect(page.querySelector('[role=alert]')?.textContent).toBeTruthy();
+    expect(page.querySelector('form[aria-labelledby="change-3"]')).toBeNull();
+    expect(select().value).toBe('write');
+    expect(api.levels).toEqual([]);
+  });
+
+  it('keeps the removal form open with the error when the removal is refused', async () => {
+    const api = setUp(['admin']);
+    api.refuse = new ApiError(403, 'only an administrator can change access by organization');
+    const fixture = TestBed.createComponent(AccessPage);
+    await settled(fixture);
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLButtonElement>('button[aria-label="Remove the access of Rita to Retail"]')!.click();
+    await settled(fixture);
+    const form = page.querySelector<HTMLFormElement>('form[aria-labelledby="unset-3"]')!;
+    form.dispatchEvent(new Event('submit'));
+    await settled(fixture);
+    expect(form.querySelector('[role=alert]')?.textContent).toBeTruthy();
+    expect(api.removed).toEqual([]);
+    form.querySelector<HTMLButtonElement>('button[type=button]')!.click();
+    await settled(fixture);
+    expect(page.querySelector('form[aria-labelledby="unset-3"]')).toBeNull();
   });
 
   it('asks for a person before giving access', async () => {

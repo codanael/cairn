@@ -27,6 +27,18 @@ worker, migrations, the demo loader) SHALL NOT be checked. When the check is off
 - **THEN** the first CI belongs to the organization of the grant; the second is refused with 422 ("choose the
   organization"), then works with an organization; the third is refused with 403
 
+#### Scenario: AC8 a grant under another grant
+
+- **WHEN** a caller with a write grant on Retail and an overseer grant on Shop (under Retail) creates a CI without an
+  organization
+- **THEN** the CI belongs to Retail: a grant covered by another of the caller's write grants is not a second choice
+
+#### Scenario: AC9 restore and relationship import outside the scope
+
+- **WHEN** a writer of Retail restores a deleted CI of Health, or applies a relationship CSV with a row between
+  Retail and Health
+- **THEN** the restore is refused with CMD03; the import is not applied (422) and the row is an error
+
 #### Scenario: AC2 overseers, subtrees, teams, machines and administrators
 
 - **WHEN** an overseer of Retail and Health, a writer of Retail on a CI of Shop (under Retail), a member of a team

@@ -90,6 +90,22 @@ Three pull requests, in this order (roadmap, phase 2, "Tenancy"):
      organization (the row's organization, or the caller's only
      organization), inside the caller's scope. Names stay not unique; no
      unique index per tenant is added.
+   - **Leaks left by step 2, to close in step 3.** Two answers of step 2
+     tell a caller something about organizations outside their scope:
+     - The CSV import echoes the organization name the caller typed
+       ("you have no write access to organization \"Health\""), and the
+       organization resolver answers "unknown organization" or lists the
+       paths of the organizations that share a name. So a caller learns
+       which organization names exist. In step 3 the resolver must only
+       see the organizations in the caller's read scope, and an
+       organization outside it must get the same message as an unknown
+       one.
+     - `PATCH` and `DELETE /grants/{id}` look up the grant before the
+       database checks the administrator: a non-admin caller gets 404 for
+       an unknown id and 409 for a stale `row_version`, and 403 only for a
+       grant that exists. So a non-admin can test whether a grant id
+       exists. In step 3 these endpoints must answer 403 to a non-admin
+       before any lookup.
    - **History.** `cmdb.ci_history` and `cmdb.ci_rel_history` get an `org_id`
      from step 3 on (the owner when the version was written), with a policy
      on it; older versions take the current owner of their CI. Change sets
@@ -219,6 +235,21 @@ above did not fix:
   no database.
 - **Overseers** are shown on the Access page ("Overseers": who, and the
   organizations they oversee) and on the person page ("Overseer of").
+- **The data the scope comes from is guarded.** The scope comes from
+  `party.party.keycloak_subject` and `party.team_member`, which the
+  `importer` role may change. While the check is on, a change that can widen
+  someone's scope needs `admin` (CMD03): giving a person a Keycloak subject
+  or changing it, making a person with a subject active again, and, for a
+  team that holds a grant, adding or removing a member or making it active
+  again. A person, team or organization with grants cannot be deleted
+  (CMD01): remove the grants first. Deactivating one is allowed: an inactive
+  person or team has no scope. The party module checks this in its own
+  trigger, through `rights.party_has_grants(party)`,
+  `rights.organization_granted(org)` and `rights.scope_checked()`, which the
+  cmdb module publishes.
+- **The only write grant** ignores a grant under another of the caller's
+  write grants: write on Retail and on Shop (under Retail) is one
+  organization, Retail, for the owner of a new CI.
 - **Demo users.** The demo people have no Keycloak subject, and the demo
   realm's users get random ids on import, so no demo grants are loaded. To
   try it: set the sign-in subject of a demo person to the id of a Keycloak
@@ -238,7 +269,9 @@ directions:
   views `party.grantee_info` and `party.organization_info` (grants and their
   names).
 - party calls cmdb: `cmdb.organization_in_use(org)` (trigger on
-  `party.party`), and, already since migration 0013,
+  `party.party`), since step 2 `rights.party_has_grants(party)`,
+  `rights.organization_granted(org)` and `rights.scope_checked()` (triggers
+  on `party.party` and `party.team_member`), and, already since migration 0013,
   `cmdb.begin_change()`, `cmdb.current_change_set()` and the view
   `cmdb.change_set_info` (history of parties).
 - In Python, `cairn.party.api` imports the request helpers of

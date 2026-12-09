@@ -164,9 +164,16 @@ export function accessChangeText(change: AccessChange): string {
                 </td>
                 <td>
                   @if (rights.isAdmin()) {
-                    <select #lv [attr.aria-label]="'Access of ' + g.grantee.name + ' to ' + g.organization.name" (change)="setLevel(g, lv.value)" [disabled]="busy()">
+                    <select
+                      #lv
+                      [id]="'level-' + g.id"
+                      [attr.aria-label]="'Access of ' + g.grantee.name + ' to ' + g.organization.name"
+                      [value]="shownLevel(g)"
+                      (change)="askLevel(g, lv.value)"
+                      [disabled]="busy()"
+                    >
                       @for (l of levels; track l.code) {
-                        <option [value]="l.code" [selected]="l.code === g.level">{{ l.label }}</option>
+                        <option [value]="l.code" [selected]="l.code === shownLevel(g)">{{ l.label }}</option>
                       }
                     </select>
                   } @else {
@@ -175,12 +182,53 @@ export function accessChangeText(change: AccessChange): string {
                 </td>
                 @if (rights.isAdmin()) {
                   <td>
-                    <button type="button" (click)="remove(g)" [disabled]="busy()" [attr.aria-label]="'Remove the access of ' + g.grantee.name + ' to ' + g.organization.name">
+                    <button
+                      type="button"
+                      [id]="'remove-' + g.id"
+                      (click)="askRemove(g)"
+                      [disabled]="busy()"
+                      [attr.aria-label]="'Remove the access of ' + g.grantee.name + ' to ' + g.organization.name"
+                    >
                       Remove
                     </button>
                   </td>
                 }
               </tr>
+              @if (changing(); as c) {
+                @if (c.id === g.id) {
+                  <tr>
+                    <td colspan="5">
+                      <form class="edit confirm" (submit)="setLevel($event, g)" novalidate [attr.aria-labelledby]="'change-' + g.id">
+                        <h3 [id]="'change-' + g.id" tabindex="-1">
+                          Change the access of {{ g.grantee.name }} to {{ g.organization.name }} from {{ label(g.level) }} to {{ label(c.level) }}?
+                        </h3>
+                        <app-change-fields prefix="lv" [(author)]="author" [(reason)]="levelReason" [(ticket)]="levelTicket" />
+                        <div class="actions">
+                          <button type="submit" class="primary" [disabled]="busy()">Change</button>
+                          <button type="button" (click)="cancelLevel(g)">Cancel</button>
+                        </div>
+                      </form>
+                    </td>
+                  </tr>
+                }
+              }
+              @if (removing() === g.id) {
+                <tr>
+                  <td colspan="5">
+                    <form class="edit confirm" (submit)="remove($event, g)" novalidate [attr.aria-labelledby]="'unset-' + g.id">
+                      <h3 [id]="'unset-' + g.id" tabindex="-1">Remove the access of {{ g.grantee.name }} to {{ g.organization.name }}?</h3>
+                      @if (removeError(); as message) {
+                        <p class="message error" role="alert">{{ message }}</p>
+                      }
+                      <app-change-fields prefix="rm" [(author)]="author" [(reason)]="removeReason" [(ticket)]="removeTicket" />
+                      <div class="actions">
+                        <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+                        <button type="button" (click)="cancelRemove(g)">Cancel</button>
+                      </div>
+                    </form>
+                  </td>
+                </tr>
+              }
             }
           </tbody>
         </table>
@@ -317,6 +365,15 @@ export class AccessPage {
   protected readonly busy = signal(false);
   protected readonly saveError = signal<string | null>(null);
   protected readonly addError = signal<string | null>(null);
+  /** The level change waiting for its confirmation, and its own reason and ticket. */
+  protected readonly changing = signal<{ id: string; level: Level } | null>(null);
+  protected readonly levelReason = signal('');
+  protected readonly levelTicket = signal('');
+  /** The grant whose removal waits for its confirmation, and its own reason and ticket. */
+  protected readonly removing = signal<string | null>(null);
+  protected readonly removeReason = signal('');
+  protected readonly removeTicket = signal('');
+  protected readonly removeError = signal<string | null>(null);
   protected readonly done = signal<string | null>(null);
 
   constructor() {
@@ -337,29 +394,89 @@ export class AccessPage {
     }
   }
 
-  private change() {
+  private change(reason = this.reason(), ticket = this.ticket()) {
     this.writer.remember(this.author());
-    return { actor: this.author(), reason: this.reason(), ticket: this.ticket() };
+    return { actor: this.author(), reason, ticket };
   }
 
   protected async toggle(): Promise<void> {
-    await this.run(this.saveError, async () => {
+    const ok = await this.run(this.saveError, async () => {
       const scope = await this.api.setWriteScope(!this.checked(), this.change());
       this.checked.set(scope.checked);
       this.rights.reload();
     }, 'The check');
+    if (ok) {
+      this.reason.set('');
+      this.ticket.set('');
+    }
   }
 
-  protected async setLevel(grant: Grant, value: string): Promise<void> {
-    await this.run(this.saveError, async () => {
-      await this.api.setGrantLevel(grant.id, this.asLevel(value), grant.row_version, this.change());
-    }, 'The access');
+  /** The level the select of a grant shows: the one waiting for its confirmation, otherwise the stored one. */
+  protected shownLevel(grant: Grant): Level {
+    const pending = this.changing();
+    return pending?.id === grant.id ? pending.level : grant.level;
   }
 
-  protected async remove(grant: Grant): Promise<void> {
-    await this.run(this.saveError, async () => {
-      await this.api.removeGrant(grant.id, this.change());
+  protected askLevel(grant: Grant, value: string): void {
+    const level = this.asLevel(value);
+    this.removing.set(null);
+    this.removeError.set(null);
+    if (level === grant.level) {
+      this.changing.set(null);
+      return;
+    }
+    this.changing.set({ id: grant.id, level });
+    focusSoon(`change-${grant.id}`);
+  }
+
+  protected cancelLevel(grant: Grant): void {
+    this.changing.set(null);
+    focusSoon(`level-${grant.id}`);
+  }
+
+  /** Save the confirmed level. On a failure the select shows the stored level again, and the error is shown above. */
+  protected async setLevel(event: Event, grant: Grant): Promise<void> {
+    event.preventDefault();
+    const pending = this.changing();
+    if (pending?.id !== grant.id) {
+      return;
+    }
+    const ok = await this.run(this.saveError, async () => {
+      try {
+        await this.api.setGrantLevel(grant.id, pending.level, grant.row_version, this.change(this.levelReason(), this.levelTicket()));
+      } finally {
+        this.changing.set(null);
+      }
     }, 'The access');
+    if (ok) {
+      this.levelReason.set('');
+      this.levelTicket.set('');
+    }
+  }
+
+  protected askRemove(grant: Grant): void {
+    this.changing.set(null);
+    this.removeError.set(null);
+    this.removing.set(grant.id);
+    focusSoon(`unset-${grant.id}`);
+  }
+
+  protected cancelRemove(grant: Grant): void {
+    this.removing.set(null);
+    this.removeError.set(null);
+    focusSoon(`remove-${grant.id}`);
+  }
+
+  protected async remove(event: Event, grant: Grant): Promise<void> {
+    event.preventDefault();
+    const ok = await this.run(this.removeError, async () => {
+      await this.api.removeGrant(grant.id, this.change(this.removeReason(), this.removeTicket()));
+    }, 'The removal');
+    if (ok) {
+      this.removing.set(null);
+      this.removeReason.set('');
+      this.removeTicket.set('');
+    }
   }
 
   protected async add(event: Event): Promise<void> {
@@ -385,6 +502,8 @@ export class AccessPage {
       await this.api.createGrant(body, this.change());
     }, 'The access', 'This person, team or machine client has access to this organization already.');
     if (ok) {
+      this.reason.set('');
+      this.ticket.set('');
       this.done.set('The access is given.');
       this.newPerson.set(null);
       this.newTeam.set('');
@@ -400,10 +519,9 @@ export class AccessPage {
     this.busy.set(true);
     this.saveError.set(null);
     this.addError.set(null);
+    this.removeError.set(null);
     try {
       await work();
-      this.reason.set('');
-      this.ticket.set('');
       return true;
     } catch (e) {
       const status = e instanceof ApiError ? e.status : null;
@@ -452,4 +570,9 @@ export class AccessPage {
       this.history.set([]);
     }
   }
+}
+
+/** Move the focus to an element once the view has drawn it. */
+function focusSoon(id: string): void {
+  setTimeout(() => document.getElementById(id)?.focus());
 }

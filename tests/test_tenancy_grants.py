@@ -540,3 +540,179 @@ def test_ac6_roles_without_a_resolved_scope_are_refused_when_checked(database: s
         conn.execute(b"select rights.set_roles(array['admin'])")  # roles, but no scope: fail closed
         conn.execute(b"update cmdb.ci set name = 'x' where id = %s", (e.health_app,))
     assert caught.value.sqlstate == "CMD03"
+
+
+# --- AC7: the data the scope comes from is guarded -------------------------------------------------------------------
+
+
+def _party_id(url: str, subject: str) -> str:
+    return str(scalar(url, "select id::text from party.party where keycloak_subject = %s", subject))
+
+
+def test_ac7_an_importer_cannot_widen_their_scope_through_people_and_teams(database: str, key: TestKey) -> None:
+    e = build(database)
+
+    async def setup(api: Api) -> str:
+        ivan = await _person(api, "Ivan", e.shop, "sub-ivan")
+        await grant(api, e.shop, "write", party=ivan)  # a narrow grant
+        return ivan
+
+    ivan = run(Settings(database_url=database), setup)
+    olga = _party_id(database, "sub-olga")
+    importer = token(key, "ivan", "importer")
+    team_reason = "only an administrator can change the members of a team with access grants"
+    subject_reason = (
+        "only an administrator can change the sign-in subject of a person while access by organization is checked"
+    )
+
+    async def scenario(api: Api) -> None:
+        refused(await api("POST", f"/teams/{e.team}/members", token=importer, body={"person_id": ivan}), team_reason)
+        tom = _party_id(database, "sub-tom")
+        refused(await api("DELETE", f"/teams/{e.team}/members/{tom}", token=importer), team_reason)
+        # Taking the subject of a person with grants, or giving a subject at all.
+        refused(
+            await api("PATCH", f"/people/{olga}", token=importer, body={"keycloak_subject": "sub-x"}), subject_reason
+        )
+        refused(await api("PATCH", f"/people/{ivan}", token=importer, body={"keycloak_subject": "sub-olga"}))
+        refused(await api("PATCH", f"/people/{olga}", token=importer, body={"keycloak_subject": None}))
+        body = {"name": "Mallory", "organization_id": e.shop, "keycloak_subject": "sub-mallory"}
+        refused(await api("POST", "/people", token=importer, body=body), subject_reason)
+        # Other changes of people and teams stay open to the importer.
+        assert ok(await api("PATCH", f"/people/{olga}", token=importer, body={"name": "Olga B."}))["name"] == "Olga B."
+        free = ok(await api("POST", "/teams", token=importer, body={"name": "Free", "organization_id": e.shop}), 201)
+        assert (
+            await api("POST", f"/teams/{free['id']}/members", token=importer, body={"person_id": ivan})
+        ).status == 201
+        # An administrator may.
+        admin = token(key, "ada", "admin")
+        assert (await api("POST", f"/teams/{e.team}/members", token=admin, body={"person_id": ivan})).status == 201
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+    assert _party_id(database, "sub-olga") == olga
+
+
+def test_ac7_with_the_check_off_the_importer_still_maps_people(database: str, key: TestKey) -> None:
+    e = build(database, checked=False)
+    importer = token(key, "ivan", "importer")
+
+    async def scenario(api: Api) -> None:
+        body = {"name": "Mallory", "organization_id": e.shop, "keycloak_subject": "sub-mallory"}
+        mallory = ok(await api("POST", "/people", token=importer, body=body), 201)
+        reply = await api("POST", f"/teams/{e.team}/members", token=importer, body={"person_id": mallory["id"]})
+        assert reply.status == 201, reply.body
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_ac7_a_party_or_organization_with_grants_cannot_be_deleted(database: str) -> None:
+    e = build(database)
+
+    async def setup(api: Api) -> tuple[str, str]:
+        empty = await _org(api, "Empty", e.group)
+        return empty, await grant(api, empty, "read", party=e.team)
+
+    empty, empty_grant = run(Settings(database_url=database), setup)
+    rita = _party_id(database, "sub-rita")
+    for target in (rita, empty, e.team):
+        with psycopg.connect(database) as conn, pytest.raises(psycopg.Error) as caught:
+            conn.execute(b"select cmdb.begin_change('sql')")
+            conn.execute(b"delete from party.party where id = %s", (target,))
+        assert caught.value.sqlstate == "CMD01"
+        assert caught.value.diag.message_primary == (
+            "this organization, team or person has access grants: remove them first"
+        )
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('sql')")
+        conn.execute(b"delete from rights.org_grant where id = %s", (empty_grant,))
+        conn.execute(b"delete from party.party where id = %s", (empty,))
+    assert scalar(database, "select count(*) from party.party where id = %s", empty) == 0
+
+
+def test_ac7_a_deactivated_person_or_team_loses_its_scope(database: str, key: TestKey) -> None:
+    e = build(database)
+    rita = _party_id(database, "sub-rita")
+
+    async def deactivate(api: Api) -> None:
+        assert (await api("DELETE", f"/people/{rita}", headers=ACTOR)).status == 204
+        assert (await api("DELETE", f"/teams/{e.team}", headers=ACTOR)).status == 204
+
+    run(Settings(database_url=database), deactivate)
+
+    async def scenario(api: Api) -> None:
+        refused(
+            await api("PATCH", f"/cis/{e.retail_app}", token=token(key, "rita", "product-owner"), body={"name": "x"})
+        )
+        refused(await api("PATCH", f"/cis/{e.it_server}", token=token(key, "tom", "product-owner"), body={"name": "x"}))
+        mine = ok(await api("GET", "/me/organizations", token=token(key, "rita", "product-owner")))
+        assert mine["default_organization_id"] is None
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+# --- AC8: the only write grant ignores grants under another one ------------------------------------------------------
+
+
+def test_ac8_a_grant_under_another_grant_does_not_count_as_a_second_organization(database: str, key: TestKey) -> None:
+    e = build(database)
+    rita_id = _party_id(database, "sub-rita")
+
+    async def setup(api: Api) -> None:
+        await grant(api, e.shop, "overseer", party=rita_id)  # Shop is under Retail, where Rita writes already
+
+    run(Settings(database_url=database), setup)
+    rita = token(key, "rita", "product-owner")
+
+    async def scenario(api: Api) -> None:
+        made = ok(await api("POST", "/cis", token=rita, body={"class": "application", "name": "app-one"}), 201)
+        assert made["organization_id"] == e.retail
+        assert ok(await api("GET", "/me/organizations", token=rita))["default_organization_id"] == e.retail
+        check = ok(await api("POST", "/imports/cis", token=rita, body="class,name\napplication,app-two\n"))
+        assert check["errors"] == 0
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+# --- AC9: restore and relationship import outside the scope ----------------------------------------------------------
+
+
+def test_ac9_restoring_a_deleted_item_outside_the_scope_is_refused(database: str) -> None:
+    e = build(database)
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('sql')")
+        conn.execute(
+            b"update cmdb.ci set deleted_at = now() where id = any(%s::uuid[])", ([e.health_app, e.retail_app],)
+        )
+    caller = b"select cmdb.begin_change('rita', 'restore', null, null, 'api', 'sub-rita', array['product-owner'])"
+    with psycopg.connect(database) as conn, pytest.raises(psycopg.Error) as caught:
+        conn.execute(caller)
+        conn.execute(b"update cmdb.ci set deleted_at = null where id = %s", (e.health_app,))
+    assert caught.value.sqlstate == "CMD03"
+    assert caught.value.diag.message_primary == "you have no write access to the organization of this item"
+    with psycopg.connect(database) as conn:
+        conn.execute(caller)
+        conn.execute(b"update cmdb.ci set deleted_at = null where id = %s", (e.retail_app,))
+    assert scalar(database, "select deleted_at is null from cmdb.ci where id = %s", e.health_app) is False
+    assert scalar(database, "select deleted_at is null from cmdb.ci where id = %s", e.retail_app) is True
+
+
+def test_ac9_applying_a_relationship_import_outside_the_scope_gives_row_errors(database: str, key: TestKey) -> None:
+    build(database)
+    rel_csv = (
+        "source_class,source_name,rel_type,target_class,target_name\n"
+        "application,app-retail,depends_on,database_instance,db-it\n"
+        "application,app-retail,depends_on,application,app-health\n"
+    )
+
+    async def scenario(api: Api) -> None:
+        reply = await api(
+            "POST", "/imports/relationships?apply=true", token=token(key, "rita", "product-owner"), body=rel_csv
+        )
+        assert reply.status == 422, reply.body
+        result = as_dict(reply.body)
+        assert result["applied"] is False and result["errors"] == 1
+        by_line = {as_dict(r)["line"]: as_dict(r) for r in result["rows"]}  # type: ignore[attr-defined]
+        assert by_line[3]["action"] == "error"
+        assert "needs write access to the organization of one of them" in str(by_line[3]["messages"])
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+    assert scalar(database, "select count(*) from cmdb.ci_rel") == 0

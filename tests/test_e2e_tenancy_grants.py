@@ -139,8 +139,11 @@ def test_e2e_an_admin_sees_the_overseers_and_changes_a_grant(page: Page, base_ur
         overseers.get_by_role("row", name=re.compile(r"Otto Overseer\s+Demo Commerce, Demo Finance"))
     ).to_be_visible()
 
-    page.get_by_label("Reason").fill("e2e grants: Una oversees Finance")
     page.get_by_label("Access of Una Unit to Demo Finance", exact=True).select_option("overseer")
+    confirm = page.get_by_role("form", name="Change the access of Una Unit to Demo Finance from Write to Overseer?")
+    confirm.get_by_label("Reason").fill("e2e grants: Una oversees Finance")
+    confirm.get_by_role("button", name="Change").click()
+    expect(confirm).to_have_count(0)
     expect(overseers.get_by_role("row", name=re.compile(r"Una Unit\s+Demo Finance"))).to_be_visible()
     changes = page.get_by_role("table", name="Recent changes of access, newest first")
     expect(changes.get_by_role("cell", name="Write → Overseer")).to_be_visible()

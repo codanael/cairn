@@ -6,12 +6,15 @@
 
 An "Access" page SHALL list the grants (who, kind, organization, level), the overseers with the organizations they
 oversee, whether the check is on, and the recent changes. Administrators SHALL give access to a person, a team or a
-machine client, change a level, remove a grant and turn the check on or off; others SHALL read only. The person page
+machine client, change a level, remove a grant and turn the check on or off; others SHALL read only. A change of
+level and a removal SHALL each ask for a confirmation in a form of its own, with its own reason and ticket; when a
+change of level is cancelled or refused, the page SHALL show the stored level again. The person page
 SHALL say "Overseer of" with the organizations the person oversees.
 
 #### Scenario: AC7 admin page
 
-- **WHEN** an administrator opens the Access page and makes Una an overseer of Demo Finance with a reason
+- **WHEN** an administrator opens the Access page, chooses Overseer for Una on Demo Finance and confirms it with a
+  reason
 - **THEN** the overseers list Otto with "Demo Commerce, Demo Finance" and then Una; the recent changes show
   "Write → Overseer" with the reason; the change set is from `ada`, origin `ui`
 

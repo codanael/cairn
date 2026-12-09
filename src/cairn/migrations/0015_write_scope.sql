@@ -11,7 +11,8 @@
 --   person with that subject (`party.party.keycloak_subject`), the active teams they are in, and the grants made to
 --   the subject itself (machine clients). The scope is kept in transaction settings, so a pooled connection forgets it
 --   at commit or rollback: `cairn.write_orgs` and `cairn.read_orgs` (an array of organization ids, or `*` for every
---   organization) and `cairn.write_grants` (the organizations of the write grants, for the default owner).
+--   organization) and `cairn.write_grants` (the organizations of the write grants, for the default owner; a grant
+--   under another of them does not count).
 -- - Every organization: the `admin` role, or the check switched off (`rights.tenancy_setting`, off after this
 --   migration, so an upgrade locks nobody out: an administrator writes the grants first, then switches it on).
 -- - Trusted callers (no roles set: sign-in off, the worker, migrations, the demo loader) are not checked, as for the
@@ -25,13 +26,17 @@
 -- - The owner of a new CI given without one: for a caller with a scope, their only write grant; with several, the
 --   caller must choose (CMD01, 422); with none, CMD03. The default organization of migration 0014 stays for callers
 --   who may write everywhere.
+-- - The scope comes from party data (the Keycloak subject of a person, the members of a team), which the `importer`
+--   role may change: while the check is on, a change of it that can widen a scope needs `admin` (section 7). A party
+--   that holds a grant, or an organization with one, cannot be deleted.
 --
 -- Replaces cmdb.begin_change of migration 0011 (same signature), cmdb.trg_ci_owner and cmdb.import_cis of migration
 -- 0014 (same signatures), and cmdb.import_relationships of migration 0011 (same signature).
 --
 -- Undo: drop trigger cmdb.ci_1_scope, cmdb.ci_rel_0_scope; drop the tables rights.org_grant, rights.org_grant_history,
 --       rights.tenancy_setting, rights.tenancy_setting_history and the functions of section 2 to 4; drop view
---       party.grantee_info; drop function party.parties_of_subject(text), party.check_grantee(uuid); create
+--       party.grantee_info; drop trigger party.party_0_rights_grants, party.team_member_0_rights_grants; drop
+--       function party.trg_grants_guard(), party.parties_of_subject(text), party.check_grantee(uuid); create
 --       cmdb.begin_change and cmdb.import_relationships of migration 0011 and cmdb.trg_ci_owner and cmdb.import_cis of
 --       migration 0014 again. The grants and their history are lost.
 
@@ -142,6 +147,21 @@ create table tenancy_setting_history (
 );
 create index tenancy_setting_history_at on tenancy_setting_history (at desc, id desc);
 
+-- Published by the cmdb module for the party module (ADR 0003): their signatures only grow. The party module calls
+-- them to guard the data the scope comes from (section 7).
+
+-- Does a person or a team hold a grant?
+create function party_has_grants(p_party uuid)
+returns boolean language sql stable set search_path = rights, cmdb, public as $$
+    select exists (select 1 from org_grant g where g.party_id = p_party)
+$$;
+
+-- Is a grant given on this organization?
+create function organization_granted(p_org uuid)
+returns boolean language sql stable set search_path = rights, cmdb, public as $$
+    select exists (select 1 from org_grant g where g.org_id = p_org)
+$$;
+
 -- Only an administrator changes grants and the switch (CMD03); with no roles set (sign-in off, trusted callers)
 -- nothing is checked.
 create function trg_tenancy_admin()
@@ -251,6 +271,18 @@ language sql stable set search_path = rights, cmdb, public as $$
       and (g.subject = p_subject or g.party_id in (select party.parties_of_subject(p_subject)))
 $$;
 
+-- The organizations of p_orgs that no other organization of p_orgs is above: a write grant on Shop adds nothing to one
+-- on Retail, its parent. Used to find the caller's only write grant (the owner of a new CI).
+create function top_organizations(p_orgs uuid[])
+returns uuid[] language sql stable set search_path = rights, cmdb, public as $$
+    select coalesce(array_agg(g.id order by g.id), '{}')
+    from (select distinct u.id from unnest(p_orgs) as u(id)) g
+    where not exists (select 1
+                      from unnest(p_orgs) as h(id)
+                      cross join lateral party.organization_subtree(h.id) as s(id)
+                      where h.id <> g.id and s.id = g.id)
+$$;
+
 -- Tell this transaction who the caller is: their roles (as rights.set_roles) and their scope, resolved once from the
 -- grants. Called by cmdb.begin_change, and by the API before a CSV check that writes nothing. With null roles (a
 -- trusted caller) nothing is set: nothing is checked.
@@ -279,6 +311,7 @@ begin
     from covered_by_grants(p_subject) c
     left join party.organization_info o on o.id = c.grant_org_id;
     read_orgs := read_orgs || array(select o.id from party.organization_info o where o.shared_read);
+    grant_orgs := top_organizations(grant_orgs);
     perform set_config('cairn.write_orgs', write_orgs::text, true);
     perform set_config('cairn.read_orgs', read_orgs::text, true);
     perform set_config('cairn.write_grants', grant_orgs::text, true);
@@ -321,7 +354,8 @@ begin
     return current_roles() is null or orgs = '*' or (orgs is null and not scope_checked());
 end $$;
 
--- The organizations of the caller's write and overseer grants (active ones). Empty when nothing was resolved.
+-- The organizations of the caller's write and overseer grants (active ones, without those another of them covers).
+-- Empty when nothing was resolved.
 create function caller_write_grants()
 returns uuid[] language sql stable set search_path = rights, cmdb, public as $$
     select coalesce(nullif(current_setting('cairn.write_grants', true), '')::uuid[], '{}'::uuid[])
@@ -362,9 +396,10 @@ returns jsonb language sql stable set search_path = rights, cmdb, public as $$
         from covered_by_grants(p_subject) c
         where not (select yes from everything)),
     write_grants as (
-        select distinct c.grant_org_id as id
-        from covered c join party.organization_info o on o.id = c.grant_org_id and o.active
-        where c.level in ('write', 'overseer')),
+        select unnest(top_organizations(array(
+            select c.grant_org_id
+            from covered c join party.organization_info o on o.id = c.grant_org_id and o.active
+            where c.level in ('write', 'overseer')))) as id),
     levels as (
         select o.id, o.name, o.shared_read,
                case when (select yes from everything) then 'write'
@@ -726,3 +761,70 @@ begin
             'messages', to_jsonb(messages)) order by line), '[]'::jsonb))
     from imp_rel left join rel_type t on t.id = imp_rel.rel_type_id);
 end $$;
+
+-- 7. The party module guards the data the scope comes from ----------------------------------------------------------
+
+set local search_path = party, public;
+
+-- The write scope comes from party data: the Keycloak subject of a person, and the members of a team. The `importer`
+-- role may change parties (migration 0013), so while the check is on, a change that can widen someone's scope needs
+-- the `admin` role (CMD03): giving a person a Keycloak subject or changing it, making a person with a subject active
+-- again, and, for a team that holds a grant (rights.party_has_grants), adding or removing a member or making it
+-- active again. With no roles set (sign-in off, trusted callers) or the check off, nothing is checked.
+-- A person or a team that holds a grant, or an organization with a grant on it (rights.organization_granted), cannot
+-- be deleted (CMD01), whatever the roles: remove the grants first. Deactivating it is allowed: an inactive person or
+-- team has no scope (party.parties_of_subject). Messages name no one: names are personal data.
+create function trg_grants_guard()
+returns trigger language plpgsql set search_path = party, public as $$
+declare
+    roles text := nullif(current_setting('cairn.roles', true), '');
+    checked boolean;
+    team uuid;
+begin
+    if tg_table_name = 'party' and tg_op = 'DELETE' then
+        if (old.kind = 'organization' and rights.organization_granted(old.id))
+           or (old.kind <> 'organization' and rights.party_has_grants(old.id)) then
+            raise exception 'this organization, team or person has access grants: remove them first'
+                using errcode = 'CMD01';
+        end if;
+        return old;
+    end if;
+    checked := roles is not null and not (roles::jsonb ? 'admin') and rights.scope_checked();
+    if not checked then
+        return coalesce(new, old);
+    end if;
+    if tg_table_name = 'party' then
+        if new.kind = 'person'
+           and ((tg_op = 'INSERT' and new.keycloak_subject is not null)
+                or (tg_op = 'UPDATE' and new.keycloak_subject is distinct from old.keycloak_subject)
+                or (tg_op = 'UPDATE' and new.keycloak_subject is not null and new.active and not old.active)) then
+            raise exception 'only an administrator can change the sign-in subject of a person while access by '
+                            'organization is checked' using errcode = 'CMD03';
+        end if;
+        if tg_op = 'UPDATE' and new.kind = 'team' and new.active and not old.active
+           and rights.party_has_grants(new.id) then
+            raise exception 'only an administrator can make a team with access grants active again'
+                using errcode = 'CMD03';
+        end if;
+        return new;
+    end if;
+    -- party.team_member: who is in a team. Changing the role of a member changes no scope.
+    if tg_op = 'UPDATE' then
+        return new;
+    elsif tg_op = 'INSERT' then
+        team := new.team_id;
+    else
+        team := old.team_id;
+    end if;
+    if rights.party_has_grants(team) then
+        raise exception 'only an administrator can change the members of a team with access grants'
+            using errcode = 'CMD03';
+    end if;
+    return coalesce(new, old);
+end $$;
+
+-- After party_0_rights and team_member_0_rights, before the rules (name order).
+create trigger party_0_rights_grants before insert or update or delete on party
+    for each row execute function trg_grants_guard();
+create trigger team_member_0_rights_grants before insert or update or delete on team_member
+    for each row execute function trg_grants_guard();
