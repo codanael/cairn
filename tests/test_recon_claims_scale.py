@@ -4,6 +4,7 @@ The large seed (about 5,000 items, docs/data-access.md) is loaded. Then:
 
 - the cost the claim triggers add to a write of items by a person: one item at a time (100 updates, each in its own
   change set, as PATCH does) and 2,000 items in one statement (as a CSV import), with the triggers on and off;
+- the cost they add to 2,000 items changed in one statement by a sync (origin `sync`: no claim is written);
 - the backfill of migration 0034 on the history of the large seed;
 - the explain panel of an item, as a trusted caller and as a scoped caller.
 
@@ -36,6 +37,7 @@ BACKFILL_S = 30.0
 PANEL_MS = 500.0
 
 BEGIN = "select cmdb.begin_change('olga', 'claims cost', gen_random_uuid(), null, 'api')"
+BEGIN_SYNC = "select cmdb.begin_change('vcenter', 'claims cost', gen_random_uuid(), null, 'sync')"
 TRIGGERS = ("ci_9_claims_insert", "ci_9_claims_update")
 
 
@@ -83,13 +85,14 @@ def _single_writes(url: str, triggers: bool) -> float:
     return total * 1000 / len(ids)
 
 
-def _bulk_write(url: str, triggers: bool) -> float:
-    """Seconds to change 2,000 virtual machines in one statement (as a CSV import); rolled back."""
+def _bulk_write(url: str, triggers: bool, begin: str = BEGIN) -> float:
+    """Seconds to change 2,000 virtual machines in one statement (as a CSV import, or a sync with BEGIN_SYNC); rolled
+    back."""
     with psycopg.connect(url) as conn:
         if not triggers:
             for t in TRIGGERS:
                 conn.execute(f"alter table cmdb.ci disable trigger {t}".encode())
-        conn.execute(BEGIN.encode())
+        conn.execute(begin.encode())
         start = time.perf_counter()
         cur = conn.execute(
             b"update cmdb.ci set attrs = attrs || '{\"cpu_count\": 3}', lifecycle = 'active' "
@@ -112,6 +115,10 @@ def test_the_cost_of_claims_on_writes_by_hand(large: str) -> None:
     bulk_off = _bulk_write(large, False)
     report.append(f"-- 2,000 items in one statement: {bulk_on:.2f} s with claims, {bulk_off:.2f} s without")
     assert bulk_on < BULK_S, report
+    sync_on = _bulk_write(large, True, BEGIN_SYNC)
+    sync_off = _bulk_write(large, False, BEGIN_SYNC)
+    report.append(f"-- 2,000 items in one statement by a sync: {sync_on:.2f} s with claims, {sync_off:.2f} s without")
+    assert sync_on < BULK_S, report
 
     # Every write was by a person: the fields it changed are claimed, and no other.
     with psycopg.connect(large) as conn:

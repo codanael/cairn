@@ -15,7 +15,10 @@
 -- - Unlock: `recon.unlock_claim` removes a manual claim and writes the next winner to the item in the same statement,
 --   as the caller (class right `update`, write scope).
 -- - Items written before this migration: a field whose last change in cmdb.ci_history came from a person (origin ui,
---   api or csv) gets a manual claim (owner question 3). Other fields have no claim.
+--   api, csv; or no origin, before migration 0010, unless the actor is Cairn) gets a manual claim (owner question 3).
+--   Other fields have no claim.
+-- - The CSV import marks a row that changes a field a source manages as an error of the row, in the dry run too
+--   (recon.import_cis_managed, called by cmdb.import_cis). Replaces cmdb.import_cis of migration 0031.
 --
 -- Who reads what (ADR 0017): a claim is read with its item (row level security of cmdb.ci). The actor, the value and
 -- the time of a claim written while the item belonged to an organization the caller may not read are not shown (as
@@ -24,8 +27,8 @@
 --
 -- Undo: drop the triggers ci_9_claims_insert and ci_9_claims_update on cmdb.ci; drop the view claim_ranked, the
 -- tables ci_attr_claim, rel_claim and recon_rule, the index source_record_ci and the functions of this file; put back
--- the checks of config_history of migration 0033 (after deleting its rows of kind `recon_rules`). The claims and rules
--- are lost; the items do not change.
+-- the checks of config_history of migration 0033 (after deleting its rows of kind `recon_rules`); create
+-- cmdb.import_cis of migration 0031 again. The claims and rules are lost; the items do not change.
 
 set local search_path = recon, public;
 
@@ -281,10 +284,196 @@ create trigger ci_9_claims_update after update on cmdb.ci
     referencing old table as old_rows new table as new_rows
     for each statement execute function trg_ci_claims_update();
 
+-- The CSV import: a row that would change a field a source manages is an error of the row, with its line, in the dry
+-- run too; without this the dry run passes and the apply fails as a whole on trg_ci_claims_update. The same rule as
+-- that trigger: a claim of another source on that field of that item ranks before `manual`. Reads the temporary
+-- table imp of cmdb.import_cis (rows with the action `update`; a new item has no claim). One set-based statement.
+create function import_cis_managed()
+returns void language plpgsql set search_path = recon, public as $$
+begin
+    update imp i set action = 'error', messages = i.messages || e.refused
+    from (select x.line,
+                 array_agg(format('the field "%s" is managed by the source %s: it cannot be changed by hand',
+                                  field_label(c.class_id, f.field), s.label) order by f.field, s.code) as refused
+          from imp x
+          join cmdb.ci c on c.id = x.ci_id
+          cross join lateral changed_fields(
+              to_jsonb(c),
+              to_jsonb(c) || jsonb_build_object(
+                  'attrs', c.attrs || x.attrs, 'lifecycle', coalesce(x.lifecycle, c.lifecycle),
+                  'org_id', coalesce(x.org_id, c.org_id), 'criticality', coalesce(x.criticality, c.criticality),
+                  'product_model_id', coalesce(x.model_id, c.product_model_id),
+                  'os_model_id', coalesce(x.os_id, c.os_model_id))) f
+          join ci_attr_claim a on a.ci_id = c.id and a.attr = f.field
+          join source s on s.id = a.source_id and s.kind <> 'manual'
+          cross join (select s2.id from source s2 where s2.kind = 'manual') m
+          where x.action = 'update'
+            and (select p.priority from claim_priority(c.class_id, f.field, a.source_id) p)
+                < (select p.priority from claim_priority(c.class_id, f.field, m.id) p)
+          group by x.line) e
+    where e.line = i.line;
+end $$;
+
+-- Replaces cmdb.import_cis of migration 0031: a row that changes a field a source manages is an error of the row
+-- (recon.import_cis_managed). Otherwise the same.
+create or replace function cmdb.import_cis(p_rows jsonb, p_apply boolean, p_decimal_comma boolean)
+returns jsonb language plpgsql set search_path = cmdb, public as $$
+declare
+    failed boolean;
+    grants uuid[];
+begin
+    create temp table imp (
+        line int primary key, class_code text, class_id smallint, name text, lifecycle text, cells jsonb,
+        attrs jsonb not null default '{}', ci_id uuid, old_attrs jsonb, old_lifecycle text, action text,
+        messages text[] not null default '{}', org_text text, org_id uuid, old_org_id uuid, criticality text,
+        old_criticality text, model_text text, model_id uuid, old_model_id uuid, os_text text, os_id uuid,
+        old_os_id uuid, idents jsonb not null default '{}', new_idents jsonb not null default '[]'
+    ) on commit drop;
+
+    insert into imp (line, class_code, class_id, name, lifecycle, cells, org_text, criticality, model_text, os_text,
+                     idents, messages)
+    select (r ->> 'line')::int, btrim(r ->> 'class'), k.id, btrim(r ->> 'name'), nullif(btrim(r ->> 'lifecycle'), ''),
+           coalesce(r -> 'attrs', '{}'), nullif(btrim(r ->> 'organization'), ''),
+           nullif(lower(btrim(r ->> 'criticality')), ''),
+           nullif(btrim(r ->> 'product_model'), ''), nullif(btrim(r ->> 'os'), ''),
+           case when jsonb_typeof(r -> 'identifiers') = 'object' then r -> 'identifiers' else '{}' end,
+           case when r ->> 'error' is not null then array[r ->> 'error'] else '{}' end
+           || case when coalesce(btrim(r ->> 'class'), '') = '' then array['the class is empty']
+                   when k.id is null then array[format('unknown class "%s"', btrim(r ->> 'class'))]
+                   when k.is_abstract then array[format('class "%s" groups other classes and cannot hold items',
+                                                        k.code)]
+                   else '{}' end
+           || case when coalesce(btrim(r ->> 'name'), '') = '' then array['the name is empty'] else '{}' end
+           || case when nullif(btrim(r ->> 'lifecycle'), '') is not null
+                        and not exists (select 1 from lifecycle_state s where s.code = btrim(r ->> 'lifecycle'))
+                   then array[format('unknown lifecycle "%s"', btrim(r ->> 'lifecycle'))] else '{}' end
+           || case when nullif(btrim(r ->> 'criticality'), '') is not null
+                        and criticality_rank(lower(btrim(r ->> 'criticality'))) is null
+                   then array[format('criticality: "%s" is not one of: critical, high, medium, low',
+                                     btrim(r ->> 'criticality'))] else '{}' end
+    from jsonb_array_elements(p_rows) r
+    left join ci_class k on k.code = btrim(r ->> 'class');
+    analyze imp;  -- temp tables are never analyzed on their own: give the planner row counts
+
+    perform import_cis_organization();
+    perform import_cis_check(p_decimal_comma);
+    if exists (select 1 from imp where model_text is not null or os_text is not null) then
+        perform import_cis_models();
+    end if;
+    update imp i set old_org_id = c.org_id, old_criticality = c.criticality, old_model_id = c.product_model_id,
+                     old_os_id = c.os_model_id
+    from ci c where c.id = i.ci_id;
+
+    -- A new item without an organization, for a caller with a scope: their only write grant.
+    if not rights.scope_all() then
+        grants := rights.caller_write_grants();
+        if cardinality(grants) = 1 then
+            update imp set org_id = grants[1] where ci_id is null and org_id is null and org_text is null;
+        end if;
+    end if;
+
+    if exists (select 1 from imp where idents <> '{}'::jsonb) then
+        perform import_cis_identifiers();
+    end if;
+    if exists (select 1 from uniqueness_rule) then
+        perform import_cis_unique();
+    end if;
+    if exists (select 1 from metamodel.lifecycle_transition) then
+        perform import_cis_transitions();
+    end if;
+
+    update imp set action = case
+        when cardinality(messages) > 0 then 'error'
+        when ci_id is null then 'create'
+        when old_attrs || attrs <> old_attrs or coalesce(lifecycle, old_lifecycle) <> old_lifecycle
+             or coalesce(org_id, old_org_id) <> old_org_id
+             or coalesce(criticality, old_criticality) is distinct from old_criticality
+             or coalesce(model_id, old_model_id) is distinct from old_model_id
+             or coalesce(os_id, old_os_id) is distinct from old_os_id
+             or new_idents <> '[]'::jsonb then 'update'
+        else 'unchanged' end;
+
+    -- Rights, once per class (few classes, many rows): importing the class, then creating or changing its items.
+    update imp i set action = 'error',
+        messages = i.messages || format('your roles do not allow %s items of class %s',
+                                        case when not k.may_import then 'importing'
+                                             when i.action = 'create' then 'creating' else 'changing' end, k.label)
+    from (select id, label, rights.may(id, 'import') as may_import, rights.may(id, 'create') as may_create,
+                 rights.may(id, 'update') as may_update
+          from ci_class where id in (select class_id from imp)) k
+    where i.class_id = k.id
+      and (not k.may_import
+           or (i.action = 'create' and not k.may_create)
+           or (i.action = 'update' and not k.may_update));
+
+    -- Write scope (ADR 0017): the organization of the item, old and new.
+    if not rights.scope_all() then
+        update imp set action = 'error', messages = messages || case
+            when action = 'create' and org_id is null and cardinality(grants) = 0
+                then 'you have no write access to any organization'
+            when action = 'create' and org_id is null
+                then 'you have write access to several organizations: choose the organization of the new item '
+                     '(column organization)'
+            when action = 'update' and not rights.may_write_org(old_org_id)
+                then 'you have no write access to the organization of this item'
+            else format('you have no write access to organization "%s"', org_text) end
+        where (action = 'create' and (org_id is null or not rights.may_write_org(org_id)))
+           or (action = 'update' and (not rights.may_write_org(old_org_id)
+                                      or (org_id is not null and not rights.may_write_org(org_id))));
+    end if;
+
+    -- A field a source manages (migration 0034): an error of the row, as the trigger would refuse the apply.
+    if exists (select 1 from imp where action = 'update') then
+        perform recon.import_cis_managed();
+    end if;
+
+    failed := exists (select 1 from imp where action = 'error');
+    if p_apply and not failed then
+        -- Fresh row counts: with the counts of the first analyze (no action yet) the planner expects one new item
+        -- and matches the new items to their rows with a nested loop, which grows with the square of the rows.
+        analyze imp;
+        with made as (
+            insert into ci (class_id, name, lifecycle, attrs, org_id, criticality, product_model_id, os_model_id)
+            select class_id, name, coalesce(lifecycle, 'planned'), attrs, org_id, criticality, model_id, os_id
+            from imp
+            where action = 'create'
+            order by line
+            returning id, class_id, name)
+        update imp i set ci_id = m.id from made m
+        where i.action = 'create' and i.class_id = m.class_id and i.name = m.name;
+
+        update ci c set attrs = c.attrs || i.attrs, lifecycle = coalesce(i.lifecycle, c.lifecycle),
+                        org_id = coalesce(i.org_id, c.org_id), criticality = coalesce(i.criticality, c.criticality),
+                        product_model_id = coalesce(i.model_id, c.product_model_id),
+                        os_model_id = coalesce(i.os_id, c.os_model_id)
+        from imp i where i.action = 'update' and c.id = i.ci_id;
+
+        insert into ci_identifier (ci_id, kind, value, source)
+        select i.ci_id, n ->> 'kind', n ->> 'value', 'csv'
+        from imp i cross join lateral jsonb_array_elements(i.new_idents) n
+        where i.action in ('create', 'update')
+        order by i.line, n ->> 'kind';
+    end if;
+
+    return (select jsonb_build_object(
+        'applied', p_apply and not failed,
+        'total', count(*),
+        'created', count(*) filter (where action = 'create'),
+        'updated', count(*) filter (where action = 'update'),
+        'unchanged', count(*) filter (where action = 'unchanged'),
+        'errors', count(*) filter (where action = 'error'),
+        'rows', coalesce(jsonb_agg(jsonb_build_object(
+            'line', line, 'action', action, 'id', ci_id,
+            'item', concat_ws(' ', class_code, name), 'messages', to_jsonb(messages)) order by line), '[]'::jsonb))
+    from imp);
+end $$;
+
 -- 6. Items written before this migration -----------------------------------------------------------------------------
 
 -- A manual claim for each field of an item whose last change in cmdb.ci_history came from a person (change set origin
--- ui, api or csv), with the actor and the time of that change (owner question 3). A field that was empty when the item
+-- ui, api or csv), with the actor and the time of that change (owner question 3). A change set without an origin
+-- (written before migration 0010, which added it) counts as made by a person too, unless its actor is Cairn itself
+-- (`cairn`, or a name that starts with `cairn-` such as `cairn-migrate`). A field that was empty when the item
 -- was created and never changed gets none; other fields have no claim: the first source that claims them wins. A claim
 -- that exists stays. Run once by this migration, as the owner. Returns how many claims it wrote.
 create function backfill_manual_claims()
@@ -308,7 +497,9 @@ returns bigint language sql set search_path = recon, public as $$
                coalesce(l.org_id, c.org_id), l.change_set_id
         from last_change l
         join cmdb.ci c on c.id = l.ci_id
-        join cmdb.change_set_info cs on cs.id = l.change_set_id and cs.origin in ('ui', 'api', 'csv')
+        join cmdb.change_set_info cs on cs.id = l.change_set_id
+                                    and (cs.origin in ('ui', 'api', 'csv')
+                                         or (cs.origin is null and cs.actor <> 'cairn' and cs.actor not like 'cairn-%'))
         cross join (select s.id from source s where s.kind = 'manual') m
         where l.op <> 'I' or field_value(to_jsonb(c), l.field) <> 'null'::jsonb
         on conflict (ci_id, attr, source_id) do nothing
@@ -335,7 +526,7 @@ returns jsonb language sql stable set search_path = recon, public as $$
         'value', case when claim_shown(x.org_id) then x.value end,
         'observed_at', case when claim_shown(x.org_id) then x.observed_at end,
         'actor', case when claim_shown(x.org_id) then x.actor end,
-        'run_id', x.run_id, 'hidden', not claim_shown(x.org_id),
+        'run_id', case when claim_shown(x.org_id) then x.run_id end, 'hidden', not claim_shown(x.org_id),
         'priority', x.priority,
         'rule', case when x.rule_class is not null then jsonb_build_object(
                     'class_code', x.rule_class, 'attr', x.rule_attr,
@@ -414,6 +605,8 @@ $$;
 -- its value differs) to the item in the same statement, as the caller: the class right `update` and the write scope
 -- apply (CMD03), and every trigger of cmdb.ci checks the new value (a lifecycle transition the rules refuse: CMD01; a
 -- value the item cannot hold: CMD01 too).
+-- When the next winner is a claim the caller may not read (written while the item belonged to an organization they
+-- may not read, claim_shown), the unlock is refused (CMD03) and nothing changes.
 -- Without another claim, the item keeps its value. Returns the explain panel of the item; null when the item does not
 -- exist, the caller may not read it, or the field has no manual claim.
 create function unlock_claim(p_ci uuid, p_field text)
@@ -442,6 +635,13 @@ begin
         return null;
     end if;
     select * into w from claim_ranked r where r.ci_id = c.id and r.attr = p_field and r.place = 1;
+    -- The next winner was written while the item belonged to an organization the caller may not read: its value
+    -- is not shown to them, so they may not write it either (skipping it would change the winner). Refused before
+    -- any comparison with the item, so the answer says nothing about the hidden value.
+    if found and not claim_shown(w.org_id) then
+        raise exception 'the next value of this field comes from a claim you may not read: ask a person who may '
+                        'read the former organization of this item to unlock it' using errcode = 'CMD03';
+    end if;
     if found and w.value <> field_value(c.j, p_field) then
         perform set_config('recon.winner_write', c.id::text || ' ' || p_field, true);
         begin

@@ -901,14 +901,6 @@ async def decide_sync_record(
 # --- Step 3: claims, winner rules and the manual lock (ADR 0030) -----------------------------------------------------
 
 _FIELD = r"^(name|lifecycle|organization|criticality|product_model|os_model|attr:[a-z][a-z0-9_]*)$"
-ClaimField = Annotated[
-    str,
-    Field(
-        pattern=_FIELD,
-        max_length=70,
-        description="`name`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model` or `attr:<code>`",
-    ),
-]
 RuleField = Annotated[
     str,
     Field(
@@ -937,7 +929,7 @@ class Claim(BaseModel):
     value: JsonValue = Field(description="As the item stores it; null when empty, or when `hidden`")
     observed_at: datetime | None = Field(description="When the source last gave it; null when `hidden`")
     actor: str | None = Field(description="Who made the edit, for edits by hand; null when `hidden`")
-    run_id: int | None
+    run_id: int | None = Field(description="The run of the source that gave it; null when `hidden`")
     hidden: bool = Field(
         description="Written while the item belonged to an organization you may not read: value, time and actor"
         " are not shown"
@@ -1025,7 +1017,10 @@ async def ci_sources(ci_id: uuid.UUID, request: Request) -> CiSources:
     "/cis/{ci_id}/claims/{attr}",
     operation_id="unlock_ci_field",
     responses={
-        403: {"description": "Your roles or your write scope do not allow changing this CI"},
+        403: {
+            "description": "Your roles or your write scope do not allow changing this CI, or the next value comes"
+            " from a claim you may not read"
+        },
         404: {"description": "No such CI, or the field is not set by hand"},
         422: {"description": "The value of the next source breaks a rule (e.g. a lifecycle transition)"},
     },

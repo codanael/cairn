@@ -36,7 +36,7 @@ from cairn.config import Settings
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, claims, mint, oidc, run
 from test_csv_import import send as send_csv
 from test_csv_import import with_app
-from test_tenancy_rls import build
+from test_tenancy_rls import assert_no_leak, build
 
 ACTOR = {"X-Actor": "olga", "X-Change-Reason": "recon claims test"}
 
@@ -558,3 +558,117 @@ def test_ac3_a_csv_import_of_a_field_a_source_manages_is_refused(database: str) 
         assert scalar(database, "select attrs ->> 'cpu_count' from cmdb.ci where id = %s", web) == "6"
 
     with_app(database, scenario)
+
+
+# --- Review fixes -----------------------------------------------------------------------------------------------------
+
+
+def test_unlock_is_refused_when_a_claim_hidden_from_the_caller_would_win(database: str, key: TestKey) -> None:
+    """The next winner was written while the item belonged to a unit the caller may not read: the unlock answers 403,
+    says nothing of its value, and nothing changes. The same claim, shown, is written."""
+    e = build(database)
+    alma = user(key, "alma", "product-owner")
+
+    async def scenario(api: Api) -> None:
+        ok(await api("PATCH", f"/cis/{e.alpha_moved}", body={"criticality": "high"}, token=alma))
+        with psycopg.connect(database) as conn:
+            conn.execute(
+                b"insert into recon.source (code, label, kind, org_id) values ('feed', 'Feed', 'push', %s)",
+                (e.retail,),
+            )
+            run_id = conn.execute(
+                b"insert into recon.run (source_id, run_as_roles, started_by) "
+                b"select id, '{importer}', 'robot' from recon.source where code = 'feed' returning id"
+            ).fetchone()
+            assert run_id is not None
+            # Written while the item belonged to Zeta Health: hidden from alma.
+            conn.execute(
+                b"insert into recon.ci_attr_claim (ci_id, attr, source_id, value, observed_at, run_id, org_id) "
+                b"select %s, 'criticality', s.id, '\"low\"', now() - interval '1 minute', %s, %s "
+                b"from recon.source s where s.code = 'feed'",
+                (e.alpha_moved, run_id[0], e.health),
+            )
+        panel = by_field(ok(await api("GET", f"/cis/{e.alpha_moved}/sources", token=alma)))["criticality"]
+        hidden = [as_dict(c) for c in panel["claims"] if as_dict(c)["source"] == "feed"]  # type: ignore[union-attr]
+        assert hidden[0]["hidden"] is True and hidden[0]["value"] is None and hidden[0]["run_id"] is None
+
+        reply = await api("DELETE", f"/cis/{e.alpha_moved}/claims/criticality", token=alma)
+        refused(reply, 403, "may not read")
+        assert '"low"' not in json.dumps(reply.body)
+        assert_no_leak(e, "unlock", reply)
+        assert scalar(database, "select criticality from cmdb.ci where id = %s", e.alpha_moved) == "high"
+        assert "criticality" in manual_claims(database, e.alpha_moved)
+
+        # The same claim written while the item belonged to Alpha Retail: shown, so the unlock writes it.
+        with psycopg.connect(database) as conn:
+            conn.execute(
+                b"update recon.ci_attr_claim set org_id = %s where ci_id = %s and attr = 'criticality' "
+                b"and run_id is not null",
+                (e.retail, e.alpha_moved),
+            )
+        cri = by_field(ok(await api("DELETE", f"/cis/{e.alpha_moved}/claims/criticality", token=alma)))["criticality"]
+        assert cri["value"] == "low" and as_dict(cri["winner"])["run_id"] is not None
+        assert scalar(database, "select criticality from cmdb.ci where id = %s", e.alpha_moved) == "low"
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_a_csv_row_that_changes_a_managed_field_is_an_error_of_the_row_in_the_preview(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        it = await new_org(api, "IT")
+        await new_source(api, "vc", it)
+        reply = await send_csv(api, "cis", "class,name,cpu_count\nserver,web01,4\nserver,web02,4\n", apply=True)
+        assert reply.status == 200, reply.body
+        web1 = str(scalar(database, "select id from cmdb.ci where name = 'web01'"))
+        claim(database, web1, "attr:cpu_count", "vc", 16)
+        rules = [{"class_code": "server", "attr": "attr:cpu_count", "source": "manual", "priority": 300}]
+        ok_list(await api("PUT", "/recon-rules", body={"rules": rules}, headers=ACTOR))
+        csv = "class,name,cpu_count,criticality\nserver,web01,8,low\nserver,web02,8,low\nserver,web01b,2,\n"
+
+        preview = await send_csv(api, "cis", csv)
+        assert preview.status == 200, preview.body
+        body = as_dict(preview.body)
+        assert body["applied"] is False and body["errors"] == 1 and body["updated"] == 1 and body["created"] == 1
+        rows = {int(as_dict(r)["line"]): as_dict(r) for r in body["rows"]}  # type: ignore[union-attr]
+        assert rows[2]["action"] == "error"
+        assert any("managed by the source VC" in str(m) and "CPU count" in str(m) for m in rows[2]["messages"])  # type: ignore[union-attr]
+        assert rows[3]["action"] == "update" and rows[4]["action"] == "create"
+
+        applied = await send_csv(api, "cis", csv, apply=True)
+        assert applied.status == 422, applied.body
+        assert as_dict(applied.body)["errors"] == 1
+        assert scalar(database, "select attrs ->> 'cpu_count' from cmdb.ci where id = %s", web1) == "4"
+        # The same row without the managed field is fine (its other fields are free).
+        reply = await send_csv(api, "cis", "class,name,criticality\nserver,web01,low\n", apply=True)
+        assert reply.status == 200, reply.body
+        assert scalar(database, "select criticality from cmdb.ci where id = %s", web1) == "low"
+
+    with_app(database, scenario)
+
+
+def test_the_backfill_counts_change_sets_without_origin_as_made_by_a_person(database: str) -> None:
+    """Change sets older than migration 0010 have no origin: a person made them, unless Cairn itself did."""
+
+    async def scenario(api: Api) -> None:
+        it = await new_org(api, "IT")
+        srv = await new_server(api, "srv-a", it)
+        with psycopg.connect(database) as conn:
+            conn.execute(b"alter table cmdb.change_set drop constraint change_set_origin_required")
+            for actor, sql in (
+                ("pia", b"update cmdb.ci set criticality = 'high' where id = %s"),
+                ("cairn", b"update cmdb.ci set attrs = attrs || '{\"cpu_count\": 2}' where id = %s"),
+                ("cairn-migrate", b'update cmdb.ci set attrs = attrs || \'{"fqdn": "a.example"}\' where id = %s'),
+            ):
+                cs = conn.execute(b"select cmdb.begin_change(%s, 'old', gen_random_uuid(), null, 'api')", (actor,))
+                row = cs.fetchone()
+                assert row is not None
+                conn.execute(b"update cmdb.change_set set origin = null where id = %s", (row[0],))
+                conn.execute(sql, (srv,))
+                conn.commit()
+            conn.execute(b"delete from recon.ci_attr_claim")
+            conn.execute(b"select recon.backfill_manual_claims()")
+        made = manual_claims(database, srv)
+        assert made["criticality"] == ("high", "pia")
+        assert "attr:cpu_count" not in made and "attr:fqdn" not in made
+
+    run(open_mode(database), scenario)

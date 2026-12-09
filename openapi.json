@@ -1795,6 +1795,7 @@
                 "type": "null"
               }
             ],
+            "description": "The run of the source that gave it; null when `hidden`",
             "title": "Run Id"
           },
           "source": {
@@ -12288,7 +12289,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "Your roles or your write scope do not allow changing this CI"
+            "description": "Your roles or your write scope do not allow changing this CI, or the next value comes from a claim you may not read"
           },
           "404": {
             "description": "No such CI, or the field is not set by hand"

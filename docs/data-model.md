@@ -276,6 +276,9 @@ An edit by a person (origin `ui`, `api` or `csv`) is a claim of the source
 `manual` for each field it changed. It wins by default: this is the lock
 against a sync. A field that a source manages (a rule puts it before edits
 by hand, and it claims the field of that item) cannot be changed by hand.
-Unlock removes the claim of `manual` and writes the next winner to the item.
+Unlock removes the claim of `manual` and writes the next winner to the item
+(refused when that winner is a claim the caller may not read). The apply step
+of a run (step 4) must lock the item row (`for update`, by id) before it
+writes claims, so that it and an edit by hand see each other's claims.
 The claims are read with their item; `GET /cis/{ci_id}/sources` explains
 them.

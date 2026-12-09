@@ -64,14 +64,17 @@ Facts that shape the choices:
   hand: the old import keeps working as today.
   - One statement trigger, not a row trigger: the CSV import of 20,000 rows
     writes its claims in one set-based insert.
-  - Existing write paths (`PATCH /cis`, the CSV import functions) are not
-    changed: the triggers see every write.
+  - `PATCH /cis` is not changed: the triggers see every write. The CSV
+    import checks the same rule in its analysis step (see below).
 - **A field a source manages is refused to an edit by hand.** When a source
   that claims the field of that item ranks before `manual` for it, a change
   of the field by hand answers 422 (CMD01, "the field "CPU count" is managed
   by the source vCenter DC1"). Otherwise the item would show a value that is
   not the winner. A rule alone, without a claim of the source on that item,
-  refuses nothing.
+  refuses nothing. The CSV import (`cmdb.import_cis`, rewritten from
+  migration 0031) checks the same rule for all its rows in one statement
+  (`recon.import_cis_managed`): such a row is an error of its line, in the
+  preview too, so the preview shows what the apply would refuse.
 - **Unlock** (`DELETE /cis/{ci_id}/claims/{attr}`): one statement
   (`recon.unlock_claim`) removes the manual claim, computes the next winner
   and, when its value differs, writes it to the item as the caller: the
@@ -79,7 +82,12 @@ Facts that shape the choices:
   apply (a value the item cannot take answers 422 and nothing changes). That
   write gets no manual claim (a transaction setting names the field the
   unlock writes). Without another claim, the item keeps its value. 404 when
-  the field is not set by hand.
+  the field is not set by hand. When the next winner is a claim the caller
+  may not read (written while the item belonged to an organization they may
+  not read), the unlock answers 403 (CMD03) and nothing changes: writing it
+  would show them the hidden value, and skipping it would change the
+  winner. The answer says nothing of that value. A person who may read the
+  former organization can unlock the field.
 - **The explain panel data** (`GET /cis/{ci_id}/sources`): for each field
   the value of the item, the winner, every claim with its priority, the rule
   that gave it and why it lost ("priority 100 against 0 (rule on class
@@ -96,11 +104,24 @@ Facts that shape the choices:
 - **Items written before this migration (owner question 3).** The migration
   gives a manual claim to each field whose last change in `cmdb.ci_history`
   came from a person (origin `ui`, `api`, `csv`), with that change's actor
-  and time. A field that was empty when the item was created and never
-  changed gets none. Other fields (last changed by a sync or a job, or before
-  the origin was kept, migration 0010) have no claim: the first source that
-  claims them wins. The demo data is loaded with the origin `api`, so its
-  fields are set by hand.
+  and time. A change set without an origin (written before migration 0010
+  added it) counts as made by a person too, unless its actor is Cairn itself
+  (`cairn`, or a name that starts with `cairn-`, such as `cairn-migrate`):
+  before 0010 there were no syncs, so these changes were made by people. A
+  field that was empty when the item was created and never changed gets
+  none. Other fields (last changed by a sync or a job) have no claim: the
+  first source that claims them wins. The demo data is loaded with the
+  origin `api`, so its fields are set by hand.
+- **Step 4 (the apply step) must lock the item row before it writes
+  claims.** The lock check of an edit by hand reads the claims of the item
+  in the trigger, as the caller; the apply step writes claims of sources.
+  Without a lock on the same row, a sync and an edit by hand at the same time
+  could each miss the claim of the other: the edit would pass a field the
+  sync is about to manage, or the sync would write a value over a fresh
+  edit. The apply step takes `select ... for update` on the `cmdb.ci` rows it
+  writes (in a fixed order, by id, to avoid deadlocks) before it writes
+  their claims; an edit by hand already holds that row lock, as `unlock_claim`
+  does.
 
 ## Consequences
 
@@ -109,7 +130,9 @@ Facts that shape the choices:
   about the same with and without the triggers (1.6 to 2.5 ms, the
   difference is below the noise of 100 writes, under 1 ms); 2,000 items in
   one statement take 3.7 s with the claims and 3.3 s without (about 0.2 ms
-  per item); the backfill writes 37,000 claims in 1.7 s; the explain panel
+  per item); 2,000 items changed in one statement by a sync (origin `sync`,
+  no claim written) take 3.9 s with the triggers and 3.5 s without (the
+  transition tables are filled even when no claim is written); the backfill writes 37,000 claims in 1.7 s; the explain panel
   of a server takes 6 to 7 ms, as a trusted and as a scoped caller. The
   function that gives a priority says it returns one row (`rows 1`): with
   the default estimate, the planner turned on JIT compilation for the
@@ -121,8 +144,9 @@ Facts that shape the choices:
   show values that are not the winner until the next run of the source
   writes them (step 4); the panel says `differs`. An unlock writes the
   winner at once.
-- A CSV import that changes a field a source manages fails as a whole (422),
-  as any refused row of the old import does.
+- A CSV import that changes a field a source manages shows that row as an
+  error in the preview; the apply then fails as a whole (422), as with any
+  other row error.
 - Edits by hand that clear a field keep a claim of the empty value: the
   field stays empty until an unlock.
 - Undo: drop the two triggers on `cmdb.ci`, the view, the three tables and

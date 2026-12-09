@@ -44,17 +44,30 @@ does not claim, SHALL stay free.
   server, and a person changes it
 - **THEN** the answer is 422 and says which source manages the field
 
+#### Scenario: A CSV row that changes a managed field
+
+- **WHEN** a person previews a CSV file where one row changes a field a source manages
+- **THEN** that row is an error with its line and the source, the other rows are fine, and the apply answers 422 and
+  changes nothing
+
 ### Requirement: Unlock
 
 `DELETE /cis/{ci_id}/claims/{attr}` SHALL remove the manual claim of the field and, in the same statement, write the
 value of the next winner to the item when it differs, as the caller (class right `update`, write scope). That write
 SHALL get no manual claim. Without another claim the item SHALL keep its value. A field without a manual claim SHALL
-answer 404.
+answer 404. When the next winner is a claim whose value is hidden from the caller (written while the item belonged to
+an organization they may not read), the unlock SHALL answer 403, say nothing of that value, and change nothing.
 
 #### Scenario: AC2 the next winner
 
 - **WHEN** a person set the CPU count to 8, vCenter claims 16, and the person unlocks the field
 - **THEN** the item has 16, one new version by the person who unlocked, and the field has no manual claim
+
+#### Scenario: A hidden claim would win
+
+- **WHEN** an item moved from unit B to unit A, a claim written while it was in unit B would be the next winner, and a
+  user of unit A unlocks the field
+- **THEN** the answer is 403 and the item and its manual claim do not change
 
 ### Requirement: Which source wins rules
 
@@ -81,7 +94,8 @@ written while the item belonged to an organization the caller may not read SHALL
 ### Requirement: Items written before phase 4
 
 The migration SHALL give a manual claim to each field whose last change in the history came from a person (origin
-`ui`, `api`, `csv`), with that change's actor; other fields SHALL have no claim.
+`ui`, `api`, `csv`), with that change's actor; other fields SHALL have no claim. A change set without an origin
+(older than migration 0010) SHALL count as made by a person, unless its actor is Cairn itself (`cairn`, `cairn-*`).
 
 #### Scenario: The backfill
 
@@ -94,5 +108,6 @@ The cost the claims add to a write of an item SHALL be measured on the large see
 
 #### Scenario: AC6 measured
 
-- **WHEN** 100 items are changed one by one and 2,000 in one statement, with the claim triggers on and off
-- **THEN** one write costs less than 20 ms more and the 2,000 items take less than 10 seconds
+- **WHEN** 100 items are changed one by one and 2,000 in one statement (by a person, then by a sync), with the claim
+  triggers on and off
+- **THEN** one write costs less than 20 ms more and the 2,000 items take less than 10 seconds, also for a sync

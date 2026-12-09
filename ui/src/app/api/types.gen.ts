@@ -972,6 +972,8 @@ export type Claim = {
     rule: ClaimRule | null;
     /**
      * Run Id
+     *
+     * The run of the source that gave it; null when `hidden`
      */
     run_id: number | null;
     /**
@@ -6958,7 +6960,7 @@ export type UnlockCiFieldErrors = {
      */
     401: unknown;
     /**
-     * Your roles or your write scope do not allow changing this CI
+     * Your roles or your write scope do not allow changing this CI, or the next value comes from a claim you may not read
      */
     403: unknown;
     /**
