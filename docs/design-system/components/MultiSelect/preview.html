@@ -1,0 +1,47 @@
+<!-- @dsCard group="Forms" height=380 subtitle="Several values as removable chips in a combobox. Backspace removes the last chip." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MultiSelect — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }.p-ms { max-width: 460px; height: 340px; }
+</style>
+</head>
+<body>
+<div class="c-field p-ms">
+  <label class="c-field__label" for="ms">Organizations</label>
+  <div class="c-combobox">
+    <div class="c-combobox__control" id="ms-ctl">
+      <span class="c-chip"><span class="c-chip__label">Retail Banking</span><button class="c-chip__remove" type="button" aria-label="Remove Retail Banking"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></span>
+      <span class="c-chip"><span class="c-chip__label">Insurance</span><button class="c-chip__remove" type="button" aria-label="Remove Insurance"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></span>
+      <input class="c-combobox__input" id="ms" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="ms-list" aria-describedby="ms-h" autocomplete="off" placeholder="Add organization">
+      <svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+    </div>
+    <ul class="c-listbox" id="ms-list" role="listbox" aria-multiselectable="true" aria-label="Organizations">
+      <li class="c-option" role="option" aria-selected="false"><svg class="c-icon c-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>All my organizations</span><span class="c-option__end">4</span></li>
+      <li class="c-option" role="option" aria-selected="true"><svg class="c-icon c-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Retail Banking</span></li>
+      <li class="c-option is-active" role="option" aria-selected="true"><svg class="c-icon c-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Insurance</span></li>
+      <li class="c-option" role="option" aria-selected="false"><svg class="c-icon c-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Corporate Banking</span></li>
+      <li class="c-option" role="option" aria-selected="false"><svg class="c-icon c-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Group Functions</span></li>
+    </ul>
+  </div>
+  <p class="c-field__hint" id="ms-h">Shared IT infrastructure is always shown, read only.</p>
+</div>
+<script>
+document.getElementById('ms-ctl').addEventListener('click', function (e) {
+  var r = e.target.closest('.c-chip__remove');
+  if (r) { var name = r.parentNode.textContent.trim(); r.parentNode.remove();
+    document.querySelectorAll('#ms-list .c-option').forEach(function (o) { if (o.textContent.trim() === name) o.setAttribute('aria-selected', 'false'); });
+    document.getElementById('ms').focus(); }
+});
+document.getElementById('ms').addEventListener('keydown', function (e) {
+  if (e.key === 'Backspace' && !e.target.value) { var c = document.querySelectorAll('#ms-ctl .c-chip'); if (c.length) c[c.length - 1].querySelector('button').click(); }
+});
+</script>
+</body>
+</html>

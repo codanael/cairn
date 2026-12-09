@@ -1,0 +1,45 @@
+<!-- @dsCard group="Overlays" height=470 subtitle="Confirm delete with a preview of what is affected. Focus starts on Cancel; Escape closes." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dialog — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }.p-static .c-dialog { position: static; margin: 0; display: flex; flex-direction: column; }
+</style>
+</head>
+<body>
+<div class="p-row" style="margin-bottom:16px"><button class="c-btn c-btn--danger" id="open"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18"/> <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/> <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/> <line x1="10" x2="10" y1="11" y2="17"/> <line x1="14" x2="14" y1="11" y2="17"/></svg>Delete item</button><span class="u-muted">opens the same dialog as a real modal</span></div>
+<div class="p-static">
+  <dialog class="c-dialog c-dialog--md" open aria-labelledby="dlg-t" aria-describedby="dlg-d" id="dlg">
+    <div class="c-dialog__head"><h2 id="dlg-t">Delete billing-db-prod-02?</h2><button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" aria-label="Close" data-close><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></div>
+    <div class="c-dialog__body">
+      <p id="dlg-d">The item and its history are removed. Items that depend on it lose this relationship. You cannot undo this.</p>
+      <div class="c-affected">
+        <div class="c-affected__head">Also removed: 9 relationships, 2 contacts</div>
+        <ul>
+          <li><a href="#">Payments</a><span>Business service · uses this item</span></li>
+          <li><a href="#">billing-api</a><span>Application · uses this item</span></li>
+          <li><a href="#">par1-vm-0412</a><span>Virtual machine · runs this item</span></li>
+          <li><span class="c-hidden-item"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/> <path d="m2 2 20 20"/></svg>3 hidden items</span><span>Other organizations</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="c-dialog__foot"><button class="c-btn" data-close autofocus>Cancel</button><button class="c-btn c-btn--danger">Delete item</button></div>
+  </dialog>
+</div>
+<script>
+var dlg = document.getElementById('dlg'), opener = document.getElementById('open');
+opener.addEventListener('click', function () {
+  var m = dlg.cloneNode(true); m.removeAttribute('open'); m.removeAttribute('id'); document.body.appendChild(m);
+  m.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) m.close(); });
+  m.addEventListener('close', function () { m.remove(); opener.focus(); });
+  m.showModal();
+});
+</script>
+</body>
+</html>

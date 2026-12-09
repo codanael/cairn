@@ -1,0 +1,69 @@
+<!-- @dsCard group="Forms" height=430 subtitle="Pick one CI, person, team or organization by typing. Arrow keys, Enter, Escape." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Combobox — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }.p-cb { max-width: 420px; } .p-hold { height: 300px; }
+</style>
+</head>
+<body>
+<div class="p-cols">
+  <div class="p-hold">
+    <div class="c-field p-cb">
+      <label class="c-field__label" for="cb">Depends on</label>
+      <div class="c-combobox">
+        <div class="c-combobox__control">
+          <input class="c-combobox__input" id="cb" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="cb-list" autocomplete="off" value="billing">
+          <svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+        <ul class="c-listbox" id="cb-list" role="listbox" aria-label="Matching items">
+          <li class="c-listbox__group" role="presentation">Configuration items</li>
+          <li class="c-option is-active" role="option" id="o1" aria-selected="false"><svg class="c-icon c-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>billing-db-prod-02</span><span class="c-option__end">Critical</span><span class="c-option__sub">Database · Retail Banking</span></li>
+          <li class="c-option" role="option" id="o2" aria-selected="true"><svg class="c-icon c-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>billing-db-prod-03</span><span class="c-option__end">Critical</span><span class="c-option__sub">Database · Retail Banking</span></li>
+          <li class="c-option" role="option" id="o3" aria-selected="false"><svg class="c-icon c-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>billing-api</span><span class="c-option__end">High</span><span class="c-option__sub">Application · Retail Banking</span></li>
+          <li class="c-option" role="option" id="o4" aria-selected="false"><svg class="c-icon c-option__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Billing</span><span class="c-option__end">High</span><span class="c-option__sub">Business service · Insurance</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="p-stack">
+    <div><div class="p-label">Loading (after 300 ms)</div>
+      <ul class="c-listbox c-listbox--static" role="listbox" aria-label="Matching people" aria-busy="true"><li class="c-listbox__status" role="presentation"><span class="c-spinner" aria-hidden="true"></span>Searching people</li></ul></div>
+    <div><div class="p-label">No match</div>
+      <ul class="c-listbox c-listbox--static" role="listbox" aria-label="Matching teams"><li class="c-listbox__status" role="presentation">No team matches "paymnts". Check the spelling or search by person.</li></ul></div>
+  </div>
+</div>
+<script>
+var input = document.getElementById('cb'), list = document.getElementById('cb-list');
+var opts = Array.prototype.slice.call(list.querySelectorAll('[role="option"]')), active = 0;
+function visible() { return opts.filter(function (o) { return !o.hidden; }); }
+function setActive(i) {
+  var v = visible(); if (!v.length) return; active = (i + v.length) % v.length;
+  opts.forEach(function (o) { o.classList.remove('is-active'); });
+  v[active].classList.add('is-active'); input.setAttribute('aria-activedescendant', v[active].id);
+  v[active].scrollIntoView({ block: 'nearest' });
+}
+function open(on) { list.hidden = !on; input.setAttribute('aria-expanded', on); }
+function choose(o) { opts.forEach(function (x) { x.setAttribute('aria-selected', x === o); }); input.value = o.children[1].textContent; open(false); }
+input.addEventListener('input', function () {
+  var q = input.value.toLowerCase();
+  opts.forEach(function (o) { o.hidden = o.textContent.toLowerCase().indexOf(q) < 0; });
+  open(true); setActive(0);
+});
+input.addEventListener('keydown', function (e) {
+  if (e.key === 'ArrowDown') { e.preventDefault(); if (list.hidden) open(true); else setActive(active + 1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
+  else if (e.key === 'Enter' && !list.hidden) { e.preventDefault(); choose(visible()[active]); }
+  else if (e.key === 'Escape') { open(false); }
+});
+list.addEventListener('mousedown', function (e) { var o = e.target.closest('[role="option"]'); if (o) { e.preventDefault(); choose(o); } });
+setActive(0);
+</script>
+</body>
+</html>

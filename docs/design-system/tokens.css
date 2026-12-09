@@ -1,0 +1,264 @@
+/* Cairn — generated from tokens.json */
+:root, [data-theme="light"] {
+  --gray-0: #ffffff; /* Primitive. Pure white. Light surfaces. Use the semantic tokens in product code. */
+  --gray-25: #f9fafa; /* Primitive. Lightest tint. Light hover on white rows. Use the semantic tokens in product code. */
+  --gray-50: #f3f5f5; /* Primitive. Light app chrome: side navigation, sunken areas. Use the semantic tokens in product code. */
+  --gray-100: #e8ebec; /* Primitive. Light hover fills, quiet borders. Use the semantic tokens in product code. */
+  --gray-200: #d6dbdc; /* Primitive. Light default borders. Use the semantic tokens in product code. */
+  --gray-300: #b3bbbd; /* Primitive. Dark-theme muted text; light disabled borders. Use the semantic tokens in product code. */
+  --gray-400: #8c9597; /* Primitive. Light disabled text; dark control borders. Use the semantic tokens in product code. */
+  --gray-500: #6b7476; /* Primitive. Light control borders and low criticality segments. Use the semantic tokens in product code. */
+  --gray-600: #535b5e; /* Primitive. Light muted text. Use the semantic tokens in product code. */
+  --gray-700: #3d4447; /* Primitive. Light body text alternative; dark default borders. Use the semantic tokens in product code. */
+  --gray-800: #2a3033; /* Primitive. Light body text; dark hover fills. Use the semantic tokens in product code. */
+  --gray-850: #212629; /* Primitive. Dark raised surfaces: menus, dialogs. Use the semantic tokens in product code. */
+  --gray-900: #181c1e; /* Primitive. Dark content surface. Light strong text. Use the semantic tokens in product code. */
+  --gray-950: #111416; /* Primitive. Dark app chrome. Light headings. Use the semantic tokens in product code. */
+  --teal-50: #e9f5f3; /* Primitive. Light selected rows and current nav item. Use the semantic tokens in product code. */
+  --teal-100: #cbe9e4; /* Primitive. Light selected hover. Use the semantic tokens in product code. */
+  --teal-200: #9cd3cb; /* Primitive. Dark link hover. Use the semantic tokens in product code. */
+  --teal-300: #62b8ad; /* Primitive. Dark links, dark focus ring. Use the semantic tokens in product code. */
+  --teal-400: #3a9c91; /* Primitive. Dark accent fill (primary button). Use the semantic tokens in product code. */
+  --teal-500: #1f8277; /* Primitive. Dark accent hover. Use the semantic tokens in product code. */
+  --teal-600: #0f6b62; /* Primitive. Light accent fill (primary button), chart series 1. Use the semantic tokens in product code. */
+  --teal-700: #0b5850; /* Primitive. Light links, light focus ring, accent hover. Use the semantic tokens in product code. */
+  --teal-800: #0a4640; /* Primitive. Light link hover. Use the semantic tokens in product code. */
+  --teal-900: #0b2f2c; /* Primitive. Dark selected hover. Use the semantic tokens in product code. */
+  --teal-950: #0a2220; /* Primitive. Dark selected rows and current nav item. Use the semantic tokens in product code. */
+  --bg-surface: var(--gray-0); /* Main content background: lists, detail pages, forms. Text: `text`, `text-muted`, `text-link`. */
+  --bg-app: var(--gray-50); /* App chrome: side navigation and the page canvas behind the top bar. */
+  --bg-sunken: var(--gray-50); /* Read-only values, code and identifier wells, the table toolbar strip, drop zones. */
+  --bg-raised: var(--gray-0); /* Overlays: menus, combobox lists, dialogs, drawers. Always with a shadow. */
+  --bg-hover: var(--gray-100); /* Hover on quiet buttons, nav items, menu options. */
+  --bg-hover-subtle: var(--gray-25); /* Hover on table rows and tree rows. */
+  --bg-inverse: var(--gray-900); /* Toasts and tooltips. Text: `text-inverse`. */
+  --bg-backdrop: rgba(17, 20, 22, 0.45); /* Dims the page behind a dialog or a drawer. */
+  --text-strong: var(--gray-950); /* Page titles, section headings, the item name. On any `bg-*` surface. */
+  --text: var(--gray-800); /* Body text, table cells, values. On `bg-surface`, `bg-app`, `bg-sunken`, `bg-raised`, `accent-soft`. */
+  --text-muted: var(--gray-600); /* Labels in fact lists, hints, column headers, timestamps. Holds 4.5:1 on `bg-surface`, `bg-app`, `bg-sunken`, `bg-raised`, `bg-hover`, `accent-soft`. */
+  --text-disabled: var(--gray-400); /* Disabled controls only (exempt from contrast rules). Never for content people must read. */
+  --text-inverse: var(--gray-0); /* Text on `bg-inverse` (toast, tooltip). */
+  --text-link: var(--teal-700); /* Links to items, people, teams. On `bg-surface`, `bg-app`, `bg-sunken`, `bg-raised`, `accent-soft`. */
+  --text-link-hover: var(--teal-800); /* Link hover (with underline). */
+  --accent: var(--teal-600); /* The one accent: primary button fill, checked checkbox and radio, switch on, current tab underline, current nav marker. Never for text on surfaces (use `text-link`). */
+  --accent-hover: var(--teal-700); /* Primary button hover and pressed. */
+  --accent-soft: var(--teal-50); /* Selected table rows, current nav item, selected tree row, selected option. */
+  --accent-soft-hover: var(--teal-100); /* Hover on a selected row. */
+  --text-on-accent: var(--gray-0); /* Text and icons on an `accent` fill (primary button, checked box tick). */
+  --focus-ring: var(--teal-700); /* Keyboard focus: 2px solid ring with a 2px gap, on every surface. */
+  --border-subtle: var(--gray-100); /* Dividers between table rows and list rows. Decoration only. */
+  --border: var(--gray-200); /* Section separators, panel and table edges, page header rule. */
+  --border-control: var(--gray-500); /* Edges of inputs, selects, checkboxes, secondary buttons. 3:1 on `bg-surface`, `bg-raised`. */
+  --border-control-hover: var(--gray-700); /* Input and checkbox edge on hover. */
+  --error-text: #b3261e; /* Error messages, field errors, "Ended" end of support, failed status text. On `bg-surface`, `bg-raised` and `error-bg`. */
+  --error-bg: #fdeceb; /* Soft background of error pills, messages and banners. */
+  --error-border: #eba7a1; /* Edge of error messages and banners; invalid field edge uses `error-fill`. */
+  --error-fill: #c8291d; /* Error icons, invalid field edge, danger button fill, CVE match marker in the graph. */
+  --text-on-error: var(--gray-0); /* Text on `error-fill` (danger button). */
+  --warning-text: #8a4a00; /* Warning messages, "Ends soon". On `bg-surface`, `bg-raised` and `warning-bg`. */
+  --warning-bg: #fcf2e1; /* Soft background of warning pills, messages and banners. */
+  --warning-border: #e6c184; /* Edge of warning messages and banners. */
+  --warning-fill: #b86200; /* Warning icons. */
+  --success-text: #1d6b37; /* Success text in toasts and messages. On `bg-surface`, `bg-raised` and `success-bg`. */
+  --success-bg: #e8f4ec; /* Soft background of success messages. */
+  --success-border: #a6d5b4; /* Edge of success messages. */
+  --success-fill: #25803f; /* Success icons. */
+  --info-text: #1c56a0; /* Info messages and the "as of" banner. On `bg-surface`, `bg-raised` and `info-bg`. */
+  --info-bg: #eaf1fb; /* Soft background of info messages and banners. */
+  --info-border: #a8c4ec; /* Edge of info messages and banners. */
+  --info-fill: #2a68c0; /* Info icons. */
+  --crit-low: var(--gray-500); /* Low criticality: 1 of 4 segments filled. */
+  --crit-medium: var(--gray-700); /* Medium criticality: 2 of 4 segments filled. */
+  --crit-high: #c27000; /* High criticality: 3 of 4 segments filled. Kept apart from `crit-critical` by lightness so the two read apart in stacked charts, also with colour-blindness. */
+  --crit-critical: #a51d16; /* Critical criticality: 4 of 4 segments filled, label in `text-strong` 600. */
+  --crit-track: var(--gray-200); /* Empty segments of the criticality meter. */
+  --data-1: var(--teal-600); /* Chart series 1 and the only series of a single-series chart. */
+  --data-2: var(--gray-500); /* Chart series 2, comparison or previous period. */
+  --data-grid: var(--gray-100); /* Chart gridlines. */
+  --graph-edge: var(--gray-500); /* Impact graph edges and arrowheads. */
+  --graph-node: var(--gray-0); /* Impact graph node fill. Edge: `border-control`. */
+  --graph-root: var(--accent-soft); /* Impact graph root node fill; its edge is `accent`, 2px. */
+  --shadow-1: 0 1px 2px rgba(17, 20, 22, 0.08), 0 4px 12px rgba(17, 20, 22, 0.10); /* Small overlays above the page: menus, combobox and select lists, date popups, tooltips, toasts. */
+  --shadow-2: 0 2px 4px rgba(17, 20, 22, 0.08), 0 12px 32px rgba(17, 20, 22, 0.18); /* Modal layers: dialogs and drawers. Nothing in the page flow casts a shadow. */
+}
+[data-theme="dark"] {
+  --bg-surface: var(--gray-900);
+  --bg-app: var(--gray-950);
+  --bg-sunken: var(--gray-950);
+  --bg-raised: var(--gray-850);
+  --bg-hover: var(--gray-800);
+  --bg-hover-subtle: #1d2224;
+  --bg-inverse: var(--gray-100);
+  --bg-backdrop: rgba(0, 0, 0, 0.6);
+  --text-strong: #f2f4f4;
+  --text: #dfe3e4;
+  --text-muted: var(--gray-300);
+  --text-disabled: var(--gray-600);
+  --text-inverse: var(--gray-950);
+  --text-link: var(--teal-300);
+  --text-link-hover: var(--teal-200);
+  --accent: var(--teal-400);
+  --accent-hover: var(--teal-300);
+  --accent-soft: var(--teal-950);
+  --accent-soft-hover: var(--teal-900);
+  --text-on-accent: var(--gray-950);
+  --focus-ring: var(--teal-300);
+  --border-subtle: #262c2f;
+  --border: var(--gray-700);
+  --border-control: var(--gray-400);
+  --border-control-hover: var(--gray-300);
+  --error-text: #ff9b8f;
+  --error-bg: #3b1614;
+  --error-border: #7d2b25;
+  --error-fill: #f26b60;
+  --text-on-error: var(--gray-950);
+  --warning-text: #f2b766;
+  --warning-bg: #33250e;
+  --warning-border: #6b4b14;
+  --warning-fill: #e39a35;
+  --success-text: #86d6a0;
+  --success-bg: #112a1b;
+  --success-border: #2b5a3b;
+  --success-fill: #52bd74;
+  --info-text: #93bdf5;
+  --info-bg: #14233a;
+  --info-border: #2d4c7a;
+  --info-fill: #6ea3ec;
+  --crit-low: #646d70;
+  --crit-medium: #a3acae;
+  --crit-high: #f3bd55;
+  --crit-critical: #ef5b52;
+  --crit-track: var(--gray-700);
+  --data-1: var(--teal-300);
+  --data-2: var(--gray-400);
+  --data-grid: #2a3134;
+  --graph-edge: var(--gray-400);
+  --graph-node: var(--gray-850);
+  --graph-root: var(--accent-soft);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow-2: 0 2px 4px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+:root {
+  --space-1: 4px; /* Icon to text gap, pill padding, gap inside a criticality meter. */
+  --space-2: 8px; /* Gap between buttons, between chips, cell padding (compact), label to control. */
+  --space-3: 12px; /* Cell padding (comfortable), control padding, gap between fields in a row. */
+  --space-4: 16px; /* Padding of menus, messages, drawer sections; gap between form fields. */
+  --space-5: 20px; /* Gap between the page header and the content. */
+  --space-6: 24px; /* Page side padding, padding of dialogs and drawers. */
+  --space-8: 32px; /* Gap between sections of a page. */
+  --space-10: 40px; /* Gap between the main column and the side facts column. */
+  --space-12: 48px; /* Top padding of empty states. */
+  --space-16: 64px; /* Large empty states and print margins. */
+  --radius-sm: 2px; /* Checkboxes, criticality segments, chart bars, code wells. */
+  --radius-md: 4px; /* Buttons, inputs, selects, chips, pills, messages, tooltips. */
+  --radius-lg: 6px; /* Overlays: menus, dialogs, drawers edge, toasts, graph nodes. */
+  --radius-full: 999px; /* Switch track and thumb, the spinner. Nothing else. */
+  --stroke-1: 1px; /* Every border, divider, table rule, control edge. */
+  --stroke-2: 2px; /* Focus ring width, current tab underline, graph root edge, invalid field edge. */
+  --focus-offset: 2px; /* Gap between a control and its focus ring. */
+  --control-sm: 28px; /* Height of small buttons and inputs in toolbars, filter chips, table actions. */
+  --control-md: 32px; /* Default height of buttons, inputs, selects. */
+  --control-lg: 40px; /* Height of the global search field and of buttons in empty states. */
+  --row-compact: 32px; /* Table row height in compact density (default). */
+  --row-comfortable: 40px; /* Table row height in comfortable density. */
+  --icon-sm: 14px; /* Icons inside small controls and pills. */
+  --icon-md: 16px; /* Default icon size beside text. */
+  --icon-lg: 20px; /* Icons in messages, banners, empty states, icon-only buttons in the top bar. */
+  --topbar-height: 48px; /* Height of the top bar. */
+  --sidenav-width: 248px; /* Width of the side navigation: room for French labels 30% longer. Hidden, not collapsed to a rail. */
+  --side-column: 320px; /* Width of the side facts column on detail pages. */
+  --drawer-width: 480px; /* Width of the side panel (drawer). */
+  --dialog-sm: 440px; /* Width of confirm dialogs. */
+  --dialog-md: 640px; /* Width of dialogs with a form or a preview list. */
+  --content-form: 720px; /* Max width of form pages. */
+  --content-detail: 1440px; /* Max width of detail pages (main and side columns). */
+  --content-list: 1920px; /* Max width of list pages: tables use the full screen. */
+  --content-prose: 680px; /* Max width of Markdown descriptions and help text. */
+  --z-sticky: 10; /* Sticky table headers and sticky page header. */
+  --z-shell: 20; /* Top bar and side navigation. */
+  --z-dropdown: 30; /* Menus, select and combobox lists, date popups, tooltips. */
+  --z-drawer: 40; /* Side panel and its backdrop. */
+  --z-dialog: 50; /* Dialogs and their backdrop. */
+  --z-toast: 60; /* Toasts, above dialogs so the result of a dialog action stays visible. */
+  --z-skip: 70; /* The skip link, above everything. */
+  --duration-fast: 100ms; /* Hover and pressed colour changes, checkbox tick. */
+  --duration-base: 160ms; /* Expand and collapse in trees and nav groups, menus opening, switch thumb. */
+  --duration-slow: 220ms; /* Drawer slide, toast entry. The longest motion in Cairn. */
+  --delay-loading: 300ms; /* Wait before showing a skeleton or a spinner. Faster loads show nothing. */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1); /* Everything that enters or changes state. */
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1); /* Overlays leaving. */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
+  --text-t-display: 600 28px/36px var(--font-sans); /* Number tiles on overview pages and the printed report title. Never for page titles. */
+  --text-t-page-title: 600 20px/28px var(--font-sans); /* The h1 in the page header. One per page. */
+  --text-t-section-title: 600 16px/24px var(--font-sans); /* h2: sections inside a page or a tab, dialog titles, drawer titles. */
+  --text-t-subsection-title: 600 14px/20px var(--font-sans); /* h3: groups inside a section, fact list group labels. */
+  --text-t-body: 400 14px/20px var(--font-sans); /* Default for everything: body, table cells, controls, values. */
+  --text-t-body-strong: 600 14px/20px var(--font-sans); /* Item names in a row, emphasis inside text. Not for whole paragraphs. */
+  --text-t-small: 400 13px/18px var(--font-sans); /* Column headers, secondary lines in a row, timeline meta, breadcrumbs, tabs in compact areas. */
+  --text-t-caption: 400 12px/16px var(--font-sans); /* Field hints, chart axis labels, pill text, counts beside nav items. Never smaller. */
+  --text-t-mono: 400 13px/20px var(--font-mono); /* Only CVE ids, versions, IP addresses, hostnames shown as identifiers, serial numbers. Never for labels or headings. */
+}
+.t-display {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.t-page-title {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.t-section-title {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.t-subsection-title {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.t-body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.t-body-strong {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.t-small {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.t-caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.t-mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}

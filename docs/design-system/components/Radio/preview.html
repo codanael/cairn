@@ -1,0 +1,30 @@
+<!-- @dsCard group="Forms" height=170 subtitle="One choice from a few. Arrow keys move inside the group." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Radio — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-cols">
+  <fieldset class="c-choices">
+    <legend>Export format</legend>
+    <label class="c-check"><input class="c-radio" type="radio" name="fmt" checked><span>CSV</span><span class="c-check__hint">Opens in a spreadsheet. One row per item.</span></label>
+    <label class="c-check"><input class="c-radio" type="radio" name="fmt"><span>PDF report</span></label>
+    <label class="c-check"><input class="c-radio" type="radio" name="fmt" disabled><span>JSON (ask your Cairn administrator)</span></label>
+  </fieldset>
+  <fieldset class="c-choices c-choices--inline">
+    <legend>Relationship direction</legend>
+    <label class="c-check"><input class="c-radio" type="radio" name="dir" checked><span>Depends on</span></label>
+    <label class="c-check"><input class="c-radio" type="radio" name="dir"><span>Used by</span></label>
+  </fieldset>
+</div>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!-- @dsCard group="Actions" height=330 subtitle="Primary, secondary, quiet, danger; icon button; button group; states" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Button — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-stack">
+  <div><div class="p-label">Variants</div>
+    <div class="p-row">
+      <button class="c-btn c-btn--primary">Save</button>
+      <button class="c-btn">Cancel</button>
+      <button class="c-btn c-btn--quiet"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/> <path d="M12 5v14"/></svg>Add relationship</button>
+      <button class="c-btn c-btn--danger">Delete item</button>
+    </div></div>
+  <div><div class="p-label">States: disabled, loading (after 300 ms), small</div>
+    <div class="p-row">
+      <button class="c-btn c-btn--primary" disabled>Save</button>
+      <button class="c-btn" aria-disabled="true">Export</button>
+      <button class="c-btn c-btn--primary" aria-busy="true"><span class="c-spinner" aria-hidden="true"></span>Saving</button>
+      <button class="c-btn c-btn--sm"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/> <polyline points="7 10 12 15 17 10"/> <line x1="12" x2="12" y1="15" y2="3"/></svg>Export</button>
+      <button class="c-btn c-btn--sm c-btn--quiet">Clear all</button>
+    </div></div>
+  <div><div class="p-label">Icon buttons (name shown as a tooltip on hover and focus)</div>
+    <div class="p-row">
+      <span class="c-tooltip-anchor"><button class="c-btn c-btn--icon" aria-label="More actions"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/> <circle cx="19" cy="12" r="1"/> <circle cx="5" cy="12" r="1"/></svg></button><span class="c-tooltip" aria-hidden="true">More actions</span></span>
+      <span class="c-tooltip-anchor"><button class="c-btn c-btn--quiet c-btn--icon" aria-label="Copy IP address"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button><span class="c-tooltip" aria-hidden="true">Copy IP address</span></span>
+      <span class="c-tooltip-anchor"><button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" aria-label="Close"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button><span class="c-tooltip" aria-hidden="true">Close</span></span>
+    </div></div>
+  <div><div class="p-label">Button group (one choice pressed)</div>
+    <div class="c-btn-group" role="group" aria-label="Row density">
+      <button class="c-btn c-btn--sm" aria-pressed="true">Compact</button>
+      <button class="c-btn c-btn--sm" aria-pressed="false">Comfortable</button>
+    </div></div>
+</div>
+<script>
+document.querySelectorAll('.c-btn-group').forEach(function (g) {
+  g.addEventListener('click', function (e) {
+    var b = e.target.closest('.c-btn'); if (!b) return;
+    g.querySelectorAll('.c-btn').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+  });
+});
+</script>
+</body>
+</html>

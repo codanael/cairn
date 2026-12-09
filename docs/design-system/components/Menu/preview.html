@@ -1,0 +1,40 @@
+<!-- @dsCard group="Overlays" height=300 subtitle="Secondary actions behind 'More actions' and the user menu. Arrow keys, Home, End, Escape." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Menu — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }.p-hold { height: 260px; display: flex; align-items: flex-start; gap: 48px; justify-content: flex-end; padding-right: 220px; }
+</style>
+</head>
+<body>
+<div class="p-hold">
+  <span class="c-menu-anchor">
+    <button class="c-btn c-btn--icon" id="mb" aria-label="More actions" aria-haspopup="menu" aria-expanded="true" aria-controls="mm"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/> <circle cx="19" cy="12" r="1"/> <circle cx="5" cy="12" r="1"/></svg></button>
+    <ul class="c-menu" id="mm" role="menu" aria-labelledby="mb">
+      <li role="none"><button class="c-menu__item" role="menuitem" tabindex="-1"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Duplicate item</button></li>
+      <li role="none"><button class="c-menu__item" role="menuitem" tabindex="-1"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/> <polyline points="7 10 12 15 17 10"/> <line x1="12" x2="12" y1="15" y2="3"/></svg>Export as CSV</button></li>
+      <li role="none"><button class="c-menu__item" role="menuitem" tabindex="-1"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/> <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/> <rect x="6" y="14" width="12" height="8" rx="1"/></svg>Print<span class="c-menu__end">Ctrl P</span></button></li>
+      <li role="none"><button class="c-menu__item" role="menuitem" tabindex="-1" aria-disabled="true">Move to another organization</button></li>
+      <li role="separator" class="c-menu__sep"></li>
+      <li role="none"><button class="c-menu__item c-menu__item--danger" role="menuitem" tabindex="-1"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18"/> <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/> <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/> <line x1="10" x2="10" y1="11" y2="17"/> <line x1="14" x2="14" y1="11" y2="17"/></svg>Delete item</button></li>
+    </ul>
+  </span>
+</div>
+<script>
+var items = Array.prototype.slice.call(document.querySelectorAll('#mm [role="menuitem"]')), menu = document.getElementById('mm'), btn = document.getElementById('mb');
+menu.addEventListener('keydown', function (e) {
+  var i = items.indexOf(document.activeElement), n = items.length;
+  var k = { ArrowDown: i + 1, ArrowUp: i - 1 + n, Home: 0, End: n - 1 }[e.key];
+  if (k !== undefined) { e.preventDefault(); items[k % n].focus(); }
+  if (e.key === 'Escape') { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); }
+});
+btn.addEventListener('click', function () { menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', !menu.hidden); if (!menu.hidden) items[0].focus(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!-- @dsCard group="Navigation" height=200 subtitle="In-page views. Arrow keys move, Home and End jump, focus follows selection." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabs — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="c-tabs" role="tablist" aria-label="Item views">
+  <button class="c-tab" role="tab" id="t1" aria-controls="p1" aria-selected="true">Overview</button>
+  <button class="c-tab" role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1">Relationships <span class="c-tab__count">18</span></button>
+  <button class="c-tab" role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1">Impact <span class="c-tab__count">6</span></button>
+  <button class="c-tab" role="tab" id="t4" aria-controls="p4" aria-selected="false" tabindex="-1">History</button>
+</div>
+<div class="c-tabpanel" role="tabpanel" id="p1" aria-labelledby="t1" tabindex="0"><h2 class="c-tabpanel__print-title">Overview</h2><p>Facts, attributes and description.</p></div>
+<div class="c-tabpanel" role="tabpanel" id="p2" aria-labelledby="t2" tabindex="0" hidden><h2 class="c-tabpanel__print-title">Relationships</h2><p>18 relationships: 7 depends on, 11 used by.</p></div>
+<div class="c-tabpanel" role="tabpanel" id="p3" aria-labelledby="t3" tabindex="0" hidden><h2 class="c-tabpanel__print-title">Impact</h2><p>6 business services depend on this item.</p></div>
+<div class="c-tabpanel" role="tabpanel" id="p4" aria-labelledby="t4" tabindex="0" hidden><h2 class="c-tabpanel__print-title">History</h2><p>Changes, newest first.</p></div>
+<div style="margin-top:24px"><div class="p-label">Small, inside a section</div>
+<div class="c-tabs c-tabs--sm" role="tablist" aria-label="Relationship direction"><button class="c-tab" role="tab" aria-selected="true">Depends on <span class="c-tab__count">7</span></button><button class="c-tab" role="tab" aria-selected="false" tabindex="-1">Used by <span class="c-tab__count">11</span></button></div></div>
+<script>
+document.querySelectorAll('[role="tablist"]').forEach(function (list) {
+  var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+  function select(t) {
+    tabs.forEach(function (x) {
+      var on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1;
+      var p = x.getAttribute('aria-controls'); if (p) document.getElementById(p).hidden = !on;
+    });
+    t.focus();
+  }
+  list.addEventListener('click', function (e) { var t = e.target.closest('[role="tab"]'); if (t) select(t); });
+  list.addEventListener('keydown', function (e) {
+    var i = tabs.indexOf(document.activeElement), n = tabs.length;
+    var k = { ArrowRight: i + 1, ArrowLeft: i - 1 + n, Home: 0, End: n - 1 }[e.key];
+    if (k === undefined) return; e.preventDefault(); select(tabs[k % n]);
+  });
+});
+</script>
+</body>
+</html>

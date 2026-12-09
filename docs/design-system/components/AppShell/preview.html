@@ -1,0 +1,113 @@
+<!-- @dsCard group="Layout" height=600 width=1280 subtitle="Side navigation in groups, top bar with search, organization scope and user menu" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AppShell — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+body { padding: 0; }
+.c-shell { min-height: 600px; height: 600px; }
+.p-scope { width: 260px; }
+
+</style>
+</head>
+<body>
+<a class="c-skip-link" href="#main">Skip to content</a>
+<div class="c-shell">
+  <nav class="c-sidenav" aria-label="Main">
+    <a class="c-sidenav__brand" href="#"><svg class="c-sidenav__mark" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</a>
+    <div class="c-sidenav__body">
+      <div class="c-nav__group">
+        <ul class="c-nav__list">
+          <li><a class="c-nav__link" href="#">Overview</a></li>
+          <li><a class="c-nav__link" href="#">Search</a></li>
+        </ul>
+      </div>
+      <div class="c-nav__group">
+        <button class="c-nav__group-toggle" aria-expanded="true"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>Risk</button>
+        <ul class="c-nav__list">
+          <li><a class="c-nav__link" href="#">Vulnerabilities <span class="c-nav__count">14</span></a></li>
+          <li><a class="c-nav__link" href="#">Exposure</a></li>
+          <li><a class="c-nav__link" href="#">End of support</a></li>
+          <li><a class="c-nav__link" href="#">Reports</a></li>
+        </ul>
+      </div>
+      <div class="c-nav__group">
+        <button class="c-nav__group-toggle" aria-expanded="true"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>Inventory</button>
+        <ul class="c-nav__list">
+          <li><a class="c-nav__link" href="#" aria-current="page">Configuration items</a></li>
+          <li><a class="c-nav__link" href="#">Business services</a></li>
+          <li><a class="c-nav__link" href="#">Applications</a></li>
+          <li><a class="c-nav__link" href="#">Product models</a></li>
+          <li><a class="c-nav__link" href="#">Locations</a></li>
+        </ul>
+      </div>
+      <div class="c-nav__group">
+        <button class="c-nav__group-toggle" aria-expanded="false"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>People</button>
+        <ul class="c-nav__list">
+          <li><a class="c-nav__link" href="#">Organizations</a></li>
+          <li><a class="c-nav__link" href="#">Teams</a></li>
+          <li><a class="c-nav__link" href="#">People</a></li>
+        </ul>
+      </div>
+      <div class="c-nav__group">
+        <button class="c-nav__group-toggle" aria-expanded="false"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>Data sources</button>
+        <ul class="c-nav__list">
+          <li><a class="c-nav__link" href="#">Imports</a></li>
+          <li><a class="c-nav__link" href="#">Sources</a></li>
+          <li><a class="c-nav__link" href="#">Jobs <span class="c-pill" style="margin-left:auto">2 failed</span></a></li>
+          <li><a class="c-nav__link" href="#">API log</a></li>
+        </ul>
+      </div>
+      <div class="c-nav__group">
+        <button class="c-nav__group-toggle" aria-expanded="false"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>Administration</button>
+        <ul class="c-nav__list">
+          <li><a class="c-nav__link" href="#">Data model</a></li>
+          <li><a class="c-nav__link" href="#">Lists</a></li>
+          <li><a class="c-nav__link" href="#">Rights</a></li>
+          <li><a class="c-nav__link" href="#">Access</a></li>
+          <li><a class="c-nav__link" href="#">Settings</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+  <header class="c-topbar">
+    <button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-wide" aria-label="Hide navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="18" height="18" x="3" y="3" rx="2"/> <path d="M9 3v18"/></svg></button>
+    <button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-narrow" aria-label="Open navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><line x1="4" x2="20" y1="12" y2="12"/> <line x1="4" x2="20" y1="6" y2="6"/> <line x1="4" x2="20" y1="18" y2="18"/></svg></button>
+    <div class="c-topbar__search" role="search">
+      <label class="u-sr-only" for="gs">Search items, people, CVEs</label>
+      <span class="c-input-wrap"><svg class="c-icon c-icon--start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/></svg><input id="gs" class="c-input" type="search" placeholder="Search items, people, CVEs"><kbd class="c-kbd">/</kbd></span>
+    </div>
+    <div class="c-topbar__end">
+      <button class="c-btn c-btn--quiet" aria-haspopup="dialog" aria-label="Organization scope: Retail Banking, Insurance"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/> <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/> <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/> <path d="M10 6h4"/> <path d="M10 10h4"/> <path d="M10 14h4"/> <path d="M10 18h4"/></svg><span>Retail Banking, Insurance</span><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="c-btn c-btn--quiet c-btn--icon" aria-haspopup="menu" aria-label="User menu: Marie Laurent"><svg class="c-icon c-icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <circle cx="12" cy="10" r="3"/> <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></button>
+    </div>
+  </header>
+  <main class="c-main" id="main" tabindex="-1">
+    <div class="c-page c-page--list">
+      <header class="c-page-header c-page-header--no-tabs">
+        <div class="c-page-header__row">
+          <div class="c-page-header__title"><h1 class="t-page-title">Configuration items</h1>
+            <p class="c-page-header__meta">4,812 items in Retail Banking and Insurance, plus shared IT infrastructure</p></div>
+          <div class="c-page-header__actions"><button class="c-btn"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/> <polyline points="7 10 12 15 17 10"/> <line x1="12" x2="12" y1="15" y2="3"/></svg>Export</button><button class="c-btn c-btn--primary"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/> <path d="M12 5v14"/></svg>Add item</button></div>
+        </div>
+      </header>
+      <p class="u-muted">Page content</p>
+    </div>
+  </main>
+</div>
+<script>
+document.querySelectorAll('.c-nav__group-toggle').forEach(function (b) {
+  b.addEventListener('click', function () { b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') === 'true' ? 'false' : 'true'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); document.getElementById('gs').focus(); }
+});
+</script>
+</body>
+</html>

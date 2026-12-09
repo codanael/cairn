@@ -1,0 +1,21 @@
+<!-- @dsCard group="Navigation" height=90 subtitle="Where the page sits. The last crumb is the current page, not a link." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Breadcrumb — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-stack">
+  <nav class="c-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="#">Configuration items</a></li><li><a href="#">Business services</a></li><li><span aria-current="page">Payments</span></li></ol></nav>
+  <nav class="c-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="#">Administration</a></li><li><a href="#">Data model</a></li><li><a href="#">Classes</a></li><li><span aria-current="page">Database instance with a very long class name that truncates</span></li></ol></nav>
+</div>
+</body>
+</html>

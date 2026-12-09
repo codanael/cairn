@@ -1,0 +1,43 @@
+<!-- @dsCard group="Forms" height=330 subtitle="Drop or choose a file; the chosen file; drag over; wrong file" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FileDrop — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-cols">
+  <div class="c-field">
+    <span class="c-field__label" id="fd-l">CSV file</span>
+    <div class="c-dropzone" id="dz">
+      <svg class="c-icon c-icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/> <polyline points="17 8 12 3 7 8"/> <line x1="12" x2="12" y1="3" y2="15"/></svg>
+      <p class="c-dropzone__title">Drop a CSV file here</p>
+      <p>or</p>
+      <input class="u-sr-only" type="file" id="fd" accept=".csv" aria-labelledby="fd-l fd-b">
+      <label class="c-btn c-btn--sm" for="fd" id="fd-b">Choose file</label>
+      <p class="c-field__hint">Up to 20 MB. First row: column names.</p>
+    </div>
+  </div>
+  <div class="p-stack">
+    <div><div class="p-label">File chosen</div>
+      <div class="c-file"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/> <polyline points="17 8 12 3 7 8"/> <line x1="12" x2="12" y1="3" y2="15"/></svg><div><div class="c-file__name">servers-paris-north.csv</div><div class="c-file__meta">1,204 rows · 312 kB</div></div><button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" aria-label="Remove servers-paris-north.csv"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></div></div>
+    <div><div class="p-label">Dragging a file over</div>
+      <div class="c-dropzone is-dragover" style="padding:16px"><p class="c-dropzone__title">Drop to import</p></div></div>
+    <div><div class="p-label">Wrong file</div>
+      <p class="c-field__error"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg><span>servers.xlsx is not a CSV file. Save it as CSV (comma separated) and drop it again.</span></p></div>
+  </div>
+</div>
+<script>
+var dz = document.getElementById('dz');
+['dragenter', 'dragover'].forEach(function (t) { dz.addEventListener(t, function (e) { e.preventDefault(); dz.classList.add('is-dragover'); }); });
+['dragleave', 'drop'].forEach(function (t) { dz.addEventListener(t, function (e) { e.preventDefault(); dz.classList.remove('is-dragover'); }); });
+</script>
+</body>
+</html>

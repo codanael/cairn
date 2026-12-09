@@ -1,0 +1,45 @@
+<!-- @dsCard group="Forms" height=520 subtitle="Label, hint, error, required mark, read-only value; form sections and sticky actions" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<form class="c-form" novalidate onsubmit="return false">
+  <p class="c-form__note">Fields marked * are required.</p>
+  <fieldset class="c-form__section">
+    <legend>Identity</legend>
+    <div class="c-form__row">
+      <div class="c-field">
+        <label class="c-field__label" for="f-name">Name<span class="c-field__req" aria-hidden="true">*</span></label>
+        <input class="c-input" id="f-name" required value="billing-db-prod-02">
+      </div>
+      <div class="c-field">
+        <label class="c-field__label" for="f-owner">Owner<span class="c-field__req" aria-hidden="true">*</span></label>
+        <input class="c-input" id="f-owner" required aria-invalid="true" aria-describedby="f-owner-err">
+        <p class="c-field__error" id="f-owner-err"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg><span>Choose an owner. Every critical item needs one person who answers for it.</span></p>
+      </div>
+    </div>
+    <div class="c-field">
+      <label class="c-field__label" for="f-ip">IP address</label>
+      <input class="c-input c-input--mono" id="f-ip" aria-describedby="f-ip-hint" value="10.42.8.17" style="max-width:240px">
+      <p class="c-field__hint" id="f-ip-hint">IPv4 or IPv6. Add more addresses on the Network tab.</p>
+    </div>
+    <div class="c-field">
+      <span class="c-field__label" id="f-os">Operating system</span>
+      <p class="c-field__value" aria-labelledby="f-os">Red Hat Enterprise Linux 9.4</p>
+      <p class="c-field__lock"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/> <path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Set by the vCenter sync. Change it in vCenter.</p>
+    </div>
+  </fieldset>
+  <div class="c-form__actions"><button class="c-btn c-btn--primary">Save item</button><button class="c-btn" type="button">Cancel</button></div>
+</form>
+</body>
+</html>

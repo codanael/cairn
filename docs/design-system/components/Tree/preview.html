@@ -1,0 +1,55 @@
+<!-- @dsCard group="Data" height=280 subtitle="Organizations, locations, classes. Up/Down move, Right opens, Left closes, Enter selects." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tree — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<ul class="c-tree" role="tree" aria-label="Locations" id="tree" style="max-width:420px">
+  <li role="treeitem" aria-expanded="true" aria-level="1" tabindex="-1"><div class="c-tree__row" style="--level:0"><span class="c-tree__toggle"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>France<span class="c-tree__count">3,904</span></div>
+    <ul role="group">
+      <li role="treeitem" aria-expanded="true" aria-level="2" tabindex="-1"><div class="c-tree__row" style="--level:1"><span class="c-tree__toggle"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>Paris North (DC1)<span class="c-tree__count">2,410</span></div>
+        <ul role="group">
+          <li role="treeitem" aria-level="3" aria-selected="true" tabindex="0"><div class="c-tree__row" style="--level:2"><span class="c-tree__toggle"></span>Room A, rack row 1 to 12<span class="c-tree__count">1,288</span></div></li>
+          <li role="treeitem" aria-level="3" aria-selected="false" tabindex="-1"><div class="c-tree__row" style="--level:2"><span class="c-tree__toggle"></span>Room B<span class="c-tree__count">1,122</span></div></li>
+        </ul></li>
+      <li role="treeitem" aria-expanded="false" aria-level="2" tabindex="-1"><div class="c-tree__row" style="--level:1"><span class="c-tree__toggle"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>Lyon East (DC2)<span class="c-tree__count">1,494</span></div>
+        <ul role="group"><li role="treeitem" aria-level="3" aria-selected="false" tabindex="-1"><div class="c-tree__row" style="--level:2"><span class="c-tree__toggle"></span>Hall 1<span class="c-tree__count">1,494</span></div></li></ul></li>
+    </ul></li>
+  <li role="treeitem" aria-expanded="false" aria-level="1" tabindex="-1"><div class="c-tree__row" style="--level:0"><span class="c-tree__toggle"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span>Cloud regions<span class="c-tree__count">908</span></div>
+    <ul role="group"><li role="treeitem" aria-level="2" aria-selected="false" tabindex="-1"><div class="c-tree__row" style="--level:1"><span class="c-tree__toggle"></span>eu-west-3<span class="c-tree__count">908</span></div></li></ul></li>
+</ul>
+<script>
+var tree = document.getElementById('tree');
+function items() { return Array.prototype.filter.call(tree.querySelectorAll('[role="treeitem"]'), function (li) { var p = li.parentNode.closest('[role="treeitem"]'); while (p) { if (p.getAttribute('aria-expanded') === 'false') return false; p = p.parentNode.closest('[role="treeitem"]'); } return true; }); }
+function focus(li) { tree.querySelectorAll('[role="treeitem"]').forEach(function (x) { x.tabIndex = -1; }); li.tabIndex = 0; li.focus(); }
+function select(li) { tree.querySelectorAll('[aria-selected]').forEach(function (x) { x.setAttribute('aria-selected', 'false'); }); if (li.hasAttribute('aria-selected')) li.setAttribute('aria-selected', 'true'); }
+tree.addEventListener('keydown', function (e) {
+  var li = e.target.closest('[role="treeitem"]'), v = items(), i = v.indexOf(li), ex = li.getAttribute('aria-expanded');
+  switch (e.key) {
+    case 'ArrowDown': if (v[i + 1]) focus(v[i + 1]); break;
+    case 'ArrowUp': if (v[i - 1]) focus(v[i - 1]); break;
+    case 'ArrowRight': if (ex === 'false') li.setAttribute('aria-expanded', 'true'); else if (ex === 'true') focus(li.querySelector('[role="treeitem"]')); break;
+    case 'ArrowLeft': if (ex === 'true') li.setAttribute('aria-expanded', 'false'); else { var p = li.parentNode.closest('[role="treeitem"]'); if (p) focus(p); } break;
+    case 'Home': focus(v[0]); break;
+    case 'End': focus(v[v.length - 1]); break;
+    case 'Enter': case ' ': if (ex) li.setAttribute('aria-expanded', ex === 'true' ? 'false' : 'true'); else select(li); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+tree.addEventListener('click', function (e) {
+  var li = e.target.closest('[role="treeitem"]'); if (!li) return; e.stopPropagation(); focus(li);
+  var ex = li.getAttribute('aria-expanded'); if (ex) li.setAttribute('aria-expanded', ex === 'true' ? 'false' : 'true'); else select(li);
+});
+</script>
+</body>
+</html>

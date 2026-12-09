@@ -1,0 +1,53 @@
+<!-- @dsCard group="Forms" height=330 subtitle="Write and Preview views over one text area" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MarkdownEditor — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="c-field">
+  <span class="c-field__label" id="md-l">Description</span>
+  <div class="c-md">
+    <div class="c-md__bar">
+      <div class="c-tabs c-tabs--sm" role="tablist" aria-labelledby="md-l">
+        <button class="c-tab" role="tab" id="md-w" aria-controls="md-wp" aria-selected="true">Write</button>
+        <button class="c-tab" role="tab" id="md-p" aria-controls="md-pp" aria-selected="false" tabindex="-1">Preview</button>
+      </div>
+      <span class="c-md__help">Markdown: **bold**, _italic_, `code`, - lists, [link](url)</span>
+    </div>
+    <div role="tabpanel" id="md-wp" aria-labelledby="md-w"><textarea class="c-textarea" aria-labelledby="md-l" id="md-t">Primary **PostgreSQL** database for card billing.
+
+- Replicated to `billing-db-prod-03` (Lyon East)
+- Runbook: [DBA wiki](https://wiki.example/dba)</textarea></div>
+    <div role="tabpanel" id="md-pp" aria-labelledby="md-p" class="c-md__preview c-prose" hidden></div>
+  </div>
+</div>
+<script>
+var tabs = document.querySelectorAll('.c-md [role="tab"]'), ta = document.getElementById('md-t'), pv = document.getElementById('md-pp');
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function md(s) {
+  return esc(s).split(/\n{2,}/).map(function (b) {
+    var inl = function (t) { return t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/_(.+?)_/g, '<em>$1</em>').replace(/`(.+?)`/g, '<code>$1</code>').replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>'); };
+    if (/^- /.test(b)) return '<ul>' + b.split('\n').map(function (l) { return '<li>' + inl(l.replace(/^- /, '')) + '</li>'; }).join('') + '</ul>';
+    return '<p>' + inl(b) + '</p>';
+  }).join('');
+}
+tabs.forEach(function (t, i) {
+  t.addEventListener('click', function () {
+    tabs.forEach(function (x, j) { x.setAttribute('aria-selected', i === j); x.tabIndex = i === j ? 0 : -1; });
+    document.getElementById('md-wp').hidden = i !== 0; pv.hidden = i !== 1;
+    if (i === 1) pv.innerHTML = md(ta.value);
+  });
+  t.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { var o = tabs[1 - i]; o.click(); o.focus(); } });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!-- @dsCard group="Data" height=290 subtitle="Search, one chip per active filter, Add filter, Clear all" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FilterBar — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }.p-hold { min-height: 250px; }
+</style>
+</head>
+<body>
+<div class="p-hold">
+<div class="c-filterbar" role="group" aria-label="Filters">
+  <span class="c-input-wrap c-filterbar__search"><svg class="c-icon c-icon--start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/></svg><input class="c-input c-input--sm" type="search" placeholder="Filter by name or IP" aria-label="Filter by name or IP"></span>
+  <span class="c-filter"><button class="c-filter__edit" aria-haspopup="dialog"><span class="c-filter__name">Criticality:</span><span class="c-filter__value">High, Critical</span></button><button class="c-filter__remove" aria-label="Remove filter Criticality"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></span>
+  <span class="c-filter"><button class="c-filter__edit" aria-haspopup="dialog"><span class="c-filter__name">Class:</span><span class="c-filter__value">Database</span></button><button class="c-filter__remove" aria-label="Remove filter Class"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></span>
+  <span class="c-filter"><button class="c-filter__edit" aria-haspopup="dialog"><span class="c-filter__name">End of support:</span><span class="c-filter__value">Ended, Ends soon</span></button><button class="c-filter__remove" aria-label="Remove filter End of support"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></span>
+  <span class="c-menu-anchor">
+    <button class="c-btn c-btn--sm c-btn--quiet" aria-haspopup="menu" aria-expanded="true" aria-controls="af"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/> <path d="M12 5v14"/></svg>Add filter</button>
+    <ul class="c-menu c-menu--start" id="af" role="menu" aria-label="Add filter">
+      <li role="none"><button class="c-menu__item" role="menuitem">Organization</button></li>
+      <li role="none"><button class="c-menu__item" role="menuitem">Owner</button></li>
+      <li role="none"><button class="c-menu__item" role="menuitem">Location</button></li>
+      <li role="none"><button class="c-menu__item" role="menuitem">Product model</button></li>
+      <li role="none"><button class="c-menu__item" role="menuitem">Open CVEs</button></li>
+    </ul>
+  </span>
+  <button class="c-btn c-btn--sm c-btn--quiet">Clear all</button>
+</div>
+</div>
+</body>
+</html>

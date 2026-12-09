@@ -1,0 +1,25 @@
+<!-- @dsCard group="Forms" height=400 subtitle="Text field and text area: default, hover, focus, read-only, disabled, error" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TextField — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-cols">
+  <div class="c-field"><label class="c-field__label" for="a">Hostname</label><input class="c-input c-input--mono" id="a" placeholder="par1-vm-0000"></div>
+  <div class="c-field"><label class="c-field__label" for="b">Serial number</label><input class="c-input c-input--mono" id="b" value="CZ2341LKQ7" readonly><p class="c-field__hint">Read-only: set by the hardware inventory.</p></div>
+  <div class="c-field"><label class="c-field__label" for="c">Asset tag</label><input class="c-input" id="c" value="Not used in Lyon East" disabled></div>
+  <div class="c-field"><label class="c-field__label" for="d">Version</label><input class="c-input c-input--mono" id="d" value="14,11" aria-invalid="true" aria-describedby="d-e"><p class="c-field__error" id="d-e"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg><span>Use dots between numbers, for example 14.11.</span></p></div>
+  <div class="c-field"><label class="c-field__label" for="s">Small, in a toolbar</label><span class="c-input-wrap"><svg class="c-icon c-icon--start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/></svg><input class="c-input c-input--sm" id="s" type="search" placeholder="Filter by name"></span></div>
+  <div class="c-field" style="grid-column: 1 / -1"><label class="c-field__label" for="e">Note for the security team</label><textarea class="c-textarea" id="e" maxlength="500" aria-describedby="e-c">Patched on 2026-06-03 during the planned window.</textarea><p class="c-counter" id="e-c">48 of 500 characters</p></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!-- @dsCard group="Data" height=140 subtitle="Before and after for one long value. Removed and added parts are marked, not only coloured." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Diff — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="c-diff" role="group" aria-label="Changes to Description">
+  <div class="c-diff__col"><div class="c-diff__head">Before · 2026-11-30 09:12 UTC</div>
+    <div class="c-diff__body">Primary database for card billing. Replicated to <del><span class="u-sr-only">removed: </span>billing-db-prod-01</del> in <del><span class="u-sr-only">removed: </span>Paris North</del>.</div></div>
+  <div class="c-diff__col"><div class="c-diff__head">After · 2026-12-08 14:32 UTC</div>
+    <div class="c-diff__body">Primary <ins><span class="u-sr-only">added: </span>PostgreSQL </ins>database for card billing. Replicated to <ins><span class="u-sr-only">added: </span>billing-db-prod-03</ins> in <ins><span class="u-sr-only">added: </span>Lyon East</ins>.</div></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!-- @dsCard group="Feedback" height=190 subtitle="Skeleton for content with a known shape, spinner for the rest. Shown only after 300 ms." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loading — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-cols">
+  <div><div class="p-label">Skeleton: fact list</div>
+    <div aria-busy="true" aria-label="Loading facts" class="c-delayed" style="display:grid;grid-template-columns:120px 1fr;gap:12px 16px">
+      <span class="c-skeleton" style="width:70%"></span><span class="c-skeleton" style="width:55%"></span>
+      <span class="c-skeleton" style="width:60%"></span><span class="c-skeleton" style="width:35%"></span>
+      <span class="c-skeleton" style="width:80%"></span><span class="c-skeleton" style="width:65%"></span>
+      <span class="c-skeleton" style="width:50%"></span><span class="c-skeleton" style="width:45%"></span></div></div>
+  <div><div class="p-label">Spinner with words</div>
+    <div class="c-loading c-delayed" role="status"><span class="c-spinner" aria-hidden="true"></span>Computing impact for 6 business services</div>
+    <div class="p-label" style="margin-top:16px">In a button</div>
+    <button class="c-btn c-btn--primary" aria-busy="true" aria-disabled="true"><span class="c-spinner" aria-hidden="true"></span>Importing</button></div>
+</div>
+</body>
+</html>

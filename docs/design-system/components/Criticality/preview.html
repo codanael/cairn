@@ -1,0 +1,27 @@
+<!-- @dsCard group="Status" height=110 subtitle="Business criticality: label plus a 4-step meter. Readable without colour by the word and the number of bars." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Criticality — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-stack">
+  <div class="p-row" style="gap:28px">
+    <span class="c-crit" data-level="1"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Low</span></span>
+    <span class="c-crit" data-level="2"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Medium</span></span>
+    <span class="c-crit" data-level="3"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">High</span></span>
+    <span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical</span></span>
+    <span class="c-crit c-crit--none" data-level="0"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Not set</span></span>
+  </div>
+  <p class="u-muted">Low and Medium stay grey: only High and Critical ask for attention.</p>
+</div>
+</body>
+</html>

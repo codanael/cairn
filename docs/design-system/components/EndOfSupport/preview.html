@@ -1,0 +1,23 @@
+<!-- @dsCard group="Status" height=150 subtitle="Plain text with the date. Only Ended uses the error colour." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EndOfSupport — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<dl class="c-facts" style="--facts-label: 220px; max-width: 520px">
+  <dt>PostgreSQL 16.4</dt><dd><span class="c-eos"><span class="c-eos__state">Supported</span><time class="c-eos__date">2028-11-09</time></span></dd>
+  <dt>Windows Server 2016</dt><dd><span class="c-eos"><span class="c-eos__state">Ends soon</span><time class="c-eos__date">2027-01-12</time></span></dd>
+  <dt>PostgreSQL 14.11</dt><dd><span class="c-eos c-eos--ended"><span class="c-eos__state">Ended</span><time class="c-eos__date">2026-11-12</time></span></dd>
+  <dt>In-house billing engine</dt><dd><span class="c-eos c-eos--unknown"><span class="c-eos__state">Not known</span></span></dd>
+</dl>
+</body>
+</html>
