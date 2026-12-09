@@ -51,7 +51,9 @@ the answer.
 
 Both SHALL walk the full graph and SHALL show a CI of an organization the
 caller may not read only as a count (`hidden`), a null id in a path, or a
-graph node without id, name or class. A hidden CI SHALL answer 404.
+graph node without id, name or class. The graph SHALL keep such a node only
+when it lies on the path of a readable node it keeps; every other hidden CI
+is only counted. A hidden CI SHALL answer 404.
 
 #### Scenario: AC5 a unit's application depends on another unit
 
@@ -61,6 +63,12 @@ graph node without id, name or class. A hidden CI SHALL answer 404.
 - **THEN** the shared server is listed at depth 3 with null ids in between,
   `hidden` is 2, the graph has two nodes without name, and no name of unit B
   is in any answer
+
+#### Scenario: AC5b a hidden item with nothing readable behind it
+
+- **WHEN** a VM of unit B also runs on the shared server, and a product
+  owner of unit A asks for the impact graph of the server
+- **THEN** the VM is not a node of the graph, and `hidden` counts it
 
 #### Scenario: AC6 plan check
 

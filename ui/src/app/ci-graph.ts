@@ -37,8 +37,8 @@ function depthOf(n: GraphNode, direction: GraphDirection): number {
 }
 
 /**
- * Add the nodes and edges of an answer about `base` to a drawing. A node already drawn keeps its column. The keys of
- * hidden items only hold within one answer, so those of an added answer get the key of `base` in front.
+ * Add the nodes and edges of an answer about `base` to a drawing. A node already drawn keeps its column. The key of a
+ * hidden item is only valid within its answer, so those of an added answer get the key of `base` in front.
  */
 export function mergeGraph(
   nodes: Map<string, DrawnNode>,
@@ -81,10 +81,17 @@ export function shortName(name: string, max = 24): string {
   return name.length <= max ? name : `${name.slice(0, max - 1)}…`;
 }
 
+let graphCount = 0;
+
+/** How far an arrow key moves the drawing, in drawing units; the margin kept around an item brought into view. */
+export const PAN_STEP = 40;
+const MARGIN = 8;
+
 /**
- * The impact or the dependencies of an item, drawn as a graph: the item on the left, then one column per step. Drag
- * to move, Ctrl and the wheel or the buttons to zoom. A click on an item opens it; "+" shows more around it. Items of
- * other organizations are grey boxes without a name, and cannot be opened.
+ * The impact or the dependencies of an item, drawn as a graph: the item on the left, then one column per step. An
+ * arrow goes from an item to the one that depends on it (the way impact flows). Drag or the arrow keys to move, Ctrl
+ * and the wheel or the buttons to zoom; an item reached with Tab is moved into view. A click on an item opens it; "+"
+ * shows more around it. Items of other organizations are grey boxes without a name, and cannot be opened.
  */
 @Component({
   selector: 'app-ci-graph',
@@ -101,15 +108,17 @@ export function shortName(name: string, max = 24): string {
           <button type="button" (click)="zoom(1.25)">Zoom in</button>
           <button type="button" (click)="zoom(0.8)">Zoom out</button>
           <button type="button" (click)="reset()">Fit</button>
-          @if (truncated()) {
-            <span class="muted">The nearest {{ nodes().size - 1 }} of {{ total() }} items are drawn. Use + on an item to see more around it.</span>
+          @if (truncated() && !grown()) {
+            <span class="muted">The nearest {{ firstDrawn() }} of {{ total() }} items are drawn. Use + on an item to see more around it.</span>
           }
         </div>
         <svg
           #canvas
           class="graph-canvas"
           role="group"
+          tabindex="0"
           [attr.aria-label]="label()"
+          aria-description="Arrow keys move the drawing."
           [attr.viewBox]="'0 0 ' + layout().width + ' ' + layout().height"
           preserveAspectRatio="xMidYMin meet"
           (pointerdown)="startDrag($event)"
@@ -117,13 +126,20 @@ export function shortName(name: string, max = 24): string {
           (pointerup)="endDrag($event)"
           (pointercancel)="endDrag($event)"
           (wheel)="wheel($event)"
+          (keydown)="pan($event)"
+          (focusin)="reveal($event)"
         >
+          <defs>
+            <marker [attr.id]="arrowId" class="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+              <path d="M 0 0 L 10 5 L 0 10 z" />
+            </marker>
+          </defs>
           <g class="viewport" [attr.transform]="transform()">
             @for (e of drawnEdges(); track e.id) {
-              <path class="edge" [attr.d]="e.d"><title>{{ e.title }}</title></path>
+              <path class="edge" [attr.d]="e.d" [attr.marker-end]="arrowRef"><title>{{ e.title }}</title></path>
             }
             @for (n of drawnNodes(); track n.key) {
-              <g class="node" [class.root]="n.root" [class.hidden]="n.hidden" [attr.transform]="'translate(' + n.x + ',' + n.y + ')'">
+              <g class="node" [class.root]="n.root" [class.hidden]="n.hidden" [attr.data-key]="n.key" [attr.transform]="'translate(' + n.x + ',' + n.y + ')'">
                 @if (n.hidden) {
                   <rect [attr.width]="w" [attr.height]="h" rx="3" />
                   <text x="8" [attr.y]="h / 2 + 4">Other organization</text>
@@ -185,6 +201,12 @@ export class CiGraph {
   protected readonly expanded = signal(new Set<string>());
   protected readonly truncated = signal(false);
   protected readonly total = signal(0);
+  /** The items of the first answer besides the item itself, and whether "+" added more since. */
+  protected readonly firstDrawn = signal(0);
+  protected readonly grown = signal(false);
+  /** One arrowhead per graph: the id is unique in the page. */
+  protected readonly arrowId = `graph-arrow-${++graphCount}`;
+  protected readonly arrowRef = `url(#${this.arrowId})`;
   protected readonly scale = signal(1);
   protected readonly tx = signal(0);
   protected readonly ty = signal(0);
@@ -265,6 +287,8 @@ export class CiGraph {
       this.edges.set(merged.edges);
       this.truncated.set(answer.truncated);
       this.total.set(answer.total);
+      this.firstDrawn.set(merged.nodes.size - 1);
+      this.grown.set(false);
     } catch (e) {
       if (ticket === this.latest) {
         this.error.set(errorText(e instanceof ApiError ? e.status : null, 'The graph'));
@@ -293,6 +317,7 @@ export class CiGraph {
       const merged = mergeGraph(this.nodes(), this.edges(), answer, this.direction(), node);
       this.nodes.set(merged.nodes);
       this.edges.set(merged.edges);
+      this.grown.set(true);
     } catch (e) {
       if (ticket === this.latest) {
         this.expanded.update((s) => {
@@ -336,6 +361,62 @@ export class CiGraph {
     const svg = this.canvas()?.nativeElement;
     const matrix = svg?.getScreenCTM?.();
     return matrix && matrix.a ? 1 / matrix.a : 1;
+  }
+
+  /** The part of the drawing the canvas shows, in drawing units (before the move and zoom). */
+  private shown(): { x0: number; y0: number; x1: number; y1: number } {
+    const svg = this.canvas()?.nativeElement;
+    const matrix = svg?.getScreenCTM?.();
+    const box = svg?.getBoundingClientRect();
+    if (matrix && matrix.a && matrix.d && box && box.width && box.height) {
+      return {
+        x0: (box.left - matrix.e) / matrix.a,
+        y0: (box.top - matrix.f) / matrix.d,
+        x1: (box.right - matrix.e) / matrix.a,
+        y1: (box.bottom - matrix.f) / matrix.d,
+      };
+    }
+    const { width, height } = this.layout();
+    return { x0: 0, y0: 0, x1: width, y1: height };
+  }
+
+  /** Arrow keys move the drawing, as a drag does. */
+  protected pan(event: KeyboardEvent): void {
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [PAN_STEP, 0],
+      ArrowRight: [-PAN_STEP, 0],
+      ArrowUp: [0, PAN_STEP],
+      ArrowDown: [0, -PAN_STEP],
+    };
+    const move = moves[event.key];
+    if (!move || event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    event.preventDefault();
+    this.tx.update((x) => x + move[0]);
+    this.ty.update((y) => y + move[1]);
+  }
+
+  /** When the focus (Tab) reaches an item outside the part shown, move the drawing so that the item is in view. */
+  protected reveal(event: FocusEvent): void {
+    const key = (event.target as Element | null)?.closest?.('g.node')?.getAttribute('data-key');
+    const at = key ? this.layout().nodes.get(key) : undefined;
+    if (!at) {
+      return;
+    }
+    const view = this.shown();
+    const s = this.scale();
+    const fit = (start: number, size: number, low: number, high: number): number => {
+      if (start < low + MARGIN) {
+        return low + MARGIN - start;
+      }
+      if (start + size > high - MARGIN) {
+        return Math.max(low + MARGIN - start, high - MARGIN - (start + size));
+      }
+      return 0;
+    };
+    this.tx.update((x) => x + fit(x + at.x * s, NODE_WIDTH * s, view.x0, view.x1));
+    this.ty.update((y) => y + fit(y + at.y * s, NODE_HEIGHT * s, view.y0, view.y1));
   }
 
   protected wheel(event: WheelEvent): void {

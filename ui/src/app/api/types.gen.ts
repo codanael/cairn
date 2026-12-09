@@ -1384,7 +1384,7 @@ export type Graph = {
     /**
      * Hidden
      *
-     * How many of them belong to organizations you may not read (ADR 0017)
+     * How many of them belong to organizations you may not read (ADR 0017). Such a CI is a node only when it lies on the path of a readable node; the others are only counted here
      */
     hidden: number;
     /**
@@ -1410,7 +1410,7 @@ export type Graph = {
     /**
      * Truncated
      *
-     * True when some CIs were left out to keep at most `max_nodes` nodes
+     * True when a readable CI, or a hidden CI on its path, was left out to keep at most `max_nodes` nodes
      */
     truncated: boolean;
 };
@@ -1476,7 +1476,7 @@ export type GraphNode = {
     /**
      * Key
      *
-     * The key of the node in this answer: the CI id, or `hidden-N` for a CI of an organization you may not read (only valid within this answer)
+     * The key of the node in this answer: the CI id, or `hidden-N` for a CI of an organization you may not read. N follows the depth and the readable CI behind it, not the CI: a `hidden-N` key is only valid within this answer
      */
     key: string;
     /**

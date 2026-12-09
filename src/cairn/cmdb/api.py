@@ -226,7 +226,8 @@ GraphDirection = Literal["impact", "dependencies", "both"]
 class GraphNode(BaseModel):
     key: str = Field(
         description="The key of the node in this answer: the CI id, or `hidden-N` for a CI of an organization you may "
-        "not read (only valid within this answer)"
+        "not read. N follows the depth and the readable CI behind it, not the CI: a `hidden-N` key is only valid "
+        "within this answer"
     )
     id: uuid.UUID | None = Field(description="The CI id; null for a hidden CI")
     name: str | None = Field(description="Null for a hidden CI")
@@ -259,8 +260,14 @@ class Graph(BaseModel):
     max_depth: int
     max_nodes: int
     total: int = Field(description="Number of CIs reached by the walk (the CI asked about not counted), kept or not")
-    hidden: int = Field(description="How many of them belong to organizations you may not read (ADR 0017)")
-    truncated: bool = Field(description="True when some CIs were left out to keep at most `max_nodes` nodes")
+    hidden: int = Field(
+        description="How many of them belong to organizations you may not read (ADR 0017). Such a CI is a node only "
+        "when it lies on the path of a readable node; the others are only counted here"
+    )
+    truncated: bool = Field(
+        description="True when a readable CI, or a hidden CI on its path, was left out to keep at most `max_nodes` "
+        "nodes"
+    )
     nodes: list[GraphNode] = Field(description="The CI asked about first, then the nearest CIs")
     edges: list[GraphEdge] = Field(description="Impact flows from `from` to `to`")
 
@@ -785,7 +792,7 @@ async def ci_graph(
     """The impact and the dependencies of a CI as a graph to draw: nodes (nearest first) and edges.
 
     Bounded: at most `max_nodes` nodes; `truncated` says some were left out. A CI of an organization you may not
-    read is a node without id or name.
+    read is a node without id or name when it lies on the path of a readable node, otherwise only counted (`hidden`).
     """
     params = {"id": ci_id, "direction": direction, "max_depth": depth, "max_nodes": max_nodes}
     async with store.session(request) as s:

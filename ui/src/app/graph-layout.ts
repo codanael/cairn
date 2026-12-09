@@ -113,8 +113,8 @@ export function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[], sweeps = 4
   return { nodes: placed, width, height };
 }
 
-/** The path of an edge between two placed nodes: a curve from the right side of the left node to the left side of
- * the right one; between two nodes of one column, a loop on their right side. */
+/** The path of an edge from node `a` to node `b`, so that its arrowhead (`marker-end`) is at `b`: a curve between the
+ * facing sides of the two nodes; between two nodes of one column, a loop on their right side. */
 export function edgePath(a: PlacedNode, b: PlacedNode): string {
   const ay = a.y + NODE_HEIGHT / 2;
   const by = b.y + NODE_HEIGHT / 2;
@@ -123,9 +123,8 @@ export function edgePath(a: PlacedNode, b: PlacedNode): string {
     const bend = x + GAP_X / 2;
     return `M ${x} ${ay} C ${bend} ${ay}, ${bend} ${by}, ${x} ${by}`;
   }
-  const [left, right, ly, ry] = a.x < b.x ? [a, b, ay, by] : [b, a, by, ay];
-  const x1 = left.x + NODE_WIDTH;
-  const x2 = right.x;
+  const x1 = a.x < b.x ? a.x + NODE_WIDTH : a.x;
+  const x2 = a.x < b.x ? b.x : b.x + NODE_WIDTH;
   const mid = (x1 + x2) / 2;
-  return `M ${x1} ${ly} C ${mid} ${ly}, ${mid} ${ry}, ${x2} ${ry}`;
+  return `M ${x1} ${ay} C ${mid} ${ay}, ${mid} ${by}, ${x2} ${by}`;
 }

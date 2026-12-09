@@ -20,17 +20,26 @@ whether the UI needs a graph library.
   `rel_rule.impact_flows`) drives both, so they never disagree. No new
   relationship data.
 - **The walk crosses organizations, the answer does not.** As for impact, the
-  walk runs as the owner. It goes through the reviewed SECURITY DEFINER
-  wrapper `cmdb.impacted_by_set_full`, which gets a direction argument, so the
-  list of definer functions does not grow. The statement of the API masks what
-  the caller may not read: a count (`hidden`), null ids in paths, and in the
-  graph a node without id, name or class, with a key (`hidden-1`) that holds
-  only within one answer. Such a node keeps the graph connected (an
-  application of unit A behind an application of unit B is drawn in the right
-  place), and shows only what the impact paths already show: that an item is
-  there. Edges between two readable CIs are their relationships, read as the
-  caller; an edge with a hidden end is only the step of the walk that reached
-  it, never a relationship id.
+  walk runs as the owner, through a new SECURITY DEFINER wrapper,
+  `cmdb.depends_on_set_full`, built like `cmdb.impacted_by_set_full`
+  (same owner, fixed `search_path` with `pg_temp` last, messages that name
+  nothing). It is a separate function because the design keeps one
+  reviewed wrapper per walk: `cmdb.impacted_by_set_full` does not change.
+  The new function needs the owner's security sign-off before its name goes
+  on the list of definer functions in `tests/test_tenancy_rls.py`;
+  `tests/test_definer_signatures.py` pins the arguments of every definer
+  function. The statement of the API masks what the caller may not read: a
+  count (`hidden`), null ids in paths, and in the graph a node without id,
+  name or class. A hidden node is kept only when it lies on the path of a
+  readable node that is kept (an application of unit A behind an
+  application of unit B is drawn in the right place); every other hidden CI
+  is only counted. Its key (`hidden-1`) is numbered by depth, then by the
+  readable node behind it, never by its id, and is only valid within this
+  answer. A hidden node shows more than the impact paths do: that two
+  readable items share one hidden item, and the relationship type of the
+  edges that touch it. Edges between two readable CIs are their
+  relationships, read as the caller; an edge with a hidden end is only the
+  step of the walk that reached it, never a relationship id.
 - **The graph is bounded.** `max_nodes` (default 200, at most 500), nearest
   first; `truncated` and `total` say what was left out. The UI starts at depth
   3 and 150 nodes and adds more around one item on demand.

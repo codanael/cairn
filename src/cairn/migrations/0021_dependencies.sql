@@ -12,12 +12,13 @@
 --   walk. It is an inlinable SQL function, like `cmdb.impacted_by_set`.
 -- - Read isolation (ADR 0017): the walk must cross organizations, as impact does, or a unit would not see that its
 --   application depends on a database of another unit through the shared infrastructure. It runs as the owner through
---   the reviewed SECURITY DEFINER wrapper of migration 0016, `cmdb.impacted_by_set_full`, which gets a direction. The
---   API joins its result to `cmdb.ci` as the caller and masks the CIs the caller may not read: counted, never named,
---   null in paths. No new SECURITY DEFINER function: the list of tests/test_tenancy_rls.py stays the same.
+--   a new SECURITY DEFINER wrapper, `cmdb.depends_on_set_full`, built like `cmdb.impacted_by_set_full` of migration
+--   0016 (same owner, fixed search_path with pg_temp last, a message that names nothing). `cmdb.impacted_by_set_full`
+--   is not changed. The API joins the result to `cmdb.ci` as the caller and masks the CIs the caller may not read:
+--   counted, never named, null in paths. The new definer function needs the owner's security review, and its name
+--   goes on the list of tests/test_tenancy_rls.py.
 --
--- Undo: drop `cmdb.depends_on_set`, drop the 3-argument `cmdb.impacted_by_set_full` and create the one of migration
--- 0016 again. No data is changed.
+-- Undo: drop `cmdb.depends_on_set_full`, then `cmdb.depends_on_set`. No data is changed.
 set local search_path = cmdb, public;
 
 -- Every CI p_cis depend on, transitively, once each: the CIs whose failure would impact them (the reverse of
@@ -89,21 +90,14 @@ language sql stable as $$
     from paths p
 $$;
 
--- Replaces cmdb.impacted_by_set_full of migration 0016: the same reviewed wrapper (SECURITY DEFINER, fixed
--- search_path), with a direction. `impact` (the default, so every caller of migrations 0016 and 0017 is unchanged):
--- cmdb.impacted_by_set. `dependencies`: cmdb.depends_on_set, with a null severity. The walks run as the owner, so the
--- policies hide nothing from them; the statement that calls this joins the result to cmdb.ci as the caller and masks
--- what the caller cannot see. The message names nothing.
-drop function impacted_by_set_full(uuid[], int);
-create function impacted_by_set_full(p_cis uuid[], p_max_depth int default 10, p_direction text default 'impact')
-returns table (ci_id uuid, depth int, path uuid[], via text[], severity text)
+-- cmdb.depends_on_set as its owner, so the policies hide nothing from the walk: a CI depends on the shared
+-- infrastructure behind the items of other organizations, and the answer must count them. Built like
+-- cmdb.impacted_by_set_full of migration 0016: SECURITY DEFINER, a fixed search_path with pg_temp last, owned by the
+-- owner of the migrations. The statement that calls it joins the result to cmdb.ci as the caller and masks what the
+-- caller cannot see. The walk itself stays an inlinable SQL function; this wrapper only changes who runs it.
+create function depends_on_set_full(p_cis uuid[], p_max_depth int default 10)
+returns table (ci_id uuid, depth int, path uuid[], via text[])
 language plpgsql stable security definer set search_path = cmdb, public, pg_temp as $$
 begin
-    if p_direction = 'impact' then
-        return query select * from cmdb.impacted_by_set(p_cis, p_max_depth);
-    elsif p_direction = 'dependencies' then
-        return query select d.ci_id, d.depth, d.path, d.via, null::text from cmdb.depends_on_set(p_cis, p_max_depth) d;
-    else
-        raise exception 'unknown direction of the walk' using errcode = 'CMD01';
-    end if;
+    return query select * from cmdb.depends_on_set(p_cis, p_max_depth);
 end $$;

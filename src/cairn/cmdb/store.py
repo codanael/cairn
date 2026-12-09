@@ -292,13 +292,13 @@ end
 
 # Every CI this one depends on, transitively, once each, with depth, path and the relationship types crossed: the CIs
 # whose failure impacts it (cmdb.depends_on_set, migration 0021, the reverse of the impact walk). As for IMPACT, the
-# walk runs on the full graph (`cmdb.impacted_by_set_full` with the direction `dependencies`, as the owner), and this
+# walk runs on the full graph (`cmdb.depends_on_set_full`, as the owner), and this
 # statement, as the caller, keeps what the caller may see: CIs of other organizations are only counted (`hidden`), and
 # their ids in a path are null. Null (404) when the CI does not exist, is deleted or is hidden.
 DEPENDENCIES = """
 with walk as materialized (
     select i.ci_id, i.depth, i.path, i.via
-    from cmdb.impacted_by_set_full(array[%(id)s::uuid], %(max_depth)s, 'dependencies') i),
+    from cmdb.depends_on_set_full(array[%(id)s::uuid], %(max_depth)s) i),
 shown as (
     select i.ci_id, i.depth, i.path, i.via, c.name, k.code
     from walk i join cmdb.ci c on c.id = i.ci_id join cmdb.ci_class k on k.id = c.class_id)
@@ -322,22 +322,25 @@ end
 # (full graph, as the owner); the rest runs as the caller:
 # - `reached`: every CI of the walks once, with its depth on each side (null when not reached on that side).
 # - `kept`: the nearest CIs first, the CIs the caller may read before the others at the same depth, then by name. A CI
-#   of another organization is a node without id, name or class; its key (`hidden-1`, ...) holds only within this
-#   answer (ADR 0017: shown as "an item of another organization", never opened).
+#   of another organization is a node only when it lies on the path of a kept CI the caller may read (it keeps that
+#   CI in the right place); it has no id, name or class, and its key (`hidden-1`, ...) is numbered by depth, then by
+#   the readable CI behind it, never by its id: the key is only valid within this answer (ADR 0017: shown as "an item
+#   of another organization", never opened). Every other hidden CI is only counted in `hidden`.
 # - Edges say "impact flows from `from` to `to`" (`to` depends on `from`), between kept nodes. Between two CIs the
 #   caller may read: every live relationship along which impact flows (`cmdb.rel_flow`), read as the caller. With a
 #   hidden end: only the step of the walk that reached the CI (its path), without the relationship.
-# - `total` and `hidden` count every CI of the walks, kept or not; `truncated` says some were left out.
+# - `total` and `hidden` count every CI of the walks, kept or not; `truncated` says that `max_nodes` left out a CI the
+#   caller may read, or a hidden CI on its path.
 # Null (404) when the CI does not exist, is deleted or is hidden.
 GRAPH = """
 with
 walk as materialized (
     select 'impact'::text as side, i.ci_id, i.depth, i.path, i.via
-    from cmdb.impacted_by_set_full(array[%(id)s::uuid], %(max_depth)s, 'impact') i
+    from cmdb.impacted_by_set_full(array[%(id)s::uuid], %(max_depth)s) i
     where %(direction)s::text in ('impact', 'both')
     union all
     select 'dependencies'::text, d.ci_id, d.depth, d.path, d.via
-    from cmdb.impacted_by_set_full(array[%(id)s::uuid], %(max_depth)s, 'dependencies') d
+    from cmdb.depends_on_set_full(array[%(id)s::uuid], %(max_depth)s) d
     where %(direction)s::text in ('dependencies', 'both')),
 root as (
     select c.id, c.name, k.code as class
@@ -356,13 +359,40 @@ seen as (
     from reached r
     left join cmdb.ci c on c.id = r.ci_id
     left join cmdb.ci_class k on k.id = c.class_id),
+-- the CIs the caller may read, nearest first, then by name
+vis as (
+    select s.ci_id, row_number() over (order by s.depth, lower(s.name), s.ci_id) as vn from seen s where s.visible),
+-- each hidden CI on the path of a CI the caller may read, with the first such readable CI (by vis), the side and the
+-- place on that path: a hidden CI with nothing readable behind it is never a node, only counted in `hidden`
+behind as (
+    select distinct on (u.id) u.id as ci_id, v.vn, w.side, u.pos
+    from walk w
+    join vis v on v.ci_id = w.ci_id
+    cross join lateral unnest(w.path) with ordinality as u(id, pos)
+    join seen h on h.ci_id = u.id and not h.visible
+    order by u.id, v.vn, w.side, u.pos),
+candidates as (
+    select s.*, b.vn, b.side, b.pos
+    from seen s left join behind b on b.ci_id = s.ci_id
+    where s.visible or b.ci_id is not null),
+-- nearest first; at the same depth the readable CIs by name, then the hidden ones by the readable CI behind them (no
+-- order by the id of a hidden CI: the keys tell nothing about it)
 ranked as (
-    select s.*, row_number() over (order by s.depth, s.visible desc, lower(s.name), s.ci_id) as n from seen s),
+    select c.*, row_number() over (order by c.depth, c.visible desc, lower(c.name),
+                                            case when c.visible then c.ci_id end, c.vn, c.side, c.pos) as n
+    from candidates c),
+cut as (select r.* from ranked r where r.n < %(max_nodes)s),
+-- a hidden CI stays only on the path of a readable CI that stays
+on_kept_path as (
+    select distinct u.id
+    from walk w
+    join cut v on v.ci_id = w.ci_id and v.visible
+    cross join lateral unnest(w.path) as u(id)),
 kept as (
-    select r.*, case when r.visible then r.ci_id::text
-                     else 'hidden-' || row_number() over (partition by r.visible order by r.n) end as key
-    from ranked r
-    where r.n < %(max_nodes)s),
+    select c.*, case when c.visible then c.ci_id::text
+                     else 'hidden-' || row_number() over (partition by c.visible order by c.n) end as key
+    from cut c
+    where c.visible or c.ci_id in (select p.id from on_kept_path p)),
 -- the nodes the caller may read, the CI itself included, by id
 readable as (
     select k.ci_id as id, k.key from kept k where k.visible
@@ -407,7 +437,7 @@ select case when exists (select 1 from root) then jsonb_build_object(
     'max_nodes', %(max_nodes)s::int,
     'total', (select count(*) from reached),
     'hidden', (select count(*) from seen where not visible),
-    'truncated', (select count(*) from reached) > (select count(*) from kept),
+    'truncated', (select count(*) from candidates) > (select count(*) from cut),
     'nodes', (select jsonb_build_array(jsonb_build_object(
                   'key', r.id::text, 'id', r.id, 'name', r.name, 'class', r.class, 'hidden', false,
                   'impact_depth', case when %(direction)s::text in ('impact', 'both') then 0 end,

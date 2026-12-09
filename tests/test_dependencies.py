@@ -354,17 +354,61 @@ def test_hidden_items_are_counted_never_named_in_dependencies_and_graph(database
     run(oidc(database), scenario, FakeIssuer([key]))
 
 
-def test_the_walk_wrapper_keeps_its_old_calls_and_refuses_an_unknown_direction(database: str) -> None:
+def test_a_hidden_item_with_nothing_readable_behind_it_is_only_counted(database: str, key: TestKey) -> None:
+    """A VM of unit B on the shared server, with nothing of unit A behind it: not a node of alma's graph (it would
+    tell that the server runs one more item and by which relationship), but still in `hidden`."""
+    e = build(database)
+    zeta = {"X-Actor": "zeta-actor", "X-Change-Reason": "zeta leaf"}
+
+    async def setup(api: Api) -> str:
+        body = {"class": "virtual_machine", "name": "zeta-leaf-vm", "organization_id": e.health, "lifecycle": "active"}
+        vm = str(ok(await api("POST", "/cis", body=body, headers=zeta), 201)["id"])
+        link = {"rel_type": "runs_on", "source_id": vm, "target_id": e.it_esx}
+        ok(await api("POST", "/relationships", body=link, headers=zeta), 201)
+        return vm
+
+    vm = run(Settings(database_url=database), setup)
+    alma = token(key, "alma", "product-owner")
+    ada = token(key, "ada", "admin")
+
+    async def scenario(api: Api) -> None:
+        graph = ok(await api("GET", f"/cis/{e.it_esx}/graph?direction=impact", token=alma))
+        assert_no_leak(e, "graph", Answer(200, {}, graph))
+        assert vm not in str(graph) and "zeta-leaf-vm" not in str(graph)
+        assert graph["hidden"] == 3 and graph["total"] == 6  # zeta-inst, zeta-app and the VM
+        assert graph["truncated"] is False
+        nodes = rows(graph, "nodes")
+        hidden = [n for n in nodes if n["hidden"]]
+        assert len(hidden) == 2  # zeta-inst and zeta-app, on the path of alpha-app2
+        assert sorted(str(n["key"]) for n in hidden) == ["hidden-1", "hidden-2"]
+        # numbered by depth: the one next to the server first
+        assert {str(n["key"]): n["impact_depth"] for n in hidden} == {"hidden-1": 1, "hidden-2": 2}
+        out_of_esx = [t for f, t in {(x["from"], x["to"]) for x in rows(graph, "edges")} if f == e.it_esx]
+        assert sorted(out_of_esx) == sorted([e.alpha_inst, "hidden-1"])
+
+        admin = ok(await api("GET", f"/cis/{e.it_esx}/graph?direction=impact", token=ada))
+        assert admin["hidden"] == 0 and "zeta-leaf-vm" in {n["name"] for n in rows(admin, "nodes")}
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_the_dependency_walk_has_its_own_definer_wrapper(database: str) -> None:
+    """`cmdb.impacted_by_set_full` stays as in migration 0016; the dependency walk runs through
+    `cmdb.depends_on_set_full`."""
     with psycopg.connect(database) as conn:
         names = conn.execute(
-            b"select p.proname, p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
-            b"where n.nspname = 'cmdb' and p.proname in ('impacted_by_set_full', 'depends_on_set')"
+            b"select p.proname, p.prosecdef, pg_get_function_identity_arguments(p.oid) "
+            b"from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
+            b"where n.nspname = 'cmdb' and p.proname in ('impacted_by_set_full', 'depends_on_set', "
+            b"'depends_on_set_full') order by p.proname"
         ).fetchall()
-        assert sorted(names) == [("depends_on_set", False), ("impacted_by_set_full", True)]
-        two = conn.execute(b"select count(*) from cmdb.impacted_by_set_full(array[gen_random_uuid()], 3)").fetchone()
-        assert two == (0,)
-        with pytest.raises(psycopg.Error, match="unknown direction"):
-            conn.execute(b"select * from cmdb.impacted_by_set_full(array[gen_random_uuid()], 3, 'up')")
+        assert names == [
+            ("depends_on_set", False, "p_cis uuid[], p_max_depth integer"),
+            ("depends_on_set_full", True, "p_cis uuid[], p_max_depth integer"),
+            ("impacted_by_set_full", True, "p_cis uuid[], p_max_depth integer"),
+        ]
+        got = conn.execute(b"select count(*) from cmdb.depends_on_set_full(array[gen_random_uuid()], 3)").fetchone()
+        assert got == (0,)
 
 
 # --- Plan check on the large seed ------------------------------------------------------------------------------------

@@ -4,7 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Graph, GraphNode } from './api';
 import { ApiError } from './api.service';
 import { CiDetail } from './ci-detail';
-import { CiGraph, mergeGraph, shortName } from './ci-graph';
+import { CiGraph, PAN_STEP, mergeGraph, shortName } from './ci-graph';
 import { hiddenText, sortRows, throughText, WalkRow } from './ci-impact';
 import { GAP_X, NODE_HEIGHT, NODE_WIDTH, PADDING, edgePath, layoutGraph } from './graph-layout';
 import { FakeApi, ci, providers, settled } from './testing';
@@ -89,7 +89,7 @@ describe('graph layout', () => {
     expect(layout.nodes.get('a')!.order).toBe(0);
   });
 
-  it('draws an edge between columns from the right side of the left node', () => {
+  it('draws an edge between columns from its first node to its second, between their facing sides', () => {
     const layout = layoutGraph(
       [
         { key: 'a', layer: 0 },
@@ -97,8 +97,14 @@ describe('graph layout', () => {
       ],
       [],
     );
-    const d = edgePath(layout.nodes.get('b')!, layout.nodes.get('a')!);
-    expect(d.startsWith(`M ${PADDING + NODE_WIDTH} `)).toBe(true);
+    const right = PADDING + NODE_WIDTH + GAP_X;
+    const forward = edgePath(layout.nodes.get('a')!, layout.nodes.get('b')!);
+    expect(forward.startsWith(`M ${PADDING + NODE_WIDTH} `)).toBe(true);
+    expect(forward.endsWith(`, ${right} ${PADDING + NODE_HEIGHT / 2}`)).toBe(true);
+    // backwards (the dependencies: impact flows towards the item on the left): the arrow ends at the left node
+    const back = edgePath(layout.nodes.get('b')!, layout.nodes.get('a')!);
+    expect(back.startsWith(`M ${right} `)).toBe(true);
+    expect(back.endsWith(`, ${PADDING + NODE_WIDTH} ${PADDING + NODE_HEIGHT / 2}`)).toBe(true);
   });
 });
 
@@ -279,5 +285,78 @@ describe('graph component alone', () => {
     fixture.componentRef.setInput('direction', 'impact');
     await settled(fixture);
     expect((fixture.nativeElement as HTMLElement).querySelector('[role=alert]')?.textContent).toContain('The graph could not be loaded');
+  });
+
+  async function drawn(api: FakeApi) {
+    TestBed.configureTestingModule({ providers: providers(api) });
+    const fixture = TestBed.createComponent(CiGraph);
+    fixture.componentRef.setInput('ciId', '1');
+    fixture.componentRef.setInput('rootName', 'root');
+    fixture.componentRef.setInput('direction', 'impact');
+    await settled(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const svg = () => el.querySelector('svg.graph-canvas') as SVGSVGElement;
+    const move = () => {
+      const m = /translate\((-?[\d.]+),(-?[\d.]+)\)/.exec(svg().querySelector('g.viewport')!.getAttribute('transform')!)!;
+      return [Number(m[1]), Number(m[2])];
+    };
+    return { fixture, el, svg, move };
+  }
+
+  it('draws each edge with an arrowhead at the item that depends on the other', async () => {
+    const api = new FakeApi();
+    api.graphs.set('1', graph('1', [node('1', 0), node('2', 1)], [['1', '2']]));
+    const { svg } = await drawn(api);
+    const marker = svg().querySelector('defs marker')!;
+    expect(marker.id).toMatch(/^graph-arrow-\d+$/);
+    const edge = svg().querySelector('path.edge')!;
+    expect(edge.getAttribute('marker-end')).toBe(`url(#${marker.id})`);
+    // from the right side of the item to the left side of the one that depends on it
+    expect(edge.getAttribute('d')!.endsWith(`, ${PADDING + NODE_WIDTH + GAP_X} ${PADDING + NODE_HEIGHT / 2}`)).toBe(true);
+  });
+
+  it('moves the drawing with the arrow keys, and brings an item reached with Tab into view', async () => {
+    const api = new FakeApi();
+    api.graphs.set('1', graph('1', [node('1', 0), node('2', 1)], [['1', '2']]));
+    const { fixture, svg, move } = await drawn(api);
+    expect(svg().getAttribute('tabindex')).toBe('0');
+    const key = (k: string) => {
+      const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+      svg().dispatchEvent(event);
+      return event;
+    };
+    expect(key('ArrowRight').defaultPrevented).toBe(true);
+    for (let i = 0; i < 9; i++) {
+      key('ArrowRight');
+    }
+    key('ArrowDown');
+    key('Tab');
+    await settled(fixture);
+    expect(move()).toEqual([-10 * PAN_STEP, -PAN_STEP]);
+    // name-2 is now left of the part shown: the focus brings it back, with a small margin
+    const link = svg().querySelector('a') as Element;
+    link.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await settled(fixture);
+    const [tx, ty] = move();
+    const x = tx + PADDING + NODE_WIDTH + GAP_X;
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(ty + PADDING).toBeGreaterThanOrEqual(0);
+    expect(tx).toBeGreaterThan(-10 * PAN_STEP);
+    // an item already in view does not move the drawing
+    link.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await settled(fixture);
+    expect(move()).toEqual([tx, ty]);
+  });
+
+  it('says how many items of how many are drawn only for the first answer', async () => {
+    const api = new FakeApi();
+    api.graphs.set('1', graph('1', [node('1', 0), node('2', 1)], [['1', '2']], { truncated: true, total: 30 }));
+    api.graphs.set('2', graph('2', [node('2', 0), node('5', 1), node('6', 1)], [['2', '5'], ['2', '6']]));
+    const { fixture, el, svg } = await drawn(api);
+    expect(el.textContent).toContain('The nearest 1 of 30 items are drawn.');
+    svg().querySelector('g.expand')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await settled(fixture);
+    expect(svg().querySelectorAll('a')).toHaveLength(3);
+    expect(el.textContent).not.toContain('The nearest');
   });
 });
