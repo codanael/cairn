@@ -15,8 +15,8 @@
 --   a new SECURITY DEFINER wrapper, `cmdb.depends_on_set_full`, built like `cmdb.impacted_by_set_full` of migration
 --   0016 (same owner, fixed search_path with pg_temp last, a message that names nothing). `cmdb.impacted_by_set_full`
 --   is not changed. The API joins the result to `cmdb.ci` as the caller and masks the CIs the caller may not read:
---   counted, never named, null in paths. The new definer function needs the owner's security review, and its name
---   goes on the list of tests/test_tenancy_rls.py.
+--   counted, never named, null in paths. The owner approved the new definer function (2026-12-09); its name is on
+--   the list of tests/test_tenancy_rls.py.
 --
 -- Undo: drop `cmdb.depends_on_set_full`, then `cmdb.depends_on_set`. No data is changed.
 set local search_path = cmdb, public;

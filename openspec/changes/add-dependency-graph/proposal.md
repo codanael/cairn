@@ -13,9 +13,9 @@ answers the reverse question.
   (each relationship followed against the direction impact flows for its
   type and class pair; once per CI, cycles end), and a new SECURITY
   DEFINER wrapper `cmdb.depends_on_set_full`, built like
-  `cmdb.impacted_by_set_full` (which does not change). The new definer
-  function needs the owner's security review: it goes on the list of
-  `tests/test_tenancy_rls.py` only after that review.
+  `cmdb.impacted_by_set_full` (which does not change). The owner reviewed
+  and approved the new definer function (2026-12-09); it is on the list of
+  `tests/test_tenancy_rls.py`.
 - API:
   - `GET /cis/{id}/dependencies?max_depth=N`: depth, path, relationship
     types; CIs of other organizations counted (`hidden`), null in paths.

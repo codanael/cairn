@@ -25,8 +25,8 @@ whether the UI needs a graph library.
   (same owner, fixed `search_path` with `pg_temp` last, messages that name
   nothing). It is a separate function because the design keeps one
   reviewed wrapper per walk: `cmdb.impacted_by_set_full` does not change.
-  The new function needs the owner's security sign-off before its name goes
-  on the list of definer functions in `tests/test_tenancy_rls.py`;
+  The owner approved the new function on 2026-12-09, and its name is on
+  the list of definer functions in `tests/test_tenancy_rls.py`;
   `tests/test_definer_signatures.py` pins the arguments of every definer
   function. The statement of the API masks what the caller may not read: a
   count (`hidden`), null ids in paths, and in the graph a node without id,
