@@ -92,11 +92,41 @@ insert into party.setting (default_organization_id)
 select id from party.party where kind = 'organization' and external_id = 'demo-org-it'
 on conflict do nothing;
 
+-- Product models (ADR 0021): fictional manufacturers and models. The end-of-support dates follow the day of the load,
+-- so the demo always has a model whose support has ended, one that ends soon and one that is supported.
+insert into catalog.manufacturer (name, notes) values
+    ('Demo Hardware', 'Fictional manufacturer of the demo data'),
+    ('Demo Software', 'Fictional publisher of the demo data')
+on conflict do nothing;
+insert into catalog.product_model (manufacturer_id, name, version, kind, end_of_sale, end_of_support,
+                                end_of_extended_support)
+select f.id, v.name, v.version, v.kind, current_date + v.sale, current_date + v.support, current_date + v.extended
+from (values
+    ('Demo Hardware', 'DS-640', '', 'hardware', -900, -400, 300),
+    ('Demo Hardware', 'DS-740', '', 'hardware', -200, 90, 800),
+    ('Demo Hardware', 'DS-840', '', 'hardware', 600, 1500, 2200),
+    ('Demo Software', 'Demo Hypervisor', '7', 'os', -700, -400, null),
+    ('Demo Software', 'Demo Linux', '8', 'os', -300, 90, 1000),
+    ('Demo Software', 'Demo Linux', '9', 'os', 500, 1500, 2500),
+    ('Demo Software', 'Demo Server OS', '2016', 'os', -500, 60, 800)
+) as v(manufacturer, name, version, kind, sale, support, extended)
+join catalog.manufacturer f on f.name = v.manufacturer
+on conflict do nothing;
+
 -- The owners: the datacenters, the cluster and the hosts are shared infrastructure of Demo Infrastructure (in Demo
 -- IT); each business unit owns its applications, services, databases and VMs.
 -- Business criticality (ADR 0018) on the business services and the applications.
-insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, criticality)
-select k.id, v.name, 'active', v.attrs::jsonb, o.id, case v.name
+-- The hosts point to their hardware and operating system models.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, product_model_id, os_model_id, criticality)
+select k.id, v.name, 'active', v.attrs::jsonb, o.id,
+       (select m.id from catalog.product_model m where m.version = '' and m.name = case
+            when v.name like 'demo-esx-%' then 'DS-740' when v.name like 'demo-srv-db-%' then 'DS-640' end),
+       (select m.id from catalog.product_model m where m.name || ' ' || m.version = case
+            when v.name like 'demo-esx-%' then 'Demo Hypervisor 7'
+            when v.name like 'demo-srv-db-%' or v.name like 'demo-vm-portal-%' then 'Demo Linux 9'
+            when v.name like 'demo-vm-billing-%' then 'Demo Linux 8'
+            when v.name like 'demo-vm-crm-%' then 'Demo Server OS 2016' end),
+       case v.name
     when 'demo-svc-invoicing' then 'critical'
     when 'demo-svc-customer-portal' then 'high'
     when 'demo-app-billing' then 'high'

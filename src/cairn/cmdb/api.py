@@ -6,13 +6,13 @@ Other modules import only this file. Validation of attributes and of class pairs
 
 import uuid
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from cairn.auth.api import identity
 from cairn.cmdb import csv_rows, store
@@ -33,6 +33,26 @@ _ERRORS: dict[int | str, dict[str, object]] = {
 Criticality = Literal["critical", "high", "medium", "low"]
 """Business criticality of a CI (ADR 0018), from the highest to the lowest."""
 
+EolStatus = Literal["ended", "ending_soon", "supported", "unknown"]
+"""Where an end of support date stands (ADR 0021): `ended` once passed, `ending_soon` within 180 days (or the window of
+the report), `supported` after, `unknown` without a date."""
+
+ModelKind = Literal["hardware", "os", "software", "appliance"]
+"""The kind of a product model (ADR 0021). It never changes."""
+
+
+class ProductModelRef(BaseModel):
+    """A product model as an item shows it."""
+
+    id: uuid.UUID
+    manufacturer: str
+    name: str
+    version: str = Field(description="Empty when the model has no version")
+    kind: ModelKind
+    end_of_support: date | None
+    end_of_extended_support: date | None
+    eol_status: EolStatus
+
 
 class CIIn(BaseModel):
     """A CI to create. `attrs` must be defined by the class (or an ancestor) and well typed."""
@@ -48,6 +68,12 @@ class CIIn(BaseModel):
         "when the write scope is checked (422 when they have several: choose one), else the default organization",
     )
     criticality: Criticality | None = Field(default=None, description="Business criticality (ADR 0018)")
+    product_model_id: uuid.UUID | None = Field(
+        default=None, description="Its product model, of a kind its class takes (`GET /classes/{code}/model-kinds`)"
+    )
+    os_model_id: uuid.UUID | None = Field(
+        default=None, description="The product model of its operating system, of a kind its class takes"
+    )
 
 
 class CIPatch(BaseModel):
@@ -62,6 +88,12 @@ class CIPatch(BaseModel):
     )
     criticality: Criticality | None = Field(
         default=None, description="Business criticality (ADR 0018). Sent as null, it removes the criticality"
+    )
+    product_model_id: uuid.UUID | None = Field(
+        default=None, description="Its product model (ADR 0021). Sent as null, it removes the product model"
+    )
+    os_model_id: uuid.UUID | None = Field(
+        default=None, description="The model of its operating system. Sent as null, it removes it"
     )
     row_version: int | None = Field(
         default=None, ge=1, le=2_147_483_647, description="Change the CI only if it is still at this version; else 409"
@@ -96,6 +128,12 @@ class CI(BaseModel):
         description="The places the CI is in, from the outermost (a site) to the one it is located in directly "
         "(ADR 0019); empty when it is in no place. It stops below a place of an organization you may not read",
     )
+    product_model: ProductModelRef | None = Field(default=None, description="Its product model (ADR 0021)")
+    os_model: ProductModelRef | None = Field(default=None, description="The model of its operating system")
+    end_of_support: date | None = Field(
+        default=None, description="The earliest end of support of its product model and operating system"
+    )
+    eol_status: EolStatus = Field(default="unknown", description="Where `end_of_support` stands")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -168,6 +206,10 @@ class CISummary(BaseModel):
     )
     organization_name: str | None = Field(default=None, description="The name of that organization")
     criticality: Criticality | None = Field(default=None, description="Business criticality (ADR 0018); null: not set")
+    end_of_support: date | None = Field(
+        default=None, description="The earliest end of support of its product model and operating system (ADR 0021)"
+    )
+    eol_status: EolStatus = Field(default="unknown", description="Where `end_of_support` stands")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -257,10 +299,17 @@ DataType = Literal[
     "email",
     "phone",
     "duration",
+    "lookup",
 ]
 """The type of an attribute. `url`: http or https only; `email`; `phone`: international format, `+` then 7 to 15
 digits, spaces, dots, dashes and brackets allowed; `duration`: ISO 8601 (`PT4H`, `P2D`); `markdown`: text shown as
-Markdown, without HTML, at most 20,000 characters."""
+Markdown, without HTML, at most 20,000 characters; `lookup`: the code of a value of a list (ADR 0021)."""
+
+
+class LookupChoice(BaseModel):
+    code: str = Field(description="What is stored")
+    label: str
+    active: bool = Field(description="An inactive value is not offered any more; the items that have it keep it")
 
 
 class AttributeDefinition(BaseModel):
@@ -271,6 +320,16 @@ class AttributeDefinition(BaseModel):
     ref_class: str | None = Field(description="For a `ci_ref`: the class the CI must be of; null means any")
     is_required: bool
     help_text: str | None = Field(default=None, description="What to enter, shown under the field; null when none")
+    lookup_list: str | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="For a `lookup`: the code of its list. Only present for a lookup",
+    )
+    lookup_values: list[LookupChoice] | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="For a `lookup`: the values of its list, in their order. Only present for a lookup",
+    )
 
 
 class LifecycleState(BaseModel):
@@ -341,7 +400,9 @@ class Version(BaseModel):
     rel_type: str | None
     diff: dict[str, JsonValue] = Field(description='`{"field": [old, new]}`; attributes are `attrs.<key>`')
     refs: dict[str, str] = Field(
-        default_factory=dict, description="Names of the organizations whose ids are in the diff (`org_id`), by id"
+        default_factory=dict,
+        description="Names of the organizations (`org_id`) and of the product models (`product_model_id`, "
+        "`os_model_id`) whose ids are in the diff, by id",
     )
     change_set: ChangeSet
 
@@ -425,6 +486,8 @@ async def create_ci(
                 "class": body.class_,
                 "organization": body.organization_id,
                 "criticality": body.criticality,
+                "product_model": body.product_model_id,
+                "os_model": body.os_model_id,
             },
         )
     return CI.model_validate(_or_422(row, "class"))
@@ -446,26 +509,33 @@ async def list_cis(
     criticality: Annotated[
         list[Criticality] | None, Query(description="Only the CIs with one of these business criticalities")
     ] = None,
+    product_model: Annotated[
+        uuid.UUID | None, Query(description="Only the CIs whose product model or operating system is this model")
+    ] = None,
+    eol_status: Annotated[
+        list[EolStatus] | None, Query(description="Only the CIs whose end of support has one of these statuses")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> CIPage:
     """A page of CIs that are not deleted, sorted by name, with the total count."""
+    params: dict[str, object] = {"q": q or None, "class": class_ or None, "limit": limit, "offset": offset}
+    if criticality:
+        params["criticality"] = criticality
+    if product_model is not None:
+        params["product_model"] = product_model
+    if eol_status:
+        params["eol"] = eol_status
+    if organization is not None:
+        params |= {"organization": organization, "subtree": include_sub_organizations}
+    sql = store.list_cis_sql(
+        organization=organization is not None,
+        criticality=bool(criticality),
+        model=product_model is not None,
+        eol=bool(eol_status),
+    )
     async with store.session(request) as s:
-        params: dict[str, object] = {
-            "q": q or None,
-            "class": class_ or None,
-            "limit": limit,
-            "offset": offset,
-        }
-        if criticality:
-            params["criticality"] = criticality
-        if organization is None:
-            sql = store.LIST_CIS_BY_CRITICALITY if criticality else store.LIST_CIS
-            row = await s.fetch("list cis", sql, params)
-        else:
-            params |= {"organization": organization, "subtree": include_sub_organizations}
-            sql = store.LIST_CIS_OF_ORGANIZATION_BY_CRITICALITY if criticality else store.LIST_CIS_OF_ORGANIZATION
-            row = await s.fetch("list cis of organization", sql, params)
+        row = await s.fetch("list cis" if organization is None else "list cis of organization", sql, params)
     if isinstance(row, dict) and row.get("unknown") == "organization":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown organization")
     return CIPage.model_validate(_or_422(row, "class"))
@@ -493,7 +563,7 @@ async def update_ci(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> CI:
-    """Change the name, lifecycle, attributes, owner organization or business criticality of a CI.
+    """Change the name, lifecycle, attributes, owner organization, business criticality or product models of a CI.
 
     Send the `row_version` you read so that a change made in the meantime is not overwritten: then 409.
     """
@@ -509,6 +579,10 @@ async def update_ci(
                 "organization": body.organization_id,
                 "criticality_set": "criticality" in body.model_fields_set,
                 "criticality": body.criticality,
+                "product_model_set": "product_model_id" in body.model_fields_set,
+                "product_model": body.product_model_id,
+                "os_model_set": "os_model_id" in body.model_fields_set,
+                "os_model": body.os_model_id,
                 "row_version": body.row_version,
             },
         )
@@ -771,8 +845,11 @@ async def _run_import(
 async def import_cis(
     request: Request, apply: Apply = False, x_actor: Actor = None, x_reason: Reason = None, x_ticket: Ticket = None
 ) -> Response | ImportResult:
-    """Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization` and
-    `criticality` (critical, high, medium or low), then attribute codes.
+    """Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization`,
+    `criticality` (critical, high, medium or low), `product_model` and `os`, then attribute codes.
+
+    `product_model` and `os` name the product model of the item and of its operating system (ADR 0021):
+    `manufacturer/model`, or `manufacturer/model/version` for a model with a version.
 
     `organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several
     have that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.
@@ -1262,6 +1339,11 @@ class MetaAttribute(BaseModel):
     ref_class: str | None = Field(description="For a `ci_ref`: the class the CI must be of; null means any")
     is_required: bool
     help_text: str | None = Field(description="What to enter, shown under the field; null when none")
+    lookup_list: str | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="For a `lookup`: the code of its list (ADR 0021). Only present for a lookup",
+    )
 
 
 class MetaClass(BaseModel):
@@ -1351,13 +1433,16 @@ class AttributeIn(BaseModel):
     """A new attribute of a class. Its code is final."""
 
     model_config = ConfigDict(extra="forbid")
-    code: Code = Field(description="Not `class`, `name`, `lifecycle`, `organization` or `criticality`")
+    code: Code = Field(
+        description="Not `class`, `name`, `lifecycle`, `organization`, `criticality`, `product_model` or `os`"
+    )
     label: Label
     data_type: DataType
     enum_values: list[Annotated[str, Field(max_length=200)]] | None = Field(
         default=None, max_length=500, description="For an `enum` only: the allowed values"
     )
     ref_class: str | None = Field(default=None, description="For a `ci_ref` only: the class the CI must be of")
+    lookup_list: str | None = Field(default=None, description="For a `lookup` only: the code of its list")
     is_required: bool = False
     help_text: Text | None = None
     fill_value: JsonValue | None = Field(
@@ -1374,6 +1459,7 @@ class AttributePatch(BaseModel):
     data_type: DataType | None = None
     enum_values: list[Annotated[str, Field(max_length=200)]] | None = Field(default=None, max_length=500)
     ref_class: str | None = None
+    lookup_list: str | None = Field(default=None, description="For a `lookup`: the code of its list")
     is_required: bool | None = Field(
         default=None, description="Required only when every live CI of the class has a value, or with `fill_value`"
     )
@@ -1632,6 +1718,558 @@ async def delete_rel_rule(
     async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         _or_404(await s.fetch("delete relationship rule", store.DELETE_REL_RULE, params), "relationship rule")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Lookup lists, product models and end of life (migration 0020, ADR 0021) -----------------------------------------
+
+_LIST_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only an administrator changes lists"},
+    404: {"description": "No such list or value"},
+    409: {"description": "A list or a value with this code exists already"},
+    422: {"description": "Invalid request, or a change the data does not allow (the message says why)"},
+}
+_CATALOG_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only an administrator or an importer changes manufacturers and product models"},
+    404: {"description": "No such manufacturer or product model"},
+    409: {"description": "One with this name exists already, or it changed since `row_version`: read it again"},
+    422: {"description": "Invalid request, or a change the data does not allow (the message says why)"},
+}
+_RULE_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only an administrator changes the rules"},
+    404: {"description": "No such rule"},
+    409: {"description": "The rule exists already"},
+    422: {"description": "Unknown class, or items need the rule (the message says why)"},
+}
+ValueCode = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_.-]*$", min_length=1, max_length=50)]
+ModelField = Literal["product_model", "os_model"]
+
+
+def _create(errors: dict[int | str, dict[str, object]]) -> dict[int | str, dict[str, object]]:
+    return {k: v for k, v in errors.items() if k != 404}
+
+
+class LookupValue(BaseModel):
+    code: str = Field(description="What items store; it never changes")
+    label: str
+    active: bool = Field(description="An inactive value is not offered any more; the items that have it keep it")
+    sort_order: int = Field(description="Values are shown by this number, then by label")
+
+
+class LookupAttribute(BaseModel):
+    class_: str = Field(alias="class")
+    code: str
+    label: str
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class LookupList(BaseModel):
+    code: str = Field(description="It never changes")
+    label: str
+    description: str | None
+    values: list[LookupValue]
+    attributes: list[LookupAttribute] = Field(description="The attributes that take their values from this list")
+
+
+class LookupListIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: Code
+    label: Label
+    description: Text | None = None
+
+
+class LookupListPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Label | None = None
+    description: Text | None = None
+
+
+class LookupValueOut(LookupValue):
+    list: str = Field(description="The code of its list")
+
+
+class LookupValueIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: ValueCode
+    label: Label
+    active: bool = True
+    sort_order: int = Field(default=100, ge=-1_000_000, le=1_000_000)
+
+
+class LookupValuePatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Label | None = None
+    active: bool | None = None
+    sort_order: int | None = Field(default=None, ge=-1_000_000, le=1_000_000)
+
+
+class Manufacturer(BaseModel):
+    id: uuid.UUID
+    name: str
+    notes: str | None
+    row_version: int
+    models: int = Field(description="Its product models")
+
+
+class ManufacturerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Label
+    notes: Text | None = None
+
+
+class ManufacturerPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Label | None = None
+    notes: Text | None = None
+    row_version: int | None = Field(
+        default=None, ge=1, le=2_147_483_647, description="Change it only if it is still at this version; else 409"
+    )
+
+
+class ManufacturerRef(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class ProductModel(BaseModel):
+    id: uuid.UUID
+    manufacturer: ManufacturerRef
+    name: str
+    version: str = Field(description="Empty when the model has no version")
+    kind: ModelKind
+    end_of_sale: date | None
+    end_of_support: date | None = Field(description="End of standard support (end of life)")
+    end_of_extended_support: date | None
+    notes: str | None
+    eol_status: EolStatus = Field(description="Where `end_of_support` stands")
+    items: int = Field(description="Live CIs you may read whose product model or operating system it is")
+    row_version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProductModelIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    manufacturer_id: uuid.UUID
+    name: Label
+    version: Annotated[str, Field(max_length=100)] = ""
+    kind: ModelKind = Field(description="It never changes")
+    end_of_sale: date | None = None
+    end_of_support: date | None = None
+    end_of_extended_support: date | None = None
+    notes: Text | None = None
+
+
+class ProductModelPatch(BaseModel):
+    """Changes to a product model: only the fields sent change; null clears a date or the notes. The kind never
+    changes."""
+
+    model_config = ConfigDict(extra="forbid")
+    manufacturer_id: uuid.UUID | None = None
+    name: Label | None = None
+    version: Annotated[str, Field(max_length=100)] | None = None
+    end_of_sale: date | None = None
+    end_of_support: date | None = None
+    end_of_extended_support: date | None = None
+    notes: Text | None = None
+    row_version: int | None = Field(
+        default=None, ge=1, le=2_147_483_647, description="Change it only if it is still at this version; else 409"
+    )
+
+    @field_validator("manufacturer_id", mode="before")
+    @classmethod
+    def _manufacturer_not_null(cls, value: object) -> object:
+        """Left out, the manufacturer does not change; null is refused (422): a model always has one."""
+        if value is None:
+            raise ValueError("a product model always has a manufacturer: send its id, or leave the field out")
+        return value
+
+
+class ModelRule(BaseModel):
+    class_: str = Field(alias="class", description="Its subclasses follow the rule too")
+    class_label: str
+    field: ModelField = Field(description="`product_model`: what the item is; `os_model`: the system it runs")
+    kind: ModelKind
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ModelRuleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    class_: str = Field(alias="class")
+    field: ModelField
+    kind: ModelKind
+
+
+class ModelKinds(BaseModel):
+    product_model: list[ModelKind] = Field(description="The kinds its product model may have; empty: none")
+    os_model: list[ModelKind] = Field(description="The kinds its operating system model may have; empty: none")
+
+
+class CatalogChange(BaseModel):
+    id: int
+    at: datetime
+    kind: Literal["lookup_list", "lookup_value", "manufacturer", "product_model", "model_rule"]
+    item_id: str = Field(description="The id, or the code, of what changed")
+    item: str = Field(description="What changed, in words")
+    op: Literal["I", "U", "D"] = Field(description="`I` added, `U` changed, `D` deleted")
+    diff: dict[str, JsonValue] = Field(description='`{"field": [old, new]}`')
+    change_set: ChangeSet | None = Field(description="Who and why; null for a change made by a migration")
+
+
+class EndOfSupportItem(BaseModel):
+    ci: CIRef
+    lifecycle: str
+    criticality: Criticality | None
+    organization_id: uuid.UUID | None
+    organization_name: str | None
+    end_of_support: date = Field(description="The earliest end of support of its product model and operating system")
+    eol_status: EolStatus = Field(
+        description="As on the item page: `ended`, `ending_soon` (within 180 days) or `supported`; `within_days` "
+        "only chooses the items listed"
+    )
+    product_model: ProductModelRef | None
+    os_model: ProductModelRef | None
+
+
+class EndOfSupportReport(BaseModel):
+    within_days: int
+    total: int = Field(description="CIs that match, all pages together")
+    limit: int
+    offset: int
+    items: list[EndOfSupportItem]
+
+
+def _patch(body: BaseModel) -> tuple[object, int | None]:
+    """The fields sent, as a JSON parameter, without `row_version`; and `row_version`."""
+    sent = body.model_dump(mode="json", exclude_unset=True)
+    version = sent.pop("row_version", None)
+    return store.json_param(sent), version if isinstance(version, int) else None
+
+
+def _no_conflict(row: object | None, what: str) -> object:
+    if isinstance(row, dict) and row.get("conflict") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"the {what} was changed by someone else: read it again")
+    return _or_404(row, what)
+
+
+@router.get("/lookup-lists", operation_id="list_lookup_lists")
+async def list_lookup_lists(request: Request) -> list[LookupList]:
+    """Every list with its values (inactive ones too) and the attributes that use it. Any role may read them."""
+    async with store.session(request) as s:
+        row = await s.fetch("lookup lists", store.LOOKUP_LISTS)
+    return [LookupList.model_validate(v) for v in _as_list(row)]
+
+
+@router.post("/lookup-lists", operation_id="create_lookup_list", status_code=201, responses=_create(_LIST_ERRORS))
+async def create_lookup_list(
+    body: LookupListIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> LookupList:
+    """Add a list (administrators only). Its code is final."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create lookup list", store.CREATE_LOOKUP_LIST, body.model_dump())
+    return LookupList.model_validate(row)
+
+
+@router.patch("/lookup-lists/{code}", operation_id="update_lookup_list", responses=_LIST_ERRORS)
+async def update_lookup_list(
+    code: str,
+    body: LookupListPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> LookupList:
+    """Change the label or the description of a list (administrators only)."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update lookup list", store.UPDATE_LOOKUP_LIST, {"code": code, "changes": _changes(body)})
+    return LookupList.model_validate(_or_404(row, "list"))
+
+
+@router.delete("/lookup-lists/{code}", operation_id="delete_lookup_list", status_code=204, responses=_LIST_ERRORS)
+async def delete_lookup_list(
+    code: str,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Delete a list that no attribute uses, with its values (administrators only)."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _or_404(await s.fetch("delete lookup list", store.DELETE_LOOKUP_LIST, {"code": code}), "list")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/lookup-lists/{code}/values", operation_id="create_lookup_value", status_code=201, responses=_LIST_ERRORS)
+async def create_lookup_value(
+    code: str,
+    body: LookupValueIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> LookupValueOut:
+    """Add a value to a list (administrators only). Its code is final; a value is never deleted, it becomes
+    inactive."""
+    params = {
+        "code": code,
+        "value": body.code,
+        "label": body.label,
+        "active": body.active,
+        "sort_order": body.sort_order,
+    }
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create lookup value", store.CREATE_LOOKUP_VALUE, params)
+    return LookupValueOut.model_validate(_or_404(row, "list"))
+
+
+@router.patch("/lookup-lists/{code}/values/{value}", operation_id="update_lookup_value", responses=_LIST_ERRORS)
+async def update_lookup_value(
+    code: str,
+    value: str,
+    body: LookupValuePatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> LookupValueOut:
+    """Change the label, the order or the active flag of a value (administrators only)."""
+    params = {"code": code, "value": value, "changes": _changes(body)}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update lookup value", store.UPDATE_LOOKUP_VALUE, params)
+    return LookupValueOut.model_validate(_or_404(row, "value"))
+
+
+@router.get("/manufacturers", operation_id="list_manufacturers")
+async def list_manufacturers(request: Request) -> list[Manufacturer]:
+    """Every manufacturer, by name, with its number of product models."""
+    async with store.session(request) as s:
+        row = await s.fetch("manufacturers", store.LIST_MANUFACTURERS)
+    return [Manufacturer.model_validate(v) for v in _as_list(row)]
+
+
+@router.post("/manufacturers", operation_id="create_manufacturer", status_code=201, responses=_create(_CATALOG_ERRORS))
+async def create_manufacturer(
+    body: ManufacturerIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Manufacturer:
+    """Add a manufacturer (administrators and importers). Two manufacturers never have the same name (case
+    ignored)."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create manufacturer", store.CREATE_MANUFACTURER, body.model_dump())
+    return Manufacturer.model_validate(row)
+
+
+@router.patch("/manufacturers/{manufacturer_id}", operation_id="update_manufacturer", responses=_CATALOG_ERRORS)
+async def update_manufacturer(
+    manufacturer_id: uuid.UUID,
+    body: ManufacturerPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Manufacturer:
+    """Change the name or the notes of a manufacturer (administrators and importers)."""
+    changes, version = _patch(body)
+    params = {"id": manufacturer_id, "changes": changes, "row_version": version}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update manufacturer", store.UPDATE_MANUFACTURER, params)
+    return Manufacturer.model_validate(_no_conflict(row, "manufacturer"))
+
+
+@router.delete(
+    "/manufacturers/{manufacturer_id}", operation_id="delete_manufacturer", status_code=204, responses=_CATALOG_ERRORS
+)
+async def delete_manufacturer(
+    manufacturer_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Delete a manufacturer without product models (administrators and importers)."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _or_404(
+            await s.fetch("delete manufacturer", store.DELETE_MANUFACTURER, {"id": manufacturer_id}), "manufacturer"
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/product-models", operation_id="list_product_models")
+async def list_product_models(
+    request: Request,
+    q: Annotated[
+        str | None,
+        Query(description="Case-insensitive part of the manufacturer, the name or the version", max_length=200),
+    ] = None,
+    kind: Annotated[ModelKind | None, Query(description="Only the models of this kind")] = None,
+    manufacturer: Annotated[uuid.UUID | None, Query(description="Only the models of this manufacturer")] = None,
+    id_: Annotated[list[uuid.UUID] | None, Query(alias="id", description="Only these models", max_length=200)] = None,
+    eol_status: Annotated[
+        list[EolStatus] | None, Query(description="Only the models with one of these statuses")
+    ] = None,
+) -> list[ProductModel]:
+    """Every product model, by manufacturer, name and version, with its end-of-life dates and the number of CIs that
+    use it. Any role may read them."""
+    params: dict[str, object] = {
+        "q": q or None,
+        "kind": kind,
+        "manufacturer": manufacturer,
+        "ids": id_ or None,
+        "eol": eol_status or None,
+    }
+    async with store.session(request) as s:
+        row = await s.fetch("product models", store.LIST_PRODUCT_MODELS, params)
+    return [ProductModel.model_validate(v) for v in _as_list(row)]
+
+
+@router.post(
+    "/product-models", operation_id="create_product_model", status_code=201, responses=_create(_CATALOG_ERRORS)
+)
+async def create_product_model(
+    body: ProductModelIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> ProductModel:
+    """Add a product model (administrators and importers). A manufacturer has one model of a name and version (case
+    ignored). Its kind is final."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create product model", store.CREATE_PRODUCT_MODEL, body.model_dump())
+    return ProductModel.model_validate(_or_422(row, "manufacturer"))
+
+
+@router.patch("/product-models/{model_id}", operation_id="update_product_model", responses=_CATALOG_ERRORS)
+async def update_product_model(
+    model_id: uuid.UUID,
+    body: ProductModelPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> ProductModel:
+    """Change a product model (administrators and importers): its manufacturer, name, version, dates or notes."""
+    changes, version = _patch(body)
+    params = {"id": model_id, "changes": changes, "row_version": version}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update product model", store.UPDATE_PRODUCT_MODEL, params)
+    return ProductModel.model_validate(_no_conflict(row, "product model"))
+
+
+@router.delete(
+    "/product-models/{model_id}", operation_id="delete_product_model", status_code=204, responses=_CATALOG_ERRORS
+)
+async def delete_product_model(
+    model_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Delete a product model that no CI uses, deleted CIs too (administrators and importers)."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _or_404(await s.fetch("delete product model", store.DELETE_PRODUCT_MODEL, {"id": model_id}), "product model")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/product-model-rules", operation_id="list_model_rules")
+async def list_model_rules(request: Request) -> list[ModelRule]:
+    """Which kinds of product model the CIs of each class (and of its subclasses) may point to, per field."""
+    async with store.session(request) as s:
+        row = await s.fetch("model rules", store.LIST_MODEL_RULES)
+    return [ModelRule.model_validate(v) for v in _as_list(row)]
+
+
+@router.post("/product-model-rules", operation_id="create_model_rule", status_code=201, responses=_create(_RULE_ERRORS))
+async def create_model_rule(
+    body: ModelRuleIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> ModelRule:
+    """Let the CIs of a class and its subclasses point to models of a kind, in a field (administrators only)."""
+    params = {"class": body.class_, "field": body.field, "kind": body.kind}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create model rule", store.CREATE_MODEL_RULE, params)
+    return ModelRule.model_validate(_or_422(row, "class"))
+
+
+@router.delete(
+    "/product-model-rules/{class_code}/{field}/{kind}",
+    operation_id="delete_model_rule",
+    status_code=204,
+    responses=_RULE_ERRORS,
+)
+async def delete_model_rule(
+    class_code: str,
+    field: ModelField,
+    kind: ModelKind,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Remove a rule that no live CI needs (administrators only)."""
+    params = {"class": class_code, "field": field, "kind": kind}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _or_404(await s.fetch("delete model rule", store.DELETE_MODEL_RULE, params), "rule")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/classes/{code}/model-kinds", operation_id="class_model_kinds", responses={404: _ERRORS[404]})
+async def class_model_kinds(code: str, request: Request) -> ModelKinds:
+    """The kinds of product model a CI of this class may point to, in each field (rules of the classes above it
+    included)."""
+    async with store.session(request) as s:
+        row = await s.fetch("class model kinds", store.CLASS_MODEL_KINDS, {"class": code})
+    return ModelKinds.model_validate(_or_404(row, "class"))
+
+
+@router.get("/catalog/history", operation_id="catalog_history")
+async def catalog_history(request: Request, limit: Annotated[int, Query(ge=1, le=1000)] = 100) -> list[CatalogChange]:
+    """The latest changes of lists, values, manufacturers, product models and rules, newest first."""
+    async with store.session(request) as s:
+        row = await s.fetch("catalog history", store.CATALOG_HISTORY, {"limit": limit})
+    return [CatalogChange.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/reports/end-of-support", operation_id="end_of_support")
+async def end_of_support(
+    request: Request,
+    within_days: Annotated[
+        int, Query(ge=0, le=3650, description="Also the CIs whose end of support comes within this many days")
+    ] = 180,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> EndOfSupportReport:
+    """The live CIs you may read whose end of support (the earliest of their product model and operating system) has
+    passed or comes within `within_days` days, earliest first. Retired and disposed CIs are left out."""
+    params = {"within_days": within_days, "limit": limit, "offset": offset}
+    async with store.session(request) as s:
+        row = await s.fetch("end of support report", store.END_OF_SUPPORT, params)
+    return EndOfSupportReport.model_validate(row)
 
 
 def _as_list(value: object) -> list[object]:

@@ -10,6 +10,7 @@ import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import cache
 
 import psycopg
 from fastapi import HTTPException, Request, status
@@ -181,14 +182,19 @@ CI_COLUMNS = f"""
                        'row_version', c.row_version, 'created_at', c.created_at, 'updated_at', c.updated_at,
                        'deleted_at', c.deleted_at, 'organization_id', c.org_id,
                        'organization_name', party.organization_name(c.org_id), 'criticality', c.criticality,
-                       'location_path', {_LOCATION_PATH})
+                       'location_path', {_LOCATION_PATH},
+                       'product_model', cmdb.product_model_ref(c.product_model_id),
+                       'os_model', cmdb.product_model_ref(c.os_model_id),
+                       'end_of_support', cmdb.ci_end_of_support(c.product_model_id, c.os_model_id),
+                       'eol_status', cmdb.eol_status(cmdb.ci_end_of_support(c.product_model_id, c.os_model_id)))
 """
 
 # Without an organization, the database gives the CI the default organization (migration 0014).
 CREATE_CI = f"""
 with new as (
-    insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, criticality)
-    select k.id, %(name)s, coalesce(%(lifecycle)s, 'planned'), %(attrs)s, %(organization)s::uuid, %(criticality)s::text
+    insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, criticality, product_model_id, os_model_id)
+    select k.id, %(name)s, coalesce(%(lifecycle)s, 'planned'), %(attrs)s, %(organization)s::uuid, %(criticality)s::text,
+           %(product_model)s::uuid, %(os_model)s::uuid
     from cmdb.ci_class k where k.code = %(class)s
     returning *)
 select {CI_COLUMNS} from new c join cmdb.ci_class k on k.id = c.class_id
@@ -199,7 +205,8 @@ select {CI_COLUMNS} from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id whe
 """  # noqa: S608
 
 # `attrs` is a merge patch: a key set to null is removed. `criticality` changes only when `criticality_set` (null
-# removes it). With `row_version`, the CI changes only if it is still at
+# removes it), and so do `product_model_id` with `product_model_set` and `os_model_id` with `os_model_set` (ADR 0021).
+# With `row_version`, the CI changes only if it is still at
 # that version. Null when the CI does not exist or is deleted; `{"conflict": true}` when its version moved on.
 UPDATE_CI = f"""
 with upd as (
@@ -208,6 +215,9 @@ with upd as (
         lifecycle = coalesce(%(lifecycle)s, lifecycle),
         org_id = coalesce(%(organization)s::uuid, org_id),
         criticality = case when %(criticality_set)s::boolean then %(criticality)s::text else criticality end,
+        product_model_id = case when %(product_model_set)s::boolean then %(product_model)s::uuid
+                                else product_model_id end,
+        os_model_id = case when %(os_model_set)s::boolean then %(os_model)s::uuid else os_model_id end,
         attrs = case when %(attrs)s::jsonb is null then attrs
                      else (attrs || %(attrs)s::jsonb)
                           - array(select e.key from jsonb_each(%(attrs)s::jsonb) e where e.value = 'null'::jsonb)
@@ -306,7 +316,8 @@ left join cmdb.ci f on f.id = s.spof_id left join cmdb.ci_class fk on fk.id = f.
 
 # Versions of the CI and of the relationships touching it, oldest first. Read isolation (migration 0016): the policies
 # keep the versions the caller may see (a CI version by its owner when written, a relationship version by its two
-# ends). The version that moved the CI in from an organization the caller cannot see shows no old values.
+# ends). The version that moved the CI in from an organization the caller cannot see shows no old values. `refs` names
+# the organizations and the product models (ADR 0021) whose ids are in the diff.
 HISTORY = """
 select case when exists (select 1 from cmdb.ci where id = %(id)s) then
     (select coalesce(jsonb_agg(v.item order by v.at, v.version), '[]'::jsonb) from (
@@ -315,7 +326,13 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
             'rel_type', null, 'diff', d.diff,
             'refs', (select coalesce(jsonb_object_agg(o.id, o.name), '{}'::jsonb)
                      from party.organization_info o
-                     where o.id::text in (select jsonb_array_elements_text(d.diff -> 'org_id'))),
+                     where o.id::text in (select jsonb_array_elements_text(d.diff -> 'org_id')))
+                    || (select coalesce(jsonb_object_agg(m.id, concat_ws(' ', f.name, m.name, nullif(m.version, ''))),
+                                        '{}'::jsonb)
+                        from catalog.product_model m join catalog.manufacturer f on f.id = m.manufacturer_id
+                        where m.id::text in (select jsonb_array_elements_text(d.diff -> 'product_model_id')
+                                             union all
+                                             select jsonb_array_elements_text(d.diff -> 'os_model_id'))),
             'change_set', jsonb_build_object('id', cs.id, 'actor', cs.actor, 'actor_subject', cs.actor_subject,
                                              'origin', cs.origin, 'reason', cs.reason,
                                              'ticket_ref', cs.ticket_ref, 'request_id', cs.request_id)) as item
@@ -342,25 +359,32 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
 end
 """
 
-# One page of live CIs, sorted by name, and the total count, each with its owner organization. `q` is a
-# case-insensitive part of the name (served by ci_name_trgm_idx); `class` is a class code and takes its subclasses too.
-# The *_BY_CRITICALITY variants also take `criticality`, a list of levels, and keep the CIs with one of them (ADR 0018).
-# Null when that class does not exist. LIST_CIS_OF_ORGANIZATION also keeps the CIs of one organization (`organization`),
-# and with `subtree` those of its sub-organizations too (served by ci_org_class); `{"unknown": "organization"}` when
-# that organization does not exist. The organizations are read through what the party module publishes (ADR 0003).
+# One page of live CIs, sorted by name, and the total count, each with its owner organization and its end of support
+# (ADR 0021). `q` is a case-insensitive part of the name (served by ci_name_trgm_idx); `class` is a class code and takes
+# its subclasses too. Null when that class does not exist. Optional filters, each a constant fragment chosen by
+# `list_cis_sql`:
+# - `organization`: the CIs of one organization (`organization`), and with `subtree` those of its sub-organizations too
+#   (served by ci_org_class); `{"unknown": "organization"}` when that organization does not exist. The organizations
+#   are read through what the party module publishes (ADR 0003).
+# - `criticality`: a list of levels; the CIs with one of them (ADR 0018).
+# - `product_model`: the CIs whose product model or operating system is this model (served by ci_product_model and
+#   ci_os_model).
+# - `eol`: a list of end-of-support statuses (`cmdb.eol_status`).
 _LIST_CIS = """
 with cls as (select path from cmdb.ci_class where code = %(class)s::text),{orgs}
 hit as (
-    select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id, c.org_id, c.criticality
+    select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id, c.org_id, c.criticality,
+           c.product_model_id, c.os_model_id
     from cmdb.ci c
-    where c.deleted_at is null{level}
+    where c.deleted_at is null{level}{model}{eol}
       and (%(q)s::text is null
            or lower(c.name) like '%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'),
                                                   '_', '\\_') || '%%')
       and (%(class)s::text is null or c.class_id in (
                select k.id from cmdb.ci_class k, cls where k.path <@ cls.path)){filter}),
 page as (
-    select h.*, k.code as class_code, o.name as org_name
+    select h.*, k.code as class_code, o.name as org_name,
+           cmdb.ci_end_of_support(h.product_model_id, h.os_model_id) as end_of_support
     from hit h join cmdb.ci_class k on k.id = h.class_id
     left join party.organization_info o on o.id = h.org_id
     order by lower(h.name), h.name, h.id limit %(limit)s offset %(offset)s)
@@ -371,7 +395,8 @@ select case
         'items', (select coalesce(jsonb_agg(jsonb_build_object(
             'id', p.id, 'class', p.class_code, 'name', p.name, 'lifecycle', p.lifecycle,
             'created_at', p.created_at, 'updated_at', p.updated_at,
-            'organization_id', p.org_id, 'organization_name', p.org_name, 'criticality', p.criticality)
+            'organization_id', p.org_id, 'organization_name', p.org_name, 'criticality', p.criticality,
+            'end_of_support', p.end_of_support, 'eol_status', cmdb.eol_status(p.end_of_support))
             order by lower(p.name), p.name, p.id), '[]'::jsonb) from page p))
 end
 """
@@ -386,12 +411,31 @@ _ORG_UNKNOWN = """
     when cardinality((select ids from orgs)) = 0 then jsonb_build_object('unknown', 'organization')"""
 _LEVEL = """
       and c.criticality = any (%(criticality)s::text[])"""
-LIST_CIS = _LIST_CIS.format(orgs="", filter="", unknown="", level="")
-LIST_CIS_OF_ORGANIZATION = _LIST_CIS.format(orgs=_ORGS, filter=_ORG_FILTER, unknown=_ORG_UNKNOWN, level="")
-LIST_CIS_BY_CRITICALITY = _LIST_CIS.format(orgs="", filter="", unknown="", level=_LEVEL)
-LIST_CIS_OF_ORGANIZATION_BY_CRITICALITY = _LIST_CIS.format(
-    orgs=_ORGS, filter=_ORG_FILTER, unknown=_ORG_UNKNOWN, level=_LEVEL
-)
+_MODEL = """
+      and (c.product_model_id = %(product_model)s::uuid or c.os_model_id = %(product_model)s::uuid)"""
+_EOL = """
+      and cmdb.eol_status(cmdb.ci_end_of_support(c.product_model_id, c.os_model_id)) = any (%(eol)s::text[])"""
+
+
+@cache
+def list_cis_sql(
+    *, organization: bool = False, criticality: bool = False, model: bool = False, eol: bool = False
+) -> str:
+    """The list of CIs with the filters asked for: constant fragments only, values stay parameters."""
+    return _LIST_CIS.format(
+        orgs=_ORGS if organization else "",
+        filter=_ORG_FILTER if organization else "",
+        unknown=_ORG_UNKNOWN if organization else "",
+        level=_LEVEL if criticality else "",
+        model=_MODEL if model else "",
+        eol=_EOL if eol else "",
+    )
+
+
+LIST_CIS = list_cis_sql()
+LIST_CIS_OF_ORGANIZATION = list_cis_sql(organization=True)
+LIST_CIS_BY_CRITICALITY = list_cis_sql(criticality=True)
+LIST_CIS_OF_ORGANIZATION_BY_CRITICALITY = list_cis_sql(organization=True, criticality=True)
 
 # The business criticality of a CI and its effective criticality (ADR 0018): the highest among the CI and the CIs its
 # failure impacts, from cmdb.effective_criticality (migration 0017), which walks the full graph and counts only the CIs
@@ -483,12 +527,13 @@ from cmdb.ci_class k left join cmdb.ci_class p on p.id = k.parent_id
 """
 
 # The attributes a CI of this class may have: its own and those of its ancestors, root first. When a class and an
-# ancestor define the same code, the deepest definition wins. Null when the class does not exist.
+# ancestor define the same code, the deepest definition wins. A lookup attribute (ADR 0021) gives its list and the
+# values of the list, inactive ones too (a CI may still have one). Null when the class does not exist.
 CLASS_ATTRIBUTES = """
 with cls as (select id from cmdb.ci_class where code = %(class)s::text),
 attr as (
     select distinct on (e.code) e.code, e.label, e.data_type, e.enum_values, e.ref_class_id, e.is_required,
-           ad.help_text, nlevel(d.path) as depth
+           ad.help_text, e.lookup_list_id, nlevel(d.path) as depth
     from cmdb.class_attr_effective e
     join cls on cls.id = e.class_id
     join cmdb.ci_class d on d.id = e.defined_on
@@ -497,10 +542,15 @@ attr as (
 select case when exists (select 1 from cls) then
     (select coalesce(jsonb_agg(jsonb_build_object(
         'code', a.code, 'label', a.label, 'data_type', a.data_type, 'enum_values', to_jsonb(a.enum_values),
-        'ref_class', rc.code, 'is_required', a.is_required, 'help_text', a.help_text)
+        'ref_class', rc.code, 'is_required', a.is_required, 'help_text', a.help_text, 'lookup_list', l.code,
+        'lookup_values', case when l.id is not null then
+            (select coalesce(jsonb_agg(jsonb_build_object('code', v.code, 'label', v.label, 'active', v.active)
+                                       order by v.sort_order, v.label, v.code), '[]'::jsonb)
+             from catalog.lookup_value v where v.list_id = l.id) end)
         order by a.depth, a.code), '[]'::jsonb)
      from attr a
-     left join cmdb.ci_class rc on rc.id = a.ref_class_id)
+     left join cmdb.ci_class rc on rc.id = a.ref_class_id
+     left join catalog.lookup_list l on l.id = a.lookup_list_id)
 end
 """
 
@@ -631,3 +681,224 @@ UPDATE_REL_TYPE = "select cmdb.metamodel_update_rel_type(%(code)s, %(changes)s)"
 CREATE_REL_RULE = "select cmdb.metamodel_create_rel_rule(%(rule)s)"
 UPDATE_REL_RULE = "select cmdb.metamodel_update_rel_rule(%(rel_type)s, %(source)s, %(target)s, %(changes)s)"
 DELETE_REL_RULE = "select cmdb.metamodel_delete_rel_rule(%(rel_type)s, %(source)s, %(target)s)"
+
+
+# --- Lookup lists, product models and end of life (migration 0020, ADR 0021) -----------------------------------------
+# Lists, values, manufacturers, product models and rules are data of no organization: every role reads them. Triggers
+# check who changes them (CMD03: administrators for lists and rules, administrators and importers for manufacturers and
+# product models), check the values (CMD01) and write their history.
+
+# A list `l` with its values (by sort order) and the attributes that take their values from it.
+_LOOKUP_LIST = """
+    jsonb_build_object(
+        'code', l.code, 'label', l.label, 'description', l.description,
+        'values', (select coalesce(jsonb_agg(jsonb_build_object('code', v.code, 'label', v.label, 'active', v.active,
+                                                                'sort_order', v.sort_order)
+                                             order by v.sort_order, v.label, v.code), '[]'::jsonb)
+                   from catalog.lookup_value v where v.list_id = l.id),
+        'attributes', (select coalesce(jsonb_agg(jsonb_build_object('class', k.code, 'code', a.code, 'label', a.label)
+                                                 order by k.code, a.code), '[]'::jsonb)
+                       from cmdb.attr_def a join cmdb.ci_class k on k.id = a.class_id where a.lookup_list_id = l.id))
+"""
+LOOKUP_LISTS = f"""
+select coalesce(jsonb_agg({_LOOKUP_LIST} order by lower(l.label), l.code), '[]'::jsonb) from catalog.lookup_list l
+"""  # noqa: S608
+CREATE_LOOKUP_LIST = f"""
+with l as (
+    insert into catalog.lookup_list (code, label, description)
+    values (%(code)s, %(label)s, nullif(btrim(%(description)s::text), ''))
+    returning *)
+select {_LOOKUP_LIST} from l
+"""  # noqa: S608
+# Only the keys present in `changes` change. Null when the list does not exist.
+UPDATE_LOOKUP_LIST = f"""
+with l as (
+    update catalog.lookup_list set
+        label = case when %(changes)s::jsonb ? 'label' then %(changes)s::jsonb ->> 'label' else label end,
+        description = case when %(changes)s::jsonb ? 'description'
+                           then nullif(btrim(%(changes)s::jsonb ->> 'description'), '') else description end
+    where code = %(code)s
+    returning *)
+select {_LOOKUP_LIST} from l
+"""  # noqa: S608
+DELETE_LOOKUP_LIST = "delete from catalog.lookup_list where code = %(code)s returning code"
+_LOOKUP_VALUE = """
+    jsonb_build_object('list', l.code, 'code', v.code, 'label', v.label, 'active', v.active, 'sort_order', v.sort_order)
+"""
+# Null when the list does not exist.
+CREATE_LOOKUP_VALUE = f"""
+with v as (
+    insert into catalog.lookup_value (list_id, code, label, active, sort_order)
+    select l.id, %(value)s, %(label)s, coalesce(%(active)s::boolean, true), coalesce(%(sort_order)s::int, 100)
+    from catalog.lookup_list l where l.code = %(code)s
+    returning *)
+select {_LOOKUP_VALUE} from v join catalog.lookup_list l on l.id = v.list_id
+"""  # noqa: S608
+# Only the keys present in `changes` change. Null when the list or the value does not exist.
+UPDATE_LOOKUP_VALUE = f"""
+with v as (
+    update catalog.lookup_value v set
+        label = case when %(changes)s::jsonb ? 'label' then %(changes)s::jsonb ->> 'label' else v.label end,
+        active = coalesce((%(changes)s::jsonb ->> 'active')::boolean, v.active),
+        sort_order = coalesce((%(changes)s::jsonb ->> 'sort_order')::int, v.sort_order)
+    from catalog.lookup_list l
+    where l.id = v.list_id and l.code = %(code)s and v.code = %(value)s
+    returning v.*)
+select {_LOOKUP_VALUE} from v join catalog.lookup_list l on l.id = v.list_id
+"""  # noqa: S608
+
+# A manufacturer `f` with its number of product models.
+_MANUFACTURER = """
+    jsonb_build_object('id', f.id, 'name', f.name, 'notes', f.notes, 'row_version', f.row_version,
+                       'models', (select count(*) from catalog.product_model m where m.manufacturer_id = f.id))
+"""
+LIST_MANUFACTURERS = f"""
+select coalesce(jsonb_agg({_MANUFACTURER} order by lower(f.name), f.id), '[]'::jsonb) from catalog.manufacturer f
+"""  # noqa: S608
+CREATE_MANUFACTURER = f"""
+with f as (
+    insert into catalog.manufacturer (name, notes) values (%(name)s, nullif(btrim(%(notes)s::text), '')) returning *)
+select {_MANUFACTURER} from f
+"""  # noqa: S608
+# Null when no manufacturer has this id; `{"conflict": true}` when it changed since `row_version`.
+UPDATE_MANUFACTURER = f"""
+with f as (
+    update catalog.manufacturer set
+        name = case when %(changes)s::jsonb ? 'name' then %(changes)s::jsonb ->> 'name' else name end,
+        notes = case when %(changes)s::jsonb ? 'notes' then nullif(btrim(%(changes)s::jsonb ->> 'notes'), '')
+                     else notes end
+    where id = %(id)s and (%(row_version)s::int is null or row_version = %(row_version)s::int)
+    returning *)
+select coalesce(
+    (select {_MANUFACTURER} from f),
+    case when exists (select 1 from catalog.manufacturer where id = %(id)s)
+         then jsonb_build_object('conflict', true) end)
+"""  # noqa: S608
+DELETE_MANUFACTURER = "select cmdb.catalog_delete('manufacturer', %(id)s)"
+
+# A product model `m` of manufacturer `f`, with its status and the number of live CIs that use it (as product model or
+# operating system) that the caller may read.
+_PRODUCT_MODEL = """
+    jsonb_build_object(
+        'id', m.id, 'manufacturer', jsonb_build_object('id', f.id, 'name', f.name), 'name', m.name,
+        'version', m.version, 'kind', m.kind, 'end_of_sale', m.end_of_sale, 'end_of_support', m.end_of_support,
+        'end_of_extended_support', m.end_of_extended_support, 'notes', m.notes,
+        'eol_status', cmdb.eol_status(m.end_of_support), 'row_version', m.row_version,
+        'created_at', m.created_at, 'updated_at', m.updated_at,
+        'items', (select count(*) from cmdb.ci c
+                  where (c.product_model_id = m.id or c.os_model_id = m.id) and c.deleted_at is null))
+"""
+# Every product model, by manufacturer, name and version. Optional filters: `q` (part of the manufacturer, the name or
+# the version, case ignored), `kind`, `manufacturer` (an id), `ids` (a list of ids), `eol` (a list of statuses).
+LIST_PRODUCT_MODELS = f"""
+select coalesce(jsonb_agg({_PRODUCT_MODEL} order by lower(f.name), lower(m.name), lower(m.version), m.id), '[]'::jsonb)
+from catalog.product_model m join catalog.manufacturer f on f.id = m.manufacturer_id
+where (%(q)s::text is null or strpos(lower(concat_ws(' ', f.name, m.name, m.version)), lower(%(q)s::text)) > 0)
+  and (%(kind)s::text is null or m.kind = %(kind)s::text)
+  and (%(manufacturer)s::uuid is null or m.manufacturer_id = %(manufacturer)s::uuid)
+  and (%(ids)s::uuid[] is null or m.id = any (%(ids)s::uuid[]))
+  and (%(eol)s::text[] is null or cmdb.eol_status(m.end_of_support) = any (%(eol)s::text[]))
+"""  # noqa: S608
+# Null when the manufacturer does not exist.
+CREATE_PRODUCT_MODEL = f"""
+with m as (
+    insert into catalog.product_model (manufacturer_id, name, version, kind, end_of_sale, end_of_support,
+                                    end_of_extended_support, notes)
+    select f.id, %(name)s, coalesce(%(version)s::text, ''), %(kind)s, %(end_of_sale)s::date, %(end_of_support)s::date,
+           %(end_of_extended_support)s::date, nullif(btrim(%(notes)s::text), '')
+    from catalog.manufacturer f where f.id = %(manufacturer_id)s::uuid
+    returning *)
+select {_PRODUCT_MODEL} from m join catalog.manufacturer f on f.id = m.manufacturer_id
+"""  # noqa: S608
+# Only the keys present in `changes` change (null clears a date or the notes). Null when no model has this id;
+# `{"conflict": true}` when it changed since `row_version`.
+UPDATE_PRODUCT_MODEL = f"""
+with m as (
+    update catalog.product_model set
+        manufacturer_id = case when %(changes)s::jsonb ? 'manufacturer_id'
+                               then (%(changes)s::jsonb ->> 'manufacturer_id')::uuid else manufacturer_id end,
+        name = case when %(changes)s::jsonb ? 'name' then %(changes)s::jsonb ->> 'name' else name end,
+        version = case when %(changes)s::jsonb ? 'version' then coalesce(%(changes)s::jsonb ->> 'version', '')
+                       else version end,
+        end_of_sale = case when %(changes)s::jsonb ? 'end_of_sale'
+                           then (%(changes)s::jsonb ->> 'end_of_sale')::date else end_of_sale end,
+        end_of_support = case when %(changes)s::jsonb ? 'end_of_support'
+                              then (%(changes)s::jsonb ->> 'end_of_support')::date else end_of_support end,
+        end_of_extended_support = case when %(changes)s::jsonb ? 'end_of_extended_support'
+                                       then (%(changes)s::jsonb ->> 'end_of_extended_support')::date
+                                       else end_of_extended_support end,
+        notes = case when %(changes)s::jsonb ? 'notes' then nullif(btrim(%(changes)s::jsonb ->> 'notes'), '')
+                     else notes end
+    where id = %(id)s and (%(row_version)s::int is null or row_version = %(row_version)s::int)
+    returning *)
+select coalesce(
+    (select {_PRODUCT_MODEL} from m join catalog.manufacturer f on f.id = m.manufacturer_id),
+    case when exists (select 1 from catalog.product_model where id = %(id)s)
+         then jsonb_build_object('conflict', true) end)
+"""  # noqa: S608
+DELETE_PRODUCT_MODEL = "select cmdb.catalog_delete('product_model', %(id)s)"
+
+# The rules: which kinds of model the CIs of a class (and of its subclasses) may point to, in each field.
+_MODEL_RULE = "jsonb_build_object('class', k.code, 'class_label', k.label, 'field', r.field, 'kind', r.kind)"
+LIST_MODEL_RULES = f"""
+select coalesce(jsonb_agg({_MODEL_RULE} order by k.path, r.field, r.kind), '[]'::jsonb)
+from catalog.class_model_rule r join cmdb.ci_class k on k.id = r.class_id
+"""  # noqa: S608
+# Null when the class does not exist.
+CREATE_MODEL_RULE = f"""
+with r as (
+    insert into catalog.class_model_rule (class_id, field, kind)
+    select k.id, %(field)s, %(kind)s from cmdb.ci_class k where k.code = %(class)s
+    returning *)
+select {_MODEL_RULE} from r join cmdb.ci_class k on k.id = r.class_id
+"""  # noqa: S608
+DELETE_MODEL_RULE = """
+delete from catalog.class_model_rule r using cmdb.ci_class k
+where k.id = r.class_id and k.code = %(class)s and r.field = %(field)s and r.kind = %(kind)s
+returning r.kind
+"""
+# The kinds of model the CIs of a class may point to, in each field (inherited rules included). Null when the class
+# does not exist.
+CLASS_MODEL_KINDS = """
+select jsonb_build_object('product_model', to_jsonb(cmdb.model_kinds(k.id, 'product_model')),
+                          'os_model', to_jsonb(cmdb.model_kinds(k.id, 'os_model')))
+from cmdb.ci_class k where k.code = %(class)s
+"""
+
+CATALOG_HISTORY = "select cmdb.catalog_history_list(%(limit)s)"
+
+# The live CIs whose end of support (the earliest of their product model and operating system) is passed or comes
+# within `within_days` days, earliest first, without the retired and disposed ones. One page and the total count. The
+# status of each item uses the window of the item page (180 days): `within_days` only chooses the items listed. It
+# starts from the few models with such a date (product_model_end_of_support) and reaches their CIs through the indexes
+# ci_product_model and ci_os_model. As the caller: row level security keeps the CIs of the caller's read scope.
+END_OF_SUPPORT = """
+with due as materialized (
+    select m.id from catalog.product_model m
+    where m.end_of_support < current_date + %(within_days)s::int),
+due_ci as (
+    select c.id from cmdb.ci c join due d on d.id = c.product_model_id
+    union
+    select c.id from cmdb.ci c join due d on d.id = c.os_model_id),
+hit as materialized (
+    select c.id, c.name, c.class_id, c.lifecycle, c.org_id, c.criticality, c.product_model_id, c.os_model_id,
+           cmdb.ci_end_of_support(c.product_model_id, c.os_model_id) as end_of_support
+    from cmdb.ci c
+    where c.id in (select id from due_ci) and c.deleted_at is null and c.lifecycle not in ('retired', 'disposed')),
+page as (
+    select h.*, k.code as class_code, o.name as org_name
+    from hit h join cmdb.ci_class k on k.id = h.class_id
+    left join party.organization_info o on o.id = h.org_id
+    order by h.end_of_support, lower(h.name), h.id limit %(limit)s offset %(offset)s)
+select jsonb_build_object(
+    'within_days', %(within_days)s::int, 'total', (select count(*) from hit), 'limit', %(limit)s::int,
+    'offset', %(offset)s::int,
+    'items', (select coalesce(jsonb_agg(jsonb_build_object(
+        'ci', jsonb_build_object('id', p.id, 'name', p.name, 'class', p.class_code),
+        'lifecycle', p.lifecycle, 'criticality', p.criticality,
+        'organization_id', p.org_id, 'organization_name', p.org_name,
+        'end_of_support', p.end_of_support, 'eol_status', cmdb.eol_status(p.end_of_support),
+        'product_model', cmdb.product_model_ref(p.product_model_id),
+        'os_model', cmdb.product_model_ref(p.os_model_id))
+        order by p.end_of_support, lower(p.name), p.id), '[]'::jsonb) from page p))
+"""

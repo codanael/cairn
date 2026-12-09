@@ -338,7 +338,8 @@
               "url",
               "email",
               "phone",
-              "duration"
+              "duration",
+              "lookup"
             ],
             "title": "Data Type",
             "type": "string"
@@ -378,6 +379,33 @@
             "title": "Label",
             "type": "string"
           },
+          "lookup_list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `lookup`: the code of its list. Only present for a lookup",
+            "title": "Lookup List"
+          },
+          "lookup_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LookupChoice"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `lookup`: the values of its list, in their order. Only present for a lookup",
+            "title": "Lookup Values"
+          },
           "ref_class": {
             "anyOf": [
               {
@@ -407,7 +435,7 @@
         "description": "A new attribute of a class. Its code is final.",
         "properties": {
           "code": {
-            "description": "Not `class`, `name`, `lifecycle`, `organization` or `criticality`",
+            "description": "Not `class`, `name`, `lifecycle`, `organization`, `criticality`, `product_model` or `os`",
             "maxLength": 50,
             "minLength": 1,
             "pattern": "^[a-z][a-z0-9_]*$",
@@ -433,7 +461,8 @@
               "url",
               "email",
               "phone",
-              "duration"
+              "duration",
+              "lookup"
             ],
             "title": "Data Type",
             "type": "string"
@@ -489,6 +518,18 @@
             "title": "Label",
             "type": "string"
           },
+          "lookup_list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `lookup` only: the code of its list",
+            "title": "Lookup List"
+          },
           "ref_class": {
             "anyOf": [
               {
@@ -535,7 +576,8 @@
                   "url",
                   "email",
                   "phone",
-                  "duration"
+                  "duration",
+                  "lookup"
                 ],
                 "type": "string"
               },
@@ -609,6 +651,18 @@
             ],
             "title": "Label"
           },
+          "lookup_list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `lookup`: the code of its list",
+            "title": "Lookup List"
+          },
           "ref_class": {
             "anyOf": [
               {
@@ -672,6 +726,31 @@
             ],
             "title": "Deleted At"
           },
+          "end_of_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The earliest end of support of its product model and operating system",
+            "title": "End Of Support"
+          },
+          "eol_status": {
+            "default": "unknown",
+            "description": "Where `end_of_support` stands",
+            "enum": [
+              "ended",
+              "ending_soon",
+              "supported",
+              "unknown"
+            ],
+            "title": "Eol Status",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -717,6 +796,28 @@
             ],
             "description": "The name of that organization",
             "title": "Organization Name"
+          },
+          "os_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductModelRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model of its operating system"
+          },
+          "product_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductModelRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its product model (ADR 0021)"
           },
           "row_version": {
             "title": "Row Version",
@@ -919,6 +1020,32 @@
             ],
             "description": "The active organization that owns the CI (ADR 0017). Without it: the caller's only write grant when the write scope is checked (422 when they have several: choose one), else the default organization",
             "title": "Organization Id"
+          },
+          "os_model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The product model of its operating system, of a kind its class takes",
+            "title": "Os Model Id"
+          },
+          "product_model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its product model, of a kind its class takes (`GET /classes/{code}/model-kinds`)",
+            "title": "Product Model Id"
           }
         },
         "required": [
@@ -1031,6 +1158,32 @@
             ],
             "description": "Move the CI to this active organization (ADR 0017)",
             "title": "Organization Id"
+          },
+          "os_model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model of its operating system. Sent as null, it removes it",
+            "title": "Os Model Id"
+          },
+          "product_model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its product model (ADR 0021). Sent as null, it removes the product model",
+            "title": "Product Model Id"
           },
           "row_version": {
             "anyOf": [
@@ -1145,6 +1298,31 @@
             "description": "Business criticality (ADR 0018); null: not set",
             "title": "Criticality"
           },
+          "end_of_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The earliest end of support of its product model and operating system (ADR 0021)",
+            "title": "End Of Support"
+          },
+          "eol_status": {
+            "default": "unknown",
+            "description": "Where `end_of_support` stands",
+            "enum": [
+              "ended",
+              "ending_soon",
+              "supported",
+              "unknown"
+            ],
+            "title": "Eol Status",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1198,6 +1376,81 @@
           "updated_at"
         ],
         "title": "CISummary",
+        "type": "object"
+      },
+      "CatalogChange": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "change_set": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeSet"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who and why; null for a change made by a migration"
+          },
+          "diff": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "`{\"field\": [old, new]}`",
+            "title": "Diff",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "item": {
+            "description": "What changed, in words",
+            "title": "Item",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id, or the code, of what changed",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "lookup_list",
+              "lookup_value",
+              "manufacturer",
+              "product_model",
+              "model_rule"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "op": {
+            "description": "`I` added, `U` changed, `D` deleted",
+            "enum": [
+              "I",
+              "U",
+              "D"
+            ],
+            "title": "Op",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "kind",
+          "item_id",
+          "item",
+          "op",
+          "diff",
+          "change_set"
+        ],
+        "title": "CatalogChange",
         "type": "object"
       },
       "ChangeSet": {
@@ -1788,6 +2041,144 @@
           "actions"
         ],
         "title": "EffectiveRights",
+        "type": "object"
+      },
+      "EndOfSupportItem": {
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/CIRef"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality"
+          },
+          "end_of_support": {
+            "description": "The earliest end of support of its product model and operating system",
+            "format": "date",
+            "title": "End Of Support",
+            "type": "string"
+          },
+          "eol_status": {
+            "description": "As on the item page: `ended`, `ending_soon` (within 180 days) or `supported`; `within_days` only chooses the items listed",
+            "enum": [
+              "ended",
+              "ending_soon",
+              "supported",
+              "unknown"
+            ],
+            "title": "Eol Status",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "os_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductModelRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "product_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductModelRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ci",
+          "lifecycle",
+          "criticality",
+          "organization_id",
+          "organization_name",
+          "end_of_support",
+          "eol_status",
+          "product_model",
+          "os_model"
+        ],
+        "title": "EndOfSupportItem",
+        "type": "object"
+      },
+      "EndOfSupportReport": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EndOfSupportItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "CIs that match, all pages together",
+            "title": "Total",
+            "type": "integer"
+          },
+          "within_days": {
+            "title": "Within Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "within_days",
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "EndOfSupportReport",
         "type": "object"
       },
       "Grant": {
@@ -2542,6 +2933,453 @@
         "title": "LocationNode",
         "type": "object"
       },
+      "LookupAttribute": {
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class",
+          "code",
+          "label"
+        ],
+        "title": "LookupAttribute",
+        "type": "object"
+      },
+      "LookupChoice": {
+        "properties": {
+          "active": {
+            "description": "An inactive value is not offered any more; the items that have it keep it",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "description": "What is stored",
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "active"
+        ],
+        "title": "LookupChoice",
+        "type": "object"
+      },
+      "LookupList": {
+        "properties": {
+          "attributes": {
+            "description": "The attributes that take their values from this list",
+            "items": {
+              "$ref": "#/components/schemas/LookupAttribute"
+            },
+            "title": "Attributes",
+            "type": "array"
+          },
+          "code": {
+            "description": "It never changes",
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/LookupValue"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "description",
+          "values",
+          "attributes"
+        ],
+        "title": "LookupList",
+        "type": "object"
+      },
+      "LookupListIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "LookupListIn",
+        "type": "object"
+      },
+      "LookupListPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "title": "LookupListPatch",
+        "type": "object"
+      },
+      "LookupValue": {
+        "properties": {
+          "active": {
+            "description": "An inactive value is not offered any more; the items that have it keep it",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "description": "What items store; it never changes",
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sort_order": {
+            "description": "Values are shown by this number, then by label",
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "active",
+          "sort_order"
+        ],
+        "title": "LookupValue",
+        "type": "object"
+      },
+      "LookupValueIn": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "sort_order": {
+            "default": 100,
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "LookupValueIn",
+        "type": "object"
+      },
+      "LookupValueOut": {
+        "properties": {
+          "active": {
+            "description": "An inactive value is not offered any more; the items that have it keep it",
+            "title": "Active",
+            "type": "boolean"
+          },
+          "code": {
+            "description": "What items store; it never changes",
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "list": {
+            "description": "The code of its list",
+            "title": "List",
+            "type": "string"
+          },
+          "sort_order": {
+            "description": "Values are shown by this number, then by label",
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "active",
+          "sort_order",
+          "list"
+        ],
+        "title": "LookupValueOut",
+        "type": "object"
+      },
+      "LookupValuePatch": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": -1000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          }
+        },
+        "title": "LookupValuePatch",
+        "type": "object"
+      },
+      "Manufacturer": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "models": {
+            "description": "Its product models",
+            "title": "Models",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "notes",
+          "row_version",
+          "models"
+        ],
+        "title": "Manufacturer",
+        "type": "object"
+      },
+      "ManufacturerIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ManufacturerIn",
+        "type": "object"
+      },
+      "ManufacturerPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change it only if it is still at this version; else 409",
+            "title": "Row Version"
+          }
+        },
+        "title": "ManufacturerPatch",
+        "type": "object"
+      },
+      "ManufacturerRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ManufacturerRef",
+        "type": "object"
+      },
       "Me": {
         "description": "The caller, as the token says.",
         "properties": {
@@ -2740,7 +3578,8 @@
               "url",
               "email",
               "phone",
-              "duration"
+              "duration",
+              "lookup"
             ],
             "title": "Data Type",
             "type": "string"
@@ -2779,6 +3618,18 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "lookup_list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a `lookup`: the code of its list (ADR 0021). Only present for a lookup",
+            "title": "Lookup List"
           },
           "ref_class": {
             "anyOf": [
@@ -3109,6 +3960,118 @@
           "change_set"
         ],
         "title": "MetamodelChange",
+        "type": "object"
+      },
+      "ModelKinds": {
+        "properties": {
+          "os_model": {
+            "description": "The kinds its operating system model may have; empty: none",
+            "items": {
+              "enum": [
+                "hardware",
+                "os",
+                "software",
+                "appliance"
+              ],
+              "type": "string"
+            },
+            "title": "Os Model",
+            "type": "array"
+          },
+          "product_model": {
+            "description": "The kinds its product model may have; empty: none",
+            "items": {
+              "enum": [
+                "hardware",
+                "os",
+                "software",
+                "appliance"
+              ],
+              "type": "string"
+            },
+            "title": "Product Model",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_model",
+          "os_model"
+        ],
+        "title": "ModelKinds",
+        "type": "object"
+      },
+      "ModelRule": {
+        "properties": {
+          "class": {
+            "description": "Its subclasses follow the rule too",
+            "title": "Class",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "field": {
+            "description": "`product_model`: what the item is; `os_model`: the system it runs",
+            "enum": [
+              "product_model",
+              "os_model"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "hardware",
+              "os",
+              "software",
+              "appliance"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class",
+          "class_label",
+          "field",
+          "kind"
+        ],
+        "title": "ModelRule",
+        "type": "object"
+      },
+      "ModelRuleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "product_model",
+              "os_model"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "hardware",
+              "os",
+              "software",
+              "appliance"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class",
+          "field",
+          "kind"
+        ],
+        "title": "ModelRuleIn",
         "type": "object"
       },
       "MyOrganization": {
@@ -4300,6 +5263,407 @@
           "role"
         ],
         "title": "PersonTeam",
+        "type": "object"
+      },
+      "ProductModel": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "end_of_extended_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Extended Support"
+          },
+          "end_of_sale": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Sale"
+          },
+          "end_of_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "End of standard support (end of life)",
+            "title": "End Of Support"
+          },
+          "eol_status": {
+            "description": "Where `end_of_support` stands",
+            "enum": [
+              "ended",
+              "ending_soon",
+              "supported",
+              "unknown"
+            ],
+            "title": "Eol Status",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "description": "Live CIs you may read whose product model or operating system it is",
+            "title": "Items",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "hardware",
+              "os",
+              "software",
+              "appliance"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "manufacturer": {
+            "$ref": "#/components/schemas/ManufacturerRef"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "description": "Empty when the model has no version",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "manufacturer",
+          "name",
+          "version",
+          "kind",
+          "end_of_sale",
+          "end_of_support",
+          "end_of_extended_support",
+          "notes",
+          "eol_status",
+          "items",
+          "row_version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProductModel",
+        "type": "object"
+      },
+      "ProductModelIn": {
+        "additionalProperties": false,
+        "properties": {
+          "end_of_extended_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Extended Support"
+          },
+          "end_of_sale": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Sale"
+          },
+          "end_of_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Support"
+          },
+          "kind": {
+            "description": "It never changes",
+            "enum": [
+              "hardware",
+              "os",
+              "software",
+              "appliance"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "manufacturer_id": {
+            "format": "uuid",
+            "title": "Manufacturer Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "version": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "manufacturer_id",
+          "name",
+          "kind"
+        ],
+        "title": "ProductModelIn",
+        "type": "object"
+      },
+      "ProductModelPatch": {
+        "additionalProperties": false,
+        "description": "Changes to a product model: only the fields sent change; null clears a date or the notes. The kind never\nchanges.",
+        "properties": {
+          "end_of_extended_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Extended Support"
+          },
+          "end_of_sale": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Sale"
+          },
+          "end_of_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Support"
+          },
+          "manufacturer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manufacturer Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change it only if it is still at this version; else 409",
+            "title": "Row Version"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "ProductModelPatch",
+        "type": "object"
+      },
+      "ProductModelRef": {
+        "description": "A product model as an item shows it.",
+        "properties": {
+          "end_of_extended_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Extended Support"
+          },
+          "end_of_support": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Of Support"
+          },
+          "eol_status": {
+            "enum": [
+              "ended",
+              "ending_soon",
+              "supported",
+              "unknown"
+            ],
+            "title": "Eol Status",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "hardware",
+              "os",
+              "software",
+              "appliance"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "manufacturer": {
+            "title": "Manufacturer",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "description": "Empty when the model has no version",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "manufacturer",
+          "name",
+          "version",
+          "kind",
+          "end_of_support",
+          "end_of_extended_support",
+          "eol_status"
+        ],
+        "title": "ProductModelRef",
         "type": "object"
       },
       "ReadScope": {
@@ -5697,7 +7061,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Names of the organizations whose ids are in the diff (`org_id`), by id",
+            "description": "Names of the organizations (`org_id`) and of the product models (`product_model_id`, `os_model_id`) whose ids are in the diff, by id",
             "title": "Refs",
             "type": "object"
           },
@@ -5947,6 +7311,70 @@
         ]
       }
     },
+    "/catalog/history": {
+      "get": {
+        "description": "The latest changes of lists, values, manufacturers, product models and rules, newest first.",
+        "operationId": "catalog_history",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogChange"
+                  },
+                  "title": "Response Catalog History",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Catalog History",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/cis": {
       "get": {
         "description": "A page of CIs that are not deleted, sorted by name, with the total count.",
@@ -6046,6 +7474,52 @@
               ],
               "description": "Only the CIs with one of these business criticalities",
               "title": "Criticality"
+            }
+          },
+          {
+            "description": "Only the CIs whose product model or operating system is this model",
+            "in": "query",
+            "name": "product_model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the CIs whose product model or operating system is this model",
+              "title": "Product Model"
+            }
+          },
+          {
+            "description": "Only the CIs whose end of support has one of these statuses",
+            "in": "query",
+            "name": "eol_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "ended",
+                      "ending_soon",
+                      "supported",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the CIs whose end of support has one of these statuses",
+              "title": "Eol Status"
             }
           },
           {
@@ -6421,7 +7895,7 @@
         ]
       },
       "patch": {
-        "description": "Change the name, lifecycle, attributes, owner organization or business criticality of a CI.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
+        "description": "Change the name, lifecycle, attributes, owner organization, business criticality or product models of a CI.\n\nSend the `row_version` you read so that a change made in the meantime is not overwritten: then 409.",
         "operationId": "update_ci",
         "parameters": [
           {
@@ -7508,6 +8982,66 @@
         ]
       }
     },
+    "/classes/{code}/model-kinds": {
+      "get": {
+        "description": "The kinds of product model a CI of this class may point to, in each field (rules of the classes above it\nincluded).",
+        "operationId": "class_model_kinds",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelKinds"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Class Model Kinds",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/classes/{code}/relationship-rules": {
       "get": {
         "description": "The relationships a CI of this class may have, in both directions, read from its side.",
@@ -8208,7 +9742,7 @@
     },
     "/imports/cis": {
       "post": {
-        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization` and\n`criticality` (critical, high, medium or low), then attribute codes.\n\n`organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several\nhave that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
+        "description": "Create or update CIs from a CSV file: columns `class`, `name`, optional `lifecycle`, `organization`,\n`criticality` (critical, high, medium or low), `product_model` and `os`, then attribute codes.\n\n`product_model` and `os` name the product model of the item and of its operating system (ADR 0021):\n`manufacturer/model`, or `manufacturer/model/version` for a model with a version.\n\n`organization` is the name of an active organization, or its path from the root (`Group/Retail`) when several\nhave that name. An empty cell keeps the owner of an existing CI and gives a new one the default organization.\n\nIn a file separated by `;` or tab, decimal numbers may use a comma (`12,5`).\n\nA row updates the live CI of its class with its name (case ignored), or creates one. An empty cell changes\nnothing. Without `apply`, nothing is written. With it, everything is written in one transaction, or nothing\nwhen any row has an error.",
         "operationId": "import_cis",
         "parameters": [
           {
@@ -8956,6 +10490,1167 @@
           }
         ],
         "summary": "Location Tree",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/lookup-lists": {
+      "get": {
+        "description": "Every list with its values (inactive ones too) and the attributes that use it. Any role may read them.",
+        "operationId": "list_lookup_lists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LookupList"
+                  },
+                  "title": "Response List Lookup Lists",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Lookup Lists",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "post": {
+        "description": "Add a list (administrators only). Its code is final.",
+        "operationId": "create_lookup_list",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupListIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes lists"
+          },
+          "409": {
+            "description": "A list or a value with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Lookup List",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/lookup-lists/{code}": {
+      "delete": {
+        "description": "Delete a list that no attribute uses, with its values (administrators only).",
+        "operationId": "delete_lookup_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes lists"
+          },
+          "404": {
+            "description": "No such list or value"
+          },
+          "409": {
+            "description": "A list or a value with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Lookup List",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "patch": {
+        "description": "Change the label or the description of a list (administrators only).",
+        "operationId": "update_lookup_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupListPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes lists"
+          },
+          "404": {
+            "description": "No such list or value"
+          },
+          "409": {
+            "description": "A list or a value with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Lookup List",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/lookup-lists/{code}/values": {
+      "post": {
+        "description": "Add a value to a list (administrators only). Its code is final; a value is never deleted, it becomes\ninactive.",
+        "operationId": "create_lookup_value",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupValueIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupValueOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes lists"
+          },
+          "404": {
+            "description": "No such list or value"
+          },
+          "409": {
+            "description": "A list or a value with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Lookup Value",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/lookup-lists/{code}/values/{value}": {
+      "patch": {
+        "description": "Change the label, the order or the active flag of a value (administrators only).",
+        "operationId": "update_lookup_value",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "value",
+            "required": true,
+            "schema": {
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupValuePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupValueOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes lists"
+          },
+          "404": {
+            "description": "No such list or value"
+          },
+          "409": {
+            "description": "A list or a value with this code exists already"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Lookup Value",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/manufacturers": {
+      "get": {
+        "description": "Every manufacturer, by name, with its number of product models.",
+        "operationId": "list_manufacturers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Manufacturer"
+                  },
+                  "title": "Response List Manufacturers",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Manufacturers",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "post": {
+        "description": "Add a manufacturer (administrators and importers). Two manufacturers never have the same name (case\nignored).",
+        "operationId": "create_manufacturer",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Manufacturer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator or an importer changes manufacturers and product models"
+          },
+          "409": {
+            "description": "One with this name exists already, or it changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Manufacturer",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/manufacturers/{manufacturer_id}": {
+      "delete": {
+        "description": "Delete a manufacturer without product models (administrators and importers).",
+        "operationId": "delete_manufacturer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "manufacturer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Manufacturer Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator or an importer changes manufacturers and product models"
+          },
+          "404": {
+            "description": "No such manufacturer or product model"
+          },
+          "409": {
+            "description": "One with this name exists already, or it changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Manufacturer",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "patch": {
+        "description": "Change the name or the notes of a manufacturer (administrators and importers).",
+        "operationId": "update_manufacturer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "manufacturer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Manufacturer Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturerPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Manufacturer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator or an importer changes manufacturers and product models"
+          },
+          "404": {
+            "description": "No such manufacturer or product model"
+          },
+          "409": {
+            "description": "One with this name exists already, or it changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Manufacturer",
         "tags": [
           "cmdb"
         ]
@@ -11812,6 +14507,886 @@
         ]
       }
     },
+    "/product-model-rules": {
+      "get": {
+        "description": "Which kinds of product model the CIs of each class (and of its subclasses) may point to, per field.",
+        "operationId": "list_model_rules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelRule"
+                  },
+                  "title": "Response List Model Rules",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Model Rules",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "post": {
+        "description": "Let the CIs of a class and its subclasses point to models of a kind, in a field (administrators only).",
+        "operationId": "create_model_rule",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the rules"
+          },
+          "409": {
+            "description": "The rule exists already"
+          },
+          "422": {
+            "description": "Unknown class, or items need the rule (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Model Rule",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/product-model-rules/{class_code}/{field}/{kind}": {
+      "delete": {
+        "description": "Remove a rule that no live CI needs (administrators only).",
+        "operationId": "delete_model_rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "class_code",
+            "required": true,
+            "schema": {
+              "title": "Class Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "field",
+            "required": true,
+            "schema": {
+              "enum": [
+                "product_model",
+                "os_model"
+              ],
+              "title": "Field",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "hardware",
+                "os",
+                "software",
+                "appliance"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator changes the rules"
+          },
+          "404": {
+            "description": "No such rule"
+          },
+          "409": {
+            "description": "The rule exists already"
+          },
+          "422": {
+            "description": "Unknown class, or items need the rule (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Model Rule",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/product-models": {
+      "get": {
+        "description": "Every product model, by manufacturer, name and version, with its end-of-life dates and the number of CIs that\nuse it. Any role may read them.",
+        "operationId": "list_product_models",
+        "parameters": [
+          {
+            "description": "Case-insensitive part of the manufacturer, the name or the version",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Case-insensitive part of the manufacturer, the name or the version",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Only the models of this kind",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "hardware",
+                    "os",
+                    "software",
+                    "appliance"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the models of this kind",
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "Only the models of this manufacturer",
+            "in": "query",
+            "name": "manufacturer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the models of this manufacturer",
+              "title": "Manufacturer"
+            }
+          },
+          {
+            "description": "Only these models",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these models",
+              "title": "Id"
+            }
+          },
+          {
+            "description": "Only the models with one of these statuses",
+            "in": "query",
+            "name": "eol_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "ended",
+                      "ending_soon",
+                      "supported",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the models with one of these statuses",
+              "title": "Eol Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProductModel"
+                  },
+                  "title": "Response List Product Models",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Product Models",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "post": {
+        "description": "Add a product model (administrators and importers). A manufacturer has one model of a name and version (case\nignored). Its kind is final.",
+        "operationId": "create_product_model",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductModelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator or an importer changes manufacturers and product models"
+          },
+          "409": {
+            "description": "One with this name exists already, or it changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Product Model",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/product-models/{model_id}": {
+      "delete": {
+        "description": "Delete a product model that no CI uses, deleted CIs too (administrators and importers).",
+        "operationId": "delete_product_model",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator or an importer changes manufacturers and product models"
+          },
+          "404": {
+            "description": "No such manufacturer or product model"
+          },
+          "409": {
+            "description": "One with this name exists already, or it changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Product Model",
+        "tags": [
+          "cmdb"
+        ]
+      },
+      "patch": {
+        "description": "Change a product model (administrators and importers): its manufacturer, name, version, dates or notes.",
+        "operationId": "update_product_model",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductModelPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductModel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator or an importer changes manufacturers and product models"
+          },
+          "404": {
+            "description": "No such manufacturer or product model"
+          },
+          "409": {
+            "description": "One with this name exists already, or it changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "Invalid request, or a change the data does not allow (the message says why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Product Model",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/read-scope": {
       "get": {
         "description": "Whether reads are limited to the organizations of the caller (ADR 0017, step 3).",
@@ -12313,6 +15888,91 @@
           }
         ],
         "summary": "Get Relationship",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/reports/end-of-support": {
+      "get": {
+        "description": "The live CIs you may read whose end of support (the earliest of their product model and operating system) has\npassed or comes within `within_days` days, earliest first. Retired and disposed CIs are left out.",
+        "operationId": "end_of_support",
+        "parameters": [
+          {
+            "description": "Also the CIs whose end of support comes within this many days",
+            "in": "query",
+            "name": "within_days",
+            "required": false,
+            "schema": {
+              "default": 180,
+              "description": "Also the CIs whose end of support comes within this many days",
+              "maximum": 3650,
+              "minimum": 0,
+              "title": "Within Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndOfSupportReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End Of Support",
         "tags": [
           "cmdb"
         ]

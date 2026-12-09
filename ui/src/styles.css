@@ -54,6 +54,8 @@ button.primary { background: var(--link); border-color: var(--link); color: #fff
 button.primary:disabled { opacity: 0.6; }
 /* Red only where the click removes something. */
 button.danger { border-color: var(--error); color: var(--error); }
+/* An end of support that has passed: the only end-of-support state in colour (docs/ui-design.md). */
+.eol-ended { color: var(--error); font-weight: 600; }
 button.link { border: none; background: none; padding: 0 0.25rem; color: var(--link); text-decoration: underline; font-size: 0.9rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 0.5rem 0 1rem; }
 .edit { max-width: 40rem; }

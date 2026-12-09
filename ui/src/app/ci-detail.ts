@@ -18,8 +18,10 @@ import {
   criticalityText,
   describeChange,
   describeContactChange,
+  eolText,
   errorText,
   groupRelationships,
+  modelText,
   words,
 } from './format';
 
@@ -109,6 +111,21 @@ type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | {
               }
             </dd>
           }
+        }
+        @for (m of [{ label: 'Product model', ref: c.product_model }, { label: 'Operating system', ref: c.os_model }]; track m.label) {
+          @if (m.ref; as ref) {
+            <dt>{{ m.label }}</dt>
+            <dd>
+              {{ modelText(ref) }}
+              <span class="muted">
+                · <a routerLink="/" [queryParams]="{ product_model: ref.id }">items with this model</a>
+              </span>
+            </dd>
+          }
+        }
+        @if (c.product_model || c.os_model) {
+          <dt>End of support</dt>
+          <dd id="eol-status" [class.eol-ended]="c.eol_status === 'ended'">{{ eolText(c.eol_status, c.end_of_support) }}</dd>
         }
         <dt>Created</dt>
         <dd>{{ c.created_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
@@ -280,6 +297,8 @@ export class CiDetail {
   protected readonly versions = signal<HistoryRow[]>([]);
   protected readonly attributes = signal<AttributeRow[]>([]);
   protected readonly words = words;
+  protected readonly eolText = eolText;
+  protected readonly modelText = modelText;
   protected readonly labelMap = signal(new Map<string, string>());
   protected readonly confirmDelete = signal(false);
   protected readonly deleteError = signal<string | null>(null);

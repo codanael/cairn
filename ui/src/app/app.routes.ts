@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { AccessPage } from './access-page';
 import { ApiLog, apiLogReaders } from './api-log';
 import { CALLBACK_PAGE, SIGNED_OUT_PAGE, writersOnly } from './auth';
+import { catalogWriters } from './catalog';
 import { CiDetail } from './ci-detail';
 import { CiForm } from './ci-form';
 import { CsvImport } from './csv-import';
@@ -41,6 +42,17 @@ export const routes: Routes = [
   { path: 'people/new', component: PersonForm, canActivate: [partyWriters], title: 'New person · Cairn' },
   { path: 'people/:id', component: PersonDetail },
   { path: 'people/:id/edit', component: PersonForm, canActivate: [partyWriters] },
+  // Product models and lists: loaded on first use, like the data model.
+  { path: 'product-models', loadComponent: () => import('./catalog-pages').then((m) => m.ProductModels), title: 'Product models · Cairn' },
+  {
+    path: 'product-models/new',
+    loadComponent: () => import('./catalog-pages').then((m) => m.ProductModelForm),
+    canActivate: [catalogWriters],
+    title: 'New product model · Cairn',
+  },
+  { path: 'product-models/:id/edit', loadComponent: () => import('./catalog-pages').then((m) => m.ProductModelForm), canActivate: [catalogWriters] },
+  { path: 'end-of-support', loadComponent: () => import('./catalog-pages').then((m) => m.EndOfSupport), title: 'Items past or near the end of support · Cairn' },
+  { path: 'lists', loadComponent: () => import('./catalog-pages').then((m) => m.LookupLists), title: 'Lists · Cairn' },
   { path: 'jobs', component: Jobs, title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },

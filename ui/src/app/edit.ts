@@ -10,6 +10,7 @@ export function controlFor(def: AttributeDefinition): 'select' | 'textarea' | 'd
   switch (def.data_type) {
     case 'bool':
     case 'enum':
+    case 'lookup':
       return 'select';
     case 'text':
     case 'markdown':
@@ -22,13 +23,21 @@ export function controlFor(def: AttributeDefinition): 'select' | 'textarea' | 'd
   }
 }
 
-/** Choices of a select control: the empty choice comes first and means "not set". */
-export function choicesFor(def: AttributeDefinition): { value: string; label: string }[] {
+/**
+ * Choices of a select control: the empty choice comes first and means "not set". For a value from a list, the active
+ * values, plus `current` when it is a value that is no longer active (so an edit does not lose it).
+ */
+export function choicesFor(def: AttributeDefinition, current = ''): { value: string; label: string }[] {
   if (def.data_type === 'bool') {
     return [
       { value: 'true', label: 'Yes' },
       { value: 'false', label: 'No' },
     ];
+  }
+  if (def.data_type === 'lookup') {
+    return (def.lookup_values ?? [])
+      .filter((v) => v.active || v.code === current)
+      .map((v) => ({ value: v.code, label: v.active ? v.label : `${v.label} (no longer used)` }));
   }
   return (def.enum_values ?? []).map((v) => ({ value: v, label: v }));
 }
@@ -73,7 +82,7 @@ export function inputTypeFor(def: AttributeDefinition): 'url' | 'email' | 'tel' 
   }
 }
 
-// The same checks as the database (cmdb.attr_value_ok, migration 0019).
+// The same checks as the database (cmdb.attr_value_ok, migration 0020).
 
 // The white space of `\s`, written out with the same characters as the database (`ws` in cmdb.attr_value_ok).
 const SPACE = '\\u0009-\\u000d\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff';
@@ -143,6 +152,10 @@ export function parseField(def: AttributeDefinition, text: string): Parsed {
       return raw === 'true' || raw === 'false' ? { ok: true, value: raw === 'true' } : { ok: false, error: `Choose Yes or No for ${def.label}.` };
     case 'enum':
       return (def.enum_values ?? []).includes(raw) ? { ok: true, value: raw } : { ok: false, error: `Choose a value for ${def.label}.` };
+    case 'lookup':
+      return (def.lookup_values ?? []).some((v) => v.code === raw)
+        ? { ok: true, value: raw }
+        : { ok: false, error: `Choose a value of the list for ${def.label}.` };
     case 'date':
       return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? { ok: true, value: raw } : { ok: false, error: `${def.label} must be a date, for example 2026-12-31.` };
     case 'url':

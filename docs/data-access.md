@@ -143,6 +143,15 @@ plans.
 The location tree (`GET /locations/tree`, ADR 0019) takes about 10
 milliseconds on the large seed, and the location path of a CI about 2.
 
+The end-of-support report (`GET /reports/end-of-support`, ADR 0021) starts
+from the models whose support ends within the window (index on
+`catalog.product_model.end_of_support`), then reaches their items through
+the indexes on `ci.product_model_id` and `ci.os_model_id`: about 30
+milliseconds on the large seed, where every server has a model and an
+operating system. The list of CIs filtered on the status takes about 40.
+`tests/test_product_models.py` checks both on the large seed; set
+`CAIRN_EOL_EXPLAIN` to a file name to keep the plans.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

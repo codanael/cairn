@@ -1,10 +1,12 @@
 import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { AttributeDefinition, Ci, CiClass, CiCriticality, CiIn, ImportResult, CiPage, CiPatch, CiRelationship, Contact, ContactRole, ContactVersion, LifecycleState, PartyContact, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
-import { ApiError, ApiService, Change } from './api.service';
+import { AttributeDefinition, Ci, CiClass, CiCriticality, CiIn, EndOfSupportReport, ImportResult, CiPage, CiPatch, CiRelationship, Contact, ContactRole, ContactVersion, LifecycleState, LookupList, LookupValueIn, LookupValueOut, LookupValuePatch, Manufacturer, ManufacturerIn, ModelKinds, ModelRule, ModelRuleIn, PartyContact, ProductModel, ProductModelIn, ProductModelPatch, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
+import { ApiError, ApiService, Change, ProductModelQuery } from './api.service';
 import { routes } from './app.routes';
+import { CatalogApi } from './catalog-api';
+import { MetamodelApi } from './metamodel-api';
 
-/** An ApiService stand-in; each test overrides what it needs. */
-export class FakeApi implements Partial<ApiService> {
+/** An ApiService (and CatalogApi) stand-in; each test overrides what it needs. */
+export class FakeApi implements Partial<ApiService>, Partial<CatalogApi> {
   lastQuery: unknown;
   page: CiPage | ApiError = { items: [], total: 0, limit: 50, offset: 0 };
   ci: Ci | ApiError = ci('1', 'demo-app-billing', 'application');
@@ -129,6 +131,61 @@ export class FakeApi implements Partial<ApiService> {
     return this.write(['removeContact', ciId, contactId, change], undefined);
   }
 
+  /** Lists, manufacturers and product models (roadmap 3.2): empty by default. */
+  lookupListAnswer: LookupList[] | ApiError = [];
+  manufacturerList: Manufacturer[] = [];
+  productModelList: ProductModel[] | ApiError = [];
+  modelQueries: ProductModelQuery[] = [];
+  ruleList: ModelRule[] = [];
+  kindsByClass: Record<string, ModelKinds> = {};
+  eosReport: EndOfSupportReport | ApiError = { items: [], total: 0, limit: 200, offset: 0, within_days: 180 };
+
+  lookupLists(): Promise<LookupList[]> {
+    return settle(this.lookupListAnswer);
+  }
+  createLookupValue(list: string, body: LookupValueIn, change: Change): Promise<LookupValueOut> {
+    return this.write(['createLookupValue', list, body, change], { list, sort_order: 100, active: true, ...body });
+  }
+  updateLookupValue(list: string, value: string, body: LookupValuePatch, change: Change): Promise<LookupValueOut> {
+    return this.write(['updateLookupValue', list, value, body, change], { list, code: value, label: body.label ?? value, active: true, sort_order: 100 });
+  }
+  manufacturers(): Promise<Manufacturer[]> {
+    return Promise.resolve(this.manufacturerList);
+  }
+  createManufacturer(body: ManufacturerIn, change: Change): Promise<Manufacturer> {
+    return this.write(['createManufacturer', body, change], { id: 'mf-new', name: body.name, notes: null, row_version: 1, models: 0 });
+  }
+  productModels(query: ProductModelQuery = {}): Promise<ProductModel[]> {
+    this.modelQueries.push(query);
+    const all = this.productModelList;
+    if (all instanceof ApiError || !query.id) {
+      return settle(all);
+    }
+    return Promise.resolve(all.filter((m) => query.id?.includes(m.id)));
+  }
+  createProductModel(body: ProductModelIn, change: Change): Promise<ProductModel> {
+    return this.write(['createProductModel', body, change], productModel('pm-new', body.name, body.kind));
+  }
+  updateProductModel(id: string, body: ProductModelPatch, change: Change): Promise<ProductModel> {
+    return this.write(['updateProductModel', id, body, change], productModel(id, body.name ?? 'x', 'hardware'));
+  }
+  deleteProductModel(id: string, change: Change): Promise<void> {
+    return this.write(['deleteProductModel', id, change], undefined);
+  }
+  modelRules(): Promise<ModelRule[]> {
+    return Promise.resolve(this.ruleList);
+  }
+  createModelRule(body: ModelRuleIn, change: Change): Promise<ModelRule> {
+    return this.write(['createModelRule', body, change], { ...body, class_label: body.class });
+  }
+  modelKinds(classCode: string): Promise<ModelKinds> {
+    return Promise.resolve(this.kindsByClass[classCode] ?? { product_model: [], os_model: [] });
+  }
+  endOfSupport(withinDays = 180): Promise<EndOfSupportReport> {
+    this.writes.push(['endOfSupport', withinDays]);
+    return settle(this.eosReport);
+  }
+
   private write<T>(call: unknown[], result: T): Promise<T> {
     this.writes.push(call);
     const error = this.writeError;
@@ -155,8 +212,29 @@ export function ci(id: string, name: string, cls: string, attrs: Record<string, 
   };
 }
 
+/** A product model of Demo Hardware, with no dates (its end of support is not known). */
+export function productModel(id: string, name: string, kind: ProductModel['kind'], extra: Partial<ProductModel> = {}): ProductModel {
+  return {
+    id,
+    manufacturer: { id: 'mf-1', name: 'Demo Hardware' },
+    name,
+    version: '',
+    kind,
+    end_of_sale: null,
+    end_of_support: null,
+    end_of_extended_support: null,
+    eol_status: 'unknown',
+    notes: null,
+    items: 0,
+    row_version: 1,
+    created_at: '2026-12-01T10:00:00Z',
+    updated_at: '2026-12-01T10:00:00Z',
+    ...extra,
+  };
+}
+
 export function providers(api: FakeApi) {
-  return [provideRouter(routes, withComponentInputBinding()), { provide: ApiService, useValue: api }];
+  return [provideRouter(routes, withComponentInputBinding()), { provide: ApiService, useValue: api }, { provide: CatalogApi, useValue: api }, { provide: MetamodelApi, useValue: api }];
 }
 
 export async function settled(fixture: { whenStable(): Promise<unknown>; detectChanges(): void }): Promise<void> {

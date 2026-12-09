@@ -28,12 +28,14 @@
 --                            critical, high, medium, low in turn (001 critical); applications 0005, 0010, ... high
 --   software          400    each installed on (runs on) 8 hosts; prod instances depend on one of 001-040
 --
+-- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
+--
 -- Owners (ADR 0017): applications, their instances, database instances and business services belong to the four
 -- business units of the small demo estate (number in the name mod 4); everything else is shared infrastructure of
 -- Demo Infrastructure. So an application of one unit runs on hosts of the IT department, as in real life.
 select cmdb.begin_change('demo-data', 'Load the large fictional demo estate', gen_random_uuid(), null);
 
-insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, criticality)
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id, criticality, product_model_id, os_model_id)
 with
 datacenters as (
     select 'datacenter' as class_code, 'demo-big-dc-' || n as name, 'active' as lifecycle, '{}'::jsonb as attrs
@@ -136,7 +138,19 @@ all_cis as (
 select k.id, a.name, a.lifecycle, a.attrs, o.id,
        case when a.class_code = 'business_service'
             then (array['critical', 'high', 'medium', 'low'])[1 + (substring(a.name from '\d+')::int - 1) % 4]
-            when a.class_code = 'application' and substring(a.name from '\d+')::int % 5 = 0 then 'high' end
+            when a.class_code = 'application' and substring(a.name from '\d+')::int % 5 = 0 then 'high' end,
+       -- Product models (ADR 0021), those of the small demo estate: servers DS-640 (support ended), DS-740 (ends
+       -- soon) and DS-840 in turn; ESXi hosts run Demo Hypervisor 7 (ended), the other servers and the Linux VMs
+       -- Demo Linux 9, or 8 (ends soon) for every fourth one, the Windows VMs Demo Server OS 2016 (ends soon).
+       (select m.id from catalog.product_model m where m.version = '' and a.class_code = 'server'
+           and m.name = (array['DS-640', 'DS-740', 'DS-840'])[1 + substring(a.name from '\d+')::int % 3]),
+       (select m.id from catalog.product_model m where m.name || ' ' || m.version = case
+           when a.class_code = 'server' and substring(a.name from '\d+')::int <= 240 then 'Demo Hypervisor 7'
+           when a.class_code in ('server', 'virtual_machine') and a.attrs ->> 'os_family' = 'windows'
+               then 'Demo Server OS 2016'
+           when a.class_code in ('server', 'virtual_machine') and substring(a.name from '\d+')::int % 4 = 0
+               then 'Demo Linux 8'
+           when a.class_code in ('server', 'virtual_machine') then 'Demo Linux 9' end)
 from all_cis a
 join cmdb.ci_class k on k.code = a.class_code
 join party.party o on o.kind = 'organization' and o.external_id = case

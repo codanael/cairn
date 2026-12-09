@@ -117,7 +117,12 @@ items come after 2.2 and before 2.4.
   changes with a version number, and a "Data model" page
   ([ADR 0020](adr/0020-metamodel-changes-through-the-api.md)).
 - 3.2 Lookup lists, product models (brand, model) and end-of-life dates
-  [Lookup lists; Brand and model; End-of-life dates].
+  [Lookup lists; Brand and model; End-of-life dates]. Done in migration
+  0020: lists of values that administrators edit and a `lookup` attribute
+  type, manufacturers and product models with their dates, a product model
+  and an operating system on each item, the end-of-support status of items
+  with a filter and a report, and "Lists" and "Product models" pages
+  ([ADR 0021](adr/0021-lookup-lists-and-product-models.md)).
 - 3.3 Identifiers (`ci_identifier`), uniqueness rules and a duplicates report
   [Uniqueness rules; Duplicate detection].
 - 3.4 Attributes on relationships, such as protocol and port

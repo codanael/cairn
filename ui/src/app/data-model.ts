@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { MetaAttribute, MetaClass, MetaRelRule, MetaRelType, Metamodel, MetamodelChange } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
+import { MetamodelApi } from './metamodel-api';
 import { ChangeFields } from './change-fields';
 import { AttributeForm, ClassForm, RelTypeForm, RuleForm } from './data-model-forms';
 import { ancestors, childrenOf, describeMetaChange, impactLabel, inheritedAttributes, rulesOf, typeLabel } from './data-model-logic';
@@ -336,6 +337,8 @@ export class DataModel {
   readonly class = input<string>();
 
   private readonly api = inject(ApiService);
+
+  private readonly meta = inject(MetamodelApi);
   private readonly writer = inject(Author);
   private readonly router = inject(Router);
   private readonly title = inject(Title);
@@ -382,6 +385,9 @@ export class DataModel {
   protected readonly describe = describeMetaChange;
   protected readonly impactText = impactLabel;
 
+  /** The label of each lookup list, by code. */
+  private readonly listLabels = signal<Map<string, string>>(new Map());
+
   constructor() {
     void this.load();
     effect(() => {
@@ -394,6 +400,9 @@ export class DataModel {
   protected typeText(a: MetaAttribute): string {
     if (a.data_type === 'enum') {
       return `${typeLabel(a.data_type)}: ${(a.enum_values ?? []).join(', ')}`;
+    }
+    if (a.data_type === 'lookup' && a.lookup_list) {
+      return `${typeLabel(a.data_type)} (${this.listLabels().get(a.lookup_list) ?? a.lookup_list})`;
     }
     if (a.data_type === 'ci_ref' && a.ref_class) {
       return `${typeLabel(a.data_type)} (${this.classLabel(a.ref_class)})`;
@@ -440,7 +449,7 @@ export class DataModel {
 
   protected async deleteClass(event: Event, c: MetaClass): Promise<void> {
     event.preventDefault();
-    await this.remove('The class', () => this.api.deleteClass(c.code, this.change()));
+    await this.remove('The class', () => this.meta.deleteClass(c.code, this.change()));
     if (this.editing().kind === 'none') {
       await this.router.navigate([], { queryParams: { class: c.parent } });
     }
@@ -448,7 +457,7 @@ export class DataModel {
 
   protected async deleteRule(event: Event, rule: MetaRelRule): Promise<void> {
     event.preventDefault();
-    await this.remove('The rule', () => this.api.deleteRelRule(rule, this.change()));
+    await this.remove('The rule', () => this.meta.deleteRelRule(rule, this.change()));
   }
 
   private change() {
@@ -474,14 +483,19 @@ export class DataModel {
   }
 
   private async load(): Promise<void> {
+    // The labels of the lists, for the attributes of type lookup; without them the code is shown.
+    this.api.lookupLists().then(
+      (lists) => this.listLabels.set(new Map(lists.map((l) => [l.code, l.label]))),
+      () => undefined,
+    );
     try {
-      this.model.set(await this.api.metamodel());
+      this.model.set(await this.meta.metamodel());
     } catch (e) {
       this.failure.set(errorText(e instanceof ApiError ? e.status : null, 'The data model'));
       return;
     }
     try {
-      this.history.set(await this.api.metamodelHistory());
+      this.history.set(await this.meta.metamodelHistory());
     } catch {
       this.history.set([]);
     }

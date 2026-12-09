@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, CiPage } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
-import { CRITICALITIES, classOptions, criticalityOf, errorText, words } from './format';
+import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, eolText, errorText, modelText, words } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
 
 const PAGE_SIZE = 50;
@@ -54,6 +54,15 @@ const PAGE_SIZE = 50;
           }
         </select>
       </label>
+      <label>
+        End of support
+        <select #eol (change)="onEol(eol.value)">
+          <option value="" [selected]="!eolStatus()">Any</option>
+          @for (s of eolStatuses; track s) {
+            <option [value]="s" [selected]="s === eolStatus()">{{ eolStatusText(s) }}</option>
+          }
+        </select>
+      </label>
       @if (orgChoices().length > 1 || organization()) {
         <label>
           Organization
@@ -72,6 +81,12 @@ const PAGE_SIZE = 50;
         }
       }
     </div>
+    @if (productModel()) {
+      <p class="actions" id="model-filter">
+        <span>Only the items with the product model or operating system {{ modelLabel() }}.</span>
+        <button type="button" class="link" (click)="onModel(null)">Show all items</button>
+      </p>
+    }
 
     @if (error(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
@@ -99,6 +114,9 @@ const PAGE_SIZE = 50;
               @if (orgChoices().length > 1) {
                 <th scope="col">Organization</th>
               }
+              @if (showEol()) {
+                <th scope="col">End of support</th>
+              }
               <th scope="col">Last update</th>
             </tr>
           </thead>
@@ -115,6 +133,9 @@ const PAGE_SIZE = 50;
                 }
                 @if (orgChoices().length > 1) {
                   <td>{{ ci.organization_name ?? '—' }}</td>
+                }
+                @if (showEol()) {
+                  <td [class.eol-ended]="ci.eol_status === 'ended'">{{ ci.eol_status && ci.eol_status !== 'unknown' ? eolText(ci.eol_status, ci.end_of_support) : '—' }}</td>
                 }
                 <td>{{ ci.updated_at | date: 'yyyy-MM-dd HH:mm' }}</td>
               </tr>
@@ -151,6 +172,18 @@ export class CiList {
   protected readonly withSubs = signal(true);
   protected readonly criticality = signal<string>('');
   protected readonly criticalities = CRITICALITIES;
+  protected readonly eolStatus = signal<string>('');
+  protected readonly eolStatuses = EOL_STATUSES;
+  protected readonly eolStatusText = eolStatusText;
+  protected readonly eolText = eolText;
+  /** `?product_model=`: only the items with this model (a link of the product models page or of an item). */
+  protected readonly productModel = signal('');
+  /** The name of that model, once known; until then (or when it is not known) a plain phrase. */
+  protected readonly modelLabel = signal('');
+  /** The end-of-support column, when it says something: a filter on it, or an item of the page with a known status. */
+  protected readonly showEol = computed(
+    () => !!this.eolStatus() || !!this.productModel() || (this.page()?.items ?? []).some((i) => i.eol_status && i.eol_status !== 'unknown'),
+  );
   /** The criticality column, when it says something: a filter on it, or an item of the page with one. */
   protected readonly showCriticality = computed(() => !!this.criticality() || (this.page()?.items ?? []).some((i) => i.criticality));
   /** The active organizations. With one or none, the column and the filter say nothing: hidden (unless a filter is set). */
@@ -192,6 +225,8 @@ export class CiList {
       this.organization.set(params.get('organization') ?? '');
       this.criticality.set(criticalityOf(params.get('criticality')) ?? '');
       this.withSubs.set(params.get('sub') !== 'no');
+      this.eolStatus.set(eolStatusOf(params.get('eol_status')) ?? '');
+      this.setModel(params.get('product_model') ?? '');
       const offset = Number(params.get('offset') ?? 0);
       void this.load(Number.isInteger(offset) && offset > 0 ? offset : 0);
     });
@@ -222,6 +257,29 @@ export class CiList {
     void this.go({ criticality: value || null, offset: null });
   }
 
+  protected onEol(value: string): void {
+    void this.go({ eol_status: value || null, offset: null });
+  }
+
+  protected onModel(value: string | null): void {
+    void this.go({ product_model: value, offset: null });
+  }
+
+  /** Remember the model filter and look up its name (only to show it). */
+  private setModel(id: string): void {
+    if (id === this.productModel()) {
+      return;
+    }
+    this.productModel.set(id);
+    this.modelLabel.set('you chose');
+    if (id) {
+      this.api.productModels({ id: [id] }).then(
+        (models) => this.productModel() === id && models[0] && this.modelLabel.set(modelText(models[0])),
+        () => undefined,
+      );
+    }
+  }
+
   protected onSubs(checked: boolean): void {
     void this.go({ sub: checked ? null : 'no', offset: null });
   }
@@ -233,6 +291,7 @@ export class CiList {
   private async load(offset: number): Promise<void> {
     const ticket = ++this.latest;
     const level = criticalityOf(this.criticality());
+    const eol = eolStatusOf(this.eolStatus());
     try {
       const page = await this.api.listCis({
         q: this.q() || undefined,
@@ -240,6 +299,8 @@ export class CiList {
         organization: this.organization() || undefined,
         include_sub_organizations: this.organization() ? this.withSubs() : undefined,
         criticality: level ? [level] : undefined,
+        product_model: this.productModel() || undefined,
+        eol_status: eol ? [eol] : undefined,
         limit: PAGE_SIZE,
         offset,
       });
@@ -252,7 +313,7 @@ export class CiList {
         const status = e instanceof ApiError ? e.status : null;
         this.page.set(null);
         this.error.set(
-          status === 422 ? 'This class or organization is not known. Choose another one.' : errorText(status, 'The list of configuration items'),
+          status === 422 ? 'This class, organization or product model is not known. Choose another one.' : errorText(status, 'The list of configuration items'),
         );
       }
     }

@@ -1,14 +1,21 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { AttributeDefinition, Ci, LifecycleState } from './api';
+import { AttributeDefinition, Ci, LifecycleState, ModelKinds, ProductModel } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, inputTypeFor, saveErrorText } from './edit';
-import { CRITICALITIES, Criticality, criticalityOf, errorText, words } from './format';
+import { CRITICALITIES, Criticality, criticalityOf, errorText, modelText, words } from './format';
 import { Rights } from './rights';
 import { OrganizationChoice, organizationChoices } from './party';
+
+type ModelField = 'product_model' | 'os_model';
+
+const MODEL_FIELDS: { field: ModelField; label: string }[] = [
+  { field: 'product_model', label: 'Product model' },
+  { field: 'os_model', label: 'Operating system' },
+];
 
 /** Create a configuration item (`/cis/new`) or edit one (`/cis/:id/edit`). */
 @Component({
@@ -117,6 +124,18 @@ import { OrganizationChoice, organizationChoices } from './party';
           </select>
         </div>
 
+        @for (f of modelFields(); track f.field) {
+          <div class="field">
+            <label [for]="'f-' + f.field">{{ f.label }} <span class="muted">(optional)</span></label>
+            <select [id]="'f-' + f.field" #pm (change)="setModel(f.field, pm.value)">
+              <option value="" [selected]="!f.value">Not set</option>
+              @for (m of f.choices; track m.id) {
+                <option [value]="m.id" [selected]="m.id === f.value">{{ m.label }}</option>
+              }
+            </select>
+          </div>
+        }
+
         @if (classCode()) {
           <h2>Attributes</h2>
           @if (defsLoading()) {
@@ -138,7 +157,7 @@ import { OrganizationChoice, organizationChoices } from './party';
                     [attr.aria-required]="d.is_required || null"
                     [attr.aria-describedby]="describedBy(d)">
                     <option value="" [selected]="!texts()[d.code]">Not set</option>
-                    @for (c of choices(d); track c.value) {
+                    @for (c of choices(d, texts()[d.code] ?? ''); track c.value) {
                       <option [value]="c.value" [selected]="c.value === texts()[d.code]">{{ c.label }}</option>
                     }
                   </select>
@@ -254,6 +273,30 @@ export class CiForm {
     const current = this.original()?.organization_id;
     return all.filter((c) => ids.has(c.id) || c.id === current);
   });
+  /** The kinds of model the class allows in each field; no kind hides the field. */
+  private readonly kinds = signal<ModelKinds>({ product_model: [], os_model: [] });
+  /** Every product model, to choose from (loaded when the class takes a model). */
+  private readonly models = signal<ProductModel[]>([]);
+  private modelsAsked = false;
+  /** The chosen models, by field; empty means none. */
+  protected readonly chosen = signal<Record<ModelField, string>>({ product_model: '', os_model: '' });
+  /** The product model and operating system fields, when the class allows them or the item has one. */
+  protected readonly modelFields = computed(() => {
+    const original = this.original();
+    return MODEL_FIELDS.flatMap(({ field, label }) => {
+      const kinds: string[] = this.kinds()[field];
+      const value = this.chosen()[field];
+      const current = original?.[field] ?? null;
+      const choices = this.models()
+        .filter((m) => kinds.includes(m.kind) || m.id === value || m.id === current?.id)
+        .map((m) => ({ id: m.id, label: modelText(m) }));
+      // A model the user cannot list any more is still shown, so the form does not lose it.
+      if (current && !choices.some((c) => c.id === current.id)) {
+        choices.unshift({ id: current.id, label: modelText(current) });
+      }
+      return kinds.length > 0 || value ? [{ field, label, value, choices }] : [];
+    });
+  });
   protected readonly texts = signal<Record<string, string>>({});
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
@@ -292,7 +335,12 @@ export class CiForm {
 
   protected chooseClass(code: string): void {
     this.classCode.set(code);
+    this.chosen.set({ product_model: '', os_model: '' });
     void this.loadDefs(code, {});
+  }
+
+  protected setModel(field: ModelField, id: string): void {
+    this.chosen.update((c) => ({ ...c, [field]: id }));
   }
 
   private async load(id: string | undefined, preset: string | undefined): Promise<void> {
@@ -316,6 +364,7 @@ export class CiForm {
         this.lifecycle.set(ci.lifecycle);
         this.criticality.set(criticalityOf(ci.criticality));
         this.organization.set(ci.organization_id ?? '');
+        this.chosen.set({ product_model: ci.product_model?.id ?? '', os_model: ci.os_model?.id ?? '' });
         this.title.setTitle(`Edit ${ci.name} · Cairn`);
         await this.loadDefs(ci.class, ci.attrs);
       } else {
@@ -333,13 +382,41 @@ export class CiForm {
     }
   }
 
+  /** The product models to choose from: loaded once, and only for a class that takes a model. */
+  private loadModels(): void {
+    if (this.modelsAsked) {
+      return;
+    }
+    this.modelsAsked = true;
+    this.api.productModels().then(
+      (models) => this.models.set(models),
+      () => {
+        this.modelsAsked = false;
+        this.models.set([]);
+      },
+    );
+  }
+
   private async loadDefs(code: string, attrs: Record<string, unknown>): Promise<void> {
     const ticket = ++this.latestDefs;
     this.defs.set([]);
+    this.kinds.set({ product_model: [], os_model: [] });
     if (!code) {
       return;
     }
     this.defsLoading.set(true);
+    // Without the rules, the model fields stay hidden; the item's own models are still shown.
+    this.api.modelKinds(code).then(
+      (kinds) => {
+        if (ticket === this.latestDefs) {
+          this.kinds.set(kinds);
+          if (kinds.product_model.length > 0 || kinds.os_model.length > 0) {
+            this.loadModels();
+          }
+        }
+      },
+      () => undefined,
+    );
     try {
       const defs = await this.api.attributes(code);
       if (ticket === this.latestDefs) {
@@ -355,6 +432,18 @@ export class CiForm {
         this.defsLoading.set(false);
       }
     }
+  }
+
+  /** The model fields to send: for a new item the ones set, for an edit the changed ones (`null` removes one). */
+  private modelChanges(original: Ci | null): { product_model_id?: string | null; os_model_id?: string | null } {
+    const out: { product_model_id?: string | null; os_model_id?: string | null } = {};
+    for (const { field } of MODEL_FIELDS) {
+      const value = this.chosen()[field];
+      if (value !== (original?.[field]?.id ?? '')) {
+        out[`${field}_id`] = value || null;
+      }
+    }
+    return out;
   }
 
   protected async save(event: Event): Promise<void> {
@@ -392,6 +481,7 @@ export class CiForm {
           ...(this.lifecycle() !== original.lifecycle ? { lifecycle: this.lifecycle() } : {}),
           ...(this.organization() && this.organization() !== original.organization_id ? { organization_id: this.organization() } : {}),
           ...(this.criticality() !== (original.criticality ?? null) ? { criticality: this.criticality() } : {}),
+          ...this.modelChanges(original),
           ...(Object.keys(attrs).length > 0 ? { attrs } : {}),
         };
         if (Object.keys(patch).length === 0) {
@@ -402,7 +492,8 @@ export class CiForm {
       } else {
         const owner = this.organization() ? { organization_id: this.organization() } : {};
         const level = this.criticality() ? { criticality: this.criticality() } : {};
-        saved = await this.api.createCi({ class: this.classCode(), name, lifecycle: this.lifecycle(), attrs, ...owner, ...level }, change);
+        const models = this.modelChanges(null);
+        saved = await this.api.createCi({ class: this.classCode(), name, lifecycle: this.lifecycle(), attrs, ...owner, ...level, ...models }, change);
       }
       await this.router.navigate(['/cis', saved.id]);
     } catch (e) {
