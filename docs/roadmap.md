@@ -127,7 +127,13 @@ items come after 2.2 and before 2.4.
   with a filter and a report, and "Lists" and "Product models" pages
   ([ADR 0021](adr/0021-lookup-lists-and-product-models.md)).
 - 3.3 Identifiers (`ci_identifier`), uniqueness rules and a duplicates report
-  [Uniqueness rules; Duplicate detection].
+  [Uniqueness rules; Duplicate detection]. Done in migration 0022:
+  identifiers of an item with a normalized value per kind, in the item form
+  and the CSV import; uniqueness rules per class and scope that the database
+  enforces with a key table; a report of possible duplicates (shared
+  identifiers, alike names), and "Uniqueness rules" and "Possible
+  duplicates" pages
+  ([ADR 0023](adr/0023-identifiers-and-uniqueness-rules.md)).
 - 3.4 Attributes on relationships, such as protocol and port
   [Links with attributes; Data flows; Cable management].
 - 3.5 Class packs, one small PR each: containers and images; database

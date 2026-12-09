@@ -113,6 +113,22 @@ status: ended, ending soon (within 180 days), supported or unknown. These
 tables belong to no organization: every role reads them
 ([ADR 0021](adr/0021-lookup-lists-and-product-models.md)).
 
+## Identifiers and uniqueness
+
+An item's serial numbers, host names, MAC addresses and other keys live in
+`cmdb.ci_identifier`: a kind, the value as given, its normalized value (per
+kind: upper or lower case, host name, MAC address or exact) and the source
+that gave it. The kinds are data (`cmdb.identifier_kind`). Each change has a
+version in `cmdb.ci_identifier_history`, shown in the history of the item.
+
+An administrator adds uniqueness rules (`cmdb.uniqueness_rule`): on a class
+and its subclasses, on an identifier kind or an attribute (or the name), across
+all organizations or within each one. Each live item holds its values under
+the rules in `cmdb.ci_unique_key`, whose primary key refuses a second holder,
+so two writers can never both win. A report lists the pairs of items that
+share an identifier or have alike names
+([ADR 0023](adr/0023-identifiers-and-uniqueness-rules.md)).
+
 ## Tenancy
 
 Every CI belongs to one organization of the party tree, its owner
