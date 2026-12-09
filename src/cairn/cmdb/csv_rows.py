@@ -17,6 +17,8 @@ CI_FIXED = ("class", "name", "lifecycle", "organization", "criticality", "produc
 CI_REQUIRED = ("class", "name")
 REL_COLUMNS = ("source_class", "source_name", "rel_type", "target_class", "target_name")
 
+IDENTIFIER_PREFIX = "identifier:"  # `identifier:serial_number`: an identifier of the item (ADR 0023)
+
 _CODE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
@@ -116,12 +118,13 @@ def _shape_error(header: Sequence[str], cells: Sequence[str]) -> str | None:
 def ci_rows(table: Table) -> list[dict[str, object]]:
     """Rows for cmdb.import_cis(): columns `class`, `name`, optional `lifecycle`, `organization` (a name or a path
     from the root, separated by `/`), `criticality`, `product_model` and `os` (`manufacturer/model` or
-    `manufacturer/model/version`), then attribute codes."""
+    `manufacturer/model/version`), `identifier:<kind>` for identifiers (ADR 0023), then attribute codes."""
     header = table.header
     missing = [c for c in CI_REQUIRED if c not in header]
     if missing:
         raise CsvError(f"the header needs the columns: {', '.join(missing)}")
-    bad = [h for h in header if h not in CI_FIXED and not _CODE.match(h)]
+    idents = {h: h.removeprefix(IDENTIFIER_PREFIX) for h in header if h.startswith(IDENTIFIER_PREFIX)}
+    bad = [h for h in header if h not in CI_FIXED and not _CODE.match(idents.get(h, h))]
     if bad:
         raise CsvError(f"these columns are not attribute codes: {', '.join(bad)}")
     out: list[dict[str, object]] = []
@@ -136,7 +139,8 @@ def ci_rows(table: Table) -> list[dict[str, object]]:
             "criticality": value.get("criticality", "").strip(),
             "product_model": value.get("product_model", "").strip(),
             "os": value.get("os", "").strip(),
-            "attrs": {h: v for h, v in value.items() if h not in CI_FIXED and v.strip()},
+            "attrs": {h: v for h, v in value.items() if h not in CI_FIXED and h not in idents and v.strip()},
+            "identifiers": {idents[h]: v.strip() for h, v in value.items() if h in idents and v.strip()},
         }
         error = _shape_error(header, cells)
         if error:
