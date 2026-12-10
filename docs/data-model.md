@@ -233,3 +233,30 @@ batch sent twice changes nothing. When the counts match, they move to
 payload moves `last_changed_run`. A loaded run blocks the next run of its
 source until it is matched (step 2) or cancelled. Runs and records are read
 only by those who may write the source's organization.
+
+## Mapping, identification and the plan
+
+A run that is complete gets the job `recon.run`
+([ADR 0029](adr/0029-reconciliation-mapping-identification-and-the-plan.md)).
+It reads the records as the source (its subject and roles), so it sees only
+the items the source may read, and it writes nothing to items yet:
+
+- **Mapping** (`recon.source_mapping`): per record type, one row per field of
+  the item (class, name, lifecycle, organization, an attribute or an
+  identifier), from one field of the record with a small transform (trim,
+  lower, upper, a value table, a fixed value). A type without rows uses
+  Cairn's own field names and creates no items. Only the `name` row, or an
+  `identity` row (Cairn's own field names), lets a source create items.
+- **Owner** (`recon.org_rule`): the first owner rule of the source that fits
+  a field of the record, else the organization the record names, else the
+  source's own. An item that exists keeps its owner unless the rule says
+  `move`.
+- **Identification** (`recon.ident_rule`): ordered rules per class; the
+  nearest class with rules holds. A person's decision comes first, then the
+  item of the run before (sticky), then the first rule for which the record
+  has every identifier and an item matches. Two items are `ambiguous`; an
+  item of another class branch is a `conflict`. Both wait in the review
+  queue, where a person links the record, makes it a new item or ignores it.
+- **Plan** (`recon.run_item`): one row per record the run acts on, with its
+  action (create, update, unchanged, review, error, skip) and the changes.
+  The run ends `planned` with its counts; applying is step 4.

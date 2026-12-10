@@ -1,4 +1,5 @@
-"""Public interface of the recon module: sources, runs and raw records (roadmap 4.1, part 1, ADR 0028).
+"""Public interface of the recon module: sources, runs and raw records (roadmap 4.1, part 1, ADR 0028); mappings,
+identification and owner rules, the plan of a run and the review queue (roadmap 4.1, part 2, ADR 0029).
 
 A source is an origin of data (vCenter DC1, the directory, a finance file). Administrators add and change sources. A
 source's machine client sends its records with the push API: open a run, send batches of records (safe to send twice),
@@ -178,7 +179,9 @@ class ChangeSetRef(BaseModel):
 class SourceChange(BaseModel):
     id: int
     at: datetime
-    kind: Literal["source", "config"] = Field(description="`source`: the source; `config`: its settings")
+    kind: Literal["source", "config", "mapping", "owner_rules", "ident_rules"] = Field(
+        description="`source`, `config`, `mapping`, `owner_rules`: the source, its settings, mapping, owner rules"
+    )
     op: Literal["I", "U", "D"]
     diff: dict[str, JsonValue] = Field(description='`{"field": [old, new]}`')
     change_set: ChangeSetRef | None = Field(description="Null for a change made without a change set (a migration)")
@@ -511,3 +514,384 @@ async def list_sync_runs(
             {"source": source, "run_id": run_id, "state": state, "limit": limit, "offset": offset},
         )
     return RunPage.model_validate(row)
+
+
+# --- Step 2: mapping, rules, the plan and the review queue (ADR 0029) ------------------------------------------------
+
+_CONFIG_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only administrators change mappings and rules"},
+    404: {"description": "No such source or class"},
+    409: {"description": "The mapping changed since `version` (read it again)"},
+    422: {"description": "A rule is broken (an unknown class, attribute or identifier kind), or invalid request"},
+}
+Target = Annotated[
+    str,
+    Field(
+        pattern=r"^(identity|class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*|identifier:[a-z][a-z0-9_]*)$",
+        description=(
+            "`class`, `name`, `lifecycle`, `organization`, `attr:<code>` or `identifier:<kind>`; or `identity`: the"
+            " record type uses Cairn's field names (the only row of its type, no field of the record)"
+        ),
+    ),
+]
+FieldPath = Annotated[
+    str,
+    Field(
+        max_length=200,
+        pattern=r"^[^.]+(\.[^.]+)*$",
+        description="A key of the record; a dot goes one level down (`config.hardware.numCPU`)",
+    ),
+]
+ClassCode = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=63)]
+IdentKind = Annotated[
+    str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=50, description="An identifier kind, or `name`")
+]
+Transform = Literal["none", "trim", "lower", "upper", "map", "const"]
+Action = Literal["create", "update", "unchanged", "link", "retire", "delete", "review", "error", "skip"]
+ItemStatus = Literal["new", "matched", "ambiguous", "conflict", "suppressed", "unmatched", "error"]
+ReviewStatus = Literal["ambiguous", "conflict", "unmatched"]
+
+
+class MappingRow(BaseModel):
+    """One field of an item, from one field of the records of one type."""
+
+    model_config = ConfigDict(extra="forbid")
+    record_type: RecordType
+    target: Target
+    from_field: FieldPath | None = Field(default=None, description="Null only for `const` and `identity`")
+    transform: Transform = "none"
+    transform_arg: JsonValue = Field(
+        default=None, description='For `map`: `{"from": "to"}` (`"*"` for any other value); for `const`: the value'
+    )
+    class_code: ClassCode | None = Field(default=None, description="The class of the items of this record type")
+    may_create: bool = Field(
+        default=False, description="On the `name` or `identity` row: the source may create items (default: it may not)"
+    )
+
+    @model_validator(mode="after")
+    def _consistent(self) -> MappingRow:
+        if self.target == "identity":
+            if self.from_field is not None or self.transform != "none" or self.transform_arg is not None:
+                raise ValueError("the row `identity` takes no field of the record and no transform")
+            if self.class_code is not None:
+                raise ValueError("the row `identity` takes no class: the records give it")
+            return self
+        if (self.transform == "const") != (self.from_field is None):
+            raise ValueError("give `from_field`, except for the transform `const`")
+        if self.transform == "map" and not isinstance(self.transform_arg, dict):
+            raise ValueError("the transform `map` needs a value table (a JSON object) in `transform_arg`")
+        if self.transform == "const" and self.transform_arg is None:
+            raise ValueError("the transform `const` needs its value in `transform_arg`")
+        if self.may_create and self.target != "name":
+            raise ValueError("`may_create` goes on the `name` or the `identity` row")
+        return self
+
+
+class MappingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rows: list[MappingRow] = Field(max_length=500, description="Replaces the whole mapping of the source")
+    version: int | None = Field(
+        default=None, ge=1, description="Change it only if it is still at this version; else 409"
+    )
+
+
+class Mapping(BaseModel):
+    source: str
+    version: int | None = Field(description="The last save; null when the source uses the identity mapping only")
+    rows: list[MappingRow] = Field(
+        description="By record type and target; a type without rows uses the identity mapping and creates no items"
+    )
+
+
+class OwnerRuleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    from_field: FieldPath
+    match: Literal["equals", "prefix", "org_path"] = Field(
+        description="`equals`, `prefix`: the field is, or starts with, `value`; `org_path`: it names the organization"
+    )
+    value: str | None = Field(default=None, min_length=1, max_length=500, description="Not for `org_path`")
+    organization_id: uuid.UUID | None = Field(default=None, description="The owner; not for `org_path`")
+    on_existing: Literal["keep", "move"] = Field(
+        default="keep", description="`keep`: an item that exists keeps its owner; `move`: the source claims the owner"
+    )
+
+    @model_validator(mode="after")
+    def _consistent(self) -> OwnerRuleIn:
+        path = self.match == "org_path"
+        if path != (self.value is None) or path != (self.organization_id is None):
+            raise ValueError("`org_path` takes no value and no organization; `equals` and `prefix` take both")
+        return self
+
+
+class OwnerRulesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rules: list[OwnerRuleIn] = Field(max_length=100, description="In order: the first rule that fits gives the owner")
+
+
+class OwnerRule(BaseModel):
+    priority: int
+    from_field: str
+    match: Literal["equals", "prefix", "org_path"]
+    value: str | None
+    organization_id: uuid.UUID | None
+    organization: SourceOrganization | None = Field(description="Null when you may not read it (or for `org_path`)")
+    on_existing: Literal["keep", "move"]
+
+
+class OwnerRules(BaseModel):
+    source: str
+    rules: list[OwnerRule]
+
+
+class IdentRuleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kinds: list[IdentKind] = Field(
+        min_length=1, max_length=5, description="Every kind must match; `name`: class and name"
+    )
+    scope: Literal["organization", "global"] = Field(
+        description="`organization`: only items of the owner organization of the record; `global`: every item"
+    )
+
+
+class IdentRulesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rules: list[IdentRuleIn] = Field(max_length=20, description="In order; empty: the rules of the class above hold")
+
+
+class IdentRule(BaseModel):
+    class_code: str = Field(description="Holds for this class and its subclasses without rules of their own")
+    class_label: str
+    priority: int
+    kinds: list[str]
+    scope: Literal["organization", "global"]
+
+
+class ItemRef(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_code: str
+    class_label: str
+    deleted: bool
+
+
+class RunItem(BaseModel):
+    record_id: int
+    record_type: str
+    key: str
+    action: Action | None
+    status: ItemStatus | None
+    class_code: str | None
+    name: str | None
+    organization: SourceOrganization | None = Field(description="The owner of a new item; null when hidden from you")
+    item: ItemRef | None = Field(description="The item it matches; null when none, or hidden from you")
+    matched_by: str | None = Field(description="`decision`, `sticky` (the link of the run before), or the rule's kinds")
+    candidates: list[ItemRef] = Field(description="The items it matches that you may read")
+    changes: dict[str, JsonValue] | None = Field(description='For an update: `{"field": [old, new]}`')
+    messages: list[str] = Field(description="Errors")
+    note: str | None
+
+
+class RunItemPage(BaseModel):
+    run_id: int
+    items: list[RunItem]
+    limit: int
+    offset: int
+    more: bool
+
+
+class ReviewRecord(BaseModel):
+    id: int
+    source: str
+    source_label: str
+    record_type: str
+    key: str
+    status: str
+    class_code: str | None
+    name: str | None
+    message: str | None
+    payload: dict[str, JsonValue] = Field(description="The record as the source gave it")
+    item: ItemRef | None
+    candidates: list[ItemRef] = Field(description="The items it matched that you may read")
+    decision: Literal["link", "create", "ignore"] | None
+    decided_by: str | None
+    decided_at: datetime | None
+    last_seen_at: datetime
+    processed_run: int | None
+
+
+class ReviewPage(BaseModel):
+    items: list[ReviewRecord] = Field(description="Oldest first")
+    limit: int
+    offset: int
+    more: bool
+
+
+class DecisionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["link", "create", "ignore", "clear"] = Field(
+        description="`link` to the item `ci_id`, `create` a new item, `ignore` the record, or `clear` the decision"
+    )
+    ci_id: uuid.UUID | None = Field(default=None, description="For `link` only")
+
+    @model_validator(mode="after")
+    def _item_for_link(self) -> DecisionIn:
+        if (self.decision == "link") != (self.ci_id is not None):
+            raise ValueError("give `ci_id` for `link`, and only for it")
+        return self
+
+
+def _conflict(row: object | None, what: str) -> object:
+    found = _or_404(row, what)
+    if isinstance(found, dict) and found.get("conflict") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"the {what} was changed by someone else: read it again")
+    return found
+
+
+@router.get("/sources/{code}/mapping", operation_id="get_mapping", responses={404: _SOURCE_ERRORS[404]})
+async def get_mapping(code: str, request: Request) -> Mapping:
+    """How the records of a source become the fields of items."""
+    async with session(request) as s:
+        row = await s.fetch("select mapping", store.GET_MAPPING, {"code": code})
+    return Mapping.model_validate(_or_404(row, "source"))
+
+
+@router.put("/sources/{code}/mapping", operation_id="set_mapping", responses=_CONFIG_ERRORS)
+async def set_mapping(
+    code: str,
+    body: MappingIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Mapping:
+    """Replace the mapping of a source (administrators only). The next run maps every record again."""
+    rows = [r.model_dump(mode="json") for r in body.rows]
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "update mapping", store.SET_MAPPING, {"code": code, "rows": Jsonb(rows), "version": body.version}
+        )
+    return Mapping.model_validate(_conflict(row, "mapping"))
+
+
+@router.get("/sources/{code}/owner-rules", operation_id="get_owner_rules", responses={404: _SOURCE_ERRORS[404]})
+async def get_owner_rules(code: str, request: Request) -> OwnerRules:
+    """The rules that give the owner organization of the items a source creates, in order."""
+    async with session(request) as s:
+        row = await s.fetch("select owner rules", store.GET_OWNER_RULES, {"code": code})
+    return OwnerRules.model_validate(_or_404(row, "source"))
+
+
+@router.put("/sources/{code}/owner-rules", operation_id="set_owner_rules", responses=_CONFIG_ERRORS)
+async def set_owner_rules(
+    code: str,
+    body: OwnerRulesIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> OwnerRules:
+    """Replace the owner rules of a source (administrators only)."""
+    rules = [r.model_dump(mode="json") for r in body.rules]
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update owner rules", store.SET_OWNER_RULES, {"code": code, "rules": Jsonb(rules)})
+    return OwnerRules.model_validate(_or_404(row, "source"))
+
+
+@router.get("/identification-rules", operation_id="list_identification_rules")
+async def list_identification_rules(request: Request) -> list[IdentRule]:
+    """How records find their items: the rules of each class, in order."""
+    async with session(request) as s:
+        row = await s.fetch("list identification rules", store.LIST_IDENT_RULES)
+    return [IdentRule.model_validate(v) for v in _as_list(row)]
+
+
+@router.put("/identification-rules/{code}", operation_id="set_identification_rules", responses=_CONFIG_ERRORS)
+async def set_identification_rules(
+    code: str,
+    body: IdentRulesIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> list[IdentRule]:
+    """Replace the identification rules of the class `code` (administrators only). Returns every rule."""
+    rules = [r.model_dump(mode="json") for r in body.rules]
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "update identification rules", store.SET_IDENT_RULES, {"class": code, "rules": Jsonb(rules)}
+        )
+    return [IdentRule.model_validate(v) for v in _as_list(_or_404(row, "class"))]
+
+
+@router.get("/sync-runs/items", operation_id="list_sync_run_items", responses={404: {"description": _NOT_FOUND}})
+async def list_sync_run_items(
+    request: Request,
+    run_id: Annotated[int, Query(ge=1, description="The run")],
+    action: Annotated[Action | None, Query(description="Only the items with this action")] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
+) -> RunItemPage:
+    """The plan of a run: the records it acts on, with their action, item and messages."""
+    async with session(request) as s:
+        row = await s.fetch(
+            "list sync run items",
+            store.RUN_ITEMS,
+            {"run": run_id, "action": action, "limit": limit, "offset": offset},
+        )
+    return RunItemPage.model_validate(_or_404(row, "run"))
+
+
+@router.get("/sync-review", operation_id="list_sync_review")
+async def list_sync_review(
+    request: Request,
+    source: Annotated[
+        str | None, Query(max_length=63, description="Only the records of this source (its code)")
+    ] = None,
+    status_: Annotated[ReviewStatus | None, Query(alias="status", description="Only the records in this state")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> ReviewPage:
+    """Records that wait for a person: ambiguous, in conflict, or with no item, of the sources whose organization you
+    may write."""
+    async with session(request) as s:
+        row = await s.fetch(
+            "list sync review",
+            store.REVIEW_PAGE,
+            {"source": source, "status": status_, "limit": limit, "offset": offset},
+        )
+    return ReviewPage.model_validate(row)
+
+
+@router.post(
+    "/sync-review/{record_id}/decide",
+    operation_id="decide_sync_record",
+    responses={
+        403: {
+            "description": "Only an administrator, or an importer who may write the source's organization (and, to"
+            " link, the item's organization)"
+        },
+        404: {"description": "No such record that you may read"},
+        422: {"description": "The item to link does not exist, or invalid request"},
+    },
+)
+async def decide_sync_record(
+    record_id: int,
+    body: DecisionIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> ReviewRecord:
+    """Decide about a record: link it to an item, create a new item, ignore it, or clear the decision. The next run
+    of the source follows it."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "decide sync record",
+            store.DECIDE,
+            {"record": record_id, "decision": body.decision, "ci": body.ci_id},
+        )
+    return ReviewRecord.model_validate(_or_404(row, "record"))

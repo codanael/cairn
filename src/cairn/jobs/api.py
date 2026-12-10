@@ -8,6 +8,9 @@ A module adds a kind like this, in a module listed in `cairn.jobs.worker.HANDLER
     async def refresh(ctx: JobContext, payload: Payload) -> Result: ...
 
 Schedules are rows of `jobs.job_schedule`, added by the module's migration.
+
+A handler that must act as someone (rights, write scope, row level security) opens its transaction with a set-up
+statement, as a request does: `async with ctx.transaction("set_caller", SQL, params) as tx: await tx.fetch(...)`.
 """
 
 from collections.abc import AsyncIterator
@@ -25,8 +28,9 @@ from cairn.auth.api import identity
 from cairn.db import http_error
 from cairn.jobs import store
 from cairn.jobs.registry import REGISTRY, Handler, JobContext, Payload, Registry, Result
+from cairn.jobs.store import Tx
 
-__all__ = ["REGISTRY", "Handler", "JobContext", "Payload", "Registry", "Result", "register", "router"]
+__all__ = ["REGISTRY", "Handler", "JobContext", "Payload", "Registry", "Result", "Tx", "register", "router"]
 
 register = REGISTRY.register
 

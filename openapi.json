@@ -2191,6 +2191,40 @@
         "title": "ContactVersion",
         "type": "object"
       },
+      "DecisionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "ci_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `link` only",
+            "title": "Ci Id"
+          },
+          "decision": {
+            "description": "`link` to the item `ci_id`, `create` a new item, `ignore` the record, or `clear` the decision",
+            "enum": [
+              "link",
+              "create",
+              "ignore",
+              "clear"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "DecisionIn",
+        "type": "object"
+      },
       "DeletedCI": {
         "properties": {
           "class": {
@@ -3167,6 +3201,99 @@
         "title": "Health",
         "type": "object"
       },
+      "IdentRule": {
+        "properties": {
+          "class_code": {
+            "description": "Holds for this class and its subclasses without rules of their own",
+            "title": "Class Code",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "scope": {
+            "enum": [
+              "organization",
+              "global"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_code",
+          "class_label",
+          "priority",
+          "kinds",
+          "scope"
+        ],
+        "title": "IdentRule",
+        "type": "object"
+      },
+      "IdentRuleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "kinds": {
+            "description": "Every kind must match; `name`: class and name",
+            "items": {
+              "description": "An identifier kind, or `name`",
+              "maxLength": 50,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Kinds",
+            "type": "array"
+          },
+          "scope": {
+            "description": "`organization`: only items of the owner organization of the record; `global`: every item",
+            "enum": [
+              "organization",
+              "global"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kinds",
+          "scope"
+        ],
+        "title": "IdentRuleIn",
+        "type": "object"
+      },
+      "IdentRulesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "description": "In order; empty: the rules of the class above hold",
+            "items": {
+              "$ref": "#/components/schemas/IdentRuleIn"
+            },
+            "maxItems": 20,
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "title": "IdentRulesIn",
+        "type": "object"
+      },
       "Identifier": {
         "properties": {
           "created_at": {
@@ -3542,6 +3669,40 @@
           "messages"
         ],
         "title": "ImportRow",
+        "type": "object"
+      },
+      "ItemRef": {
+        "properties": {
+          "class_code": {
+            "title": "Class Code",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class_code",
+          "class_label",
+          "deleted"
+        ],
+        "title": "ItemRef",
         "type": "object"
       },
       "Job": {
@@ -4437,6 +4598,149 @@
           "name"
         ],
         "title": "ManufacturerRef",
+        "type": "object"
+      },
+      "Mapping": {
+        "properties": {
+          "rows": {
+            "description": "By record type and target; a type without rows uses the identity mapping and creates no items",
+            "items": {
+              "$ref": "#/components/schemas/MappingRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last save; null when the source uses the identity mapping only",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "source",
+          "version",
+          "rows"
+        ],
+        "title": "Mapping",
+        "type": "object"
+      },
+      "MappingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "description": "Replaces the whole mapping of the source",
+            "items": {
+              "$ref": "#/components/schemas/MappingRow"
+            },
+            "maxItems": 500,
+            "title": "Rows",
+            "type": "array"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Change it only if it is still at this version; else 409",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "MappingIn",
+        "type": "object"
+      },
+      "MappingRow": {
+        "additionalProperties": false,
+        "description": "One field of an item, from one field of the records of one type.",
+        "properties": {
+          "class_code": {
+            "anyOf": [
+              {
+                "maxLength": 63,
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The class of the items of this record type",
+            "title": "Class Code"
+          },
+          "from_field": {
+            "anyOf": [
+              {
+                "description": "A key of the record; a dot goes one level down (`config.hardware.numCPU`)",
+                "maxLength": 200,
+                "pattern": "^[^.]+(\\.[^.]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null only for `const` and `identity`",
+            "title": "From Field"
+          },
+          "may_create": {
+            "default": false,
+            "description": "On the `name` or `identity` row: the source may create items (default: it may not)",
+            "title": "May Create",
+            "type": "boolean"
+          },
+          "record_type": {
+            "description": "e.g. `vm`, `host`, `person`",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$",
+            "title": "Record Type",
+            "type": "string"
+          },
+          "target": {
+            "description": "`class`, `name`, `lifecycle`, `organization`, `attr:<code>` or `identifier:<kind>`; or `identity`: the record type uses Cairn's field names (the only row of its type, no field of the record)",
+            "pattern": "^(identity|class|name|lifecycle|organization|attr:[a-z][a-z0-9_]*|identifier:[a-z][a-z0-9_]*)$",
+            "title": "Target",
+            "type": "string"
+          },
+          "transform": {
+            "default": "none",
+            "enum": [
+              "none",
+              "trim",
+              "lower",
+              "upper",
+              "map",
+              "const"
+            ],
+            "title": "Transform",
+            "type": "string"
+          },
+          "transform_arg": {
+            "$ref": "#/components/schemas/JsonValue",
+            "description": "For `map`: `{\"from\": \"to\"}` (`\"*\"` for any other value); for `const`: the value"
+          }
+        },
+        "required": [
+          "record_type",
+          "target"
+        ],
+        "title": "MappingRow",
         "type": "object"
       },
       "Me": {
@@ -5596,6 +5900,185 @@
           "active"
         ],
         "title": "OrganizationRef",
+        "type": "object"
+      },
+      "OwnerRule": {
+        "properties": {
+          "from_field": {
+            "title": "From Field",
+            "type": "string"
+          },
+          "match": {
+            "enum": [
+              "equals",
+              "prefix",
+              "org_path"
+            ],
+            "title": "Match",
+            "type": "string"
+          },
+          "on_existing": {
+            "enum": [
+              "keep",
+              "move"
+            ],
+            "title": "On Existing",
+            "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceOrganization"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when you may not read it (or for `org_path`)"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "priority",
+          "from_field",
+          "match",
+          "value",
+          "organization_id",
+          "organization",
+          "on_existing"
+        ],
+        "title": "OwnerRule",
+        "type": "object"
+      },
+      "OwnerRuleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "from_field": {
+            "description": "A key of the record; a dot goes one level down (`config.hardware.numCPU`)",
+            "maxLength": 200,
+            "pattern": "^[^.]+(\\.[^.]+)*$",
+            "title": "From Field",
+            "type": "string"
+          },
+          "match": {
+            "description": "`equals`, `prefix`: the field is, or starts with, `value`; `org_path`: it names the organization",
+            "enum": [
+              "equals",
+              "prefix",
+              "org_path"
+            ],
+            "title": "Match",
+            "type": "string"
+          },
+          "on_existing": {
+            "default": "keep",
+            "description": "`keep`: an item that exists keeps its owner; `move`: the source claims the owner",
+            "enum": [
+              "keep",
+              "move"
+            ],
+            "title": "On Existing",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner; not for `org_path`",
+            "title": "Organization Id"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not for `org_path`",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "from_field",
+          "match"
+        ],
+        "title": "OwnerRuleIn",
+        "type": "object"
+      },
+      "OwnerRules": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerRule"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "rules"
+        ],
+        "title": "OwnerRules",
+        "type": "object"
+      },
+      "OwnerRulesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "description": "In order: the first rule that fits gives the owner",
+            "items": {
+              "$ref": "#/components/schemas/OwnerRuleIn"
+            },
+            "maxItems": 100,
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "title": "OwnerRulesIn",
         "type": "object"
       },
       "PartyContact": {
@@ -7475,6 +7958,201 @@
         "title": "RestoreResult",
         "type": "object"
       },
+      "ReviewPage": {
+        "properties": {
+          "items": {
+            "description": "Oldest first",
+            "items": {
+              "$ref": "#/components/schemas/ReviewRecord"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "offset",
+          "more"
+        ],
+        "title": "ReviewPage",
+        "type": "object"
+      },
+      "ReviewRecord": {
+        "properties": {
+          "candidates": {
+            "description": "The items it matched that you may read",
+            "items": {
+              "$ref": "#/components/schemas/ItemRef"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "class_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Code"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "link",
+                  "create",
+                  "ignore"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "payload": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "The record as the source gave it",
+            "title": "Payload",
+            "type": "object"
+          },
+          "processed_run": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processed Run"
+          },
+          "record_type": {
+            "title": "Record Type",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_label",
+          "record_type",
+          "key",
+          "status",
+          "class_code",
+          "name",
+          "message",
+          "payload",
+          "item",
+          "candidates",
+          "decision",
+          "decided_by",
+          "decided_at",
+          "last_seen_at",
+          "processed_run"
+        ],
+        "title": "ReviewRecord",
+        "type": "object"
+      },
       "Right": {
         "additionalProperties": false,
         "description": "One stored right. It covers the class and its subclasses, unless a subclass has its own right.",
@@ -7985,6 +8663,216 @@
           }
         },
         "title": "RunIn",
+        "type": "object"
+      },
+      "RunItem": {
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "create",
+                  "update",
+                  "unchanged",
+                  "link",
+                  "retire",
+                  "delete",
+                  "review",
+                  "error",
+                  "skip"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "candidates": {
+            "description": "The items it matches that you may read",
+            "items": {
+              "$ref": "#/components/schemas/ItemRef"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "changes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an update: `{\"field\": [old, new]}`",
+            "title": "Changes"
+          },
+          "class_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Code"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item it matches; null when none, or hidden from you"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "matched_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`decision`, `sticky` (the link of the run before), or the rule's kinds",
+            "title": "Matched By"
+          },
+          "messages": {
+            "description": "Errors",
+            "items": {
+              "type": "string"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceOrganization"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner of a new item; null when hidden from you"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "integer"
+          },
+          "record_type": {
+            "title": "Record Type",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "matched",
+                  "ambiguous",
+                  "conflict",
+                  "suppressed",
+                  "unmatched",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "record_id",
+          "record_type",
+          "key",
+          "action",
+          "status",
+          "class_code",
+          "name",
+          "organization",
+          "item",
+          "matched_by",
+          "candidates",
+          "changes",
+          "messages",
+          "note"
+        ],
+        "title": "RunItem",
+        "type": "object"
+      },
+      "RunItemPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "items",
+          "limit",
+          "offset",
+          "more"
+        ],
+        "title": "RunItemPage",
         "type": "object"
       },
       "RunPage": {
@@ -8516,10 +9404,13 @@
             "type": "integer"
           },
           "kind": {
-            "description": "`source`: the source; `config`: its settings",
+            "description": "`source`, `config`, `mapping`, `owner_rules`: the source, its settings, mapping, owner rules",
             "enum": [
               "source",
-              "config"
+              "config",
+              "mapping",
+              "owner_rules",
+              "ident_rules"
             ],
             "title": "Kind",
             "type": "string"
@@ -13317,6 +14208,192 @@
           }
         },
         "summary": "Liveness"
+      }
+    },
+    "/identification-rules": {
+      "get": {
+        "description": "How records find their items: the rules of each class, in order.",
+        "operationId": "list_identification_rules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IdentRule"
+                  },
+                  "title": "Response List Identification Rules",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Identification Rules",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/identification-rules/{code}": {
+      "put": {
+        "description": "Replace the identification rules of the class `code` (administrators only). Returns every rule.",
+        "operationId": "set_identification_rules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentRulesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IdentRule"
+                  },
+                  "title": "Response Set Identification Rules",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only administrators change mappings and rules"
+          },
+          "404": {
+            "description": "No such source or class"
+          },
+          "409": {
+            "description": "The mapping changed since `version` (read it again)"
+          },
+          "422": {
+            "description": "A rule is broken (an unknown class, attribute or identifier kind), or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Identification Rules",
+        "tags": [
+          "recon"
+        ]
       }
     },
     "/identifier-kinds": {
@@ -21153,6 +22230,406 @@
         ]
       }
     },
+    "/sources/{code}/mapping": {
+      "get": {
+        "description": "How the records of a source become the fields of items.",
+        "operationId": "get_mapping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mapping"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such source, or no such run of it that you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Mapping",
+        "tags": [
+          "recon"
+        ]
+      },
+      "put": {
+        "description": "Replace the mapping of a source (administrators only). The next run maps every record again.",
+        "operationId": "set_mapping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mapping"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only administrators change mappings and rules"
+          },
+          "404": {
+            "description": "No such source or class"
+          },
+          "409": {
+            "description": "The mapping changed since `version` (read it again)"
+          },
+          "422": {
+            "description": "A rule is broken (an unknown class, attribute or identifier kind), or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Mapping",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/sources/{code}/owner-rules": {
+      "get": {
+        "description": "The rules that give the owner organization of the items a source creates, in order.",
+        "operationId": "get_owner_rules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerRules"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such source, or no such run of it that you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Owner Rules",
+        "tags": [
+          "recon"
+        ]
+      },
+      "put": {
+        "description": "Replace the owner rules of a source (administrators only).",
+        "operationId": "set_owner_rules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerRulesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerRules"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only administrators change mappings and rules"
+          },
+          "404": {
+            "description": "No such source or class"
+          },
+          "409": {
+            "description": "The mapping changed since `version` (read it again)"
+          },
+          "422": {
+            "description": "A rule is broken (an unknown class, attribute or identifier kind), or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Owner Rules",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
     "/sources/{code}/runs": {
       "post": {
         "description": "Open a run of the source: then send its records in batches, and complete it. Refused (422) while the source\nhas a run that is open or loaded (waiting to be matched), also when two calls come at the same time.",
@@ -21786,6 +23263,259 @@
         ]
       }
     },
+    "/sync-review": {
+      "get": {
+        "description": "Records that wait for a person: ambiguous, in conflict, or with no item, of the sources whose organization you\nmay write.",
+        "operationId": "list_sync_review",
+        "parameters": [
+          {
+            "description": "Only the records of this source (its code)",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 63,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the records of this source (its code)",
+              "title": "Source"
+            }
+          },
+          {
+            "description": "Only the records in this state",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ambiguous",
+                    "conflict",
+                    "unmatched"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the records in this state",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Sync Review",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/sync-review/{record_id}/decide": {
+      "post": {
+        "description": "Decide about a record: link it to an item, create a new item, ignore it, or clear the decision. The next run\nof the source follows it.",
+        "operationId": "decide_sync_record",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator, or an importer who may write the source's organization (and, to link, the item's organization)"
+          },
+          "404": {
+            "description": "No such record that you may read"
+          },
+          "422": {
+            "description": "The item to link does not exist, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decide Sync Record",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
     "/sync-runs": {
       "get": {
         "description": "Runs of the sources whose organization you may write, newest first.",
@@ -21920,6 +23650,122 @@
           }
         ],
         "summary": "List Sync Runs",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/sync-runs/items": {
+      "get": {
+        "description": "The plan of a run: the records it acts on, with their action, item and messages.",
+        "operationId": "list_sync_run_items",
+        "parameters": [
+          {
+            "description": "The run",
+            "in": "query",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "The run",
+              "minimum": 1,
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the items with this action",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "create",
+                    "update",
+                    "unchanged",
+                    "link",
+                    "retire",
+                    "delete",
+                    "review",
+                    "error",
+                    "skip"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the items with this action",
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 10000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunItemPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such source, or no such run of it that you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Sync Run Items",
         "tags": [
           "recon"
         ]

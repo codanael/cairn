@@ -182,6 +182,12 @@ items come after 2.2 and before 2.4.
   run) and a "Sources" page. Runs and records are read only by those who
   may write the source's organization
   ([ADR 0028](adr/0028-reconciliation-sources-runs-and-the-identity-of-a-run.md)).
+  Part 2 done in migration 0033: mapping per source and record type, owner
+  rules, identification rules by class (seeded), the job `recon.run` that
+  maps, matches and plans a run as its source and stops at `planned`, the
+  review queue, and the pages "Mapping", "Identification rules" and
+  "Records to review"
+  ([ADR 0029](adr/0029-reconciliation-mapping-identification-and-the-plan.md)).
 - 4.2 Each source's claims (`ci_attr_claim`), "which source wins" rules
   (`recon_rule`), manual edits as a lock, and a panel that explains where a
   value comes from [Per-field policy; Explain where a value comes from].

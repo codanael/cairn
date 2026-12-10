@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AbortRunData, AbortRunErrors, AbortRunResponses, AddContactData, AddContactErrors, AddContactResponses, AddIdentifierData, AddIdentifierErrors, AddIdentifierResponses, AddTeamMemberData, AddTeamMemberErrors, AddTeamMemberResponses, CatalogHistoryData, CatalogHistoryErrors, CatalogHistoryResponses, CiContactsData, CiContactsErrors, CiContactsResponses, CiCriticalityData, CiCriticalityErrors, CiCriticalityResponses, CiGraphData, CiGraphErrors, CiGraphResponses, CiIdentifiersData, CiIdentifiersErrors, CiIdentifiersResponses, CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassLifecycleTransitionsData, ClassLifecycleTransitionsErrors, ClassLifecycleTransitionsResponses, ClassModelKindsData, ClassModelKindsErrors, ClassModelKindsResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, CompleteRunData, CompleteRunErrors, CompleteRunResponses, ContactHistoryData, ContactHistoryErrors, ContactHistoryResponses, CreateAttributeData, CreateAttributeErrors, CreateAttributeResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateClassData, CreateClassErrors, CreateClassResponses, CreateGrantData, CreateGrantErrors, CreateGrantResponses, CreateLookupListData, CreateLookupListErrors, CreateLookupListResponses, CreateLookupValueData, CreateLookupValueErrors, CreateLookupValueResponses, CreateManufacturerData, CreateManufacturerErrors, CreateManufacturerResponses, CreateModelRuleData, CreateModelRuleErrors, CreateModelRuleResponses, CreateOrganizationData, CreateOrganizationErrors, CreateOrganizationResponses, CreatePersonData, CreatePersonErrors, CreatePersonResponses, CreateProductModelData, CreateProductModelErrors, CreateProductModelResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelAttributeData, CreateRelAttributeErrors, CreateRelAttributeResponses, CreateRelRuleData, CreateRelRuleErrors, CreateRelRuleResponses, CreateRelTypeData, CreateRelTypeErrors, CreateRelTypeResponses, CreateSourceData, CreateSourceErrors, CreateSourceResponses, CreateTeamData, CreateTeamErrors, CreateTeamResponses, CreateUniquenessRuleData, CreateUniquenessRuleErrors, CreateUniquenessRuleResponses, DeactivateOrganizationData, DeactivateOrganizationErrors, DeactivateOrganizationResponses, DeactivatePersonData, DeactivatePersonErrors, DeactivatePersonResponses, DeactivateTeamData, DeactivateTeamErrors, DeactivateTeamResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteClassData, DeleteClassErrors, DeleteClassResponses, DeleteGrantData, DeleteGrantErrors, DeleteGrantResponses, DeleteLookupListData, DeleteLookupListErrors, DeleteLookupListResponses, DeleteManufacturerData, DeleteManufacturerErrors, DeleteManufacturerResponses, DeleteModelRuleData, DeleteModelRuleErrors, DeleteModelRuleResponses, DeleteProductModelData, DeleteProductModelErrors, DeleteProductModelResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelRuleData, DeleteRelRuleErrors, DeleteRelRuleResponses, DeleteUniquenessRuleData, DeleteUniquenessRuleErrors, DeleteUniquenessRuleResponses, DependenciesData, DependenciesErrors, DependenciesResponses, DuplicatesData, DuplicatesErrors, DuplicatesResponses, EndOfSupportData, EndOfSupportErrors, EndOfSupportResponses, GetCiData, GetCiErrors, GetCiResponses, GetMetamodelData, GetMetamodelErrors, GetMetamodelResponses, GetOrganizationData, GetOrganizationErrors, GetOrganizationResponses, GetPersonData, GetPersonErrors, GetPersonResponses, GetReadScopeData, GetReadScopeErrors, GetReadScopeResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetRightsData, GetRightsErrors, GetRightsResponses, GetSourceData, GetSourceErrors, GetSourceResponses, GetTeamData, GetTeamErrors, GetTeamResponses, GetWriteScopeData, GetWriteScopeErrors, GetWriteScopeResponses, GrantHistoryData, GrantHistoryErrors, GrantHistoryResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListApiCallsData, ListApiCallsErrors, ListApiCallsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListContactRolesData, ListContactRolesErrors, ListContactRolesResponses, ListDeletedCisData, ListDeletedCisErrors, ListDeletedCisResponses, ListGrantsData, ListGrantsErrors, ListGrantsResponses, ListIdentifierKindsData, ListIdentifierKindsErrors, ListIdentifierKindsResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListLifecycleTransitionsData, ListLifecycleTransitionsErrors, ListLifecycleTransitionsResponses, ListLookupListsData, ListLookupListsErrors, ListLookupListsResponses, ListManufacturersData, ListManufacturersErrors, ListManufacturersResponses, ListModelRulesData, ListModelRulesErrors, ListModelRulesResponses, ListPeopleData, ListPeopleErrors, ListPeopleResponses, ListProductModelsData, ListProductModelsErrors, ListProductModelsResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListSourcesData, ListSourcesErrors, ListSourcesResponses, ListSyncRunsData, ListSyncRunsErrors, ListSyncRunsResponses, ListTeamsData, ListTeamsErrors, ListTeamsResponses, ListUniquenessRulesData, ListUniquenessRulesErrors, ListUniquenessRulesResponses, LocationTreeData, LocationTreeErrors, LocationTreeResponses, MeData, MeErrors, MeResponses, MetamodelHistoryData, MetamodelHistoryErrors, MetamodelHistoryResponses, MyOrganizationsData, MyOrganizationsErrors, MyOrganizationsResponses, MyRightsData, MyRightsErrors, MyRightsResponses, OpenRunData, OpenRunErrors, OpenRunResponses, OrganizationTreeData, OrganizationTreeErrors, OrganizationTreeResponses, PartyHistoryData, PartyHistoryErrors, PartyHistoryResponses, PersonContactsData, PersonContactsErrors, PersonContactsResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RemoveContactData, RemoveContactErrors, RemoveContactResponses, RemoveIdentifierData, RemoveIdentifierErrors, RemoveIdentifierResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, RestoreCiData, RestoreCiErrors, RestoreCiResponses, RestoreRelationshipData, RestoreRelationshipErrors, RestoreRelationshipResponses, RightsHistoryData, RightsHistoryErrors, RightsHistoryResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SendRecordsData, SendRecordsErrors, SendRecordsResponses, SetLifecycleTransitionsData, SetLifecycleTransitionsErrors, SetLifecycleTransitionsResponses, SetReadScopeData, SetReadScopeErrors, SetReadScopeResponses, SetRightsData, SetRightsErrors, SetRightsResponses, SetWriteScopeData, SetWriteScopeErrors, SetWriteScopeResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, SourceHistoryData, SourceHistoryErrors, SourceHistoryResponses, SubnetAddressesData, SubnetAddressesErrors, SubnetAddressesResponses, TeamContactsData, TeamContactsErrors, TeamContactsResponses, UniquenessRuleHistoryData, UniquenessRuleHistoryErrors, UniquenessRuleHistoryResponses, UpdateAttributeData, UpdateAttributeErrors, UpdateAttributeResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateClassData, UpdateClassErrors, UpdateClassResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateGrantData, UpdateGrantErrors, UpdateGrantResponses, UpdateLookupListData, UpdateLookupListErrors, UpdateLookupListResponses, UpdateLookupValueData, UpdateLookupValueErrors, UpdateLookupValueResponses, UpdateManufacturerData, UpdateManufacturerErrors, UpdateManufacturerResponses, UpdateOrganizationData, UpdateOrganizationErrors, UpdateOrganizationResponses, UpdatePersonData, UpdatePersonErrors, UpdatePersonResponses, UpdateProductModelData, UpdateProductModelErrors, UpdateProductModelResponses, UpdateRelationshipData, UpdateRelationshipErrors, UpdateRelationshipResponses, UpdateRelAttributeData, UpdateRelAttributeErrors, UpdateRelAttributeResponses, UpdateRelRuleData, UpdateRelRuleErrors, UpdateRelRuleResponses, UpdateRelTypeData, UpdateRelTypeErrors, UpdateRelTypeResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateSourceData, UpdateSourceErrors, UpdateSourceResponses, UpdateTeamData, UpdateTeamErrors, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTeamResponses } from './types.gen';
+import type { AbortRunData, AbortRunErrors, AbortRunResponses, AddContactData, AddContactErrors, AddContactResponses, AddIdentifierData, AddIdentifierErrors, AddIdentifierResponses, AddTeamMemberData, AddTeamMemberErrors, AddTeamMemberResponses, CatalogHistoryData, CatalogHistoryErrors, CatalogHistoryResponses, CiContactsData, CiContactsErrors, CiContactsResponses, CiCriticalityData, CiCriticalityErrors, CiCriticalityResponses, CiGraphData, CiGraphErrors, CiGraphResponses, CiIdentifiersData, CiIdentifiersErrors, CiIdentifiersResponses, CiRelationshipsData, CiRelationshipsErrors, CiRelationshipsResponses, ClassAttributesData, ClassAttributesErrors, ClassAttributesResponses, ClassLifecycleTransitionsData, ClassLifecycleTransitionsErrors, ClassLifecycleTransitionsResponses, ClassModelKindsData, ClassModelKindsErrors, ClassModelKindsResponses, ClassRelationshipRulesData, ClassRelationshipRulesErrors, ClassRelationshipRulesResponses, ClientConfigData, ClientConfigResponses, CompleteRunData, CompleteRunErrors, CompleteRunResponses, ContactHistoryData, ContactHistoryErrors, ContactHistoryResponses, CreateAttributeData, CreateAttributeErrors, CreateAttributeResponses, CreateCiData, CreateCiErrors, CreateCiResponses, CreateClassData, CreateClassErrors, CreateClassResponses, CreateGrantData, CreateGrantErrors, CreateGrantResponses, CreateLookupListData, CreateLookupListErrors, CreateLookupListResponses, CreateLookupValueData, CreateLookupValueErrors, CreateLookupValueResponses, CreateManufacturerData, CreateManufacturerErrors, CreateManufacturerResponses, CreateModelRuleData, CreateModelRuleErrors, CreateModelRuleResponses, CreateOrganizationData, CreateOrganizationErrors, CreateOrganizationResponses, CreatePersonData, CreatePersonErrors, CreatePersonResponses, CreateProductModelData, CreateProductModelErrors, CreateProductModelResponses, CreateRelationshipData, CreateRelationshipErrors, CreateRelationshipResponses, CreateRelAttributeData, CreateRelAttributeErrors, CreateRelAttributeResponses, CreateRelRuleData, CreateRelRuleErrors, CreateRelRuleResponses, CreateRelTypeData, CreateRelTypeErrors, CreateRelTypeResponses, CreateSourceData, CreateSourceErrors, CreateSourceResponses, CreateTeamData, CreateTeamErrors, CreateTeamResponses, CreateUniquenessRuleData, CreateUniquenessRuleErrors, CreateUniquenessRuleResponses, DeactivateOrganizationData, DeactivateOrganizationErrors, DeactivateOrganizationResponses, DeactivatePersonData, DeactivatePersonErrors, DeactivatePersonResponses, DeactivateTeamData, DeactivateTeamErrors, DeactivateTeamResponses, DecideSyncRecordData, DecideSyncRecordErrors, DecideSyncRecordResponses, DeleteCiData, DeleteCiErrors, DeleteCiResponses, DeleteClassData, DeleteClassErrors, DeleteClassResponses, DeleteGrantData, DeleteGrantErrors, DeleteGrantResponses, DeleteLookupListData, DeleteLookupListErrors, DeleteLookupListResponses, DeleteManufacturerData, DeleteManufacturerErrors, DeleteManufacturerResponses, DeleteModelRuleData, DeleteModelRuleErrors, DeleteModelRuleResponses, DeleteProductModelData, DeleteProductModelErrors, DeleteProductModelResponses, DeleteRelationshipData, DeleteRelationshipErrors, DeleteRelationshipResponses, DeleteRelRuleData, DeleteRelRuleErrors, DeleteRelRuleResponses, DeleteUniquenessRuleData, DeleteUniquenessRuleErrors, DeleteUniquenessRuleResponses, DependenciesData, DependenciesErrors, DependenciesResponses, DuplicatesData, DuplicatesErrors, DuplicatesResponses, EndOfSupportData, EndOfSupportErrors, EndOfSupportResponses, GetCiData, GetCiErrors, GetCiResponses, GetMappingData, GetMappingErrors, GetMappingResponses, GetMetamodelData, GetMetamodelErrors, GetMetamodelResponses, GetOrganizationData, GetOrganizationErrors, GetOrganizationResponses, GetOwnerRulesData, GetOwnerRulesErrors, GetOwnerRulesResponses, GetPersonData, GetPersonErrors, GetPersonResponses, GetReadScopeData, GetReadScopeErrors, GetReadScopeResponses, GetRelationshipData, GetRelationshipErrors, GetRelationshipResponses, GetRightsData, GetRightsErrors, GetRightsResponses, GetSourceData, GetSourceErrors, GetSourceResponses, GetTeamData, GetTeamErrors, GetTeamResponses, GetWriteScopeData, GetWriteScopeErrors, GetWriteScopeResponses, GrantHistoryData, GrantHistoryErrors, GrantHistoryResponses, HealthzData, HealthzResponses, HistoryData, HistoryErrors, HistoryResponses, ImpactData, ImpactErrors, ImpactResponses, ImportCisData, ImportCisErrors, ImportCisResponses, ImportRelationshipsData, ImportRelationshipsErrors, ImportRelationshipsResponses, ListApiCallsData, ListApiCallsErrors, ListApiCallsResponses, ListCisData, ListCisErrors, ListCisResponses, ListClassesData, ListClassesErrors, ListClassesResponses, ListContactRolesData, ListContactRolesErrors, ListContactRolesResponses, ListDeletedCisData, ListDeletedCisErrors, ListDeletedCisResponses, ListGrantsData, ListGrantsErrors, ListGrantsResponses, ListIdentificationRulesData, ListIdentificationRulesErrors, ListIdentificationRulesResponses, ListIdentifierKindsData, ListIdentifierKindsErrors, ListIdentifierKindsResponses, ListJobsData, ListJobsErrors, ListJobsResponses, ListLifecycleStatesData, ListLifecycleStatesErrors, ListLifecycleStatesResponses, ListLifecycleTransitionsData, ListLifecycleTransitionsErrors, ListLifecycleTransitionsResponses, ListLookupListsData, ListLookupListsErrors, ListLookupListsResponses, ListManufacturersData, ListManufacturersErrors, ListManufacturersResponses, ListModelRulesData, ListModelRulesErrors, ListModelRulesResponses, ListPeopleData, ListPeopleErrors, ListPeopleResponses, ListProductModelsData, ListProductModelsErrors, ListProductModelsResponses, ListScheduleEventsData, ListScheduleEventsErrors, ListScheduleEventsResponses, ListSchedulesData, ListSchedulesErrors, ListSchedulesResponses, ListSourcesData, ListSourcesErrors, ListSourcesResponses, ListSyncReviewData, ListSyncReviewErrors, ListSyncReviewResponses, ListSyncRunItemsData, ListSyncRunItemsErrors, ListSyncRunItemsResponses, ListSyncRunsData, ListSyncRunsErrors, ListSyncRunsResponses, ListTeamsData, ListTeamsErrors, ListTeamsResponses, ListUniquenessRulesData, ListUniquenessRulesErrors, ListUniquenessRulesResponses, LocationTreeData, LocationTreeErrors, LocationTreeResponses, MeData, MeErrors, MeResponses, MetamodelHistoryData, MetamodelHistoryErrors, MetamodelHistoryResponses, MyOrganizationsData, MyOrganizationsErrors, MyOrganizationsResponses, MyRightsData, MyRightsErrors, MyRightsResponses, OpenRunData, OpenRunErrors, OpenRunResponses, OrganizationTreeData, OrganizationTreeErrors, OrganizationTreeResponses, PartyHistoryData, PartyHistoryErrors, PartyHistoryResponses, PersonContactsData, PersonContactsErrors, PersonContactsResponses, ReadyzData, ReadyzErrors, ReadyzResponses, RemoveContactData, RemoveContactErrors, RemoveContactResponses, RemoveIdentifierData, RemoveIdentifierErrors, RemoveIdentifierResponses, RemoveTeamMemberData, RemoveTeamMemberErrors, RemoveTeamMemberResponses, RestoreCiData, RestoreCiErrors, RestoreCiResponses, RestoreRelationshipData, RestoreRelationshipErrors, RestoreRelationshipResponses, RightsHistoryData, RightsHistoryErrors, RightsHistoryResponses, RunScheduleData, RunScheduleErrors, RunScheduleResponses, SendRecordsData, SendRecordsErrors, SendRecordsResponses, SetIdentificationRulesData, SetIdentificationRulesErrors, SetIdentificationRulesResponses, SetLifecycleTransitionsData, SetLifecycleTransitionsErrors, SetLifecycleTransitionsResponses, SetMappingData, SetMappingErrors, SetMappingResponses, SetOwnerRulesData, SetOwnerRulesErrors, SetOwnerRulesResponses, SetReadScopeData, SetReadScopeErrors, SetReadScopeResponses, SetRightsData, SetRightsErrors, SetRightsResponses, SetWriteScopeData, SetWriteScopeErrors, SetWriteScopeResponses, SinglePointsOfFailureData, SinglePointsOfFailureErrors, SinglePointsOfFailureResponses, SourceHistoryData, SourceHistoryErrors, SourceHistoryResponses, SubnetAddressesData, SubnetAddressesErrors, SubnetAddressesResponses, TeamContactsData, TeamContactsErrors, TeamContactsResponses, UniquenessRuleHistoryData, UniquenessRuleHistoryErrors, UniquenessRuleHistoryResponses, UpdateAttributeData, UpdateAttributeErrors, UpdateAttributeResponses, UpdateCiData, UpdateCiErrors, UpdateCiResponses, UpdateClassData, UpdateClassErrors, UpdateClassResponses, UpdateContactData, UpdateContactErrors, UpdateContactResponses, UpdateGrantData, UpdateGrantErrors, UpdateGrantResponses, UpdateLookupListData, UpdateLookupListErrors, UpdateLookupListResponses, UpdateLookupValueData, UpdateLookupValueErrors, UpdateLookupValueResponses, UpdateManufacturerData, UpdateManufacturerErrors, UpdateManufacturerResponses, UpdateOrganizationData, UpdateOrganizationErrors, UpdateOrganizationResponses, UpdatePersonData, UpdatePersonErrors, UpdatePersonResponses, UpdateProductModelData, UpdateProductModelErrors, UpdateProductModelResponses, UpdateRelationshipData, UpdateRelationshipErrors, UpdateRelationshipResponses, UpdateRelAttributeData, UpdateRelAttributeErrors, UpdateRelAttributeResponses, UpdateRelRuleData, UpdateRelRuleErrors, UpdateRelRuleResponses, UpdateRelTypeData, UpdateRelTypeErrors, UpdateRelTypeResponses, UpdateScheduleData, UpdateScheduleErrors, UpdateScheduleResponses, UpdateSourceData, UpdateSourceErrors, UpdateSourceResponses, UpdateTeamData, UpdateTeamErrors, UpdateTeamMemberData, UpdateTeamMemberErrors, UpdateTeamMemberResponses, UpdateTeamResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -465,6 +465,32 @@ export const updateGrant = <ThrowOnError extends boolean = false>(options: Optio
  * 200 while the process is alive. Never touches PostgreSQL.
  */
 export const healthz = <ThrowOnError extends boolean = false>(options?: Options<HealthzData, ThrowOnError>): RequestResult<HealthzResponses, unknown, ThrowOnError> => (options?.client ?? client).get<HealthzResponses, unknown, ThrowOnError>({ url: '/healthz', ...options });
+
+/**
+ * List Identification Rules
+ *
+ * How records find their items: the rules of each class, in order.
+ */
+export const listIdentificationRules = <ThrowOnError extends boolean = false>(options?: Options<ListIdentificationRulesData, ThrowOnError>): RequestResult<ListIdentificationRulesResponses, ListIdentificationRulesErrors, ThrowOnError> => (options?.client ?? client).get<ListIdentificationRulesResponses, ListIdentificationRulesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/identification-rules',
+    ...options
+});
+
+/**
+ * Set Identification Rules
+ *
+ * Replace the identification rules of the class `code` (administrators only). Returns every rule.
+ */
+export const setIdentificationRules = <ThrowOnError extends boolean = false>(options: Options<SetIdentificationRulesData, ThrowOnError>): RequestResult<SetIdentificationRulesResponses, SetIdentificationRulesErrors, ThrowOnError> => (options.client ?? client).put<SetIdentificationRulesResponses, SetIdentificationRulesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/identification-rules/{code}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * List Identifier Kinds
@@ -1506,6 +1532,58 @@ export const sourceHistory = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
+ * Get Mapping
+ *
+ * How the records of a source become the fields of items.
+ */
+export const getMapping = <ThrowOnError extends boolean = false>(options: Options<GetMappingData, ThrowOnError>): RequestResult<GetMappingResponses, GetMappingErrors, ThrowOnError> => (options.client ?? client).get<GetMappingResponses, GetMappingErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sources/{code}/mapping',
+    ...options
+});
+
+/**
+ * Set Mapping
+ *
+ * Replace the mapping of a source (administrators only). The next run maps every record again.
+ */
+export const setMapping = <ThrowOnError extends boolean = false>(options: Options<SetMappingData, ThrowOnError>): RequestResult<SetMappingResponses, SetMappingErrors, ThrowOnError> => (options.client ?? client).put<SetMappingResponses, SetMappingErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sources/{code}/mapping',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Owner Rules
+ *
+ * The rules that give the owner organization of the items a source creates, in order.
+ */
+export const getOwnerRules = <ThrowOnError extends boolean = false>(options: Options<GetOwnerRulesData, ThrowOnError>): RequestResult<GetOwnerRulesResponses, GetOwnerRulesErrors, ThrowOnError> => (options.client ?? client).get<GetOwnerRulesResponses, GetOwnerRulesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sources/{code}/owner-rules',
+    ...options
+});
+
+/**
+ * Set Owner Rules
+ *
+ * Replace the owner rules of a source (administrators only).
+ */
+export const setOwnerRules = <ThrowOnError extends boolean = false>(options: Options<SetOwnerRulesData, ThrowOnError>): RequestResult<SetOwnerRulesResponses, SetOwnerRulesErrors, ThrowOnError> => (options.client ?? client).put<SetOwnerRulesResponses, SetOwnerRulesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sources/{code}/owner-rules',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Open Run
  *
  * Open a run of the source: then send its records in batches, and complete it. Refused (422) while the source
@@ -1565,6 +1643,34 @@ export const sendRecords = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
+ * List Sync Review
+ *
+ * Records that wait for a person: ambiguous, in conflict, or with no item, of the sources whose organization you
+ * may write.
+ */
+export const listSyncReview = <ThrowOnError extends boolean = false>(options?: Options<ListSyncReviewData, ThrowOnError>): RequestResult<ListSyncReviewResponses, ListSyncReviewErrors, ThrowOnError> => (options?.client ?? client).get<ListSyncReviewResponses, ListSyncReviewErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sync-review',
+    ...options
+});
+
+/**
+ * Decide Sync Record
+ *
+ * Decide about a record: link it to an item, create a new item, ignore it, or clear the decision. The next run
+ * of the source follows it.
+ */
+export const decideSyncRecord = <ThrowOnError extends boolean = false>(options: Options<DecideSyncRecordData, ThrowOnError>): RequestResult<DecideSyncRecordResponses, DecideSyncRecordErrors, ThrowOnError> => (options.client ?? client).post<DecideSyncRecordResponses, DecideSyncRecordErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sync-review/{record_id}/decide',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * List Sync Runs
  *
  * Runs of the sources whose organization you may write, newest first.
@@ -1572,6 +1678,17 @@ export const sendRecords = <ThrowOnError extends boolean = false>(options: Optio
 export const listSyncRuns = <ThrowOnError extends boolean = false>(options?: Options<ListSyncRunsData, ThrowOnError>): RequestResult<ListSyncRunsResponses, ListSyncRunsErrors, ThrowOnError> => (options?.client ?? client).get<ListSyncRunsResponses, ListSyncRunsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/sync-runs',
+    ...options
+});
+
+/**
+ * List Sync Run Items
+ *
+ * The plan of a run: the records it acts on, with their action, item and messages.
+ */
+export const listSyncRunItems = <ThrowOnError extends boolean = false>(options: Options<ListSyncRunItemsData, ThrowOnError>): RequestResult<ListSyncRunItemsResponses, ListSyncRunItemsErrors, ThrowOnError> => (options.client ?? client).get<ListSyncRunItemsResponses, ListSyncRunItemsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sync-runs/items',
     ...options
 });
 
