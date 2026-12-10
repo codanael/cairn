@@ -1,15 +1,17 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { AttributeDefinition, Ci, IdentifierKind, LifecycleState, ModelKinds, ProductModel } from './api';
+import { AttributeDefinition, Ci, CiSources, FieldSources, IdentifierKind, LifecycleState, ModelKinds, ProductModel } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { CiIdentifiers, IdentifierRow, identifierChanges, identifierRows } from './ci-identifiers';
+import { HandMark, fieldId, itemNames, marked, valueText } from './ci-sources';
 import { attributeChanges, choicesFor, concreteClasses, controlFor, exampleFor, fieldText, inputTypeFor, saveErrorText } from './edit';
 import { CRITICALITIES, Criticality, criticalityOf, errorText, modelText, words } from './format';
 import { Rights } from './rights';
 import { OrganizationChoice, organizationChoices } from './party';
+import { ReconApi } from './recon-api';
 
 type ModelField = 'product_model' | 'os_model';
 
@@ -21,7 +23,7 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
 /** Create a configuration item (`/cis/new`) or edit one (`/cis/:id/edit`). */
 @Component({
   selector: 'app-ci-form',
-  imports: [RouterLink, ChangeFields, CiIdentifiers],
+  imports: [RouterLink, ChangeFields, CiIdentifiers, HandMark],
   template: `
     @if (id(); as ciId) {
       <p><a [routerLink]="['/cis', ciId]">← Back to the item</a></p>
@@ -37,6 +39,9 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
       <form class="edit" (submit)="save($event)" novalidate>
         @if (failure(); as message) {
           <p class="message error" role="alert">{{ message }}</p>
+        }
+        @if (unlocked(); as message) {
+          <p class="message" role="status">{{ message }}</p>
         }
         <div class="field">
           @if (id()) {
@@ -72,8 +77,11 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
             [value]="name()"
             (input)="name.set(nm.value)"
             [attr.aria-invalid]="!!errors()['name']"
-            [attr.aria-describedby]="errors()['name'] ? 'e-name' : null"
+            [attr.aria-describedby]="ids(errors()['name'] ? 'e-name' : '', markRef('name'))"
           />
+          @if (hand('name'); as h) {
+            <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+          }
           @if (errors()['name']; as e) {
             <p class="field-error" id="e-name">{{ e }}</p>
           }
@@ -81,11 +89,14 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
 
         <div class="field">
           <label for="f-lifecycle">Lifecycle</label>
-          <select id="f-lifecycle" #lc (change)="lifecycle.set(lc.value)">
+          <select id="f-lifecycle" #lc (change)="lifecycle.set(lc.value)" [attr.aria-describedby]="markRef('lifecycle')">
             @for (s of stateChoices(); track s.code) {
               <option [value]="s.code" [selected]="s.code === lifecycle()">{{ s.label }}</option>
             }
           </select>
+          @if (hand('lifecycle'); as h) {
+            <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+          }
         </div>
 
         @if (orgChoices().length > 0) {
@@ -97,7 +108,7 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
               (change)="organization.set(og.value)"
               [attr.aria-required]="limited() || null"
               [attr.aria-invalid]="!!errors()['organization']"
-              [attr.aria-describedby]="errors()['organization'] ? 'e-organization' : null"
+              [attr.aria-describedby]="ids(errors()['organization'] ? 'e-organization' : '', markRef('organization'))"
             >
               @if (!id() && !limited()) {
                 <option value="" [selected]="!organization()">The default organization</option>
@@ -109,6 +120,9 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
                 <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
               }
             </select>
+            @if (hand('organization'); as h) {
+              <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+            }
             @if (errors()['organization']; as e) {
               <p class="field-error" id="e-organization">{{ e }}</p>
             }
@@ -117,23 +131,29 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
 
         <div class="field">
           <label for="f-criticality">Business criticality <span class="muted">(optional)</span></label>
-          <select id="f-criticality" #cr (change)="criticality.set(criticalityOf(cr.value))">
+          <select id="f-criticality" #cr (change)="criticality.set(criticalityOf(cr.value))" [attr.aria-describedby]="markRef('criticality')">
             <option value="" [selected]="!criticality()">Not set</option>
             @for (c of criticalities; track c) {
               <option [value]="c" [selected]="c === criticality()">{{ words(c) }}</option>
             }
           </select>
+          @if (hand('criticality'); as h) {
+            <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+          }
         </div>
 
         @for (f of modelFields(); track f.field) {
           <div class="field">
             <label [for]="'f-' + f.field">{{ f.label }} <span class="muted">(optional)</span></label>
-            <select [id]="'f-' + f.field" #pm (change)="setModel(f.field, pm.value)">
+            <select [id]="'f-' + f.field" #pm (change)="setModel(f.field, pm.value)" [attr.aria-describedby]="markRef(f.field)">
               <option value="" [selected]="!f.value">Not set</option>
               @for (m of f.choices; track m.id) {
                 <option [value]="m.id" [selected]="m.id === f.value">{{ m.label }}</option>
               }
             </select>
+            @if (hand(f.field); as h) {
+              <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+            }
           </div>
         }
 
@@ -205,6 +225,9 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
               @if (d.help_text) {
                 <p class="muted hint" [id]="'h-' + d.code">{{ d.help_text }}</p>
               }
+              @if (hand('attr:' + d.code); as h) {
+                <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+              }
               @if (errors()[d.code]; as e) {
                 <p class="field-error" [id]="'e-' + d.code">{{ e }}</p>
               }
@@ -247,6 +270,7 @@ export class CiForm {
   private readonly writer = inject(Author);
   private readonly title = inject(Title);
   private readonly rights = inject(Rights);
+  private readonly recon = inject(ReconApi);
 
   protected readonly classChoices = signal<{ code: string; label: string }[]>([]);
   private readonly labels = signal(new Map<string, string>());
@@ -326,6 +350,15 @@ export class CiForm {
   protected readonly saving = signal(false);
   protected readonly unchanged = signal(false);
   protected readonly ready = signal(false);
+  /** What the sources say about the item being edited; null for a new item, or when it cannot be read. */
+  protected readonly sources = signal<CiSources | null>(null);
+  /** The fields set by hand that a source claims too, by field: they get a mark. */
+  private readonly handFields = computed(
+    () => new Map((this.sources()?.fields ?? []).filter(marked).map((f) => [f.field, f])),
+  );
+  protected readonly unlocked = signal<string | null>(null);
+  /** Names of the organization and models of the item, for the values of the marks. */
+  protected readonly names = computed(() => itemNames(this.original()));
   protected readonly classLabel = computed(() => this.labels().get(this.classCode()) ?? words(this.classCode()));
   private latestDefs = 0;
 
@@ -344,8 +377,23 @@ export class CiForm {
 
   /** The ids of the error and of the help text of a field, for aria-describedby. */
   protected describedBy(d: AttributeDefinition): string | null {
-    const ids = [this.errors()[d.code] ? 'e-' + d.code : '', d.help_text ? 'h-' + d.code : ''].filter((id) => id);
-    return ids.length > 0 ? ids.join(' ') : null;
+    return this.ids(this.errors()[d.code] ? 'e-' + d.code : '', d.help_text ? 'h-' + d.code : '', this.markRef('attr:' + d.code));
+  }
+
+  /** The ids given, for aria-describedby; null when there are none. */
+  protected ids(...ids: (string | null)[]): string | null {
+    const set = ids.filter((id) => id);
+    return set.length > 0 ? set.join(' ') : null;
+  }
+
+  /** The field of the item `field` when it is set by hand; null otherwise, or while the sources are not known. */
+  protected hand(field: string): FieldSources | null {
+    return this.handFields().get(field) ?? null;
+  }
+
+  /** The id of the "set by hand" mark of a field, for aria-describedby; null when it has none. */
+  protected markRef(field: string): string | null {
+    return this.hand(field) ? 'm-' + fieldId(field) : null;
   }
 
   protected setText(code: string, value: string): void {
@@ -394,6 +442,7 @@ export class CiForm {
         this.chosen.set({ product_model: ci.product_model?.id ?? '', os_model: ci.os_model?.id ?? '' });
         this.identifiers.set(identifierRows(ci.identifiers ?? []));
         this.title.setTitle(`Edit ${ci.name} · Cairn`);
+        this.loadSources(ci.id);
         await this.loadDefs(ci.class, ci.attrs);
       } else {
         // A user of some organizations only: their only write grant, else they choose.
@@ -407,6 +456,68 @@ export class CiForm {
     } catch (e) {
       const status = e instanceof ApiError ? e.status : null;
       this.loadError.set(errorText(status, id ? 'This configuration item' : 'The form'));
+    }
+  }
+
+  /** What the sources say about the item, for the "set by hand" marks. Without it the form has no marks. */
+  private loadSources(id: string): void {
+    this.recon.ciSources(id).then(
+      (sources) => {
+        if (this.original()?.id === id) {
+          this.sources.set(sources);
+        }
+      },
+      () => this.sources.set(null),
+    );
+  }
+
+  /**
+   * Unlock field `f` (with the author, reason and ticket of the form): the value of the next source is written to the
+   * item at once. The field takes the new value; the other changes of the form stay as typed, not saved yet.
+   */
+  protected async unlock(f: FieldSources): Promise<void> {
+    const original = this.original();
+    if (!original || this.saving()) {
+      return;
+    }
+    this.failure.set(null);
+    this.unlocked.set(null);
+    this.saving.set(true);
+    this.writer.remember(this.author());
+    try {
+      const sources = await this.recon.unlock(original.id, f.field, { actor: this.author(), reason: this.reason(), ticket: this.ticket() });
+      this.sources.set(sources);
+      const ci = await this.api.getCi(original.id);
+      this.original.set(ci);
+      this.takeValue(f.field, ci);
+      this.unlocked.set(`${f.label} is unlocked. Its value: ${valueText(f.field, sources.fields.find((x) => x.field === f.field)?.value ?? null, itemNames(ci))}.`);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : null;
+      this.failure.set(saveErrorText(status, e instanceof ApiError ? e.message : '', 'The unlock'));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** Put the value of field `field` of `ci` in the form, after an unlock wrote it. */
+  private takeValue(field: string, ci: Ci): void {
+    if (field === 'name') {
+      this.name.set(ci.name);
+    } else if (field === 'lifecycle') {
+      this.lifecycle.set(ci.lifecycle);
+      this.loadTransitions(ci);
+    } else if (field === 'organization') {
+      this.organization.set(ci.organization_id ?? '');
+    } else if (field === 'criticality') {
+      this.criticality.set(criticalityOf(ci.criticality));
+    } else if (field === 'product_model' || field === 'os_model') {
+      this.chosen.update((c) => ({ ...c, [field]: ci[field]?.id ?? '' }));
+    } else if (field.startsWith('attr:')) {
+      const code = field.slice(5);
+      const def = this.defs().find((d) => d.code === code);
+      if (def) {
+        this.setText(code, fieldText(def, ci.attrs[code]));
+      }
     }
   }
 

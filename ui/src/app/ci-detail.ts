@@ -10,6 +10,7 @@ import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
 import { CiContacts } from './ci-contacts';
 import { CiImpact } from './ci-impact';
+import { CiSourcesPanel } from './ci-sources';
 import { RelAdd } from './rel-add';
 import { RelEdit } from './rel-attributes';
 import { GroupMembers } from './group-members';
@@ -59,7 +60,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -337,6 +338,11 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         }
       }
 
+      <!-- A chunk of its own: what the sources say is only needed on this page. -->
+      @defer (on immediate) {
+        <app-ci-sources [ciId]="c.id" [ci]="c" [canChange]="!c.deleted_at" (changed)="refresh(c.id)" />
+      }
+
       <h2>History</h2>
       @switch (history().state) {
         @case ('loading') {
@@ -411,6 +417,8 @@ export class CiDetail {
   protected readonly groups = signal<RelationshipGroup[]>([]);
   protected readonly versions = signal<HistoryRow[]>([]);
   protected readonly attributes = signal<AttributeRow[]>([]);
+  /** The attributes of the class of the item, once read: labels and types of the attribute list. */
+  private attrDefs: AttributeDefinition[] = [];
   protected readonly words = words;
   protected readonly eolText = eolText;
   protected readonly modelText = modelText;
@@ -619,6 +627,8 @@ export class CiDetail {
       (ci) => {
         if (ticket === this.latest) {
           this.ci.set(ci);
+          // An unlock of a field (the Sources section) may change an attribute.
+          this.attributes.set(attributeRows(ci.attrs, this.attrDefs));
         }
       },
       () => undefined, // the item stays as it was read
@@ -629,6 +639,7 @@ export class CiDetail {
     const ticket = ++this.latest;
     const current = () => ticket === this.latest;
     this.ci.set(null);
+    this.attrDefs = [];
     this.failure.set(null);
     this.confirmDelete.set(false);
     this.deleteError.set(null);
@@ -653,7 +664,12 @@ export class CiDetail {
         this.attributes.set(attributeRows(ci.attrs, []));
         // The labels and types of the attributes: links and Markdown. Without them, codes and plain text.
         this.api.attributes(ci.class).then(
-          (defs) => current() && this.attributes.set(attributeRows(ci.attrs, defs)),
+          (defs) => {
+            if (current()) {
+              this.attrDefs = defs;
+              this.attributes.set(attributeRows(ci.attrs, defs));
+            }
+          },
           () => undefined,
         );
         // The attributes of the relationship types: labels and list values. Without them, codes and stored values.
