@@ -32,7 +32,7 @@ from cairn.telemetry import LOGGER_NAME, JsonFormatter, Telemetry
 log = logging.getLogger(f"{LOGGER_NAME}.jobs")
 
 # Modules whose import registers job kinds. A module that adds kinds adds itself here.
-HANDLER_MODULES = ("cairn.jobs.builtin", "cairn.audit.jobs", "cairn.recon.jobs")
+HANDLER_MODULES = ("cairn.jobs.builtin", "cairn.audit.jobs", "cairn.recon.jobs", "cairn.vuln.jobs")
 
 SCHEDULER_LOCK = 0x4A4F4253  # "JOBS": one advisory lock for the scheduler tick of all workers
 _ERROR_MAX = 2000  # characters of an error kept in the job row

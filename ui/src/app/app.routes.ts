@@ -79,6 +79,7 @@ export const routes: Routes = [
   { path: 'sync-runs/:id', loadComponent: () => syncRuns().then((m) => m.SyncRun), title: 'Sync run · Cairn' },
   // Packages of the estate, their versions and where they are (ADR 0038).
   { path: 'software', loadComponent: () => import('./software').then((m) => m.Software), title: 'Software · Cairn' },
+  { path: 'feeds', loadComponent: () => import('./feeds').then((m) => m.Feeds), title: 'Feeds · Cairn' },
   { path: 'recon-rules', loadComponent: () => import('./winner-rules').then((m) => m.WinnerRules), title: 'Which source wins · Cairn' },
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },

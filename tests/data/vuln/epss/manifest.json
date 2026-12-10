@@ -1,0 +1,13 @@
+{
+  "cairn_feed_mirror": 1,
+  "feed": "epss",
+  "data_date": "2026-12-10T06:00:00Z",
+  "files": [
+    {
+      "path": "epss_scores-2026-12-09.csv",
+      "sha256": "83cd837b49a8090c6232458699d8850b77e065b39ee95ea1e36fe28e543e94c9",
+      "size": 202
+    }
+  ],
+  "retired": []
+}

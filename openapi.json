@@ -3039,6 +3039,312 @@
         "title": "EndOfSupportReport",
         "type": "object"
       },
+      "Feed": {
+        "description": "A vulnerability feed, read from the mirror.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "data_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date of the data of that import",
+            "title": "Data Date"
+          },
+          "documents": {
+            "description": "Documents of the feed that Cairn holds (EPSS: scores)",
+            "title": "Documents",
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "False: the feed is not imported",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "osv",
+              "kev",
+              "epss"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_import": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedImport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The end of the last import that ended well",
+            "title": "Last Success At"
+          },
+          "path": {
+            "description": "The folder of the feed in the mirror",
+            "title": "Path",
+            "type": "string"
+          },
+          "stale_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set by the daily check when the feed is on and had no successful import for 48 hours",
+            "title": "Stale Since"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who last turned it on or off",
+            "title": "Updated By"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "kind",
+          "path",
+          "enabled",
+          "last_success_at",
+          "data_date",
+          "stale_since",
+          "documents",
+          "updated_by",
+          "updated_at",
+          "last_import"
+        ],
+        "title": "Feed",
+        "type": "object"
+      },
+      "FeedImport": {
+        "description": "One import of a feed from the mirror.",
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "integer"
+          },
+          "data_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date of the data, from the manifest of the mirror",
+            "title": "Data Date"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the import failed (the mirror or a file of it)",
+            "title": "Error"
+          },
+          "failed": {
+            "description": "Documents that could not be read: counted, the import went on",
+            "title": "Failed",
+            "type": "integer"
+          },
+          "feed": {
+            "title": "Feed",
+            "type": "string"
+          },
+          "files_applied": {
+            "description": "Of them, files this import applied (the others were applied before)",
+            "title": "Files Applied",
+            "type": "integer"
+          },
+          "files_listed": {
+            "description": "Files the manifest of the feed lists",
+            "title": "Files Listed",
+            "type": "integer"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job that ran it (`GET /jobs`)",
+            "title": "Job Id"
+          },
+          "new": {
+            "description": "Documents (advisories, KEV entries, EPSS scores) new to Cairn",
+            "title": "New",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "The first 50 documents that could not be read",
+            "items": {
+              "$ref": "#/components/schemas/FeedProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "unchanged": {
+            "description": "Documents read again that had not changed: nothing written",
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "withdrawn": {
+            "description": "Advisories the feed withdrew, or CVEs that left the KEV list",
+            "title": "Withdrawn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "feed",
+          "state",
+          "job_id",
+          "started_at",
+          "finished_at",
+          "data_date",
+          "files_listed",
+          "files_applied",
+          "new",
+          "changed",
+          "unchanged",
+          "withdrawn",
+          "failed",
+          "problems",
+          "error"
+        ],
+        "title": "FeedImport",
+        "type": "object"
+      },
+      "FeedPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "description": "False: the feed is no longer imported",
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "FeedPatch",
+        "type": "object"
+      },
+      "FeedProblem": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The document: an advisory id, a CVE id, a file or a line",
+            "title": "Key"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it could not be read, in words",
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "key",
+          "problem"
+        ],
+        "title": "FeedProblem",
+        "type": "object"
+      },
       "FieldSources": {
         "properties": {
           "claimed": {
@@ -15846,6 +16152,281 @@
         "summary": "List Deleted Cis",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/feeds": {
+      "get": {
+        "description": "The vulnerability feeds: on or off, the date of their data, and their last import.",
+        "operationId": "list_feeds",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Feed"
+                  },
+                  "title": "Response List Feeds",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Feeds",
+        "tags": [
+          "software",
+          "feeds"
+        ]
+      }
+    },
+    "/feeds/imports": {
+      "get": {
+        "description": "The imports of the feeds, newest first, with their counts and the documents that could not be read.",
+        "operationId": "list_feed_imports",
+        "parameters": [
+          {
+            "description": "Only the imports of this feed",
+            "in": "query",
+            "name": "feed",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "pattern": "^[a-z][a-z0-9-]{1,49}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the imports of this feed",
+              "title": "Feed"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FeedImport"
+                  },
+                  "title": "Response List Feed Imports",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Feed Imports",
+        "tags": [
+          "software",
+          "feeds"
+        ]
+      }
+    },
+    "/feeds/{code}": {
+      "patch": {
+        "description": "Turn a feed on or off (administrators only). A feed that is off is not imported, and the daily check does not\nreport it.",
+        "operationId": "update_feed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "maxLength": 50,
+              "pattern": "^[a-z][a-z0-9-]{1,49}$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator turns a feed on or off"
+          },
+          "404": {
+            "description": "No such feed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Feed",
+        "tags": [
+          "software",
+          "feeds"
         ]
       }
     },

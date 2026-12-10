@@ -1,4 +1,4 @@
-"""SQL access of the vuln module (schema `vuln`, migrations 0042 and 0043): one named statement per operation.
+"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0044): one named statement per operation.
 
 The logic lives in the database functions; they run as the caller, inside the session of `cairn.cmdb.api.session`, so
 the rights, the write scope and row level security apply. Each statement returns one JSON document.
@@ -17,3 +17,42 @@ VERSIONS = "select vuln.versions_json(%(purl)s)"
 
 # Null when the caller sees the package on no item; CMD01 (422) for a version the scheme cannot read.
 INSTALLS = "select vuln.installs_json(%(purl)s, %(below)s, %(limit)s::int, %(offset)s::int)"
+
+# --- Feeds (migration 0044): the worker runs these as the owner, each in its own transaction -------------------------
+
+# The codes of the feeds that are on, in the order of the page.
+ENABLED_FEEDS = "select coalesce(jsonb_agg(code order by sort_order, code), '[]') from vuln.feed where enabled"
+
+# `{state, import_id, kind, path}`; state `off`, `busy` or `unknown` when no import starts.
+START_IMPORT = "select vuln.start_import(%(feed)s, %(job)s::bigint)"
+
+# The files of the manifest not applied yet.
+FILES_TO_APPLY = "select vuln.files_to_apply(%(import)s::bigint, %(data_date)s::timestamptz, %(files)s::jsonb)"
+
+FILE_APPLIED = "select vuln.file_applied(%(import)s::bigint, %(path)s, %(sha)s)"
+
+LOAD_OSV = "select vuln.load_osv(%(import)s::bigint, %(docs)s::jsonb)"
+
+LOAD_KEV = "select vuln.load_kev(%(import)s::bigint, %(doc)s::jsonb)"
+
+LOAD_EPSS = (
+    "select vuln.load_epss(%(import)s::bigint, %(as_of)s::date, %(codes)s::text[], %(scores)s::float8[],"
+    " %(percentiles)s::float8[])"
+)
+
+# Documents that Python could not read (or that the database refused one by one): counted as failed.
+NOTE_PROBLEMS = "select vuln.note_batch(%(import)s::bigint, 0, 0, 0, 0, %(bad)s::jsonb)"
+
+# The import (import_json); null when it was not running.
+FINISH_IMPORT = "select vuln.finish_import(%(import)s::bigint, %(error)s)"
+
+CHECK_FEEDS = "select vuln.check_feeds(%(hours)s::int)"
+
+# --- Feeds: API reads and the administrator's switch -----------------------------------------------------------------
+
+FEEDS = "select vuln.feeds_json()"
+
+FEED_IMPORTS = "select vuln.imports_json(%(feed)s, %(limit)s::int)"
+
+# Null when there is no such feed; CMD03 for a caller who is not an administrator.
+SET_FEED = "select vuln.set_feed(%(code)s, %(enabled)s)"

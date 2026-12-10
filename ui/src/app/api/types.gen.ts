@@ -1739,6 +1739,195 @@ export type EndOfSupportReport = {
 };
 
 /**
+ * Feed
+ *
+ * A vulnerability feed, read from the mirror.
+ */
+export type Feed = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Data Date
+     *
+     * The date of the data of that import
+     */
+    data_date: string | null;
+    /**
+     * Documents
+     *
+     * Documents of the feed that Cairn holds (EPSS: scores)
+     */
+    documents: number;
+    /**
+     * Enabled
+     *
+     * False: the feed is not imported
+     */
+    enabled: boolean;
+    /**
+     * Kind
+     */
+    kind: 'osv' | 'kev' | 'epss';
+    /**
+     * Label
+     */
+    label: string;
+    last_import: FeedImport | null;
+    /**
+     * Last Success At
+     *
+     * The end of the last import that ended well
+     */
+    last_success_at: string | null;
+    /**
+     * Path
+     *
+     * The folder of the feed in the mirror
+     */
+    path: string;
+    /**
+     * Stale Since
+     *
+     * Set by the daily check when the feed is on and had no successful import for 48 hours
+     */
+    stale_since: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     *
+     * Who last turned it on or off
+     */
+    updated_by: string | null;
+};
+
+/**
+ * FeedImport
+ *
+ * One import of a feed from the mirror.
+ */
+export type FeedImport = {
+    /**
+     * Changed
+     */
+    changed: number;
+    /**
+     * Data Date
+     *
+     * The date of the data, from the manifest of the mirror
+     */
+    data_date: string | null;
+    /**
+     * Error
+     *
+     * Why the import failed (the mirror or a file of it)
+     */
+    error: string | null;
+    /**
+     * Failed
+     *
+     * Documents that could not be read: counted, the import went on
+     */
+    failed: number;
+    /**
+     * Feed
+     */
+    feed: string;
+    /**
+     * Files Applied
+     *
+     * Of them, files this import applied (the others were applied before)
+     */
+    files_applied: number;
+    /**
+     * Files Listed
+     *
+     * Files the manifest of the feed lists
+     */
+    files_listed: number;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Job Id
+     *
+     * The job that ran it (`GET /jobs`)
+     */
+    job_id: number | null;
+    /**
+     * New
+     *
+     * Documents (advisories, KEV entries, EPSS scores) new to Cairn
+     */
+    new: number;
+    /**
+     * Problems
+     *
+     * The first 50 documents that could not be read
+     */
+    problems: Array<FeedProblem>;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * State
+     */
+    state: 'running' | 'done' | 'failed';
+    /**
+     * Unchanged
+     *
+     * Documents read again that had not changed: nothing written
+     */
+    unchanged: number;
+    /**
+     * Withdrawn
+     *
+     * Advisories the feed withdrew, or CVEs that left the KEV list
+     */
+    withdrawn: number;
+};
+
+/**
+ * FeedPatch
+ */
+export type FeedPatch = {
+    /**
+     * Enabled
+     *
+     * False: the feed is no longer imported
+     */
+    enabled: boolean;
+};
+
+/**
+ * FeedProblem
+ */
+export type FeedProblem = {
+    /**
+     * Key
+     *
+     * The document: an advisory id, a CVE id, a file or a line
+     */
+    key: string | null;
+    /**
+     * Problem
+     *
+     * Why it could not be read, in words
+     */
+    problem: string | null;
+};
+
+/**
  * FieldSources
  */
 export type FieldSources = {
@@ -9166,6 +9355,161 @@ export type ListDeletedCisResponses = {
 };
 
 export type ListDeletedCisResponse = ListDeletedCisResponses[keyof ListDeletedCisResponses];
+
+export type ListFeedsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/feeds';
+};
+
+export type ListFeedsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListFeedsResponses = {
+    /**
+     * Response List Feeds
+     *
+     * Successful Response
+     */
+    200: Array<Feed>;
+};
+
+export type ListFeedsResponse = ListFeedsResponses[keyof ListFeedsResponses];
+
+export type ListFeedImportsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Feed
+         *
+         * Only the imports of this feed
+         */
+        feed?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/feeds/imports';
+};
+
+export type ListFeedImportsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListFeedImportsError = ListFeedImportsErrors[keyof ListFeedImportsErrors];
+
+export type ListFeedImportsResponses = {
+    /**
+     * Response List Feed Imports
+     *
+     * Successful Response
+     */
+    200: Array<FeedImport>;
+};
+
+export type ListFeedImportsResponse = ListFeedImportsResponses[keyof ListFeedImportsResponses];
+
+export type UpdateFeedData = {
+    body: FeedPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/feeds/{code}';
+};
+
+export type UpdateFeedErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator turns a feed on or off
+     */
+    403: unknown;
+    /**
+     * No such feed
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateFeedError = UpdateFeedErrors[keyof UpdateFeedErrors];
+
+export type UpdateFeedResponses = {
+    /**
+     * Successful Response
+     */
+    200: Feed;
+};
+
+export type UpdateFeedResponse = UpdateFeedResponses[keyof UpdateFeedResponses];
 
 export type ListGrantsData = {
     body?: never;

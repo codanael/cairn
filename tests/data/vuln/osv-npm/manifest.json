@@ -1,0 +1,13 @@
+{
+  "cairn_feed_mirror": 1,
+  "feed": "osv-npm",
+  "data_date": "2026-12-10T06:00:00Z",
+  "files": [
+    {
+      "path": "GHSA-p6mc-m468-83gw.json",
+      "sha256": "7f6856b1f64a5166e1229869986d3e93f1452e005bb22892f0f53eb29ff90c06",
+      "size": 1158
+    }
+  ],
+  "retired": []
+}
