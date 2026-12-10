@@ -8817,6 +8817,30 @@
       },
       "Run": {
         "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who approved the run, when it waited for a person",
+            "title": "Approved By"
+          },
           "counts": {
             "additionalProperties": {
               "type": "integer"
@@ -8855,6 +8879,19 @@
             "title": "Full",
             "type": "boolean"
           },
+          "heartbeat_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last time the apply step wrote a batch",
+            "title": "Heartbeat At"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -8890,6 +8927,17 @@
             ],
             "title": "Mode",
             "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Batches of the apply step; null before it starts"
           },
           "received": {
             "additionalProperties": {
@@ -8937,6 +8985,18 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a planned run waits for a person",
+            "title": "Stop Reason"
           },
           "uid": {
             "description": "The request id of every change set the run writes",
@@ -9158,6 +9218,24 @@
             "title": "Record Type",
             "type": "string"
           },
+          "result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "created",
+                  "updated",
+                  "unchanged",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the apply step did: `unchanged` when nothing was written (or another claim wins, see `note`); null before the apply step",
+            "title": "Result"
+          },
           "status": {
             "anyOf": [
               {
@@ -9265,6 +9343,25 @@
           "more"
         ],
         "title": "RunPage",
+        "type": "object"
+      },
+      "RunProgress": {
+        "properties": {
+          "done": {
+            "description": "Batches applied",
+            "title": "Done",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "done",
+          "total"
+        ],
+        "title": "RunProgress",
         "type": "object"
       },
       "Schedule": {
@@ -24497,6 +24594,270 @@
           }
         ],
         "summary": "List Sync Runs",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/sync-runs/approve": {
+      "post": {
+        "description": "Approve a planned run that waits for a person (mode `review`, or the first run of its source). It is planned\nagain (data may have moved) and applied.",
+        "operationId": "approve_sync_run",
+        "parameters": [
+          {
+            "description": "The run",
+            "in": "query",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "The run",
+              "minimum": 1,
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator, or an importer with write access to the organization of the source; only an administrator approves the first run of a source"
+          },
+          "404": {
+            "description": "No such run that you may read"
+          },
+          "422": {
+            "description": "The run is not in a state that allows it, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve Sync Run",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/sync-runs/cancel": {
+      "post": {
+        "description": "Give up a run that is not finished. A run that is applying stops after its current batch; what was applied\nstays.",
+        "operationId": "cancel_sync_run",
+        "parameters": [
+          {
+            "description": "The run",
+            "in": "query",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "The run",
+              "minimum": 1,
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator, or an importer with write access to the organization of the source; only an administrator approves the first run of a source"
+          },
+          "404": {
+            "description": "No such run that you may read"
+          },
+          "422": {
+            "description": "The run is not in a state that allows it, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel Sync Run",
         "tags": [
           "recon"
         ]

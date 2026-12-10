@@ -1,29 +1,58 @@
-"""Job kinds of the recon module (ADR 0029): `recon.run` maps, matches and plans a loaded run; `recon.cleanup_items`
-deletes the work rows of old runs.
+"""Job kinds of the recon module (ADR 0029, ADR 0031): `recon.run` maps, matches, plans and applies a loaded run;
+`recon.cleanup_items` deletes the work rows of old runs.
 
-`recon.run` runs three steps, each one SQL function call in its own transaction, opened with the run's roles and
-subject (`rights.set_caller`), as a request of the source would be: the source only matches the items it may read, and
-the plan checks its class rights and write scope. Every step is safe to run again, so a retry starts over from the
-state of the run. The run stops at `planned`: nothing is written to items. The job result holds the run id, the state
-and counts only (jobs are readable by every role, ADR 0017).
+`recon.run` runs its steps as SQL function calls, each in its own transaction, opened with the run's roles and subject
+as a request of the source would be (`rights.set_caller`, or `cmdb.begin_change` with the origin `sync` for the batches
+that write): the source only matches the items it may read, and every write goes through the class rights, the write
+scope and the triggers of an API write.
+
+1. `prepare_run`, then `match_run`, `plan_run` and `start_apply` in one transaction that holds the apply lock (every
+   batch takes it too, so the match sees every item another run wrote). A run waits at `planned` for a person (mode
+   `review`, or the first run of its source): `approve_run` adds the job again. While another run is applying, the
+   job is added again for later, before it matches (or, when that run started in between, its plan is rolled back);
+   an applying run whose job gave up gets its job again then.
+2. `apply_batch` for each batch, in order, from the last one applied: a job that was stopped goes on from there. A
+   batch that a trigger refuses (rights, rules, uniqueness) is applied again record by record: a refused record keeps
+   the message, the others are applied.
+3. `finish_apply`: the run is `done`, with its counts.
+
+Every step is safe to run again. The job result holds the run id, the state and counts only (jobs are readable by every
+role, ADR 0017).
 """
 
+from collections.abc import Mapping
+
 import psycopg
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from cairn.jobs.api import JobContext, Payload, Result, register
 from cairn.recon import store
 
-# Errors of the rules (CMD01), of rights (CMD03) and of row level security: a retry gives the same answer, so the run
-# fails with the message instead. Other errors (the database is away) fail the job, which is tried again.
-_FINAL = {"CMD01", "CMD03", "42501"}
+# Errors a batch may hit because of one record (rules CMD01, rights CMD03, uniqueness CMD05, row level security,
+# constraints, values): the batch is applied again record by record. Outside that, a retry gives the same answer, so
+# the run fails with the message instead. Other errors (the database is away) fail the job, which is tried again.
+_RECORD = {"CMD01", "CMD03", "CMD05", "42501"}
+_RECORD_CLASSES = ("22", "23")
 _DEFAULT_DAYS = 30
+_BATCH_SIZE = 1000
+_WAIT_SECONDS = 30
 
 
 class _Identity(BaseModel):
     state: str
     roles: list[str]
     subject: str | None
+
+
+class _ApplyInfo(BaseModel):
+    state: str
+    roles: list[str]
+    subject: str | None
+    source: str
+    uid: str
+    applied_batch: int
+    batches: dict[str, int]
 
 
 def _run_id(payload: Payload) -> int:
@@ -33,46 +62,147 @@ def _run_id(payload: Payload) -> int:
     return run_id
 
 
+def _batch_size(payload: Payload) -> int:
+    size = payload.get("batch_size", _BATCH_SIZE)
+    if not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= 10_000:
+        raise ValueError("`batch_size` must be a whole number from 1 to 10000")
+    return size
+
+
 def _state(row: object) -> str:
     if not isinstance(row, dict) or not isinstance(row.get("state"), str):
         raise TypeError("expected the state of the run")
     return str(row["state"])
 
 
+def _record_error(exc: psycopg.Error) -> bool:
+    code = exc.sqlstate or ""
+    return code in _RECORD or code.startswith(_RECORD_CLASSES)
+
+
+def _numbers(row: object) -> dict[str, int]:
+    counts = row.get("counts") if isinstance(row, dict) else None
+    if not isinstance(counts, dict):
+        return {}
+    return {k: v for k, v in counts.items() if isinstance(v, int) and not isinstance(v, bool)}
+
+
+async def _fail(ctx: JobContext, run_id: int, exc: psycopg.Error) -> Result:
+    # Our own messages and those of the triggers: they name no item and no organization. Only the code is logged.
+    message = exc.diag.message_primary or "the run failed"
+    ctx.log.warning("sync run failed", extra={"job_id": ctx.job_id, "error_type": exc.sqlstate})
+    failed = await ctx.fetch("recon fail run", store.FAIL_RUN, {"run": run_id, "message": message})
+    return {"run_id": run_id, "state": str(failed or "failed")}
+
+
+async def _wait(ctx: JobContext, payload: Payload) -> str:
+    """Another run is applying (one at a time, of all sources): the job of this run is added again for later."""
+    await ctx.fetch("recon requeue run", store.REQUEUE_RUN, {"payload": Jsonb(dict(payload)), "after": _WAIT_SECONDS})
+    return "waiting"
+
+
+def _slot_busy(row: object) -> bool:
+    if not isinstance(row, dict) or not isinstance(row.get("busy"), bool):
+        raise TypeError("expected the apply slot")
+    return bool(row["busy"])
+
+
+async def _plan(ctx: JobContext, run_id: int, caller: Mapping[str, object], size: int, payload: Payload) -> str:
+    """Map, match and plan the run; then cut it into batches when it may apply. Returns the state."""
+    # Matching and planning while another run applies is lost work: its result would be rolled back. An applying run
+    # whose job gave up gets its job again here.
+    if _slot_busy(await ctx.fetch("recon apply slot", store.APPLY_SLOT, {"run": run_id})):
+        return await _wait(ctx, payload)
+    async with ctx.transaction("set_caller", store.SET_CALLER, caller) as tx:
+        state = _state(await tx.fetch("recon prepare", store.PREPARE_RUN, {"run": run_id}))
+    if state != "matching":
+        return state
+    try:
+        # One transaction under the apply lock: no batch of another run commits between the match and start_apply,
+        # so the match sees every item another run created.
+        async with ctx.transaction("set_caller", store.SET_CALLER, caller) as tx:
+            await tx.fetch("recon apply lock", store.APPLY_LOCK)
+            state = _state(await tx.fetch("recon match", store.MATCH_RUN, {"run": run_id}))
+            if state == "matching":
+                state = _state(await tx.fetch("recon plan", store.PLAN_RUN, {"run": run_id}))
+            if state == "planned":
+                state = _state(await tx.fetch("recon start apply", store.START_APPLY, {"run": run_id, "size": size}))
+    except psycopg.errors.UniqueViolation as exc:
+        if exc.diag.constraint_name != "run_one_applying":
+            raise
+        # Another run started to apply since the check: the match and the plan are rolled back, and made again later.
+        return await _wait(ctx, payload)
+    return state
+
+
+async def _apply(ctx: JobContext, run_id: int) -> str:
+    """Apply the batches of the run from the last one applied, then finish it. Returns the state."""
+    row = await ctx.fetch("recon apply info", store.RUN_APPLY_INFO, {"run": run_id})
+    info = _ApplyInfo.model_validate(row)
+    caller = {"roles": info.roles, "subject": info.subject}
+    change = {
+        "actor": f"source:{info.source}",
+        "reason": f"Sync run {run_id}",
+        "request": info.uid,
+        "subject": info.subject,
+        "roles": info.roles,
+    }
+    writes = info.batches.get("write", 0)
+    claims = info.batches.get("claims", 0)
+    total = sum(info.batches.get(k, 0) for k in ("write", "claims", "links", "seen"))
+    for batch in range(info.applied_batch + 1, total + 1):
+        only_claims = writes < batch <= writes + claims
+        setup = (
+            ("set_caller", store.SET_CALLER, caller)
+            if only_claims
+            else ("begin_change", store.BEGIN_SYNC_CHANGE, change)
+        )
+        args = {"run": run_id, "batch": batch, "one_by_one": False}
+        try:
+            async with ctx.transaction(*setup) as tx:
+                state = _state(await tx.fetch("recon apply batch", store.APPLY_BATCH, args))
+        except psycopg.Error as exc:
+            if not _record_error(exc):
+                raise
+            # One record is refused: the same batch, record by record.
+            ctx.log.info(
+                "sync batch applied record by record", extra={"job_id": ctx.job_id, "error_type": exc.sqlstate}
+            )
+            async with ctx.transaction(*setup) as tx:
+                state = _state(await tx.fetch("recon apply batch", store.APPLY_BATCH, {**args, "one_by_one": True}))
+        if state != "applying":
+            return state
+    async with ctx.transaction("set_caller", store.SET_CALLER, caller) as tx:
+        return _state(await tx.fetch("recon finish apply", store.FINISH_APPLY, {"run": run_id}))
+
+
 @register("recon.run")
 async def run_sync(ctx: JobContext, payload: Payload) -> Result:
-    """Map, match and plan the run `run_id` (payload) as its source; stop at `planned`."""
+    """Map, match, plan and apply the run `run_id` (payload) as its source. Optional `batch_size` (default 1000)."""
     run_id = _run_id(payload)
+    size = _batch_size(payload)
     row = await ctx.fetch("recon run identity", store.RUN_IDENTITY, {"run": run_id})
     if row is None:
         return {"run_id": run_id, "state": "unknown"}
     who = _Identity.model_validate(row)
-    if who.state not in ("loaded", "matching"):
+    if who.state not in ("loaded", "matching", "applying"):
         return {"run_id": run_id, "state": who.state}
     caller = {"roles": who.roles, "subject": who.subject}
+    state = who.state
     result: object = None
     try:
-        for name, sql in (
-            ("recon prepare", store.PREPARE_RUN),
-            ("recon match", store.MATCH_RUN),
-            ("recon plan", store.PLAN_RUN),
-        ):
-            async with ctx.transaction("set_caller", store.SET_CALLER, caller) as tx:
-                result = await tx.fetch(name, sql, {"run": run_id})
-            state = _state(result)
-            if state not in ("matching", "planned"):
-                return {"run_id": run_id, "state": state}
+        if state in ("loaded", "matching"):
+            state = await _plan(ctx, run_id, caller, size, payload)
+        if state == "applying":
+            state = await _apply(ctx, run_id)
     except psycopg.Error as exc:
-        if exc.sqlstate not in _FINAL:
+        # A batch refused even record by record, or a rule or right of the run itself: a retry gives the same answer.
+        if not _record_error(exc):
             raise
-        # Our own messages: they name no item and no organization. Only the code is logged.
-        message = exc.diag.message_primary or "the run failed"
-        ctx.log.warning("sync run failed", extra={"job_id": ctx.job_id, "error_type": exc.sqlstate})
-        failed = await ctx.fetch("recon fail run", store.FAIL_RUN, {"run": run_id, "message": message})
-        return {"run_id": run_id, "state": str(failed or "failed")}
-    counts = result.get("counts") if isinstance(result, dict) else None
-    numbers = {k: v for k, v in counts.items() if isinstance(v, int)} if isinstance(counts, dict) else {}
-    return {"run_id": run_id, "state": "planned", "counts": numbers}
+        return await _fail(ctx, run_id, exc)
+    if state in ("planned", "done"):
+        result = await ctx.fetch("recon run counts", store.RUN_COUNTS, {"run": run_id})
+    return {"run_id": run_id, "state": state, "counts": _numbers(result)}
 
 
 @register("recon.cleanup_items")

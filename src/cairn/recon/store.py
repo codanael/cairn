@@ -116,3 +116,57 @@ UNLOCK_CLAIM = "select recon.unlock_claim(%(ci)s::uuid, %(field)s::text)"
 LIST_RECON_RULES = "select recon.recon_rules_json()"
 
 SET_RECON_RULES = "select recon.set_recon_rules(%(rules)s::jsonb)"
+
+# --- Step 4: apply (migration 0035) -----------------------------------------------------------------------------------
+
+# Read by the worker (the owner, no roles): who the run writes as, its source, its uid (the request id of its change
+# sets), its state and how far the apply step is. Null for an unknown run.
+RUN_APPLY_INFO = """
+select jsonb_build_object('state', r.state, 'roles', to_jsonb(r.run_as_roles), 'subject', r.run_as_subject,
+                          'source', s.code, 'uid', r.uid, 'applied_batch', r.applied_batch, 'batches', r.batches)
+from recon.run r join recon.source s on s.id = r.source_id
+where r.id = %(run)s::bigint
+"""
+
+# The set-up statement of a batch that writes items or relationships: a change set of origin `sync`, as the source.
+BEGIN_SYNC_CHANGE = """
+select cmdb.begin_change(%(actor)s, %(reason)s, %(request)s::uuid, null, 'sync', %(subject)s, %(roles)s::text[])
+"""
+
+START_APPLY = "select recon.start_apply(%(run)s::bigint, %(size)s::int)"
+APPLY_BATCH = "select recon.apply_batch(%(run)s::bigint, %(batch)s::int, %(one_by_one)s::boolean)"
+FINISH_APPLY = "select recon.finish_apply(%(run)s::bigint)"
+
+# Run by the worker: the job of the run again, later (another run is applying).
+REQUEUE_RUN = """
+insert into jobs.job (kind, payload, created_by, run_after)
+values ('recon.run', %(payload)s::jsonb, 'recon', now() + make_interval(secs => %(after)s::int))
+returning id
+"""
+
+# Null when the caller may not read the run (row level security) or it does not exist.
+APPROVE_RUN = "select recon.approve_run(%(run)s::bigint)"
+CANCEL_RUN = "select recon.cancel_run(%(run)s::bigint)"
+
+# Read by the worker: the counts of a run (numbers only), for the job result.
+RUN_COUNTS = "select jsonb_build_object('counts', r.counts) from recon.run r where r.id = %(run)s::bigint"
+
+# The first statement of the transaction that matches, plans and starts a run, after its set-up: the apply lock.
+APPLY_LOCK = "select recon.apply_lock()"
+
+# Run by the worker before it plans a run: is another run applying? An applying run that has no job left (its job gave
+# up after its last attempt, or was deleted) gets its job again, so that it goes on from its last batch instead of
+# holding the apply slot forever. The job holds the run id only (ADR 0017).
+APPLY_SLOT = """
+with busy as (
+    select r.id from recon.run r where r.state = 'applying' and r.id <> %(run)s::bigint),
+resumed as (
+    insert into jobs.job (kind, payload, created_by)
+    select 'recon.run', jsonb_build_object('run_id', b.id), 'recon'
+    from busy b
+    where not exists (select 1 from jobs.job j
+                      where j.kind = 'recon.run' and j.state in ('queued', 'running')
+                        and j.payload ->> 'run_id' = b.id::text)
+    returning id)
+select jsonb_build_object('busy', exists (select 1 from busy), 'resumed', (select count(*) from resumed))
+"""

@@ -220,6 +220,15 @@ trusted and as a scoped caller. The function that gives a priority
 1,000 rows the planner turned on JIT compilation for the panel (0.7 seconds).
 Set `CAIRN_CLAIMS_EXPLAIN` to a file name to keep the times and plans.
 
+The apply step (ADR 0031) writes one batch of 1,000 records per transaction
+(set-based: one statement per step for the whole batch) and runs a batch one
+record at a time only when a record of it fails. `tests/test_recon_apply_scale.py`
+sends the 100,000 records of the match test to a source with an approved
+first run: mapping, matching, the plan and the apply of 97,504 new items
+(104 batches) take about 204 seconds on the development container with
+PostgreSQL 16; the limit of the test is 30 minutes. Set `CAIRN_RECON_APPLY_TIMES` to a file name
+to keep the time and the counts.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
