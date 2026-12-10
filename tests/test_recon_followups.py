@@ -12,6 +12,7 @@
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
+import json
 import threading
 import time
 from collections.abc import Iterator
@@ -31,7 +32,7 @@ from cairn import migrate
 from cairn.config import Settings
 from cairn.recon import store
 from test_auth import Api, FakeIssuer, TestKey, as_dict, oidc, run
-from test_recon_match import ok, process, refused, scalar, user
+from test_recon_match import allow_create, get_run, ok, process, rec, refused, scalar, send, user
 from test_tenancy_rls import build
 
 ACTOR = {"X-Actor": "ada", "X-Change-Reason": "recon follow-up test"}
@@ -123,7 +124,10 @@ def test_a_file_not_imported_within_a_day_is_cancelled_and_its_records_stop_coun
         assert scalar(database, "select state from recon.run where id = %s", old) == "planned"
         assert scalar(database, "select count(*) from recon.source_record where last_seen_run = %s "
                                 "and dropped_run is null", old) == 1  # fmt: skip
-        sql(database, f"update recon.run set started_at = now() - interval '25 hours' where id in ({old}, {opened})")
+        with psycopg.connect(database) as conn:
+            conn.execute(
+                b"update recon.run set started_at = now() - interval '25 hours' where id = any (%s)", ([old, opened],)
+            )
 
         assert scalar(database, "select count(*) from jobs.job_schedule where kind = 'recon.expire_uploads'") == 1
         sql(database, "insert into jobs.job (kind, payload, created_by) values ('recon.expire_uploads', '{}', 'test')")
@@ -194,9 +198,10 @@ def test_only_an_administrator_runs_a_schedule_or_turns_it_off_when_sign_in_is_o
             )
         assert scalar(database, "select count(*) from jobs.schedule_event") == 0
         ok(await api("POST", "/jobs/schedules/cleanup_old_jobs/run", token=admin), 201)
-        assert ok(await api("PATCH", "/jobs/schedules/cleanup_old_jobs", body={"enabled": False}, token=admin))[
-            "enabled"
-        ] is False
+        assert (
+            ok(await api("PATCH", "/jobs/schedules/cleanup_old_jobs", body={"enabled": False}, token=admin))["enabled"]
+            is False
+        )
 
     run(oidc(database), scenario, FakeIssuer([key]))
 
@@ -216,9 +221,7 @@ def test_a_scoped_importer_who_changes_a_source_gets_403(database: str, key: Tes
 
     async def scenario(api: Api) -> None:
         ok(await api("POST", "/sources", token=admin, headers=ACTOR, body=source_body("zeta-src", e.health)), 201)
-        refused(
-            await api("PATCH", "/sources/zeta-src", body={"label": "x"}, token=zelda), 403, "only an administrator"
-        )
+        refused(await api("PATCH", "/sources/zeta-src", body={"label": "x"}, token=zelda), 403, "only an administrator")
         refused(await api("POST", "/sources", body=source_body("zeta-2", e.health), token=zelda), 403, "administrator")
         assert scalar(database, "select label from recon.source where code = 'zeta-src'") == "ZETA-SRC"
 
@@ -281,3 +284,60 @@ def test_the_default_mapping_never_overwrites_a_mapping_saved_meanwhile(database
     # A source with a mapping keeps it.
     assert default_mapping(database) is None
     assert mapping_types(database) == ["host"]
+
+
+# --- Added in review: a run that applies is never expired; change sets hide items of other organizations -----------
+
+
+def test_a_file_run_that_applies_or_matches_is_never_expired(database: str) -> None:
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('setup')")
+        ids: dict[str, int] = {}
+        for state in ("applying", "matching", "done"):
+            row = conn.execute(
+                b"insert into recon.run (source_id, state, own_records, run_as_subject, run_as_roles, started_by, "
+                b"started_at) select id, %s, true, 'sub-alma', '{importer}', 'alma', now() - interval '3 days' "
+                b"from recon.source where code = 'manual-import' returning id",
+                (state,),
+            ).fetchone()
+            assert row is not None
+            ids[state] = row[0]
+        found = conn.execute(b"select recon.expire_uploads(24)").fetchone()
+        assert found is not None and found[0]["expired"] == 0
+        for state, rid in ids.items():
+            assert conn.execute(b"select state from recon.run where id = %s", (rid,)).fetchone() == (state,)
+
+
+def test_the_change_sets_of_a_run_hide_the_items_a_unit_user_may_not_read(database: str) -> None:
+    e = build(database)
+
+    async def scenario(api: Api) -> int:
+        grant = {"subject": "sub-retail-feeder", "organization_id": e.retail, "level": "write"}
+        ok(await api("POST", "/grants", headers=ACTOR, body=grant), 201)
+        body = source_body("alpha-src", e.retail, subject="sub-retail-feeder")
+        ok(await api("POST", "/sources", body=body, headers=ACTOR), 201)
+        await allow_create(api, "alpha-src", "host")
+        records = [
+            rec(k, {"class": "server", "name": n, "lifecycle": "active", "identifiers": {"serial_number": k}})
+            for k, n in (("SN-L1", "kept-item"), ("SN-L2", "moved-canary"))
+        ]
+        rid = await send(api, "alpha-src", records)
+        await process(database)
+        ok(await api("POST", f"/sync-runs/approve?run_id={rid}", headers=ACTOR))
+        await process(database)
+        assert (await get_run(api, rid))["state"] == "done"
+        return rid
+
+    rid = run(open_mode(database), scenario)
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('setup')")
+        conn.execute(b"update cmdb.ci set org_id = %s where name = 'moved-canary'", (e.health,))
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select rights.set_caller(array['product-owner'], 'sub-alma')")
+        row = conn.execute(b"select recon.run_change_sets_json(%s)", (rid,)).fetchone()
+    assert row is not None and row[0] is not None
+    writes = [c for c in row[0]["change_sets"] if c["kind"] == "write"]
+    assert len(writes) == 1
+    assert writes[0]["items"] == 1
+    assert [i["name"] for i in writes[0]["first_items"]] == ["kept-item"]
+    assert "moved-canary" not in json.dumps(row[0])
