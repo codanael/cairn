@@ -1,6 +1,7 @@
 """Job kinds of the recon module (ADR 0029, ADR 0031, ADR 0032): `recon.run` maps, matches, plans and applies a
 loaded run; `recon.cleanup_items` deletes the work rows of old runs; `recon.check_silent` notes the sources with no
-successful run for a while (it retires nothing).
+successful run for a while (it retires nothing); `recon.expire_uploads` cancels the files sent by hand and not imported
+within 24 hours.
 
 `recon.run` runs its steps as SQL function calls, each in its own transaction, opened with the run's roles and subject
 as a request of the source would be (`rights.set_caller`, or `cmdb.begin_change` with the origin `sync` for the batches
@@ -54,6 +55,7 @@ from cairn.recon.sdk import Config, SinkError, read_secret, run_connector
 _RECORD = {"CMD01", "CMD03", "CMD05", "42501"}
 _RECORD_CLASSES = ("22", "23")
 _DEFAULT_DAYS = 30
+_UPLOAD_HOURS = 24
 _BATCH_SIZE = 1000
 _WAIT_SECONDS = 30
 
@@ -281,6 +283,17 @@ async def check_silent(ctx: JobContext, payload: Payload) -> Result:
     """Note the sources that have had no successful run for a while (daily). Only a note: nothing is retired."""
     del payload
     found = await ctx.fetch("recon check silent sources", store.CHECK_SILENT)
+    return {k: v for k, v in found.items() if isinstance(v, int)} if isinstance(found, dict) else {}
+
+
+@register("recon.expire_uploads")
+async def expire_uploads(ctx: JobContext, payload: Payload) -> Result:
+    """Cancel the files sent to the import by hand and not imported within `hours` (payload, default 24) hours (daily):
+    their records no longer count as a source that sees an item. Nothing is written to items."""
+    hours = payload.get("hours", _UPLOAD_HOURS)
+    if not isinstance(hours, int) or isinstance(hours, bool) or not 1 <= hours <= 8760:
+        raise ValueError("`hours` must be a whole number from 1 to 8760")
+    found = await ctx.fetch("recon expire uploads", store.EXPIRE_UPLOADS, {"hours": hours})
     return {k: v for k, v in found.items() if isinstance(v, int)} if isinstance(found, dict) else {}
 
 

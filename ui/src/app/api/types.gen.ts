@@ -4968,11 +4968,11 @@ export type ReviewRecord = {
     /**
      * Payload
      *
-     * The record as the source gave it
+     * The record as the source gave it; null when you may not read the records of its source (a role that only reads, or no write access to the organization of the source)
      */
     payload: {
         [key: string]: JsonValue;
-    };
+    } | null;
     /**
      * Processed Run
      */
@@ -5305,6 +5305,78 @@ export type Run = {
      * The request id of every change set the run writes
      */
     uid: string;
+};
+
+/**
+ * RunChangeSet
+ */
+export type RunChangeSet = {
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Batch
+     *
+     * The batch of the run that wrote it
+     */
+    batch: number;
+    /**
+     * First Items
+     *
+     * The first 20 of them; each item page shows its history
+     */
+    first_items: Array<ItemRef>;
+    /**
+     * Id
+     *
+     * The change set
+     */
+    id: number;
+    /**
+     * Items
+     *
+     * Items the batch created, updated, retired or deleted that you may read
+     */
+    items: number;
+    /**
+     * Kind
+     *
+     * What the batch wrote: items (`write`), claims only, relationships (`links`), the missing records, or when items were last seen
+     */
+    kind: 'write' | 'claims' | 'links' | 'missing' | 'seen';
+    /**
+     * Origin
+     */
+    origin: string | null;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Ticket
+     */
+    ticket: string | null;
+};
+
+/**
+ * RunChangeSets
+ */
+export type RunChangeSets = {
+    /**
+     * Change Sets
+     *
+     * Oldest first
+     */
+    change_sets: Array<RunChangeSet>;
+    /**
+     * Run Id
+     */
+    run_id: number;
 };
 
 /**
@@ -9343,7 +9415,7 @@ export type UpdateScheduleErrors = {
      */
     401: unknown;
     /**
-     * The token has no role that allows this (sign-in on)
+     * Only an administrator runs or turns schedules on and off (sign-in on)
      */
     403: unknown;
     /**
@@ -9450,7 +9522,7 @@ export type RunScheduleErrors = {
      */
     401: unknown;
     /**
-     * The token has no role that allows this (sign-in on)
+     * Only an administrator runs or turns schedules on and off (sign-in on)
      */
     403: unknown;
     /**
@@ -14633,6 +14705,54 @@ export type CancelSyncRunResponses = {
 
 export type CancelSyncRunResponse = CancelSyncRunResponses[keyof CancelSyncRunResponses];
 
+export type ListSyncRunChangeSetsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Run Id
+         *
+         * The run
+         */
+        run_id: number;
+    };
+    url: '/sync-runs/change-sets';
+};
+
+export type ListSyncRunChangeSetsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListSyncRunChangeSetsError = ListSyncRunChangeSetsErrors[keyof ListSyncRunChangeSetsErrors];
+
+export type ListSyncRunChangeSetsResponses = {
+    /**
+     * Successful Response
+     */
+    200: RunChangeSets;
+};
+
+export type ListSyncRunChangeSetsResponse = ListSyncRunChangeSetsResponses[keyof ListSyncRunChangeSetsResponses];
+
 export type GetFileRunData = {
     body?: never;
     path?: never;
@@ -14697,6 +14817,12 @@ export type ListSyncRunItemsData = {
          * Only the items with this action
          */
         action?: 'create' | 'update' | 'unchanged' | 'link' | 'retire' | 'delete' | 'missing' | 'review' | 'error' | 'skip' | null;
+        /**
+         * Errors
+         *
+         * Only the records with an error: refused by the plan or the apply step, or with a message
+         */
+        errors?: boolean;
         /**
          * Limit
          */

@@ -280,7 +280,8 @@ export class HeldRun {
       <p class="actions"><a routerLink="/sources/new">Add a source</a></p>
     }
     <p class="see-also">
-      See also: <a routerLink="/identification-rules">Identification rules</a> · <a routerLink="/sync-review">Records to review</a> ·
+      See also: <a routerLink="/sync-runs">Sync runs</a> · <a routerLink="/identification-rules">Identification rules</a> ·
+      <a routerLink="/sync-review">Records to review</a> ·
       <a routerLink="/recon-rules">Which source wins</a>
     </p>
     @if (error(); as message) {
@@ -421,6 +422,7 @@ export class Sources {
 
       @if (s.kind !== 'manual') {
         <h2>Runs</h2>
+        <p class="see-also"><a routerLink="/sync-runs" [queryParams]="{ source: s.code }">All runs of this source, with their records</a></p>
         @if (runError(); as message) {
           <p class="message error" role="alert">{{ message }}</p>
         } @else if (runs(); as list) {

@@ -312,6 +312,14 @@ nothing. A run of the same data writes no version and no change set. Items
 seen again get a new `last_seen_at` at most once a day
 (`recon.run_seen`).
 
+The "Sync runs" page (migration 0041) lists the runs a person may read, with
+their records, the records with an error, and the change sets of the run
+with the items each one changed (`GET /sync-runs/change-sets`). The review
+queue gives the raw payload of a record under the same rule as the explain
+panel. A file sent to the import by hand and not imported within 24 hours is
+cancelled by the daily job `recon.expire_uploads`: its records are closed and
+no longer count as a source that sees an item.
+
 ## Missing records and the safety stop
 
 ([ADR 0032](adr/0032-reconciliation-missing-stale-and-safety-stop.md)).

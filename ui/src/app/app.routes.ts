@@ -18,6 +18,7 @@ const party = () => import('./party-pages');
 const catalog = () => import('./catalog-pages');
 const sources = () => import('./sources');
 const reconRules = () => import('./recon-rules');
+const syncRuns = () => import('./sync-runs');
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -73,6 +74,9 @@ export const routes: Routes = [
   // Mapping, identification rules and the review queue of the reconciliation: one download for their pages.
   { path: 'identification-rules', loadComponent: () => reconRules().then((m) => m.IdentificationRules), title: 'Identification rules · Cairn' },
   { path: 'sync-review', loadComponent: () => reconRules().then((m) => m.SyncReview), title: 'Records to review · Cairn' },
+  // Runs of the sources, and one run: one download for both pages.
+  { path: 'sync-runs', loadComponent: () => syncRuns().then((m) => m.SyncRuns), title: 'Sync runs · Cairn' },
+  { path: 'sync-runs/:id', loadComponent: () => syncRuns().then((m) => m.SyncRun), title: 'Sync run · Cairn' },
   { path: 'recon-rules', loadComponent: () => import('./winner-rules').then((m) => m.WinnerRules), title: 'Which source wins · Cairn' },
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },

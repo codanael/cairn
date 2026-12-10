@@ -14,6 +14,8 @@ import {
   ReviewPage,
   ReviewRecord,
   Run,
+  RunChangeSets,
+  RunItem,
   RunItemPage,
   RunPage,
   Source,
@@ -33,6 +35,7 @@ import {
   listReconRules,
   listSources,
   listSyncReview,
+  listSyncRunChangeSets,
   listSyncRunItems,
   listSyncRuns,
   planFileRun,
@@ -55,6 +58,13 @@ export interface RunQuery {
   state?: Run['state'];
   limit?: number;
   offset?: number;
+}
+
+/** Which records of a run to read. */
+export interface RunItemFilter {
+  action?: RunItem['action'];
+  /** Only the records with an error. */
+  errors?: boolean;
 }
 
 /** A search of the review queue. */
@@ -172,9 +182,14 @@ export class ReconApi {
     return unwrap(() => setIdentificationRules({ path: { code: classCode }, body: { rules }, headers: changeHeaders(change) }));
   }
 
-  /** The plan of a run: its records with their action. */
-  runItems(runId: number, limit = 200, offset = 0): Promise<RunItemPage> {
-    return unwrap(() => listSyncRunItems({ query: { run_id: runId, limit, offset } }));
+  /** The plan of a run: its records with their action; `filter`: only one action, or only the records with an error. */
+  runItems(runId: number, limit = 200, offset = 0, filter: RunItemFilter = {}): Promise<RunItemPage> {
+    return unwrap(() => listSyncRunItems({ query: { run_id: runId, limit, offset, ...filter } }));
+  }
+
+  /** The change sets a run wrote, with the items each one changed. */
+  runChangeSets(runId: number): Promise<RunChangeSets> {
+    return unwrap(() => listSyncRunChangeSets({ query: { run_id: runId } }));
   }
 
   /** Records that wait for a person. */

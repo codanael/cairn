@@ -188,11 +188,21 @@ items come after 2.2 and before 2.4.
   review queue, and the pages "Mapping", "Identification rules" and
   "Records to review"
   ([ADR 0029](adr/0029-reconciliation-mapping-identification-and-the-plan.md)).
+  Part 3 done in migration 0035: the apply step, in batches, as the source,
+  with approve and cancel
+  ([ADR 0031](adr/0031-reconciliation-the-apply-step.md)).
 - 4.2 Each source's claims (`ci_attr_claim`), "which source wins" rules
   (`recon_rule`), manual edits as a lock, and a panel that explains where a
   value comes from [Per-field policy; Explain where a value comes from].
+  Done in migrations 0034 and 0036: claims, the rules and the manual lock,
+  and the explain panel on the item page
+  ([ADR 0030](adr/0030-reconciliation-claims-winner-rules-and-the-manual-lock.md)).
 - 4.3 Policy for missing items, stale items and a safety stop [Missing items;
   Safety stop; Stale items].
+  Done in migration 0037: grace runs and the policies `nothing`, `mark`,
+  `retire` and `delete`, the safety stop, and the daily check of silent
+  sources
+  ([ADR 0032](adr/0032-reconciliation-missing-stale-and-safety-stop.md)).
 - 4.4 CSV import moves onto the engine, with a column mapping step; a JSON
   bundle loader [XML data loader, as JSON]. Tenancy: the `organization`
   column of 2.7 maps to the owner, and an import stays inside the
@@ -212,15 +222,33 @@ items come after 2.2 and before 2.4.
   schedule per source, and `party.sync_parties` for people, teams and
   memberships
   ([ADR 0035](adr/0035-reconciliation-connector-toolkit-and-party-sync.md)).
+  Part 2 (the LDAP connector) waits for the owner's choice of library.
 - 4.6 vCenter connector (tested with `vcsim`) [Ready-made collectors].
+  Waits for the owner: `pyvmomi` and the `vcsim` binary in the check image.
 - 4.7 OpenShift connector [Ready-made collectors].
   Done: the connector `openshift` (platform, nodes, namespaces, workloads
   and images; owner rules on a namespace label or name prefix), no migration
   ([ADR 0036](adr/0036-reconciliation-openshift-connector.md)).
 - 4.8 A page that lists sync runs [Data synchronization dashboard].
+  Done in migration 0041: the "Sync runs" page (filters by source and
+  state, one run with its records, errors and change sets, approve and
+  cancel, and the sources with no recent successful run). The same
+  migration closes follow-ups of the reviews: the review queue hides the
+  raw payload from those who may not read the records of the source, files
+  sent by hand and not imported within 24 hours are cancelled by a daily
+  job, and running a schedule by hand needs an administrator.
+
+Phase 4 status: done except 4.5 part 2 (LDAP) and 4.6 (vCenter), which wait
+for the owner (new dependencies and the check image).
 
 Tanium, Qualys and Jira Assets connectors come after this roadmap, when the
 owner has access details.
+
+### Order of the next phases
+
+The owner decided on 2026-12-10: after phase 5 come items 8.1, 8.2 and
+8.10 of phase 8 (components, hand links and the API map), then phases 6
+and 7. The rest of phase 8 comes after them.
 
 ### Phase 5: software inventory and CVEs
 
@@ -268,6 +296,31 @@ owner organization is a filter and a grouping field.
   to a ticket].
 - 7.5 French user interface and a dark theme [Translated user interface;
   Themes].
+
+### Phase 8: application delivery sources and API map
+
+The design is in `docs/design/application-sources-and-api-map.md` (section
+7). It needs 4.1 to 4.5, 4.7 and 3.5; 8.6 also needs 5.1. Items 8.1, 8.2
+and 8.10 come right after phase 5 (see "Order of the next phases"); they
+work with hand links only, before any connector. The other items come
+after phase 7.
+
+- 8.1 Class `component`, its identifier kinds, `instance_of` links, and
+  the components on the application page.
+- 8.2 Record links (`recon.record_link`), refusals, the "Sources" tab, the
+  "Link a source" dialog and the "Records to link" page.
+- 8.3 A generic REST connector, with allowed hosts, "Test" and "Dry run".
+- 8.4 A Git connector that reads `.cairn.yaml` (components only).
+- 8.5 An Artifactory connector and deploy records.
+- 8.6 An Xray connector: SBOMs into the vulnerability module.
+- 8.7 A SonarQube connector.
+- 8.8 An RHACS connector (deployments, images, risk).
+- 8.9 Suggestions and rules for links.
+- 8.10 Class `api`, `provides` and `consumes` with attributes, the API page,
+  the API map view and declarations by hand.
+- 8.11 API declarations from `.cairn.yaml`, and instance links per
+  environment.
+- 8.12 Observed flows and an "API map gaps" report.
 
 ## Dependencies
 
