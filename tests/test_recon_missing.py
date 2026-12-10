@@ -546,3 +546,61 @@ def test_new_tables_have_policies_and_no_definer_function(database: str) -> None
             b"where n.nspname = 'recon' and p.prosecdef"
         ).fetchall()
         assert definers == []
+
+
+# --- Review: a source that cannot see the records of another source ---------------------------------------------------
+
+
+def test_an_item_another_source_may_see_beyond_the_write_scope_of_the_run_is_not_retired(
+    database: str, key: TestKey
+) -> None:
+    """The records of a source are visible only to callers with write access to its organization. A run of a unit's
+    source cannot see that a source of another organization matched the item (with no claim of it yet): it must not
+    retire or delete the item, only drop its own claims."""
+    admin = user(key, "ada", "admin")
+    feeder = machine(key, "vc-feeder", "importer")
+    ot_feeder = machine(key, "ot-feeder", "importer")
+
+    async def scenario(api: Api) -> None:
+        it = ok(await api("POST", "/organizations", body={"name": "IT"}, token=admin, headers=ACTOR), 201)["id"]
+        ot = ok(await api("POST", "/organizations", body={"name": "OT"}, token=admin, headers=ACTOR), 201)["id"]
+        # The feeder of OT may read the items of IT, not write them.
+        for subject, where, level in (("sub-vc-feeder", it, "write"), ("sub-ot-feeder", ot, "write"),
+                                      ("sub-ot-feeder", it, "read")):  # fmt: skip
+            grant = {"subject": subject, "organization_id": where, "level": level}
+            ok(await api("POST", "/grants", token=admin, headers=ACTOR, body=grant), 201)
+        ok(await api("PUT", "/write-scope", body={"checked": True}, token=admin, headers=ACTOR))
+        ok(await api("PUT", "/read-scope", body={"checked": True}, token=admin, headers=ACTOR))
+        await new_source(
+            api, str(it), token=admin, subject="sub-vc-feeder", on_missing="retire", missing_grace_runs=1,
+            stop_missing_pct=None,
+        )  # fmt: skip
+        await allow_create(api, "vc", "host", token=admin)
+        first = await send(api, "vc", hosts(2), token=feeder, full=True)
+        await process(database)
+        await approve(api, first, admin)
+        await process(database)
+        esx1 = ci_named(database, "esx-1")
+        esx2 = ci_named(database, "esx-2")
+        # While no source is hidden from the run, its policy applies.
+        alone = await send(api, "vc", hosts(1), token=feeder, full=True)
+        await process(database)
+        assert (await get_run(api, alone, admin))["state"] == "done"
+        assert lifecycle(database, esx2) == "retired"
+
+        # A source of OT matches esx-1 (its first run waits for approval: no claim yet).
+        await new_source(api, str(ot), "ot", token=admin, subject="sub-ot-feeder")
+        seen = await send(api, "ot", [host("o1", "esx-1", "SN-1")], token=ot_feeder)
+        await process(database)
+        assert (await get_run(api, seen, admin))["state"] == "planned"
+        assert scalar(database, "select ci_id::text from recon.source_record where external_key = 'o1'") == esx1
+
+        gone = await send(api, "vc", [host("h3", "esx-3", "SN-3")], token=feeder, full=True)
+        await process(database)
+        assert (await get_run(api, gone, admin))["state"] == "done"
+        plan = await items(api, gone, admin)
+        assert plan["h1"]["action"] == "missing" and "hidden" in str(plan["h1"]["note"])
+        assert lifecycle(database, esx1) == "active"
+        assert claims_of(database, esx1) == 0
+
+    run(oidc(database), scenario, FakeIssuer([key]))

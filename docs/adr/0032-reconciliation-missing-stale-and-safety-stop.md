@@ -41,6 +41,14 @@ Facts that shape the choices:
   transition is an error of the record) or `delete` (soft delete). Otherwise
   the item only loses the claims of the source. With `nothing` the claims
   still go; only the status of the record stays.
+- **A run that cannot see every source never retires or deletes.** With
+  read isolation, a run sees only the records of the sources whose
+  organization it may write (row level security, no SECURITY DEFINER). A
+  source of another organization may have matched the item with no claim
+  yet (its run waits for approval, or it may not write the item). So when
+  the run is not of an administrator and some other source's records are
+  hidden from it, `retire` and `delete` act as `claims`: the item only
+  loses the claims of the source, and the plan says why.
 - **Rights.** `retire` needs the update right, `delete` and the restore of an
   item need the `delete` right of the class for the source, and the write
   scope. The importer role has no `delete` right by default, so `delete`

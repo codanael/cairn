@@ -12,6 +12,8 @@
 --      item page says "not seen since"), `retire` (lifecycle `retired`, through the transition rules) or `delete`
 --      (a soft delete, which can be restored);
 --   3. an item a person created, or that another source still sees, only loses the claims of this source.
+--   With read isolation, a run that cannot see the records of every other source (they are of organizations it may
+--   not write) never retires or deletes: `retire` and `delete` then act as 3.
 --   The record keeps the run that dropped its claims (`dropped_run`): the next run that sends it again takes it again
 --   (prepare_run), and it gets its claims back. An item that a sync deleted is restored (`cmdb.restore_ci`, as the
 --   source); an item that a person deleted is not: the record becomes `suppressed` and waits in the review queue
@@ -386,6 +388,7 @@ declare
     missing bigint;
     last_good bigint;
     stops text[] := '{}';
+    blind boolean;
 begin
     if r.state <> 'planned' then
         return jsonb_build_object('run_id', r.id, 'state', r.state);
@@ -407,11 +410,15 @@ begin
           join cmdb.ci c on c.id = x.ci_id
           where x.run_id = r.id and x.restore and x.action in ('update', 'unchanged')) k
     where i.run_id = r.id and i.record_id = k.record_id;
-    update source_record x set status = 'error', message = left(array_to_string(i.messages || i.note, '; '), 2000)
-    from run_item i
-    where i.run_id = r.id and i.restore and i.action = 'error' and x.id = i.record_id;
 
     -- 2. The records the run no longer sees.
+    -- With read isolation, the run sees only the records of the sources whose organization it may write: when another
+    -- source's records are hidden from it, it cannot know that no other source sees an item, and never retires or
+    -- deletes one (its claims still go).
+    blind := coalesce(current_setting('cairn.read_isolated', true), '') = 'on' and not rights.scope_all()
+             and exists (select 1 from source o
+                         where o.id <> s.id and o.kind <> 'manual'
+                           and not coalesce(o.org_id = any ((select rights.write_orgs())::uuid[]), false));
     delete from run_item where run_id = r.id and missing_runs is not null;
     insert into run_item (run_id, record_id, source_id, class_code, class_id, name, prev_ci_id, ci_id, action,
                           missing_runs, missing_policy, note)
@@ -439,6 +446,7 @@ begin
                                            and (y.source_id <> s.id or y.last_seen_run = r.id))
                          and not exists (select 1 from ci_attr_claim k join source o on o.id = k.source_id
                                          where k.ci_id = c.id and k.source_id <> s.id and o.kind <> 'manual')
+                         and not (blind and s.on_missing in ('retire', 'delete'))
                     then s.on_missing
                     else 'claims' end as policy
         from gone g
@@ -459,6 +467,10 @@ begin
                                           when 'retire' then '; the item is retired'
                                           when 'delete' then '; the item is deleted (it can be restored)'
                                           else '; the item stays: a person made it, or another source still sees it'
+                                               || case when blind and s.on_missing in ('retire', 'delete')
+                                                       then ' (or may: the sources of other organizations are hidden '
+                                                            'from this run)'
+                                                       else '' end
                                       end end) end
     from judged j;
 
@@ -537,7 +549,11 @@ begin
         end if;
     end if;
 
-    -- 5. The counters of missing records, then the batches.
+    -- 5. The records whose item may not be restored are errors, the counters of missing records move, then the
+    --    batches.
+    update source_record x set status = 'error', message = left(array_to_string(i.messages || i.note, '; '), 2000)
+    from run_item i
+    where i.run_id = r.id and i.restore and i.action = 'error' and x.id = i.record_id;
     update source_record x set missing_runs = 0
     where x.source_id = s.id and x.last_seen_run = r.id and x.missing_runs <> 0;
     update source_record x set missing_runs = i.missing_runs
