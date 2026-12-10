@@ -67,6 +67,7 @@ export const routes: Routes = [
   // Mapping, identification rules and the review queue of the reconciliation: one download for their pages.
   { path: 'identification-rules', loadComponent: () => reconRules().then((m) => m.IdentificationRules), title: 'Identification rules · Cairn' },
   { path: 'sync-review', loadComponent: () => reconRules().then((m) => m.SyncReview), title: 'Records to review · Cairn' },
+  { path: 'recon-rules', loadComponent: () => import('./winner-rules').then((m) => m.WinnerRules), title: 'Which source wins · Cairn' },
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },

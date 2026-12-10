@@ -103,3 +103,16 @@ PLAN_RUN = "select recon.plan_run(%(run)s::bigint)"
 FAIL_RUN = "select recon.fail_run(%(run)s::bigint, %(message)s)"
 
 CLEANUP_RUN_ITEMS = "select recon.cleanup_run_items(%(days)s::int)"
+
+# --- Step 3: claims, winner rules and the manual lock (migration 0034) -----------------------------------------------
+
+# What the sources say about an item (the explain panel). Null when the caller may not read the item.
+CI_SOURCES = "select recon.ci_sources_json(%(ci)s::uuid)"
+
+# Remove the manual claim of a field and write the next winner, in one statement. Null for an unknown item, one the
+# caller may not read, or a field without a manual claim.
+UNLOCK_CLAIM = "select recon.unlock_claim(%(ci)s::uuid, %(field)s::text)"
+
+LIST_RECON_RULES = "select recon.recon_rules_json()"
+
+SET_RECON_RULES = "select recon.set_recon_rules(%(rules)s::jsonb)"

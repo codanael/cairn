@@ -206,6 +206,20 @@ when the caller may (not when reading is by organization). Set
 `CAIRN_RECON_EXPLAIN` to a file name to keep the times and plans (with
 `auto_explain`).
 
+Claims (ADR 0030) cost little on writes: two statement triggers on `cmdb.ci`
+write the claims of edits by hand in one set-based insert per statement.
+`tests/test_recon_claims_scale.py` measures them on the large seed: one item
+per statement costs the same with or without them (under 1 ms of
+difference), 2,000 items in one statement take about 3.7 seconds instead of
+3.3 (3.9 instead of 3.5 when a sync writes them: no claim is written, but
+the transition tables are still filled), the backfill of migration 0034 writes 37,000 claims in under 2
+seconds, and the explain panel of an item (`recon.ci_sources_json`) takes
+about 6 milliseconds through the primary key of `ci_attr_claim`, as a
+trusted and as a scoped caller. The function that gives a priority
+(`recon.claim_priority`) is declared `rows 1`: with the default estimate of
+1,000 rows the planner turned on JIT compilation for the panel (0.7 seconds).
+Set `CAIRN_CLAIMS_EXPLAIN` to a file name to keep the times and plans.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

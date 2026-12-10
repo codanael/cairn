@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import {
+  CiSources,
   DecisionIn,
   IdentRule,
   IdentRuleIn,
@@ -7,6 +8,8 @@ import {
   MappingRow,
   OwnerRuleIn,
   OwnerRules,
+  ReconRule,
+  ReconRuleIn,
   ReviewPage,
   ReviewRecord,
   Run,
@@ -16,12 +19,14 @@ import {
   SourceChange,
   SourceIn,
   SourcePatch,
+  ciSources,
   createSource,
   decideSyncRecord,
   getMapping,
   getOwnerRules,
   getSource,
   listIdentificationRules,
+  listReconRules,
   listSources,
   listSyncReview,
   listSyncRunItems,
@@ -29,7 +34,9 @@ import {
   setIdentificationRules,
   setMapping,
   setOwnerRules,
+  setReconRules,
   sourceHistory,
+  unlockCiField,
   updateSource,
 } from './api';
 import { Change, changeHeaders, unwrap } from './api.service';
@@ -51,7 +58,10 @@ export interface ReviewQuery {
   offset?: number;
 }
 
-/** The calls of the Sources pages (ADR 0028, 0029): sources, their history, runs, mappings, rules and the review. */
+/**
+ * The calls of the Sources pages (ADR 0028, 0029, 0030): sources, their history, runs, mappings, rules, the review, and
+ * which source wins.
+ */
 @Injectable({ providedIn: 'root' })
 export class ReconApi {
   /** Every source, by code. */
@@ -126,5 +136,25 @@ export class ReconApi {
   /** Decide about a record of the review queue. */
   decide(recordId: number, body: DecisionIn, change: Change): Promise<ReviewRecord> {
     return unwrap(() => decideSyncRecord({ path: { record_id: recordId }, body, headers: changeHeaders(change) }));
+  }
+
+  /** Which source wins: every rule. */
+  reconRules(): Promise<ReconRule[]> {
+    return unwrap(() => listReconRules());
+  }
+
+  /** Replace every "which source wins" rule (administrators only); returns every rule. */
+  setReconRules(rules: ReconRuleIn[], change: Change): Promise<ReconRule[]> {
+    return unwrap(() => setReconRules({ body: { rules }, headers: changeHeaders(change) }));
+  }
+
+  /** What the sources say about an item. */
+  ciSources(ciId: string): Promise<CiSources> {
+    return unwrap(() => ciSources({ path: { ci_id: ciId } }));
+  }
+
+  /** Unlock a field set by hand: the next source's value is written. */
+  unlock(ciId: string, attr: string, change: Change): Promise<CiSources> {
+    return unwrap(() => unlockCiField({ path: { ci_id: ciId, attr }, headers: changeHeaders(change) }));
   }
 }

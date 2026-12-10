@@ -1,5 +1,6 @@
 """Public interface of the recon module: sources, runs and raw records (roadmap 4.1, part 1, ADR 0028); mappings,
-identification and owner rules, the plan of a run and the review queue (roadmap 4.1, part 2, ADR 0029).
+identification and owner rules, the plan of a run and the review queue (roadmap 4.1, part 2, ADR 0029); claims,
+"which source wins" rules and the manual lock (roadmap 4.2, part 1, ADR 0030).
 
 A source is an origin of data (vCenter DC1, the directory, a finance file). Administrators add and change sources. A
 source's machine client sends its records with the push API: open a run, send batches of records (safe to send twice),
@@ -12,7 +13,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
@@ -895,3 +896,178 @@ async def decide_sync_record(
             {"record": record_id, "decision": body.decision, "ci": body.ci_id},
         )
     return ReviewRecord.model_validate(_or_404(row, "record"))
+
+
+# --- Step 3: claims, winner rules and the manual lock (ADR 0030) -----------------------------------------------------
+
+_FIELD = r"^(name|lifecycle|organization|criticality|product_model|os_model|attr:[a-z][a-z0-9_]*)$"
+RuleField = Annotated[
+    str,
+    Field(
+        pattern=r"^(\*|" + _FIELD[2:],
+        max_length=70,
+        description="A field of the item (`name`, `lifecycle`, `organization`, `criticality`, `product_model`,"
+        " `os_model`, `attr:<code>`), or `*` for every field",
+    ),
+]
+
+
+class ClaimRule(BaseModel):
+    """The "which source wins" rule that gave a claim its priority."""
+
+    class_code: str
+    class_label: str | None
+    attr: str = Field(description="The field, or `*` for every field")
+
+
+class Claim(BaseModel):
+    """What one source says about one field of the item."""
+
+    source: str
+    source_label: str
+    kind: Literal["manual", "file", "push", "connector"]
+    value: JsonValue = Field(description="As the item stores it; null when empty, or when `hidden`")
+    observed_at: datetime | None = Field(description="When the source last gave it; null when `hidden`")
+    actor: str | None = Field(description="Who made the edit, for edits by hand; null when `hidden`")
+    run_id: int | None = Field(description="The run of the source that gave it; null when `hidden`")
+    hidden: bool = Field(
+        description="Written while the item belonged to an organization you may not read: value, time and actor"
+        " are not shown"
+    )
+    priority: int = Field(description="Lower wins")
+    rule: ClaimRule | None = Field(description="The rule that gave the priority; null: the source's own priority")
+    wins: bool
+    why: str | None = Field(description="Why it lost, in plain words; null for the winner")
+
+
+class SetByHand(BaseModel):
+    actor: str | None = Field(description="Null when hidden from you")
+    at: datetime | None = Field(description="Null when hidden from you")
+    wins: bool = Field(description="False when a rule puts another source above edits by hand")
+
+
+class FieldSources(BaseModel):
+    field: str
+    label: str
+    value: JsonValue = Field(description="The value on the item")
+    claimed: bool = Field(description="False: no source claims this value")
+    winner: Claim | None
+    differs: bool = Field(description="The winning value is not the value on the item yet")
+    set_by_hand: SetByHand | None = Field(description="The edit by hand that locks this field, if any")
+    claims: list[Claim] = Field(description="Every claim, the winner first")
+
+
+class SourceRecordRef(BaseModel):
+    """A record of a source that is linked to the item (only those of sources whose runs you may read)."""
+
+    id: int
+    source: str
+    source_label: str
+    record_type: str
+    key: str
+    status: str
+    matched_by: str | None
+    first_seen_run: int
+    last_seen_run: int
+    last_seen_at: datetime
+    payload: dict[str, JsonValue] = Field(description="The record as the source gave it")
+
+
+class CiSources(BaseModel):
+    ci_id: uuid.UUID
+    name: str
+    may_unlock: bool = Field(description="You may change the item, so you may unlock its fields")
+    fields: list[FieldSources]
+    records: list[SourceRecordRef]
+
+
+class ReconRuleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    class_code: ClassCode = Field(description="Holds for this class and its subclasses")
+    attr: RuleField
+    source: SourceCode
+    priority: int = Field(ge=0, le=1000, description="Lower wins; edits by hand have 0 by default")
+
+
+class ReconRulesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rules: list[ReconRuleIn] = Field(max_length=1000, description="Replaces every rule")
+
+
+class ReconRule(BaseModel):
+    class_code: str
+    class_label: str
+    attr: str
+    attr_label: str
+    source: str
+    source_label: str
+    priority: int
+
+
+@router.get("/cis/{ci_id}/sources", operation_id="ci_sources", responses={404: {"description": "No such CI"}})
+async def ci_sources(ci_id: uuid.UUID, request: Request) -> CiSources:
+    """What the sources say about a CI: for each field the winning source, the other claims and why they lost, and
+    who set it by hand; the records of the sources linked to it."""
+    async with session(request) as s:
+        row = await s.fetch("select ci sources", store.CI_SOURCES, {"ci": ci_id})
+    return CiSources.model_validate(_or_404(row, "CI"))
+
+
+@router.delete(
+    "/cis/{ci_id}/claims/{attr}",
+    operation_id="unlock_ci_field",
+    responses={
+        403: {
+            "description": "Your roles or your write scope do not allow changing this CI, or the next value comes"
+            " from a claim you may not read"
+        },
+        404: {"description": "No such CI, or the field is not set by hand"},
+        422: {"description": "The value of the next source breaks a rule (e.g. a lifecycle transition)"},
+    },
+)
+async def unlock_ci_field(
+    ci_id: uuid.UUID,
+    attr: Annotated[str, Path(pattern=_FIELD, max_length=70)],
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> CiSources:
+    """Unlock a field set by hand: its manual claim goes, and the value of the next winning source (if any) is
+    written to the CI in the same statement. Returns what the sources say about the CI now."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("unlock ci field", store.UNLOCK_CLAIM, {"ci": ci_id, "field": attr})
+    return CiSources.model_validate(_or_404(row, "field set by hand"))
+
+
+@router.get("/recon-rules", operation_id="list_recon_rules")
+async def list_recon_rules(request: Request) -> list[ReconRule]:
+    """Which source wins: the priority of a source for a field of a class. Without a rule, the source's own priority
+    holds."""
+    async with session(request) as s:
+        row = await s.fetch("list recon rules", store.LIST_RECON_RULES)
+    return [ReconRule.model_validate(v) for v in _as_list(row)]
+
+
+@router.put(
+    "/recon-rules",
+    operation_id="set_recon_rules",
+    responses={
+        403: {"description": "Only administrators change the rules"},
+        422: {"description": "An unknown class, attribute or source, a rule given twice, or invalid request"},
+    },
+)
+async def set_recon_rules(
+    body: ReconRulesIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> list[ReconRule]:
+    """Replace every "which source wins" rule (administrators only). Returns every rule."""
+    rules = [r.model_dump(mode="json") for r in body.rules]
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update recon rules", store.SET_RECON_RULES, {"rules": Jsonb(rules)})
+    return [ReconRule.model_validate(v) for v in _as_list(row)]

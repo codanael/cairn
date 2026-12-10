@@ -104,7 +104,8 @@ export function changeText(change: SourceChange): string {
       <p class="actions"><a routerLink="/sources/new">Add a source</a></p>
     }
     <p class="see-also">
-      See also: <a routerLink="/identification-rules">Identification rules</a> · <a routerLink="/sync-review">Records to review</a>
+      See also: <a routerLink="/identification-rules">Identification rules</a> · <a routerLink="/sync-review">Records to review</a> ·
+      <a routerLink="/recon-rules">Which source wins</a>
     </p>
     @if (error(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
