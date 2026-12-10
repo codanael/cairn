@@ -817,6 +817,7 @@ and their tenancy (8.2), the generic REST connector and its allowed hosts
 | Who sees records that are not linked | Administrators and people with a grant on the default organization of the source. Product owners see them only as suggestions for their own items. |
 | Name of the level between application and instance | `component`. |
 | Mono-repositories | Some exist: one record per build folder. |
+| Tool versions | Close to the latest versions of each tool. Each connector targets the current API and is checked against the installed version when it is built. |
 | Size | 500 to 1,000 repositories. One code base can be deployed for several business units (section 3.5). |
 | Observed API calls | RHACS network graph, and OpenTelemetry traces in Elastic APM. No API gateway. |
 | Event topics and queues in the API map | No, HTTP APIs only for now. |
@@ -829,9 +830,9 @@ and their tenancy (8.2), the generic REST connector and its allowed hosts
 
 These are product facts. Agents must not invent the answers.
 
-1. **Versions of the other tools:** Artifactory, Xray, SonarQube
-   (edition), RHACS, Elastic APM, and the version of Azure DevOps
-   Server. Are they all on-prem?
+1. **On-prem:** are Artifactory, Xray, SonarQube, RHACS, Elastic APM and
+   Azure DevOps Server all hosted on-prem? And which SonarQube edition
+   (the repository binding of 4.2 is not in every edition)?
 2. **How many in-house APIs?** Roughly. This sets the size of the API
    map.
 
