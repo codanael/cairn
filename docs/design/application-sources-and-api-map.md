@@ -1,7 +1,8 @@
 # Design: link an application to its delivery sources, and map in-house APIs
 
 - Date: 2026-12-09
-- Status: proposal for the owner. Analysis and design only, no code.
+- Status: proposal; the owner answered every question on 2026-12-10
+  (section 9). Analysis and design only, no code.
 - Asked by the owner on 2026-12-09, "for later".
 
 ## 0. Summary
@@ -200,8 +201,8 @@ Rights and tenancy:
 - An unlinked record has no owner organization. It is visible to
   administrators and to callers with a grant on the default organization
   of its source. A product owner who searches "records to link" sees the
-  records of the sources their organizations use. This needs a decision
-  (question 4).
+  records of the sources their organizations use, and only as
+  suggestions for their own items (decided 2026-12-10).
 - Each change of a link has a version in a history table, shown in the
   history of the item.
 
@@ -214,15 +215,51 @@ was deleted or renamed.
 
 - One repository builds several components: one record, several
   `record_link` rows. The uniqueness rule on `git_url` is then per
-  `git_url` + path. The Git connector can send one record per folder that
-  has a build file, if the owner wants it (question 6).
+  `git_url` + path. Some repositories do build several components
+  (owner, 2026-12-10), so the Git connector sends one record per folder
+  that has a build file (`pom.xml`, `package.json`, `pyproject.toml`,
+  `Dockerfile`), keyed by repository and path.
 - One component is deployed by several applications (a shared library or
   a shared service): the component belongs to one application, and the
   others `depends_on` it, or `consumes` its API (section 5).
 - A shared base image: it is an item (3.5); many images `built_from` it.
   It is not linked to an application.
 
-### 3.5 What data we show, and what we keep
+### 3.5 One code base, several business units
+
+The owner said (2026-12-10) that there are 500 to 1,000 repositories, and
+that one code base can be deployed for several business units. With
+tenancy (ADR 0017) this gives a clear split:
+
+- The **component** (and its links to the repository, the Sonar project
+  and the packages) belongs to the organization that builds it, usually
+  the IT development organization. If that organization is marked
+  `shared_read`, every business unit can read the component, its build
+  data and its scan results, but only the builders change them.
+- Each **instance** (an OpenShift workload or a JAR on a host) belongs to
+  the business unit it runs for. The owner rules of phase 4 set it from a
+  namespace label, a host, or the deploy record. A unit sees and changes
+  only its own instances.
+- The **application** can be one item per business unit (each unit has
+  its own owner, criticality and business services) that all contain
+  the same component, or one shared item. Recommended: one application
+  per business unit when the units own and rate it on their own, because
+  criticality and impact are per unit; the shared component carries the
+  code.
+- **CVE impact** then works per unit: a vulnerable library in the
+  component reaches every instance, and each unit sees only its own
+  instances and business services, while the IT department and the
+  overseers see all of them.
+- The **API map** follows the same split: an `api` item belongs to the
+  builders; `consumes` links are between components, so they are shared;
+  derived links between instances stay inside one unit and one
+  environment, unless a person adds a cross-unit link by hand.
+
+Volume: 500 to 1,000 repositories, with build folders perhaps 1,000 to
+3,000 records per Git source. This is small for the engine of phase 4
+(built for 100,000 records per run).
+
+### 3.6 What data we show, and what we keep
 
 Cairn is not a mirror of these tools. It keeps a small summary per record
 (in the `payload` of the raw record), shows it, and gives a link to the
@@ -251,7 +288,7 @@ A new tab on the item page, for `application`, `component`,
 `application_instance` and workloads.
 
 - One section per tool: Git, Artifactory, Xray, SonarQube, OpenShift,
-  RHACS, Linux. Each linked record shows its summary (3.5), the date the
+  RHACS, Linux. Each linked record shows its summary (3.6), the date the
   source last saw it, how the link was made ("linked by Anna on 3 Dec",
   "found by image digest"), and a link to open it in the tool.
 - On an application, the tab shows the sum of its components and
@@ -300,7 +337,7 @@ the same": an image digest or a file hash is the same in Artifactory,
 Xray, OpenShift and RHACS, whatever the names.
 
 Which keys exist depends on the versions and the setup of the tools. To
-check with the owner (question 1):
+check with the owner (section 9.2):
 
 - Artifactory build-info has a `vcs` part (URL and revision) when builds
   are published with the JFrog CLI or the build plugins.
@@ -320,8 +357,8 @@ When no chain exists, Cairn proposes links. Each suggestion has one or
 more reasons. Strength, from strong to weak:
 
 1. **Declared**: a label, a property or a file says the Cairn code of the
-   component (see 4.4). Treated as a link, not a suggestion, when the
-   owner allows it (question 3).
+   component (see 4.4). It is the strongest suggestion, but a person still
+   confirms it (owner, 2026-12-10).
 2. **Exact key** shared with an item already linked: same Git URL, same
    Maven coordinates, same image repository.
 3. **Same owner and close name**: the record's group, namespace or
@@ -352,13 +389,17 @@ recommends a convention, so new applications link themselves:
 - The pipeline copies the component code to: the OCI label
   `org.opencontainers.image.source` and a label such as
   `cairn.component`, the Kubernetes label `app.kubernetes.io/part-of` or
-  `cairn.component`, a build property in Artifactory, and a Sonar project
-  tag.
+  `cairn.component`, a build property in Artifactory, a Sonar project
+  tag, and the OpenTelemetry `service.name` (or a resource attribute
+  such as `cairn.component`).
 - Each connector reads these labels and sends them as identifiers. The
   match is then exact.
 
-The file and the label names are a proposal; the owner chooses them
-(question 3). Hand links stay for old applications.
+The owner agreed to the convention on 2026-12-10, with one rule: a
+declared code makes a suggestion, and a person confirms the link in
+Cairn. The "Records to link" page can confirm many declared links at
+once. The file and label names are still a proposal. Hand links stay for
+old applications.
 
 ### 4.5 Deployments of JARs on Linux
 
@@ -406,8 +447,10 @@ impact graph) and stays small.
 - **Class `api`**, child of `ci`. One item per contract and major
   version: `payments-api v1` and `payments-api v2` are two items, because
   consumers move from one to the other. Attributes:
-  - `style`: lookup list `rest`, `soap`, `grpc`, `graphql`, `event`
-    (a Kafka topic or a queue is an API too), `file`.
+  - `style`: lookup list `rest`, `soap`, `grpc`, `graphql`. The map
+    holds HTTP APIs only (owner, 2026-12-10): Kafka topics and queues are
+    out of scope for now. A list value can be added later without a
+    change of model.
   - `version_major`, `spec_url` (URL type of 3.1), `base_path`,
     `visibility` (`internal`, `partner`, `public`), `status` through the
     item lifecycle (planned, active, deprecated as `maintenance` or a new
@@ -447,11 +490,12 @@ design uses three kinds of sources, from most to least trusted:
 
 1. **Declared in the repository** (recommended main source). The
    `.cairn.yaml` of 4.4 lists what the component provides (with the path
-   of its OpenAPI or AsyncAPI file) and what it consumes (API code and
-   major version). The Git connector reads it. The declarations become
-   claims of the Git source on `provides` and `consumes` links, with the
-   repository as evidence. A pull request review in the repository is the
-   review of the change.
+   of its OpenAPI file) and what it consumes (API code and major
+   version). The Git connector reads it. As for components, a
+   declaration is a suggestion that a person confirms (owner,
+   2026-12-10); once confirmed, the link is a claim of the Git source,
+   with the repository as evidence, and later changes of the file update
+   it.
 2. **Declared by hand** in Cairn: the item page of a component gets
    "Provides" and "Consumes" lists, and an API page lists its providers
    and consumers. Manual links win over the file (phase 4 lock), and the
@@ -461,11 +505,19 @@ design uses three kinds of sources, from most to least trusted:
    report, not the map:
    - The **RHACS network graph** shows the flows between deployments that
      RHACS saw. Cairn maps both ends to workloads, then to components.
-   - **An API gateway**, if there is one, knows the caller of each API
-     (by client id).
-   - **Tracing**: if the applications send OpenTelemetry traces to a
-     backend, its service graph gives caller and callee.
-   Which of these exist is a question for the owner (question 7).
+   - **Tracing**: the applications send OpenTelemetry traces to
+     **Elastic APM** (owner, 2026-12-10). The exit spans of a service
+     name the service they call (`service.name` and
+     `span.destination.service.resource`, or the target service of the
+     span in recent versions; to check against the installed version).
+     A small connector runs one aggregation query on the APM data in
+     Elasticsearch per day (caller, callee, call count, last seen) and
+     sends one record per pair. The Kibana service map is not used: its
+     API is internal. The query is a `POST _search`, so this is a small
+     coded connector, not the generic REST one (which is `GET` only).
+     A service name is matched to a component like any other record:
+     by the `service.name` that the convention of 4.4 sets, or by hand.
+   There is no API gateway to read (owner, 2026-12-10).
 
 A report **"API map gaps"** compares declared and observed:
 
@@ -494,17 +546,18 @@ A report **"API map gaps"** compares declared and observed:
 
 Each connector uses the toolkit of phase 4 (4.5): `collect()` gives
 records, a mapping (data) says where fields go. All tools are on-prem, so
-the no-cloud rule holds; this must be checked for each tool (question 1).
+the no-cloud rule holds; this must be checked for each tool (section 9.2).
 
 | Connector | Record types | Keys and identifiers sent | Notes |
 |---|---|---|---|
-| Git server (product to confirm) | `repository` (and `component_file` for `.cairn.yaml`) | `git_url`; component and API declarations | Read-only token. Reads one file per repository, not the code. |
+| Azure DevOps Server (Git) | `repository`, `build_folder` (and the `.cairn.yaml` file) | `git_url`; component and API declarations | REST API with a read-only personal access token. Reads a few files per repository, not the code. |
+| Azure DevOps Server (Pipelines) | `build` | build id, repository, commit, produced artifacts | Links a build to its repository without a name match. |
 | Artifactory | `package`, `artifact_version`, `build` | `maven_coordinates`, `npm_package`, `image_repository`, `file_sha256`, `image_digest`, the VCS URL of the build | Only versions that are deployed, or the last N, to keep volume low. |
 | Xray | `artifact_scan` | `file_sha256` or `image_digest` | SBOM as CycloneDX into 5.1. Counts as summary. |
 | SonarQube | `project` | `sonar_project_key`, `git_url` from the binding or the links | Quality gate and ratings as summary. |
 | OpenShift | as in 4.7 | `k8s_workload`, `image_digest`, labels | Already planned. Add the labels of 4.4. |
 | RHACS | `deployment`, `image`, `network_flow` | `k8s_workload`, `image_digest` | Second source on the workloads and images. Network flows for 5.4. |
-| Deploy records | `deployment` | component code, environment, host, `file_sha256` or `image_digest` | Push API, from the pipeline. |
+| Deploy records | `deployment` | component code, environment, host, `file_sha256` or `image_digest` | Push API, from a task of the Azure Pipelines release or deploy stage. |
 | Tanium files | `file` | host, path, `file_sha256` | When the Tanium connector exists (after the roadmap). |
 
 Dependencies: plain HTTPS with the standard library, as the phase 4
@@ -592,7 +645,9 @@ Rules:
 - The spec is parsed in the API process. JSON works with the standard
   library. Cairn has no YAML reader at run time today (`pyproject.toml`
   has YAML only in the development tools), so a YAML spec needs a new
-  dependency such as PyYAML (MIT licence), through ADR 0004 (question 11).
+  dependency: PyYAML (MIT licence), approved by the owner on
+  2026-12-10. It is recorded in `docs/dependencies.md` with a clean Trivy
+  scan when 8.3 is built (ADR 0004).
   `$ref` is resolved only inside the same file. No external reference is
   fetched.
 - A size limit on the spec (for example 5 MB) and on the depth of `$ref`.
@@ -668,7 +723,8 @@ Recommended source: **the NetBox public demo** (`demo.netbox.dev`).
 | Paging | `limit` and `offset`, with a `next` URL in the answer. |
 | Licence | Apache-2.0, so a copy of its spec can be kept in `tests/`. |
 
-Second choice: **the GitHub REST API**, with a personal token. It tests
+The owner chose the NetBox demo on 2026-12-10 and will create the
+account. The other choice was **the GitHub REST API**, with a personal token. It tests
 `Link` header paging, bearer auth and rate limits, and a very large spec
 (published by GitHub in its `rest-api-description` repository). It is
 also close to the Git connector of 8.4.
@@ -703,8 +759,9 @@ It cannot start before:
 - 3.5: the container pack (PR #64).
 - 5.1 for the Xray SBOM part (8.6).
 
-Some parts are useful for the CVE use case, so the owner may want them
-earlier than phase 6 and 7. A possible order:
+The owner decided on 2026-12-10: 8.1, 8.2 and 8.10 (components, hand
+links and the API map) come **after phase 5 and before phases 6 and 7**.
+The rest of phase 8 follows the current roadmap. The order of the items:
 
 | Item | Content | Needs |
 |---|---|---|
@@ -719,7 +776,7 @@ earlier than phase 6 and 7. A possible order:
 | 8.9 | Suggestions (4.3) and rules for links. | 8.2 and at least two connectors |
 | 8.10 | Class `api`, `provides` and `consumes` with attributes, API page, API map view, manual declarations. | 2.5, 3.4, 8.1 |
 | 8.11 | API declarations from `.cairn.yaml`, derived instance links per environment. | 8.4, 8.10 |
-| 8.12 | Observed flows (RHACS network graph first), "API map gaps" report. | 8.8, 8.11 |
+| 8.12 | Observed flows (RHACS network graph, then Elastic APM), "API map gaps" report. | 8.8, 8.11 |
 
 8.1, 8.2 and 8.10 work with hand links only, before any connector. They
 are a good first step if the owner wants value early: product owners can
@@ -742,52 +799,39 @@ and their tenancy (8.2), the generic REST connector and its allowed hosts
 | Hand links rot when tools rename things. | Links are on the record's stable key (repository id, project key), not its name. A record that is gone is shown as gone. The convention of 4.4 fixes new applications at the source. |
 | Too much data: thousands of artifact versions and scans. | Only deployed versions and the last N are kept. Raw records keep the latest state, not each run. |
 | Observed flows create a false map. | Observed flows are never links, only a report. |
-| Read leak through suggestions or unlinked records. | Suggestions computed as the caller. Unlinked records follow the visibility rule of question 4. Leak tests for every new GET, as in phase 4. |
+| Read leak through suggestions or unlinked records. | Suggestions computed as the caller. Unlinked records follow the visibility rule decided in section 9.1. Leak tests for every new GET, as in phase 4. |
 | An API map of hundreds of APIs is unreadable. | Start from one item, bounded graph (ADR 0022). Lists and reports for the full view. |
 | A REST source is set up to call an internal system it should not reach, or leaks a secret. | Admin only, allowed hosts list, `GET` only, no redirects to other hosts, secrets by name only and never logged, limits per run. |
 | The tools are not set up the way the chains need (no build-info, no Sonar binding). | Chains are optional: each one adds links when its key exists. Hand links always work. |
 
 ---
 
-## 9. Questions for the owner
+## 9. Decisions and open questions
 
-These are product facts. Agents must not invent the answers.
+### 9.1 Decided with the owner (2026-12-10)
 
-1. **Which products and versions?** The Git server (GitLab, Bitbucket,
-   Gitea, GitHub Enterprise Server?), the versions of Artifactory, Xray,
-   SonarQube (edition) and RHACS, and the CI/CD tool (Jenkins, GitLab CI,
-   Tekton?). Are they all on-prem?
-2. **How many?** Roughly how many applications, repositories, Sonar
-   projects and in-house APIs. This sets the volume of records and the
-   size of the API map.
-3. **Can we ask teams to follow a convention** (`.cairn.yaml` in the
-   repository, labels in the pipeline and on workloads)? If yes, may a
-   declared code make a link with no review? Recommended: yes for the
-   component code in a file of the repository, because the repository
-   review is a review.
-4. **Who sees unlinked records?** Recommended: administrators, and people
-   with a grant on the default organization of the source. Product owners
-   see only records that a suggestion links to one of their items.
-5. **Is "component" the right word** for the level between application
-   and instance? Other words: module, deployable, service.
-6. **Mono-repositories:** are there repositories that build several
-   components? If yes, one record per build folder.
-7. **Observed flows:** is there an API gateway, a service mesh, or a
-   tracing backend? Is the RHACS network graph used?
-8. **Event APIs:** should Kafka topics or queues be APIs in the map
-   (style `event`)? Recommended: yes, as the same class.
-9. **Priority:** should 8.1, 8.2 and 8.10 (hand links and the API map)
-   come before phase 6 and 7, for the CVE use case?
-10. **Generic REST sources:** which sources do you plan to connect this
-    way first? This tells us which auth and paging kinds to build first.
-    Recommended default: `bearer`, `basic` and `header` auth, and all five
-    paging kinds, as they are small.
-11. **YAML specs:** may we add a YAML reader (PyYAML, MIT) at run time to
-    read OpenAPI specs in YAML? Recommended: yes. Without it, only JSON
-    specs can fill the REST form.
-12. **Public test source:** may we use the NetBox public demo (with an
-    account you create) for the manual test, and keep a copy of its spec
-    in `tests/`? Recommended: yes; GitHub as a second choice.
+| Question | Answer |
+|---|---|
+| Git server and CI/CD tool | Azure DevOps Server, for Git and for pipelines. |
+| A `.cairn.yaml` file and pipeline labels | Yes, but a declared code only makes a suggestion; a person confirms the link. The same holds for API declarations. |
+| Who sees records that are not linked | Administrators and people with a grant on the default organization of the source. Product owners see them only as suggestions for their own items. |
+| Name of the level between application and instance | `component`. |
+| Mono-repositories | Some exist: one record per build folder. |
+| Tool versions | Close to the latest versions of each tool. Each connector targets the current API and is checked against the installed version when it is built. |
+| Hosting | All the tools are on-prem. |
+| SonarQube | Community edition, with a plugin that links projects to repositories for pull requests. The link of a project to its repository (4.2) is read from that binding where the plugin exposes it, with the project links as fallback; to check against the plugin when 8.7 is built. |
+| API volume | About 3,000 API instances (the same APIs deployed in several environments and business units). The `api` items stay per contract and major version, so they are far fewer; the instance links are derived (5.3). The map is always drawn from one item, bounded as in ADR 0022. |
+| Size | 500 to 1,000 repositories. One code base can be deployed for several business units (section 3.5). |
+| Observed API calls | RHACS network graph, and OpenTelemetry traces in Elastic APM. No API gateway. |
+| Event topics and queues in the API map | No, HTTP APIs only for now. |
+| Priority | 8.1, 8.2 and 8.10 after phase 5, before phases 6 and 7. |
+| REST connector auth and paging | All kinds from the start: basic, bearer, header key, OAuth2 client credentials; page, offset, cursor and `Link` paging. |
+| YAML specs | Add PyYAML (MIT) at run time. |
+| Public source for the manual REST test | The NetBox public demo; the owner creates the account. |
+
+### 9.2 Still open
+
+Nothing for now. New questions go here when an item of phase 8 starts.
 
 ## Sources checked
 
