@@ -70,6 +70,13 @@ subject replaces the old one, and two sources keep two lists, whose union is
 the inventory of the item
 ([ADR 0038](adr/0038-software-lists-an-sbom-is-a-run-not-claims.md)).
 
+What a vulnerability affects comes from **feeds** (OSV, CISA KEV, FIRST EPSS,
+later NVD and Red Hat), imported from an internal mirror. There is one row
+per CVE (an advisory with a CVE alias joins it); each feed keeps its own
+statements of affected packages and version ranges, replaced when its
+document changes, so feeds that disagree are all kept
+([ADR 0039](adr/0039-feed-mirror-layout-and-incremental-import.md)).
+
 ## People and organizations
 
 Organizations, teams and people are not CIs. They live in the `party`

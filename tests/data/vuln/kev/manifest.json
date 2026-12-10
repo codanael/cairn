@@ -1,0 +1,13 @@
+{
+  "cairn_feed_mirror": 1,
+  "feed": "kev",
+  "data_date": "2026-12-10T06:00:00Z",
+  "files": [
+    {
+      "path": "known_exploited_vulnerabilities.json",
+      "sha256": "ca190945d584efffad2506d5803ad83077763d553c2e98a8686e323ff539baf0",
+      "size": 1668
+    }
+  ],
+  "retired": []
+}

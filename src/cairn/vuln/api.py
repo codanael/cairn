@@ -1,5 +1,5 @@
-"""Public interface of the vuln module, step 2 (roadmap 5.1, part 2, ADR 0038): the software lists of items and the
-SBOM upload.
+"""Public interface of the vuln module: the software lists of items and the SBOM upload (step 2, ADR 0038), and the
+vulnerability feeds (step 3, ADR 0039: `GET /feeds`, `GET /feeds/imports`, `PATCH /feeds/{code}`).
 
 An SBOM (CycloneDX JSON, 1.4 to 1.6) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
 document as the payload of one record and loads its components as the software list of the item. Push and connector
@@ -12,10 +12,11 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, HTTPException, Path, Query, Request, status
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
+from cairn.auth.api import identity
 from cairn.cmdb.api import Actor, Criticality, Origin, Reason, Ticket, change_of, session
 from cairn.vuln import sbom, store
 
@@ -283,3 +284,116 @@ async def software_installs(
     async with session(request) as s:
         row = await s.fetch("software installs", store.INSTALLS, params)
     return InstallPage.model_validate(_or_404(row, "package not found"))
+
+
+# --- Feeds (step 3, ADR 0039) ----------------------------------------------------------------------------------------
+
+FeedKind = Literal["osv", "kev", "epss"]
+FeedCode = Annotated[str, Path(max_length=50, pattern=r"^[a-z][a-z0-9-]{1,49}$")]
+
+
+class FeedProblem(BaseModel):
+    key: str | None = Field(description="The document: an advisory id, a CVE id, a file or a line")
+    problem: str | None = Field(description="Why it could not be read, in words")
+
+
+class FeedImport(BaseModel):
+    """One import of a feed from the mirror."""
+
+    id: int
+    feed: str
+    state: Literal["running", "done", "failed"]
+    job_id: int | None = Field(description="The job that ran it (`GET /jobs`)")
+    started_at: datetime
+    finished_at: datetime | None
+    data_date: datetime | None = Field(description="The date of the data, from the manifest of the mirror")
+    files_listed: int = Field(description="Files the manifest of the feed lists")
+    files_applied: int = Field(description="Of them, files this import applied (the others were applied before)")
+    new: int = Field(description="Documents (advisories, KEV entries, EPSS scores) new to Cairn")
+    changed: int
+    unchanged: int = Field(description="Documents read again that had not changed: nothing written")
+    withdrawn: int = Field(description="Advisories the feed withdrew, or CVEs that left the KEV list")
+    failed: int = Field(description="Documents that could not be read: counted, the import went on")
+    problems: list[FeedProblem] = Field(description="The first 50 documents that could not be read")
+    error: str | None = Field(description="Why the import failed (the mirror or a file of it)")
+
+
+class Feed(BaseModel):
+    """A vulnerability feed, read from the mirror."""
+
+    code: str
+    label: str
+    kind: FeedKind
+    path: str = Field(description="The folder of the feed in the mirror")
+    enabled: bool = Field(description="False: the feed is not imported")
+    last_success_at: datetime | None = Field(description="The end of the last import that ended well")
+    data_date: datetime | None = Field(description="The date of the data of that import")
+    stale_since: datetime | None = Field(
+        description="Set by the daily check when the feed is on and had no successful import for 48 hours"
+    )
+    documents: int = Field(description="Documents of the feed that Cairn holds (EPSS: scores)")
+    updated_by: str | None = Field(description="Who last turned it on or off")
+    updated_at: datetime
+    last_import: FeedImport | None
+
+
+class FeedPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = Field(description="False: the feed is no longer imported")
+
+
+def _as_list(value: object) -> list[object]:
+    if not isinstance(value, list):
+        raise TypeError("expected a JSON array")
+    return value
+
+
+@router.get("/feeds", operation_id="list_feeds", tags=["feeds"])
+async def list_feeds(request: Request) -> list[Feed]:
+    """The vulnerability feeds: on or off, the date of their data, and their last import."""
+    async with session(request) as s:
+        row = await s.fetch("list feeds", store.FEEDS)
+    return [Feed.model_validate(v) for v in _as_list(row)]
+
+
+@router.get("/feeds/imports", operation_id="list_feed_imports", tags=["feeds"])
+async def list_feed_imports(
+    request: Request,
+    feed: Annotated[
+        str | None, Query(max_length=50, pattern=r"^[a-z][a-z0-9-]{1,49}$", description="Only the imports of this feed")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[FeedImport]:
+    """The imports of the feeds, newest first, with their counts and the documents that could not be read."""
+    async with session(request) as s:
+        row = await s.fetch("list feed imports", store.FEED_IMPORTS, {"feed": feed, "limit": limit})
+    return [FeedImport.model_validate(v) for v in _as_list(row)]
+
+
+@router.patch(
+    "/feeds/{code}",
+    operation_id="update_feed",
+    tags=["feeds"],
+    responses={
+        403: {"description": "Only an administrator turns a feed on or off"},
+        404: {"description": "No such feed"},
+    },
+)
+async def update_feed(
+    code: FeedCode,
+    body: FeedPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Feed:
+    """Turn a feed on or off (administrators only). A feed that is off is not imported, and the daily check does not
+    report it."""
+    who = identity(request)
+    if who.mode != "open" and "admin" not in who.roles:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "only an administrator can turn a feed on or off")
+    change = change_of(request, x_actor, x_reason, x_ticket, x_origin)
+    async with session(request, change) as s:
+        row = await s.fetch("update feed", store.SET_FEED, {"code": code, "enabled": body.enabled})
+    return Feed.model_validate(_or_404(row, "feed not found"))

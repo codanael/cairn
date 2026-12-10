@@ -1,0 +1,13 @@
+{
+  "cairn_feed_mirror": 1,
+  "feed": "osv-pypi",
+  "data_date": "2026-12-10T06:00:00Z",
+  "files": [
+    {
+      "path": "GHSA-j8r2-6x86-q33q.json",
+      "sha256": "6c751a774501f5a890925302a6990b978baf971ea32e87d291b5af68f03623e1",
+      "size": 1179
+    }
+  ],
+  "retired": []
+}
