@@ -35,7 +35,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
-from cairn.recon.collect import register_connector
+from cairn.recon.collect import register_builtin
 from cairn.recon.sdk import Config, NoRedirect, Record
 
 log = logging.getLogger("cairn.recon.openshift")
@@ -522,4 +522,4 @@ def _clean(payload: Json) -> Json:
     return {k: v for k, v in payload.items() if v is not None}
 
 
-register_connector(NAME, OpenShiftConnector)
+register_builtin(NAME, OpenShiftConnector)
