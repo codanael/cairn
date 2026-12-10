@@ -1,7 +1,7 @@
 # Design: link an application to its delivery sources, and map in-house APIs
 
 - Date: 2026-12-09
-- Status: proposal; the owner answered most questions on 2026-12-10
+- Status: proposal; the owner answered every question on 2026-12-10
   (section 9). Analysis and design only, no code.
 - Asked by the owner on 2026-12-09, "for later".
 
@@ -818,6 +818,9 @@ and their tenancy (8.2), the generic REST connector and its allowed hosts
 | Name of the level between application and instance | `component`. |
 | Mono-repositories | Some exist: one record per build folder. |
 | Tool versions | Close to the latest versions of each tool. Each connector targets the current API and is checked against the installed version when it is built. |
+| Hosting | All the tools are on-prem. |
+| SonarQube | Community edition, with a plugin that links projects to repositories for pull requests. The link of a project to its repository (4.2) is read from that binding where the plugin exposes it, with the project links as fallback; to check against the plugin when 8.7 is built. |
+| API volume | About 3,000 API instances (the same APIs deployed in several environments and business units). The `api` items stay per contract and major version, so they are far fewer; the instance links are derived (5.3). The map is always drawn from one item, bounded as in ADR 0022. |
 | Size | 500 to 1,000 repositories. One code base can be deployed for several business units (section 3.5). |
 | Observed API calls | RHACS network graph, and OpenTelemetry traces in Elastic APM. No API gateway. |
 | Event topics and queues in the API map | No, HTTP APIs only for now. |
@@ -828,13 +831,7 @@ and their tenancy (8.2), the generic REST connector and its allowed hosts
 
 ### 9.2 Still open
 
-These are product facts. Agents must not invent the answers.
-
-1. **On-prem:** are Artifactory, Xray, SonarQube, RHACS, Elastic APM and
-   Azure DevOps Server all hosted on-prem? And which SonarQube edition
-   (the repository binding of 4.2 is not in every edition)?
-2. **How many in-house APIs?** Roughly. This sets the size of the API
-   map.
+Nothing for now. New questions go here when an item of phase 8 starts.
 
 ## Sources checked
 
