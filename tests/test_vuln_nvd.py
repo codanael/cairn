@@ -181,6 +181,29 @@ def test_a_full_set_then_a_window_writes_only_the_changed_cves(database: str, tm
     assert fresh["cvss_score"] is None and fresh["cvss_feed"] is None and fresh["record_feed"] == "nvd"
 
 
+def test_a_lower_bound_that_excludes_its_version_leaves_it_out(database: str, tmp_path: Path) -> None:
+    import_nvd(database, nvd_mirror(tmp_path))
+    # CVE-2099-1004: example:gadget from after 1.0 (versionStartExcluding) up to and with 1.4, and from 2.0.
+    assert rows(database, """
+        select r.introduced, r.introduced_excluded from vuln.affected_range r
+        join vuln.affected a on a.id = r.affected_id join vuln.vulnerability v on v.id = a.vuln_id
+        where v.code = 'CVE-2099-1004' order by 1""") == [("1.0", True), ("2.0", False)]  # fmt: skip
+    with psycopg.connect(database) as conn:
+        conn.execute(b"""insert into vuln.package (ecosystem, namespace, name, purl_base, scheme)
+                         values ('cpe', 'example', 'gadget', 'pkg:cpe/example/gadget', 'generic')""")  # fmt: skip
+        conn.execute(b"""insert into vuln.package_version (package_id, version, key_rev)
+                         select p.id, v, 0 from vuln.package p, unnest('{0.9,1.0,1.0.1,1.4,1.5,2.0,2.5}'::text[]) v
+                         where p.purl_base = 'pkg:cpe/example/gadget'""")  # fmt: skip
+        conn.execute(b"select vuln.start_match()")
+        conn.execute(b"select vuln.run_match(false)")
+    found = rows(database, """
+        select pv.version from vuln.version_match m
+        join vuln.package_version pv on pv.id = m.package_version_id
+        join vuln.vulnerability v on v.id = m.vuln_id
+        where v.code = 'CVE-2099-1004' and m.result = 'affected' and not m.exact order by 1""")  # fmt: skip
+    assert [str(f[0]) for f in found] == ["1.0.1", "1.4", "2.0", "2.5"]
+
+
 # --- Feeds that disagree: NVD over OSV for the record, OSV while NVD has no CVSS ------------------------------------
 
 
@@ -364,6 +387,14 @@ def test_a_scoped_caller_never_changes_the_cpe_of_a_package_and_reads_ci_package
         conn.execute(b"set local role cairn_scoped")
         changed = conn.execute(b"update vuln.package set cpe_vendor = 'x', cpe_product = 'y' returning id").fetchall()
         assert changed == []
+        conn.rollback()
+    # A package with no CPE product gets vendor and product together, or nothing.
+    with psycopg.connect(database) as conn:
+        conn.execute(b"insert into vuln.package (ecosystem, namespace, name, purl_base, scheme) "
+                     b"values ('maven', 'g', 'b', 'pkg:maven/g/b', 'maven')")  # fmt: skip
+        conn.execute(b"set local role cairn_scoped")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(b"update vuln.package set cpe_product = 'y' where purl_base = 'pkg:maven/g/b'")
         conn.rollback()
     assert scalar(database, "select relrowsecurity from pg_class where oid = 'vuln.ci_package'::regclass") is True
     found = rows(database, """select policyname, cmd, roles::text from pg_policies

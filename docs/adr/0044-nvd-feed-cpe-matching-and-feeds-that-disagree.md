@@ -47,9 +47,10 @@ function.
   so (ADR 0042). NVD gives one statement per CPE product (`cpe_vendor`,
   `cpe_product`) with its intervals in the scheme `generic`. Only the
   `cpeMatch` entries marked vulnerable count; the platform part of an AND
-  configuration and negated nodes are left out. `versionStartExcluding` is
-  taken as including, and the update field of a CPE name is not read: the
-  safe side. The rule "only the vendor feed counts for its packages" (Red
+  configuration and negated nodes are left out (an AND is read as an OR of
+  its vulnerable parts), and the update field of a CPE name is not read: the
+  safe side. `versionStartExcluding` is kept as a lower bound that leaves its
+  version out (`affected_range.introduced_excluded`). The rule "only the vendor feed counts for its packages" (Red
   Hat) comes with step 8.
 - **Matching by CPE is less exact.** A package with a CPE product is also
   matched with the statements of that product; such a match has
@@ -61,8 +62,8 @@ function.
     is identified;
   - a package with a purl gets the CPE of the first component that gives
     one; a scoped caller may set it only while the package has none
-    (policy `package_cpe`), so a unit cannot change what another unit's
-    matches use;
+    (policy `package_cpe`), so a unit cannot change a CPE product that
+    another unit's matches already use;
   - an item with an identifier of kind `purl` or `cpe` counts as a list of
     one package (`vuln.ci_package`), in the version of the identifier, else
     of the attribute `version` of the item. The matcher puts the table in
@@ -77,8 +78,12 @@ function.
   (`tests/test_vuln_nvd_scale.py`); a window touches a few hundred records.
 - CPE names are noisy (guessed CPEs in SBOMs, coarse NVD ranges): matches
   by CPE may be false positives. They are marked, can be filtered, and a
-  person can decide on them (step 7). A wrong CPE set first on a package
-  stays until an administrator changes it.
+  person can decide on them (step 7). The package catalogue is global: the
+  first SBOM that gives a package a CPE product sets it for every
+  organization. A wrong CPE set first (by mistake or on purpose) stays
+  until an administrator changes it, and meanwhile gives every
+  organization that has the package false matches (marked less exact) or
+  no NVD match for it. Its matches by purl (OSV) do not change.
 - NVD is off until an administrator turns it on (`PATCH /feeds/nvd`), once
   the mirror job fills the folder. The mirror job mirrors it by default.
 - Undo: see the header of migration 0048.

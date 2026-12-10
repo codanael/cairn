@@ -38,7 +38,8 @@
 -- Undo: turn the feed off; drop the functions vuln.load_nvd, vuln.nvd_*, vuln.cpe_purl, vuln.trg_package_cpe,
 -- vuln.trg_dirty_package_cpe, vuln.sync_ci_packages and their triggers; drop the table vuln.ci_package, the index
 -- package_cpe, the policy package_cpe and the grant of update on vuln.package; delete the statements, documents and
--- imports of the feed `nvd` and the feed; drop the column vulnerability.cvss_feed; create the replaced functions again
+-- imports of the feed `nvd` and the feed; drop the columns vulnerability.cvss_feed and
+-- affected_range.introduced_excluded; create the replaced functions again
 -- from the migrations named above (and the check feed_kind_check without `nvd`). Packages of the ecosystem `cpe` and
 -- the CPE products of packages can stay.
 
@@ -56,6 +57,11 @@ alter table vulnerability add column cvss_feed text references feed on delete se
 comment on column vulnerability.cvss_feed is
     'The feed that wrote the CVSS vector, score and severity: NVD when it has a metric, else OSV';
 update vulnerability set cvss_feed = record_feed where cvss_vector is not null and record_feed is not null;
+
+-- NVD gives lower bounds that exclude their version (`versionStartExcluding`).
+alter table affected_range add column introduced_excluded boolean not null default false;
+comment on column affected_range.introduced_excluded is
+    'The range starts after `introduced`, not with it (NVD `versionStartExcluding`)';
 
 -- 2. Packages with a CPE product --------------------------------------------------------------------------------------
 
@@ -102,9 +108,12 @@ end $$;
 create trigger package_cpe_dirty after update on package
 referencing old table as old_rows new table as changed for each statement execute function trg_dirty_package_cpe();
 
--- A scoped caller (an SBOM upload) may give a package that has no CPE product one; never change one.
+-- A scoped caller (an SBOM upload) may give a package that has no CPE product one, vendor and product together;
+-- never change or clear one.
 grant update (cpe_vendor, cpe_product) on package to cairn_scoped;
-create policy package_cpe on package for update to cairn_scoped using (cpe_vendor is null) with check (true);
+create policy package_cpe on package for update to cairn_scoped
+    using (cpe_vendor is null and cpe_product is null)
+    with check (cpe_vendor is not null and cpe_product is not null);
 
 -- 3. Items that are software ------------------------------------------------------------------------------------------
 
@@ -305,16 +314,19 @@ $$;
 -- node or configuration that is negated), as a CPE product and one interval of versions in the scheme `generic`:
 -- - a CPE name with a version (`cpe:2.3:a:apache:log4j:2.14.1:...`): that version only (its update, `sp1`, is not
 --   read: the safe side);
--- - else (`*`, `-`, or a version longer than 256 characters): from `versionStartIncluding` (or `versionStartExcluding`, taken as including: the safe side),
---   to before `versionEndExcluding`, or up to and with `versionEndIncluding`; no bound given is every version.
+-- - else (`*`, `-`, or a version longer than 256 characters): from `versionStartIncluding`, or from after
+--   `versionStartExcluding` (`introduced_excluded`), to before `versionEndExcluding`, or up to and with
+--   `versionEndIncluding`; no bound given is every version.
 -- The other parts of a configuration (the platform an application runs on, `vulnerable` false) are left out: a
 -- match by CPE is less exact. A bound longer than 256 characters is left out (a wider interval). At most 200
 -- configurations of 200 nodes, and 10,000 matches in all.
 create function vuln.nvd_matches(d jsonb)
-returns table (vendor text, product text, introduced text, fixed text, last_affected text)
+returns table (vendor text, product text, introduced text, introduced_excluded boolean, fixed text,
+               last_affected text)
 language sql immutable parallel safe as $$
     select distinct x.vendor, x.product,
            case when x.version is not null then x.version else coalesce(x.start_in, x.start_ex) end,
+           x.version is null and x.start_in is null and x.start_ex is not null,
            case when x.version is null then x.end_ex end,
            case when x.version is not null then x.version when x.end_ex is null then x.end_in end
     from (
@@ -462,7 +474,8 @@ begin
         where a.feed = imp.feed and a.doc_key = t.doc_key;
 
         with matched as materialized (
-            select t.doc_key, v.id as vuln_id, m.vendor, m.product, m.introduced, m.fixed, m.last_affected
+            select t.doc_key, v.id as vuln_id, m.vendor, m.product, m.introduced, m.introduced_excluded, m.fixed,
+                   m.last_affected
             from jsonb_to_recordset(v_todo) t(doc_key text, doc jsonb, withdrawn boolean)
             join vulnerability v on v.code = t.doc_key
             cross join lateral vuln.nvd_matches(t.doc) m
@@ -474,8 +487,9 @@ begin
                    p.vendor, p.product
             from (select distinct m.doc_key, m.vuln_id, m.vendor, m.product from matched m) p
             returning affected.id, affected.doc_key, affected.cpe_vendor, affected.cpe_product)
-        insert into affected_range (affected_id, scheme, introduced, fixed, last_affected, key_rev, readable)
-        select i.id, 'generic', m.introduced, m.fixed, m.last_affected, 0, false
+        insert into affected_range (affected_id, scheme, introduced, introduced_excluded, fixed, last_affected,
+                                    key_rev, readable)
+        select i.id, 'generic', m.introduced, m.introduced_excluded, m.fixed, m.last_affected, 0, false
         from ins i
         join matched m on m.doc_key = i.doc_key and m.vendor = i.cpe_vendor and m.product = i.cpe_product;
 
@@ -562,12 +576,13 @@ begin
 end $$;
 
 -- Replaces vuln.match_versions of migration 0046: a package with a CPE product is also matched with the statements
--- of that product (NVD), and such a match is less exact (`exact` false). Otherwise the same.
+-- of that product (NVD), and such a match is less exact (`exact` false); a range whose `introduced` is excluded
+-- (NVD `versionStartExcluding`) does not hold that version. Otherwise the same.
 -- Matches every version of the packages in the work table vuln_todo_package with the statements of the feeds that
 -- name the package (same ecosystem, namespace, name and distro), and replaces their rows in version_match. For each
 -- version, statement and range: the key of the version in the scheme of the range (the stored key when it is the
 -- scheme of the package); the version is in the range when its key is at or above `introduced`, below `fixed` and at
--- or below `last_affected`. Per version, vulnerability and feed:
+-- or below `last_affected` (above `introduced` when it is excluded). Per version, vulnerability and feed:
 -- - `affected` when a range of an `affected` statement holds it;
 -- - else `to_check` when an `affected` statement cannot say: the version has no key in the scheme of a range, a
 --   range cannot be read, or the statement has no range at all. Never "safe";
@@ -600,7 +615,8 @@ begin
                r.id as range_id,
                r.scheme, r.fixed, r.fixed_key,
                case when r.id is null or not r.readable or k.vk is null then null
-                    else (r.introduced_key is null or k.vk >= r.introduced_key)
+                    else (r.introduced_key is null or k.vk > r.introduced_key
+                          or (k.vk = r.introduced_key and not r.introduced_excluded))
                          and (r.fixed_key is null or k.vk < r.fixed_key)
                          and (r.last_key is null or k.vk <= r.last_key) end as hit
         from statement s
