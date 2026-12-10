@@ -492,10 +492,13 @@ class Exposure(BaseModel):
     to_check: bool = Field(description="The version cannot be compared with the feed: check it, it is not safe")
     exact: bool = Field(description="False when every reason is a less exact match")
     reasons: list[ExposureReason] = Field(description="While it is open: the versions that make it")
-    decision: ExposureDecision | None = Field(description="The decision of a person that applies now; null for none")
+    decision: ExposureDecision | None = Field(
+        default=None, description="The decision of a person that applies now; null for none"
+    )
     may_decide: bool = Field(
+        default=False,
         description="You may record or revoke a decision on this item (the right to update it and write access to"
-        " its organization)"
+        " its organization)",
     )
 
 
@@ -511,15 +514,18 @@ class CiVulnerabilities(BaseModel):
     ci_id: uuid.UUID
     dependencies: bool
     state: Literal["open", "closed", "all"]
-    decision: Literal["open", "dismissed", "all"]
+    decision: Literal["open", "dismissed", "all"] = Field(
+        default="open", description="Which exposures, by the decision that applies: the filter `decision`"
+    )
     hidden_dependencies: int = Field(
         description="Items it depends on that belong to organizations you may not read: counted, never read"
     )
     open: int = Field(description="Open exposures in the answer (all pages)")
     to_check: int = Field(description="Of them, exposures to check")
     dismissed: int = Field(
+        default=0,
         description="Open exposures decided not affected or false positive (in the answer only with `decision`"
-        " `dismissed` or `all`)"
+        " `dismissed` or `all`)",
     )
     total: int
     limit: int
@@ -615,8 +621,9 @@ class RankedVulnerability(BaseModel):
     items: int = Field(description="Exposed items you may read")
     to_check: int = Field(description="Of them, items whose version cannot be compared: to check")
     accepted: int = Field(
+        default=0,
         description="Of them, items with an accepted risk or a mitigation; when it is every item, the vulnerability"
-        " ranks after the others"
+        " ranks after the others",
     )
     reach_criticality: Criticality | None = Field(
         description="The highest business criticality the exposed items reach (themselves and what their failure"
@@ -635,7 +642,9 @@ class VulnerabilityPage(BaseModel):
     items_exposed: int = Field(description="Items you may read that have at least one of them")
     limit: int
     offset: int
-    decision: Literal["open", "dismissed", "all"]
+    decision: Literal["open", "dismissed", "all"] = Field(
+        default="open", description="Which exposures, by the decision that applies: the filter `decision`"
+    )
     reach_computed_at: datetime | None = Field(
         description="When the reach of the exposed items was computed (the oldest); live items are counted anyway"
     )
@@ -711,10 +720,11 @@ class VulnerabilityDetail(BaseModel):
         description="Items you may read with an open exposure, without those decided not affected or false positive"
     )
     to_check: int
-    accepted: int = Field(description="Of them, items with an accepted risk or a mitigation")
+    accepted: int = Field(default=0, description="Of them, items with an accepted risk or a mitigation")
     dismissed: int = Field(
+        default=0,
         description="Items decided not affected or false positive: not in the other counts, the criticality or the"
-        " business services"
+        " business services",
     )
     organizations: list[OrganizationCount] = Field(description="The organizations of the exposed items")
     reach_criticality: Criticality | None = Field(
@@ -746,8 +756,10 @@ class ExposedItem(BaseModel):
     to_check: bool
     exact: bool
     reasons: list[ExposureReason] = Field(description="The versions that make it, with the first fixed version")
-    decision: ExposureDecision | None = Field(description="The decision of a person that applies now; null for none")
-    may_decide: bool = Field(description="You may record or revoke a decision on this item")
+    decision: ExposureDecision | None = Field(
+        default=None, description="The decision of a person that applies now; null for none"
+    )
+    may_decide: bool = Field(default=False, description="You may record or revoke a decision on this item")
     reach_criticality: Criticality | None = Field(
         description="The highest criticality its failure reaches among the items you may read (the item included)"
     )
@@ -759,7 +771,9 @@ class ExposedPage(BaseModel):
     total: int
     limit: int
     offset: int
-    decision: Literal["open", "dismissed", "all"]
+    decision: Literal["open", "dismissed", "all"] = Field(
+        default="open", description="Which exposures, by the decision that applies: the filter `decision`"
+    )
     items: list[ExposedItem]
 
 

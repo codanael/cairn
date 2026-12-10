@@ -997,9 +997,21 @@ export type CiVulnerabilities = {
      */
     ci_id: string;
     /**
+     * Decision
+     *
+     * Which exposures, by the decision that applies: the filter `decision`
+     */
+    decision?: 'open' | 'dismissed' | 'all';
+    /**
      * Dependencies
      */
     dependencies: boolean;
+    /**
+     * Dismissed
+     *
+     * Open exposures decided not affected or false positive (in the answer only with `decision` `dismissed` or `all`)
+     */
+    dismissed?: number;
     /**
      * Feeds
      */
@@ -1455,6 +1467,118 @@ export type ContactVersion = {
 };
 
 /**
+ * Decision
+ *
+ * A decision of a person on a vulnerability for an item, and what became of it.
+ */
+export type Decision = {
+    ci: DecisionItem;
+    /**
+     * Code
+     *
+     * The vulnerability
+     */
+    code: string;
+    /**
+     * Decided At
+     */
+    decided_at: string;
+    /**
+     * Decided By
+     */
+    decided_by: string;
+    /**
+     * Expires At
+     *
+     * After it the decision no longer applies
+     */
+    expires_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Justification
+     *
+     * For `not_affected`: why (the CycloneDX VEX list)
+     */
+    justification: 'code_not_present' | 'code_not_reachable' | 'requires_configuration' | 'requires_dependency' | 'requires_environment' | 'protected_by_compiler' | 'protected_at_runtime' | 'protected_at_perimeter' | 'protected_by_mitigating_control' | null;
+    /**
+     * May Revoke
+     *
+     * You may revoke it
+     */
+    may_revoke: boolean;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Revoked At
+     */
+    revoked_at: string | null;
+    /**
+     * Revoked By
+     */
+    revoked_by: string | null;
+    /**
+     * State
+     *
+     * `in_force`: it applies now; `replaced`: a newer decision applies, or the item moved to another organization; `expired`: its end date passed; `revoked`
+     */
+    state: 'in_force' | 'replaced' | 'expired' | 'revoked';
+    /**
+     * Status
+     *
+     * `not_affected`, `false_positive`: left out of the open lists; `mitigated`, `risk_accepted`: in the lists, lower, until `expires_at`; `confirmed`: the item is affected
+     */
+    status: 'not_affected' | 'false_positive' | 'mitigated' | 'risk_accepted' | 'confirmed';
+};
+
+/**
+ * DecisionCreate
+ *
+ * A decision on a vulnerability for one or more items. Each item is checked on its own; nothing is recorded
+ * unless every item passes.
+ */
+export type DecisionCreate = {
+    /**
+     * Ci Ids
+     *
+     * The items, each with an open exposure
+     */
+    ci_ids: Array<string>;
+    /**
+     * Expires At
+     *
+     * When the decision ends: required for `risk_accepted` and `mitigated`; in the future, at most one year away
+     */
+    expires_at?: string | null;
+    /**
+     * Id
+     *
+     * The CVE id (`CVE-2021-44228`), or the id of an advisory
+     */
+    id: string;
+    /**
+     * Justification
+     *
+     * Required for `not_affected`, and only for it
+     */
+    justification?: 'code_not_present' | 'code_not_reachable' | 'requires_configuration' | 'requires_dependency' | 'requires_environment' | 'protected_by_compiler' | 'protected_at_runtime' | 'protected_at_perimeter' | 'protected_by_mitigating_control' | null;
+    /**
+     * Note
+     *
+     * Why, in words. Required
+     */
+    note: string;
+    /**
+     * Status
+     */
+    status: 'not_affected' | 'false_positive' | 'mitigated' | 'risk_accepted' | 'confirmed';
+};
+
+/**
  * DecisionIn
  */
 export type DecisionIn = {
@@ -1470,6 +1594,70 @@ export type DecisionIn = {
      * `link` to the item `ci_id`, `create` a new item, `ignore` the record, or `clear` the decision
      */
     decision: 'link' | 'create' | 'ignore' | 'clear';
+};
+
+/**
+ * DecisionItem
+ */
+export type DecisionItem = {
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * The organization of the item when the decision was made
+     */
+    organization_id: string;
+    /**
+     * Organization Name
+     */
+    organization_name: string | null;
+};
+
+/**
+ * DecisionPage
+ */
+export type DecisionPage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<Decision>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * DecisionRevoke
+ */
+export type DecisionRevoke = {
+    /**
+     * Ids
+     *
+     * The decisions to revoke
+     */
+    ids: Array<number>;
 };
 
 /**
@@ -1830,6 +2018,10 @@ export type ExposedItem = {
      */
     contact: ExposedContact | null;
     /**
+     * The decision of a person that applies now; null for none
+     */
+    decision?: ExposureDecision | null;
+    /**
      * Exact
      */
     exact: boolean;
@@ -1837,6 +2029,12 @@ export type ExposedItem = {
      * Id
      */
     id: number;
+    /**
+     * May Decide
+     *
+     * You may record or revoke a decision on this item
+     */
+    may_decide?: boolean;
     /**
      * Opened At
      */
@@ -1872,6 +2070,12 @@ export type ExposedPage = {
      */
     code: string;
     /**
+     * Decision
+     *
+     * Which exposures, by the decision that applies: the filter `decision`
+     */
+    decision?: 'open' | 'dismissed' | 'all';
+    /**
      * Items
      */
     items: Array<ExposedItem>;
@@ -1905,6 +2109,10 @@ export type Exposure = {
      */
     closed_at: string | null;
     /**
+     * The decision of a person that applies now; null for none
+     */
+    decision?: ExposureDecision | null;
+    /**
      * Depth
      *
      * 0: the item itself; else how many steps of its dependencies away
@@ -1920,6 +2128,12 @@ export type Exposure = {
      * Id
      */
     id: number;
+    /**
+     * May Decide
+     *
+     * You may record or revoke a decision on this item (the right to update it and write access to its organization)
+     */
+    may_decide?: boolean;
     /**
      * Opened At
      */
@@ -1937,6 +2151,48 @@ export type Exposure = {
      */
     to_check: boolean;
     vulnerability: VulnerabilityInfo;
+};
+
+/**
+ * ExposureDecision
+ *
+ * The decision of a person that applies to an exposure now.
+ */
+export type ExposureDecision = {
+    /**
+     * Decided At
+     */
+    decided_at: string;
+    /**
+     * Decided By
+     */
+    decided_by: string;
+    /**
+     * Expires At
+     *
+     * After it the decision no longer applies
+     */
+    expires_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Justification
+     *
+     * For `not_affected`: why (the CycloneDX VEX list)
+     */
+    justification: 'code_not_present' | 'code_not_reachable' | 'requires_configuration' | 'requires_dependency' | 'requires_environment' | 'protected_by_compiler' | 'protected_at_runtime' | 'protected_at_perimeter' | 'protected_by_mitigating_control' | null;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Status
+     *
+     * `not_affected`, `false_positive`: left out of the open lists; `mitigated`, `risk_accepted`: in the lists, lower, until `expires_at`; `confirmed`: the item is affected
+     */
+    status: 'not_affected' | 'false_positive' | 'mitigated' | 'risk_accepted' | 'confirmed';
 };
 
 /**
@@ -5268,6 +5524,12 @@ export type ProductModelRef = {
  */
 export type RankedVulnerability = {
     /**
+     * Accepted
+     *
+     * Of them, items with an accepted risk or a mitigation; when it is every item, the vulnerability ranks after the others
+     */
+    accepted?: number;
+    /**
      * Code
      */
     code: string;
@@ -6681,6 +6943,38 @@ export type SetByHand = {
 };
 
 /**
+ * SeverityCounts
+ */
+export type SeverityCounts = {
+    /**
+     * Critical
+     */
+    critical: number;
+    /**
+     * High
+     */
+    high: number;
+    /**
+     * Low
+     */
+    low: number;
+    /**
+     * Medium
+     */
+    medium: number;
+    /**
+     * None
+     */
+    none: number;
+    /**
+     * Unknown
+     *
+     * Vulnerabilities with no severity
+     */
+    unknown: number;
+};
+
+/**
  * SinglePointOfFailure
  */
 export type SinglePointOfFailure = {
@@ -7535,6 +7829,72 @@ export type TeamSummary = {
 };
 
 /**
+ * Trend
+ *
+ * The open exposures per day (UTC), counted every night.
+ */
+export type Trend = {
+    /**
+     * Days
+     */
+    days: Array<TrendDay>;
+    /**
+     * First Day
+     *
+     * The first day counted for these organizations; null: none yet
+     */
+    first_day: string | null;
+    /**
+     * Last Day
+     */
+    last_day: string | null;
+};
+
+/**
+ * TrendDay
+ */
+export type TrendDay = {
+    /**
+     * Closed
+     *
+     * Exposures closed that day
+     */
+    closed: number;
+    /**
+     * Day
+     */
+    day: string;
+    /**
+     * Dismissed
+     *
+     * Open exposures decided not affected or false positive
+     */
+    dismissed: number;
+    /**
+     * Kev
+     *
+     * Of them, known exploited
+     */
+    kev: number;
+    /**
+     * Open
+     *
+     * Open exposures (pairs of item and vulnerability) at the end of the day, without those decided not affected or false positive
+     */
+    open: number;
+    /**
+     * Opened
+     *
+     * Exposures opened that day
+     */
+    opened: number;
+    /**
+     * Of them, per severity
+     */
+    severity: SeverityCounts;
+};
+
+/**
  * UniquenessRule
  */
 export type UniquenessRule = {
@@ -7852,6 +8212,12 @@ export type VersionCount = {
  */
 export type VulnerabilityDetail = {
     /**
+     * Accepted
+     *
+     * Of them, items with an accepted risk or a mitigation
+     */
+    accepted?: number;
+    /**
      * Aliases
      */
     aliases: Array<string>;
@@ -7868,6 +8234,12 @@ export type VulnerabilityDetail = {
      */
     cvss_vector: string | null;
     /**
+     * Dismissed
+     *
+     * Items decided not affected or false positive: not in the other counts, the criticality or the business services
+     */
+    dismissed?: number;
+    /**
      * Epss As Of
      */
     epss_as_of: string | null;
@@ -7882,7 +8254,7 @@ export type VulnerabilityDetail = {
     /**
      * Exposed Items
      *
-     * Items you may read with an open exposure
+     * Items you may read with an open exposure, without those decided not affected or false positive
      */
     exposed_items: number;
     /**
@@ -8058,6 +8430,12 @@ export type VulnerabilityLink = {
  * reached, the EPSS score, the CVSS score and the number of items.
  */
 export type VulnerabilityPage = {
+    /**
+     * Decision
+     *
+     * Which exposures, by the decision that applies: the filter `decision`
+     */
+    decision?: 'open' | 'dismissed' | 'all';
     /**
      * Feeds
      */
@@ -9817,6 +10195,12 @@ export type CiVulnerabilitiesData = {
          * Open or closed exposures, or all
          */
         state?: 'open' | 'closed' | 'all';
+        /**
+         * Decision
+         *
+         * `open`: without the exposures decided not affected or false positive; `dismissed`: only those; `all`: every one
+         */
+        decision?: 'open' | 'dismissed' | 'all';
         /**
          * Limit
          */
@@ -17900,6 +18284,12 @@ export type ListVulnerabilitiesData = {
          */
         q?: string | null;
         /**
+         * Decision
+         *
+         * `open`: without the exposures decided not affected or false positive; `dismissed`: only those; `all`: every one
+         */
+        decision?: 'open' | 'dismissed' | 'all';
+        /**
          * Limit
          */
         limit?: number;
@@ -17940,6 +18330,214 @@ export type ListVulnerabilitiesResponses = {
 };
 
 export type ListVulnerabilitiesResponse = ListVulnerabilitiesResponses[keyof ListVulnerabilitiesResponses];
+
+export type ListDecisionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Id
+         *
+         * Only the decisions on this vulnerability (a CVE id or the id of an advisory)
+         */
+        id?: string | null;
+        /**
+         * Ci Id
+         *
+         * Only the decisions on this item
+         */
+        ci_id?: string | null;
+        /**
+         * Organization
+         *
+         * Only the exposed items of this organization (the organizations you may read only)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the items of its sub-organizations, at any depth
+         */
+        include_sub_organizations?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/vulnerabilities/decisions';
+};
+
+export type ListDecisionsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such vulnerability
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListDecisionsError = ListDecisionsErrors[keyof ListDecisionsErrors];
+
+export type ListDecisionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DecisionPage;
+};
+
+export type ListDecisionsResponse = ListDecisionsResponses[keyof ListDecisionsResponses];
+
+export type DecideVulnerabilityData = {
+    body: DecisionCreate;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/vulnerabilities/decisions';
+};
+
+export type DecideVulnerabilityErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * You may not update one of the items (class right `update` and write access to its organization)
+     */
+    403: unknown;
+    /**
+     * No such vulnerability, or an item or decision outside the organizations you may read
+     */
+    404: unknown;
+    /**
+     * The decision breaks a rule (a justification, a note, an end date, an open exposure)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DecideVulnerabilityResponses = {
+    /**
+     * Response Decide Vulnerability
+     *
+     * Successful Response
+     */
+    201: Array<Decision>;
+};
+
+export type DecideVulnerabilityResponse = DecideVulnerabilityResponses[keyof DecideVulnerabilityResponses];
+
+export type RevokeDecisionsData = {
+    body: DecisionRevoke;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/vulnerabilities/decisions/revoke';
+};
+
+export type RevokeDecisionsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * You may not update one of the items (class right `update` and write access to its organization)
+     */
+    403: unknown;
+    /**
+     * No such vulnerability, or an item or decision outside the organizations you may read
+     */
+    404: unknown;
+    /**
+     * The decision breaks a rule (a justification, a note, an end date, an open exposure)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RevokeDecisionsResponses = {
+    /**
+     * Response Revoke Decisions
+     *
+     * Successful Response
+     */
+    200: Array<Decision>;
+};
+
+export type RevokeDecisionsResponse = RevokeDecisionsResponses[keyof RevokeDecisionsResponses];
 
 export type VulnerabilityDetailData = {
     body?: never;
@@ -18036,6 +18634,12 @@ export type VulnerabilityExposedData = {
          */
         status?: 'all' | 'affected' | 'to_check' | 'exact';
         /**
+         * Decision
+         *
+         * `open`: without the exposures decided not affected or false positive; `dismissed`: only those; `all`: every one
+         */
+        decision?: 'open' | 'dismissed' | 'all';
+        /**
          * Limit
          */
         limit?: number;
@@ -18080,6 +18684,62 @@ export type VulnerabilityExposedResponses = {
 };
 
 export type VulnerabilityExposedResponse = VulnerabilityExposedResponses[keyof VulnerabilityExposedResponses];
+
+export type VulnerabilityTrendData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Organization
+         *
+         * Only the exposed items of this organization (the organizations you may read only)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the items of its sub-organizations, at any depth
+         */
+        include_sub_organizations?: boolean;
+        /**
+         * Days
+         *
+         * How many days, up to the last one counted
+         */
+        days?: number;
+    };
+    url: '/vulnerabilities/trend';
+};
+
+export type VulnerabilityTrendErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type VulnerabilityTrendError = VulnerabilityTrendErrors[keyof VulnerabilityTrendErrors];
+
+export type VulnerabilityTrendResponses = {
+    /**
+     * Successful Response
+     */
+    200: Trend;
+};
+
+export type VulnerabilityTrendResponse = VulnerabilityTrendResponses[keyof VulnerabilityTrendResponses];
 
 export type GetWriteScopeData = {
     body?: never;

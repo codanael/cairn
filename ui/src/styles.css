@@ -152,3 +152,10 @@ th[aria-sort=descending] button.sort::after { content: ' ▼'; font-size: 0.75em
   .graph-canvas .viewport { transform: none !important; }
   .graph-canvas .node a text { fill: var(--ink); text-decoration: none; }
 }
+
+/* The trend of open exposures (ADR 0045): it shrinks with the page. */
+svg.trend {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}

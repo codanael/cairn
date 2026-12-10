@@ -1807,6 +1807,8 @@
             "type": "string"
           },
           "decision": {
+            "default": "open",
+            "description": "Which exposures, by the decision that applies: the filter `decision`",
             "enum": [
               "open",
               "dismissed",
@@ -1820,6 +1822,7 @@
             "type": "boolean"
           },
           "dismissed": {
+            "default": 0,
             "description": "Open exposures decided not affected or false positive (in the answer only with `decision` `dismissed` or `all`)",
             "title": "Dismissed",
             "type": "integer"
@@ -1879,11 +1882,9 @@
           "ci_id",
           "dependencies",
           "state",
-          "decision",
           "hidden_dependencies",
           "open",
           "to_check",
-          "dismissed",
           "total",
           "limit",
           "offset",
@@ -3520,6 +3521,7 @@
             "type": "integer"
           },
           "may_decide": {
+            "default": false,
             "description": "You may record or revoke a decision on this item",
             "title": "May Decide",
             "type": "boolean"
@@ -3585,8 +3587,6 @@
           "to_check",
           "exact",
           "reasons",
-          "decision",
-          "may_decide",
           "reach_criticality",
           "service_criticality"
         ],
@@ -3600,6 +3600,8 @@
             "type": "string"
           },
           "decision": {
+            "default": "open",
+            "description": "Which exposures, by the decision that applies: the filter `decision`",
             "enum": [
               "open",
               "dismissed",
@@ -3633,7 +3635,6 @@
           "total",
           "limit",
           "offset",
-          "decision",
           "items"
         ],
         "title": "ExposedPage",
@@ -3701,6 +3702,7 @@
             "type": "integer"
           },
           "may_decide": {
+            "default": false,
             "description": "You may record or revoke a decision on this item (the right to update it and write access to its organization)",
             "title": "May Decide",
             "type": "boolean"
@@ -3737,9 +3739,7 @@
           "close_reason",
           "to_check",
           "exact",
-          "reasons",
-          "decision",
-          "may_decide"
+          "reasons"
         ],
         "title": "Exposure",
         "type": "object"
@@ -9450,6 +9450,7 @@
         "description": "A vulnerability with open exposures, and what gives it its place in the ranking.",
         "properties": {
           "accepted": {
+            "default": 0,
             "description": "Of them, items with an accepted risk or a mitigation; when it is every item, the vulnerability ranks after the others",
             "title": "Accepted",
             "type": "integer"
@@ -9633,7 +9634,6 @@
           "epss_percentile",
           "items",
           "to_check",
-          "accepted",
           "reach_criticality",
           "service_criticality"
         ],
@@ -14298,6 +14298,7 @@
         "description": "One vulnerability, as the CVE page shows it.",
         "properties": {
           "accepted": {
+            "default": 0,
             "description": "Of them, items with an accepted risk or a mitigation",
             "title": "Accepted",
             "type": "integer"
@@ -14336,6 +14337,7 @@
             "title": "Cvss Vector"
           },
           "dismissed": {
+            "default": 0,
             "description": "Items decided not affected or false positive: not in the other counts, the criticality or the business services",
             "title": "Dismissed",
             "type": "integer"
@@ -14568,8 +14570,6 @@
           "feeds",
           "exposed_items",
           "to_check",
-          "accepted",
-          "dismissed",
           "organizations",
           "reach_criticality",
           "impacted",
@@ -14762,6 +14762,8 @@
         "description": "The vulnerabilities of the items you may read, ranked: known exploited first, then the business criticality\nreached, the EPSS score, the CVSS score and the number of items.",
         "properties": {
           "decision": {
+            "default": "open",
+            "description": "Which exposures, by the decision that applies: the filter `decision`",
             "enum": [
               "open",
               "dismissed",
@@ -14821,7 +14823,6 @@
           "items_exposed",
           "limit",
           "offset",
-          "decision",
           "reach_computed_at",
           "feeds",
           "items"
