@@ -95,7 +95,11 @@ def test_e2e_a_person_reads_a_held_run_with_an_error_approves_it_and_follows_its
     assert code == 201, made
     rows = [{"record_type": "host", "target": "identity", "may_create": True}]
     assert _call(base_url, "PUT", f"/sources/{CODE}/mapping", {"rows": rows})[0] == 200
-    records = [_host("E2E-RUN-1", "e2e-run-1"), _host("E2E-RUN-2", "e2e-run-2"), _host("E2E-RUN-3", "e2e-kiosk", "kiosk")]
+    records = [
+        _host("E2E-RUN-1", "e2e-run-1"),
+        _host("E2E-RUN-2", "e2e-run-2"),
+        _host("E2E-RUN-3", "e2e-kiosk", "kiosk"),
+    ]
     held = _send(base_url, records)
     _work(demo_database)
     assert _state(demo_database, held) == "planned"
