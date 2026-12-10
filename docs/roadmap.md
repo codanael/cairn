@@ -222,7 +222,10 @@ items come after 2.2 and before 2.4.
   schedule per source, and `party.sync_parties` for people, teams and
   memberships
   ([ADR 0035](adr/0035-reconciliation-connector-toolkit-and-party-sync.md)).
-  Part 2 (the LDAP connector) waits for the owner's choice of library.
+  Part 2 done: the connector `ldap` (people, teams and memberships, keyed
+  by `entryUUID` or `objectGUID`, TLS checked, paged searches), with the
+  library `ldap3`, no migration
+  ([ADR 0040](adr/0040-reconciliation-ldap-connector.md)).
 - 4.6 vCenter connector (tested with `vcsim`) [Ready-made collectors].
   Waits for the owner: `pyvmomi` and the `vcsim` binary in the check image.
 - 4.7 OpenShift connector [Ready-made collectors].
@@ -238,8 +241,7 @@ items come after 2.2 and before 2.4.
   sent by hand and not imported within 24 hours are cancelled by a daily
   job, and running a schedule by hand needs an administrator.
 
-Phase 4 status: done except 4.5 part 2 (LDAP) and 4.6 (vCenter), which wait
-for the owner (new dependencies and the check image).
+Phase 4 status: done except 4.6 (vCenter).
 
 Tanium, Qualys and Jira Assets connectors come after this roadmap, when the
 owner has access details.

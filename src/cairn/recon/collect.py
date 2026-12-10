@@ -20,21 +20,29 @@ from cairn.recon.sdk import Connector, Plan, Record, SinkError
 # the first row back.
 Call = Callable[[str, str, Mapping[str, object]], object]
 
-# Modules whose import registers built-in connectors (`register_connector`). A connector module adds itself here.
-CONNECTOR_MODULES: tuple[str, ...] = ("cairn.recon.openshift",)
+# Modules whose import registers built-in connectors (`register_builtin`). A connector module adds itself here.
+CONNECTOR_MODULES: tuple[str, ...] = ("cairn.recon.openshift", "cairn.recon.ldap")
 
+_BUILTIN: dict[str, Callable[[], Connector]] = {}
 _CONNECTORS: dict[str, Callable[[], Connector]] = {}
 
 
+def register_builtin(name: str, factory: Callable[[], Connector]) -> None:
+    """Make the built-in connector `name` known to the worker (a module of `CONNECTOR_MODULES` calls it once, when it
+    is imported). A connector registered with `register_connector` under the same name comes first."""
+    _BUILTIN.setdefault(name, factory)
+
+
 def register_connector(name: str, factory: Callable[[], Connector]) -> None:
-    """Make the connector `name` (the `connector` of a source) known to the worker. A name is registered once."""
+    """Make the connector `name` (the `connector` of a source) known to the worker, before a built-in connector of the
+    same name (tests). A name is registered once."""
     if name in _CONNECTORS:
         raise ValueError(f"connector {name!r} is already registered")
     _CONNECTORS[name] = factory
 
 
 def unregister_connector(name: str) -> None:
-    """Forget the connector `name` (tests)."""
+    """Forget the connector `name` registered with `register_connector` (tests); a built-in connector stays."""
     _CONNECTORS.pop(name, None)
 
 
@@ -42,7 +50,7 @@ def find_connector(name: str) -> Connector | None:
     """A new instance of the connector `name`, or None when the worker has no such connector."""
     for module in CONNECTOR_MODULES:
         importlib.import_module(module)
-    factory = _CONNECTORS.get(name)
+    factory = _CONNECTORS.get(name) or _BUILTIN.get(name)
     return None if factory is None else factory()
 
 

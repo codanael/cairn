@@ -144,7 +144,7 @@ A built-in connector runs in the worker, with no HTTP and no token
 
 1. Register it in a module of `cairn.recon` and add that module to
    `CONNECTOR_MODULES` of `cairn.recon.collect`:
-   `register_connector("ldap", LdapConnector)`.
+   `register_builtin("ldap", LdapConnector)`.
 2. An administrator adds a source of the kind `connector` that names it,
    with a subject, its settings and the **name** of its secret:
    `{"settings": {"url": "ldaps://dir.internal", "schedule": "0 2 * * *"},
@@ -233,7 +233,74 @@ The third rule reads the label as the name or path of an organization. The
 platform, nodes, images and other namespaces get the organization of the
 source.
 
-## 8. Software lists (SBOMs and packages)
+## 8. The LDAP connector
+
+The built-in connector `ldap` reads the people and teams of one directory
+(OpenLDAP or Active Directory) and sends them to the party module (section
+3). Add one source of the kind `connector` per directory. Decisions:
+[ADR 0040](adr/0040-reconciliation-ldap-connector.md).
+
+Access: an account that may read the people and groups (`bind_dn`). Its
+password is the secret of the source (`secret_name`). The connector uses
+`ldaps://`, or `ldap://` with StartTLS. It always checks TLS (the CA file,
+and the host name in the certificate), follows no referral, reads in pages,
+and logs counts only: never a name, an address or a DN.
+
+Settings:
+
+| Setting | Meaning |
+|---|---|
+| `url` | The directory, `ldaps://dir.example.internal` (port 636) or `ldap://dir.example.internal` (port 389, with StartTLS). Required. |
+| `base_dn` | Where people and teams are, `dc=example,dc=internal`. Required. |
+| `bind_dn` | The account that reads. Without it, the bind is anonymous. |
+| `ca_file` | A CA file to check the certificate of the directory. Default: the CA certificates of the system. |
+| `start_tls` | For `ldap://` only. Default true; false only for a directory on this machine (tests). |
+| `directory_type` | `openldap` (default) or `active_directory`: the defaults below. |
+| `people_base`, `people_filter` | Where and which entries are people. Default: `base_dn`; `(objectClass=inetOrgPerson)`, or `(&(objectCategory=person)(objectClass=user))` for Active Directory. |
+| `teams_base`, `teams_filter` | Where and which entries are teams. Default: `base_dn`; `groupOfNames`, `groupOfUniqueNames` and `posixGroup`, or `(objectClass=group)` for Active Directory. |
+| `key_attribute` | `entryUUID` (default) or `objectGUID` (default for Active Directory). |
+| `attributes` | Other attribute names for the fields `name`, `username`, `email`, `department`, `manager` and `team_name`, for example `{"name": "displayName"}`. |
+| `page_size` | Entries per page. Default 500. |
+| `timeout` | Seconds, from 1 to 600. Default 60. |
+| `schedule` | Cron (UTC), as for any connector. |
+
+Default attributes: `cn`, `uid`, `mail`, `departmentNumber` and `manager`
+(OpenLDAP); `displayName`, `sAMAccountName`, `mail`, `department` and
+`manager` (Active Directory). A team's name is its `cn`.
+
+Records (all sent in full):
+
+| Type | Key | Payload |
+|---|---|---|
+| `person` | `entryUUID` or `objectGUID`, as a UUID in lower case | `name`, `username`, `email`, `department`, `ou`, `manager` (the key of the manager's record), `active` (Active Directory: false for a disabled account) |
+| `team` | the same | `name`, `ou` |
+| `membership` | `<team key>/<person key>` | `team`, `person`, `role` (`member`) |
+
+- `ou` holds the organizational units of the DN from the top down:
+  `uid=ann,ou=nurses,ou=health,dc=example` gives `health/nurses`.
+- Members come from `member` and `uniqueMember` (DNs) and `memberUid`
+  (user names). A member that is not a person of the people filter (a
+  nested group, for example) is left out.
+- An entry without a key is left out.
+
+**Owner.** Owner rules of the source on `department` or `ou` give the
+organization of a person or a team, for example:
+
+```json
+{"rules": [
+  {"from_field": "ou", "match": "prefix", "value": "health", "organization_id": "<Health>"},
+  {"from_field": "department", "match": "org_path"}
+]}
+```
+
+Else a new person or team gets the organization of the source.
+
+**Teams that hold a grant.** The source keeps the role `importer`. With the
+check of writes on, it cannot change the members of a team that holds an
+access grant: the record shows an error, and an administrator makes the
+change by hand.
+
+## 9. Software lists (SBOMs and packages)
 
 A source can say what software an item has. Records of the types `sbom` and
 `packages` go to the `vuln` module: they do not use the mapping and never
@@ -269,11 +336,12 @@ The subject is one of:
 - People upload an SBOM on the item page: that is the built-in source
   `sbom-upload`, not a connector.
 
-## 9. Checklist
+## 10. Checklist
 
 - The key of a record never changes.
 - `record_types` lists only the types you send in full.
 - No password, token, personal data or payload in a log or an error text.
 - No call leaves the site: a connector talks to an internal system.
 - A test runs the connector against a list of records or a fake server
-  (see `tests/test_recon_sdk.py` and `tests/test_recon_openshift.py`).
+  (see `tests/test_recon_sdk.py`, `tests/test_recon_openshift.py` and
+  `tests/test_recon_ldap.py`).
