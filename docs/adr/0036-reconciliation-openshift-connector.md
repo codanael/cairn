@@ -52,6 +52,9 @@ worker. No new dependency (ADR 0004).
 - Pods are read to find image digests: on a large cluster the job reads
   every pod once per run, in pages.
 - Bare pods, Jobs and CronJobs are not workloads here.
+- Node names do not carry the cluster name, so a node can match the VM of
+  vCenter by host name. Two clusters with the same node names in one
+  organization share these items.
 - Undo: delete the module `cairn.recon.openshift` and its entry in
   `CONNECTOR_MODULES`. Sources of this connector then fail with "this
   worker has no connector named openshift".
