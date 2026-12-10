@@ -38,6 +38,7 @@ import sys
 import tempfile
 import urllib.parse
 import zipfile
+import zlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -55,6 +56,7 @@ EPSS_URL = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
 OSV_ECOSYSTEMS = {"osv-maven": "Maven", "osv-pypi": "PyPI", "osv-npm": "npm", "osv-go": "Go"}
 DEFAULT_FEEDS = ("osv-maven", "osv-pypi", "osv-npm", "kev", "epss")
 MAX_ALL_ZIP = 4 * 1024**3  # bytes of one all.zip of OSV
+MAX_ALL_UNPACKED = 16 * 1024**3  # bytes of all the documents of one all.zip (a zip bomb stops here)
 BUCKETS = 256
 _ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
@@ -89,7 +91,9 @@ class FolderTarget:
         target = self._file(folder, path)
         target.parent.mkdir(parents=True, exist_ok=True)
         part = target.with_name(f".{target.name}.part")
-        part.write_bytes(data)
+        part.unlink(missing_ok=True)  # a link left there is removed, not followed
+        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), "wb") as handle:
+            handle.write(data)
         part.replace(target)
 
     def delete(self, folder: str, path: str) -> None:
@@ -212,22 +216,30 @@ def osv_files(all_zip: Path, with_malware: bool = False) -> list[tuple[str, byte
             continue
         buckets.setdefault(sha256(name.encode()).hexdigest()[:2], []).append(info)
     files: list[tuple[str, bytes]] = []
-    with tempfile.TemporaryDirectory() as work:
+    unpacked = 0
+    with source, tempfile.TemporaryDirectory() as work:
         for bucket, infos in sorted(buckets.items()):
             path = Path(work) / f"{bucket}.zip"
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as out:
                 for info in infos:
-                    with source.open(info) as member:
-                        data = member.read(feeds.MAX_DOC + 1)
+                    try:
+                        with source.open(info) as member:
+                            data = member.read(feeds.MAX_DOC + 1)
+                    except (zipfile.BadZipFile, ValueError, OSError, EOFError, zlib.error, NotImplementedError,
+                            RuntimeError):  # fmt: skip
+                        log.warning("OSV document left out: cannot be read", extra={"document": info.filename[:100]})
+                        continue
                     if len(data) > feeds.MAX_DOC:
                         continue
+                    unpacked += len(data)
+                    if unpacked > MAX_ALL_UNPACKED:
+                        raise feeds.FeedError(f"the OSV archive unpacks to more than {MAX_ALL_UNPACKED} bytes")
                     entry = zipfile.ZipInfo(info.filename.rsplit("/", 1)[-1], _ZIP_TIME)
                     entry.compress_type = zipfile.ZIP_DEFLATED
                     entry.external_attr = 0o644 << 16
                     out.writestr(entry, data)
             data = path.read_bytes()
             files.append((f"osv-{bucket}-{sha256(data).hexdigest()[:16]}.zip", data))
-    source.close()
     return files
 
 
@@ -285,6 +297,10 @@ def run(codes: Sequence[str], target: Target, upstream: Upstream, with_malware: 
             results[code] = str(exc)
             log.error("feed not mirrored", extra={"feed": code, "error": str(exc)})
             continue
+        except Exception as exc:  # noqa: BLE001 (one feed that fails does not stop the others)
+            results[code] = f"{code}: the feed could not be mirrored ({type(exc).__name__})"
+            log.exception("feed not mirrored", extra={"feed": code})
+            continue
         results[code] = "ok"
         log.info("feed mirrored", extra={"feed": code, "files_written": written})
     return results
@@ -294,8 +310,8 @@ def index(folder: Path, data_date: str | None) -> feeds.Manifest:
     """Write the manifest of a feed folder filled by hand: every file but the manifest, in name order."""
     refs = []
     for path in sorted(folder.iterdir()):
-        if path.name == feeds.MANIFEST or path.name.startswith(".") or not path.is_file():
-            continue
+        if path.name == feeds.MANIFEST or path.name.startswith(".") or path.is_symlink() or not path.is_file():
+            continue  # a link is not listed: the import does not follow links
         data = path.read_bytes()
         refs.append(feeds.FileRef(feeds.check_path(path.name), sha256(data).hexdigest(), len(data)))
     manifest = feeds.Manifest(data_date or _now(), tuple(refs))
@@ -312,7 +328,14 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         parser.add_argument("folder", type=Path)
         parser.add_argument("--data-date")
         found = parser.parse_args(args[1:])
-        manifest = index(found.folder, found.data_date)
+        if found.data_date is not None and not feeds.valid_date(found.data_date):
+            print("--data-date is a date or a time with its zone (2026-12-10T06:00:00Z)", file=sys.stderr)
+            return 2
+        try:
+            manifest = index(found.folder, found.data_date)
+        except (ValueError, OSError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
         print(f"{len(manifest.files)} files listed in {found.folder / feeds.MANIFEST}")
         return 0
     parser = argparse.ArgumentParser(prog="python -m cairn.vuln.mirror")

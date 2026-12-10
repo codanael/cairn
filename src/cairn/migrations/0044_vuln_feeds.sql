@@ -406,9 +406,10 @@ end $$;
 
 -- The intervals of affected versions of an entry of `affected` in an OSV document. Ranges of type ECOSYSTEM use the
 -- scheme of the package (p_scheme), ranges of type SEMVER the scheme `semver`; GIT ranges are left out. The events of
--- a range (at most 500, `introduced`, `fixed`, `last_affected`; `limit` is for GIT) are read in version order when
--- every one has a key, else in the order given: an `introduced` opens an interval (`0`: from the start), the next
--- `fixed` or `last_affected` closes it; an interval still open at the end has no end. An entry with no range of these
+-- a range (at most 500, `introduced`, `fixed`, `last_affected`, `limit`) are read in version order when every one has
+-- a key, else in the order given: an `introduced` opens an interval (`0`: from the start), the next `fixed` or
+-- `last_affected` closes it; an interval still open at the end has no end. A `limit` (other than `*`) ends the range:
+-- it closes an open interval as a `fixed` would, and the events after it are left out. An entry with no range of these
 -- types gives one interval per version of its `versions` list (at most 10,000). Values longer than 256 characters
 -- are left out. At most 200 ranges.
 create function vuln.osv_ranges(a jsonb, p_scheme text)
@@ -440,7 +441,8 @@ begin
                 select x.o, kv.k, vuln.text_or_null(kv.j) val
                 from jsonb_array_elements(vuln.array_or_empty(r -> 'events')) with ordinality x(e, o)
                 cross join lateral (values (1, 'introduced', x.e -> 'introduced'), (2, 'fixed', x.e -> 'fixed'),
-                                           (3, 'last_affected', x.e -> 'last_affected')) kv(n, k, j)
+                                           (3, 'last_affected', x.e -> 'last_affected'),
+                                           (4, 'limit', x.e -> 'limit')) kv(n, k, j)
                 where x.o <= 500 and jsonb_typeof(x.e) = 'object' and kv.j is not null
             ), keyed as (
                 select e.o, e.k, e.val,
@@ -448,6 +450,7 @@ begin
                             else vuln.version_key(s, e.val) end vk
                 from e
                 where e.val is not null and e.val <> '' and length(e.val) <= 256
+                  and not (e.k = 'limit' and e.val = '*')
             )
             select keyed.k, keyed.val
             from keyed
@@ -458,6 +461,16 @@ begin
                     opened := true;
                     lo := nullif(ev.val, '0');
                 end if;
+            elsif ev.k = 'limit' then
+                if opened then
+                    scheme := s;
+                    introduced := lo;
+                    fixed := ev.val;
+                    last_affected := null;
+                    return next;
+                    opened := false;
+                end if;
+                exit;
             elsif opened then
                 scheme := s;
                 introduced := lo;

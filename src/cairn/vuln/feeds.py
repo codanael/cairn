@@ -38,7 +38,7 @@ import zipfile
 import zlib
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import IO, Protocol
 
@@ -49,7 +49,8 @@ MAX_FILES = 10_000  # files listed in one manifest
 MAX_FILE = 128 * 1024**2  # bytes of one file of the mirror, as stored
 MAX_DOC = 8 * 1024**2  # bytes of one OSV document
 MAX_MEMBERS = 200_000  # documents of one zip
-MAX_UNPACKED = 1024**3  # bytes of all the documents of one zip, or of one unpacked CSV file
+MAX_UNPACKED = 1024**3  # bytes of all the documents of one zip
+MAX_EPSS_UNPACKED = 256 * 1024**2  # bytes of one unpacked EPSS file, held in memory (the real one: about 15 MiB)
 MAX_KEV_ENTRIES = 100_000
 MAX_DEPTH = 64  # levels of JSON
 MAX_TEXT = 1024**2  # characters of one JSON text
@@ -182,6 +183,18 @@ _DATE = re.compile(
 )
 
 
+def valid_date(text: str) -> bool:
+    """A data date of a manifest: a day or an RFC 3339 time, that exists (no 2026-13-45 nor 25:00, which the
+    database would refuse)."""
+    if not _DATE.match(text):
+        return False
+    try:
+        datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
 def read_manifest(raw: bytes) -> Manifest:
     """The manifest of a feed folder, checked. A FeedError says what is wrong with it."""
     try:
@@ -210,7 +223,7 @@ def read_manifest(raw: bytes) -> Manifest:
         seen.add(path)
         refs.append(FileRef(path, sha, size))
     data_date = doc.get("data_date")
-    if not isinstance(data_date, str) or not _DATE.match(data_date):
+    if not isinstance(data_date, str) or not valid_date(data_date):
         data_date = None
     retired = doc.get("retired")
     kept = tuple(r for r in retired if isinstance(r, str) and _PATH.match(r)) if isinstance(retired, list) else ()
@@ -235,7 +248,8 @@ class FolderMirror:
     def get(self, folder: str, path: str, limit: int) -> bytes:
         file = self.root / check_folder(folder) / check_path(path)
         try:
-            with file.open("rb") as handle:
+            # A link in the mirror is not followed: the import reads only the files of the mirror.
+            with os.fdopen(os.open(file, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as handle:
                 data = handle.read(limit + 1)
         except OSError:
             raise FeedError(f"the mirror has no file {folder}/{path}") from None
@@ -542,7 +556,7 @@ def epss_rows(name: str, data: bytes) -> tuple[date | None, Iterator[EpssRow | B
     rows `cve,epss,percentile` of an EPSS file (`.csv`, or `.csv.gz`). A row that cannot be read is a Bad (its line);
     a file that cannot be read gives one Bad."""
     try:
-        raw = gunzip(data, MAX_UNPACKED) if name.endswith(".gz") or data[:2] == b"\x1f\x8b" else data
+        raw = gunzip(data, MAX_EPSS_UNPACKED) if name.endswith(".gz") or data[:2] == b"\x1f\x8b" else data
         text = raw.decode("utf-8-sig")
     except (ValueError, UnicodeDecodeError) as exc:
         problem = str(exc) if isinstance(exc, ValueError) and not isinstance(exc, UnicodeDecodeError) else "not UTF-8"

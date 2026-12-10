@@ -15,6 +15,7 @@ worker runs these jobs as the owner: feeds are global data. Only counts are logg
 """
 
 import asyncio
+import contextlib
 import logging
 import re
 from collections.abc import Awaitable, Callable, Iterator, Mapping
@@ -158,6 +159,13 @@ async def import_feed(fetch: Fetch, mirror: feeds.Mirror, code: str, job_id: int
     except feeds.FeedError as exc:
         error = str(exc)
         log.warning("feed import failed", extra={"feed": code, "import_id": import_id})
+    except Exception as exc:
+        # Anything else ends the job; the import is closed as failed (when the database still answers) instead of
+        # staying `running` until the next import takes it over.
+        with contextlib.suppress(Exception):
+            await fetch("vuln finish import", store.FINISH_IMPORT,
+                        {"import": import_id, "error": f"the import stopped: {type(exc).__name__}"})  # fmt: skip
+        raise
     done = await fetch("vuln finish import", store.FINISH_IMPORT, {"import": import_id, "error": error})
     if not isinstance(done, dict):
         return {"state": "lost"}
