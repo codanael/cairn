@@ -236,6 +236,15 @@ computes 100,000 keys in one statement and keeps it under 60 seconds (about
 3 seconds on a developer machine). `vuln.add_packages` reads each purl in
 each of its three statements: 100,000 purls take about 13 seconds.
 
+Software lists (ADR 0038) load in a few set-based statements, in one
+transaction: an SBOM of 50,000 components takes about 8 seconds on
+PostgreSQL 16, a replacement that changes one component about 6 seconds, and
+the same file again about 0.5 seconds (only the hash is compared). "Below
+version" (`vuln.installs_json`) and the software of an item read through the
+indexes on `software_item (package_id, package_version_id)` and `list_ci
+(ci_id)`: about 20 ms and 200 ms on that list. Every reader joins
+`cmdb.ci` as the caller.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

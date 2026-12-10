@@ -239,6 +239,12 @@ PARTY_PENDING = "select recon.party_pending(%(run)s::bigint)"
 # The next batch of people, teams and memberships of an applying run, through party.sync_parties, as the source.
 SYNC_PARTY_BATCH = "select recon.sync_party_batch(%(run)s::bigint, %(size)s::int)"
 
+# Has an applying run software records (SBOMs, package lists) left to load (migration 0043)?
+SOFTWARE_PENDING = "select recon.software_pending(%(run)s::bigint)"
+
+# The next software record of an applying run, through vuln.load_record, as the source.
+LOAD_SOFTWARE_BATCH = "select recon.load_software_batch(%(run)s::bigint)"
+
 # --- Step 13: the Sync runs page, and follow-ups (migration 0041) ----------------------------------------------------
 
 # The change sets a run wrote, with the items each changed. Null when the caller may not read the run.

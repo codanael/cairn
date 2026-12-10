@@ -11,6 +11,7 @@ import { saveErrorText } from './edit';
 import { CiContacts } from './ci-contacts';
 import { CiImpact } from './ci-impact';
 import { CiSourcesPanel } from './ci-sources';
+import { CiSoftwarePanel } from './ci-software';
 import { RelAdd } from './rel-add';
 import { RelEdit } from './rel-attributes';
 import { GroupMembers } from './group-members';
@@ -60,7 +61,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -341,6 +342,14 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
       <!-- A chunk of its own: what the sources say is only needed on this page. -->
       @defer (on immediate) {
         <app-ci-sources [ciId]="c.id" [ci]="c" [canChange]="!c.deleted_at" (changed)="refresh(c.id)" />
+      }
+
+      <!-- A chunk of its own: the software lists are only needed on this page. -->
+      @defer (on immediate) {
+        <app-ci-software
+          [ciId]="c.id"
+          [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
+        />
       }
 
       <h2>History</h2>

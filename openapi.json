@@ -1711,6 +1711,52 @@
         "title": "ChangeSetRef",
         "type": "object"
       },
+      "CiSoftware": {
+        "description": "The software of one item: the lists that reach it, and a page of their components.",
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SoftwareItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "lists": {
+            "items": {
+              "$ref": "#/components/schemas/SoftwareList"
+            },
+            "title": "Lists",
+            "type": "array"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ci_id",
+          "lists",
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "CiSoftware",
+        "type": "object"
+      },
       "CiSources": {
         "properties": {
           "ci_id": {
@@ -4027,6 +4073,188 @@
           "messages"
         ],
         "title": "ImportRow",
+        "type": "object"
+      },
+      "Install": {
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/InstallItem"
+          },
+          "direct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direct"
+          },
+          "list_id": {
+            "title": "List Id",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "to_check": {
+            "description": "The version cannot be compared with `below`: check it, it is not safe",
+            "title": "To Check",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "ci",
+          "version",
+          "to_check",
+          "list_id",
+          "direct",
+          "source",
+          "source_label"
+        ],
+        "title": "Install",
+        "type": "object"
+      },
+      "InstallItem": {
+        "properties": {
+          "class_code": {
+            "title": "Class Code",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class_code",
+          "class_label",
+          "organization_id",
+          "organization_name",
+          "criticality"
+        ],
+        "title": "InstallItem",
+        "type": "object"
+      },
+      "InstallPage": {
+        "properties": {
+          "below": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Below"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Install"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "package": {
+            "$ref": "#/components/schemas/Package"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Without `below`: the version of the package URL, if it gives one",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "package",
+          "below",
+          "version",
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "InstallPage",
         "type": "object"
       },
       "ItemRef": {
@@ -6437,6 +6665,176 @@
           "rules"
         ],
         "title": "OwnerRulesIn",
+        "type": "object"
+      },
+      "Package": {
+        "properties": {
+          "distro": {
+            "title": "Distro",
+            "type": "string"
+          },
+          "ecosystem": {
+            "title": "Ecosystem",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "purl": {
+            "description": "The package URL without version: the identity of the package",
+            "title": "Purl",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "How its versions compare",
+            "enum": [
+              "semver",
+              "maven",
+              "pep440",
+              "rpm",
+              "generic"
+            ],
+            "title": "Scheme",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purl",
+          "ecosystem",
+          "namespace",
+          "name",
+          "distro",
+          "scheme"
+        ],
+        "title": "Package",
+        "type": "object"
+      },
+      "PackageCount": {
+        "properties": {
+          "distro": {
+            "title": "Distro",
+            "type": "string"
+          },
+          "ecosystem": {
+            "title": "Ecosystem",
+            "type": "string"
+          },
+          "items": {
+            "description": "Items you may read that have it",
+            "title": "Items",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "purl": {
+            "description": "The package URL without version: the identity of the package",
+            "title": "Purl",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "How its versions compare",
+            "enum": [
+              "semver",
+              "maven",
+              "pep440",
+              "rpm",
+              "generic"
+            ],
+            "title": "Scheme",
+            "type": "string"
+          },
+          "versions": {
+            "description": "Versions on items you may read",
+            "title": "Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purl",
+          "ecosystem",
+          "namespace",
+          "name",
+          "distro",
+          "scheme",
+          "versions",
+          "items"
+        ],
+        "title": "PackageCount",
+        "type": "object"
+      },
+      "PackagePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PackageCount"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "PackagePage",
+        "type": "object"
+      },
+      "PackageVersions": {
+        "properties": {
+          "items": {
+            "description": "Items you may read that have the package",
+            "title": "Items",
+            "type": "integer"
+          },
+          "no_version_items": {
+            "description": "Of them, items where the source gives no version",
+            "title": "No Version Items",
+            "type": "integer"
+          },
+          "package": {
+            "$ref": "#/components/schemas/Package"
+          },
+          "versions": {
+            "description": "In the order of the scheme; versions to check last",
+            "items": {
+              "$ref": "#/components/schemas/VersionCount"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "package",
+          "items",
+          "no_version_items",
+          "versions"
+        ],
+        "title": "PackageVersions",
         "type": "object"
       },
       "PartyContact": {
@@ -9921,6 +10319,304 @@
         "title": "SinglePointOfFailure",
         "type": "object"
       },
+      "SoftwareItem": {
+        "properties": {
+          "direct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The main component depends on it directly; null when the SBOM does not say",
+            "title": "Direct"
+          },
+          "ecosystem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ecosystem"
+          },
+          "identified": {
+            "description": "The component has a package URL that can be read",
+            "title": "Identified",
+            "type": "boolean"
+          },
+          "list_id": {
+            "title": "List Id",
+            "type": "integer"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it is, when the source says",
+            "title": "Location"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace"
+          },
+          "purl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The package URL without version (the identity of the package)",
+            "title": "Purl"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "required",
+                  "optional",
+                  "excluded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "list_id",
+          "identified",
+          "purl",
+          "ecosystem",
+          "namespace",
+          "name",
+          "version",
+          "direct",
+          "scope",
+          "location"
+        ],
+        "title": "SoftwareItem",
+        "type": "object"
+      },
+      "SoftwareList": {
+        "description": "What one source says is inside or on one subject (an SBOM, a package list).",
+        "properties": {
+          "format": {
+            "anyOf": [
+              {
+                "const": "CycloneDX",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "identified_count": {
+            "description": "Of them, with a package URL that can be read",
+            "title": "Identified Count",
+            "type": "integer"
+          },
+          "item_count": {
+            "description": "Components (or package URLs) given",
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "sbom",
+              "packages"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "received_by": {
+            "title": "Received By",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "The run that delivered it (`GET /sync-runs?run_id=`)",
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "serial": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The serial number of the SBOM",
+            "title": "Serial"
+          },
+          "source": {
+            "description": "The code of the source, e.g. `sbom-upload`",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "spec_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Version"
+          },
+          "subject_ci_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item the list is about, when it is about an item",
+            "title": "Subject Ci Id"
+          },
+          "subject_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Hash"
+          },
+          "subject_hash_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "image_digest",
+                  "file_sha256"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the list is about an artifact: the kind of its hash",
+            "title": "Subject Hash Kind"
+          },
+          "subject_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The main component of the SBOM",
+            "title": "Subject Name"
+          },
+          "subject_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Version"
+          },
+          "unidentified_count": {
+            "description": "Of them, without one: listed, never matched",
+            "title": "Unidentified Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "source",
+          "source_label",
+          "run_id",
+          "subject_ci_id",
+          "subject_hash_kind",
+          "subject_hash",
+          "subject_name",
+          "subject_version",
+          "format",
+          "spec_version",
+          "serial",
+          "item_count",
+          "identified_count",
+          "unidentified_count",
+          "received_at",
+          "received_by"
+        ],
+        "title": "SoftwareList",
+        "type": "object"
+      },
       "Source": {
         "properties": {
           "code": {
@@ -11426,6 +12122,186 @@
         "title": "UniquenessRuleIn",
         "type": "object"
       },
+      "UploadedList": {
+        "properties": {
+          "changed": {
+            "description": "False when the item already had this same file: nothing changed",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "const": "CycloneDX",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "identified_count": {
+            "description": "Of them, with a package URL that can be read",
+            "title": "Identified Count",
+            "type": "integer"
+          },
+          "item_count": {
+            "description": "Components (or package URLs) given",
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "sbom",
+              "packages"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "received_by": {
+            "title": "Received By",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "The run that delivered it (`GET /sync-runs?run_id=`)",
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "serial": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The serial number of the SBOM",
+            "title": "Serial"
+          },
+          "source": {
+            "description": "The code of the source, e.g. `sbom-upload`",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "spec_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Version"
+          },
+          "subject_ci_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item the list is about, when it is about an item",
+            "title": "Subject Ci Id"
+          },
+          "subject_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Hash"
+          },
+          "subject_hash_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "image_digest",
+                  "file_sha256"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the list is about an artifact: the kind of its hash",
+            "title": "Subject Hash Kind"
+          },
+          "subject_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The main component of the SBOM",
+            "title": "Subject Name"
+          },
+          "subject_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Version"
+          },
+          "unidentified_count": {
+            "description": "Of them, without one: listed, never matched",
+            "title": "Unidentified Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "source",
+          "source_label",
+          "run_id",
+          "subject_ci_id",
+          "subject_hash_kind",
+          "subject_hash",
+          "subject_name",
+          "subject_version",
+          "format",
+          "spec_version",
+          "serial",
+          "item_count",
+          "identified_count",
+          "unidentified_count",
+          "received_at",
+          "received_by",
+          "changed"
+        ],
+        "title": "UploadedList",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -11534,6 +12410,30 @@
           "change_set"
         ],
         "title": "Version",
+        "type": "object"
+      },
+      "VersionCount": {
+        "properties": {
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "to_check": {
+            "description": "The version cannot be read in the scheme of the package: it is never safe",
+            "title": "To Check",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "to_check",
+          "items"
+        ],
+        "title": "VersionCount",
         "type": "object"
       },
       "WriteScope": {
@@ -14183,6 +15083,256 @@
         "summary": "Restore Ci",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/sbom": {
+      "post": {
+        "description": "Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.6). It replaces the list this upload gave the item before;\nthe same file again changes nothing. Components without a package URL are kept and counted as not identified. You\nneed the right to update the item and write access to its organization.",
+        "operationId": "upload_sbom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            }
+          },
+          "description": "A CycloneDX SBOM, JSON, versions 1.4 to 1.6, at most 10 MiB and 50,000 components",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "You may not update this item (class right `update` and write access to its organization)"
+          },
+          "404": {
+            "description": "No such item, or one outside the organizations you may read"
+          },
+          "413": {
+            "description": "The file is larger than 10 MiB"
+          },
+          "422": {
+            "description": "The file is not a CycloneDX SBOM in JSON (1.4 to 1.6), it has too many components, or the item is deleted"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload Sbom",
+        "tags": [
+          "software"
+        ]
+      }
+    },
+    "/cis/{ci_id}/software": {
+      "get": {
+        "description": "The software of the item: the lists that reach it (its own SBOMs and package lists, and those of an image or a\nfile it holds), and a page of their components, identified first.",
+        "operationId": "ci_software",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A part of the package URL or name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A part of the package URL or name",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiSoftware"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or one outside the organizations you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Software",
+        "tags": [
+          "software"
         ]
       }
     },
@@ -23352,6 +24502,282 @@
         "summary": "Rights History",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/software": {
+      "get": {
+        "description": "The packages on the items you may read, with how many versions and items have them.",
+        "operationId": "list_software",
+        "parameters": [
+          {
+            "description": "A part of the package URL or name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A part of the package URL or name",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "One package type, e.g. `maven`",
+            "in": "query",
+            "name": "ecosystem",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z][a-z0-9.+-]{0,49}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One package type, e.g. `maven`",
+              "title": "Ecosystem"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackagePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Software",
+        "tags": [
+          "software"
+        ]
+      }
+    },
+    "/software/installs": {
+      "get": {
+        "description": "Where a package is: the items you may read that have it, with the version and the source. With `below`, only\nthe versions lower than it; without it, only the version of the package URL when it gives one.",
+        "operationId": "software_installs",
+        "parameters": [
+          {
+            "description": "A package URL, e.g. `pkg:maven/org.apache.logging.log4j/log4j-core`; its version, qualifiers and subpath do not name another package",
+            "in": "query",
+            "name": "purl",
+            "required": true,
+            "schema": {
+              "description": "A package URL, e.g. `pkg:maven/org.apache.logging.log4j/log4j-core`; its version, qualifiers and subpath do not name another package",
+              "maxLength": 4000,
+              "minLength": 5,
+              "title": "Purl",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the versions lower than this one (e.g. `2.15.0`); versions that cannot be compared are listed too, marked `to_check`",
+            "in": "query",
+            "name": "below",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the versions lower than this one (e.g. `2.15.0`); versions that cannot be compared are listed too, marked `to_check`",
+              "title": "Below"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such package on the items you may read"
+          },
+          "422": {
+            "description": "`below` cannot be read as a version"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Software Installs",
+        "tags": [
+          "software"
+        ]
+      }
+    },
+    "/software/versions": {
+      "get": {
+        "description": "The versions of a package on the items you may read, in the order of its scheme, with the items of each.",
+        "operationId": "software_versions",
+        "parameters": [
+          {
+            "description": "A package URL, e.g. `pkg:maven/org.apache.logging.log4j/log4j-core`; its version, qualifiers and subpath do not name another package",
+            "in": "query",
+            "name": "purl",
+            "required": true,
+            "schema": {
+              "description": "A package URL, e.g. `pkg:maven/org.apache.logging.log4j/log4j-core`; its version, qualifiers and subpath do not name another package",
+              "maxLength": 4000,
+              "minLength": 5,
+              "title": "Purl",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackageVersions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such package on the items you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Software Versions",
+        "tags": [
+          "software"
         ]
       }
     },

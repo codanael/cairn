@@ -63,6 +63,13 @@ version is compared with the ranges of a feed by a join
 What has software (a host, an image, an application) stays a CI, and so does
 the class `software` for a product a person wants as an item.
 
+What an item has comes as **software lists**: what one source says about one
+subject (an item, or an image or file hash that items hold). An SBOM is a
+run of a source, not claims: a new list of the same source for the same
+subject replaces the old one, and two sources keep two lists, whose union is
+the inventory of the item
+([ADR 0038](adr/0038-software-lists-an-sbom-is-a-run-not-claims.md)).
+
 ## People and organizations
 
 Organizations, teams and people are not CIs. They live in the `party`

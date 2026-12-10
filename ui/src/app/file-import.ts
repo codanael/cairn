@@ -11,6 +11,8 @@ import { Auth } from './auth';
 
 /** The source of a file sent by hand (ADR 0033). */
 export const BY_HAND = 'manual-import';
+/** The source of the SBOM upload: it takes files on the item page only (ADR 0038). */
+const SBOM_UPLOAD = 'sbom-upload';
 /** All or nothing takes at most this many rows. */
 export const ATOMIC_MAX = 20000;
 const SHOWN = 200;
@@ -372,7 +374,7 @@ export class FileImport {
   private async load(): Promise<void> {
     try {
       const [sources, classes, kinds] = await Promise.all([this.recon.sources(), this.api.classes(), this.api.identifierKinds()]);
-      const files = sources.filter((s) => s.kind === 'file' && s.enabled);
+      const files = sources.filter((s) => s.kind === 'file' && s.enabled && s.code !== SBOM_UPLOAD);
       this.sources.set([...files.filter((s) => s.code === BY_HAND), ...files.filter((s) => s.code !== BY_HAND)]);
       this.classes.set(classes.filter((c) => !c.is_abstract));
       this.kinds.set(kinds.map((k) => k.code));

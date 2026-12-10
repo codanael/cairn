@@ -77,6 +77,8 @@ export const routes: Routes = [
   // Runs of the sources, and one run: one download for both pages.
   { path: 'sync-runs', loadComponent: () => syncRuns().then((m) => m.SyncRuns), title: 'Sync runs · Cairn' },
   { path: 'sync-runs/:id', loadComponent: () => syncRuns().then((m) => m.SyncRun), title: 'Sync run · Cairn' },
+  // Packages of the estate, their versions and where they are (ADR 0038).
+  { path: 'software', loadComponent: () => import('./software').then((m) => m.Software), title: 'Software · Cairn' },
   { path: 'recon-rules', loadComponent: () => import('./winner-rules').then((m) => m.WinnerRules), title: 'Which source wins · Cairn' },
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
