@@ -472,14 +472,26 @@ insert into match_queue (queued) values (false);
 -- queues the job vuln.match when none waits (vuln.request_match). The matcher reads and deletes the rows.
 
 -- Queues the job vuln.match (empty payload) when none is queued: the row of match_queue is turned on in the same
--- statement, so two transactions never queue two jobs; the job turns it off when it starts.
+-- statement, so two transactions never queue two jobs; the job turns it off when it starts (vuln.start_match).
+-- When a job waits already, the caller keeps a share lock on the row until it commits: the waiting job cannot turn the
+-- flag off, and so start, before the rows of dirty of this transaction are committed (else it would not see them, and
+-- they would wait for the hourly sweep). If the flag went off just before the lock, one more job is queued.
 create function request_match()
-returns void language sql set search_path = vuln, public as $$
+returns void language plpgsql set search_path = vuln, public as $$
+declare
+    waiting boolean;
+begin
     with flip as (
         update vuln.match_queue set queued = true, requested_at = now() where id and not queued returning 1)
     insert into jobs.job (kind, payload, created_by)
-    select 'vuln.match', '{}'::jsonb, vuln.current_actor() from flip
-$$;
+    select 'vuln.match', '{}'::jsonb, vuln.current_actor() from flip;
+    if not found then
+        select q.queued into waiting from vuln.match_queue q where q.id for share;
+        if not waiting then
+            insert into jobs.job (kind, payload, created_by) values ('vuln.match', '{}'::jsonb, vuln.current_actor());
+        end if;
+    end if;
+end $$;
 
 create function trg_dirty_request() returns trigger
 language plpgsql set search_path = vuln, public as $$

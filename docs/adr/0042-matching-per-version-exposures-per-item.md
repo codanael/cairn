@@ -42,7 +42,10 @@ SECURITY DEFINER function.
   writer, so an upload or a sync run marks its own changes. A statement that
   adds to `dirty` queues the job `vuln.match`, at most one at a time: the one
   row of `vuln.match_queue` is turned on in the same statement as the job is
-  added, and the job turns it off when it starts. A scoped caller may add
+  added, and the job turns it off when it starts. A writer that finds a
+  job waiting holds a share lock on that row until it commits, so the job
+  cannot start before the writer's rows of `dirty` are visible to it. A
+  scoped caller may add
   only this job, with an empty payload (a policy on `jobs.job`).
 - **The matcher** (`vuln.run_match`, as the owner, one at a time) takes the
   rows of `dirty`, matches the versions of the dirty packages, then

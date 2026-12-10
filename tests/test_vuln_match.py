@@ -478,3 +478,91 @@ def test_new_vuln_tables_have_row_level_security_and_scoped_callers_do_not_read_
         # Without a scope, a scoped caller reads no exposure.
         conn.execute(b"set local role cairn_scoped")
         assert conn.execute(b"select count(*) from vuln.exposure").fetchone() == (0,)
+
+
+# --- Range semantics, several ranges, listed versions, ecosystems, withdrawn advisories, moved items ----------------
+
+
+def test_bounds_of_ranges_listed_versions_and_ecosystems_decide_each_version(database: str, tmp_path: Path) -> None:
+    """`introduced` is in, `fixed` and `limit` are out, `last_affected` is in; any of several ranges holds; versions
+    listed one by one; a range of another ecosystem names nothing; a withdrawn advisory closes (reason `feed`)."""
+    multi = advisory("GHSA-test-0000-0010", "npm", "left-pad", [{"introduced": "1.0.0"}, {"fixed": "1.3.0"}],
+                     "CVE-2099-0010", kind="SEMVER")  # fmt: skip
+    multi["affected"][0]["ranges"].append(  # type: ignore[index]
+        {"type": "SEMVER", "events": [{"introduced": "2.0.0"}, {"last_affected": "2.1.0"}]}
+    )
+    multi["affected"][0]["ranges"].append(  # type: ignore[index]
+        {"type": "SEMVER", "events": [{"introduced": "3.0.0"}, {"limit": "3.2.0"}]}
+    )
+    listed = advisory("GHSA-test-0000-0011", "npm", "left-pad", [], "CVE-2099-0011")
+    listed["affected"] = [{"package": {"ecosystem": "npm", "name": "left-pad"}, "versions": ["1.5.0", "9.9.9"]}]
+    other = advisory("PYSEC-test-0012", "PyPI", "left-pad", [{"introduced": "0"}], "CVE-2099-0012")
+    root = publish(tmp_path / "mirror", "osv-npm", [multi, listed])
+    publish(root, "osv-pypi", [other])
+    assert asyncio.run(feed_import(database, root, "osv-npm"))["state"] == "done"
+    assert asyncio.run(feed_import(database, root, "osv-pypi"))["state"] == "done"
+    expected = {
+        "0.9.0": set(), "1.0.0": {"CVE-2099-0010"}, "1.2.9": {"CVE-2099-0010"}, "1.3.0": set(),
+        "1.5.0": {"CVE-2099-0011"}, "2.0.0": {"CVE-2099-0010"}, "2.1.0": {"CVE-2099-0010"}, "2.1.1": set(),
+        "3.1.0": {"CVE-2099-0010"}, "3.2.0": set(),
+    }  # fmt: skip
+
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Retail")
+        other_org = await new_org(api, "Health")
+        apps = {}
+        for version in expected:
+            apps[version] = await new_ci(api, "application", f"pad-{version}", org)
+            await upload(api, apps[version], bom([comp("left-pad", f"pkg:npm/left-pad@{version}")]))
+        await process(database)
+        for version, want in expected.items():
+            found = await vulns(api, apps[version])
+            assert codes(found) == want, version
+            assert found["to_check"] == 0, version
+        assert by_code(await vulns(api, apps["1.2.9"]))["CVE-2099-0010"]["reasons"][0]["fixed_version"] == "1.3.0"  # type: ignore[index]
+        # Nothing changes on a second full run.
+        full = as_dict(scalar(database, "select vuln.run_match(true)"))
+        assert (full["versions_changed"], full["opened"], full["closed"], full["updated"]) == (0, 0, 0, 0)
+        # The item moves to another unit: the sweep gives its open exposures the organization of now.
+        ok(await api("PATCH", f"/cis/{apps['1.0.0']}", body={"organization_id": other_org}, headers=ACTOR))
+        scalar(database, "select vuln.run_match(false)")
+        assert {str(r[0]) for r in rows(database, "select org_id from vuln.exposure where ci_id = %s and "
+                                        "closed_at is null", apps["1.0.0"])} == {other_org}  # fmt: skip
+        # The advisory is withdrawn: its exposures close with the reason `feed`.
+        publish(root, "osv-npm", [multi | {"withdrawn": "2026-12-12T00:00:00Z", "modified": "2026-12-12T00:00:00Z"}])
+        assert (await feed_import(database, root, "osv-npm"))["state"] == "done"
+        await process(database)
+        assert periods(database, apps["1.0.0"], "CVE-2099-0010") == [(False, "feed")]
+        assert periods(database, apps["1.5.0"], "CVE-2099-0011") == [(True, None)]
+
+    run(open_mode(database), scenario)
+
+
+def test_a_change_committed_while_the_job_starts_is_never_left_without_a_job(database: str) -> None:
+    """A transaction adds to vuln.dirty while a job waits (the flag is on), and commits only after that job started:
+    its rows are taken by that job or another job is queued. Never rows of dirty with no job to take them."""
+    import threading
+
+    with psycopg.connect(database) as conn:
+        conn.execute(b"insert into vuln.dirty (package_id) values (-1)")
+    assert scalar(database, "select queued from vuln.match_queue") is True
+    writer = psycopg.connect(database)
+    writer.execute(b"insert into vuln.dirty (package_id) values (-2)")  # not committed yet: the flag was on
+
+    def job() -> None:
+        with psycopg.connect(database) as conn:
+            conn.execute(b"delete from jobs.job where kind = 'vuln.match'")  # the worker took the job
+            conn.execute(b"select vuln.start_match()")
+            conn.commit()
+            conn.execute(b"select vuln.run_match(false)")
+
+    started = threading.Thread(target=job)
+    started.start()
+    started.join(timeout=1.0)
+    writer.commit()
+    writer.close()
+    started.join(timeout=10)
+    assert not started.is_alive()
+    left = scalar(database, "select count(*) from vuln.dirty")
+    waiting = scalar(database, "select count(*) from jobs.job where kind = 'vuln.match' and state = 'queued'")
+    assert left == 0 or waiting >= 1, (left, waiting)
