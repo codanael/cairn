@@ -281,7 +281,11 @@ Unlock removes the claim of `manual` and writes the next winner to the item
 of a run (step 4) must lock the item row (`for update`, by id) before it
 writes claims, so that it and an edit by hand see each other's claims.
 The claims are read with their item; `GET /cis/{ci_id}/sources` explains
-them.
+them, and the "Sources" section of the item page shows it. That answer also
+lists the records of the sources linked to the item; their raw payload is
+given only to a caller who may see the records of the source: a role that
+may write, inside the organization of the source (migration 0036). A role
+that only reads sees the records without payload.
 
 ## Applying a run
 
