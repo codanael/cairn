@@ -485,3 +485,50 @@ def test_the_run_mapping_table_has_row_level_security_and_no_definer_function(da
         # Fail closed: cairn_scoped without a scope reads no mapping of a run.
         conn.execute(b"set local role cairn_scoped")
         assert conn.execute(b"select count(*) from recon.run_mapping").fetchone() == (0,)
+
+
+# --- Review fixes ---------------------------------------------------------------------------------------------------
+
+
+def test_a_person_with_several_write_grants_must_name_the_organization_of_a_new_item(
+    database: str, key: TestKey
+) -> None:
+    # As the CSV import (cmdb.caller_default_organization): no guess, and never the default organization.
+    e = build(database)
+    olga = user(key, "olga", "product-owner")  # overseer of Alpha Retail and Zeta Health: two write grants
+    csv = "class,name,organization\napplication,multi-none,\napplication,multi-named,Zeta Health\n"
+
+    async def scenario(api: Api) -> None:
+        old = ok(await api("POST", "/imports/cis", body=csv, token=olga))
+        assert "several organizations" in str(old["rows"])
+        rid = run_id(await upload(api, csv, token=olga))
+        await plan(api, database, rid, olga)
+        planned = {str(v["name"]): v for v in (await items(api, rid, olga)).values()}
+        assert planned["multi-none"]["action"] == "error"
+        assert "several organizations" in str(planned["multi-none"]["messages"])
+        assert planned["multi-named"]["action"] == "create"
+        assert as_dict(planned["multi-named"]["organization"])["id"] == e.health
+        assert (await approve(api, database, rid, atomic=False, token=olga))["state"] == "done"
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+    assert rows(database, "select name from cmdb.ci where name like 'multi-%%'") == [("multi-named",)]
+
+
+def test_a_file_sent_by_hand_never_finds_the_files_of_other_people_missing(database: str) -> None:
+    # Even when an administrator gives the import by hand a stale time and a missing policy.
+    async def scenario(api: Api) -> None:
+        body = {"stale_after_hours": 1, "on_missing": "mark"}
+        ok(await api("PATCH", "/sources/manual-import", body=body, headers=ACTOR))
+        first = run_id(await upload(api, "class,name\nserver,stale-a\n"))
+        await plan(api, database, first)
+        sql(
+            database,
+            "update recon.source_record set last_seen_at = now() - interval '2 hours' where last_seen_run = %s",
+            first,
+        )
+        second = run_id(await upload(api, "class,name\nserver,stale-b\n"))
+        planned = await plan(api, database, second)
+        assert as_dict(planned["counts"])["missing"] == 0
+        assert set(await items(api, second)) == {f"{second}:2"}
+
+    run(open_mode(database), scenario)

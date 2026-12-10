@@ -20,7 +20,8 @@
 --   not wait for each other). The run writes as the person who sent the file (their roles and subject), with change
 --   sets of origin `csv` and the person as the actor; its claims are claims of `manual` (edits by hand) with the person
 --   as the actor. It has no owner organization: a new item without an organization gets the only write grant of the
---   person, else the default organization (as the CSV import); an organization a row names is the owner of the item,
+--   person, or the default organization for a person who may write everywhere; with several grants the row must name
+--   one (as the CSV import); an organization a row names is the owner of the item,
 --   also of an item that exists. Its runs and records are read by the person who sent the file (and by callers who
 --   are not scoped). After the run, its records say nothing more (dropped_run): they never count as a source that
 --   still sees an item, and they leave the review queue.
@@ -554,8 +555,8 @@ end $$;
 -- Replaces recon.prepare_run of migration 0037: the mapping of the run (a file) when it has one, else the mapping of
 -- its source; decimal numbers with a comma in a file that is not separated by commas; for a file, the right to import
 -- the class (as in the CSV import); for the import by hand, a new item without an organization gets the only write
--- grant of the person, and the organization a row names moves an item that exists (as in the CSV import). Otherwise
--- the same.
+-- grant of the person (the default organization when they may write everywhere, none with several grants), and the
+-- organization a row names moves an item that exists (as in the CSV import). Otherwise the same.
 -- Step 1 of the job `recon.run`: fill run_item with the records of the run that need work, mapped. A record that did
 -- not change, keeps its mapping and is linked to a live item is left out: its item already holds what it says. Taken:
 -- a record that is new or changed in this run, whose mapping changed, that is not settled (new, error, unmatched,
@@ -577,16 +578,18 @@ begin
         return jsonb_build_object('run_id', r.id, 'state', r.state);
     end if;
     select * into s from source where id = r.source_id;
-    -- An import by hand: a new item without an organization gets the only write grant of the person, else the default
-    -- organization, as in the CSV import (cmdb.import_cis; the import by hand has no organization of its own).
+    -- An import by hand: a new item without an organization gets the default organization for a person who may write
+    -- everywhere, else the only write grant of the person, as in the CSV import (cmdb.import_cis; the import by hand
+    -- has no organization of its own). With several grants or none, it gets none: match_file says why.
     if r.own_records then
-        if not rights.scope_all() then
+        if rights.scope_all() then
+            own_org := party.default_organization();
+        else
             grants := rights.caller_write_grants();
             if cardinality(grants) = 1 then
                 own_org := grants[1];
             end if;
         end if;
-        own_org := coalesce(own_org, party.default_organization());
     end if;
     delete from run_item where run_id = r.id;
 
@@ -665,7 +668,7 @@ begin
         from todo t
         left join by_record b on b.id = t.id)
     select r.id, x.id, s.id, x.class_code, k.id, x.name, x.lifecycle, av.attrs, idf.list, x.org_text,
-           case when x.org_text is null then coalesce(own_org, s.org_id) end,
+           case when x.org_text is null then case when r.own_records then own_org else s.org_id end end,
            case when x.org_text is null then 'default' else 'record' end,
            x.may_create, x.decision, x.ci_id, x.version,
            case when x.class_code is null then array['the record has no class']
@@ -798,7 +801,8 @@ end $$;
 -- Step 2c of the job, right after match_run (same transaction), for a run of a file source: a record that no
 -- identification rule matched takes the live item of its class with its name (case ignored), among the items the run
 -- may read, as the CSV import does. Several items: ambiguous. Two lines of the file on one item: both ambiguous. Runs as
--- the run's caller. Safe to run again (match_run starts again from nothing). Returns the state and the count.
+-- the run's caller. For the import by hand, a new item without an owner is an error (several write grants, or none).
+-- Safe to run again (match_run starts again from nothing). Returns the state and the count.
 create function match_file(p_run bigint)
 returns jsonb language plpgsql set search_path = recon, public as $$
 declare
@@ -830,11 +834,23 @@ begin
     update run_item i set ci_id = null, status = 'ambiguous', note = 'another line of the file names the same item'
     where i.run_id = r.id and i.status = 'matched' and i.matched_by = 'name'
       and i.ci_id in (select t.ci_id from twice t);
+    -- An import by hand: a new item without an owner (prepare_run gave none) is an error, with the words of the CSV
+    -- import: the person has several write grants and must choose, or none.
+    if r.own_records then
+        update run_item i set messages = i.messages || case
+                when cardinality(rights.caller_write_grants()) = 0 then 'you have no write access to any organization'
+                else 'you have write access to several organizations: choose the organization of the new item '
+                     '(the column organization)' end
+        where i.run_id = r.id and i.org_id is null and i.org_text is null and i.may_create
+          and (i.status is null or i.status = 'new') and cardinality(i.messages) = 0;
+    end if;
     return jsonb_build_object('run_id', r.id, 'state', r.state, 'by_name', n);
 end $$;
 
 -- Replaces recon.start_apply of migration 0037: the import by hand is not a source whose records can see an item (its
--- records are dropped when its run ends), so it never makes a run "blind". Otherwise the same.
+-- records are dropped when its run ends), so it never makes a run "blind"; a run of the import by hand finds no
+-- missing records (the other records of the source are the files of other people, whatever the settings of the
+-- source). Otherwise the same.
 -- After the plan, in the same transaction (the job calls it right after plan_run):
 -- 1. An item a sync deleted, seen again (match_deleted), is an update that restores it: it needs the right `delete`
 --    on the class and write access to the item's organization.
@@ -911,7 +927,7 @@ begin
                case when r.is_full then x.missing_runs + 1 else x.missing_runs end as runs,
                not r.is_full or x.missing_runs + 1 >= s.missing_grace_runs as acts
         from source_record x
-        where x.source_id = s.id and x.last_seen_run <> r.id and x.dropped_run is null
+        where x.source_id = s.id and x.last_seen_run <> r.id and x.dropped_run is null and not r.own_records
           and case when r.is_full then cardinality(r.record_types) = 0 or x.record_type = any (r.record_types)
                    else s.stale_after_hours is not null
                         and x.last_seen_at < now() - make_interval(hours => s.stale_after_hours) end),
