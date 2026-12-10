@@ -1,6 +1,7 @@
 """Public interface of the recon module: sources, runs and raw records (roadmap 4.1, part 1, ADR 0028); mappings,
 identification and owner rules, the plan of a run and the review queue (roadmap 4.1, part 2, ADR 0029); claims,
-"which source wins" rules and the manual lock (roadmap 4.2, part 1, ADR 0030).
+"which source wins" rules and the manual lock (roadmap 4.2, part 1, ADR 0030); the apply step, approve and cancel
+(roadmap 4.1, part 3, ADR 0031).
 
 A source is an origin of data (vCenter DC1, the directory, a finance file). Administrators add and change sources. A
 source's machine client sends its records with the push API: open a run, send batches of records (safe to send twice),
@@ -197,6 +198,11 @@ class RunIn(BaseModel):
     mode: RunMode = Field(default="auto", description="`review`: wait for a person after the plan (later steps)")
 
 
+class RunProgress(BaseModel):
+    done: int = Field(description="Batches applied")
+    total: int
+
+
 class Run(BaseModel):
     id: int
     uid: uuid.UUID = Field(description="The request id of every change set the run writes")
@@ -214,6 +220,11 @@ class Run(BaseModel):
     started_at: datetime
     loaded_at: datetime | None
     ended_at: datetime | None
+    stop_reason: str | None = Field(default=None, description="Why a planned run waits for a person")
+    approved_by: str | None = Field(default=None, description="Who approved the run, when it waited for a person")
+    approved_at: datetime | None = None
+    heartbeat_at: datetime | None = Field(default=None, description="The last time the apply step wrote a batch")
+    progress: RunProgress | None = Field(default=None, description="Batches of the apply step; null before it starts")
 
 
 class RunPage(BaseModel):
@@ -517,6 +528,48 @@ async def list_sync_runs(
     return RunPage.model_validate(row)
 
 
+_MANAGE_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {
+        "description": "Only an administrator, or an importer with write access to the organization of the source;"
+        " only an administrator approves the first run of a source"
+    },
+    404: {"description": "No such run that you may read"},
+    422: {"description": "The run is not in a state that allows it, or invalid request"},
+}
+
+
+@router.post("/sync-runs/approve", operation_id="approve_sync_run", responses=_MANAGE_ERRORS)
+async def approve_sync_run(
+    request: Request,
+    run_id: Annotated[int, Query(ge=1, description="The run")],
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Run:
+    """Approve a planned run that waits for a person (mode `review`, or the first run of its source). It is planned
+    again (data may have moved) and applied."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("approve sync run", store.APPROVE_RUN, {"run": run_id})
+    return Run.model_validate(_or_404(row, "run"))
+
+
+@router.post("/sync-runs/cancel", operation_id="cancel_sync_run", responses=_MANAGE_ERRORS)
+async def cancel_sync_run(
+    request: Request,
+    run_id: Annotated[int, Query(ge=1, description="The run")],
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Run:
+    """Give up a run that is not finished. A run that is applying stops after its current batch; what was applied
+    stays."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("cancel sync run", store.CANCEL_RUN, {"run": run_id})
+    return Run.model_validate(_or_404(row, "run"))
+
+
 # --- Step 2: mapping, rules, the plan and the review queue (ADR 0029) ------------------------------------------------
 
 _CONFIG_ERRORS: dict[int | str, dict[str, object]] = {
@@ -690,6 +743,11 @@ class RunItem(BaseModel):
     changes: dict[str, JsonValue] | None = Field(description='For an update: `{"field": [old, new]}`')
     messages: list[str] = Field(description="Errors")
     note: str | None
+    result: Literal["created", "updated", "unchanged", "error"] | None = Field(
+        default=None,
+        description="What the apply step did: `unchanged` when nothing was written (or another claim wins, see `note`);"
+        " null before the apply step",
+    )
 
 
 class RunItemPage(BaseModel):
