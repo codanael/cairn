@@ -177,7 +177,8 @@ Access: a service account with **read** rights on the whole cluster (the
 role `cluster-reader` on OpenShift). Its token is the secret of the source
 (`secret_name`). The connector uses plain HTTPS with the standard library:
 it checks TLS, follows no redirect, uses no proxy (unless `use_proxy`), and
-logs counts only.
+logs counts only. One call ends within `timeout` seconds and reads at most
+256 MB; a list holds at most 1,000,000 items. Otherwise the run fails.
 
 Settings:
 
@@ -189,7 +190,7 @@ Settings:
 | `owner_label` | The namespace label that names the owner. Default `cairn.io/owner`. |
 | `exclude_namespaces` | Name prefixes of namespaces to leave out, for example `["openshift-", "kube-"]`. |
 | `page_size` | Items per page of a list (`limit`). Default 500. |
-| `timeout` | Seconds per call. Default 60. |
+| `timeout` | Seconds per call, from 1 to 600. Default 60. |
 | `use_proxy` | Use the proxy of the worker's environment. Default false. |
 | `schedule` | Cron (UTC), as for any connector. |
 
@@ -208,6 +209,9 @@ identifier `cloud_resource_id`):
 - Workloads are Deployments, StatefulSets, DaemonSets and DeploymentConfigs.
 - An image is known by its digest (key, and identifier `image_digest`):
   from the pods of the workloads, and from templates that name a digest.
+  A pod that gives only the id of the image on the node (`sha256:...`
+  without a repository) gives no image, unless its container names that
+  digest.
 - Nodes also give the identifier `hostname`, and the attributes CPU count
   and memory. Change the class in the mapping if your nodes are servers.
 - To match one image seen by two clusters, an administrator can add the

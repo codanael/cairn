@@ -18,7 +18,10 @@ worker. No new dependency (ADR 0004).
   service account (the secret of the source). TLS is checked, with a CA
   file when set. No redirect is followed, so the token goes only to `url`.
   No proxy unless `use_proxy`. `http` is only accepted for a loopback
-  address (tests). No client library.
+  address (tests). No client library. One call ends within `timeout`
+  seconds and reads at most 256 MB; a list holds at most 1,000,000 items.
+  The body of a refusal is not read, and an answer is never quoted in an
+  error.
 - **Lists in pages.** Every list uses `limit` and `continue`. A list whose
   continue token expired (410) is read again from its start, at most twice.
   All lists are read before the first record is sent: a failing list

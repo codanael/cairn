@@ -4,7 +4,8 @@ images, read from the API server.
 Plain HTTPS calls (urllib, the standard library only) with the bearer token of a read-only service account. TLS is
 checked (the CA file of the setting `ca_file`, else the CA certificates of the system); a redirect is an error, never
 followed, so the token goes only to the address of the setting `url`. No proxy unless `use_proxy`. Lists are read in
-pages (`limit` and `continue`); a list whose `continue` token expired (410) is read again from its start.
+pages (`limit` and `continue`); a list whose `continue` token expired (410) is read again from its start. One call
+ends within `timeout` seconds and reads at most `MAX_ANSWER` bytes; a list holds at most `MAX_ITEMS` items.
 
 Records (one source per cluster), their key is the Kubernetes UID:
 
@@ -20,11 +21,13 @@ Namespaces and workloads carry `namespace` (the name of the namespace) and `owne
 organization (section "OpenShift" of docs/connectors.md). Only counts are logged: never a token, an answer or a name.
 """
 
+import http.client
 import ipaddress
 import json
 import logging
 import re
 import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -33,7 +36,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from cairn.recon.collect import register_connector
-from cairn.recon.sdk import Config, Record, _NoRedirect
+from cairn.recon.sdk import Config, NoRedirect, Record
 
 log = logging.getLogger("cairn.recon.openshift")
 
@@ -42,7 +45,9 @@ RECORD_TYPES = ("platform", "node", "namespace", "workload", "image")
 DEFAULT_OWNER_LABEL = "cairn.io/owner"
 DEFAULT_PAGE = 500
 MAX_PAGE = 5000
-_DIGEST = re.compile(r"^(sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128})$")
+_DIGEST = re.compile(r"sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128}")
+MAX_ANSWER = 256 * 1024**2  # bytes of one answer of the API server; more fails the run
+MAX_ITEMS = 1_000_000  # items of one list; more fails the run (a server that never ends its list)
 _RESTARTS = 2  # a list whose continue token expired is read again from its start, at most this many times
 
 # Workload kinds: (kind, list path, optional). An optional list that the API server does not have (404) is empty:
@@ -183,9 +188,12 @@ def _loopback(host: str | None) -> bool:
 
 def http_get(settings: Settings, token: str) -> Get:
     """GET calls of the API server at `settings.url` with the bearer token: TLS checked (with `ca_file` when set), no
-    redirect followed, no proxy unless `use_proxy`."""
+    redirect followed, no proxy unless `use_proxy`. A call ends within `settings.timeout` seconds and reads at most
+    `MAX_ANSWER` bytes."""
+    if not token or any(not 0x21 <= ord(c) <= 0x7E for c in token):
+        raise ValueError("the token of the service account holds a space, a line end or a sign a header cannot hold")
     context = ssl.create_default_context(cafile=settings.ca_file)
-    handlers: list[urllib.request.BaseHandler] = [urllib.request.HTTPSHandler(context=context), _NoRedirect()]
+    handlers: list[urllib.request.BaseHandler] = [urllib.request.HTTPSHandler(context=context), NoRedirect()]
     if not settings.use_proxy:
         handlers.append(urllib.request.ProxyHandler({}))
     opener = urllib.request.build_opener(*handlers)
@@ -193,14 +201,36 @@ def http_get(settings: Settings, token: str) -> Get:
 
     def get(path: str) -> tuple[int, object]:
         request = urllib.request.Request(settings.url + path, headers=head)  # noqa: S310 (https, or http on loopback)
+        deadline = time.monotonic() + settings.timeout
         try:
             with opener.open(request, timeout=settings.timeout) as reply:
-                return reply.status, json.loads(reply.read() or b"null")
+                raw = _read(reply, deadline, _where(path))
         except urllib.error.HTTPError as exc:
-            exc.read()  # the body of a refusal is not kept: it may echo data
+            exc.close()  # the body of a refusal is not read: it may echo data, and it may be large
             return exc.code, None
+        try:
+            return reply.status, json.loads(raw or b"null")
+        except ValueError:  # also a text that is not UTF-8; the message would quote the answer
+            raise OpenShiftError(f"the API server gave an answer that is not JSON for {_where(path)}") from None
 
     return get
+
+
+def _read(reply: http.client.HTTPResponse, deadline: float, where: str) -> bytes:
+    """The body of an answer, at most `MAX_ANSWER` bytes and before `deadline`: an endless or slow answer fails."""
+    size = reply.headers.get("Content-Length")
+    if size is not None and size.isdigit() and int(size) > MAX_ANSWER:
+        raise OpenShiftError(f"the answer of the API server for {where} is larger than {MAX_ANSWER} bytes")
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := reply.read1(1024**2):
+        total += len(chunk)
+        if total > MAX_ANSWER:
+            raise OpenShiftError(f"the answer of the API server for {where} is larger than {MAX_ANSWER} bytes")
+        if time.monotonic() > deadline:
+            raise OpenShiftError(f"the API server did not answer within the timeout for {where}")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def _where(path: str) -> str:
@@ -219,9 +249,11 @@ def _list(get: Get, path: str, page: int, optional: bool = False) -> list[Json]:
                 return []
             if status == 410 and token:
                 break  # the continue token expired: read the list again from its start
-            if status != 200 or not isinstance(answer, dict) or not isinstance(answer.get("items", []), list):
+            if status != 200 or not isinstance(answer, dict) or not isinstance(answer.get("items") or [], list):
                 raise OpenShiftError(f"the API server answered {status} for {_where(path)}")
             items += [i for i in cast("list[object]", answer.get("items") or []) if isinstance(i, dict)]
+            if len(items) > MAX_ITEMS:
+                raise OpenShiftError(f"the list {_where(path)} has more than {MAX_ITEMS} items")
             meta = answer.get("metadata")
             token = str(meta.get("continue") or "") if isinstance(meta, dict) else ""
             if not token:
@@ -293,18 +325,23 @@ class ImageRef:
 
 def image_ref(reference: str | None, fallback: str | None = None) -> ImageRef | None:
     """The digest and repository of an image reference: `repo@sha256:...`, `docker-pullable://repo@sha256:...`, or a
-    bare digest with the repository of `fallback` (the `image` of the container). None without a digest."""
+    bare digest that `fallback` (the `image` of the container, `repo@sha256:...`) also names. None without a digest. A
+    bare digest that the container does not name is the id of the image on the node (`docker://sha256:...`), not the
+    digest of the registry: None."""
     if not reference:
         return None
     ref = reference.split("://", 1)[1] if "://" in reference else reference
     repo, _, digest = ref.rpartition("@")
     digest = digest.lower()
-    if not _DIGEST.match(digest):
+    if not _DIGEST.fullmatch(digest):
         return None
     tag = None
     base = fallback or ""
-    if not repo and base:
-        repo = base.split("@", 1)[0]
+    if not repo:
+        named, _, named_digest = base.rpartition("@")
+        if not named or named_digest.lower() != digest:
+            return None
+        repo = named
     if "@" not in base:
         last = base.rsplit("/", 1)[-1]
         if ":" in last:
@@ -313,6 +350,10 @@ def image_ref(reference: str | None, fallback: str | None = None) -> ImageRef | 
     if ":" in last:  # a tag in the repository part of the reference
         repo = f"{head}/{last.rsplit(':', 1)[0]}" if head else last.rsplit(":", 1)[0]
     return ImageRef(digest, repo, tag)
+
+
+def _order(ref: ImageRef) -> tuple[str, str]:
+    return ref.repository, ref.tag or ""
 
 
 def _split_repo(repository: str) -> tuple[str | None, str]:
@@ -433,8 +474,9 @@ def read_cluster(get: Get, settings: Settings) -> Iterator[Record]:
             if ref is not None:
                 refs.append(ref)
         digests = sorted({r.digest for r in refs})
-        for r in sorted(refs, key=lambda r: (r.digest, r.repository, r.tag or "")):
-            images.setdefault(r.digest, r)
+        for r in refs:  # one reference per digest, the same on every run: the first in order of all the references
+            if r.digest not in images or _order(r) < _order(images[r.digest]):
+                images[r.digest] = r
         replicas = _obj(w, "spec", "replicas")
         if kind == "DaemonSet":
             replicas = _obj(w, "status", "desiredNumberScheduled")

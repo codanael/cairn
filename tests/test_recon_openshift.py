@@ -324,7 +324,11 @@ def test_settings_are_checked() -> None:
 def test_image_references_and_quantities() -> None:
     ref = openshift.image_ref(f"docker-pullable://reg.local:5000/a/b@{D_SHOP}", "reg.local:5000/a/b:9")
     assert ref == openshift.ImageRef(D_SHOP, "reg.local:5000/a/b", "9")
-    assert openshift.image_ref(D_DB, "reg.local/x/y:1") == openshift.ImageRef(D_DB, "reg.local/x/y", "1")
+    # A bare digest counts only when the container names it: else it is the id of the image on the node.
+    assert openshift.image_ref(D_DB, f"reg.local/x/y@{D_DB}") == openshift.ImageRef(D_DB, "reg.local/x/y", None)
+    assert openshift.image_ref(D_DB, "reg.local/x/y:1") is None
+    assert openshift.image_ref(f"docker://{D_DB}", "reg.local/x/y:1") is None
+    assert openshift.image_ref(f"reg.local/x@{D_DB}\n") is None
     assert openshift.image_ref("reg.local/x/y:1") is None
     assert openshift.image_ref("reg.local/x@sha256:short") is None
     assert openshift.memory_mb("64Gi") == 65536 and openshift.memory_mb("1500M") == 1430
@@ -337,6 +341,81 @@ def test_the_connector_is_registered_for_the_worker() -> None:
     assert isinstance(collect.find_connector("openshift"), openshift.OpenShiftConnector)
     names = {(m["record_type"], m["target"]) for m in openshift.MAPPING}
     assert ("image", "identifier:image_digest") in names and ("workload", "identifier:cloud_resource_id") in names
+
+
+class Raw(BaseHTTPRequestHandler):
+    """An API server that answers every call with the bytes of the server attribute `body` (`chunks` times)."""
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002 (the name http.server uses)
+        del format, args
+
+    def do_GET(self) -> None:
+        body, chunks = getattr(self.server, "body", b""), getattr(self.server, "chunks", 1)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        try:
+            for _ in range(chunks):
+                self.wfile.write(body)
+        except OSError:
+            pass  # the client stopped reading
+
+
+def raw_server(body: bytes, chunks: int = 1) -> ThreadingHTTPServer:
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Raw)
+    srv.daemon_threads = True
+    srv.body, srv.chunks = body, chunks  # type: ignore[attr-defined]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_an_answer_that_is_too_large_or_not_json_fails_and_quotes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(openshift, "MAX_ANSWER", 1024**2)
+    for body, chunks, message in ((b"x" * 65536, 64, "larger than"), (b"<html>secret-page</html>", 1, "not JSON"),
+                                  (b"\xff\xfe", 1, "not JSON")):  # fmt: skip
+        srv = raw_server(body, chunks)
+        try:
+            with pytest.raises(openshift.OpenShiftError, match=message) as failed:
+                collect_records(f"http://127.0.0.1:{srv.server_address[1]}")
+            assert "secret-page" not in str(failed.value) and TOKEN not in str(failed.value)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+def test_a_list_that_never_ends_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(openshift, "MAX_ITEMS", 10)
+    pages = iter(range(1000))
+
+    def get(path: str) -> tuple[int, object]:
+        return 200, {"metadata": {"continue": str(next(pages))}, "items": [{"metadata": {}}] * 3}
+
+    with pytest.raises(openshift.OpenShiftError, match="more than 10 items"):
+        openshift._list(get, "/api/v1/pods", 3)  # noqa: SLF001 (the paging of one list)
+
+
+def test_a_token_a_header_cannot_hold_is_refused_without_quoting_it() -> None:
+    settings = openshift.Settings.read({"url": "https://api.ocp1.example:6443"})
+    for bad in (TOKEN + "\n", f"{TOKEN} x", ""):
+        with pytest.raises(ValueError, match="token") as failed:
+            openshift.http_get(settings, bad)
+        assert TOKEN not in str(failed.value)
+
+
+def test_plain_http_only_on_a_loopback_address() -> None:
+    read = openshift.Settings.read
+    for good in ("http://127.0.0.1:8080", "http://[::1]:8080", "http://localhost:8080", "http://127.0.0.2"):
+        assert read({"url": good}).url == good
+    for bad in (
+        "http://127.0.0.1.evil.example",
+        "http://localhost.evil.example",
+        "http://10.0.0.1",
+        "http://[::ffff:10.0.0.1]",
+        "http://127.0.0.1@evil.example",
+        "http://evil.example#@127.0.0.1",
+    ):
+        with pytest.raises(ValueError, match="setting"):
+            read({"url": bad})
 
 
 # --- TLS --------------------------------------------------------------------------------------------------------------
