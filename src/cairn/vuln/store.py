@@ -1,4 +1,4 @@
-"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0046): one named statement per operation.
+"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0047): one named statement per operation.
 
 The logic lives in the database functions; they run as the caller, inside the session of `cairn.cmdb.api.session`, so
 the rights, the write scope and row level security apply. Each statement returns one JSON document.
@@ -73,3 +73,41 @@ CI_VULNERABILITIES = (
     "select vuln.ci_vulnerabilities_json(%(ci)s::uuid, %(dependencies)s::boolean, %(state)s, %(limit)s::int,"
     " %(offset)s::int)"
 )
+
+# --- Ranking by business impact (migration 0047) ---------------------------------------------------------------------
+
+# The job vuln.reach and the end of the job vuln.match, as the owner: the reach of at most `limit` exposed items whose
+# rows are older than `before` (`-infinity`: only the items with none). Returns how many items it computed.
+REFRESH_REACH = "select vuln.refresh_reach(%(before)s::timestamptz, %(limit)s::int)"
+
+# The time of the database (the start of the job vuln.reach).
+DATABASE_NOW = "select now()"
+
+# The ranked list; `orgs` is null for every organization the caller reads, else the ids of the organization and,
+# with its subtree, of the organizations under it.
+VULNERABILITIES = """
+select vuln.vulnerabilities_json(
+    case when %(organization)s::uuid is null then null
+         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
+         else array[%(organization)s::uuid] end,
+    %(severity)s, %(kev)s::boolean, %(criticality)s, %(class)s, %(status)s, %(q)s, %(limit)s::int, %(offset)s::int)
+"""
+
+# Null when there is no such vulnerability. The organizations as for VULNERABILITIES.
+VULNERABILITY_DETAIL = """
+select vuln.vulnerability_detail_json(
+    %(code)s,
+    case when %(organization)s::uuid is null then null
+         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
+         else array[%(organization)s::uuid] end)
+"""
+
+# Null when there is no such vulnerability. The organizations as for VULNERABILITIES.
+VULNERABILITY_EXPOSED = """
+select vuln.vulnerability_exposed_json(
+    %(code)s,
+    case when %(organization)s::uuid is null then null
+         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
+         else array[%(organization)s::uuid] end,
+    %(class)s, %(status)s, %(limit)s::int, %(offset)s::int)
+"""

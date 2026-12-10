@@ -3118,6 +3118,167 @@
         "title": "EndOfSupportReport",
         "type": "object"
       },
+      "ExposedContact": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "person",
+              "team",
+              "organization"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "role",
+          "role_label"
+        ],
+        "title": "ExposedContact",
+        "type": "object"
+      },
+      "ExposedItem": {
+        "description": "An item with an open exposure to the vulnerability.",
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/ExposureItem"
+          },
+          "contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExposedContact"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first contact of the item by role: its owner if it has one"
+          },
+          "exact": {
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "reach_criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest criticality its failure reaches among the items you may read (the item included)",
+            "title": "Reach Criticality"
+          },
+          "reasons": {
+            "description": "The versions that make it, with the first fixed version",
+            "items": {
+              "$ref": "#/components/schemas/ExposureReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "service_criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Criticality"
+          },
+          "to_check": {
+            "title": "To Check",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "ci",
+          "contact",
+          "opened_at",
+          "to_check",
+          "exact",
+          "reasons",
+          "reach_criticality",
+          "service_criticality"
+        ],
+        "title": "ExposedItem",
+        "type": "object"
+      },
+      "ExposedPage": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExposedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "ExposedPage",
+        "type": "object"
+      },
       "Exposure": {
         "description": "A period in which an item has a vulnerability.",
         "properties": {
@@ -3680,6 +3841,172 @@
           "problem"
         ],
         "title": "FeedProblem",
+        "type": "object"
+      },
+      "FeedRange": {
+        "properties": {
+          "fixed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed"
+          },
+          "introduced": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: from the first version",
+            "title": "Introduced"
+          },
+          "last_affected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Affected"
+          }
+        },
+        "required": [
+          "introduced",
+          "fixed",
+          "last_affected"
+        ],
+        "title": "FeedRange",
+        "type": "object"
+      },
+      "FeedStatement": {
+        "description": "What one feed says the vulnerability affects.",
+        "properties": {
+          "cpe_product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpe Product"
+          },
+          "cpe_vendor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpe Vendor"
+          },
+          "data_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date of the data of the feed",
+            "title": "Data Date"
+          },
+          "distro": {
+            "title": "Distro",
+            "type": "string"
+          },
+          "doc_key": {
+            "description": "The document of the feed (the advisory id)",
+            "title": "Doc Key",
+            "type": "string"
+          },
+          "ecosystem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ecosystem"
+          },
+          "feed": {
+            "title": "Feed",
+            "type": "string"
+          },
+          "feed_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Label"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/FeedRange"
+            },
+            "title": "Ranges",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "affected",
+              "not_affected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feed",
+          "feed_label",
+          "data_date",
+          "doc_key",
+          "ecosystem",
+          "namespace",
+          "name",
+          "distro",
+          "cpe_vendor",
+          "cpe_product",
+          "status",
+          "ranges"
+        ],
+        "title": "FeedStatement",
         "type": "object"
       },
       "FieldSources": {
@@ -6828,6 +7155,37 @@
         "title": "Organization",
         "type": "object"
       },
+      "OrganizationCount": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "items"
+        ],
+        "title": "OrganizationCount",
+        "type": "object"
+      },
       "OrganizationDetail": {
         "properties": {
           "active": {
@@ -8616,6 +8974,194 @@
           "eol_status"
         ],
         "title": "ProductModelRef",
+        "type": "object"
+      },
+      "RankedVulnerability": {
+        "description": "A vulnerability with open exposures, and what gives it its place in the ranking.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "cvss_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvss Score"
+          },
+          "epss_percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epss Percentile"
+          },
+          "epss_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epss Score"
+          },
+          "items": {
+            "description": "Exposed items you may read",
+            "title": "Items",
+            "type": "integer"
+          },
+          "kev_added": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Known exploited (CISA KEV) since this day; ranks first",
+            "title": "Kev Added"
+          },
+          "kev_due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Due"
+          },
+          "kev_ransomware": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Ransomware"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "reach_criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest business criticality the exposed items reach (themselves and what their failure impacts), among the items you may read; null when none has a criticality",
+            "title": "Reach Criticality"
+          },
+          "service_criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest criticality among the business services they reach; null when none",
+            "title": "Service Criticality"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "to_check": {
+            "description": "Of them, items whose version cannot be compared: to check",
+            "title": "To Check",
+            "type": "integer"
+          },
+          "withdrawn": {
+            "title": "Withdrawn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "summary",
+          "severity",
+          "cvss_score",
+          "published",
+          "withdrawn",
+          "kev_added",
+          "kev_due",
+          "kev_ransomware",
+          "epss_score",
+          "epss_percentile",
+          "items",
+          "to_check",
+          "reach_criticality",
+          "service_criticality"
+        ],
+        "title": "RankedVulnerability",
         "type": "object"
       },
       "ReadScope": {
@@ -10860,6 +11406,67 @@
         "title": "SchedulePatch",
         "type": "object"
       },
+      "ServiceAtRisk": {
+        "properties": {
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality"
+          },
+          "depth": {
+            "description": "Steps from the nearest exposed item; 0 when it is exposed itself",
+            "title": "Depth",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "criticality",
+          "depth",
+          "organization_id",
+          "organization_name"
+        ],
+        "title": "ServiceAtRisk",
+        "type": "object"
+      },
       "SetByHand": {
         "properties": {
           "actor": {
@@ -13079,6 +13686,280 @@
         "title": "VersionCount",
         "type": "object"
       },
+      "VulnerabilityDetail": {
+        "description": "One vulnerability, as the CVE page shows it.",
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "cvss_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvss Score"
+          },
+          "cvss_vector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvss Vector"
+          },
+          "epss_as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epss As Of"
+          },
+          "epss_percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epss Percentile"
+          },
+          "epss_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epss Score"
+          },
+          "exposed_items": {
+            "description": "Items you may read with an open exposure",
+            "title": "Exposed Items",
+            "type": "integer"
+          },
+          "feeds": {
+            "items": {
+              "$ref": "#/components/schemas/FeedDate"
+            },
+            "title": "Feeds",
+            "type": "array"
+          },
+          "hidden": {
+            "description": "Impacted items of organizations you may not read: counted, never named, not in the criticality",
+            "title": "Hidden",
+            "type": "integer"
+          },
+          "impacted": {
+            "description": "Items you may read that the failure of the exposed items impacts",
+            "title": "Impacted",
+            "type": "integer"
+          },
+          "kev_added": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Added"
+          },
+          "kev_due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Due"
+          },
+          "kev_ransomware": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Ransomware"
+          },
+          "links": {
+            "description": "References of the advisory (20 at most)",
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityLink"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "modified": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified"
+          },
+          "organizations": {
+            "description": "The organizations of the exposed items",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationCount"
+            },
+            "title": "Organizations",
+            "type": "array"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "reach_criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest criticality among the exposed items and the items their failure impacts, that you may read",
+            "title": "Reach Criticality"
+          },
+          "services": {
+            "description": "Business services at risk, most critical first (200 at most)",
+            "items": {
+              "$ref": "#/components/schemas/ServiceAtRisk"
+            },
+            "title": "Services",
+            "type": "array"
+          },
+          "services_total": {
+            "title": "Services Total",
+            "type": "integer"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "statements": {
+            "description": "What each feed says (at most 100 statements)",
+            "items": {
+              "$ref": "#/components/schemas/FeedStatement"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "to_check": {
+            "title": "To Check",
+            "type": "integer"
+          },
+          "withdrawn": {
+            "title": "Withdrawn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "summary",
+          "severity",
+          "cvss_score",
+          "cvss_vector",
+          "published",
+          "modified",
+          "withdrawn",
+          "kev_added",
+          "kev_due",
+          "kev_ransomware",
+          "epss_score",
+          "epss_percentile",
+          "epss_as_of",
+          "links",
+          "aliases",
+          "statements",
+          "feeds",
+          "exposed_items",
+          "to_check",
+          "organizations",
+          "reach_criticality",
+          "impacted",
+          "hidden",
+          "services",
+          "services_total"
+        ],
+        "title": "VulnerabilityDetail",
+        "type": "object"
+      },
       "VulnerabilityInfo": {
         "properties": {
           "code": {
@@ -13229,6 +14110,93 @@
           "epss_percentile"
         ],
         "title": "VulnerabilityInfo",
+        "type": "object"
+      },
+      "VulnerabilityLink": {
+        "properties": {
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the link is, as the feed says: `ADVISORY`, `FIX`, `WEB`...",
+            "title": "Type"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "url"
+        ],
+        "title": "VulnerabilityLink",
+        "type": "object"
+      },
+      "VulnerabilityPage": {
+        "description": "The vulnerabilities of the items you may read, ranked: known exploited first, then the business criticality\nreached, the EPSS score, the CVSS score and the number of items.",
+        "properties": {
+          "feeds": {
+            "items": {
+              "$ref": "#/components/schemas/FeedDate"
+            },
+            "title": "Feeds",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RankedVulnerability"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "items_exposed": {
+            "description": "Items you may read that have at least one of them",
+            "title": "Items Exposed",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "reach_computed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the reach of the exposed items was computed (the oldest); live items are counted anyway",
+            "title": "Reach Computed At"
+          },
+          "total": {
+            "description": "Vulnerabilities that match the filters",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items_exposed",
+          "limit",
+          "offset",
+          "reach_computed_at",
+          "feeds",
+          "items"
+        ],
+        "title": "VulnerabilityPage",
         "type": "object"
       },
       "WriteScope": {
@@ -30280,6 +31248,481 @@
         "summary": "Delete Uniqueness Rule",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/vulnerabilities": {
+      "get": {
+        "description": "The vulnerabilities of the items you may read, ranked by business impact: known exploited first, then the\nhighest business criticality the exposed items reach (themselves and what their failure impacts, among the items\nyou may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank.",
+        "operationId": "list_vulnerabilities",
+        "parameters": [
+          {
+            "description": "Only the exposed items of this organization (the organizations you may read only)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposed items of this organization (the organizations you may read only)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the items of its sub-organizations, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the items of its sub-organizations, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the vulnerabilities of this severity",
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "none"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the vulnerabilities of this severity",
+              "title": "Severity"
+            }
+          },
+          {
+            "description": "Only the known exploited ones (CISA KEV)",
+            "in": "query",
+            "name": "kev",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the known exploited ones (CISA KEV)",
+              "title": "Kev",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those that reach at least this business criticality",
+            "in": "query",
+            "name": "criticality",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only those that reach at least this business criticality",
+              "title": "Criticality"
+            }
+          },
+          {
+            "description": "Only the exposed items of this class; its subclasses included",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposed items of this class; its subclasses included",
+              "title": "Class"
+            }
+          },
+          {
+            "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check",
+              "enum": [
+                "all",
+                "affected",
+                "to_check"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A part of the id, of an alias or of the summary",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A part of the id, of an alias or of the summary",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Vulnerabilities",
+        "tags": [
+          "software",
+          "vulnerabilities"
+        ]
+      }
+    },
+    "/vulnerabilities/detail": {
+      "get": {
+        "description": "One vulnerability: its record, what each feed says with the date of its data, the counts of the items you may\nread that have it, and the business services at risk (what the failure of these items impacts, live). Items of\norganizations you may not read are only counted.",
+        "operationId": "vulnerability_detail",
+        "parameters": [
+          {
+            "description": "The CVE id (`CVE-2021-44228`), or the id of an advisory (`GHSA-jfh8-c2jp-5v3q`)",
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The CVE id (`CVE-2021-44228`), or the id of an advisory (`GHSA-jfh8-c2jp-5v3q`)",
+              "maxLength": 100,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the exposed items of this organization (the organizations you may read only)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposed items of this organization (the organizations you may read only)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the items of its sub-organizations, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the items of its sub-organizations, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such vulnerability"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Vulnerability Detail",
+        "tags": [
+          "software",
+          "vulnerabilities"
+        ]
+      }
+    },
+    "/vulnerabilities/exposed": {
+      "get": {
+        "description": "The items you may read that have the vulnerability: the item, its owner, the package and version, the fixed\nversion and the business criticality its failure reaches; highest reach first.",
+        "operationId": "vulnerability_exposed",
+        "parameters": [
+          {
+            "description": "The CVE id (`CVE-2021-44228`), or the id of an advisory (`GHSA-jfh8-c2jp-5v3q`)",
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The CVE id (`CVE-2021-44228`), or the id of an advisory (`GHSA-jfh8-c2jp-5v3q`)",
+              "maxLength": 100,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the exposed items of this organization (the organizations you may read only)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposed items of this organization (the organizations you may read only)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the items of its sub-organizations, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the items of its sub-organizations, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the exposed items of this class; its subclasses included",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposed items of this class; its subclasses included",
+              "title": "Class"
+            }
+          },
+          {
+            "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check",
+              "enum": [
+                "all",
+                "affected",
+                "to_check"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExposedPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such vulnerability"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Vulnerability Exposed",
+        "tags": [
+          "software",
+          "vulnerabilities"
         ]
       }
     },

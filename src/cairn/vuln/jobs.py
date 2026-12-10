@@ -1,6 +1,8 @@
 """Job kinds of the vuln module (ADR 0039, ADR 0042): `vuln.feed_import` imports the feeds from the mirror;
 `vuln.check_feeds` notes the feeds with no successful import for a while; `vuln.match` matches the versions of the
-estate with the feeds and opens and closes the exposures of items; `vuln.snapshot` writes the daily counts of exposures.
+estate with the feeds and opens and closes the exposures of items, then computes the business reach of the items newly
+exposed; `vuln.reach` computes again the business reach of every exposed item (nightly, ADR 0043); `vuln.snapshot`
+writes the daily counts of exposures.
 
 `vuln.feed_import` (payload: `feed`, optional, the code of one feed; else every feed that is on) reads, for each feed,
 the manifest of its folder in the mirror, asks the database which files it has not applied yet, and applies them in
@@ -33,6 +35,9 @@ log = logging.getLogger("cairn.vuln.feeds")
 
 _FEED = re.compile(r"^[a-z][a-z0-9-]{1,49}$")
 _DEFAULT_HOURS = 48
+# The business reach is computed in batches of this many items (one transaction each, about 20 ms of walk per item).
+_REACH_BATCH = 200
+_REACH_MAX_BATCHES = 10_000
 # Errors of the data of one document (values, constraints, limits, our own CMD01 of a loader): the batch is sent
 # again document by document. Other errors (the database is away, the import was taken over) end the job.
 _DATA_CLASSES = ("22", "23", "54")
@@ -226,7 +231,37 @@ async def match(ctx: JobContext, payload: Payload) -> Result:
     if full and any(isinstance(v, int) and v > 0 for v in changes.values()):
         log.warning("the full match changed matches or exposures", extra=changes)
     log.info("match ended", extra={k: v for k, v in found.items() if isinstance(v, int)})
-    return dict(found)
+    # The items newly exposed (or moved) get their business reach now; the nightly job vuln.reach does the others.
+    reached = await refresh_reach(ctx.fetch, None)
+    return {**found, "reach_items": reached}
+
+
+async def refresh_reach(fetch: Fetch, before: datetime | None) -> int:
+    """Compute the business reach (ADR 0043) of the exposed items whose rows are older than `before`, or of those with
+    none when `before` is None, in batches of `_REACH_BATCH` items (one transaction each). Returns how many items."""
+    done = 0
+    since = before if before is not None else "-infinity"
+    for _ in range(_REACH_MAX_BATCHES):
+        n = await fetch("vuln refresh reach", store.REFRESH_REACH, {"before": since, "limit": _REACH_BATCH})
+        if not isinstance(n, int) or n == 0:
+            break
+        done += n
+    return done
+
+
+@register("vuln.reach")
+async def reach(ctx: JobContext, payload: Payload) -> Result:
+    """Compute again, for every item with an open exposure, the highest business criticality its failure reaches, per
+    organization (nightly): relationships and criticality change. The ranking of vulnerabilities reads it."""
+    if payload:
+        raise ValueError("this job takes no payload")
+    # The time of the database, not of this process: a row computed in this run is never older than it.
+    started = await ctx.fetch("vuln reach start", store.DATABASE_NOW)
+    if not isinstance(started, datetime):
+        raise TypeError("the database gave no time")
+    items = await refresh_reach(ctx.fetch, started)
+    log.info("reach computed", extra={"items": items})
+    return {"items": items}
 
 
 @register("vuln.snapshot")
