@@ -66,18 +66,14 @@ def vcsim_binary() -> str:
     return found
 
 
-def certificate(tmp_path: Path, name: str, san: str) -> tuple[Path, Path]:
-    if shutil.which("openssl") is None:
-        if in_project_image():
-            pytest.fail("openssl is missing from the check image")
-        pytest.skip("openssl not found")
-    cert, key = tmp_path / f"{name}.pem", tmp_path / f"{name}.key"
-    subprocess.run(  # noqa: S603 (a fixed command)
-        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", f"/CN={name}",
-         "-addext", f"subjectAltName={san}", "-keyout", str(key), "-out", str(cert)],
-        check=True, capture_output=True,
-    )  # fmt: skip
-    return cert, key
+TLS_FILES = Path(__file__).parent / "data/tls"
+
+
+def certificate(name: str) -> tuple[Path, Path]:
+    """A test-only certificate of tests/data/tls (the check image has no openssl command to make one): `good` names
+    127.0.0.1, `other` is another self-signed certificate, so as a CA file it does not trust `good`."""
+    file = {"good": "test-only", "other": "test-only-other"}[name]
+    return TLS_FILES / f"{file}-cert.pem", TLS_FILES / f"{file}-key.pem"
 
 
 @dataclass
@@ -129,9 +125,9 @@ class Vcsim:
 
 
 @pytest.fixture
-def sim(tmp_path: Path) -> Iterator[Vcsim]:
+def sim() -> Iterator[Vcsim]:
     binary = vcsim_binary()
-    cert, key = certificate(tmp_path, "vcsim", "IP:127.0.0.1")
+    cert, key = certificate("good")
     proc = subprocess.Popen(  # noqa: S603 (the vcsim binary)
         [binary, "-l", "127.0.0.1:0", "-folder", "1", "-pool", "1", "-username", USER, "-password", PASSWORD,
          "-tlscert", str(cert), "-tlskey", str(key)],
@@ -208,13 +204,13 @@ def test_a_datacenter_filter_and_no_tags(sim: Vcsim) -> None:
     assert len(named(records, "vm")) == 4
 
 
-def test_tls_is_checked_with_the_ca_file_and_the_host_name(sim: Vcsim, tmp_path: Path) -> None:
+def test_tls_is_checked_with_the_ca_file_and_the_host_name(sim: Vcsim) -> None:
     with pytest.raises(ssl.SSLError, match="CERTIFICATE_VERIFY_FAILED"):
         collect_records(sim, ca_file=None)
     # The certificate names 127.0.0.1, not localhost.
     with pytest.raises(ssl.SSLError, match="CERTIFICATE_VERIFY_FAILED"):
         collect_records(sim, url=f"https://localhost:{sim.port}")
-    other, _ = certificate(tmp_path, "other", "IP:127.0.0.1")
+    other, _ = certificate("other")
     with pytest.raises(ssl.SSLError):
         collect_records(sim, ca_file=str(other))
 
