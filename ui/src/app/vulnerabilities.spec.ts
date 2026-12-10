@@ -311,7 +311,9 @@ describe('Page of a vulnerability', () => {
     expect(rows(el, '#feed-statements tbody tr')).toEqual([
       ['OSV, MavenGHSA-jfh8-c2jp-5v3q', 'log4j-core (maven, org.apache.logging.log4j)', 'from 2.13.0, before 2.15.0', '2026-12-10'],
     ]);
-    expect(el.querySelector('a[href="https://example.test/advisory"]')?.getAttribute('rel')).toBe('noopener noreferrer');
+    const reference = el.querySelector('a[rel="noopener noreferrer"]');
+    expect(reference?.textContent).toBe('https://example.test/advisory');
+    expect(reference?.getAttribute('target')).toBe('_blank');
   });
 
   it('loads more exposed items, and keeps the organization filter', async () => {
