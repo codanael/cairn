@@ -39,7 +39,8 @@ role, ADR 0017).
 
 import asyncio
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from typing import cast
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -333,6 +334,7 @@ class _CollectSource(BaseModel):
     settings: dict[str, object]
     secret_name: str | None
     mapped: bool
+    has_run: bool = False
 
 
 @register("recon.collect")
@@ -365,6 +367,17 @@ async def collect(ctx: JobContext, payload: Payload) -> Result:
         async with ctx.transaction("begin_change", store.BEGIN_SYNC_CHANGE, setup) as tx:
             rows = [dict(m) for m in connector.mapping]
             await tx.fetch("recon default mapping", store.SET_DEFAULT_MAPPING, {"code": code, "rows": Jsonb(rows)})
+
+    # Template "which source wins" rules of the connector (`rules`, optional; `source: null` is this source), on the
+    # first collect of the source only.
+    template = [{**dict(r), "source": r.get("source") or code}
+                for r in cast("Sequence[Mapping[str, object]]", getattr(connector, "rules", ()))]  # fmt: skip
+    if template and not src.has_run:
+        setup = {"actor": f"connector:{src.connector}", "reason": "Template rules of the connector", "request": None,
+                 "origin": "job", "subject": None, "roles": None}  # fmt: skip
+        async with ctx.transaction("begin_change", store.BEGIN_SYNC_CHANGE, setup) as tx:
+            await tx.fetch("recon lock rules", store.LOCK_RECON_RULES, {})
+            await tx.fetch("recon template rules", store.SET_TEMPLATE_RULES, {"code": code, "rules": Jsonb(template)})
 
     change = {"actor": f"source:{code}", "reason": f"Collect of source {code}", "request": None, "origin": "sync",
               "subject": src.subject, "roles": src.roles}  # fmt: skip
