@@ -548,7 +548,9 @@ begin
         v_cron := btrim(new.settings ->> 'schedule');
     end if;
     if v_cron is null then
-        delete from jobs.job_schedule where name = v_name and kind = 'recon.collect';
+        -- Only its own row: another source may hold the name (`a-b` and `a_b`).
+        delete from jobs.job_schedule
+        where name = v_name and kind = 'recon.collect' and payload ->> 'source' = s.code;
         return null;
     end if;
     if s.kind <> 'connector' then

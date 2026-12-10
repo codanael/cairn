@@ -31,8 +31,8 @@ import psycopg
 
 from cairn import migrate
 from cairn.config import Settings
-from test_auth import Api, run
-from test_recon_match import get_run, new_org, ok, process, scalar, send
+from test_auth import Api, FakeIssuer, TestKey, oidc, run
+from test_recon_match import get_run, machine, new_org, ok, process, scalar, send, user
 
 ACTOR = {"X-Actor": "ada", "X-Change-Reason": "recon party sync test"}
 TYPES = ["person", "team", "membership"]
@@ -317,3 +317,84 @@ def test_recon_writes_party_tables_only_through_sync_parties_and_no_function_is_
         )
         == 0
     )
+
+
+# --- Review: a scoped source, and the schedule of a connector source --------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def key() -> TestKey:
+    return TestKey.make("recon-party-sync-key-1")
+
+
+def test_a_scoped_source_syncs_people_in_its_organization_and_cannot_reach_others(database: str, key: TestKey) -> None:
+    """With the check of reads and writes on, the run writes as the source in the role cairn_scoped (its temporary
+    tables included). A person of an organization it cannot see is not found, not changed, and its record is an
+    error that names no one."""
+    admin = user(key, "ada", "admin")
+    feeder = machine(key, "dir-feeder", "importer")
+
+    async def scenario(api: Api) -> None:
+        it = ok(await api("POST", "/organizations", body={"name": "IT"}, token=admin, headers=ACTOR), 201)["id"]
+        ot = ok(await api("POST", "/organizations", body={"name": "OT"}, token=admin, headers=ACTOR), 201)["id"]
+        with psycopg.connect(database) as conn:
+            conn.execute(b"select cmdb.begin_change('setup')")
+            conn.execute(b"insert into party.party (kind, name, parent_id, external_id) "
+                         b"values ('person', 'Otto Hidden', %s, 'ot-1')", (ot,))  # fmt: skip
+        grant = {"subject": "sub-dir-feeder", "organization_id": it, "level": "write"}
+        ok(await api("POST", "/grants", body=grant, token=admin, headers=ACTOR), 201)
+        body = {"code": "dir", "label": "Directory", "kind": "push", "organization_id": it, "subject": "sub-dir-feeder",
+                "missing_grace_runs": 1, "stop_missing_pct": None, "stop_min_records_pct": None}  # fmt: skip
+        ok(await api("POST", "/sources", body=body, token=admin, headers=ACTOR), 201)
+        ok(await api("PUT", "/write-scope", body={"checked": True}, token=admin, headers=ACTOR))
+        # Only an administrator gives a connector source a schedule (a job that the worker runs).
+        ldap = {"code": "ldap-1", "label": "LDAP", "kind": "connector", "connector": "ldap", "organization_id": it,
+                "subject": "sub-dir-feeder"}  # fmt: skip
+        ok(await api("POST", "/sources", body=ldap, token=admin, headers=ACTOR), 201)
+        reply = await api("PATCH", "/sources/ldap-1", body={"config": {"settings": {"schedule": "0 2 * * *"}}},
+                          token=feeder)  # fmt: skip
+        assert reply.status == 403, reply.body
+        assert scalar(database, "select count(*) from jobs.job_schedule where kind = 'recon.collect'") == 0
+        ok(await api("PUT", "/read-scope", body={"checked": True}, token=admin, headers=ACTOR))
+
+        records = [person("u1", name="Una"), team("t1", name="Ops"), member("t1", "u1"),
+                   person("ot-1", name="Renamed")]  # fmt: skip
+        rid = await send(api, "dir", records, token=feeder, full=True, record_types=TYPES)
+        await process(database)
+        ok(await api("POST", f"/sync-runs/approve?run_id={rid}", token=admin, headers=ACTOR))
+        await process(database)
+        assert (await get_run(api, rid, admin))["state"] == "done"
+        assert rows(database, "select name, parent_id::text from party.party where external_id in ('u1', 't1') "
+                              "order by name") == [("Ops", it), ("Una", it)]  # fmt: skip
+        assert scalar(database, "select count(*) from party.team_member") == 1
+        # The person of OT is untouched; its record is an error that does not name the person.
+        assert rows(database, "select name, parent_id::text from party.party where external_id = 'ot-1'") == [
+            ("Otto Hidden", ot)
+        ]
+        hidden = "select status, message from recon.source_record where external_key = 'ot-1'"
+        status, message = rows(database, hidden)[0]
+        assert status == "error" and "Otto" not in str(message) and "Renamed" not in str(message)
+        # Row level security hid the person: the sync tried to add it, and the unique external id refused it.
+        assert "party_external_id" in str(message)
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_clearing_a_schedule_never_deletes_the_schedule_of_another_source(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Org")
+        for code in ("col-x", "col_x"):
+            body = {"code": code, "label": code, "kind": "connector", "connector": "ldap", "organization_id": org}
+            ok(await api("POST", "/sources", body=body, headers=ACTOR), 201)
+        ok(await api("PATCH", "/sources/col-x", body={"config": {"settings": {"schedule": "0 2 * * *"}}},
+                     headers=ACTOR))  # fmt: skip
+        # Both codes give the name recon_collect_col_x: the second is refused, and clearing it leaves the first.
+        reply = await api("PATCH", "/sources/col_x", body={"config": {"settings": {"schedule": "0 3 * * *"}}},
+                          headers=ACTOR)  # fmt: skip
+        assert reply.status == 422 and "is taken" in json.dumps(reply.body)
+        ok(await api("PATCH", "/sources/col_x", body={"config": {"settings": {}}}, headers=ACTOR))
+        assert rows(database, "select payload, cron from jobs.job_schedule where name = 'recon_collect_col_x'") == [
+            ({"source": "col-x"}, "0 2 * * *")
+        ]
+
+    run(open_mode(database), scenario)
