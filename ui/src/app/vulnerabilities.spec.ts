@@ -13,6 +13,7 @@ import {
   itemsText,
   rangeText,
   reachText,
+  reachWord,
   scoreText,
   statementPackage,
   statementVersions,
@@ -191,6 +192,14 @@ describe('CVE page helpers', () => {
       'Reaches an item of high criticality. 1 item, 1 to check.',
     );
     expect(reachText(null, null)).toBe('Reaches no item with a criticality.');
+    // The rank follows the highest criticality reached: a less critical service never stands in its place.
+    expect(reachText('critical', 'high')).toBe('Reaches an item of critical criticality and a high business service.');
+    expect(whyText(ranked({ kev_added: null, reach_criticality: 'critical', service_criticality: 'low', items: 1 }))).toBe(
+      'Reaches an item of critical criticality and a low business service. 1 item.',
+    );
+    expect(reachWord({ reach_criticality: 'critical', service_criticality: 'critical' })).toBe('A critical business service');
+    expect(reachWord({ reach_criticality: 'critical', service_criticality: 'medium' })).toBe('Critical');
+    expect(reachWord({ reach_criticality: null, service_criticality: null })).toBe('No criticality');
     expect(itemsText(2, 0)).toBe('2 items.');
   });
 

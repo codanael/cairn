@@ -34,11 +34,22 @@ export function epssPercent(score: number | null): string {
   return `${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)} %`;
 }
 
-/** "Reaches a critical service.", "Reaches a high item.", or "Reaches no item with a criticality." */
+/**
+ * The criticality that gives the rank, in words: "Reaches a critical business service.", "Reaches an item of critical
+ * criticality and a high business service.", "Reaches an item of high criticality.", or "Reaches no item with a
+ * criticality." The rank follows `reach` (every item reached, services included), so a less critical service is named
+ * after it, never in its place.
+ */
 export function reachText(reach: string | null, service: string | null): string {
-  if (service) return `Reaches a ${service} business service.`;
-  if (reach) return `Reaches an item of ${reach} criticality.`;
-  return 'Reaches no item with a criticality.';
+  if (!reach) return 'Reaches no item with a criticality.';
+  if (service === reach) return `Reaches a ${service} business service.`;
+  return service ? `Reaches an item of ${reach} criticality and a ${service} business service.` : `Reaches an item of ${reach} criticality.`;
+}
+
+/** What an exposed item reaches, for its row: "A critical business service", "High", or "No criticality". */
+export function reachWord(e: Pick<ExposedItem, 'reach_criticality' | 'service_criticality'>): string {
+  if (!e.reach_criticality) return 'No criticality';
+  return e.service_criticality === e.reach_criticality ? `A ${e.service_criticality} business service` : levelWord(e.reach_criticality);
 }
 
 /** "12 items.", "1 item, 1 to check." */
@@ -418,7 +429,7 @@ export class Vulnerabilities {
       }
       @if (d.hidden > 0) {
         <p class="muted" id="hidden-items">
-          {{ d.hidden }} other impacted item{{ d.hidden === 1 ? '' : 's' }} belong to organizations you may not read. They are not counted in the criticality.
+          {{ d.hidden }} other impacted item{{ d.hidden === 1 ? ' belongs' : 's belong' }} to organizations you may not read. They are not counted in the criticality.
         </p>
       }
 
@@ -558,8 +569,7 @@ export class CveDetail {
   }
 
   protected reachOf(e: ExposedItem): string {
-    if (e.service_criticality) return `A ${e.service_criticality} business service`;
-    return e.reach_criticality ? levelWord(e.reach_criticality) : 'No criticality';
+    return reachWord(e);
   }
 
   private async load(): Promise<void> {
