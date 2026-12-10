@@ -54,8 +54,10 @@ DEFINER function.
 - **Who reads what.** The three list tables have row level security on the
   organization (`org_id` of the list, of each `list_ci` row). A list
   reaches an item of another organization only through a hash: that item's
-  unit sees it through its own `list_ci` row. Every reader joins
-  `cmdb.ci` as the caller, so an item that moved disappears at once.
+  unit sees it through its own `list_ci` row. A `list_ci` row is also
+  readable when the caller reads its item now, so an item that moved to
+  another unit brings its software along. Every reader joins `cmdb.ci` as
+  the caller, so an item that moved disappears at once for its old unit.
 - **The package catalogue is global, the counts are not.** As the design
   says (section 3: `package`, `package_version` are global, "every role, but
   see below"), `cairn_scoped` may read and add rows of `vuln.package` and
@@ -88,6 +90,7 @@ DEFINER function.
 - Each upload keeps its file as a record of the `sbom-upload` source: the
   history of the uploads stays, as for every run.
 - When an item moves to another organization, the `org_id` of its list is
-  stale until the next delivery; readers join `cmdb.ci`, so nothing leaks.
+  stale until the next delivery; readers join `cmdb.ci`, so nothing leaks,
+  and the new unit reads the list (and replaces it) through the item.
 - Re-reading a version key or a purl form (ADR 0037) needs no reload: the
   lists point to package rows.

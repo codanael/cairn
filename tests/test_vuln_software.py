@@ -12,8 +12,10 @@
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
 import json
+import threading
 import time
 from collections.abc import Iterator
+from urllib.parse import quote
 
 import pytest
 
@@ -475,5 +477,114 @@ def test_ac6_below_version_finds_log4j_2_14_1_and_not_2_17_1(database: str) -> N
         ]
         refused(await api("GET", "/software/installs?purl=pkg:npm/left-pad&below=one"), 422, "cannot be read")
         refused(await api("GET", "/software/installs?purl=pkg:maven/no/such"), 404)
+
+    run(open_mode(database), scenario)
+
+
+# --- Review follow-ups ------------------------------------------------------------------------------------------------
+
+
+def test_an_item_moved_to_another_unit_keeps_its_list_for_the_new_owner(database: str, key: TestKey) -> None:
+    """An item of unit B with an SBOM moves to unit A: unit A sees its software and may upload a new SBOM on it."""
+    e = build(database)
+    alma = user(key, "alma", "product-owner")
+    zelda = user(key, "zelda", "product-owner")
+
+    async def scenario(api: Api) -> None:
+        moving = str(
+            ok(
+                await api(
+                    "POST",
+                    "/cis",
+                    body={"class": "application", "name": "zeta-moving", "organization_id": e.health,
+                          "lifecycle": "active", "attrs": {}},
+                    token=zelda,
+                ),
+                201,
+            )["id"]
+        )  # fmt: skip
+        await upload(api, moving, log4j_bom("2.14.1"), zelda)
+        with psycopg.connect(database) as conn:
+            conn.execute(b"select cmdb.begin_change('move')")
+            conn.execute(b"update cmdb.ci set org_id = %s where id = %s", (e.retail, moving))
+        assert purls(await software(api, moving, alma)) == {
+            (LOG4J, "2.14.1"),
+            ("pkg:maven/org.apache.logging.log4j/log4j-api", "2.14.1"),
+        }
+        again = await upload(api, moving, log4j_bom("2.17.1"), alma)
+        assert again["changed"] is True
+        assert (LOG4J, "2.17.1") in purls(await software(api, moving, alma))
+        # Unit B no longer reads the item, nor its software.
+        refused(await api("GET", f"/cis/{moving}/software", token=zelda), 404)
+        page = ok(await api("GET", "/software?limit=500", token=zelda))
+        assert LOG4J not in {as_dict(p)["purl"] for p in page["items"]}  # type: ignore[union-attr]
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_below_that_cannot_be_read_does_not_tell_a_unit_about_a_package_of_another(database: str, key: TestKey) -> None:
+    e = build(database)
+    alma = user(key, "alma", "product-owner")
+    zelda = user(key, "zelda", "product-owner")
+
+    async def scenario(api: Api) -> None:
+        await upload(api, e.zeta_app, bom([comp("secret", "pkg:npm/zeta-secret-lib@9.9.9")]), zelda)
+        refused(await api("GET", "/software/installs?purl=pkg:npm/zeta-secret-lib&below=%40%40", token=alma), 404)
+        refused(await api("GET", "/software/installs?purl=pkg:npm/no-such-lib&below=%40%40", token=alma), 404)
+        refused(await api("GET", "/software/installs?purl=pkg:npm/zeta-secret-lib&below=%40%40", token=zelda), 422)
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_two_first_uploads_on_one_item_at_the_same_time_give_one_list(database: str) -> None:
+    """The second upload waits for the first, then replaces its list (no duplicate error)."""
+
+    async def setup(api: Api) -> str:
+        org = await new_org(api, "Retail")
+        return await new_ci(api, "application", "shop", org)
+
+    app = run(open_mode(database), setup)
+    upload_sql = b"select vuln.upload_sbom(%s::uuid, %s::jsonb) ->> 'changed'"
+    answers: list[object] = []
+
+    def second_upload() -> None:
+        with psycopg.connect(database) as second:
+            second.execute(b"select cmdb.begin_change('ada', 'race')")
+            try:
+                answers.append(second.execute(upload_sql, (app, json.dumps(log4j_bom("2.17.1")))).fetchone())
+            except psycopg.Error as exc:
+                answers.append(exc)
+
+    with psycopg.connect(database) as first:
+        first.execute(b"select cmdb.begin_change('ada', 'race')")
+        assert first.execute(upload_sql, (app, json.dumps(log4j_bom("2.14.1")))).fetchone() == ("true",)
+        racer = threading.Thread(target=second_upload)
+        racer.start()
+        time.sleep(0.5)  # the second upload now waits for the first
+        assert racer.is_alive()
+    racer.join(30)
+    assert answers == [("true",)]
+    assert scalar(database, "select count(*) from vuln.software_list") == 1
+    assert scalar(database, "select v.version from vuln.software_item i join vuln.package_version v "
+                            "on v.id = i.package_version_id join vuln.package p on p.id = v.package_id "
+                            "where p.name = 'log4j-core'") == "2.17.1"  # fmt: skip
+
+
+def test_installs_of_one_version_of_a_package_with_a_distro(database: str) -> None:
+    """The Software page asks for one version as `<purl without qualifiers>@<encoded version>?<qualifiers>`."""
+    openssl = "pkg:rpm/redhat/openssl?distro=rhel-9"
+
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Retail")
+        host = await new_ci(api, "server", "host-1", org)
+        other = await new_ci(api, "server", "host-2", org)
+        await upload(api, host, bom([comp("openssl", "pkg:rpm/redhat/openssl@3.0.7-27.el9?distro=rhel-9&epoch=1")]))
+        await upload(api, other, bom([comp("openssl", "pkg:rpm/redhat/openssl@3.0.7-29.el9?distro=rhel-9&epoch=1")]))
+        versions = ok(await api("GET", f"/software/versions?purl={quote(openssl)}"))
+        assert [as_dict(v)["version"] for v in versions["versions"]] == ["1:3.0.7-27.el9", "1:3.0.7-29.el9"]  # type: ignore[union-attr]
+        one = "pkg:rpm/redhat/openssl@" + quote("1:3.0.7-27.el9", safe="") + "?distro=rhel-9"
+        found = ok(await api("GET", f"/software/installs?purl={quote(one)}"))
+        assert [as_dict(as_dict(i)["ci"])["name"] for i in found["items"]] == ["host-1"]  # type: ignore[union-attr]
+        assert found["version"] == "1:3.0.7-27.el9"
 
     run(open_mode(database), scenario)

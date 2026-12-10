@@ -1228,7 +1228,8 @@ declare
     up jsonb;
     done jsonb;
 begin
-    select c.class_id, c.org_id, c.deleted_at into c_class, c_org, c_gone from cmdb.ci c where c.id = p_ci for share;
+    select c.class_id, c.org_id, c.deleted_at into c_class, c_org, c_gone from cmdb.ci c where c.id = p_ci
+    for no key update;  -- two uploads on one item wait for each other (one list per source and item)
     if c_class is null then
         return null;
     end if;
@@ -1395,7 +1396,13 @@ declare
 begin
     select * into x from parse_purl(p_purl);
     select * into pk from package p where p.purl_base = x.purl_base;
-    if pk.id is null then
+    -- A package no item the caller reads has is unknown, before `below` is read: the answer never tells that another
+    -- unit has it.
+    if pk.id is null
+       or not exists (select 1 from software_item i
+                      join list_ci y on y.list_id = i.list_id
+                      join cmdb.ci c on c.id = y.ci_id and c.deleted_at is null
+                      where i.package_id = pk.id) then
         return null;
     end if;
     if p_below is not null then
@@ -1437,13 +1444,6 @@ begin
                       order by g.name, g.id, g.version_key nulls first, g.version, g.list_id), '[]')
                   from page g))
     into found;
-    if (found ->> 'total')::int = 0
-       and not exists (select 1 from software_item i
-                       join list_ci y on y.list_id = i.list_id
-                       join cmdb.ci c on c.id = y.ci_id and c.deleted_at is null
-                       where i.package_id = pk.id) then
-        return null;
-    end if;
     return found;
 end $$;
 
@@ -1461,12 +1461,16 @@ create policy package_version_add on package_version for insert to cairn_scoped 
 
 -- Lists: of an organization in the read scope, or reaching an item the caller reads (an artifact list of another
 -- organization, through list_ci). Written only in the write scope. Their items follow the list.
+-- A row of list_ci is readable in the read scope, or when the caller reads its item now: list_ci.org_id is the owner
+-- of the item when the list reached it, so an item that moved to the caller's unit brings its software with it (and
+-- the next upload on it finds and replaces its list).
 grant select, insert, update, delete on software_list, software_item, list_ci to cairn_scoped;
 grant usage on sequence software_list_id_seq to cairn_scoped;
 
 alter table list_ci enable row level security;
 create policy list_ci_scoped on list_ci to cairn_scoped
-    using (org_id = any ((select rights.read_orgs())::uuid[]))
+    using (org_id = any ((select rights.read_orgs())::uuid[])
+           or exists (select 1 from cmdb.ci c where c.id = list_ci.ci_id))
     with check (org_id = any ((select rights.read_orgs())::uuid[]));
 
 alter table software_list enable row level security;
