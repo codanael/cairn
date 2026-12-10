@@ -229,6 +229,13 @@ first run: mapping, matching, the plan and the apply of 97,504 new items
 PostgreSQL 16; the limit of the test is 30 minutes. Set `CAIRN_RECON_APPLY_TIMES` to a file name
 to keep the time and the counts.
 
+Version keys (`vuln.version_key`, ADR 0037) are plain PL/pgSQL with no
+`search_path` setting, so a call stays cheap: about 20 to 40 microseconds
+per key on PostgreSQL 16, whatever the scheme. `tests/test_vuln_packages.py`
+computes 100,000 keys in one statement and keeps it under 60 seconds (about
+3 seconds on a developer machine). `vuln.add_packages` reads each purl in
+each of its three statements: 100,000 purls take about 13 seconds.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

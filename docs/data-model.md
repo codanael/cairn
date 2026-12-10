@@ -55,10 +55,13 @@ graph engines may come in later.
 
 ## For the vulnerability scenario
 
-Software inventory needs its own classes (software product, version,
-installed instance, library inside an application) and a link to CVEs
-through package identifiers (CPE, purl). That part of the model is not in the
-starter schema yet; it is the first design task once the stack is set.
+Installed software is not a CI. Packages and their versions live in the
+`vuln` module, keyed by their package URL (purl) without version, with CPE as
+a second key; each version has a sort key computed in the database, so a
+version is compared with the ranges of a feed by a join
+([ADR 0037](adr/0037-software-inventory-purl-identity-and-version-keys.md)).
+What has software (a host, an image, an application) stays a CI, and so does
+the class `software` for a product a person wants as an item.
 
 ## People and organizations
 
