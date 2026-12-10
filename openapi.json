@@ -721,6 +721,31 @@
         "title": "BatchResult",
         "type": "object"
       },
+      "BundleLoaded": {
+        "properties": {
+          "items": {
+            "description": "Items in the bundle",
+            "title": "Items",
+            "type": "integer"
+          },
+          "relationships": {
+            "description": "Relationships given apart from the items (`relationships`)",
+            "title": "Relationships",
+            "type": "integer"
+          },
+          "run": {
+            "$ref": "#/components/schemas/Run",
+            "description": "The run of the bundle: `loaded`, the worker plans and applies it"
+          }
+        },
+        "required": [
+          "run",
+          "items",
+          "relationships"
+        ],
+        "title": "BundleLoaded",
+        "type": "object"
+      },
       "CI": {
         "properties": {
           "attrs": {
@@ -15345,6 +15370,348 @@
         "summary": "List Identifier Kinds",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/imports/bundle": {
+      "post": {
+        "description": "Load a JSON bundle of items and their links (Cairn's own field names) as one run of its source, as the push API\nwould: the run is `loaded`, and the worker plans and applies it. A link to a key that is not in the bundle is a\nproblem: nothing is loaded, and the answer lists every problem. Loading the same bundle again changes nothing.",
+        "operationId": "load_bundle",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cis": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "attrs": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": {},
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Attrs"
+                        },
+                        "class": {
+                          "description": "The class code, e.g. `server`",
+                          "title": "Class",
+                          "type": "string"
+                        },
+                        "identifiers": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": {},
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A value or a list of values per kind",
+                          "title": "Identifiers"
+                        },
+                        "key": {
+                          "description": "The id of the item in the bundle",
+                          "maxLength": 500,
+                          "minLength": 1,
+                          "title": "Key",
+                          "type": "string"
+                        },
+                        "lifecycle": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Lifecycle"
+                        },
+                        "links": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "direction": {
+                                "default": "out",
+                                "description": "`out`: this item is the source",
+                                "enum": [
+                                  "out",
+                                  "in"
+                                ],
+                                "title": "Direction",
+                                "type": "string"
+                              },
+                              "rel_type": {
+                                "description": "A relationship type, e.g. `runs_on`",
+                                "title": "Rel Type",
+                                "type": "string"
+                              },
+                              "to": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The key of another item of the bundle",
+                                "title": "To"
+                              },
+                              "to_identifier": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "kind": {
+                                        "description": "An identifier kind, e.g. `serial_number`",
+                                        "title": "Kind",
+                                        "type": "string"
+                                      },
+                                      "value": {
+                                        "title": "Value",
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "value"
+                                    ],
+                                    "title": "BundleIdentifier",
+                                    "type": "object"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Or an item found by an identifier"
+                              }
+                            },
+                            "required": [
+                              "rel_type"
+                            ],
+                            "title": "BundleLink",
+                            "type": "object"
+                          },
+                          "title": "Links",
+                          "type": "array"
+                        },
+                        "name": {
+                          "title": "Name",
+                          "type": "string"
+                        },
+                        "organization": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The owner: a name or a path, e.g. `Group/Retail`",
+                          "title": "Organization"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "class",
+                        "name"
+                      ],
+                      "title": "BundleItem",
+                      "type": "object"
+                    },
+                    "minItems": 1,
+                    "title": "Cis",
+                    "type": "array"
+                  },
+                  "full": {
+                    "default": false,
+                    "description": "The bundle holds every item of the source",
+                    "title": "Full",
+                    "type": "boolean"
+                  },
+                  "relationships": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "direction": {
+                          "default": "out",
+                          "enum": [
+                            "out",
+                            "in"
+                          ],
+                          "title": "Direction",
+                          "type": "string"
+                        },
+                        "from": {
+                          "description": "The key of the item the relationship starts from",
+                          "title": "From",
+                          "type": "string"
+                        },
+                        "rel_type": {
+                          "title": "Rel Type",
+                          "type": "string"
+                        },
+                        "to": {
+                          "description": "The key of another item of the bundle",
+                          "title": "To",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "rel_type",
+                        "to"
+                      ],
+                      "title": "BundleRelationship",
+                      "type": "object"
+                    },
+                    "title": "Relationships",
+                    "type": "array"
+                  },
+                  "source": {
+                    "description": "The code of a push source with the mapping row `identity`",
+                    "pattern": "^[a-z][a-z0-9_-]{1,62}$",
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "cis"
+                ],
+                "title": "BundleIn",
+                "type": "object"
+              }
+            }
+          },
+          "description": "At most 10 MiB; a larger bundle: `python -m cairn.recon.load`",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BundleLoaded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only the client of the source (role `importer`, the source's subject) or an administrator sends records"
+          },
+          "404": {
+            "description": "No such source, or no such run of it that you may read"
+          },
+          "413": {
+            "description": "The body is larger than 10 MiB"
+          },
+          "422": {
+            "description": "The bundle has problems (every one is listed), or a rule refuses the run"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Load Bundle",
+        "tags": [
+          "recon"
         ]
       }
     },

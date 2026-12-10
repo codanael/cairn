@@ -367,6 +367,28 @@ export type BatchResult = {
 };
 
 /**
+ * BundleLoaded
+ */
+export type BundleLoaded = {
+    /**
+     * Items
+     *
+     * Items in the bundle
+     */
+    items: number;
+    /**
+     * Relationships
+     *
+     * Relationships given apart from the items (`relationships`)
+     */
+    relationships: number;
+    /**
+     * The run of the bundle: `loaded`, the worker plans and applies it
+     */
+    run: Run;
+};
+
+/**
  * CI
  */
 export type Ci = {
@@ -8864,6 +8886,201 @@ export type ListIdentifierKindsResponses = {
 };
 
 export type ListIdentifierKindsResponse = ListIdentifierKindsResponses[keyof ListIdentifierKindsResponses];
+
+export type LoadBundleData = {
+    /**
+     * BundleIn
+     *
+     * At most 10 MiB; a larger bundle: `python -m cairn.recon.load`
+     */
+    body: {
+        /**
+         * Cis
+         */
+        cis: Array<{
+            /**
+             * Attrs
+             */
+            attrs?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Class
+             *
+             * The class code, e.g. `server`
+             */
+            class: string;
+            /**
+             * Identifiers
+             *
+             * A value or a list of values per kind
+             */
+            identifiers?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Key
+             *
+             * The id of the item in the bundle
+             */
+            key: string;
+            /**
+             * Lifecycle
+             */
+            lifecycle?: string | null;
+            /**
+             * Links
+             */
+            links?: Array<{
+                /**
+                 * Direction
+                 *
+                 * `out`: this item is the source
+                 */
+                direction?: 'out' | 'in';
+                /**
+                 * Rel Type
+                 *
+                 * A relationship type, e.g. `runs_on`
+                 */
+                rel_type: string;
+                /**
+                 * To
+                 *
+                 * The key of another item of the bundle
+                 */
+                to?: string | null;
+                /**
+                 * Or an item found by an identifier
+                 */
+                to_identifier?: {
+                    /**
+                     * Kind
+                     *
+                     * An identifier kind, e.g. `serial_number`
+                     */
+                    kind: string;
+                    /**
+                     * Value
+                     */
+                    value: string;
+                } | null;
+            }>;
+            /**
+             * Name
+             */
+            name: string;
+            /**
+             * Organization
+             *
+             * The owner: a name or a path, e.g. `Group/Retail`
+             */
+            organization?: string | null;
+        }>;
+        /**
+         * Full
+         *
+         * The bundle holds every item of the source
+         */
+        full?: boolean;
+        /**
+         * Relationships
+         */
+        relationships?: Array<{
+            /**
+             * Direction
+             */
+            direction?: 'out' | 'in';
+            /**
+             * From
+             *
+             * The key of the item the relationship starts from
+             */
+            from: string;
+            /**
+             * Rel Type
+             */
+            rel_type: string;
+            /**
+             * To
+             *
+             * The key of another item of the bundle
+             */
+            to: string;
+        }>;
+        /**
+         * Source
+         *
+         * The code of a push source with the mapping row `identity`
+         */
+        source: string;
+    };
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/imports/bundle';
+};
+
+export type LoadBundleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the client of the source (role `importer`, the source's subject) or an administrator sends records
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * The body is larger than 10 MiB
+     */
+    413: unknown;
+    /**
+     * The bundle has problems (every one is listed), or a rule refuses the run
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type LoadBundleResponses = {
+    /**
+     * Successful Response
+     */
+    201: BundleLoaded;
+};
+
+export type LoadBundleResponse = LoadBundleResponses[keyof LoadBundleResponses];
 
 export type ImportCisData = {
     /**

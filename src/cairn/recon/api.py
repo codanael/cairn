@@ -10,6 +10,7 @@ each record; nothing reads the records yet (step 2). Payloads are data of the so
 error messages.
 """
 
+import json
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
@@ -33,7 +34,7 @@ from cairn.cmdb.api import (
     read_csv,
     session,
 )
-from cairn.recon import store
+from cairn.recon import bundle, store
 
 __all__ = ["router"]
 
@@ -336,20 +337,27 @@ _BATCH_BODY: dict[str, object] = {
 }
 
 
+async def _read_body(request: Request, max_bytes: int, too_large: str) -> bytes:
+    """The body, read with a byte counter: 413 as soon as it is over max_bytes (also for a chunked body with no
+    Content-Length), so a large body never sits in memory."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > max_bytes:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, too_large)
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > max_bytes:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, too_large)
+    return bytes(raw)
+
+
 async def _read_batch(request: Request) -> RecordBatch:
     """The body of a batch, read with a byte counter: 413 as soon as it is over MAX_BYTES (also for a chunked body
     with no Content-Length), so a large body never sits in memory. The caller is authenticated before (the router's
     dependency runs before the route reads the body)."""
-    declared = request.headers.get("content-length")
-    if declared is not None and declared.isdigit() and int(declared) > MAX_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, _TOO_LARGE)
-    raw = bytearray()
-    async for chunk in request.stream():
-        raw += chunk
-        if len(raw) > MAX_BYTES:
-            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, _TOO_LARGE)
+    raw = await _read_body(request, MAX_BYTES, _TOO_LARGE)
     try:
-        return RecordBatch.model_validate_json(bytes(raw))
+        return RecordBatch.model_validate_json(raw)
     except ValidationError as exc:
         # The same answer as FastAPI's for a body it reads itself. The input is left out: it is data of the source.
         errors = [
@@ -1225,16 +1233,9 @@ class RunMappingIn(BaseModel):
 
 async def _read_file(request: Request) -> CsvTable:
     """The CSV body, read with a byte counter (413 as soon as it is too large), then read as the CSV import does."""
-    declared = request.headers.get("content-length")
-    if declared is not None and declared.isdigit() and int(declared) > CSV_MAX_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the file is too large")
-    raw = bytearray()
-    async for chunk in request.stream():
-        raw += chunk
-        if len(raw) > CSV_MAX_BYTES:
-            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the file is too large")
+    raw = await _read_body(request, CSV_MAX_BYTES, "the file is too large")
     try:
-        return read_csv(bytes(raw))
+        return read_csv(raw)
     except CsvError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
@@ -1341,3 +1342,103 @@ async def plan_file_run(
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("plan file run", store.PLAN_FILE_RUN, {"run": run_id})
     return Run.model_validate(_or_404(row, "run"))
+
+
+# --- The JSON bundle (step 8, ADR 0034) ------------------------------------------------------------------------------
+
+# The body of load_bundle is read and checked by the route (cairn.recon.bundle, shared with the command line loader);
+# these models only describe it in openapi.json.
+
+
+class BundleIdentifier(BaseModel):
+    kind: str = Field(description="An identifier kind, e.g. `serial_number`")
+    value: str
+
+
+class BundleLink(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rel_type: str = Field(description="A relationship type, e.g. `runs_on`")
+    to: str | None = Field(default=None, description="The key of another item of the bundle")
+    to_identifier: BundleIdentifier | None = Field(default=None, description="Or an item found by an identifier")
+    direction: Literal["out", "in"] = Field(default="out", description="`out`: this item is the source")
+
+
+class BundleItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    key: str = Field(min_length=1, max_length=500, description="The id of the item in the bundle")
+    class_: str = Field(alias="class", description="The class code, e.g. `server`")
+    name: str
+    lifecycle: str | None = None
+    organization: str | None = Field(default=None, description="The owner: a name or a path, e.g. `Group/Retail`")
+    attrs: dict[str, JsonValue] | None = None
+    identifiers: dict[str, JsonValue] | None = Field(default=None, description="A value or a list of values per kind")
+    links: list[BundleLink] = Field(default_factory=list)
+
+
+class BundleRelationship(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    from_: str = Field(alias="from", description="The key of the item the relationship starts from")
+    rel_type: str
+    to: str = Field(description="The key of another item of the bundle")
+    direction: Literal["out", "in"] = "out"
+
+
+class BundleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: SourceCode = Field(description="The code of a push source with the mapping row `identity`")
+    full: bool = Field(default=False, description="The bundle holds every item of the source")
+    cis: list[BundleItem] = Field(min_length=1)
+    relationships: list[BundleRelationship] = Field(default_factory=list)
+
+
+class BundleLoaded(BaseModel):
+    run: Run = Field(description="The run of the bundle: `loaded`, the worker plans and applies it")
+    items: int = Field(description="Items in the bundle")
+    relationships: int = Field(description="Relationships given apart from the items (`relationships`)")
+
+
+_BUNDLE_BODY: dict[str, object] = {
+    "requestBody": {
+        "required": True,
+        "content": {"application/json": {"schema": _inline(BundleIn.model_json_schema(by_alias=True))}},
+        "description": f"At most {MAX_BYTES // (1024 * 1024)} MiB; a larger bundle: `python -m cairn.recon.load`",
+    }
+}
+
+
+@router.post(
+    "/imports/bundle",
+    operation_id="load_bundle",
+    status_code=201,
+    openapi_extra=_BUNDLE_BODY,
+    responses={
+        **_RUN_ERRORS,
+        413: {"description": f"The body is larger than {MAX_BYTES // (1024 * 1024)} MiB"},
+        422: {"description": "The bundle has problems (every one is listed), or a rule refuses the run"},
+    },
+)
+async def load_bundle(
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> BundleLoaded:
+    """Load a JSON bundle of items and their links (Cairn's own field names) as one run of its source, as the push API
+    would: the run is `loaded`, and the worker plans and applies it. A link to a key that is not in the bundle is a
+    problem: nothing is loaded, and the answer lists every problem. Loading the same bundle again changes nothing."""
+    raw = await _read_body(request, MAX_BYTES, "the bundle is too large: load it with python -m cairn.recon.load")
+    try:
+        found = bundle.parse(json.loads(raw))
+    except bundle.BundleError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"the bundle was not loaded: {exc}") from None
+    except ValueError, RecursionError:  # RecursionError: JSON nested too deeply
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "the bundle is not JSON") from None
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "load bundle",
+            store.LOAD_BUNDLE,
+            {"code": found.source, "full": found.full, "records": Jsonb(found.records)},
+        )
+    run = Run.model_validate(_or_404(row, "source"))
+    return BundleLoaded(run=run, items=len(found.records), relationships=found.relationships)
