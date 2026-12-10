@@ -1981,6 +1981,8 @@ export type ExposureItem = {
 export type ExposureReason = {
     /**
      * Exact
+     *
+     * False for a less exact match: by CPE (NVD), or in the scheme generic
      */
     exact: boolean;
     /**
@@ -1995,8 +1997,10 @@ export type ExposureReason = {
     fixed_version: string | null;
     /**
      * List Id
+     *
+     * The software list; null when the package is an identifier of the item
      */
-    list_id: number;
+    list_id: number | null;
     /**
      * Purl
      */
@@ -2007,6 +2011,8 @@ export type ExposureReason = {
     result: 'affected' | 'to_check';
     /**
      * Source
+     *
+     * The source of the list, or `identifier` (a purl or cpe identifier of the item)
      */
     source: string;
     /**
@@ -2052,7 +2058,7 @@ export type Feed = {
     /**
      * Kind
      */
-    kind: 'osv' | 'kev' | 'epss';
+    kind: 'osv' | 'kev' | 'epss' | 'nvd';
     /**
      * Label
      */
@@ -7980,7 +7986,7 @@ export type VulnerabilityInfo = {
     /**
      * Cvss Score
      *
-     * The CVSS 3.x base score; null for a CVSS 4.0 vector or none
+     * The CVSS base score: computed from a 3.x vector, else the one NVD gives (4.0, 2.0); null for none
      */
     cvss_score: number | null;
     /**
@@ -17884,9 +17890,9 @@ export type ListVulnerabilitiesData = {
         /**
          * Status
          *
-         * `affected`: only exposures whose version is in a range; `to_check`: only those to check
+         * `affected`: only exposures whose version is in a range; `to_check`: only those to check; `exact`: only those that are not less exact (not only matches by CPE)
          */
-        status?: 'all' | 'affected' | 'to_check';
+        status?: 'all' | 'affected' | 'to_check' | 'exact';
         /**
          * Q
          *
@@ -18026,9 +18032,9 @@ export type VulnerabilityExposedData = {
         /**
          * Status
          *
-         * `affected`: only exposures whose version is in a range; `to_check`: only those to check
+         * `affected`: only exposures whose version is in a range; `to_check`: only those to check; `exact`: only those that are not less exact (not only matches by CPE)
          */
-        status?: 'all' | 'affected' | 'to_check';
+        status?: 'all' | 'affected' | 'to_check' | 'exact';
         /**
          * Limit
          */

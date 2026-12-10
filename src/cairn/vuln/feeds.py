@@ -8,7 +8,8 @@ The mirror has one folder per feed (`osv-maven/`, `kev/`, `epss/`), each with a 
 
 An import applies the files of the manifest that it has not applied yet, in the order given. Files are of bounded size
 (`MAX_FILE`). OSV files are one OSV document (`.json`) or a zip of OSV documents (`.zip`, as the `all.zip` of OSV); the
-KEV file is the JSON file of CISA; EPSS files are the CSV files of FIRST (`.csv` or `.csv.gz`).
+KEV file is the JSON file of CISA; EPSS files are the CSV files of FIRST (`.csv` or `.csv.gz`); NVD files are pages of
+the NVD API 2.0, or files of its yearly feeds (`{"vulnerabilities": [{"cve": ...}]}`, `.json` or `.json.gz`).
 
 Nothing read here is trusted: every file and document has a size limit, JSON has a depth limit and no text the database
 cannot store, a zip is read member by member with limits, and a document that cannot be read becomes a `Bad` (counted
@@ -52,6 +53,8 @@ MAX_MEMBERS = 200_000  # documents of one zip
 MAX_UNPACKED = 1024**3  # bytes of all the documents of one zip
 MAX_EPSS_UNPACKED = 256 * 1024**2  # bytes of one unpacked EPSS file, held in memory (the real one: about 15 MiB)
 MAX_KEV_ENTRIES = 100_000
+MAX_NVD_UNPACKED = 128 * 1024**2  # bytes of one unpacked NVD file, held in memory (a page of 2,000 CVEs: about 10 MiB)
+MAX_NVD_ENTRIES = 50_000  # CVE records of one NVD file
 MAX_DEPTH = 64  # levels of JSON
 MAX_TEXT = 1024**2  # characters of one JSON text
 BATCH_DOCS = 2000  # documents in one batch sent to the database
@@ -318,10 +321,11 @@ class Http:
             head["Authorization"] = f"Bearer {self.token}"
         return urllib.request.Request(url, data=data, headers=head, method=method)  # noqa: S310 (checked above)
 
-    def get(self, url: str, limit: int, sink: IO[bytes] | None = None) -> bytes | None:
+    def get(self, url: str, limit: int, sink: IO[bytes] | None = None,
+            headers: Mapping[str, str] | None = None) -> bytes | None:  # fmt: skip
         """The body of a GET, at most `limit` bytes (into `sink` when given: then b""); None on 404."""
         where = _where(url)
-        request = self._request("GET", url)
+        request = self._request("GET", url, headers=headers)
         deadline = time.monotonic() + self.timeout
         try:
             with self._opener.open(request, timeout=self.timeout) as reply:
@@ -521,6 +525,37 @@ def kev_document(name: str, data: bytes) -> dict[str, object] | Bad:
     if isinstance(entries, list) and len(entries) > MAX_KEV_ENTRIES:
         return Bad(name, f"the file has more than {MAX_KEV_ENTRIES} entries")
     return doc
+
+
+def nvd_documents(name: str, data: bytes) -> Iterator[tuple[dict[str, object], int] | Bad]:
+    """The CVE records of an NVD file (a page of the API 2.0, or a yearly feed file: `{"vulnerabilities": [{"cve":
+    {...}}]}`, `.json` or `.json.gz`), each the `cve` object with its size in bytes. A record that is not an object is
+    a Bad; a file that cannot be read gives one Bad."""
+    try:
+        raw = gunzip(data, MAX_NVD_UNPACKED) if name.endswith(".gz") or data[:2] == b"\x1f\x8b" else data
+        if len(raw) > MAX_NVD_UNPACKED:
+            raise ValueError(f"the file is larger than {MAX_NVD_UNPACKED} bytes")
+        doc = parse_json(raw)
+    except ValueError as exc:
+        yield Bad(name, f"the file cannot be read: {exc}")
+        return
+    del raw  # the documents are read from `doc` now
+    entries = doc.get("vulnerabilities") if isinstance(doc, dict) else None
+    if not isinstance(entries, list):
+        yield Bad(name, "the file is not a list of NVD records (`vulnerabilities`)")
+        return
+    if len(entries) > MAX_NVD_ENTRIES:
+        yield Bad(name, f"the file has more than {MAX_NVD_ENTRIES} records: the rest is left out")
+    for number, entry in enumerate(entries[:MAX_NVD_ENTRIES], start=1):
+        cve = entry.get("cve") if isinstance(entry, dict) else None
+        if not isinstance(cve, dict):
+            yield Bad(f"{name}: record {number}", "the record has no `cve` object")
+            continue
+        size = len(json.dumps(cve, ensure_ascii=False, separators=(",", ":")).encode())
+        if size > MAX_DOC:
+            yield Bad(_doc_key(cve) or f"{name}: record {number}", f"the record is larger than {MAX_DOC} bytes")
+            continue
+        yield cve, size
 
 
 def gunzip(data: bytes, limit: int) -> bytes:

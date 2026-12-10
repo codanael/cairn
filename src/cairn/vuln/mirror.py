@@ -5,7 +5,7 @@ the environment. It downloads the public feeds and writes them to the mirror in 
 (`cairn.vuln.feeds`): one folder per feed, files of bounded size, a `manifest.json` written last. Cairn's pods read only
 the mirror.
 
-    python -m cairn.vuln.mirror [--feeds osv-maven,osv-pypi,osv-npm,kev,epss] [--with-malware]
+    python -m cairn.vuln.mirror [--feeds osv-maven,osv-pypi,osv-npm,kev,epss,nvd] [--with-malware] [--nvd-full]
     python -m cairn.vuln.mirror index FOLDER [--data-date 2026-12-10T06:00:00Z]
 
 Settings (environment):
@@ -15,7 +15,10 @@ Settings (environment):
   token of the repository (as for sources: `CAIRN_SECRET_<NAME>` or a file in `CAIRN_SECRETS_DIR`). The token goes
   only to the host of the mirror. `CAIRN_VULN_MIRROR_CA_FILE`: the CA file of the mirror (optional).
 - `CAIRN_VULN_OSV_URL` (default https://osv-vulnerabilities.storage.googleapis.com), `CAIRN_VULN_KEV_URL`,
-  `CAIRN_VULN_EPSS_URL`: where the public feeds are (an internal cache may stand in for them).
+  `CAIRN_VULN_EPSS_URL`, `CAIRN_VULN_NVD_URL` (default https://services.nvd.nist.gov/rest/json/cves/2.0): where the
+  public feeds are (an internal cache may stand in for them).
+- `CAIRN_VULN_NVD_SECRET`: the name of the secret that holds the NVD API key (optional, as for the mirror). The key
+  goes only to the host of the NVD API, in the header `apiKey`; with it the job may call NVD ten times as often.
 
 The job calls only the hosts of these addresses. A feed whose download fails is reported and the other feeds go on; the
 exit code is 1 when one failed.
@@ -26,6 +29,13 @@ exit code is 1 when one failed.
   out unless `--with-malware`.
 - KEV: the JSON file of CISA, as it is (`kev-<sha256 prefix>.json`).
 - EPSS: the daily CSV file of FIRST, gzip, as it is (`epss-<day>-<sha256 prefix>.csv.gz`).
+- NVD: the pages of the NVD API 2.0 (2,000 CVEs each), gzip, as they are: first a full set
+  (`nvd-full-<time>-<page>-<sha256 prefix>.json.gz`), then at each run the CVEs modified since the last run, from 15
+  minutes before it (`nvd-mod-...`), added to the end of the manifest. A full set again replaces them all after 30 days,
+  after 1,000 windows, when the last run is more than 120 days old (the longest window of the API), or with
+  `--nvd-full`. The job waits between two calls as NVD asks (6 seconds, 0.6 with an API key) and tries a call that
+  fails again up to 5 times, waiting longer each time. A run that fails deletes the pages it wrote: the manifest stays
+  the one of the last run.
 
 Files that left the manifest are deleted one run later (the manifest lists them as `retired`), so an import that read
 the previous manifest still finds its files. `index` writes the manifest of a folder filled by hand.
@@ -36,12 +46,13 @@ import logging
 import os
 import sys
 import tempfile
+import time
 import urllib.parse
 import zipfile
 import zlib
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from typing import Protocol
@@ -54,7 +65,20 @@ OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com"
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 EPSS_URL = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
 OSV_ECOSYSTEMS = {"osv-maven": "Maven", "osv-pypi": "PyPI", "osv-npm": "npm", "osv-go": "Go"}
-DEFAULT_FEEDS = ("osv-maven", "osv-pypi", "osv-npm", "kev", "epss")
+DEFAULT_FEEDS = ("osv-maven", "osv-pypi", "osv-npm", "kev", "epss", "nvd")
+NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+NVD_PAGE = 2000  # CVEs per page: the most the API gives
+NVD_WINDOW = timedelta(days=120)  # the longest "last modified" window the API takes
+NVD_MARGIN = timedelta(minutes=15)  # a window starts this long before the start of the last run
+NVD_FULL_AFTER = timedelta(days=30)  # a full set again after this long: it catches what a window could miss
+NVD_MAX_WINDOWS = 1000  # windows in the manifest before a full set again
+NVD_PAUSE = 6.0  # seconds between two calls without an API key (NVD: at most 5 calls in 30 seconds)
+NVD_PAUSE_WITH_KEY = 0.6  # with an API key (50 calls in 30 seconds)
+NVD_TRIES = 5  # calls of one page before the run fails
+NVD_RETRY_WAIT = 30.0  # seconds before the second call of a page; then twice as long each time
+NVD_MAX_TOTAL = 2_000_000  # CVEs one answer may announce
+NVD_MAX_PAGES = 9_999
+_NVD_FILE_TIME = "%Y%m%dT%H%M%SZ"
 MAX_ALL_ZIP = 4 * 1024**3  # bytes of one all.zip of OSV
 MAX_ALL_UNPACKED = 16 * 1024**3  # bytes of all the documents of one all.zip (a zip bomb stops here)
 BUCKETS = 256
@@ -140,21 +164,34 @@ def open_target(location: str, environ: Mapping[str, str]) -> FolderTarget | Htt
 
 @dataclass(frozen=True)
 class Upstream:
-    """The addresses of the public feeds, and the client that may call only their hosts."""
+    """The addresses of the public feeds, and the client that may call only their hosts (OSV, KEV and EPSS; NVD has a
+    client of its own, `nvd_client`, the only one that gets the NVD API key)."""
 
     osv: str
     kev: str
     epss: str
+    nvd: str = NVD_URL
+    nvd_key: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Upstream:
+        secret = environ.get("CAIRN_VULN_NVD_SECRET") or None
+        key = feeds.read_secret(secret, environ) if secret else None
+        if key is not None and (not key or any(not 0x21 <= ord(c) <= 0x7E for c in key)):
+            raise ValueError("the NVD API key holds a space, a line end or a sign a header cannot hold")
         found = cls(environ.get("CAIRN_VULN_OSV_URL") or OSV_URL, environ.get("CAIRN_VULN_KEV_URL") or KEV_URL,
-                    environ.get("CAIRN_VULN_EPSS_URL") or EPSS_URL)  # fmt: skip
-        for url in (found.osv, found.kev, found.epss):
+                    environ.get("CAIRN_VULN_EPSS_URL") or EPSS_URL, environ.get("CAIRN_VULN_NVD_URL") or NVD_URL,
+                    key)  # fmt: skip
+        for url in (found.osv, found.kev, found.epss, found.nvd):
             parts = urllib.parse.urlsplit(url)
             if not parts.hostname or parts.username or parts.password:
                 raise ValueError("an address of a public feed has no host, or holds a user")
+        if urllib.parse.urlsplit(found.nvd).query or urllib.parse.urlsplit(found.nvd).fragment:
+            raise ValueError("the address of the NVD API has no query or fragment")
         return found
+
+    def nvd_client(self) -> feeds.Http:
+        return feeds.Http([urllib.parse.urlsplit(self.nvd).hostname or ""], proxy=True, timeout=600)
 
     def client(self) -> feeds.Http:
         hosts = {urllib.parse.urlsplit(u).hostname or "" for u in (self.osv, self.kev, self.epss)}
@@ -165,16 +202,35 @@ def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _old_manifest(target: Target, folder: str) -> feeds.Manifest | None:
+    """The manifest the mirror holds for `folder`; None when there is none, or it cannot be read (it is written
+    again)."""
+    raw = target.read(folder, feeds.MANIFEST)
+    if raw is None:
+        return None
+    try:
+        return feeds.read_manifest(raw)
+    except feeds.FeedError:
+        return None
+
+
+def _finish(target: Target, folder: str, refs: Sequence[feeds.FileRef], data_date: str | None,
+            old: feeds.Manifest | None) -> None:  # fmt: skip
+    """Write the manifest of `refs`, then delete the files retired by the previous run (those it left out are retired
+    by this one)."""
+    names = {r.path for r in refs}
+    retired = tuple(sorted({f.path for f in old.files} - names)) if old else ()
+    manifest = feeds.Manifest(data_date, tuple(refs), retired)
+    target.write(folder, feeds.MANIFEST, feeds.json_bytes(manifest.as_json(folder)))
+    for path in old.retired if old else ():
+        if path not in names:
+            target.delete(folder, path)
+
+
 def publish(target: Target, folder: str, files: Sequence[tuple[str, bytes]], data_date: str | None) -> int:
     """Write the files that the mirror does not hold yet, then the manifest, then delete the files retired by the
     previous run. Returns the number of files written."""
-    old: feeds.Manifest | None = None
-    raw = target.read(folder, feeds.MANIFEST)
-    if raw is not None:
-        try:
-            old = feeds.read_manifest(raw)
-        except feeds.FeedError:
-            old = None  # a broken manifest is written again
+    old = _old_manifest(target, folder)
     held = {(f.path, f.sha256) for f in old.files} if old else set()
     refs: list[feeds.FileRef] = []
     written = 0
@@ -186,13 +242,7 @@ def publish(target: Target, folder: str, files: Sequence[tuple[str, bytes]], dat
             target.write(folder, ref.path, data)
             written += 1
         refs.append(ref)
-    names = {r.path for r in refs}
-    retired = tuple(sorted({f.path for f in old.files} - names)) if old else ()
-    manifest = feeds.Manifest(data_date, tuple(refs), retired)
-    target.write(folder, feeds.MANIFEST, feeds.json_bytes(manifest.as_json(folder)))
-    for path in old.retired if old else ():
-        if path not in names:
-            target.delete(folder, path)
+    _finish(target, folder, refs, data_date, old)
     return written
 
 
@@ -279,7 +329,142 @@ def mirror_epss(http: feeds.Http, target: Target, url: str) -> int:
     return publish(target, "epss", [(f"epss-{day}-{sha256(data).hexdigest()[:16]}.csv.gz", data)], day)
 
 
-def run(codes: Sequence[str], target: Target, upstream: Upstream, with_malware: bool = False) -> dict[str, str]:
+class _NvdCalls:
+    """The calls of one run to the NVD API: a pause before each call but the first, as NVD asks, and a call that fails
+    (the API answers 403, 429 or 503 when it is busy) tried again, waiting longer each time."""
+
+    def __init__(self, http: feeds.Http, upstream: Upstream, sleep: Callable[[float], None]) -> None:
+        self.http = http
+        self.url = upstream.nvd
+        self.headers = {"Accept": "application/json"} | ({"apiKey": upstream.nvd_key} if upstream.nvd_key else {})
+        self.pause = NVD_PAUSE_WITH_KEY if upstream.nvd_key else NVD_PAUSE
+        self.sleep = sleep
+        self.calls = 0
+
+    def page(self, params: Mapping[str, str], start: int) -> tuple[bytes, int, int]:
+        """One page: its bytes, how many CVEs it holds and how many the query has in all."""
+        url = f"{self.url}?{urllib.parse.urlencode({**params, 'resultsPerPage': NVD_PAGE, 'startIndex': start})}"
+        wait = NVD_RETRY_WAIT
+        for attempt in range(1, NVD_TRIES + 1):
+            if self.calls:
+                self.sleep(self.pause)
+            self.calls += 1
+            try:
+                data = self.http.get(url, feeds.MAX_FILE, headers=self.headers)
+                if data is None:
+                    raise feeds.FeedError("nvd: the API is not there (404)")
+                return (data, *_nvd_counts(data))
+            except feeds.FeedError as exc:
+                if attempt == NVD_TRIES or "404" in str(exc):
+                    raise
+                log.warning("NVD call failed; tried again", extra={"attempt": attempt, "error": str(exc)})
+                self.sleep(wait)
+                wait *= 2
+        raise feeds.FeedError("nvd: no answer")  # not reached
+
+
+def _nvd_counts(data: bytes) -> tuple[int, int]:
+    """How many CVEs a page of the API holds, and how many its query has in all; a FeedError when it is not a page."""
+    try:
+        page = feeds.parse_json(data)
+    except ValueError as exc:
+        raise feeds.FeedError(f"nvd: an answer of the API cannot be read: {exc}") from None
+    found = page.get("vulnerabilities") if isinstance(page, dict) else None
+    total = page.get("totalResults") if isinstance(page, dict) else None
+    if not isinstance(found, list) or not isinstance(total, int) or isinstance(total, bool):
+        raise feeds.FeedError("nvd: an answer of the API is not a page of CVEs")
+    if not 0 <= total <= NVD_MAX_TOTAL or len(found) > NVD_PAGE:
+        raise feeds.FeedError("nvd: an answer of the API gives counts out of bounds")
+    return len(found), total
+
+
+def _nvd_pages(calls: _NvdCalls, params: Mapping[str, str]) -> Iterator[tuple[bytes, int]]:
+    """The pages of a query, in order, with the number of CVEs of each."""
+    start = 0
+    for _ in range(NVD_MAX_PAGES):
+        data, count, total = calls.page(params, start)
+        yield data, count
+        start += count
+        if count == 0 or start >= total:
+            return
+    raise feeds.FeedError(f"nvd: the query has more than {NVD_MAX_PAGES} pages")
+
+
+def _parse_time(text: str | None) -> datetime | None:
+    if not text:
+        return None
+    try:
+        found = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return found if found.tzinfo else found.replace(tzinfo=UTC)
+
+
+def _nvd_full_time(manifest: feeds.Manifest | None) -> datetime | None:
+    """The time of the full set a manifest starts with (from the name of its first file)."""
+    first = manifest.files[0].path if manifest and manifest.files else ""
+    if not first.startswith("nvd-full-"):
+        return None
+    try:
+        return datetime.strptime(first.split("-")[2], _NVD_FILE_TIME).replace(tzinfo=UTC)
+    except ValueError, IndexError:
+        return None
+
+
+def _nvd_time(when: datetime) -> str:
+    """A time as the NVD API takes it: `2026-12-10T06:00:00.000+00:00`."""
+    return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.000+00:00")
+
+
+def mirror_nvd(target: Target, upstream: Upstream, full: bool = False, now: datetime | None = None,
+               sleep: Callable[[float], None] = time.sleep) -> int:  # fmt: skip
+    """Mirror NVD: a full set of pages, or the window of CVEs modified since the last run (module text). Returns the
+    number of files written."""
+    started = (now or datetime.now(UTC)).astimezone(UTC).replace(microsecond=0)
+    old = _old_manifest(target, "nvd")
+    last = _parse_time(old.data_date) if old else None
+    full_at = _nvd_full_time(old)
+    windows = sum(1 for f in old.files if f.path.startswith("nvd-mod-")) if old else 0
+    kind: str = "full"
+    params: dict[str, str] = {}
+    keep: tuple[feeds.FileRef, ...] = ()
+    if (old is not None and last is not None and full_at is not None and not full
+            and started - full_at <= NVD_FULL_AFTER and windows < NVD_MAX_WINDOWS
+            and started - (last - NVD_MARGIN) <= NVD_WINDOW and last <= started):  # fmt: skip
+        kind, keep = "mod", old.files
+        params = {"lastModStartDate": _nvd_time(last - NVD_MARGIN), "lastModEndDate": _nvd_time(started)}
+    stamp = started.strftime(_NVD_FILE_TIME)
+    held = {(f.path, f.sha256) for f in old.files} if old else set()
+    refs: list[feeds.FileRef] = []
+    written: list[str] = []
+    calls = _NvdCalls(upstream.nvd_client(), upstream, sleep)
+    try:
+        for number, (page, count) in enumerate(_nvd_pages(calls, params), start=1):
+            if count == 0:
+                continue  # an empty window writes no file
+            data = feeds.gzip_bytes(page)
+            name = f"nvd-{kind}-{stamp}-{number:05d}-{sha256(data).hexdigest()[:16]}.json.gz"
+            ref = feeds.FileRef(name, sha256(data).hexdigest(), len(data))
+            if (ref.path, ref.sha256) not in held:
+                target.write("nvd", name, data)
+                written.append(name)
+            refs.append(ref)
+        if kind == "full" and not refs:
+            raise feeds.FeedError("nvd: the API gave no CVE for a full set")
+    except BaseException:
+        for name in written:  # the manifest stays the one of the last run: its files only
+            try:
+                target.delete("nvd", name)
+            except feeds.FeedError, OSError:
+                log.warning("NVD page of a failed run not deleted", extra={"file": name})
+        raise
+    _finish(target, "nvd", [*keep, *refs], started.strftime("%Y-%m-%dT%H:%M:%SZ"), old)
+    log.info("NVD mirrored", extra={"set": kind, "pages": len(refs), "calls": calls.calls})
+    return len(written)
+
+
+def run(codes: Sequence[str], target: Target, upstream: Upstream, with_malware: bool = False,
+        nvd_full: bool = False) -> dict[str, str]:  # fmt: skip
     """Mirror the feeds `codes`; returns `ok` or the error of each."""
     http = upstream.client()
     results: dict[str, str] = {}
@@ -291,6 +476,8 @@ def run(codes: Sequence[str], target: Target, upstream: Upstream, with_malware: 
                 written = mirror_kev(http, target, upstream.kev)
             elif code == "epss":
                 written = mirror_epss(http, target, upstream.epss)
+            elif code == "nvd":
+                written = mirror_nvd(target, upstream, nvd_full)
             else:
                 raise feeds.FeedError(f"{code}: the mirror job does not know this feed")
         except (feeds.FeedError, ValueError) as exc:
@@ -341,6 +528,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     parser = argparse.ArgumentParser(prog="python -m cairn.vuln.mirror")
     parser.add_argument("--feeds", default=",".join(DEFAULT_FEEDS))
     parser.add_argument("--with-malware", action="store_true")
+    parser.add_argument("--nvd-full", action="store_true", help="fetch a full set of NVD again")
     found = parser.parse_args(args)
     location = env.get("CAIRN_VULN_MIRROR", "").strip()
     if not location:
@@ -353,7 +541,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         print(str(exc), file=sys.stderr)
         return 2
     codes = [c.strip() for c in found.feeds.split(",") if c.strip()]
-    results = run(codes, target, upstream, found.with_malware)
+    results = run(codes, target, upstream, found.with_malware, found.nvd_full)
     return 0 if all(v == "ok" for v in results.values()) else 1
 
 

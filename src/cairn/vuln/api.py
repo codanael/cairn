@@ -291,7 +291,7 @@ async def software_installs(
 
 # --- Feeds (step 3, ADR 0039) ----------------------------------------------------------------------------------------
 
-FeedKind = Literal["osv", "kev", "epss"]
+FeedKind = Literal["osv", "kev", "epss", "nvd"]
 FeedCode = Annotated[str, Path(max_length=50, pattern=r"^[a-z][a-z0-9-]{1,49}$")]
 
 
@@ -411,7 +411,9 @@ class VulnerabilityInfo(BaseModel):
     code: str = Field(description="The CVE id, or the id of an advisory that has no CVE")
     summary: str | None
     severity: Severity | None
-    cvss_score: float | None = Field(description="The CVSS 3.x base score; null for a CVSS 4.0 vector or none")
+    cvss_score: float | None = Field(
+        description="The CVSS base score: computed from a 3.x vector, else the one NVD gives (4.0, 2.0); null for none"
+    )
     cvss_vector: str | None
     published: datetime | None
     withdrawn: bool
@@ -430,9 +432,9 @@ class ExposureReason(BaseModel):
     result: Literal["affected", "to_check"]
     feed: str
     fixed_version: str | None = Field(description="The first fixed version, when the feed gives it")
-    exact: bool
-    list_id: int
-    source: str
+    exact: bool = Field(description="False for a less exact match: by CPE (NVD), or in the scheme generic")
+    list_id: int | None = Field(description="The software list; null when the package is an identifier of the item")
+    source: str = Field(description="The source of the list, or `identifier` (a purl or cpe identifier of the item)")
     source_label: str
 
 
@@ -536,8 +538,11 @@ ItemClass = Annotated[
     Query(alias="class", max_length=100, description="Only the exposed items of this class; its subclasses included"),
 ]
 ExposureStatus = Annotated[
-    Literal["all", "affected", "to_check"],
-    Query(description="`affected`: only exposures whose version is in a range; `to_check`: only those to check"),
+    Literal["all", "affected", "to_check", "exact"],
+    Query(
+        description="`affected`: only exposures whose version is in a range; `to_check`: only those to check; "
+        "`exact`: only those that are not less exact (not only matches by CPE)"
+    ),
 ]
 
 

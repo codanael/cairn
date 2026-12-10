@@ -1,4 +1,4 @@
-"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0047): one named statement per operation.
+"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0048): one named statement per operation.
 
 The logic lives in the database functions; they run as the caller, inside the session of `cairn.cmdb.api.session`, so
 the rights, the write scope and row level security apply. Each statement returns one JSON document.
@@ -32,6 +32,8 @@ FILES_TO_APPLY = "select vuln.files_to_apply(%(import)s::bigint, %(data_date)s::
 FILE_APPLIED = "select vuln.file_applied(%(import)s::bigint, %(path)s, %(sha)s)"
 
 LOAD_OSV = "select vuln.load_osv(%(import)s::bigint, %(docs)s::jsonb)"
+
+LOAD_NVD = "select vuln.load_nvd(%(import)s::bigint, %(docs)s::jsonb)"
 
 LOAD_KEV = "select vuln.load_kev(%(import)s::bigint, %(doc)s::jsonb)"
 

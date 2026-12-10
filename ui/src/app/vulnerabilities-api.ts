@@ -23,7 +23,7 @@ export interface VulnerabilityQuery {
 }
 
 /** Which exposures of the CVE pages: every one, only those whose version is in a range, or only those to check. */
-export type ExposureStatus = 'all' | 'affected' | 'to_check';
+export type ExposureStatus = 'all' | 'affected' | 'to_check' | 'exact';
 export type Level = 'critical' | 'high' | 'medium' | 'low';
 export type SeverityLevel = Level | 'none';
 

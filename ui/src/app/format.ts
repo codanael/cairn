@@ -242,3 +242,6 @@ export function modelText(model: { manufacturer: string | { name: string }; name
   const maker = typeof model.manufacturer === 'string' ? model.manufacturer : model.manufacturer.name;
   return [maker, model.name, model.version].filter((part) => part).join(' ');
 }
+
+/** The words for a match of a vulnerability that is less exact: by CPE name (NVD), or in the scheme generic. */
+export const LESS_EXACT = 'less exact: matched by CPE name';

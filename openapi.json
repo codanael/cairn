@@ -3435,6 +3435,7 @@
         "description": "A version on a list of the item that a feed names.",
         "properties": {
           "exact": {
+            "description": "False for a less exact match: by CPE (NVD), or in the scheme generic",
             "title": "Exact",
             "type": "boolean"
           },
@@ -3455,8 +3456,16 @@
             "title": "Fixed Version"
           },
           "list_id": {
-            "title": "List Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The software list; null when the package is an identifier of the item",
+            "title": "List Id"
           },
           "purl": {
             "title": "Purl",
@@ -3471,6 +3480,7 @@
             "type": "string"
           },
           "source": {
+            "description": "The source of the list, or `identifier` (a purl or cpe identifier of the item)",
             "title": "Source",
             "type": "string"
           },
@@ -3539,7 +3549,8 @@
             "enum": [
               "osv",
               "kev",
-              "epss"
+              "epss",
+              "nvd"
             ],
             "title": "Kind",
             "type": "string"
@@ -13976,7 +13987,7 @@
                 "type": "null"
               }
             ],
-            "description": "The CVSS 3.x base score; null for a CVSS 4.0 vector or none",
+            "description": "The CVSS base score: computed from a 3.x vector, else the one NVD gives (4.0, 2.0); null for none",
             "title": "Cvss Score"
           },
           "cvss_vector": {
@@ -31368,17 +31379,18 @@
             }
           },
           {
-            "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check",
+            "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check; `exact`: only those that are not less exact (not only matches by CPE)",
             "in": "query",
             "name": "status",
             "required": false,
             "schema": {
               "default": "all",
-              "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check",
+              "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check; `exact`: only those that are not less exact (not only matches by CPE)",
               "enum": [
                 "all",
                 "affected",
-                "to_check"
+                "to_check",
+                "exact"
               ],
               "title": "Status",
               "type": "string"
@@ -31639,17 +31651,18 @@
             }
           },
           {
-            "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check",
+            "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check; `exact`: only those that are not less exact (not only matches by CPE)",
             "in": "query",
             "name": "status",
             "required": false,
             "schema": {
               "default": "all",
-              "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check",
+              "description": "`affected`: only exposures whose version is in a range; `to_check`: only those to check; `exact`: only those that are not less exact (not only matches by CPE)",
               "enum": [
                 "all",
                 "affected",
-                "to_check"
+                "to_check",
+                "exact"
               ],
               "title": "Status",
               "type": "string"
