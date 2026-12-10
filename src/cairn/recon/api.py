@@ -168,6 +168,11 @@ class Source(BaseModel):
     created_at: datetime
     updated_at: datetime
     last_run: LastRun | None = Field(description="Its latest run, when you may read its runs")
+    silent_since: datetime | None = Field(
+        default=None,
+        description="No successful run since then (the daily check; only a note, nothing is retired); null when it"
+        " runs, or when you may not read its runs",
+    )
     config: SourceConfig | None = Field(description="Its settings; only for administrators")
 
 
@@ -220,7 +225,10 @@ class Run(BaseModel):
     started_at: datetime
     loaded_at: datetime | None
     ended_at: datetime | None
-    stop_reason: str | None = Field(default=None, description="Why a planned run waits for a person")
+    stop_reason: str | None = Field(
+        default=None,
+        description="Why a planned run waits for a person (the safety stop): every reason, separated by `; `",
+    )
     approved_by: str | None = Field(default=None, description="Who approved the run, when it waited for a person")
     approved_at: datetime | None = None
     heartbeat_at: datetime | None = Field(default=None, description="The last time the apply step wrote a batch")
@@ -547,8 +555,9 @@ async def approve_sync_run(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> Run:
-    """Approve a planned run that waits for a person (mode `review`, or the first run of its source). It is planned
-    again (data may have moved) and applied."""
+    """Approve a planned run that waits for a person (the safety stop: mode `review`, the first run of its source, too
+    many missing records, creates or updates, too few records, no record). It is planned again (data may have moved)
+    and applied without the stop."""
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("approve sync run", store.APPROVE_RUN, {"run": run_id})
     return Run.model_validate(_or_404(row, "run"))
@@ -601,9 +610,9 @@ IdentKind = Annotated[
     str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=50, description="An identifier kind, or `name`")
 ]
 Transform = Literal["none", "trim", "lower", "upper", "map", "const"]
-Action = Literal["create", "update", "unchanged", "link", "retire", "delete", "review", "error", "skip"]
+Action = Literal["create", "update", "unchanged", "link", "retire", "delete", "missing", "review", "error", "skip"]
 ItemStatus = Literal["new", "matched", "ambiguous", "conflict", "suppressed", "unmatched", "error"]
-ReviewStatus = Literal["ambiguous", "conflict", "unmatched"]
+ReviewStatus = Literal["ambiguous", "conflict", "unmatched", "suppressed"]
 
 
 class MappingRow(BaseModel):
@@ -743,10 +752,10 @@ class RunItem(BaseModel):
     changes: dict[str, JsonValue] | None = Field(description='For an update: `{"field": [old, new]}`')
     messages: list[str] = Field(description="Errors")
     note: str | None
-    result: Literal["created", "updated", "unchanged", "error"] | None = Field(
+    result: Literal["created", "updated", "unchanged", "gone", "retired", "deleted", "error"] | None = Field(
         default=None,
         description="What the apply step did: `unchanged` when nothing was written (or another claim wins, see `note`);"
-        " null before the apply step",
+        " for a missing record: `gone` (its claims were removed), `retired` or `deleted`; null before the apply step",
     )
 
 
@@ -913,8 +922,8 @@ async def list_sync_review(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> ReviewPage:
-    """Records that wait for a person: ambiguous, in conflict, or with no item, of the sources whose organization you
-    may write."""
+    """Records that wait for a person: ambiguous, in conflict, with no item, or whose item a person deleted
+    (`suppressed`), of the sources whose organization you may write."""
     async with session(request) as s:
         row = await s.fetch(
             "list sync review",

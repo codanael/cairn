@@ -311,3 +311,24 @@ that stops goes on from the next batch, and a batch applied twice writes
 nothing. A run of the same data writes no version and no change set. Items
 seen again get a new `last_seen_at` at most once a day
 (`recon.run_seen`).
+
+## Missing records and the safety stop
+
+([ADR 0032](adr/0032-reconciliation-missing-stale-and-safety-stop.md)).
+Only a full run says that a record is missing. After `missing_grace_runs`
+full runs without it, the source loses its claims on the item, and each field
+takes the next winner. When a sync made the item and no other source still
+sees it, the policy of the source applies: `nothing`, `mark` (default, the
+record is `gone`), `retire` (through the lifecycle rules) or `delete` (soft
+delete). An item a person made, or that another source sees, only loses the
+claims. A record sent again gets its claims back; its item is restored when a
+sync deleted it, and waits in the review queue (`suppressed`) when a person
+deleted it. For a source that never sends a full list, a record not seen for
+`stale_after_hours` counts as missing inside a run of that source. A source
+that stops sending retires nothing: a daily job only notes "no successful
+run since" (`recon.source_silence`).
+
+Before it writes, a run waits in `planned` with a `stop_reason` when it is
+the first run, its mode is `review`, it has no record, or it passes a limit
+of its source: missing records, creates or updates (in % of the records), or
+a full run with fewer records than the last one.

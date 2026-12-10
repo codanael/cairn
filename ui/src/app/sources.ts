@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Run, Source, SourceChange, SourceIn, SourcePatch } from './api';
@@ -33,7 +33,7 @@ const RUN_STATES: Record<Run['state'], string> = {
   open: 'Receiving records',
   loaded: 'Received',
   matching: 'Matching',
-  planned: 'Planned',
+  planned: 'Waiting for approval',
   applying: 'Applying',
   done: 'Done',
   held: 'Waiting for approval',
@@ -43,6 +43,9 @@ const RUN_STATES: Record<Run['state'], string> = {
 // Never `admin`: a run writes as a normal client (the database refuses it too).
 const ROLES = ['importer', 'product-owner', 'risk-manager', 'rssi', 'it-manager'] as const;
 type Role = (typeof ROLES)[number];
+// The limits of a source that may be empty (turned off).
+const LIMITS = ['stale_after_hours', 'stop_missing_pct', 'stop_create_pct', 'stop_update_pct', 'stop_min_records_pct'] as const;
+type Limit = (typeof LIMITS)[number];
 
 const FIELDS: Record<string, string> = {
   code: 'Code',
@@ -71,6 +74,50 @@ export function kindText(s: Pick<Source, 'kind' | 'connector'>): string {
 }
 
 const CANCELLABLE: Run['state'][] = ['open', 'loaded', 'matching', 'planned', 'applying', 'held'];
+
+// What the plan of a run would do, in the order people read it.
+const PLAN_WORDS: [string, string][] = [
+  ['create', 'to create'],
+  ['update', 'to update'],
+  ['unchanged', 'unchanged'],
+  ['review', 'to review'],
+  ['error', 'with an error'],
+  ['skip', 'skipped'],
+  ['missing', 'missing'],
+  ['retire', 'to retire'],
+  ['delete', 'to delete'],
+];
+
+/** The plan of a run in words: "10 records: 2 to create, 7 unchanged, 1 missing, 1 to retire". Empty without counts. */
+export function planText(counts: Record<string, number> | null | undefined): string {
+  const c = counts ?? {};
+  const parts = PLAN_WORDS.filter(([key]) => (c[key] ?? 0) > 0).map(([key, words]) => `${c[key]} ${words}`);
+  if (c['records'] === undefined && parts.length === 0) {
+    return '';
+  }
+  const records = c['records'] ?? 0;
+  return `${records} ${records === 1 ? 'record' : 'records'}${parts.length ? ': ' + parts.join(', ') : ''}`;
+}
+
+/** A whole number typed in a form, or null when empty; NaN when it is not a whole number from min to max. */
+export function wholeNumber(text: string, min: number, max: number): number | null {
+  const value = text.trim();
+  if (value === '') {
+    return null;
+  }
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : NaN;
+}
+
+/** When a run of the source waits for a person, in words (the first run always waits). */
+export function stopText(s: Pick<Source, 'stop_missing_pct' | 'stop_update_pct' | 'stop_create_pct' | 'stop_min_records_pct'>): string {
+  const parts = ['the first run', 'a run with no records'];
+  if (s.stop_missing_pct !== null) parts.push(`more than ${s.stop_missing_pct}% missing`);
+  if (s.stop_create_pct !== null) parts.push(`more than ${s.stop_create_pct}% to create`);
+  if (s.stop_update_pct !== null) parts.push(`more than ${s.stop_update_pct}% to update`);
+  if (s.stop_min_records_pct !== null) parts.push(`a full run with fewer than ${s.stop_min_records_pct}% of the records of the last one`);
+  return `A run waits for approval: ${parts.join('; ')}.`;
+}
 
 /** True for an administrator or an importer, or for everyone with sign-in off: they approve and cancel runs. */
 export function mayManageRuns(auth: Pick<Auth, 'mode' | 'user'>): boolean {
@@ -119,10 +166,114 @@ export function changeText(change: SourceChange): string {
   return `${what} ${change.op === 'I' ? 'added' : 'changed'}. ${parts.join('; ')}`;
 }
 
+/**
+ * The run of a source that waits for a person, on the list of sources. Its plan is read only when asked for; an
+ * administrator or an importer approves or cancels it there.
+ */
+@Component({
+  selector: 'app-held-run',
+  template: `
+    @if (run(); as r) {
+      <div class="held-run">
+        <p>Run {{ r.id }}: {{ plan(r.counts) || 'no plan yet' }}</p>
+        @if (r.stop_reason) {
+          <p class="muted">Why it waits: {{ r.stop_reason }}</p>
+        }
+        @if (manager()) {
+          <p class="actions">
+            @if (mayApprove()) {
+              <button type="button" [disabled]="busy()" [attr.aria-label]="'Approve run ' + r.id" (click)="approve(r)">Approve</button>
+            }
+            @if (confirming()) {
+              <span>Nothing of run {{ r.id }} is applied.</span>
+              <button type="button" [disabled]="busy()" (click)="cancel(r)">Cancel the run</button>
+              <button type="button" [disabled]="busy()" (click)="confirming.set(false)">Keep it</button>
+            } @else {
+              <button type="button" [disabled]="busy()" [attr.aria-label]="'Cancel run ' + r.id" (click)="confirming.set(true)">Cancel</button>
+            }
+          </p>
+        }
+      </div>
+    } @else {
+      <button type="button" class="link" [disabled]="loading()" [attr.aria-label]="'Show the plan of the run of ' + label()" (click)="show()">
+        Show the plan
+      </button>
+    }
+    @if (error(); as text) {
+      <p class="message error" role="alert">{{ text }}</p>
+    }
+  `,
+})
+export class HeldRun {
+  readonly source = input.required<string>();
+  readonly label = input.required<string>();
+  /** Only an administrator approves the first run of a source. */
+  readonly mayApprove = input(true);
+  /** The run was approved or cancelled (what happened, in words): the list reads the sources again. */
+  readonly changed = output<string>();
+  private readonly recon = inject(ReconApi);
+  private readonly auth = inject(Auth);
+  private readonly writer = inject(Author);
+  protected readonly manager = computed(() => mayManageRuns(this.auth));
+  protected readonly run = signal<Run | null>(null);
+  protected readonly loading = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly confirming = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly plan = planText;
+
+  protected async show(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      const page = await this.recon.runs({ source: this.source(), state: 'planned', limit: 1 });
+      if (page.items.length === 0) {
+        this.error.set('This run no longer waits for approval.');
+      } else {
+        this.run.set(page.items[0]);
+      }
+    } catch (e) {
+      this.error.set(errorText(e instanceof ApiError ? e.status : null, 'The plan of this run'));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected async approve(r: Run): Promise<void> {
+    await this.act(r, async () => {
+      await this.recon.approveRun(r.id, { actor: this.writer.name() });
+      return `Run ${r.id} is approved: it is planned again and applied.`;
+    });
+  }
+
+  protected async cancel(r: Run): Promise<void> {
+    await this.act(r, async () => {
+      await this.recon.cancelRun(r.id, { actor: this.writer.name() });
+      return `Run ${r.id} is cancelled.`;
+    });
+  }
+
+  private async act(r: Run, change: () => Promise<string>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      this.changed.emit(await change());
+    } catch (e) {
+      this.error.set(runActionError(r.id, e instanceof ApiError ? e.status : null, e instanceof ApiError ? e.message : ''));
+    } finally {
+      this.busy.set(false);
+      this.confirming.set(false);
+    }
+  }
+}
+
 /** The list of sources: where Cairn's data comes from. */
 @Component({
   selector: 'app-sources',
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, HeldRun],
   template: `
     <h1>Sources</h1>
     @if (admin()) {
@@ -162,8 +313,14 @@ export function changeText(change: SourceChange): string {
                 @if (s.last_run; as r) {
                   <span [class.field-error]="r.state === 'failed'">{{ state(r.state) }}</span>
                   <div class="muted">{{ r.started_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</div>
+                  @if (r.state === 'planned') {
+                    <app-held-run [source]="s.code" [label]="s.label" [mayApprove]="s.first_run_approved || admin()" (changed)="changed($event)" />
+                  }
                 } @else {
                   —
+                }
+                @if (s.silent_since) {
+                  <div class="muted">No successful run since {{ s.silent_since | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</div>
                 }
               </td>
             </tr>
@@ -173,6 +330,9 @@ export function changeText(change: SourceChange): string {
     } @else {
       <p class="message" role="status">Loading…</p>
     }
+    @if (notice(); as text) {
+      <p class="message" role="status">{{ text }}</p>
+    }
   `,
 })
 export class Sources {
@@ -181,10 +341,17 @@ export class Sources {
   protected readonly admin = computed(() => mayChangeSources(this.auth));
   protected readonly sources = signal<Source[] | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly notice = signal<string | null>(null);
   protected readonly kind = kindText;
   protected readonly state = runStateText;
 
   constructor() {
+    void this.load();
+  }
+
+  /** A run was approved or cancelled: say so, and read the sources again. */
+  protected changed(text: string): void {
+    this.notice.set(text);
     void this.load();
   }
 
@@ -233,6 +400,14 @@ export class Sources {
         @if (s.kind !== 'manual') {
           <dt>When a record is missing</dt>
           <dd>{{ onMissing(s) }}, after {{ s.missing_grace_runs }} full runs</dd>
+          <dt>Not seen for</dt>
+          <dd>{{ s.stale_after_hours === null ? 'Not used' : s.stale_after_hours + ' hours: counts as missing' }}</dd>
+          <dt>Safety stop</dt>
+          <dd>{{ stopText(s) }}</dd>
+          @if (s.silent_since) {
+            <dt>Last successful run</dt>
+            <dd>No successful run since {{ s.silent_since | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</dd>
+          }
         }
         @if (s.config; as c) {
           <dt>Secret name</dt>
@@ -280,6 +455,9 @@ export class Sources {
                       }
                       @if (r.stop_reason) {
                         <div class="muted">{{ r.stop_reason }}</div>
+                      }
+                      @if (r.state === 'planned' && plan(r.counts); as summary) {
+                        <div>Plan: {{ summary }}</div>
                       }
                       @if (r.message) {
                         <div class="error-text">{{ r.message }}</div>
@@ -385,6 +563,8 @@ export class SourceDetail {
   protected readonly state = runStateText;
   protected readonly counts = countsText;
   protected readonly change = changeText;
+  protected readonly plan = planText;
+  protected readonly stopText = stopText;
 
   constructor() {
     effect(() => {
@@ -576,14 +756,124 @@ export class SourceDetail {
           <label for="s-priority">Priority <span class="muted">(optional, lower wins)</span></label>
           <input id="s-priority" #pr type="number" min="0" max="1000" [value]="priority()" (input)="priority.set(pr.value)" />
         </div>
-        <div class="field">
-          <label for="s-missing">When a record is missing</label>
-          <select id="s-missing" #ms (change)="onMissing.set(asMissing(ms.value))">
-            @for (o of missingChoices; track o.value) {
-              <option [value]="o.value" [selected]="o.value === onMissing()">{{ o.label }}</option>
+        <fieldset>
+          <legend>Records that are missing</legend>
+          <div class="field">
+            <label for="s-missing">When a record is missing</label>
+            <select id="s-missing" #ms (change)="onMissing.set(asMissing(ms.value))" aria-describedby="h-s-missing">
+              @for (o of missingChoices; track o.value) {
+                <option [value]="o.value" [selected]="o.value === onMissing()">{{ o.label }}</option>
+              }
+            </select>
+            <p class="muted" id="h-s-missing">For items this source made that no other source sees. Other items only lose the values of this source.</p>
+          </div>
+          <div class="field">
+            <label for="s-grace">Full runs without the record before it counts <span class="muted">(1 to 100)</span></label>
+            <input
+              id="s-grace"
+              #gr
+              type="number"
+              min="1"
+              max="100"
+              [value]="grace()"
+              (input)="grace.set(gr.value)"
+              [attr.aria-invalid]="!!numberErrors()['grace']"
+              [attr.aria-describedby]="numberErrors()['grace'] ? 'e-s-grace' : null"
+            />
+            @if (numberErrors()['grace']; as e) {
+              <p class="field-error" id="e-s-grace">{{ e }}</p>
             }
-          </select>
-        </div>
+          </div>
+          <div class="field">
+            <label for="s-stale">Hours not seen before it counts <span class="muted">(optional, for a source that never sends its whole list)</span></label>
+            <input
+              id="s-stale"
+              #sa
+              type="number"
+              min="1"
+              max="87600"
+              [value]="stale()"
+              (input)="stale.set(sa.value)"
+              [attr.aria-invalid]="!!numberErrors()['stale']"
+              [attr.aria-describedby]="numberErrors()['stale'] ? 'e-s-stale' : null"
+            />
+            @if (numberErrors()['stale']; as e) {
+              <p class="field-error" id="e-s-stale">{{ e }}</p>
+            }
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Safety stop</legend>
+          <p class="muted">A run that goes over a limit waits for approval. Leave a limit empty to turn it off. The first run always waits.</p>
+          <div class="field">
+            <label for="s-stop-missing">Missing records above (%) <span class="muted">(optional)</span></label>
+            <input
+              id="s-stop-missing"
+              #smi
+              type="number"
+              min="0"
+              max="100"
+              [value]="stopMissing()"
+              (input)="stopMissing.set(smi.value)"
+              [attr.aria-invalid]="!!numberErrors()['stop-missing']"
+              [attr.aria-describedby]="numberErrors()['stop-missing'] ? 'e-s-stop-missing' : null"
+            />
+            @if (numberErrors()['stop-missing']; as e) {
+              <p class="field-error" id="e-s-stop-missing">{{ e }}</p>
+            }
+          </div>
+          <div class="field">
+            <label for="s-stop-create">Items to create above (%) <span class="muted">(optional)</span></label>
+            <input
+              id="s-stop-create"
+              #scr
+              type="number"
+              min="0"
+              max="100"
+              [value]="stopCreate()"
+              (input)="stopCreate.set(scr.value)"
+              [attr.aria-invalid]="!!numberErrors()['stop-create']"
+              [attr.aria-describedby]="numberErrors()['stop-create'] ? 'e-s-stop-create' : null"
+            />
+            @if (numberErrors()['stop-create']; as e) {
+              <p class="field-error" id="e-s-stop-create">{{ e }}</p>
+            }
+          </div>
+          <div class="field">
+            <label for="s-stop-update">Items to update above (%) <span class="muted">(optional)</span></label>
+            <input
+              id="s-stop-update"
+              #sup
+              type="number"
+              min="0"
+              max="100"
+              [value]="stopUpdate()"
+              (input)="stopUpdate.set(sup.value)"
+              [attr.aria-invalid]="!!numberErrors()['stop-update']"
+              [attr.aria-describedby]="numberErrors()['stop-update'] ? 'e-s-stop-update' : null"
+            />
+            @if (numberErrors()['stop-update']; as e) {
+              <p class="field-error" id="e-s-stop-update">{{ e }}</p>
+            }
+          </div>
+          <div class="field">
+            <label for="s-stop-min">Full run below the records of the last one (%) <span class="muted">(optional)</span></label>
+            <input
+              id="s-stop-min"
+              #smn
+              type="number"
+              min="0"
+              max="100"
+              [value]="stopMin()"
+              (input)="stopMin.set(smn.value)"
+              [attr.aria-invalid]="!!numberErrors()['stop-min']"
+              [attr.aria-describedby]="numberErrors()['stop-min'] ? 'e-s-stop-min' : null"
+            />
+            @if (numberErrors()['stop-min']; as e) {
+              <p class="field-error" id="e-s-stop-min">{{ e }}</p>
+            }
+          </div>
+        </fieldset>
         @if (kindValue() === 'connector') {
           <div class="field">
             <label for="s-secret">Secret name <span class="muted">(optional)</span></label>
@@ -649,6 +939,14 @@ export class SourceForm {
   protected readonly enabled = signal(true);
   protected readonly priority = signal('');
   protected readonly onMissing = signal<Source['on_missing']>('mark');
+  protected readonly grace = signal('2');
+  protected readonly stale = signal('');
+  protected readonly stopMissing = signal('10');
+  protected readonly stopCreate = signal('');
+  protected readonly stopUpdate = signal('');
+  protected readonly stopMin = signal('50');
+  /** Errors of the number fields, by the id of the field. */
+  protected readonly numberErrors = signal<Record<string, string>>({});
   protected readonly secretName = signal('');
   protected readonly settingsText = signal('{}');
   protected readonly author = signal(this.writer.name());
@@ -709,6 +1007,12 @@ export class SourceForm {
         this.enabled.set(s.enabled);
         this.priority.set(String(s.priority));
         this.onMissing.set(s.on_missing);
+        this.grace.set(String(s.missing_grace_runs));
+        this.stale.set(s.stale_after_hours === null ? '' : String(s.stale_after_hours));
+        this.stopMissing.set(s.stop_missing_pct === null ? '' : String(s.stop_missing_pct));
+        this.stopCreate.set(s.stop_create_pct === null ? '' : String(s.stop_create_pct));
+        this.stopUpdate.set(s.stop_update_pct === null ? '' : String(s.stop_update_pct));
+        this.stopMin.set(s.stop_min_records_pct === null ? '' : String(s.stop_min_records_pct));
         this.secretName.set(s.config?.secret_name ?? '');
         this.settingsText.set(JSON.stringify(s.config?.settings ?? {}, null, 2));
       }
@@ -750,7 +1054,39 @@ export class SourceForm {
       this.orgError.set('Choose the organization that owns the items of this source.');
       ok = false;
     }
-    return ok;
+    const errors: Record<string, string> = {};
+    const grace = wholeNumber(this.grace(), 1, 100);
+    if (grace === null || Number.isNaN(grace)) {
+      errors['grace'] = 'Give a whole number from 1 to 100.';
+    }
+    if (Number.isNaN(wholeNumber(this.stale(), 1, 87600))) {
+      errors['stale'] = 'Give a whole number of hours from 1 to 87600, or leave it empty.';
+    }
+    const percents: [string, string][] = [
+      ['stop-missing', this.stopMissing()],
+      ['stop-create', this.stopCreate()],
+      ['stop-update', this.stopUpdate()],
+      ['stop-min', this.stopMin()],
+    ];
+    for (const [id, text] of percents) {
+      if (Number.isNaN(wholeNumber(text, 0, 100))) {
+        errors[id] = 'Give a whole number from 0 to 100, or leave it empty.';
+      }
+    }
+    this.numberErrors.set(errors);
+    return ok && Object.keys(errors).length === 0;
+  }
+
+  /** The settings of missing records and of the safety stop, as typed (check() found them valid). */
+  private limits(): Pick<SourceIn, Limit | 'missing_grace_runs'> {
+    return {
+      missing_grace_runs: wholeNumber(this.grace(), 1, 100) ?? 2,
+      stale_after_hours: wholeNumber(this.stale(), 1, 87600),
+      stop_missing_pct: wholeNumber(this.stopMissing(), 0, 100),
+      stop_create_pct: wholeNumber(this.stopCreate(), 0, 100),
+      stop_update_pct: wholeNumber(this.stopUpdate(), 0, 100),
+      stop_min_records_pct: wholeNumber(this.stopMin(), 0, 100),
+    };
   }
 
   protected async save(event: Event): Promise<void> {
@@ -774,6 +1110,7 @@ export class SourceForm {
       roles: ROLES.filter((r) => this.chosenRoles().has(r)),
       enabled: this.enabled(),
       on_missing: this.onMissing(),
+      ...this.limits(),
     };
     const change = { actor: this.author(), reason: this.reason(), ticket: this.ticket() };
     this.writer.remember(this.author());
@@ -810,7 +1147,7 @@ export class SourceForm {
 
   /** Only what changed, with the version read; null when nothing changed. */
   private patch(
-    fields: Pick<SourcePatch, 'label' | 'organization_id' | 'subject' | 'roles' | 'enabled' | 'on_missing'>,
+    fields: Pick<SourcePatch, 'label' | 'organization_id' | 'subject' | 'roles' | 'enabled' | 'on_missing' | 'missing_grace_runs' | Limit>,
     priority: number | null,
     config: SourcePatch['config'] | undefined,
   ): SourcePatch | null {
@@ -827,6 +1164,10 @@ export class SourceForm {
     }
     if (fields.enabled !== s.enabled) patch.enabled = fields.enabled;
     if (fields.on_missing !== s.on_missing) patch.on_missing = fields.on_missing;
+    if (fields.missing_grace_runs !== s.missing_grace_runs) patch.missing_grace_runs = fields.missing_grace_runs;
+    for (const key of LIMITS) {
+      if (fields[key] !== s[key]) patch[key] = fields[key];
+    }
     if (priority !== null && priority !== s.priority) patch.priority = priority;
     if (s.kind === 'connector' && this.connector() !== s.connector) patch.connector = this.connector() as SourcePatch['connector'];
     if (config && JSON.stringify(config) !== JSON.stringify({ settings: s.config?.settings ?? {}, secret_name: s.config?.secret_name ?? null })) {

@@ -5209,7 +5209,7 @@ export type Run = {
     /**
      * Stop Reason
      *
-     * Why a planned run waits for a person
+     * Why a planned run waits for a person (the safety stop): every reason, separated by `; `
      */
     stop_reason?: string | null;
     /**
@@ -5263,7 +5263,7 @@ export type RunItem = {
     /**
      * Action
      */
-    action: 'create' | 'update' | 'unchanged' | 'link' | 'retire' | 'delete' | 'review' | 'error' | 'skip' | null;
+    action: 'create' | 'update' | 'unchanged' | 'link' | 'retire' | 'delete' | 'missing' | 'review' | 'error' | 'skip' | null;
     /**
      * Candidates
      *
@@ -5325,9 +5325,9 @@ export type RunItem = {
     /**
      * Result
      *
-     * What the apply step did: `unchanged` when nothing was written (or another claim wins, see `note`); null before the apply step
+     * What the apply step did: `unchanged` when nothing was written (or another claim wins, see `note`); for a missing record: `gone` (its claims were removed), `retired` or `deleted`; null before the apply step
      */
-    result?: 'created' | 'updated' | 'unchanged' | 'error' | null;
+    result?: 'created' | 'updated' | 'unchanged' | 'gone' | 'retired' | 'deleted' | 'error' | null;
     /**
      * Status
      */
@@ -5648,6 +5648,12 @@ export type Source = {
      * Row Version
      */
     row_version: number;
+    /**
+     * Silent Since
+     *
+     * No successful run since then (the daily check; only a note, nothing is retired); null when it runs, or when you may not read its runs
+     */
+    silent_since?: string | null;
     /**
      * Stale After Hours
      */
@@ -13910,7 +13916,7 @@ export type ListSyncReviewData = {
          *
          * Only the records in this state
          */
-        status?: 'ambiguous' | 'conflict' | 'unmatched' | null;
+        status?: 'ambiguous' | 'conflict' | 'unmatched' | 'suppressed' | null;
         /**
          * Limit
          */
@@ -14246,7 +14252,7 @@ export type ListSyncRunItemsData = {
          *
          * Only the items with this action
          */
-        action?: 'create' | 'update' | 'unchanged' | 'link' | 'retire' | 'delete' | 'review' | 'error' | 'skip' | null;
+        action?: 'create' | 'update' | 'unchanged' | 'link' | 'retire' | 'delete' | 'missing' | 'review' | 'error' | 'skip' | null;
         /**
          * Limit
          */

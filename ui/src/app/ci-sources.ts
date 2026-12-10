@@ -327,7 +327,13 @@ export class HandMark {
               <tr>
                 <th scope="row"><a [routerLink]="['/sources', r.source]">{{ r.source_label }}</a></th>
                 <td>{{ r.key }} <span class="muted">· {{ words(r.record_type) }}</span></td>
-                <td>{{ words(r.status) }}</td>
+                <td>
+                  @if (r.status === 'gone') {
+                    Not seen by {{ r.source_label }} since {{ r.last_seen_at | date: 'yyyy-MM-dd HH:mm' }}
+                  } @else {
+                    {{ words(r.status) }}
+                  }
+                </td>
                 <td>{{ matchedText(r.matched_by, kinds()) }}</td>
                 <td>run {{ r.first_seen_run }}</td>
                 <td>{{ r.last_seen_at | date: 'yyyy-MM-dd HH:mm' }} <span class="muted">· run {{ r.last_seen_run }}</span></td>

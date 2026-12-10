@@ -97,6 +97,9 @@ SET_CALLER = "select rights.set_caller(%(roles)s::text[], %(subject)s)"
 
 PREPARE_RUN = "select recon.prepare_run(%(run)s::bigint)"
 MATCH_RUN = "select recon.match_run(%(run)s::bigint)"
+# Right after the match (migration 0037): a record whose item is deleted matches it again when a sync deleted it (it
+# is restored), else it waits in the review queue.
+MATCH_DELETED = "select recon.match_deleted(%(run)s::bigint)"
 PLAN_RUN = "select recon.plan_run(%(run)s::bigint)"
 
 # Run by the worker: the run fails with the message. Null when the run was not loaded or matching.
@@ -121,10 +124,12 @@ SET_RECON_RULES = "select recon.set_recon_rules(%(rules)s::jsonb)"
 # --- Step 4: apply (migration 0035) -----------------------------------------------------------------------------------
 
 # Read by the worker (the owner, no roles): who the run writes as, its source, its uid (the request id of its change
-# sets), its state and how far the apply step is. Null for an unknown run.
+# sets), its state, how far the apply step is, and whether a change set opened the run (its heartbeat batch then opens
+# none of its own, migration 0037). Null for an unknown run.
 RUN_APPLY_INFO = """
 select jsonb_build_object('state', r.state, 'roles', to_jsonb(r.run_as_roles), 'subject', r.run_as_subject,
-                          'source', s.code, 'uid', r.uid, 'applied_batch', r.applied_batch, 'batches', r.batches)
+                          'source', s.code, 'uid', r.uid, 'applied_batch', r.applied_batch, 'batches', r.batches,
+                          'opened_by_change_set', r.change_set_id is not null)
 from recon.run r join recon.source s on s.id = r.source_id
 where r.id = %(run)s::bigint
 """
@@ -171,3 +176,8 @@ resumed as (
     returning id)
 select jsonb_build_object('busy', exists (select 1 from busy), 'resumed', (select count(*) from resumed))
 """
+
+# --- Step 6: missing, stale and the safety stop (migration 0037) ------------------------------------------------------
+
+# Run by the worker: note the sources with no successful run for a while (nothing is retired).
+CHECK_SILENT = "select recon.check_silent_sources()"
