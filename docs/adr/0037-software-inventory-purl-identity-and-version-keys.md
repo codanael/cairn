@@ -34,7 +34,9 @@ DEFINER function.
     tools that write them differently);
   - Maven and other types as given;
   - for `rpm`, `deb` and `apk`, the qualifier `distro` (the product
-    stream) is part of the identity.
+    stream) is part of the identity;
+  - for `rpm`, the qualifier `epoch` goes in front of the version
+    (`1:3.0.7-27.el9`), so that the key orders it with the feeds.
   CPE (`vuln.parse_cpe`) is a second key for products with no purl.
 - **Versions become sort keys in SQL.** `vuln.version_key(scheme,
   version)` gives a `bytea` whose byte order is the version order. One
@@ -42,7 +44,8 @@ DEFINER function.
   of Maven 3.9), `pep440` (PyPI), `rpm` (rpmvercmp, epoch and release, `~`
   and `^`), `generic` (CPE versions, other ecosystems; "less exact"). The
   key is stored in `package_version.version_key`, computed by a trigger, so
-  no writer stores its own. Matching (step 4) is then a join on an index
+  no writer stores its own. Neither a key nor a purl depends on the
+  collation of the database: case is folded for ASCII only. Matching (step 4) is then a join on an index
   with `<` and `>=`; Python never compares versions. Each part of a key has
   a tag byte, numbers carry their length, and the tags put "the end of the
   version" at the right place (`1.0-rc1 < 1.0 < 1.0-sp1` in Maven,

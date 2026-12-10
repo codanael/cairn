@@ -105,6 +105,8 @@ end $$;
 -- byte, and the tags are chosen so that byte order is version order, also when one version ends before the other.
 -- PostgreSQL compares two `bytea` byte by byte, and a key that is the start of a longer key is the smaller one.
 -- Every function is immutable and strict, never raises an error, and gives null for a text it cannot read.
+-- No key and no purl depends on the collation or the locale of the database: case is folded with `collate "C"`
+-- (ASCII only), and character classes are written as explicit ASCII sets.
 
 -- Semantic Versioning 2.0.0 (npm, Go, Cargo; OSV ranges of type SEMVER). `MAJOR.MINOR.PATCH`, an optional
 -- pre-release after `-`, an optional build after `+`. A leading `v` (Go) or `=` (npm) is accepted. A pre-release is
@@ -162,7 +164,7 @@ declare
     k       bytea;
     part    text;
 begin
-    m := regexp_match(lower(btrim(p_version, E' \t\n\r\f\x0b')),
+    m := regexp_match(lower(btrim(p_version, E' \t\n\r\f\x0b') collate "C"),
         '^v?(?:([0-9]+)!)?([0-9]+(?:\.[0-9]+)*)'
         '(?:[-_.]?(alpha|a|beta|b|preview|pre|c|rc)[-_.]?([0-9]+)?)?'
         '(?:-([0-9]+)|[-_.]?(post|rev|r)[-_.]?([0-9]+)?)?'
@@ -238,7 +240,7 @@ end $$;
 create function vuln.version_key_maven(p_version text) returns bytea
 language plpgsql immutable strict parallel safe as $$
 declare
-    v        text := lower(btrim(p_version));
+    v        text := lower(btrim(p_version) collate "C");
     n        int := length(v);
     kinds    text[] := '{}';  -- 'n' a number, 'q' a qualifier, 'l' the start of a sub-list
     vals     text[] := '{}';
@@ -275,7 +277,7 @@ begin
             if c = '-' then
                 kinds := kinds || 'l'::text; vals := vals || null::text; cnt := 0;
             end if;
-        elsif c between '0' and '9' then
+        elsif c ~ '^[0-9]$' then
             if not is_digit and i > start then
                 -- A word followed by a digit: `.X1` reads as `-X-1` (Maven 3.9); `a1`, `b1`, `m1` are alpha, beta and
                 -- milestone.
@@ -382,7 +384,7 @@ declare
     j    int;
     part text;
 begin
-    m := regexp_match(btrim(p_version), '^(?:([0-9]+):)?([^:\s-]+)-([^:\s-]+)$');
+    m := regexp_match(btrim(p_version), '^(?:([0-9]+):)?([^: \t\n\r\f\v-]+)-([^: \t\n\r\f\v-]+)$');
     if m is null then
         return null;
     end if;
@@ -412,7 +414,7 @@ end $$;
 create function vuln.version_key_generic(p_version text) returns bytea
 language plpgsql immutable strict parallel safe as $$
 declare
-    v     text := lower(btrim(p_version));
+    v     text := lower(btrim(p_version) collate "C");
     parts text[];
     part  text;
     k     bytea := '';
@@ -489,9 +491,10 @@ $$;
 -- - `purl_base`: the purl without version, qualifiers and subpath, written again from the parts (plus `?distro=`
 --   when there is one); this is the identity of the package;
 -- - `scheme`: how its versions compare (vuln.ecosystem_scheme).
--- `version` is percent-decoded, as given. `qualifiers` is an object of the qualifiers with a value (keys in lower
--- case). Every output is null when the text is not a purl (no `pkg:` scheme, no type, no name, a broken escape, a
--- space or a control character, more than 4,000 characters).
+-- `version` is percent-decoded, as given; for `rpm` the qualifier `epoch` goes in front of it (`1:3.0.7-27.el9`).
+-- `qualifiers` is an object of the qualifiers with a value (keys in lower case). Every output is null when the text
+-- is not a purl (no `pkg:` scheme, no type, no name, a broken escape, a space or a control character, more than 4,000
+-- characters).
 create function vuln.parse_purl(
     p_purl text,
     out ecosystem text, out namespace text, out name text, out version text, out qualifiers jsonb,
@@ -507,18 +510,18 @@ declare
     q     jsonb := '{}';
     ns    text[] := '{}';
 begin
-    if length(s) > 4000 or s ~ '[\s\x01-\x1f\x7f]' then
+    if length(s) > 4000 or s ~ '[ \x01-\x1f\x7f]' then
         return;
     end if;
     -- Subpath after the first `#`, qualifiers after the first `?`, then the scheme `pkg:`.
     m := regexp_match(s, '^([^#?]*)(?:\?([^#]*))?(?:#(.*))?$');
-    if m is null or lower(left(m[1], 4)) <> 'pkg:' then
+    if m is null or lower(left(m[1], 4) collate "C") <> 'pkg:' then
         return;
     end if;
     if m[2] is not null then
         foreach kv in array string_to_array(m[2], '&') loop
             if strpos(kv, '=') > 1 and substr(kv, strpos(kv, '=') + 1) <> '' then
-                q := q || jsonb_build_object(lower(split_part(kv, '=', 1)),
+                q := q || jsonb_build_object(lower(split_part(kv, '=', 1) collate "C"),
                                              vuln.percent_decode(substr(kv, strpos(kv, '=') + 1)));
             end if;
         end loop;
@@ -533,7 +536,7 @@ begin
     end if;
     -- `pkg:` may be followed by slashes (`pkg://maven/...`); trailing slashes do not count.
     rest := btrim(substr(m[1], 5), '/');
-    ecosystem := lower(split_part(rest, '/', 1));
+    ecosystem := lower(split_part(rest, '/', 1) collate "C");
     if ecosystem !~ '^[a-z][a-z0-9.+-]{0,49}$' or strpos(rest, '/') = 0 then
         ecosystem := null; subpath := null;
         return;
@@ -566,14 +569,20 @@ begin
     end if;
     -- Normal form per type.
     if ecosystem = 'pypi' then
-        name := lower(regexp_replace(name, '[-_.]+', '-', 'g'));
+        name := lower(regexp_replace(name, '[-_.]+', '-', 'g') collate "C");
     elsif ecosystem in ('npm', 'golang', 'github', 'bitbucket', 'composer', 'hex', 'pub', 'nuget') then
-        namespace := lower(namespace);
-        name := lower(name);
+        namespace := lower(namespace collate "C");
+        name := lower(name collate "C");
     elsif ecosystem in ('rpm', 'deb', 'apk') then
-        namespace := lower(namespace);
+        namespace := lower(namespace collate "C");
     end if;
-    distro := case when ecosystem in ('rpm', 'deb', 'apk') then coalesce(lower(q ->> 'distro'), '') else '' end;
+    -- rpm: the purl gives the epoch as the qualifier `epoch` (`pkg:rpm/redhat/openssl@3.0.7-27.el9?epoch=1`); the
+    -- version takes it back (`1:3.0.7-27.el9`), so that its key is ordered with the versions of the feeds.
+    if ecosystem = 'rpm' and version is not null and strpos(version, ':') = 0 and q ->> 'epoch' ~ '^[0-9]+$' then
+        version := (q ->> 'epoch') || ':' || version;
+    end if;
+    distro := case when ecosystem in ('rpm', 'deb', 'apk') then coalesce(lower((q ->> 'distro') collate "C"), '')
+                   else '' end;
     qualifiers := q;
     scheme := vuln.ecosystem_scheme(ecosystem);
     select 'pkg:' || ecosystem || '/'
@@ -604,10 +613,10 @@ declare
     c      text;
     i      int;
 begin
-    if length(s) > 1000 or s ~ '[\s\x01-\x1f\x7f]' then
+    if length(s) > 1000 or s ~ '[ \x01-\x1f\x7f]' then
         return;
     end if;
-    if lower(left(s, 8)) = 'cpe:2.3:' then
+    if lower(left(s, 8) collate "C") = 'cpe:2.3:' then
         -- Fields are separated by `:`; `\x` is the character x.
         foreach c in array regexp_split_to_array(substr(s, 9), '') loop
             if esc then
@@ -627,7 +636,7 @@ begin
         if cardinality(f) <> 11 then
             return;
         end if;
-    elsif lower(left(s, 5)) = 'cpe:/' then
+    elsif lower(left(s, 5) collate "C") = 'cpe:/' then
         f := string_to_array(substr(s, 6), ':');
         if cardinality(f) > 7 then
             return;
@@ -642,7 +651,7 @@ begin
         return;
     end if;
     for i in 1 .. least(cardinality(f), 5) loop
-        f[i] := case when f[i] in ('*', '-', '') then null else lower(f[i]) end;
+        f[i] := case when f[i] in ('*', '-', '') then null else lower(f[i] collate "C") end;
     end loop;
     if f[1] not in ('a', 'o', 'h') or f[2] is null or f[3] is null then
         return;

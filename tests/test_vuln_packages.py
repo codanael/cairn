@@ -637,3 +637,55 @@ def test_every_vuln_table_has_row_level_security_and_no_definer_function(databas
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("select count(*) from vuln.package_version")
         conn.rollback()
+
+
+# --- Review fixes -----------------------------------------------------------------------------------------------------
+
+
+def test_keys_and_purls_do_not_depend_on_the_collation_of_the_database(database: str) -> None:
+    # The Kelvin sign (U+212A) lower-cases to an ASCII `k` in a UTF-8 locale but not in "C": a key or a purl that
+    # used the database collation would change with it. Case is folded for ASCII only.
+    kelvin = "K"
+    with psycopg.connect(database) as conn:
+        for scheme, version in (("pep440", f"1.0+{kelvin}"), ("maven", f"1.0-{kelvin}"), ("generic", f"1.0{kelvin}")):
+            for collation in ("default", "C", "und-x-icu"):
+                row = conn.execute(
+                    f'select vuln.version_key(%s, %s::text collate "{collation}")',  # noqa: S608 (constant)
+                    (scheme, version),
+                ).fetchone()
+                assert row == (None,), (scheme, collation)
+        # A no-break space is not a separator of rpm in any locale: the text is one version, read the same way.
+        row = conn.execute(
+            "select vuln.version_key('rpm', %s::text collate \"C\")"
+            " = vuln.version_key('rpm', %s::text collate \"und-x-icu\")",
+            ("1.0 1-1", "1.0 1-1"),
+        ).fetchone()
+        assert row == (True,)
+        row = conn.execute("select name, purl_base from vuln.parse_purl(%s)", ("pkg:npm/%E2%84%AAb",)).fetchone()
+        assert row == (f"{kelvin}b", "pkg:npm/%E2%84%AAb")
+
+
+def test_rpm_epoch_qualifier_goes_into_the_version(database: str) -> None:
+    # ECMA-427: an rpm purl gives the epoch as the qualifier `epoch`. Without it, 1:3.0.7 would sort below 3.0.8 of
+    # epoch 0 and below the fixed version 1:3.0.7-24.el9 of a feed.
+    with psycopg.connect(database) as conn:
+        row = conn.execute(
+            "select version from vuln.parse_purl(%s)", ("pkg:rpm/redhat/openssl@3.0.7-27.el9?arch=x86_64&epoch=1",)
+        ).fetchone()
+        assert row == ("1:3.0.7-27.el9",)
+        # An epoch already in the version, or a qualifier that is not a number, is left as it is.
+        for purl, version in (
+            ("pkg:rpm/redhat/openssl@2:3.0.7-27.el9?epoch=1", "2:3.0.7-27.el9"),
+            ("pkg:rpm/redhat/openssl@3.0.7-27.el9?epoch=x", "3.0.7-27.el9"),
+            ("pkg:maven/g/a@1.0?epoch=1", "1.0"),
+        ):
+            assert conn.execute("select version from vuln.parse_purl(%s)", (purl,)).fetchone() == (version,), purl
+        conn.execute("select vuln.add_packages(array['pkg:rpm/redhat/openssl@3.0.7-27.el9?epoch=1&distro=rhel-9'])")
+        row = conn.execute(
+            "select v.version, v.version_key > vuln.version_key('rpm', '1:3.0.7-24.el9'),"
+            " v.version_key > vuln.version_key('rpm', '3.0.8-1.el9')"
+            " from vuln.package_version v join vuln.package p on p.id = v.package_id"
+            " where p.purl_base = 'pkg:rpm/redhat/openssl?distro=rhel-9'"
+        ).fetchone()
+        assert row == ("1:3.0.7-27.el9", True, True)
+        conn.rollback()
