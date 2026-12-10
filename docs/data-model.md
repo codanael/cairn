@@ -282,3 +282,28 @@ of a run (step 4) must lock the item row (`for update`, by id) before it
 writes claims, so that it and an edit by hand see each other's claims.
 The claims are read with their item; `GET /cis/{ci_id}/sources` explains
 them.
+
+## Applying a run
+
+After the plan, the job applies the run in batches
+([ADR 0031](adr/0031-reconciliation-the-apply-step.md)). The first run of a
+source, and each run of a source in review mode, waits in `planned` until a
+person approves it (`POST /sync-runs/approve`); only an administrator
+approves a first run. `POST /sync-runs/cancel` stops a run; the batches
+already applied stay. Only one run applies at a time.
+
+Each batch is one change set with the origin `sync`, the actor
+`source:<code>` and the run (`recon.run_change_set`). It locks the items it
+writes by id (`for update`), creates the new items, keeps the claims of the
+source, writes the values that win, adds the identifiers of the records and
+the relationships they give (`recon.rel_claim.record_id`). A relationship is
+deleted only when the source made it and no other source claims it. A field
+set by hand that wins keeps its value, and the record says which claim wins.
+A batch first runs as one statement per step; when a record fails (no right,
+no write scope, a refused lifecycle change, wrong data), it runs again one
+record at a time and the failing records become errors. The run keeps its
+last applied batch and a heartbeat (`applied_batch`, `heartbeat_at`): a job
+that stops goes on from the next batch, and a batch applied twice writes
+nothing. A run of the same data writes no version and no change set. Items
+seen again get a new `last_seen_at` at most once a day
+(`recon.run_seen`).
