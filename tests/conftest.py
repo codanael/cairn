@@ -64,7 +64,11 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Postgres]:
         check=True,
         capture_output=True,
     )
-    options = f"-c listen_addresses='' -c unix_socket_directories={sockets} -c fsync=off"
+    # Dynamic shared memory in files of the data folder, not in /dev/shm: the check container has a small /dev/shm
+    # that other jobs of the shared runner can fill, and parallel queries then fail with "No space left on device".
+    options = (
+        f"-c listen_addresses='' -c unix_socket_directories={sockets} -c fsync=off -c dynamic_shared_memory_type=mmap"
+    )
     subprocess.run(
         [bin_dir / "pg_ctl", "-D", str(data), "-w", "-o", options, "-l", str(root / "log"), "start"],
         check=True,
