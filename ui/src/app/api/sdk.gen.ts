@@ -1696,8 +1696,8 @@ export const sendRecords = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * List Sync Review
  *
- * Records that wait for a person: ambiguous, in conflict, or with no item, of the sources whose organization you
- * may write.
+ * Records that wait for a person: ambiguous, in conflict, with no item, or whose item a person deleted
+ * (`suppressed`), of the sources whose organization you may write.
  */
 export const listSyncReview = <ThrowOnError extends boolean = false>(options?: Options<ListSyncReviewData, ThrowOnError>): RequestResult<ListSyncReviewResponses, ListSyncReviewErrors, ThrowOnError> => (options?.client ?? client).get<ListSyncReviewResponses, ListSyncReviewErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
@@ -1735,8 +1735,9 @@ export const listSyncRuns = <ThrowOnError extends boolean = false>(options?: Opt
 /**
  * Approve Sync Run
  *
- * Approve a planned run that waits for a person (mode `review`, or the first run of its source). It is planned
- * again (data may have moved) and applied.
+ * Approve a planned run that waits for a person (the safety stop: mode `review`, the first run of its source, too
+ * many missing records, creates or updates, too few records, no record). It is planned again (data may have moved)
+ * and applied without the stop.
  */
 export const approveSyncRun = <ThrowOnError extends boolean = false>(options: Options<ApproveSyncRunData, ThrowOnError>): RequestResult<ApproveSyncRunResponses, ApproveSyncRunErrors, ThrowOnError> => (options.client ?? client).post<ApproveSyncRunResponses, ApproveSyncRunErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

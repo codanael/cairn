@@ -33,6 +33,7 @@ const REVIEW_STATES: Record<string, string> = {
   ambiguous: 'Several items match',
   conflict: 'Item of another class',
   unmatched: 'No item matches',
+  suppressed: 'Its item was deleted by a person',
 };
 
 /** `attr:cpu_count` → `Attribute cpu_count`; `identifier:hostname` → `Identifier hostname`; `name` → `Name`. */
