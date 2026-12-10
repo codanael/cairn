@@ -238,6 +238,29 @@ describe('Vulnerabilities section of the item page', () => {
     expect(rows(el)[0][5]).toBe('Closed: the version changed 2026-12-01 to 2026-12-05');
   });
 
+  it('keeps the answer of the last choice when an older answer comes later', async () => {
+    const fake = new FakeVulnerabilities();
+    const { harness, el } = await open(fake);
+    // The answer for "all" is slow; the answer for "closed", asked after it, comes first.
+    let slow: (value: CiVulnerabilities) => void = () => undefined;
+    const late = new Promise<CiVulnerabilities>((resolve) => (slow = resolve));
+    const closed = answer([exposure(3, { closed_at: '2026-12-05T00:00:00Z', close_reason: 'fixed', reasons: [] })]);
+    const replies = [late, Promise.resolve(closed)];
+    fake.ciVulnerabilities = (ciId: string, query: VulnerabilityQuery = {}) => {
+      fake.calls.push([ciId, query]);
+      return replies.shift()!;
+    };
+    const select = el.querySelector<HTMLSelectElement>('#vu-state');
+    select!.value = 'all';
+    select!.dispatchEvent(new Event('change'));
+    select!.value = 'closed';
+    select!.dispatchEvent(new Event('change'));
+    await wait(harness);
+    slow(answer([exposure(1), exposure(4)]));
+    await wait(harness);
+    expect(rows(el).map((r) => r[5])).toEqual(['Closed: the version changed 2026-12-01 to 2026-12-05']);
+  });
+
   it('says in words when the vulnerabilities cannot be loaded', async () => {
     const fake = new FakeVulnerabilities();
     fake.reply = new ApiError(500, 'boom');

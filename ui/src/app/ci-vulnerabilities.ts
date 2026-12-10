@@ -185,6 +185,8 @@ export class CiVulnerabilitiesPanel {
   protected readonly stateOf = stateText;
   protected readonly feeds = feedsText;
   protected readonly counts = countsText;
+  /** The number of the last query asked: an answer to an older query (another item, filter or page) is dropped. */
+  private asked = 0;
 
   constructor() {
     effect(() => {
@@ -199,13 +201,15 @@ export class CiVulnerabilitiesPanel {
   }
 
   private async load(id: string): Promise<void> {
+    const asked = ++this.asked;
     try {
       const found = await this.api.ciVulnerabilities(id, { dependencies: this.dependencies(), state: this.state(), limit: PAGE });
-      if (id !== this.ciId()) return;
+      if (asked !== this.asked) return;
       this.data.set(found);
       this.items.set(found.items);
       this.loadError.set(null);
     } catch (e) {
+      if (asked !== this.asked) return;
       this.loadError.set(errorText(e instanceof ApiError ? e.status : null, 'The vulnerabilities of this item'));
     }
   }
@@ -221,6 +225,7 @@ export class CiVulnerabilitiesPanel {
   }
 
   protected async more(): Promise<void> {
+    const asked = this.asked;
     this.busy.set(true);
     try {
       const next = await this.api.ciVulnerabilities(this.ciId(), {
@@ -229,8 +234,10 @@ export class CiVulnerabilitiesPanel {
         limit: PAGE,
         offset: this.items().length,
       });
+      if (asked !== this.asked) return;
       this.items.update((list) => [...list, ...next.items]);
     } catch (e) {
+      if (asked !== this.asked) return;
       this.loadError.set(errorText(e instanceof ApiError ? e.status : null, 'The vulnerabilities of this item'));
     } finally {
       this.busy.set(false);
