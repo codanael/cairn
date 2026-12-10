@@ -36,10 +36,17 @@ Facts that shape the choices:
   that is applying stops after its current batch, and what was applied stays.
   The safety stop and the state `held` come with step 6.
 - **One run applies at a time, of all sources** (a unique index on the state
-  `applying`). The job moves a run to `applying` in the same transaction as its
-  plan: a plan is never older than the last apply of another run, so two
-  sources cannot both create the same item. When another run is applying, the
-  plan is rolled back and the job is added again 30 seconds later.
+  `applying`). The job matches, plans and moves a run to `applying` in one
+  transaction that holds the apply lock (`recon.apply_lock`, a transaction
+  advisory lock), which every batch takes too: no batch of another run
+  commits while a run matches, so a match is never older than the last apply
+  of another run, and two sources cannot both create the same item. When
+  another run is applying, the job is added again 30 seconds later before it
+  matches (or, when that run started in between, the plan is rolled back).
+  An applying run that has no job left (its job gave up after its last
+  attempt) gets its job again from the next run that waits, and goes on from
+  its last batch: the slot is never held forever. An administrator can also
+  cancel it.
 - **Batches.** `start_apply` cuts the run into numbered batches of about
   1,000: first the items to write (create, update, or unchanged but the source
   no longer gives a field it claimed), then the items that only get claims

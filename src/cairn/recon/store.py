@@ -150,3 +150,23 @@ CANCEL_RUN = "select recon.cancel_run(%(run)s::bigint)"
 
 # Read by the worker: the counts of a run (numbers only), for the job result.
 RUN_COUNTS = "select jsonb_build_object('counts', r.counts) from recon.run r where r.id = %(run)s::bigint"
+
+# The first statement of the transaction that matches, plans and starts a run, after its set-up: the apply lock.
+APPLY_LOCK = "select recon.apply_lock()"
+
+# Run by the worker before it plans a run: is another run applying? An applying run that has no job left (its job gave
+# up after its last attempt, or was deleted) gets its job again, so that it goes on from its last batch instead of
+# holding the apply slot forever. The job holds the run id only (ADR 0017).
+APPLY_SLOT = """
+with busy as (
+    select r.id from recon.run r where r.state = 'applying' and r.id <> %(run)s::bigint),
+resumed as (
+    insert into jobs.job (kind, payload, created_by)
+    select 'recon.run', jsonb_build_object('run_id', b.id), 'recon'
+    from busy b
+    where not exists (select 1 from jobs.job j
+                      where j.kind = 'recon.run' and j.state in ('queued', 'running')
+                        and j.payload ->> 'run_id' = b.id::text)
+    returning id)
+select jsonb_build_object('busy', exists (select 1 from busy), 'resumed', (select count(*) from resumed))
+"""

@@ -513,14 +513,18 @@ def test_one_run_applies_at_a_time(database: str) -> None:
         await allow_create(api, "two", "host")
         await first_run(api, database, [host("a", "esx-a", "SN-A")], "one")
         await first_run(api, database, [host("b", "esx-b", "SN-B")], "two")
-        # Run one is applying (as if its job were still writing): run two waits and is planned again later.
+        # Run one is applying (its job is still writing): run two waits, without matching, and is planned later.
         r1 = await send(api, "one", [host("a", "esx-a2", "SN-A")])
         with psycopg.connect(database) as conn:
             conn.execute(b"update recon.run set state = 'applying', batches = '{\"write\": 1}' where id = %s", (r1,))
-            conn.execute(b"delete from jobs.job where state = 'queued'")
+            conn.execute(
+                b"update jobs.job set state = 'running', locked_by = 'other-worker', heartbeat_at = now() "
+                b"where state = 'queued'"
+            )
         r2 = await send(api, "two", [host("b", "esx-b2", "SN-B")])
         await process(database)
-        assert (await get_run(api, r2))["state"] == "matching"
+        assert (await get_run(api, r2))["state"] == "loaded"
+        assert (await get_run(api, r1))["state"] == "applying"
         assert scalar(database, "select count(*) from cmdb.ci where name = 'esx-b2'") == 0
         waiting = scalar(
             database,

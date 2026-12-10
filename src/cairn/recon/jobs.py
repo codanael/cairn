@@ -6,9 +6,11 @@ as a request of the source would be (`rights.set_caller`, or `cmdb.begin_change`
 that write): the source only matches the items it may read, and every write goes through the class rights, the write
 scope and the triggers of an API write.
 
-1. `prepare_run`, `match_run`, then `plan_run` and `start_apply` in one transaction. A run waits at `planned` for a
-   person (mode `review`, or the first run of its source): `approve_run` adds the job again. Another run that is
-   applying makes `start_apply` fail: the plan is rolled back and the job is added again for later.
+1. `prepare_run`, then `match_run`, `plan_run` and `start_apply` in one transaction that holds the apply lock (every
+   batch takes it too, so the match sees every item another run wrote). A run waits at `planned` for a person (mode
+   `review`, or the first run of its source): `approve_run` adds the job again. While another run is applying, the
+   job is added again for later, before it matches (or, when that run started in between, its plan is rolled back);
+   an applying run whose job gave up gets its job again then.
 2. `apply_batch` for each batch, in order, from the last one applied: a job that was stopped goes on from there. A
    batch that a trigger refuses (rights, rules, uniqueness) is applied again record by record: a refused record keeps
    the message, the others are applied.
@@ -93,29 +95,43 @@ async def _fail(ctx: JobContext, run_id: int, exc: psycopg.Error) -> Result:
     return {"run_id": run_id, "state": str(failed or "failed")}
 
 
+async def _wait(ctx: JobContext, payload: Payload) -> str:
+    """Another run is applying (one at a time, of all sources): the job of this run is added again for later."""
+    await ctx.fetch("recon requeue run", store.REQUEUE_RUN, {"payload": Jsonb(dict(payload)), "after": _WAIT_SECONDS})
+    return "waiting"
+
+
+def _slot_busy(row: object) -> bool:
+    if not isinstance(row, dict) or not isinstance(row.get("busy"), bool):
+        raise TypeError("expected the apply slot")
+    return bool(row["busy"])
+
+
 async def _plan(ctx: JobContext, run_id: int, caller: Mapping[str, object], size: int, payload: Payload) -> str:
     """Map, match and plan the run; then cut it into batches when it may apply. Returns the state."""
+    # Matching and planning while another run applies is lost work: its result would be rolled back. An applying run
+    # whose job gave up gets its job again here.
+    if _slot_busy(await ctx.fetch("recon apply slot", store.APPLY_SLOT, {"run": run_id})):
+        return await _wait(ctx, payload)
     async with ctx.transaction("set_caller", store.SET_CALLER, caller) as tx:
         state = _state(await tx.fetch("recon prepare", store.PREPARE_RUN, {"run": run_id}))
     if state != "matching":
         return state
-    async with ctx.transaction("set_caller", store.SET_CALLER, caller) as tx:
-        state = _state(await tx.fetch("recon match", store.MATCH_RUN, {"run": run_id}))
-    if state != "matching":
-        return state
     try:
+        # One transaction under the apply lock: no batch of another run commits between the match and start_apply,
+        # so the match sees every item another run created.
         async with ctx.transaction("set_caller", store.SET_CALLER, caller) as tx:
-            state = _state(await tx.fetch("recon plan", store.PLAN_RUN, {"run": run_id}))
+            await tx.fetch("recon apply lock", store.APPLY_LOCK)
+            state = _state(await tx.fetch("recon match", store.MATCH_RUN, {"run": run_id}))
+            if state == "matching":
+                state = _state(await tx.fetch("recon plan", store.PLAN_RUN, {"run": run_id}))
             if state == "planned":
                 state = _state(await tx.fetch("recon start apply", store.START_APPLY, {"run": run_id, "size": size}))
-    except psycopg.errors.UniqueViolation:
-        # Another run is applying (one at a time, of all sources): the plan is rolled back, and made again later.
-        await ctx.fetch(
-            "recon requeue run",
-            store.REQUEUE_RUN,
-            {"payload": Jsonb(dict(payload)), "after": _WAIT_SECONDS},
-        )
-        return "waiting"
+    except psycopg.errors.UniqueViolation as exc:
+        if exc.diag.constraint_name != "run_one_applying":
+            raise
+        # Another run started to apply since the check: the match and the plan are rolled back, and made again later.
+        return await _wait(ctx, payload)
     return state
 
 

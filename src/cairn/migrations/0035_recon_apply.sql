@@ -11,8 +11,9 @@
 --   run of its source (`source.first_run_approved` is false). `POST /sync-runs/approve` (approve_run) puts it back to
 --   `loaded`: it is planned again (data may have moved) and applied. `POST /sync-runs/cancel` (cancel_run) gives it up.
 -- - One run applies at a time, of all sources (the unique index run_one_applying): two sources cannot create the same
---   item at the same moment. The job moves a run to `applying` in the same transaction as its plan, so a plan is never
---   older than the last apply of another run.
+--   item at the same moment. The job matches, plans and moves a run to `applying` in one transaction that holds the
+--   apply lock (apply_lock), which every batch takes too: a match is never older than the last apply of another run.
+--   The worker re-adds the job of an applying run that has none (its job gave up), so the slot is never held forever.
 -- - Batches (start_apply): the items to write (create, update, and an unchanged item whose source dropped a field), in
 --   batches of about 1,000; then the items that only get claims (unchanged); then the links of the records; then the
 --   heartbeat of items (cmdb.ci.last_seen_at, at most once a day). Each batch is one transaction (apply_batch). The run
@@ -364,6 +365,15 @@ returns table (attr text, value jsonb) language sql immutable set search_path = 
 $$;
 
 -- 4. Cutting a run into batches --------------------------------------------------------------------------------------
+
+-- The apply lock: a transaction lock that every batch, the end of an apply, and the job's transaction that matches,
+-- plans and starts a run take first. While a run matches and plans, no batch of another run commits: its plan sees
+-- every item the other run wrote, or the other run is still applying and start_apply fails (run_one_applying). So two
+-- sources cannot create the same item, even when a run ends while another one is matching. Returns true.
+create function apply_lock()
+returns boolean language sql set search_path = recon, public as $$
+    select true from (select pg_advisory_xact_lock(7234880118514021713)) x  -- 'recon.apply'
+$$;
 
 -- After the plan, in the same transaction (the job calls it right after plan_run): a run waits at `planned` for a
 -- person when its mode is `review` or it is the first run of its source, until approve_run. Otherwise the run is cut
@@ -780,6 +790,7 @@ declare
     failed int := 0;
     cs bigint := nullif(current_setting('cmdb.change_set_id', true), '')::bigint;
 begin
+    perform apply_lock();
     if r.state <> 'applying' then
         return jsonb_build_object('run_id', r.id, 'state', r.state);
     end if;
@@ -849,6 +860,7 @@ declare
     r run := job_run(p_run);
     v_counts jsonb;
 begin
+    perform apply_lock();
     if r.state <> 'applying' then
         return jsonb_build_object('run_id', r.id, 'state', r.state);
     end if;
