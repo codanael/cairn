@@ -578,3 +578,17 @@ def test_a_connector_registered_by_name_comes_before_the_built_in_one() -> None:
 
 class ListLike(ldap.LdapConnector):
     """A connector of a test, in the place of the built-in one."""
+
+
+def test_a_failed_bind_closes_the_connection() -> None:
+    made: list[Any] = []
+
+    def make(settings: ldap.Settings, password: str | None) -> Any:
+        conn = mock(directory())(settings, password)
+        made.append(conn)
+        return conn
+
+    config = Config(source="dir", settings=SETTINGS, secret="wrong")  # noqa: S106 (a made-up password)
+    with pytest.raises(ldap.LdapError, match="invalidCredentials"):
+        list(ldap.LdapConnector(make).collect(config))
+    assert len(made) == 1 and made[0].closed

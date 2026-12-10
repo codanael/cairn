@@ -374,11 +374,13 @@ class LdapConnector:
     def collect(self, config: Config) -> Iterator[Record]:
         settings = Settings.read(config.settings)
         conn = self._connection(settings, config.secret)
-        connect(conn, settings)
         try:
+            connect(conn, settings)
             people, teams = read_directory(conn, settings)
         finally:
-            with contextlib.suppress(LDAPException):  # the records are read; a failing unbind changes nothing
+            # Also after a failed StartTLS or bind: the socket is closed. The records are read (or the run fails
+            # anyway); a failing unbind changes nothing.
+            with contextlib.suppress(LDAPException, OSError):
                 conn.unbind()
         yield from records(people, teams, settings)
 
