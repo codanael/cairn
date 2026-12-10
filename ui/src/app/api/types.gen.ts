@@ -4893,11 +4893,11 @@ export type ReviewRecord = {
     /**
      * Payload
      *
-     * The record as the source gave it
+     * The record as the source gave it; null when you may not see the records of the source (a role that only reads, or the organization of the source is outside your write scope)
      */
     payload: {
         [key: string]: JsonValue;
-    };
+    } | null;
     /**
      * Processed Run
      */
@@ -5940,11 +5940,11 @@ export type SourceRecordRef = {
     /**
      * Payload
      *
-     * The record as the source gave it
+     * The record as the source gave it; null when you may not see the records of the source (a role that only reads, or the organization of the source is outside your write scope)
      */
     payload: {
         [key: string]: JsonValue;
-    };
+    } | null;
     /**
      * Record Type
      */
