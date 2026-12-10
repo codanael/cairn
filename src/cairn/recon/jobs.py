@@ -18,6 +18,11 @@ scope and the triggers of an API write.
    the message, the others are applied. The kinds of batches, in order: write, claims, links, missing, seen.
 3. `finish_apply`: the run is `done`, with its counts.
 
+A run of a file (migration 0038) also matches by class and name (`match_file`, after the match). An `atomic` run (all
+or nothing) applies every batch and finishes in one transaction (`apply_atomic`): any refusal rolls everything back and
+the run fails. A run of the import by hand writes with change sets of origin `csv`, with the person who sent the file
+as the actor.
+
 Every step is safe to run again. The job result holds the run id, the state and counts only (jobs are readable by every
 role, ADR 0017).
 """
@@ -56,6 +61,9 @@ class _ApplyInfo(BaseModel):
     applied_batch: int
     batches: dict[str, int]
     opened_by_change_set: bool = False
+    atomic: bool = False
+    by_hand: bool = False
+    started_by: str = ""
 
 
 # The kinds of batches of a run, in the order they are applied (recon.batch_kind, migration 0037).
@@ -131,6 +139,8 @@ async def _plan(ctx: JobContext, run_id: int, caller: Mapping[str, object], size
             await tx.fetch("recon apply lock", store.APPLY_LOCK)
             state = _state(await tx.fetch("recon match", store.MATCH_RUN, {"run": run_id}))
             if state == "matching":
+                state = _state(await tx.fetch("recon match file", store.MATCH_FILE, {"run": run_id}))
+            if state == "matching":
                 state = _state(await tx.fetch("recon match deleted", store.MATCH_DELETED, {"run": run_id}))
             if state == "matching":
                 state = _state(await tx.fetch("recon plan", store.PLAN_RUN, {"run": run_id}))
@@ -149,13 +159,19 @@ async def _apply(ctx: JobContext, run_id: int) -> str:
     row = await ctx.fetch("recon apply info", store.RUN_APPLY_INFO, {"run": run_id})
     info = _ApplyInfo.model_validate(row)
     caller = {"roles": info.roles, "subject": info.subject}
+    # The import by hand writes as an edit by hand of the person who sent the file (origin csv): its claims are manual.
     change = {
-        "actor": f"source:{info.source}",
-        "reason": f"Sync run {run_id}",
+        "actor": info.started_by if info.by_hand else f"source:{info.source}",
+        "reason": f"Import by hand, run {run_id}" if info.by_hand else f"Sync run {run_id}",
         "request": info.uid,
+        "origin": "csv" if info.by_hand else "sync",
         "subject": info.subject,
         "roles": info.roles,
     }
+    if info.atomic:
+        # All or nothing: every batch and the end of the run in one transaction; a refusal fails the run.
+        async with ctx.transaction("begin_change", store.BEGIN_SYNC_CHANGE, change) as tx:
+            return _state(await tx.fetch("recon apply atomic", store.APPLY_ATOMIC, {"run": run_id}))
     kinds = [kind for kind in _KINDS for _ in range(info.batches.get(kind, 0))]
     for batch in range(info.applied_batch + 1, len(kinds) + 1):
         # Claims write no item: no change set. The heartbeat writes no version: with the change set that opened the

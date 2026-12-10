@@ -3035,6 +3035,82 @@
         "title": "FieldSources",
         "type": "object"
       },
+      "FileRun": {
+        "description": "The run of a CSV file: what the mapping step needs.",
+        "properties": {
+          "header": {
+            "description": "The columns of the file, in order (lower case)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Header",
+            "type": "array"
+          },
+          "key_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The column that gives the key of each row; null: the line",
+            "title": "Key Column"
+          },
+          "rows": {
+            "description": "The mapping of the run (record type `row`): saved on the source, else proposed from the header",
+            "items": {
+              "$ref": "#/components/schemas/MappingRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "run": {
+            "$ref": "#/components/schemas/Run"
+          },
+          "samples": {
+            "description": "The first rows of the file (at most 5)",
+            "items": {
+              "$ref": "#/components/schemas/FileSample"
+            },
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run",
+          "header",
+          "key_column",
+          "samples",
+          "rows"
+        ],
+        "title": "FileRun",
+        "type": "object"
+      },
+      "FileSample": {
+        "properties": {
+          "cells": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "The cells of the row, by column",
+            "title": "Cells",
+            "type": "object"
+          },
+          "key": {
+            "description": "The key of the record: the key column, else the line (`<run>:<line>` by hand)",
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "cells"
+        ],
+        "title": "FileSample",
+        "type": "object"
+      },
       "Grant": {
         "properties": {
           "created_at": {
@@ -8841,6 +8917,12 @@
             "description": "Who approved the run, when it waited for a person",
             "title": "Approved By"
           },
+          "atomic": {
+            "default": false,
+            "description": "Applied all or nothing, in one transaction (a file)",
+            "title": "Atomic",
+            "type": "boolean"
+          },
           "counts": {
             "additionalProperties": {
               "type": "integer"
@@ -8874,6 +8956,12 @@
             ],
             "description": "Records by type the source said it sent",
             "title": "Expected"
+          },
+          "file": {
+            "default": false,
+            "description": "The run of a CSV file (`POST /sources/{code}/files`)",
+            "title": "File",
+            "type": "boolean"
           },
           "full": {
             "title": "Full",
@@ -9314,6 +9402,31 @@
           "more"
         ],
         "title": "RunItemPage",
+        "type": "object"
+      },
+      "RunMappingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "rows": {
+            "description": "Replaces the whole mapping of the run",
+            "items": {
+              "$ref": "#/components/schemas/MappingRow"
+            },
+            "maxItems": 500,
+            "title": "Rows",
+            "type": "array"
+          },
+          "save": {
+            "default": false,
+            "description": "Also save it on the source for the next file (administrators only)",
+            "title": "Save",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "RunMappingIn",
         "type": "object"
       },
       "RunPage": {
@@ -23122,6 +23235,180 @@
         ]
       }
     },
+    "/sources/{code}/files": {
+      "post": {
+        "description": "Send a CSV file to a source of the kind `file` (`manual-import`: the import by hand). It becomes a run in mode\nreview that waits for its mapping: the answer has the columns, the first rows and a proposed mapping (the one\nsaved on the source, else the columns named as in the CSV import: `class`, `name`, `lifecycle`, `organization`,\n`identifier:<kind>`, attribute codes). Then change the mapping (`PUT /sync-runs/mapping`), plan the run\n(`POST /sync-runs/plan`), read the plan, and approve it (`POST /sync-runs/approve`), all or nothing or in batches.\nThe run writes as you: your roles and your write scope. Nothing is written before the approval.",
+        "operationId": "upload_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The column that gives the key of each row (the same row in the next file); default: the line. Not for the import by hand",
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The column that gives the key of each row (the same row in the next file); default: the line. Not for the import by hand",
+              "title": "Key"
+            }
+          },
+          {
+            "description": "The file holds the whole list of the source: rows not in it are missing",
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "The file holds the whole list of the source: rows not in it are missing",
+              "title": "Full",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The CSV file, UTF-8, comma, semicolon or tab separated, at most 20,000 rows",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow sending files to this source (the import by hand: a role that may write; a named file source: an administrator, or an importer with write access to its organization)"
+          },
+          "404": {
+            "description": "No such source"
+          },
+          "413": {
+            "description": "The file is larger than 10 MiB"
+          },
+          "422": {
+            "description": "The file cannot be read, the source takes no files or is off, it has a run in progress, or the key column is missing, empty or not unique"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload File",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
     "/sources/{code}/history": {
       "get": {
         "description": "The changes of a source and of its settings, newest first (administrators only).",
@@ -24626,7 +24913,7 @@
     },
     "/sync-runs/approve": {
       "post": {
-        "description": "Approve a planned run that waits for a person (the safety stop: mode `review`, the first run of its source, too\nmany missing records, creates or updates, too few records, no record). It is planned again (data may have moved)\nand applied without the stop.",
+        "description": "Approve a planned run that waits for a person (the safety stop: mode `review`, the first run of its source, too\nmany missing records, creates or updates, too few records, no record). It is planned again (data may have moved)\nand applied without the stop. The run of a file is approved by the person who sent it (or an administrator).",
         "operationId": "approve_sync_run",
         "parameters": [
           {
@@ -24639,6 +24926,18 @@
               "minimum": 1,
               "title": "Run Id",
               "type": "integer"
+            }
+          },
+          {
+            "description": "All or nothing: apply the run of a file (at most 20,000 records) in one transaction; any refused record writes nothing. Default: in batches, refused records are reported and the others applied",
+            "in": "query",
+            "name": "atomic",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "All or nothing: apply the run of a file (at most 20,000 records) in one transaction; any refused record writes nothing. Default: in batches, refused records are reported and the others applied",
+              "title": "Atomic",
+              "type": "boolean"
             }
           },
           {
@@ -24888,6 +25187,69 @@
         ]
       }
     },
+    "/sync-runs/file": {
+      "get": {
+        "description": "The run of a CSV file: its columns, its first rows and its mapping.",
+        "operationId": "get_file_run",
+        "parameters": [
+          {
+            "description": "The run",
+            "in": "query",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "The run",
+              "minimum": 1,
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such run of a file that you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get File Run",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
     "/sync-runs/items": {
       "get": {
         "description": "The plan of a run: the records it acts on, with their action, item and messages.",
@@ -25000,6 +25362,280 @@
           }
         ],
         "summary": "List Sync Run Items",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/sync-runs/mapping": {
+      "put": {
+        "description": "Map the columns of a CSV file to the fields of items (record type `row`), before its plan or while the plan\nwaits for you: a planned run is planned again. With `save`, the mapping is also saved on the source for the next\nfile (administrators only).",
+        "operationId": "set_file_run_mapping",
+        "parameters": [
+          {
+            "description": "The run",
+            "in": "query",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "The run",
+              "minimum": 1,
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunMappingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only the person who sent the file, or an administrator (a named source: as for its runs)"
+          },
+          "404": {
+            "description": "No such run of a file that you may read"
+          },
+          "422": {
+            "description": "The run is not in a state that allows it, a rule of the mapping is broken, or bad request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set File Run Mapping",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/sync-runs/plan": {
+      "post": {
+        "description": "Plan the run of a CSV file (the dry run): the job maps, matches and plans it, then it waits at `planned` with\nits plan (`GET /sync-runs/items`). Nothing is written. A run already planned is returned as it is.",
+        "operationId": "plan_file_run",
+        "parameters": [
+          {
+            "description": "The run",
+            "in": "query",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "The run",
+              "minimum": 1,
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only the person who sent the file, or an administrator (a named source: as for its runs)"
+          },
+          "404": {
+            "description": "No such run of a file that you may read"
+          },
+          "422": {
+            "description": "The run is not in a state that allows it, a rule of the mapping is broken, or bad request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Plan File Run",
         "tags": [
           "recon"
         ]

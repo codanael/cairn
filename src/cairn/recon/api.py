@@ -1,7 +1,7 @@
 """Public interface of the recon module: sources, runs and raw records (roadmap 4.1, part 1, ADR 0028); mappings,
 identification and owner rules, the plan of a run and the review queue (roadmap 4.1, part 2, ADR 0029); claims,
 "which source wins" rules and the manual lock (roadmap 4.2, part 1, ADR 0030); the apply step, approve and cancel
-(roadmap 4.1, part 3, ADR 0031).
+(roadmap 4.1, part 3, ADR 0031); the mapped CSV import (roadmap 4.4, part 1, ADR 0033).
 
 A source is an origin of data (vCenter DC1, the directory, a finance file). Administrators add and change sources. A
 source's machine client sends its records with the push API: open a run, send batches of records (safe to send twice),
@@ -20,7 +20,19 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 
 from cairn.auth.api import identity
-from cairn.cmdb.api import Actor, Origin, Reason, Ticket, change_of, session
+from cairn.cmdb.api import (
+    CSV_MAX_BYTES,
+    CSV_MAX_ROWS,
+    Actor,
+    CsvError,
+    CsvTable,
+    Origin,
+    Reason,
+    Ticket,
+    change_of,
+    read_csv,
+    session,
+)
 from cairn.recon import store
 
 __all__ = ["router"]
@@ -233,6 +245,8 @@ class Run(BaseModel):
     approved_at: datetime | None = None
     heartbeat_at: datetime | None = Field(default=None, description="The last time the apply step wrote a batch")
     progress: RunProgress | None = Field(default=None, description="Batches of the apply step; null before it starts")
+    atomic: bool = Field(default=False, description="Applied all or nothing, in one transaction (a file)")
+    file: bool = Field(default=False, description="The run of a CSV file (`POST /sources/{code}/files`)")
 
 
 class RunPage(BaseModel):
@@ -550,6 +564,13 @@ _MANAGE_ERRORS: dict[int | str, dict[str, object]] = {
 async def approve_sync_run(
     request: Request,
     run_id: Annotated[int, Query(ge=1, description="The run")],
+    atomic: Annotated[
+        bool,
+        Query(
+            description="All or nothing: apply the run of a file (at most 20,000 records) in one transaction; any"
+            " refused record writes nothing. Default: in batches, refused records are reported and the others applied"
+        ),
+    ] = False,
     x_actor: Actor = None,
     x_reason: Reason = None,
     x_ticket: Ticket = None,
@@ -557,9 +578,9 @@ async def approve_sync_run(
 ) -> Run:
     """Approve a planned run that waits for a person (the safety stop: mode `review`, the first run of its source, too
     many missing records, creates or updates, too few records, no record). It is planned again (data may have moved)
-    and applied without the stop."""
+    and applied without the stop. The run of a file is approved by the person who sent it (or an administrator)."""
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
-        row = await s.fetch("approve sync run", store.APPROVE_RUN, {"run": run_id})
+        row = await s.fetch("approve sync run", store.APPROVE_RUN, {"run": run_id, "atomic": atomic})
     return Run.model_validate(_or_404(row, "run"))
 
 
@@ -1141,3 +1162,182 @@ async def set_recon_rules(
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("update recon rules", store.SET_RECON_RULES, {"rules": Jsonb(rules)})
     return [ReconRule.model_validate(v) for v in _as_list(row)]
+
+
+# --- Step 7: the mapped CSV import (ADR 0033) ------------------------------------------------------------------------
+
+_FILE_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {
+        "description": "Your roles do not allow sending files to this source (the import by hand: a role that may"
+        " write; a named file source: an administrator, or an importer with write access to its organization)"
+    },
+    404: {"description": "No such source"},
+    413: {"description": f"The file is larger than {CSV_MAX_BYTES // (1024 * 1024)} MiB"},
+    422: {
+        "description": "The file cannot be read, the source takes no files or is off, it has a run in progress, or"
+        " the key column is missing, empty or not unique"
+    },
+}
+_FILE_RUN_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only the person who sent the file, or an administrator (a named source: as for its runs)"},
+    404: {"description": "No such run of a file that you may read"},
+    422: {"description": "The run is not in a state that allows it, a rule of the mapping is broken, or bad request"},
+}
+_FILE_BODY: dict[str, object] = {
+    "requestBody": {
+        "required": True,
+        "content": {"text/csv": {"schema": {"type": "string"}}},
+        "description": f"The CSV file, UTF-8, comma, semicolon or tab separated, at most {CSV_MAX_ROWS:,} rows",
+    }
+}
+KeyColumn = Annotated[
+    str | None,
+    Query(
+        max_length=200,
+        description="The column that gives the key of each row (the same row in the next file); default: the line."
+        " Not for the import by hand",
+    ),
+]
+
+
+class FileSample(BaseModel):
+    key: str = Field(description="The key of the record: the key column, else the line (`<run>:<line>` by hand)")
+    cells: dict[str, JsonValue] = Field(description="The cells of the row, by column")
+
+
+class FileRun(BaseModel):
+    """The run of a CSV file: what the mapping step needs."""
+
+    run: Run
+    header: list[str] = Field(description="The columns of the file, in order (lower case)")
+    key_column: str | None = Field(description="The column that gives the key of each row; null: the line")
+    samples: list[FileSample] = Field(description="The first rows of the file (at most 5)")
+    rows: list[MappingRow] = Field(
+        description="The mapping of the run (record type `row`): saved on the source, else proposed from the header"
+    )
+
+
+class RunMappingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rows: list[MappingRow] = Field(max_length=500, description="Replaces the whole mapping of the run")
+    save: bool = Field(default=False, description="Also save it on the source for the next file (administrators only)")
+
+
+async def _read_file(request: Request) -> CsvTable:
+    """The CSV body, read with a byte counter (413 as soon as it is too large), then read as the CSV import does."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > CSV_MAX_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the file is too large")
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > CSV_MAX_BYTES:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "the file is too large")
+    try:
+        return read_csv(bytes(raw))
+    except CsvError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+def _file_rows(table: CsvTable) -> list[dict[str, object]]:
+    """The rows of the file as records: the cells by column name, with the line. A row with more cells than the header
+    is refused (422), as in the CSV import."""
+    rows: list[dict[str, object]] = []
+    width = len(table.header)
+    for line, cells in table.rows:
+        if any(c.strip() for c in cells[width:]):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"line {line}: the row has {len(cells)} cells but the header has {width} columns",
+            )
+        rows.append({"line": line, "cells": dict(zip(table.header, cells, strict=False))})
+    return rows
+
+
+@router.post(
+    "/sources/{code}/files",
+    operation_id="upload_file",
+    status_code=201,
+    openapi_extra=_FILE_BODY,
+    responses=_FILE_ERRORS,
+)
+async def upload_file(
+    code: str,
+    request: Request,
+    key: KeyColumn = None,
+    full: Annotated[
+        bool, Query(description="The file holds the whole list of the source: rows not in it are missing")
+    ] = False,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> FileRun:
+    """Send a CSV file to a source of the kind `file` (`manual-import`: the import by hand). It becomes a run in mode
+    review that waits for its mapping: the answer has the columns, the first rows and a proposed mapping (the one
+    saved on the source, else the columns named as in the CSV import: `class`, `name`, `lifecycle`, `organization`,
+    `identifier:<kind>`, attribute codes). Then change the mapping (`PUT /sync-runs/mapping`), plan the run
+    (`POST /sync-runs/plan`), read the plan, and approve it (`POST /sync-runs/approve`), all or nothing or in batches.
+    The run writes as you: your roles and your write scope. Nothing is written before the approval."""
+    change = change_of(request, x_actor, x_reason, x_ticket, x_origin)
+    table = await _read_file(request)
+    rows = _file_rows(table)
+    async with session(request, change) as s:
+        row = await s.fetch(
+            "upload file",
+            store.UPLOAD_FILE,
+            {
+                "code": code,
+                "header": table.header,
+                "rows": Jsonb(rows),
+                "key": None if key is None else key.strip().lower(),
+                "full": full,
+                "decimal_comma": table.decimal_comma,
+            },
+        )
+    return FileRun.model_validate(_or_404(row, "source"))
+
+
+@router.get("/sync-runs/file", operation_id="get_file_run", responses={404: _FILE_RUN_ERRORS[404]})
+async def get_file_run(request: Request, run_id: Annotated[int, Query(ge=1, description="The run")]) -> FileRun:
+    """The run of a CSV file: its columns, its first rows and its mapping."""
+    async with session(request) as s:
+        row = await s.fetch("select file run", store.FILE_RUN, {"run": run_id})
+    return FileRun.model_validate(_or_404(row, "run"))
+
+
+@router.put("/sync-runs/mapping", operation_id="set_file_run_mapping", responses=_FILE_RUN_ERRORS)
+async def set_file_run_mapping(
+    request: Request,
+    body: RunMappingIn,
+    run_id: Annotated[int, Query(ge=1, description="The run")],
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> FileRun:
+    """Map the columns of a CSV file to the fields of items (record type `row`), before its plan or while the plan
+    waits for you: a planned run is planned again. With `save`, the mapping is also saved on the source for the next
+    file (administrators only)."""
+    rows = [r.model_dump(mode="json") for r in body.rows]
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "set file run mapping", store.SET_RUN_MAPPING, {"run": run_id, "rows": Jsonb(rows), "save": body.save}
+        )
+    return FileRun.model_validate(_or_404(row, "run"))
+
+
+@router.post("/sync-runs/plan", operation_id="plan_file_run", responses=_FILE_RUN_ERRORS)
+async def plan_file_run(
+    request: Request,
+    run_id: Annotated[int, Query(ge=1, description="The run")],
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Run:
+    """Plan the run of a CSV file (the dry run): the job maps, matches and plans it, then it waits at `planned` with
+    its plan (`GET /sync-runs/items`). Nothing is written. A run already planned is returned as it is."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("plan file run", store.PLAN_FILE_RUN, {"run": run_id})
+    return Run.model_validate(_or_404(row, "run"))

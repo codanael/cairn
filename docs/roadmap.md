@@ -197,6 +197,11 @@ items come after 2.2 and before 2.4.
   bundle loader [XML data loader, as JSON]. Tenancy: the `organization`
   column of 2.7 maps to the owner, and an import stays inside the
   importer's write scope.
+  Part 1 done in migration 0038: files are runs of file sources, with a
+  column mapping, a plan, and an "all or nothing" apply; the seeded source
+  "Import by hand" writes as the person, and the page "Import a CSV file
+  with a column mapping"
+  ([ADR 0033](adr/0033-reconciliation-mapped-csv-import-on-the-engine.md)).
 - 4.5 A connector toolkit and the LDAP connector [Collector toolkit; Import
   people and teams from LDAP].
 - 4.6 vCenter connector (tested with `vcsim`) [Ready-made collectors].

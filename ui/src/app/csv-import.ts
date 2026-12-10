@@ -22,6 +22,10 @@ const ACTIONS: Record<ImportRow['action'], string> = {
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
     <h1>Import from a CSV file</h1>
+    <p class="muted">
+      Columns named differently, or a file from another tool? <a routerLink="/import/file">Import with a column mapping</a>: you
+      choose the field of each column and can import all or nothing.
+    </p>
 
     <form class="edit" (submit)="run($event)" novalidate>
       <fieldset class="choices">

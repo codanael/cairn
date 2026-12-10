@@ -3156,3 +3156,21 @@ def change_of(
     """The change set of a write from its headers (`Actor`, `Reason`, `Ticket`, `Origin`), as for CIs: signed in,
     the actor is the token's user and the roles go to the database."""
     return _change(request, actor, reason, ticket, origin)
+
+
+# --- For other modules: reading a CSV file (the mapped import of the recon module, ADR 0033) -------------------------
+
+CsvError = csv_rows.CsvError
+"""The file cannot be read as a whole: the message says why, in words."""
+
+CsvTable = csv_rows.Table
+"""The header (lower case, trimmed) and the non-blank rows of a CSV file, each with its line number."""
+
+CSV_MAX_BYTES = csv_rows.MAX_BYTES
+CSV_MAX_ROWS = csv_rows.MAX_ROWS
+
+
+def read_csv(raw: bytes) -> csv_rows.Table:
+    """Read an uploaded CSV file as the CSV import does: UTF-8, comma, semicolon or tab, at most CSV_MAX_ROWS rows.
+    Raises CsvError."""
+    return csv_rows.read(csv_rows.decode(raw))

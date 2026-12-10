@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import {
   CiSources,
   DecisionIn,
+  FileRun,
   IdentRule,
   IdentRuleIn,
   Mapping,
@@ -24,6 +25,7 @@ import {
   ciSources,
   createSource,
   decideSyncRecord,
+  getFileRun,
   getMapping,
   getOwnerRules,
   getSource,
@@ -33,6 +35,8 @@ import {
   listSyncReview,
   listSyncRunItems,
   listSyncRuns,
+  planFileRun,
+  setFileRunMapping,
   setIdentificationRules,
   setMapping,
   setOwnerRules,
@@ -40,6 +44,7 @@ import {
   sourceHistory,
   unlockCiField,
   updateSource,
+  uploadFile,
 } from './api';
 import { Change, changeHeaders, unwrap } from './api.service';
 
@@ -95,9 +100,41 @@ export class ReconApi {
     return unwrap(() => listSyncRuns({ query }));
   }
 
-  /** Approve a planned run that waits for a person: it is planned again and applied. */
-  approveRun(runId: number, change: Change): Promise<Run> {
-    return unwrap(() => approveSyncRun({ query: { run_id: runId }, headers: changeHeaders(change) }));
+  /**
+   * Approve a planned run that waits for a person: it is planned again and applied. `atomic` (the run of a file):
+   * all or nothing.
+   */
+  approveRun(runId: number, change: Change, atomic = false): Promise<Run> {
+    return unwrap(() => approveSyncRun({ query: { run_id: runId, atomic }, headers: changeHeaders(change) }));
+  }
+
+  /** One run, or null when the user may not read it. */
+  async run(runId: number): Promise<Run | null> {
+    const page = await unwrap(() => listSyncRuns({ query: { run_id: runId } }));
+    return page.items[0] ?? null;
+  }
+
+  /** Send a CSV file to a file source: a run that waits for its mapping. */
+  uploadFile(code: string, csv: string, options: { key?: string; full?: boolean }, change: Change): Promise<FileRun> {
+    const query = { ...(options.key ? { key: options.key } : {}), ...(options.full ? { full: true } : {}) };
+    return unwrap(() => uploadFile({ path: { code }, body: csv, query, headers: changeHeaders(change) }));
+  }
+
+  /** The run of a file: its columns, first rows and mapping. */
+  fileRun(runId: number): Promise<FileRun> {
+    return unwrap(() => getFileRun({ query: { run_id: runId } }));
+  }
+
+  /** Map the columns of a file; `save` also keeps the mapping on the source (administrators only). */
+  setFileMapping(runId: number, rows: MappingRow[], save: boolean, change: Change): Promise<FileRun> {
+    return unwrap(() =>
+      setFileRunMapping({ query: { run_id: runId }, body: { rows, save }, headers: changeHeaders(change) }),
+    );
+  }
+
+  /** Check the file: the server plans its run, and the plan waits for the person. */
+  planFile(runId: number, change: Change): Promise<Run> {
+    return unwrap(() => planFileRun({ query: { run_id: runId }, headers: changeHeaders(change) }));
   }
 
   /** Give up a run that is not finished; a run that is applying stops after its current batch. */

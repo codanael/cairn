@@ -22,6 +22,7 @@ const PAGE_SIZE = 50;
         }
         @if (rights.can('import')) {
           <a routerLink="/import">Import from a CSV file</a>
+          <a routerLink="/import/file">Import with a column mapping</a>
         }
         @if (rights.can('delete')) {
           <a routerLink="/deleted">Deleted items</a>

@@ -1726,6 +1726,59 @@ export type FieldSources = {
 };
 
 /**
+ * FileRun
+ *
+ * The run of a CSV file: what the mapping step needs.
+ */
+export type FileRun = {
+    /**
+     * Header
+     *
+     * The columns of the file, in order (lower case)
+     */
+    header: Array<string>;
+    /**
+     * Key Column
+     *
+     * The column that gives the key of each row; null: the line
+     */
+    key_column: string | null;
+    /**
+     * Rows
+     *
+     * The mapping of the run (record type `row`): saved on the source, else proposed from the header
+     */
+    rows: Array<MappingRow>;
+    run: Run;
+    /**
+     * Samples
+     *
+     * The first rows of the file (at most 5)
+     */
+    samples: Array<FileSample>;
+};
+
+/**
+ * FileSample
+ */
+export type FileSample = {
+    /**
+     * Cells
+     *
+     * The cells of the row, by column
+     */
+    cells: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Key
+     *
+     * The key of the record: the key column, else the line (`<run>:<line>` by hand)
+     */
+    key: string;
+};
+
+/**
  * Grant
  */
 export type Grant = {
@@ -5125,6 +5178,12 @@ export type Run = {
      */
     approved_by?: string | null;
     /**
+     * Atomic
+     *
+     * Applied all or nothing, in one transaction (a file)
+     */
+    atomic?: boolean;
+    /**
      * Counts
      */
     counts: {
@@ -5142,6 +5201,12 @@ export type Run = {
     expected: {
         [key: string]: number;
     } | null;
+    /**
+     * File
+     *
+     * The run of a CSV file (`POST /sources/{code}/files`)
+     */
+    file?: boolean;
     /**
      * Full
      */
@@ -5358,6 +5423,24 @@ export type RunItemPage = {
      * Run Id
      */
     run_id: number;
+};
+
+/**
+ * RunMappingIn
+ */
+export type RunMappingIn = {
+    /**
+     * Rows
+     *
+     * Replaces the whole mapping of the run
+     */
+    rows: Array<MappingRow>;
+    /**
+     * Save
+     *
+     * Also save it on the source for the next file (administrators only)
+     */
+    save?: boolean;
 };
 
 /**
@@ -13271,6 +13354,96 @@ export type UpdateSourceResponses = {
 
 export type UpdateSourceResponse = UpdateSourceResponses[keyof UpdateSourceResponses];
 
+export type UploadFileData = {
+    /**
+     * The CSV file, UTF-8, comma, semicolon or tab separated, at most 20,000 rows
+     */
+    body: string;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: {
+        /**
+         * Key
+         *
+         * The column that gives the key of each row (the same row in the next file); default: the line. Not for the import by hand
+         */
+        key?: string | null;
+        /**
+         * Full
+         *
+         * The file holds the whole list of the source: rows not in it are missing
+         */
+        full?: boolean;
+    };
+    url: '/sources/{code}/files';
+};
+
+export type UploadFileErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow sending files to this source (the import by hand: a role that may write; a named file source: an administrator, or an importer with write access to its organization)
+     */
+    403: unknown;
+    /**
+     * No such source
+     */
+    404: unknown;
+    /**
+     * The file is larger than 10 MiB
+     */
+    413: unknown;
+    /**
+     * The file cannot be read, the source takes no files or is off, it has a run in progress, or the key column is missing, empty or not unique
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UploadFileResponses = {
+    /**
+     * Successful Response
+     */
+    201: FileRun;
+};
+
+export type UploadFileResponse = UploadFileResponses[keyof UploadFileResponses];
+
 export type SourceHistoryData = {
     body?: never;
     path: {
@@ -14129,6 +14302,12 @@ export type ApproveSyncRunData = {
          * The run
          */
         run_id: number;
+        /**
+         * Atomic
+         *
+         * All or nothing: apply the run of a file (at most 20,000 records) in one transaction; any refused record writes nothing. Default: in batches, refused records are reported and the others applied
+         */
+        atomic?: boolean;
     };
     url: '/sync-runs/approve';
 };
@@ -14237,6 +14416,54 @@ export type CancelSyncRunResponses = {
 
 export type CancelSyncRunResponse = CancelSyncRunResponses[keyof CancelSyncRunResponses];
 
+export type GetFileRunData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Run Id
+         *
+         * The run
+         */
+        run_id: number;
+    };
+    url: '/sync-runs/file';
+};
+
+export type GetFileRunErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such run of a file that you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetFileRunError = GetFileRunErrors[keyof GetFileRunErrors];
+
+export type GetFileRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: FileRun;
+};
+
+export type GetFileRunResponse = GetFileRunResponses[keyof GetFileRunResponses];
+
 export type ListSyncRunItemsData = {
     body?: never;
     path?: never;
@@ -14298,6 +14525,150 @@ export type ListSyncRunItemsResponses = {
 };
 
 export type ListSyncRunItemsResponse = ListSyncRunItemsResponses[keyof ListSyncRunItemsResponses];
+
+export type SetFileRunMappingData = {
+    body: RunMappingIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query: {
+        /**
+         * Run Id
+         *
+         * The run
+         */
+        run_id: number;
+    };
+    url: '/sync-runs/mapping';
+};
+
+export type SetFileRunMappingErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the person who sent the file, or an administrator (a named source: as for its runs)
+     */
+    403: unknown;
+    /**
+     * No such run of a file that you may read
+     */
+    404: unknown;
+    /**
+     * The run is not in a state that allows it, a rule of the mapping is broken, or bad request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetFileRunMappingResponses = {
+    /**
+     * Successful Response
+     */
+    200: FileRun;
+};
+
+export type SetFileRunMappingResponse = SetFileRunMappingResponses[keyof SetFileRunMappingResponses];
+
+export type PlanFileRunData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query: {
+        /**
+         * Run Id
+         *
+         * The run
+         */
+        run_id: number;
+    };
+    url: '/sync-runs/plan';
+};
+
+export type PlanFileRunErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the person who sent the file, or an administrator (a named source: as for its runs)
+     */
+    403: unknown;
+    /**
+     * No such run of a file that you may read
+     */
+    404: unknown;
+    /**
+     * The run is not in a state that allows it, a rule of the mapping is broken, or bad request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type PlanFileRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: Run;
+};
+
+export type PlanFileRunResponse = PlanFileRunResponses[keyof PlanFileRunResponses];
 
 export type ListTeamsData = {
     body?: never;

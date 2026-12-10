@@ -100,6 +100,9 @@ MATCH_RUN = "select recon.match_run(%(run)s::bigint)"
 # Right after the match (migration 0037): a record whose item is deleted matches it again when a sync deleted it (it
 # is restored), else it waits in the review queue.
 MATCH_DELETED = "select recon.match_deleted(%(run)s::bigint)"
+# Right after the match (migration 0038): a record of a file that no rule matched takes the item of its class with its
+# name, as the CSV import does. Nothing for other sources.
+MATCH_FILE = "select recon.match_file(%(run)s::bigint)"
 PLAN_RUN = "select recon.plan_run(%(run)s::bigint)"
 
 # Run by the worker: the run fails with the message. Null when the run was not loaded or matching.
@@ -125,18 +128,21 @@ SET_RECON_RULES = "select recon.set_recon_rules(%(rules)s::jsonb)"
 
 # Read by the worker (the owner, no roles): who the run writes as, its source, its uid (the request id of its change
 # sets), its state, how far the apply step is, and whether a change set opened the run (its heartbeat batch then opens
-# none of its own, migration 0037). Null for an unknown run.
+# none of its own, migration 0037); whether it is applied all or nothing, whether it is an import by hand and who sent
+# its file (migration 0038). Null for an unknown run.
 RUN_APPLY_INFO = """
 select jsonb_build_object('state', r.state, 'roles', to_jsonb(r.run_as_roles), 'subject', r.run_as_subject,
                           'source', s.code, 'uid', r.uid, 'applied_batch', r.applied_batch, 'batches', r.batches,
-                          'opened_by_change_set', r.change_set_id is not null)
+                          'opened_by_change_set', r.change_set_id is not null, 'atomic', r.atomic,
+                          'by_hand', r.own_records, 'started_by', r.started_by)
 from recon.run r join recon.source s on s.id = r.source_id
 where r.id = %(run)s::bigint
 """
 
-# The set-up statement of a batch that writes items or relationships: a change set of origin `sync`, as the source.
+# The set-up statement of a batch that writes items or relationships: a change set of origin `sync`, as the source;
+# for the import by hand, origin `csv` with the person who sent the file as the actor (migration 0038).
 BEGIN_SYNC_CHANGE = """
-select cmdb.begin_change(%(actor)s, %(reason)s, %(request)s::uuid, null, 'sync', %(subject)s, %(roles)s::text[])
+select cmdb.begin_change(%(actor)s, %(reason)s, %(request)s::uuid, null, %(origin)s, %(subject)s, %(roles)s::text[])
 """
 
 START_APPLY = "select recon.start_apply(%(run)s::bigint, %(size)s::int)"
@@ -151,7 +157,7 @@ returning id
 """
 
 # Null when the caller may not read the run (row level security) or it does not exist.
-APPROVE_RUN = "select recon.approve_run(%(run)s::bigint)"
+APPROVE_RUN = "select recon.approve_run(%(run)s::bigint, %(atomic)s::boolean)"
 CANCEL_RUN = "select recon.cancel_run(%(run)s::bigint)"
 
 # Read by the worker: the counts of a run (numbers only), for the job result.
@@ -181,3 +187,21 @@ select jsonb_build_object('busy', exists (select 1 from busy), 'resumed', (selec
 
 # Run by the worker: note the sources with no successful run for a while (nothing is retired).
 CHECK_SILENT = "select recon.check_silent_sources()"
+
+# --- Step 7: the mapped CSV import (migration 0038) -------------------------------------------------------------------
+
+# A file sent to a source of the kind `file`: a run in mode review with the rows staged. Null for an unknown source.
+UPLOAD_FILE = """
+select recon.upload_file(%(code)s, %(header)s::text[], %(rows)s::jsonb, %(key)s, %(full)s::boolean,
+                         %(decimal_comma)s::boolean)
+"""
+
+# The run of a file: its columns, first rows and mapping. Null when the caller may not read it, or it is not a file.
+FILE_RUN = "select recon.file_run_json(%(run)s::bigint)"
+
+SET_RUN_MAPPING = "select recon.set_run_mapping(%(run)s::bigint, %(rows)s::jsonb, %(save)s::boolean)"
+
+PLAN_FILE_RUN = "select recon.plan_file_run(%(run)s::bigint)"
+
+# Every batch of an `atomic` run and its end, in the one transaction of the job (all or nothing).
+APPLY_ATOMIC = "select recon.apply_atomic(%(run)s::bigint)"
