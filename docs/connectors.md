@@ -348,8 +348,8 @@ Records (all sent in full; the key is the managed object id, `vm-62`):
 
 **Template rules.** On its first collect, the source gets "which source
 wins" rules for hosts (servers and VMs): the source has priority 10 and
-`manual` 200 for the CPU count, the memory and the power state. So vCenter
-wins over edits by hand for these fields. Change them on the rules page
+`manual` 20 for the CPU count, the memory and the power state. So vCenter
+wins over edits by hand for these fields; other sources still do not. Change them on the rules page
 like any rule.
 
 **Owner.** Hosts and VMs carry fields for owner rules: `datacenter`,

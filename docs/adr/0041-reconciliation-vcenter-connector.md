@@ -48,11 +48,14 @@ the tests.
 - **A new attribute `power_state`** of hosts (migration 0045, data only):
   `on`, `off`, `suspended`, `standby`, `unknown`.
 - **Template "which source wins" rules as data** (`RULES`): for hosts, the
-  source gets priority 10 and `manual` 200 for the CPU count, the memory
+  source gets priority 10 and `manual` 20 for the CPU count, the memory
   and the power state, so vCenter wins over edits by hand and over other
-  sources for these fields. The job `recon.collect` adds them, in one
-  statement, on the first collect of the source only (when it has no run
-  yet), keeping every rule that exists. An administrator changes them as
+  sources for these fields. `manual` moves from 0 to 20 only (a priority
+  is at least 0 and lower wins), so an edit by hand still wins over the
+  files (50) and the other sources (100). The job `recon.collect` adds
+  them, in one statement after the lock of the rules (so a rule saved
+  meanwhile is not lost), on the first collect of the source only (when it
+  has no run yet), keeping every rule that exists. An administrator changes them as
   any rule afterwards. A connector without `rules` is not changed.
 - **Owner rules on fields**: hosts and VMs carry `datacenter`, `cluster`,
   `tags` (`{"<category>": "<tag>"}`), and VMs `folder` (the folder path,
@@ -76,8 +79,10 @@ the tests.
 - A VM made by hand with the same BIOS UUID becomes the item of the
   record: the template rules then give vCenter's CPU count, memory and
   power state; other fields keep the claim of the person.
-- The rules put `manual` at 200 for these three fields of every host, so
-  another source (100) also wins over an edit by hand there.
+- The rules put `manual` at 20 for these three fields of every host
+  (global, as every rule of `manual`): a vCenter source (10) wins over an
+  edit by hand there, the files (50) and the other sources (100) do not.
+  A rule of `manual` that an administrator saved before stays.
 - Tags need the REST API of vCenter 6.5 or later; one call per category
   and per tag, then one call for their objects.
 - The BIOS UUID of vCenter is the one of the VM's configuration; some

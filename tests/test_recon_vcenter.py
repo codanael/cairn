@@ -249,7 +249,7 @@ def test_the_connector_is_registered_with_its_mapping_and_template_rules() -> No
             ("vm", "identifier:hostname"), ("host", "identifier:serial_number"),
             ("vm", "attr:power_state")} <= targets  # fmt: skip
     rules = {(r["attr"], r["source"], r["priority"]) for r in vcenter.RULES}
-    assert ("attr:cpu_count", None, 10) in rules and ("attr:power_state", "manual", 200) in rules
+    assert ("attr:cpu_count", None, 10) in rules and ("attr:power_state", "manual", 20) in rules
 
 
 # --- With the database: the job recon.collect ----------------------------------------------------------------------

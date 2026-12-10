@@ -234,10 +234,15 @@ where s.code = %(code)s
 # that still has none once its row is locked (migration 0041): a mapping an administrator saved meanwhile stays.
 SET_DEFAULT_MAPPING = "select recon.set_default_mapping(%(code)s, %(rows)s::jsonb)"
 
-# Run by the worker with a change set of origin `job` (no roles), on the first collect of a connector source only (no
-# run yet): the template "which source wins" rules of its connector (ADR 0041), each one unless a rule for the same
-# class, field and source exists; every other rule stays. Through recon.set_recon_rules (history, checks). No row when
-# there is nothing to add.
+# The lock of the "which source wins" rules (the one of recon.set_recon_rules), taken before SET_TEMPLATE_RULES in its
+# transaction: that statement reads the rules (its snapshot) before the function takes the lock, so without this a
+# change of the rules committed meanwhile would be lost.
+LOCK_RECON_RULES = "select pg_advisory_xact_lock(hashtext('recon.recon_rule'))"
+
+# Run by the worker with a change set of origin `job` (no roles), after LOCK_RECON_RULES, on the first collect of a
+# connector source only (no run yet): the template "which source wins" rules of its connector (ADR 0041), each one
+# unless a rule for the same class, field and source exists; every other rule stays. Through recon.set_recon_rules
+# (history, checks). No row when there is nothing to add.
 SET_TEMPLATE_RULES = """
 with cur as (
     select r.class_code, r.attr, s.code as source, r.priority

@@ -376,6 +376,7 @@ async def collect(ctx: JobContext, payload: Payload) -> Result:
         setup = {"actor": f"connector:{src.connector}", "reason": "Template rules of the connector", "request": None,
                  "origin": "job", "subject": None, "roles": None}  # fmt: skip
         async with ctx.transaction("begin_change", store.BEGIN_SYNC_CHANGE, setup) as tx:
+            await tx.fetch("recon lock rules", store.LOCK_RECON_RULES, {})
             await tx.fetch("recon template rules", store.SET_TEMPLATE_RULES, {"code": code, "rules": Jsonb(template)})
 
     change = {"actor": f"source:{code}", "reason": f"Collect of source {code}", "request": None, "origin": "sync",

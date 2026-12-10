@@ -112,11 +112,13 @@ MAPPING: tuple[Json, ...] = (
 
 # Template "which source wins" rules (ADR 0030): for hosts (servers and virtual machines), vCenter comes before edits by
 # hand (`manual`) and before the other sources for the CPU count, the memory and the power state. `source: None` is the
-# source of the connector. Given to a source on its first collect, unless a rule names it already.
+# source of the connector. Given to a source on its first collect, unless a rule names it already. `manual` moves from 0
+# to 20 only (the priority of a source is at least 0, lower wins): an edit by hand still comes before the files (50) and
+# the other sources (100) for these fields.
 RULES: tuple[Json, ...] = tuple(
     {"class_code": "host", "attr": f"attr:{attr}", "source": source, "priority": priority}
     for attr in ("cpu_count", "memory_mb", "power_state")
-    for source, priority in ((None, 10), ("manual", 200))
+    for source, priority in ((None, 10), ("manual", 20))
 )
 
 
