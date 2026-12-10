@@ -166,11 +166,78 @@ When the connector fails, the run is aborted and the job fails with the
 kind of error only (`the connector ldap failed (TimeoutError)`): the error
 text may hold data of the system, and jobs are readable by every role.
 
-## 7. Checklist
+## 7. The OpenShift connector
+
+The built-in connector `openshift` reads one OpenShift or Kubernetes
+cluster through its API server. Add one source of the kind `connector` per
+cluster. Decisions:
+[ADR 0036](adr/0036-reconciliation-openshift-connector.md).
+
+Access: a service account with **read** rights on the whole cluster (the
+role `cluster-reader` on OpenShift). Its token is the secret of the source
+(`secret_name`). The connector uses plain HTTPS with the standard library:
+it checks TLS, follows no redirect, uses no proxy (unless `use_proxy`), and
+logs counts only. One call ends within `timeout` seconds and reads at most
+256 MB; a list holds at most 1,000,000 items. Otherwise the run fails.
+
+Settings:
+
+| Setting | Meaning |
+|---|---|
+| `url` | The API server, `https://api.ocp1.example:6443`. Required. |
+| `ca_file` | A CA file to check the certificate of the API server. Default: the CA certificates of the system. |
+| `cluster_name` | The name of the platform item. Default: the host of `url` without `api.`. |
+| `owner_label` | The namespace label that names the owner. Default `cairn.io/owner`. |
+| `exclude_namespaces` | Name prefixes of namespaces to leave out, for example `["openshift-", "kube-"]`. |
+| `page_size` | Items per page of a list (`limit`). Default 500. |
+| `timeout` | Seconds per call, from 1 to 600. Default 60. |
+| `use_proxy` | Use the proxy of the worker's environment. Default false. |
+| `schedule` | Cron (UTC), as for any connector. |
+
+Records (all sent in full; the key is the Kubernetes UID, also sent as the
+identifier `cloud_resource_id`):
+
+| Type | Class (default mapping) | Name | Links |
+|---|---|---|---|
+| `platform` | `container_platform` | `cluster_name` | - |
+| `node` | `virtual_machine` | node name | `member_of` the platform |
+| `namespace` | `namespace` | `<cluster>/<namespace>` | `runs_on` the platform |
+| `workload` | `openshift_workload` | `<cluster>/<namespace>/<name>` | `runs_on` its namespace, `uses_image` its images |
+| `image` | `container_image` | `<repository>@<digest>` | - |
+
+- The key of the platform is the UID of the namespace `kube-system`.
+- Workloads are Deployments, StatefulSets, DaemonSets and DeploymentConfigs.
+- An image is known by its digest (key, and identifier `image_digest`):
+  from the pods of the workloads, and from templates that name a digest.
+  A pod that gives only the id of the image on the node (`sha256:...`
+  without a repository) gives no image, unless its container names that
+  digest.
+- Nodes also give the identifier `hostname`, and the attributes CPU count
+  and memory. Change the class in the mapping if your nodes are servers.
+- To match one image seen by two clusters, an administrator can add the
+  identification rule `container_image`: `image_digest`, global.
+
+**Owner.** Namespaces and their workloads carry two fields for owner rules:
+`owner` (the value of the label `owner_label` of the namespace) and
+`namespace` (its name). For example:
+
+```json
+{"rules": [
+  {"from_field": "owner", "match": "equals", "value": "health", "organization_id": "<Health>"},
+  {"from_field": "namespace", "match": "prefix", "value": "retail-", "organization_id": "<Retail>"},
+  {"from_field": "owner", "match": "org_path"}
+]}
+```
+
+The third rule reads the label as the name or path of an organization. The
+platform, nodes, images and other namespaces get the organization of the
+source.
+
+## 8. Checklist
 
 - The key of a record never changes.
 - `record_types` lists only the types you send in full.
 - No password, token, personal data or payload in a log or an error text.
 - No call leaves the site: a connector talks to an internal system.
 - A test runs the connector against a list of records or a fake server
-  (see `tests/test_recon_sdk.py`).
+  (see `tests/test_recon_sdk.py` and `tests/test_recon_openshift.py`).

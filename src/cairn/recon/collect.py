@@ -21,7 +21,7 @@ from cairn.recon.sdk import Connector, Plan, Record, SinkError
 Call = Callable[[str, str, Mapping[str, object]], object]
 
 # Modules whose import registers built-in connectors (`register_connector`). A connector module adds itself here.
-CONNECTOR_MODULES: tuple[str, ...] = ()
+CONNECTOR_MODULES: tuple[str, ...] = ("cairn.recon.openshift",)
 
 _CONNECTORS: dict[str, Callable[[], Connector]] = {}
 

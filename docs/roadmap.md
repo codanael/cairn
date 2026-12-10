@@ -214,6 +214,9 @@ items come after 2.2 and before 2.4.
   ([ADR 0035](adr/0035-reconciliation-connector-toolkit-and-party-sync.md)).
 - 4.6 vCenter connector (tested with `vcsim`) [Ready-made collectors].
 - 4.7 OpenShift connector [Ready-made collectors].
+  Done: the connector `openshift` (platform, nodes, namespaces, workloads
+  and images; owner rules on a namespace label or name prefix), no migration
+  ([ADR 0036](adr/0036-reconciliation-openshift-connector.md)).
 - 4.8 A page that lists sync runs [Data synchronization dashboard].
 
 Tanium, Qualys and Jira Assets connectors come after this roadmap, when the

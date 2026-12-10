@@ -11,6 +11,7 @@ Standard library only: a connector script that runs outside Cairn needs this fil
   run; on any error, abort the run. It never logs a payload: only counts.
 - `dry_run` and `ListConnector`: run a connector (or a list of records) in mode `review` and read the plan.
 - `read_secret(name)`: a secret by its name, from the environment or a mounted file.
+- `NoRedirect`: a urllib handler that follows no redirect, for a connector that sends a token over HTTP.
 
 See docs/connectors.md.
 """
@@ -231,7 +232,7 @@ def run_connector(
 # --- Over HTTP: the push API ---------------------------------------------------------------------------------------
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
     """A redirect is an answer, not followed: urllib would send the token to the new address, and a POST as a GET."""
 
     def redirect_request(self, *args: object, **kwargs: object) -> None:
@@ -244,7 +245,7 @@ def http_sender(url: str, token: str | None, change: Mapping[str, str], timeout:
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("the address of Cairn is an http or https address")
     base = url.rstrip("/")
-    opener = urllib.request.build_opener(_NoRedirect())
+    opener = urllib.request.build_opener(NoRedirect())
     head = {"Content-Type": "application/json", "Accept": "application/json"}
     if token:
         head["Authorization"] = f"Bearer {token}"
