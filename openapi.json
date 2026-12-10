@@ -8556,12 +8556,19 @@
             "title": "Name"
           },
           "payload": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "description": "The record as the source gave it",
-            "title": "Payload",
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The record as the source gave it; null when you may not read the records of its source (a role that only reads, or no write access to the organization of the source)",
+            "title": "Payload"
           },
           "processed_run": {
             "anyOf": [
@@ -9137,6 +9144,123 @@
           "ended_at"
         ],
         "title": "Run",
+        "type": "object"
+      },
+      "RunChangeSet": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "batch": {
+            "description": "The batch of the run that wrote it",
+            "title": "Batch",
+            "type": "integer"
+          },
+          "first_items": {
+            "description": "The first 20 of them; each item page shows its history",
+            "items": {
+              "$ref": "#/components/schemas/ItemRef"
+            },
+            "title": "First Items",
+            "type": "array"
+          },
+          "id": {
+            "description": "The change set",
+            "title": "Id",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Items the batch created, updated, retired or deleted that you may read",
+            "title": "Items",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "What the batch wrote: items (`write`), claims only, relationships (`links`), the missing records, or when items were last seen",
+            "enum": [
+              "write",
+              "claims",
+              "links",
+              "missing",
+              "seen"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "ticket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket"
+          }
+        },
+        "required": [
+          "id",
+          "batch",
+          "kind",
+          "at",
+          "actor",
+          "origin",
+          "reason",
+          "ticket",
+          "items",
+          "first_items"
+        ],
+        "title": "RunChangeSet",
+        "type": "object"
+      },
+      "RunChangeSets": {
+        "properties": {
+          "change_sets": {
+            "description": "Oldest first",
+            "items": {
+              "$ref": "#/components/schemas/RunChangeSet"
+            },
+            "title": "Change Sets",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "run_id",
+          "change_sets"
+        ],
+        "title": "RunChangeSets",
         "type": "object"
       },
       "RunComplete": {
@@ -16144,7 +16268,7 @@
     },
     "/jobs/schedules/{name}": {
       "patch": {
-        "description": "Turn a schedule on or off. Turned on again, it runs at its next time from now; missed runs are skipped.",
+        "description": "Turn a schedule on or off. Turned on again, it runs at its next time from now; missed runs are skipped.\nAdministrators only (sign-in on).",
         "operationId": "update_schedule",
         "parameters": [
           {
@@ -16202,7 +16326,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "The token has no role that allows this (sign-in on)"
+            "description": "Only an administrator runs or turns schedules on and off (sign-in on)"
           },
           "404": {
             "description": "No such schedule"
@@ -16312,7 +16436,7 @@
     },
     "/jobs/schedules/{name}/run": {
       "post": {
-        "description": "Add a job of this schedule to the queue now, also when the schedule is off. Its next run does not change.",
+        "description": "Add a job of this schedule to the queue now, also when the schedule is off. Its next run does not change.\nAdministrators only (sign-in on).",
         "operationId": "run_schedule",
         "parameters": [
           {
@@ -16360,7 +16484,7 @@
             "description": "No bearer token, or the token is not valid (sign-in on)"
           },
           "403": {
-            "description": "The token has no role that allows this (sign-in on)"
+            "description": "Only an administrator runs or turns schedules on and off (sign-in on)"
           },
           "404": {
             "description": "No such schedule"
@@ -25554,6 +25678,69 @@
         ]
       }
     },
+    "/sync-runs/change-sets": {
+      "get": {
+        "description": "The change sets a run wrote (one per batch), with the items each one changed.",
+        "operationId": "list_sync_run_change_sets",
+        "parameters": [
+          {
+            "description": "The run",
+            "in": "query",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "description": "The run",
+              "minimum": 1,
+              "title": "Run Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunChangeSets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such source, or no such run of it that you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Sync Run Change Sets",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
     "/sync-runs/file": {
       "get": {
         "description": "The run of a CSV file: its columns, its first rows and its mapping.",
@@ -25662,6 +25849,18 @@
               ],
               "description": "Only the items with this action",
               "title": "Action"
+            }
+          },
+          {
+            "description": "Only the records with an error: refused by the plan or the apply step, or with a message",
+            "in": "query",
+            "name": "errors",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the records with an error: refused by the plan or the apply step, or with a message",
+              "title": "Errors",
+              "type": "boolean"
             }
           },
           {

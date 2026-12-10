@@ -151,11 +151,13 @@ def test_e2e_a_product_owner_reads_people_but_changes_nothing(page: Page, base_u
     page.get_by_label("Name").fill("ben")
     page.get_by_role("link", name="Ben Example").click()
     expect(page.get_by_role("heading", level=1, name="Ben Example")).to_be_visible()
-    expect(page.get_by_role("link", name="Demo Linux team")).to_be_visible()
+    # The items Ben has a role on through the team also link to it; they load later. Look in "Teams" only.
+    teams = page.locator("h2:text-is('Teams') + ul")
+    expect(teams.get_by_role("link", name="Demo Linux team")).to_be_visible()
     expect(page.get_by_role("link", name="Ada Sample")).to_be_visible()
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
     expect(page.get_by_role("button")).to_have_count(1)  # only "Sign out"
-    page.get_by_role("link", name="Demo Linux team").click()
+    teams.get_by_role("link", name="Demo Linux team").click()
     expect(page.get_by_role("heading", level=1, name="Demo Linux team")).to_be_visible()
     expect(page.get_by_text("Add a member")).to_have_count(0)
     page.goto("/ui/people/new")

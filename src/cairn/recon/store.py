@@ -76,7 +76,10 @@ LIST_IDENT_RULES = "select recon.ident_rules_json()"
 SET_IDENT_RULES = "select recon.set_ident_rules(%(class)s, %(rules)s::jsonb)"
 
 # Null when the caller may not read the run (row level security) or it does not exist.
-RUN_ITEMS = "select recon.run_items_json(%(run)s::bigint, %(action)s::text, %(limit)s::int, %(offset)s::int)"
+# With `errors`, only the records with an error (migration 0041).
+RUN_ITEMS = """
+select recon.run_items_json(%(run)s::bigint, %(action)s::text, %(errors)s::boolean, %(limit)s::int, %(offset)s::int)
+"""
 
 REVIEW_PAGE = "select recon.review_page(%(source)s::text, %(status)s::text, %(limit)s::int, %(offset)s::int)"
 
@@ -226,12 +229,20 @@ left join recon.source_config c on c.source_id = s.id
 where s.code = %(code)s
 """
 
-# Run by the worker with a change set of origin `job` (no roles): the default mapping of a connector, for a source that
-# has none yet.
-SET_DEFAULT_MAPPING = "select recon.set_mapping(%(code)s, %(rows)s::jsonb, null)"
+# Run by the worker with a change set of origin `job` (no roles): the default mapping of a connector, only for a source
+# that still has none once its row is locked (migration 0041): a mapping an administrator saved meanwhile stays.
+SET_DEFAULT_MAPPING = "select recon.set_default_mapping(%(code)s, %(rows)s::jsonb)"
 
 # Read by the worker before each batch of people and teams: is there one left? (No change set when there is none.)
 PARTY_PENDING = "select recon.party_pending(%(run)s::bigint)"
 
 # The next batch of people, teams and memberships of an applying run, through party.sync_parties, as the source.
 SYNC_PARTY_BATCH = "select recon.sync_party_batch(%(run)s::bigint, %(size)s::int)"
+
+# --- Step 13: the Sync runs page, and follow-ups (migration 0041) ----------------------------------------------------
+
+# The change sets a run wrote, with the items each changed. Null when the caller may not read the run.
+RUN_CHANGE_SETS = "select recon.run_change_sets_json(%(run)s::bigint)"
+
+# Run by the worker: cancel the files sent to the import by hand and not imported within `hours`.
+EXPIRE_UPLOADS = "select recon.expire_uploads(%(hours)s::int)"

@@ -98,7 +98,10 @@ class SchedulePatch(BaseModel):
     enabled: bool = Field(description="False: the schedule no longer starts jobs on its own")
 
 
-_ERRORS: dict[int | str, dict[str, object]] = {404: {"description": "No such schedule"}}
+_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only an administrator runs or turns schedules on and off (sign-in on)"},
+    404: {"description": "No such schedule"},
+}
 
 Actor = Annotated[
     str | None,
@@ -133,6 +136,13 @@ async def _db(request: Request) -> AsyncIterator[store.Db]:
         if answer is None:
             raise
         raise answer from exc
+
+
+def _admin_only(request: Request, what: str) -> None:
+    """Refuse a caller who is not an administrator (ADR 0010), before any lookup; with sign-in off everyone may."""
+    who = identity(request)
+    if who.mode != "open" and "admin" not in who.roles:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"only an administrator can {what}")
 
 
 def _or_404(row: object | None) -> object:
@@ -170,7 +180,9 @@ async def list_schedules(request: Request) -> list[Schedule]:
 
 @router.post("/jobs/schedules/{name}/run", operation_id="run_schedule", status_code=201, responses=_ERRORS)
 async def run_schedule(name: ScheduleName, request: Request, x_actor: Actor = None) -> Job:
-    """Add a job of this schedule to the queue now, also when the schedule is off. Its next run does not change."""
+    """Add a job of this schedule to the queue now, also when the schedule is off. Its next run does not change.
+    Administrators only (sign-in on)."""
+    _admin_only(request, "run a schedule")
     actor = _actor(request, x_actor)
     async with _db(request) as db:
         row = await db.fetch("run schedule", store.RUN_SCHEDULE, {"name": name, "actor": actor})
@@ -179,7 +191,9 @@ async def run_schedule(name: ScheduleName, request: Request, x_actor: Actor = No
 
 @router.patch("/jobs/schedules/{name}", operation_id="update_schedule", responses=_ERRORS)
 async def update_schedule(name: ScheduleName, body: SchedulePatch, request: Request, x_actor: Actor = None) -> Schedule:
-    """Turn a schedule on or off. Turned on again, it runs at its next time from now; missed runs are skipped."""
+    """Turn a schedule on or off. Turned on again, it runs at its next time from now; missed runs are skipped.
+    Administrators only (sign-in on)."""
+    _admin_only(request, "turn a schedule on or off")
     actor = _actor(request, x_actor)
     async with _db(request) as db:
         row = await db.fetch(

@@ -806,7 +806,10 @@ class ReviewRecord(BaseModel):
     class_code: str | None
     name: str | None
     message: str | None
-    payload: dict[str, JsonValue] = Field(description="The record as the source gave it")
+    payload: dict[str, JsonValue] | None = Field(
+        description="The record as the source gave it; null when you may not read the records of its source (a role"
+        " that only reads, or no write access to the organization of the source)"
+    )
     item: ItemRef | None
     candidates: list[ItemRef] = Field(description="The items it matched that you may read")
     decision: Literal["link", "create", "ignore"] | None
@@ -928,6 +931,10 @@ async def list_sync_run_items(
     request: Request,
     run_id: Annotated[int, Query(ge=1, description="The run")],
     action: Annotated[Action | None, Query(description="Only the items with this action")] = None,
+    errors: Annotated[
+        bool,
+        Query(description="Only the records with an error: refused by the plan or the apply step, or with a message"),
+    ] = False,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
 ) -> RunItemPage:
@@ -936,9 +943,42 @@ async def list_sync_run_items(
         row = await s.fetch(
             "list sync run items",
             store.RUN_ITEMS,
-            {"run": run_id, "action": action, "limit": limit, "offset": offset},
+            {"run": run_id, "action": action, "errors": errors, "limit": limit, "offset": offset},
         )
     return RunItemPage.model_validate(_or_404(row, "run"))
+
+
+class RunChangeSet(BaseModel):
+    id: int = Field(description="The change set")
+    batch: int = Field(description="The batch of the run that wrote it")
+    kind: Literal["write", "claims", "links", "missing", "seen"] = Field(
+        description="What the batch wrote: items (`write`), claims only, relationships (`links`), the missing records,"
+        " or when items were last seen"
+    )
+    at: datetime
+    actor: str
+    origin: str | None
+    reason: str | None
+    ticket: str | None
+    items: int = Field(description="Items the batch created, updated, retired or deleted that you may read")
+    first_items: list[ItemRef] = Field(description="The first 20 of them; each item page shows its history")
+
+
+class RunChangeSets(BaseModel):
+    run_id: int
+    change_sets: list[RunChangeSet] = Field(description="Oldest first")
+
+
+@router.get(
+    "/sync-runs/change-sets", operation_id="list_sync_run_change_sets", responses={404: {"description": _NOT_FOUND}}
+)
+async def list_sync_run_change_sets(
+    request: Request, run_id: Annotated[int, Query(ge=1, description="The run")]
+) -> RunChangeSets:
+    """The change sets a run wrote (one per batch), with the items each one changed."""
+    async with session(request) as s:
+        row = await s.fetch("list sync run change sets", store.RUN_CHANGE_SETS, {"run": run_id})
+    return RunChangeSets.model_validate(_or_404(row, "run"))
 
 
 @router.get("/sync-review", operation_id="list_sync_review")

@@ -92,7 +92,7 @@ class DbSink:
         items: list[dict[str, object]] = []
         offset = 0
         while True:
-            params = {"run": run_id, "action": None, "limit": 500, "offset": offset}
+            params = {"run": run_id, "action": None, "errors": False, "limit": 500, "offset": offset}
             page = self._run("read the plan", "recon run items", store.RUN_ITEMS, params)
             got = page.get("items")
             rows = [i for i in got if isinstance(i, dict)] if isinstance(got, list) else []
