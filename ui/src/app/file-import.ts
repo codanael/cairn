@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { CiClass, FileRun, MappingRow, Run, RunItem, Source } from './api';
 import { ApiError, ApiService, Change } from './api.service';
@@ -298,6 +298,8 @@ export class FileImport {
   protected readonly ticket = signal('');
   /** Time between two reads of a run that is being worked on. */
   protected pollMs = 1000;
+  /** The current reading of a run: a newer one, or leaving the page, stops the older one. */
+  private following = 0;
 
   protected readonly hasClassColumn = computed(() => this.columns().some((c) => c.field.trim() === 'class'));
   protected readonly fieldOptions = computed(() => [
@@ -353,6 +355,7 @@ export class FileImport {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.following = -1));
     void this.load();
     effect(() => {
       const id = Number(this.run() ?? '');
@@ -493,8 +496,12 @@ export class FileImport {
 
   /** Read the run until a person must act or it is finished, then read its rows. */
   private async follow(id: number): Promise<void> {
+    if (this.following < 0) return;
+    const mine = ++this.following;
     for (;;) {
+      if (mine !== this.following) return;
       const f = await this.recon.fileRun(id);
+      if (mine !== this.following) return;
       this.file.set(f);
       const state = f.run.state;
       if (state === 'open' || state === 'planned' || FINAL.has(state)) break;

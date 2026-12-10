@@ -358,3 +358,17 @@ describe('Import with a column mapping', () => {
     expect(routes.find((r) => r.path === 'import/file')?.loadComponent).toBeDefined();
   });
 });
+
+describe('reading a run that is not finished', () => {
+  it('stops when the person leaves the page', async () => {
+    const recon = new FakeRecon();
+    recon.answers = [fileRun(run('matching'))];
+    const { harness } = await open(recon, '/import/file?run=7');
+    const reads = () => recon.calls.filter((c) => c[0] === 'fileRun').length;
+    const before = reads();
+    expect(before).toBeGreaterThan(0);
+    harness.fixture.destroy();
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(reads()).toBe(before);
+  });
+});
