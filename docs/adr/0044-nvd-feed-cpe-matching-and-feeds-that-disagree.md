@@ -63,7 +63,8 @@ function.
   - a package with a purl gets the CPE of the first component that gives
     one; a scoped caller may set it only while the package has none
     (policy `package_cpe`), so a unit cannot change a CPE product that
-    another unit's matches already use;
+    another unit's matches already use (replaced by ADR 0045: the CPE name
+    of a component is matched for its own list only);
   - an item with an identifier of kind `purl` or `cpe` counts as a list of
     one package (`vuln.ci_package`), in the version of the identifier, else
     of the attribute `version` of the item. The matcher puts the table in
@@ -84,12 +85,15 @@ function.
   records.
 - CPE names are noisy (guessed CPEs in SBOMs, coarse NVD ranges): matches
   by CPE may be false positives. They are marked, can be filtered, and a
-  person can decide on them (step 7). The package catalogue is global: the
-  first SBOM that gives a package a CPE product sets it for every
-  organization. A wrong CPE set first (by mistake or on purpose) stays
-  until an administrator changes it, and meanwhile gives every
-  organization that has the package false matches (marked less exact) or
-  no NVD match for it. Its matches by purl (OSV) do not change.
+  person can decide on them (step 7). The package catalogue is global: in
+  this step, the first SBOM that gave a package a CPE product set it for
+  every organization, so a wrong CPE (by mistake or on purpose) gave every
+  organization that has the package false matches or no NVD match. ADR
+  0045 (migration 0049) removes this risk: the CPE name of a component is
+  matched only for the items of its own list, and the CPE product kept on
+  a package with a purl is no longer matched. A wrong CPE name now gives
+  false matches (marked less exact) only to the items of the list that
+  holds it.
 - NVD is off until an administrator turns it on (`PATCH /feeds/nvd`), once
   the mirror job fills the folder. The mirror job mirrors it by default.
 - Undo: see the header of migration 0048.
