@@ -507,6 +507,11 @@ class LifecycleState(BaseModel):
     code: str
     label: str
     is_operational: bool = Field(description="Operational CIs carry and receive impact")
+    is_obsolete: bool = Field(
+        default=False,
+        description="CIs in this state (Retired, Disposed) are left out of lists, search and reports unless asked for "
+        "(ADR 0027); they stay live",
+    )
 
 
 class RelationshipRule(BaseModel):
@@ -700,10 +705,15 @@ async def list_cis(
     eol_status: Annotated[
         list[EolStatus] | None, Query(description="Only the CIs whose end of support has one of these statuses")
     ] = None,
+    include_obsolete: Annotated[
+        bool,
+        Query(description="Also the CIs in an obsolete lifecycle state (Retired, Disposed), left out by default"),
+    ] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> CIPage:
-    """A page of CIs that are not deleted, sorted by name, with the total count."""
+    """A page of CIs that are not deleted, sorted by name, with the total count. CIs in an obsolete lifecycle state
+    (Retired, Disposed) are left out unless `include_obsolete` (ADR 0027); they still open by their id."""
     params: dict[str, object] = {"q": q or None, "class": class_ or None, "limit": limit, "offset": offset}
     if criticality:
         params["criticality"] = criticality
@@ -718,6 +728,7 @@ async def list_cis(
         criticality=bool(criticality),
         model=product_model is not None,
         eol=bool(eol_status),
+        include_obsolete=include_obsolete,
     )
     async with store.session(request) as s:
         row = await s.fetch("list cis" if organization is None else "list cis of organization", sql, params)
@@ -1674,11 +1685,13 @@ class Metamodel(BaseModel):
 class MetamodelChange(BaseModel):
     id: int = Field(description="The version of the metamodel after this change")
     at: datetime
-    kind: Literal["class", "attribute", "rel_type", "rel_rule", "rel_attribute"] = Field(
-        description="`rel_attribute`: an attribute of a relationship type (ADR 0025)"
+    kind: Literal["class", "attribute", "rel_type", "rel_rule", "rel_attribute", "lifecycle_transition"] = Field(
+        description="`rel_attribute`: an attribute of a relationship type (ADR 0025); `lifecycle_transition`: an "
+        "allowed change of lifecycle (ADR 0027)"
     )
     item: str = Field(
-        description="What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`"
+        description="What changed, e.g. `server`, `server.fqdn`, `runs_on: application to host`, `data_flow.port`, "
+        "`host: active to retired`"
     )
     op: Literal["I", "U", "D"] = Field(description="`I` added, `U` changed, `D` deleted")
     diff: dict[str, JsonValue] = Field(description='`{"field": [old, new]}`, with codes, not ids')
@@ -2894,15 +2907,230 @@ async def duplicates(
     class_: Annotated[
         str | None, Query(alias="class", description="Class code; its subclasses are included", max_length=100)
     ] = None,
+    include_obsolete: Annotated[
+        bool,
+        Query(description="Also the CIs in an obsolete lifecycle state (Retired, Disposed), left out by default"),
+    ] = False,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> DuplicatesReport:
     """Pairs of live CIs you may read that may be the same thing: they share an identifier, or they are of the same
-    class with the same or a very similar name. A candidate, never a merge: check each pair."""
+    class with the same or a very similar name. A candidate, never a merge: check each pair. CIs in an obsolete
+    lifecycle state are left out unless `include_obsolete` (ADR 0027)."""
     params = {"class": class_ or None, "limit": limit, "offset": offset}
+    sql = store.duplicates_sql(include_obsolete=include_obsolete)
     async with store.session(request) as s:
-        row = await s.fetch("duplicates report", store.DUPLICATES, params)
+        row = await s.fetch("duplicates report", sql, params)
     return DuplicatesReport.model_validate(_or_422(row, "class"))
+
+
+# --- Lifecycle transitions and deleted items (ADR 0027) --------------------------------------------------------------
+
+_TRANSITION_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only an administrator changes the lifecycle transitions"},
+    404: {"description": "No such class"},
+    422: {"description": "Unknown lifecycle state, or a transition from a state to itself"},
+}
+_RESTORE_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {
+        "description": "Your roles do not allow deleting (so restoring) items of this class, or you have no write "
+        "access to the organization of the item"
+    },
+    404: _ERRORS[404],
+    409: {"description": "The item is not deleted, or " + _DUPLICATE[0].lower() + _DUPLICATE[1:]},
+    422: {"description": "The organization of the item is inactive, or its attributes no longer fit its class"},
+}
+
+
+class LifecycleTransition(BaseModel):
+    from_: str = Field(alias="from", description="Code of the lifecycle state the item is in")
+    to: str = Field(description="Code of the lifecycle state it may go to")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class LifecycleTransitions(BaseModel):
+    """The allowed changes of lifecycle of a class and of its subclasses that have no rules of their own."""
+
+    class_: str = Field(alias="class", description="Code of the class that holds these rules")
+    class_label: str
+    transitions: list[LifecycleTransition]
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class LifecycleTransitionsIn(BaseModel):
+    """The whole list of the transitions of a class; an empty list removes its rules (it follows the class above)."""
+
+    model_config = ConfigDict(extra="forbid")
+    transitions: list[LifecycleTransition] = Field(max_length=500)
+
+
+class ClassLifecycleTransitions(BaseModel):
+    """The rules that hold for the items of a class."""
+
+    class_: str = Field(alias="class")
+    defined_on: str | None = Field(
+        description="The class whose rules hold: this class or the nearest one above it with rules; null when none "
+        "has rules, and every change of lifecycle is allowed"
+    )
+    transitions: list[LifecycleTransition] = Field(description="Empty when `defined_on` is null")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class DeletedCI(BaseModel):
+    id: uuid.UUID
+    class_: str = Field(alias="class")
+    name: str
+    lifecycle: str
+    organization_id: uuid.UUID | None = Field(description="The organization that owns the CI")
+    organization_name: str | None
+    deleted_at: datetime
+    deleted_by: str | None = Field(description="Who deleted it; null when you may not read that version")
+    reason: str | None = Field(description="Why, as given with the deletion")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class DeletedCIPage(BaseModel):
+    items: list[DeletedCI]
+    total: int = Field(description="Number of deleted CIs that match, all pages together")
+    limit: int
+    offset: int
+
+
+class RelationshipNotRestored(BaseModel):
+    """A relationship deleted with the CI that stays deleted. It can be restored later, alone, with `POST
+    /relationships/{id}/restore`, once the reason is gone."""
+
+    id: uuid.UUID
+    rel_type: str
+    direction: Literal["outgoing", "incoming"] = Field(description="Read from the restored CI")
+    ci: CIRef = Field(description="The CI at the other end")
+    reason: str = Field(
+        description="Why it stays deleted: a rule or your rights refuse it now, or the other end is deleted"
+    )
+
+
+class RestoreResult(BaseModel):
+    id: uuid.UUID
+    relationships_restored: int = Field(description="Relationships deleted with the CI that are live again")
+    relationships_not_restored: list[RelationshipNotRestored] = Field(
+        description="Relationships deleted with the CI that a rule or your rights refuse now, or whose other end is "
+        "deleted: they stay deleted, and can be restored later with `POST /relationships/{id}/restore`. A "
+        "relationship to an item you may not read is not listed: someone who reads both ends restores it"
+    )
+
+
+@router.get("/lifecycle-transitions", operation_id="list_lifecycle_transitions")
+async def list_lifecycle_transitions(request: Request) -> list[LifecycleTransitions]:
+    """Every class with lifecycle rules of its own, parents first. A class without rules follows the nearest class
+    above it with rules; with none, every change of lifecycle is allowed. Any role may read them."""
+    async with store.session(request) as s:
+        row = await s.fetch("lifecycle transitions", store.LIFECYCLE_TRANSITIONS)
+    return [LifecycleTransitions.model_validate(v) for v in _as_list(row)]
+
+
+@router.put("/lifecycle-transitions/{code}", operation_id="set_lifecycle_transitions", responses=_TRANSITION_ERRORS)
+async def set_lifecycle_transitions(
+    code: str,
+    body: LifecycleTransitionsIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> LifecycleTransitions:
+    """Set the allowed changes of lifecycle of a class (administrators only). They hold for its subclasses too, unless
+    a subclass has rules of its own. An empty list removes the rules of the class. Each change is in the history of
+    the data model."""
+    transitions = store.json_array_param([t.model_dump(by_alias=True) for t in body.transitions])
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "set lifecycle transitions", store.SET_LIFECYCLE_TRANSITIONS, {"class": code, "transitions": transitions}
+        )
+    return LifecycleTransitions.model_validate(_or_404(row, "class"))
+
+
+@router.get(
+    "/classes/{code}/lifecycle-transitions",
+    operation_id="class_lifecycle_transitions",
+    responses={404: _ERRORS[404]},
+)
+async def class_lifecycle_transitions(code: str, request: Request) -> ClassLifecycleTransitions:
+    """The allowed changes of lifecycle of the items of a class: its own rules, or those of the nearest class above
+    it with rules."""
+    async with store.session(request) as s:
+        row = await s.fetch("class lifecycle transitions", store.CLASS_LIFECYCLE_TRANSITIONS, {"class": code})
+    return ClassLifecycleTransitions.model_validate(_or_404(row, "class"))
+
+
+@router.get("/deleted-cis", operation_id="list_deleted_cis", responses={422: _ERRORS[422]})
+async def list_deleted_cis(
+    request: Request,
+    q: Annotated[str | None, Query(description="Case-insensitive part of the name", max_length=200)] = None,
+    class_: Annotated[
+        str | None, Query(alias="class", description="Class code; its subclasses are included", max_length=100)
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> DeletedCIPage:
+    """A page of the deleted CIs you may read, the latest deleted first, with who deleted them and why."""
+    params = {"q": q or None, "class": class_ or None, "limit": limit, "offset": offset}
+    async with store.session(request) as s:
+        row = await s.fetch("list deleted cis", store.DELETED_CIS, params)
+    return DeletedCIPage.model_validate(_or_422(row, "class"))
+
+
+@router.post("/cis/{ci_id}/restore", operation_id="restore_ci", responses=_RESTORE_ERRORS)
+async def restore_ci(
+    ci_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> RestoreResult:
+    """Bring a deleted CI back, with the relationships deleted with it. Needs the right to delete items of its class.
+    Its identifiers and values must still be free under the uniqueness rules (409 otherwise, and nothing changes).
+    A relationship that a rule refuses now stays deleted and is listed with the reason."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("restore ci", store.RESTORE_CI, {"id": ci_id})
+    found = _or_404(row, "CI")
+    if isinstance(found, dict) and found.get("restored") is False:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the item is not deleted")
+    return RestoreResult.model_validate(found)
+
+
+@router.post(
+    "/relationships/{rel_id}/restore",
+    operation_id="restore_relationship",
+    responses={
+        403: _ERRORS[403],
+        404: _ERRORS[404],
+        409: {"description": "The relationship is not deleted, or the same relationship is live already"},
+        422: {"description": "An end is deleted (restore it first), or a relationship rule refuses it now"},
+    },
+)
+async def restore_relationship(
+    rel_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Relationship:
+    """Bring one deleted relationship back, for example one that the restore of its CI left deleted (ADR 0027). Both
+    ends must be live. The same checks as adding it: the `link` right, write access to the organization of one end
+    with read access to the other, and the relationship rules. A relationship to an item you may not read is
+    unknown (404)."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        found = _or_404(await s.fetch("restore relationship", store.RESTORE_REL, {"id": rel_id}), "relationship")
+        if isinstance(found, dict) and found.get("restored") is False:
+            raise HTTPException(status.HTTP_409_CONFLICT, "the relationship is not deleted")
+        row = await s.fetch("select relationship", store.GET_REL, {"id": rel_id})
+    return Relationship.model_validate(_or_404(row, "relationship"))
 
 
 def _as_list(value: object) -> list[object]:

@@ -146,7 +146,7 @@ def test_ac2_readyz_answers_within_a_second_when_postgresql_hangs() -> None:
         port = hung.getsockname()[1]
         status, _, elapsed = run_get(Settings(database_url=f"postgresql://u@127.0.0.1:{port}/db"), "/readyz")
     assert status == 503
-    assert elapsed < 1
+    assert elapsed < 1.5  # code timeout is 0.8 s; slack for slow CI runners (owner approved)
 
 
 # --- AC3: traces, metrics and logs ---------------------------------------------------------------

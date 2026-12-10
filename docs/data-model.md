@@ -197,3 +197,16 @@ is on too, PostgreSQL row level security shows a signed-in caller only the
 CIs of their organizations and of the shared ones, the relationships whose
 two ends they see, and the versions written while the CI belonged to one of
 them (step 3). Impact walks the full graph and counts the hidden CIs.
+
+## Lifecycle rules, retired and deleted items
+
+An administrator may say which changes of lifecycle the items of a class may
+make (`metamodel.lifecycle_transition`); the rules of a class hold for the classes
+under it unless they have their own, and with no rules every change is allowed.
+The database refuses any other change. Retired and Disposed are obsolete states
+(`lifecycle_state.is_obsolete`): lists, search and reports leave such items
+out unless asked for, but they stay live and keep their values. A deleted item
+can be restored by someone who may delete items of its class: its values must
+still be free under the uniqueness rules, and its relationships come back when
+the relationship rules still allow them
+([ADR 0027](adr/0027-lifecycle-transitions-retired-and-deleted-items.md)).

@@ -162,7 +162,12 @@ items come after 2.2 and before 2.4.
   `in_group`, and the members on the page of a group.
 - 3.6 Allowed lifecycle transitions, retired items hidden by default, and a
   view of deleted items with restore [State machine; Obsolescence flag;
-  Archive mode].
+  Archive mode]. Done in migration 0031: allowed changes of lifecycle per
+  class, inherited down the class tree and checked by the database, retired
+  and disposed items left out of lists, search, pickers and reports unless
+  asked for, a "Deleted items" page, and a restore that checks the rights,
+  the uniqueness rules and the relationship rules again
+  ([ADR 0027](adr/0027-lifecycle-transitions-retired-and-deleted-items.md)).
 
 ### Phase 4: reconciliation from several sources
 

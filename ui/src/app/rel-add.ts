@@ -5,7 +5,7 @@ import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { attributeChanges, saveErrorText } from './edit';
 import { AttrFields } from './rel-attributes';
-import { errorText } from './format';
+import { errorText, words } from './format';
 
 const MATCHES = 20;
 
@@ -44,6 +44,10 @@ const MATCHES = 20;
               placeholder="Part of a name"
             />
           </div>
+          <label class="check">
+            <input type="checkbox" id="r-retired" #rr [checked]="showRetired()" (change)="onRetired(rr.checked)" />
+            Show retired items
+          </label>
           @if (matchError(); as message) {
             <p class="message error" role="alert">{{ message }}</p>
           } @else if (matches(); as found) {
@@ -55,7 +59,7 @@ const MATCHES = 20;
                 @for (m of found; track m.id) {
                   <label>
                     <input type="radio" name="r-other" [value]="m.id" [checked]="m.id === picked()" (change)="picked.set(m.id)" />
-                    {{ m.name }} <span class="muted">· {{ classLabel(m.class) }}</span>
+                    {{ m.name }} <span class="muted">· {{ classLabel(m.class) }}@if (showRetired()) { · {{ words(m.lifecycle) }} }</span>
                   </label>
                 }
               </fieldset>
@@ -101,6 +105,10 @@ export class RelAdd {
   protected readonly failure = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly query = signal('');
+  /** Also offer the retired and disposed items, left out by default (ADR 0027), so a link to one stays possible
+   * (for example to the item it replaced). */
+  protected readonly showRetired = signal(false);
+  protected readonly words = words;
   /** The texts of the attribute fields of the chosen relationship type (ADR 0025), and their errors. */
   protected readonly texts = signal<Record<string, string>>({});
   protected readonly errors = signal<Record<string, string>>({});
@@ -140,6 +148,11 @@ export class RelAdd {
     void this.find();
   }
 
+  protected onRetired(checked: boolean): void {
+    this.showRetired.set(checked);
+    void this.find();
+  }
+
   protected search(text: string): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
@@ -161,6 +174,7 @@ export class RelAdd {
       const page = await this.api.listCis({
         q: this.query() || undefined,
         class: rule.other_class,
+        include_obsolete: this.showRetired() || undefined,
         limit: Math.min(200, MATCHES + 1 + linked.size),
       });
       if (ticket === this.latest) {

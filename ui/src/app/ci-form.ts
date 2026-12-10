@@ -82,7 +82,7 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
         <div class="field">
           <label for="f-lifecycle">Lifecycle</label>
           <select id="f-lifecycle" #lc (change)="lifecycle.set(lc.value)">
-            @for (s of states(); track s.code) {
+            @for (s of stateChoices(); track s.code) {
               <option [value]="s.code" [selected]="s.code === lifecycle()">{{ s.label }}</option>
             }
           </select>
@@ -251,6 +251,17 @@ export class CiForm {
   protected readonly classChoices = signal<{ code: string; label: string }[]>([]);
   private readonly labels = signal(new Map<string, string>());
   protected readonly states = signal<LifecycleState[]>([]);
+  /**
+   * The states an existing item may go to from the state it is in (ADR 0027), or null when every change is allowed
+   * (no rules, a new item, or the rules could not be read: the server still decides).
+   */
+  private readonly allowedTargets = signal<Set<string> | null>(null);
+  /** The states offered: the one the item is in, and those the rules of its class allow from there. */
+  protected readonly stateChoices = computed(() => {
+    const allowed = this.allowedTargets();
+    const current = this.original()?.lifecycle;
+    return allowed === null ? this.states() : this.states().filter((s) => s.code === current || allowed.has(s.code));
+  });
   protected readonly original = signal<Ci | null>(null);
   protected readonly classCode = signal('');
   protected readonly defs = signal<AttributeDefinition[]>([]);
@@ -377,6 +388,7 @@ export class CiForm {
         this.classCode.set(ci.class);
         this.name.set(ci.name);
         this.lifecycle.set(ci.lifecycle);
+        this.loadTransitions(ci);
         this.criticality.set(criticalityOf(ci.criticality));
         this.organization.set(ci.organization_id ?? '');
         this.chosen.set({ product_model: ci.product_model?.id ?? '', os_model: ci.os_model?.id ?? '' });
@@ -411,6 +423,20 @@ export class CiForm {
         this.models.set([]);
       },
     );
+  }
+
+  /** The rules of the class of the item, to offer only the changes of lifecycle they allow. */
+  private loadTransitions(ci: Ci): void {
+    Promise.resolve()
+      .then(() => this.api.classLifecycleTransitions(ci.class))
+      .then(
+        (rules) => {
+          if (this.original()?.id === ci.id && rules.defined_on) {
+            this.allowedTargets.set(new Set(rules.transitions.filter((t) => t.from === ci.lifecycle).map((t) => t.to)));
+          }
+        },
+        () => undefined,
+      );
   }
 
   private async loadDefs(code: string, attrs: Record<string, unknown>): Promise<void> {
