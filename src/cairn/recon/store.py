@@ -106,7 +106,8 @@ CLEANUP_RUN_ITEMS = "select recon.cleanup_run_items(%(days)s::int)"
 
 # --- Step 3: claims, winner rules and the manual lock (migration 0034) -----------------------------------------------
 
-# What the sources say about an item (the explain panel). Null when the caller may not read the item.
+# What the sources say about an item (the explain panel). Null when the caller may not read the item. The payload of a
+# record is null when the caller may not see the records of its source (migration 0036).
 CI_SOURCES = "select recon.ci_sources_json(%(ci)s::uuid)"
 
 # Remove the manual claim of a field and write the next winner, in one statement. Null for an unknown item, one the
