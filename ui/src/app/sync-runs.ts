@@ -10,7 +10,7 @@ import { Author } from './author';
 import { errorText } from './format';
 import { ReconApi, RunItemFilter } from './recon-api';
 import { mayChangeSources } from './sources-access';
-import { countsText, mayManageRuns, planText, runActionError, runStateText } from './sources';
+import { countsText, mayManageRuns, planText, runActionError, runStateText } from './run-text';
 
 // The Sync runs pages (roadmap 4.8): every run the user may read, and one run with its records and change sets.
 
@@ -597,7 +597,13 @@ export class SyncRun {
     this.run.set(null);
     this.error.set(null);
     this.items.set(null);
+    this.itemError.set(null);
     this.changeSets.set(null);
+    this.changeError.set(null);
+    this.source.set(null);
+    this.notice.set(null);
+    this.actionError.set(null);
+    this.confirming.set(false);
     let r: Run | null;
     try {
       r = Number.isInteger(id) && id > 0 ? await this.recon.run(id) : null;

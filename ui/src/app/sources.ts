@@ -11,10 +11,13 @@ import { saveErrorText } from './edit';
 import { errorText } from './format';
 import { organizationOptions } from './party';
 import { ReconApi } from './recon-api';
+import { countsText, mayManageRuns, planText, runActionError, runStateText } from './run-text';
 import { mayChangeSources } from './sources-access';
 
 // The guard and the check live in a small file, for the routes (see app.routes.ts); kept here for older imports.
 export { mayChangeSources, sourceAdmins } from './sources-access';
+// The words of runs live in a small file too: the Sync runs pages use them without this page.
+export { countsText, mayManageRuns, planText, runActionError, runStateText } from './run-text';
 
 const KINDS: Record<Source['kind'], string> = {
   manual: 'Edits by hand',
@@ -28,17 +31,6 @@ const ON_MISSING: Record<Source['on_missing'], string> = {
   mark: 'Mark the item as not seen',
   retire: 'Retire the item',
   delete: 'Delete the item',
-};
-const RUN_STATES: Record<Run['state'], string> = {
-  open: 'Receiving records',
-  loaded: 'Received',
-  matching: 'Matching',
-  planned: 'Waiting for approval',
-  applying: 'Applying',
-  done: 'Done',
-  held: 'Waiting for approval',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
 };
 // Never `admin`: a run writes as a normal client (the database refuses it too).
 const ROLES = ['importer', 'product-owner', 'risk-manager', 'rssi', 'it-manager'] as const;
@@ -75,30 +67,6 @@ export function kindText(s: Pick<Source, 'kind' | 'connector'>): string {
 
 const CANCELLABLE: Run['state'][] = ['open', 'loaded', 'matching', 'planned', 'applying', 'held'];
 
-// What the plan of a run would do, in the order people read it.
-const PLAN_WORDS: [string, string][] = [
-  ['create', 'to create'],
-  ['update', 'to update'],
-  ['unchanged', 'unchanged'],
-  ['review', 'to review'],
-  ['error', 'with an error'],
-  ['skip', 'skipped'],
-  ['missing', 'missing'],
-  ['retire', 'to retire'],
-  ['delete', 'to delete'],
-];
-
-/** The plan of a run in words: "10 records: 2 to create, 7 unchanged, 1 missing, 1 to retire". Empty without counts. */
-export function planText(counts: Record<string, number> | null | undefined): string {
-  const c = counts ?? {};
-  const parts = PLAN_WORDS.filter(([key]) => (c[key] ?? 0) > 0).map(([key, words]) => `${c[key]} ${words}`);
-  if (c['records'] === undefined && parts.length === 0) {
-    return '';
-  }
-  const records = c['records'] ?? 0;
-  return `${records} ${records === 1 ? 'record' : 'records'}${parts.length ? ': ' + parts.join(', ') : ''}`;
-}
-
 /** A whole number typed in a form, or null when empty; NaN when it is not a whole number from min to max. */
 export function wholeNumber(text: string, min: number, max: number): number | null {
   const value = text.trim();
@@ -117,39 +85,6 @@ export function stopText(s: Pick<Source, 'stop_missing_pct' | 'stop_update_pct' 
   if (s.stop_update_pct !== null) parts.push(`more than ${s.stop_update_pct}% to update`);
   if (s.stop_min_records_pct !== null) parts.push(`a full run with fewer than ${s.stop_min_records_pct}% of the records of the last one`);
   return `A run waits for approval: ${parts.join('; ')}.`;
-}
-
-/** True for an administrator or an importer, or for everyone with sign-in off: they approve and cancel runs. */
-export function mayManageRuns(auth: Pick<Auth, 'mode' | 'user'>): boolean {
-  const roles = auth.user()?.roles ?? [];
-  return auth.mode() === 'open' || roles.includes('admin') || roles.includes('importer');
-}
-
-/** Why approving or cancelling a run failed, in plain words. */
-export function runActionError(id: number, status: number | null, message: string): string {
-  if (status === null) {
-    return `Run ${id} could not be changed: the server cannot be reached.`;
-  }
-  if (status === 403) {
-    return `You may not change run ${id}${message ? `: ${message}.` : '.'}`;
-  }
-  if (status === 404) {
-    return `Run ${id} no longer exists, or you may not read it.`;
-  }
-  if (status === 422 && message) {
-    return `Run ${id} could not be changed: ${message}.`;
-  }
-  return `Run ${id} could not be changed: the server answered with an error (${status}).`;
-}
-
-export function runStateText(state: Run['state']): string {
-  return RUN_STATES[state] ?? state;
-}
-
-/** The records of a run, by type: "vm 120, host 8". */
-export function countsText(counts: Record<string, number> | null | undefined): string {
-  const entries = Object.entries(counts ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  return entries.length === 0 ? '—' : entries.map(([type, n]) => `${type} ${n}`).join(', ');
 }
 
 /** A change of the history in words: "Name: A → B; On: Yes → No". */
