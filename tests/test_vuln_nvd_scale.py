@@ -1,9 +1,10 @@
-"""The first import of NVD at the scale of the design (phase 5 step 6, ADR 0044): 300,000 CVE records in 150 pages of
-2,000, with 7 CPE ranges each (2.1 million ranges), are imported from a folder mirror within the time and memory limits.
-Then the same import again reads no file, and a package of the estate with a CPE product is matched.
+"""The first import of NVD at the scale of the design (phase 5 step 6, ADR 0044): a full set of 300,000 CVE records in
+150 pages of 2,000, with 7 CPE ranges each (2.1 million ranges), is imported from a folder mirror within the time and
+memory limits. Then the same import again reads no file, and a package of the estate with a CPE product is matched.
 
-The pages are generated without random values. `CAIRN_VULN_NVD_SCALE` sets another number of records (for a quick
-run on a developer machine); the limits are for the full number.
+The full size takes minutes (ADR 0044), too long for every check run: by default the test imports 10 pages of the same
+shape (20,000 records) and holds the time of the full size, extrapolated per record, to the limit. Set
+`CAIRN_VULN_NVD_SCALE` to 300000 for the full size. The pages are generated without random values.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
@@ -33,10 +34,12 @@ from cairn.telemetry import Telemetry
 from cairn.vuln import feeds, mirror
 from cairn.vuln.jobs import import_feed
 
-RECORDS = int(os.environ.get("CAIRN_VULN_NVD_SCALE") or 300_000)
+FULL = 300_000
+RECORDS = int(os.environ.get("CAIRN_VULN_NVD_SCALE") or 20_000)
 PAGE = 2000
-# Generous: a developer machine with PostgreSQL 16 takes about 8 minutes for 300,000 records (with the generation).
-LIMIT_SECONDS = 3600.0 * RECORDS / 300_000 + 60
+# Seconds for the first import of the full size (extrapolated from RECORDS). Generous: a developer machine with
+# PostgreSQL 16 takes about 8 minutes for 300,000 records.
+LIMIT_FULL_SECONDS = 1800.0
 # Growth of the peak memory of this process during the import (one page and one batch at a time).
 LIMIT_MEMORY = 1024**3
 
@@ -103,7 +106,7 @@ def test_the_first_import_of_a_full_size_set_stays_within_the_limits(postgres: P
     seconds = time.perf_counter() - start
     grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 - peak
     assert found["state"] == "done" and found["new"] == RECORDS and found["failed"] == 0, found
-    assert seconds < LIMIT_SECONDS, (seconds, LIMIT_SECONDS)
+    assert seconds * FULL / RECORDS < LIMIT_FULL_SECONDS, (seconds, RECORDS)
     assert grown < LIMIT_MEMORY, grown
     with psycopg.connect(url) as conn:
         counts = conn.execute(b"""

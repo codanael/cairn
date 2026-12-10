@@ -11,5 +11,5 @@
   identifier
 - [x] UI: "less exact" on reasons, the filter
   (`ui/src/app/vuln-nvd.spec.ts`, `tests/test_e2e_vuln_nvd.py`)
-- [x] Scale test: first import of 300,000 records
+- [x] Scale test: first import of 300,000 records (20,000 by default, extrapolated)
   (`tests/test_vuln_nvd_scale.py`)

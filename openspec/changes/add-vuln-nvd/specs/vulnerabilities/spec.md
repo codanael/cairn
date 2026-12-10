@@ -19,7 +19,8 @@ the one loaded, writes nothing.
 #### Scenario: AC4 scale
 
 - **WHEN** a generated full set of 300,000 records is imported for the
-  first time
+  first time (in a check run: 20,000 records of the same shape, the time
+  extrapolated per record)
 - **THEN** it ends within the time and memory limits of the test
 
 #### Scenario: mirror job

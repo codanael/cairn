@@ -74,8 +74,14 @@ function.
 
 ## Consequences
 
-- A first import of 300,000 records takes minutes, once
-  (`tests/test_vuln_nvd_scale.py`); a window touches a few hundred records.
+- A first import of 300,000 records takes minutes, once: about 8 minutes
+  for 300,000 generated records with 2.1 million ranges (generation
+  included) on a developer machine with PostgreSQL 16, and 30 seconds for
+  20,000 records of the same shape, so the time grows with the number of
+  records. `tests/test_vuln_nvd_scale.py` imports 20,000 by default and
+  holds the time extrapolated to 300,000 to its limit; the full size is
+  run with `CAIRN_VULN_NVD_SCALE=300000`. A window touches a few hundred
+  records.
 - CPE names are noisy (guessed CPEs in SBOMs, coarse NVD ranges): matches
   by CPE may be false positives. They are marked, can be filtered, and a
   person can decide on them (step 7). The package catalogue is global: the
