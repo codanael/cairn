@@ -282,7 +282,8 @@ def test_ac14_requests_share_a_bounded_pool_which_is_closed_on_shutdown(database
             assert {r.status for r in replies} == {404}
             backends = scalar(
                 database,
-                "select count(*) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()",
+                "select count(*) from pg_stat_activity where datname = current_database()"
+                " and pid <> pg_backend_pid() and backend_type = 'client backend'",
             )
             assert isinstance(backends, int)
             return backends
