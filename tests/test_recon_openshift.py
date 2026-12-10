@@ -16,9 +16,7 @@ for the cluster.
 
 import json
 import logging
-import shutil
 import ssl
-import subprocess
 import threading
 import time
 import urllib.error
@@ -422,35 +420,10 @@ def test_plain_http_only_on_a_loopback_address() -> None:
 
 
 @pytest.fixture
-def tls_fake(fake: FakeApi, tmp_path: Path) -> Iterator[tuple[str, Path]]:
-    """The fake API server again, behind TLS with a certificate of a CA made for the test."""
-    if shutil.which("openssl") is None:
-        if in_project_image():
-            pytest.fail("openssl is missing from the check image")
-        pytest.skip("openssl not found")
-    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
-    subprocess.run(  # noqa: S603 (a fixed command)
-        [
-            "openssl",
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-days",
-            "1",
-            "-subj",
-            "/CN=127.0.0.1",
-            "-addext",
-            "subjectAltName=IP:127.0.0.1",
-            "-keyout",
-            str(key),
-            "-out",
-            str(cert),
-        ],  # fmt: skip
-        check=True,
-        capture_output=True,
-    )
+def tls_fake(fake: FakeApi) -> Iterator[tuple[str, Path]]:
+    """The fake API server again, behind TLS with the test-only certificate of tests/data/tls."""
+    cert = Path(__file__).parent / "data/tls/test-only-cert.pem"
+    key = Path(__file__).parent / "data/tls/test-only-key.pem"
     srv = FakeApi()
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
