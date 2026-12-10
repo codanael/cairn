@@ -528,7 +528,7 @@ def test_the_migration_backfilled_the_items_written_before_it(postgres: Postgres
     sql_write(url, "sync", "update cmdb.ci set name = 'old-1-sync' where name = 'old-1'")
     sql_write(url, "sync", "insert into cmdb.ci (class_id, name) select id, 'old-2' from cmdb.ci_class "
               "where code = 'server'")  # fmt: skip
-    assert migrate.migrate(url) == ["0034"]
+    assert migrate.migrate(url)[0] == "0034"  # later migrations may follow
     old1 = str(scalar(url, "select id from cmdb.ci where name = 'old-1-sync'"))
     old2 = str(scalar(url, "select id from cmdb.ci where name = 'old-2'"))
     made = manual_claims(url, old1)
