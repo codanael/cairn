@@ -19,6 +19,17 @@ export function installVersionText(install: Install): string {
   return install.to_check ? `${version} (to check)` : version;
 }
 
+/**
+ * The package URL of one version of a package: `pkg:rpm/redhat/openssl?distro=rhel-9` and `1:3.0.7` give
+ * `pkg:rpm/redhat/openssl@1%3A3.0.7?distro=rhel-9` (the version goes before the qualifiers, percent-encoded).
+ */
+export function purlWithVersion(purl: string, version: string): string {
+  const cut = purl.search(/[?#]/);
+  const base = cut < 0 ? purl : purl.slice(0, cut);
+  const rest = cut < 0 ? '' : purl.slice(cut);
+  return `${base}@${encodeURIComponent(version)}${rest}`;
+}
+
 /** The message when the installs cannot be loaded. */
 export function installsErrorText(status: number | null, below: string): string {
   if (status === 422 && below) {
@@ -307,7 +318,7 @@ export class Software {
     this.installs.set(null);
     try {
       // A version filter is the version in the package URL (`pkg:maven/g/a@2.14.1`): the API reads it there.
-      const page = await this.api.installs(version ? `${purl}@${version}` : purl, version ? '' : below, PAGE_SIZE, offset);
+      const page = await this.api.installs(version ? purlWithVersion(purl, version) : purl, version ? '' : below, PAGE_SIZE, offset);
       if (ticket === this.latest) {
         this.installs.set(page);
         this.installsError.set(null);

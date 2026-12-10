@@ -185,7 +185,13 @@ export class CiSoftwarePanel {
   constructor() {
     effect(() => {
       const id = this.ciId();
-      untracked(() => void this.load(id, ''));
+      untracked(() => {
+        // Another item: nothing of the item before stays on the screen.
+        this.data.set(null);
+        this.uploaded.set(null);
+        this.uploadError.set(null);
+        void this.load(id, '');
+      });
     });
   }
 
