@@ -208,3 +208,30 @@ APPLY_ATOMIC = "select recon.apply_atomic(%(run)s::bigint)"
 
 # A JSON bundle as one run of its source (open, store the records, complete), checked by the API before.
 LOAD_BUNDLE = "select recon.load_bundle(%(code)s, %(full)s::boolean, %(records)s::jsonb)"
+
+# --- Step 9: the connector toolkit and the sync of people and teams (migration 0040) ---------------------------------
+
+# A run as JSON, as the caller sees it (DbSink.read_plan). Null when the caller may not read it.
+RUN_JSON = "select recon.run_json(%(run)s::bigint)"
+
+# Read by the worker (the owner, no roles) for the job `recon.collect`: the source, its settings and the name of its
+# secret (never a secret), and whether it has a mapping. Null for an unknown source.
+COLLECT_SOURCE = """
+select jsonb_build_object('kind', s.kind, 'connector', s.connector, 'enabled', s.enabled, 'subject', s.subject,
+                          'roles', to_jsonb(s.roles), 'settings', coalesce(c.settings, '{}'::jsonb),
+                          'secret_name', c.secret_name,
+                          'mapped', exists (select 1 from recon.source_mapping m where m.source_id = s.id))
+from recon.source s
+left join recon.source_config c on c.source_id = s.id
+where s.code = %(code)s
+"""
+
+# Run by the worker with a change set of origin `job` (no roles): the default mapping of a connector, for a source that
+# has none yet.
+SET_DEFAULT_MAPPING = "select recon.set_mapping(%(code)s, %(rows)s::jsonb, null)"
+
+# Read by the worker before each batch of people and teams: is there one left? (No change set when there is none.)
+PARTY_PENDING = "select recon.party_pending(%(run)s::bigint)"
+
+# The next batch of people, teams and memberships of an applying run, through party.sync_parties, as the source.
+SYNC_PARTY_BATCH = "select recon.sync_party_batch(%(run)s::bigint, %(size)s::int)"

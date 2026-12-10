@@ -207,6 +207,11 @@ items come after 2.2 and before 2.4.
   ([ADR 0034](adr/0034-reconciliation-json-bundle-loader.md)).
 - 4.5 A connector toolkit and the LDAP connector [Collector toolkit; Import
   people and teams from LDAP].
+  Part 1 done in migration 0040: the toolkit `cairn.recon.sdk`
+  ([docs/connectors.md](connectors.md)), the job `recon.collect` with a
+  schedule per source, and `party.sync_parties` for people, teams and
+  memberships
+  ([ADR 0035](adr/0035-reconciliation-connector-toolkit-and-party-sync.md)).
 - 4.6 vCenter connector (tested with `vcsim`) [Ready-made collectors].
 - 4.7 OpenShift connector [Ready-made collectors].
 - 4.8 A page that lists sync runs [Data synchronization dashboard].

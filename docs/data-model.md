@@ -356,3 +356,14 @@ It loads as one run of a push source (records of the type `ci`, the
 identity mapping), through `POST /imports/bundle` or
 `python -m cairn.recon.load bundle.json`. A link to a key that is not in
 the bundle stops the load. Loading the same bundle again writes nothing.
+
+## Connectors, people and teams
+
+([ADR 0035](adr/0035-reconciliation-connector-toolkit-and-party-sync.md),
+[docs/connectors.md](connectors.md)). A connector yields records with the
+toolkit `cairn.recon.sdk`; the records go through the push API or, for a
+connector that runs in the worker (job `recon.collect`), the same SQL
+functions. Records of the types `person`, `team` and `membership` are not
+items: the party module writes them (`party.sync_parties`), matched by
+external id, then username, never by name. A missing person or team is
+deactivated, never deleted. Claims are not used for them.

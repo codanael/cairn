@@ -23,10 +23,20 @@ or nothing) applies every batch and finishes in one transaction (`apply_atomic`)
 the run fails. A run of the import by hand writes with change sets of origin `csv`, with the person who sent the file
 as the actor.
 
+Records of people, teams and memberships (migration 0040) are not items: once the run may apply, and before its
+batches, they go to `party.sync_parties` in batches (`sync_party_batch`), as the source, with change sets of origin
+`sync`.
+
+`recon.collect` (ADR 0035) runs the built-in connector of a source (`cairn.recon.collect`) with `DbSink`: it opens a
+run, sends the records and completes the run, which adds the job `recon.run`. The source names its secret; the worker
+reads it from its environment or a mounted file.
+
 Every step is safe to run again. The job result holds the run id, the state and counts only (jobs are readable by every
 role, ADR 0017).
 """
 
+import asyncio
+import re
 from collections.abc import Mapping
 
 import psycopg
@@ -35,6 +45,8 @@ from pydantic import BaseModel
 
 from cairn.jobs.api import JobContext, Payload, Result, register
 from cairn.recon import store
+from cairn.recon.collect import DbSink, find_connector
+from cairn.recon.sdk import Config, SinkError, read_secret, run_connector
 
 # Errors a batch may hit because of one record (rules CMD01, rights CMD03, uniqueness CMD05, row level security,
 # constraints, values): the batch is applied again record by record. Outside that, a retry gives the same answer, so
@@ -203,6 +215,27 @@ async def _apply(ctx: JobContext, run_id: int) -> str:
         return _state(await tx.fetch("recon finish apply", store.FINISH_APPLY, {"run": run_id}))
 
 
+async def _sync_parties(ctx: JobContext, run_id: int, size: int) -> None:
+    """Sync the people, teams and memberships of the run with the party module, batch by batch, as the source."""
+    if not await ctx.fetch("recon party pending", store.PARTY_PENDING, {"run": run_id}):
+        return
+    row = await ctx.fetch("recon apply info", store.RUN_APPLY_INFO, {"run": run_id})
+    info = _ApplyInfo.model_validate(row)
+    change = {
+        "actor": f"source:{info.source}",
+        "reason": f"Sync run {run_id}",
+        "request": info.uid,
+        "origin": "sync",
+        "subject": info.subject,
+        "roles": info.roles,
+    }
+    while await ctx.fetch("recon party pending", store.PARTY_PENDING, {"run": run_id}):
+        async with ctx.transaction("begin_change", store.BEGIN_SYNC_CHANGE, change) as tx:
+            done = await tx.fetch("recon sync parties", store.SYNC_PARTY_BATCH, {"run": run_id, "size": size})
+        if not isinstance(done, dict) or not done.get("synced"):
+            return
+
+
 @register("recon.run")
 async def run_sync(ctx: JobContext, payload: Payload) -> Result:
     """Map, match, plan and apply the run `run_id` (payload) as its source. Optional `batch_size` (default 1000)."""
@@ -221,6 +254,7 @@ async def run_sync(ctx: JobContext, payload: Payload) -> Result:
         if state in ("loaded", "matching"):
             state = await _plan(ctx, run_id, caller, size, payload)
         if state == "applying":
+            await _sync_parties(ctx, run_id, size)
             state = await _apply(ctx, run_id)
     except psycopg.Error as exc:
         # A batch refused even record by record, or a rule or right of the run itself: a retry gives the same answer.
@@ -248,3 +282,74 @@ async def check_silent(ctx: JobContext, payload: Payload) -> Result:
     del payload
     found = await ctx.fetch("recon check silent sources", store.CHECK_SILENT)
     return {k: v for k, v in found.items() if isinstance(v, int)} if isinstance(found, dict) else {}
+
+
+_SOURCE_CODE = re.compile(r"^[a-z][a-z0-9_-]{1,62}$")
+
+
+class _CollectSource(BaseModel):
+    kind: str
+    connector: str | None
+    enabled: bool
+    subject: str | None
+    roles: list[str]
+    settings: dict[str, object]
+    secret_name: str | None
+    mapped: bool
+
+
+@register("recon.collect")
+async def collect(ctx: JobContext, payload: Payload) -> Result:
+    """Run the built-in connector of the source `source` (payload) and send its records as one run (DbSink).
+
+    The run is then planned and applied by the job `recon.run`, which `complete` adds. A source that is turned off
+    collects nothing. A source without a mapping gets the default mapping of its connector first. The result holds the
+    run id, its state and the records sent by type (numbers only). When the connector fails, the run is aborted and the
+    job fails with the kind of error only: the error itself may hold data of the system it reads.
+    """
+    code = payload.get("source")
+    if not isinstance(code, str) or not _SOURCE_CODE.match(code):
+        raise ValueError("`source` must be the code of a source")
+    row = await ctx.fetch("recon collect source", store.COLLECT_SOURCE, {"code": code})
+    if row is None:
+        return {"source": code, "state": "unknown"}
+    src = _CollectSource.model_validate(row)
+    if src.kind != "connector" or src.connector is None:
+        raise ValueError(f"the source {code} is not a connector source")
+    if not src.enabled:
+        return {"source": code, "state": "off"}
+    connector = find_connector(src.connector)
+    if connector is None:
+        raise LookupError(f"this worker has no connector named {src.connector}")
+    secret = read_secret(src.secret_name) if src.secret_name else None
+    if not src.mapped and connector.mapping:
+        setup = {"actor": f"connector:{src.connector}", "reason": "Default mapping of the connector", "request": None,
+                 "origin": "job", "subject": None, "roles": None}  # fmt: skip
+        async with ctx.transaction("begin_change", store.BEGIN_SYNC_CHANGE, setup) as tx:
+            rows = [dict(m) for m in connector.mapping]
+            await tx.fetch("recon default mapping", store.SET_DEFAULT_MAPPING, {"code": code, "rows": Jsonb(rows)})
+
+    change = {"actor": f"source:{code}", "reason": f"Collect of source {code}", "request": None, "origin": "sync",
+              "subject": src.subject, "roles": src.roles}  # fmt: skip
+    loop = asyncio.get_running_loop()
+
+    async def one(name: str, sql: str, params: Mapping[str, object]) -> object:
+        async with ctx.transaction("begin_change", store.BEGIN_SYNC_CHANGE, change) as tx:
+            return await tx.fetch(name, sql, params)
+
+    def call(name: str, sql: str, params: Mapping[str, object]) -> object:
+        # The connector runs in a thread (it may block on the system it reads); the SQL calls run on the worker's loop,
+        # which keeps the heartbeat of the job going.
+        return asyncio.run_coroutine_threadsafe(one(name, sql, params), loop).result()
+
+    config = Config(source=code, settings=src.settings, secret=secret)
+    try:
+        done = await asyncio.to_thread(run_connector, connector, DbSink(call), config)
+    except SinkError as exc:
+        ctx.log.warning("collect refused", extra={"job_id": ctx.job_id, "source": code})
+        raise RuntimeError(str(exc)) from None
+    except Exception as exc:
+        ctx.log.warning("connector failed", extra={"job_id": ctx.job_id, "source": code,
+                                                   "error_type": type(exc).__name__})  # fmt: skip
+        raise RuntimeError(f"the connector {src.connector} failed ({type(exc).__name__})") from None
+    return {"source": code, "run_id": done.run_id, "state": done.state, "records": dict(done.counts)}
