@@ -19,6 +19,8 @@ import {
   SourceChange,
   SourceIn,
   SourcePatch,
+  approveSyncRun,
+  cancelSyncRun,
   ciSources,
   createSource,
   decideSyncRecord,
@@ -91,6 +93,16 @@ export class ReconApi {
   /** Runs the user may read, newest first. */
   runs(query: RunQuery): Promise<RunPage> {
     return unwrap(() => listSyncRuns({ query }));
+  }
+
+  /** Approve a planned run that waits for a person: it is planned again and applied. */
+  approveRun(runId: number, change: Change): Promise<Run> {
+    return unwrap(() => approveSyncRun({ query: { run_id: runId }, headers: changeHeaders(change) }));
+  }
+
+  /** Give up a run that is not finished; a run that is applying stops after its current batch. */
+  cancelRun(runId: number, change: Change): Promise<Run> {
+    return unwrap(() => cancelSyncRun({ query: { run_id: runId }, headers: changeHeaders(change) }));
   }
 
   /** How the records of a source become the fields of items. */

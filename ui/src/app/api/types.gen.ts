@@ -5115,6 +5115,16 @@ export type RoleInfo = {
  */
 export type Run = {
     /**
+     * Approved At
+     */
+    approved_at?: string | null;
+    /**
+     * Approved By
+     *
+     * Who approved the run, when it waited for a person
+     */
+    approved_by?: string | null;
+    /**
      * Counts
      */
     counts: {
@@ -5137,6 +5147,12 @@ export type Run = {
      */
     full: boolean;
     /**
+     * Heartbeat At
+     *
+     * The last time the apply step wrote a batch
+     */
+    heartbeat_at?: string | null;
+    /**
      * Id
      */
     id: number;
@@ -5154,6 +5170,10 @@ export type Run = {
      * Mode
      */
     mode: 'auto' | 'review';
+    /**
+     * Batches of the apply step; null before it starts
+     */
+    progress?: RunProgress | null;
     /**
      * Received
      *
@@ -5186,6 +5206,12 @@ export type Run = {
      * State
      */
     state: 'open' | 'loaded' | 'matching' | 'planned' | 'applying' | 'done' | 'held' | 'failed' | 'cancelled';
+    /**
+     * Stop Reason
+     *
+     * Why a planned run waits for a person
+     */
+    stop_reason?: string | null;
     /**
      * Uid
      *
@@ -5297,6 +5323,12 @@ export type RunItem = {
      */
     record_type: string;
     /**
+     * Result
+     *
+     * What the apply step did: `unchanged` when nothing was written (or another claim wins, see `note`); null before the apply step
+     */
+    result?: 'created' | 'updated' | 'unchanged' | 'error' | null;
+    /**
      * Status
      */
     status: 'new' | 'matched' | 'ambiguous' | 'conflict' | 'suppressed' | 'unmatched' | 'error' | null;
@@ -5352,6 +5384,22 @@ export type RunPage = {
      * Offset
      */
     offset: number;
+};
+
+/**
+ * RunProgress
+ */
+export type RunProgress = {
+    /**
+     * Done
+     *
+     * Batches applied
+     */
+    done: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -14038,6 +14086,150 @@ export type ListSyncRunsResponses = {
 };
 
 export type ListSyncRunsResponse = ListSyncRunsResponses[keyof ListSyncRunsResponses];
+
+export type ApproveSyncRunData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query: {
+        /**
+         * Run Id
+         *
+         * The run
+         */
+        run_id: number;
+    };
+    url: '/sync-runs/approve';
+};
+
+export type ApproveSyncRunErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator, or an importer with write access to the organization of the source; only an administrator approves the first run of a source
+     */
+    403: unknown;
+    /**
+     * No such run that you may read
+     */
+    404: unknown;
+    /**
+     * The run is not in a state that allows it, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ApproveSyncRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: Run;
+};
+
+export type ApproveSyncRunResponse = ApproveSyncRunResponses[keyof ApproveSyncRunResponses];
+
+export type CancelSyncRunData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query: {
+        /**
+         * Run Id
+         *
+         * The run
+         */
+        run_id: number;
+    };
+    url: '/sync-runs/cancel';
+};
+
+export type CancelSyncRunErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator, or an importer with write access to the organization of the source; only an administrator approves the first run of a source
+     */
+    403: unknown;
+    /**
+     * No such run that you may read
+     */
+    404: unknown;
+    /**
+     * The run is not in a state that allows it, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CancelSyncRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: Run;
+};
+
+export type CancelSyncRunResponse = CancelSyncRunResponses[keyof CancelSyncRunResponses];
 
 export type ListSyncRunItemsData = {
     body?: never;

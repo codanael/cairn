@@ -70,6 +70,31 @@ export function kindText(s: Pick<Source, 'kind' | 'connector'>): string {
   return s.kind === 'connector' && s.connector ? `${KINDS.connector}: ${CONNECTORS[s.connector] ?? s.connector}` : KINDS[s.kind];
 }
 
+const CANCELLABLE: Run['state'][] = ['open', 'loaded', 'matching', 'planned', 'applying', 'held'];
+
+/** True for an administrator or an importer, or for everyone with sign-in off: they approve and cancel runs. */
+export function mayManageRuns(auth: Pick<Auth, 'mode' | 'user'>): boolean {
+  const roles = auth.user()?.roles ?? [];
+  return auth.mode() === 'open' || roles.includes('admin') || roles.includes('importer');
+}
+
+/** Why approving or cancelling a run failed, in plain words. */
+export function runActionError(id: number, status: number | null, message: string): string {
+  if (status === null) {
+    return `Run ${id} could not be changed: the server cannot be reached.`;
+  }
+  if (status === 403) {
+    return `You may not change run ${id}${message ? `: ${message}.` : '.'}`;
+  }
+  if (status === 404) {
+    return `Run ${id} no longer exists, or you may not read it.`;
+  }
+  if (status === 422 && message) {
+    return `Run ${id} could not be changed: ${message}.`;
+  }
+  return `Run ${id} could not be changed: the server answered with an error (${status}).`;
+}
+
 export function runStateText(state: Run['state']): string {
   return RUN_STATES[state] ?? state;
 }
@@ -239,6 +264,9 @@ export class Sources {
                   <th scope="col">Ended (UTC)</th>
                   <th scope="col">Records</th>
                   <th scope="col">Started by</th>
+                  @if (manager()) {
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  }
                 </tr>
               </thead>
               <tbody>
@@ -247,6 +275,12 @@ export class Sources {
                     <th scope="row">{{ r.id }}</th>
                     <td>
                       <span [class.field-error]="r.state === 'failed'">{{ state(r.state) }}</span>
+                      @if (r.state === 'applying' && r.progress; as p) {
+                        <div class="muted">Batch {{ p.done }} of {{ p.total }}</div>
+                      }
+                      @if (r.stop_reason) {
+                        <div class="muted">{{ r.stop_reason }}</div>
+                      }
                       @if (r.message) {
                         <div class="error-text">{{ r.message }}</div>
                       }
@@ -255,10 +289,36 @@ export class Sources {
                     <td>{{ r.ended_at ? (r.ended_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC') : '—' }}</td>
                     <td>{{ counts(r.received) }}</td>
                     <td>{{ r.started_by }}</td>
+                    @if (manager()) {
+                      <td class="actions">
+                        @if (r.state === 'planned' && mayApprove(s)) {
+                          <button type="button" [disabled]="busy()" [attr.aria-label]="'Approve run ' + r.id" (click)="approve(r)">
+                            Approve
+                          </button>
+                        }
+                        @if (cancellable(r)) {
+                          @if (confirming() === r.id) {
+                            <span>Nothing more of run {{ r.id }} is applied.</span>
+                            <button type="button" [disabled]="busy()" (click)="cancel(r)">Cancel the run</button>
+                            <button type="button" [disabled]="busy()" (click)="confirming.set(null)">Keep it</button>
+                          } @else {
+                            <button type="button" [disabled]="busy()" [attr.aria-label]="'Cancel run ' + r.id" (click)="confirming.set(r.id)">
+                              Cancel
+                            </button>
+                          }
+                        }
+                      </td>
+                    }
                   </tr>
                 }
               </tbody>
             </table>
+          }
+          @if (notice(); as text) {
+            <p class="message" role="status">{{ text }}</p>
+          }
+          @if (actionError(); as text) {
+            <p class="message error" role="alert">{{ text }}</p>
           }
         } @else {
           <p class="message" role="status">Loading…</p>
@@ -313,6 +373,14 @@ export class SourceDetail {
   protected readonly runs = signal<Run[] | null>(null);
   protected readonly runError = signal<string | null>(null);
   protected readonly history = signal<SourceChange[] | null>(null);
+  private readonly writer = inject(Author);
+  /** An administrator or an importer (or everyone with sign-in off) approves and cancels runs; the API checks it. */
+  protected readonly manager = computed(() => mayManageRuns(this.auth));
+  protected readonly busy = signal(false);
+  /** The run whose cancel waits for a second click. */
+  protected readonly confirming = signal<number | null>(null);
+  protected readonly notice = signal<string | null>(null);
+  protected readonly actionError = signal<string | null>(null);
   protected readonly kind = kindText;
   protected readonly state = runStateText;
   protected readonly counts = countsText;
@@ -327,6 +395,51 @@ export class SourceDetail {
 
   protected onMissing(s: Source): string {
     return ON_MISSING[s.on_missing];
+  }
+
+  /** Only an administrator approves the first run of a source. */
+  protected mayApprove(s: Source): boolean {
+    return s.first_run_approved || this.admin();
+  }
+
+  protected cancellable(r: Run): boolean {
+    return CANCELLABLE.includes(r.state);
+  }
+
+  protected async approve(r: Run): Promise<void> {
+    await this.act(r, async () => {
+      await this.recon.approveRun(r.id, { actor: this.writer.name() });
+      return `Run ${r.id} is approved: it is planned again and applied.`;
+    });
+  }
+
+  protected async cancel(r: Run): Promise<void> {
+    await this.act(r, async () => {
+      await this.recon.cancelRun(r.id, { actor: this.writer.name() });
+      return `Run ${r.id} is cancelled.`;
+    });
+  }
+
+  private async act(r: Run, change: () => Promise<string>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.notice.set(null);
+    this.actionError.set(null);
+    try {
+      this.notice.set(await change());
+    } catch (e) {
+      this.actionError.set(runActionError(r.id, e instanceof ApiError ? e.status : null, e instanceof ApiError ? e.message : ''));
+    } finally {
+      this.busy.set(false);
+      this.confirming.set(null);
+    }
+    try {
+      this.runs.set((await this.recon.runs({ source: this.code(), limit: 20 })).items);
+    } catch (e) {
+      this.runError.set(errorText(e instanceof ApiError ? e.status : null, 'The runs'));
+    }
   }
 
   protected settings(value: Record<string, unknown> | undefined): string {
