@@ -631,11 +631,11 @@ def test_every_vuln_table_has_row_level_security_and_no_definer_function(databas
             " and 'security_invoker=true' <> all (coalesce(c.reloptions, '{}'))"
         ).fetchall()
         assert views == []
-        # A scoped caller reads no package: "somebody has this version" is not for every unit (step 2 decides).
+        # Step 2 (ADR 0038): the package catalogue is global and readable by every role; what a unit learns is tied
+        # to the software lists it may read, which tests/test_vuln_software.py checks.
         conn.execute("select vuln.add_packages(array['pkg:maven/g/secret@1.0'])")
         conn.execute("set local role cairn_scoped")
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute("select count(*) from vuln.package_version")
+        assert conn.execute("select count(*) from vuln.package_version").fetchone() is not None
         conn.rollback()
 
 
