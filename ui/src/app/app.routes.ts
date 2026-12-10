@@ -25,6 +25,12 @@ export const routes: Routes = [
   { path: 'cis/:id', component: CiDetail },
   { path: 'deleted', loadComponent: () => import('./deleted-items').then((m) => m.DeletedItems), title: 'Deleted items · Cairn' },
   { path: 'import', loadComponent: () => import('./csv-import').then((m) => m.CsvImport), canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
+  {
+    path: 'import/file',
+    loadComponent: () => import('./file-import').then((m) => m.FileImport),
+    canActivate: [writersOnly],
+    title: 'Import a CSV file with a column mapping · Cairn',
+  },
   { path: 'cis/:id/edit', loadComponent: ciForm, canActivate: [writersOnly, mayUpdateCi] },
   { path: 'locations', loadComponent: () => import('./locations').then((m) => m.Locations), title: 'Locations · Cairn' },
   // Organizations, teams and people: one download for all their pages.

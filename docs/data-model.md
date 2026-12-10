@@ -332,3 +332,18 @@ Before it writes, a run waits in `planned` with a `stop_reason` when it is
 the first run, its mode is `review`, it has no record, or it passes a limit
 of its source: missing records, creates or updates (in % of the records), or
 a full run with fewer records than the last one.
+
+## Files on the engine
+
+([ADR 0033](adr/0033-reconciliation-mapped-csv-import-on-the-engine.md)).
+A CSV file is a run of a source of the kind `file`. Its rows are the records
+of the run (type `row`, the cells by column name), and the run keeps the
+header and a mapping of its own (`recon.run_mapping`), proposed from the
+column names. The person changes the mapping, the run is planned, and the
+person approves it: all or nothing (`run.atomic`, every batch in one
+transaction, at most 20,000 records) or in batches. The seeded source
+`manual-import` is the import by hand: each file is its own run
+(`run.own_records`, keys `<run>:<line>`), written as the person who sent it,
+with `manual` claims and change sets of origin `csv`. Its records are
+closed when the run ends. The old CSV import (`cmdb.import_cis`) is not
+changed.
