@@ -1495,7 +1495,8 @@ $$;
 -- 10. What cairn_scoped may touch ------------------------------------------------------------------------------------
 
 -- The mapping of a run: as its run. The runs of the import by hand, their records (staged and stored), work rows and
--- heartbeat items: also to the person who sent the file (my_upload), since the import by hand has no organization.
+-- heartbeat items: also to the person who sent the file (like my_upload, written as a subquery that PostgreSQL
+-- computes once per query, not once per row), since the import by hand has no organization.
 -- A scoped caller takes the next mapping version when they map a file.
 grant select, insert, delete on run_mapping to cairn_scoped;
 grant usage on sequence mapping_version_seq to cairn_scoped;
@@ -1518,36 +1519,44 @@ drop policy source_record_scoped on source_record;
 create policy source_record_scoped on source_record to cairn_scoped
     using (exists (select 1 from source s
                    where s.id = source_record.source_id and s.org_id = any ((select rights.write_orgs())::uuid[]))
-           or my_upload(source_record.last_seen_run))
+           or source_record.last_seen_run in (select r.id from run r
+                                  where r.own_records and r.run_as_subject = (select rights.caller_subject())))
     with check (exists (select 1 from source s
                         where s.id = source_record.source_id
                           and s.org_id = any ((select rights.write_orgs())::uuid[]))
-                or my_upload(source_record.last_seen_run));
+                or source_record.last_seen_run in (select r.id from run r
+                                  where r.own_records and r.run_as_subject = (select rights.caller_subject())));
 
 drop policy run_record_scoped on run_record;
 create policy run_record_scoped on run_record to cairn_scoped
     using (exists (select 1 from source s
                    where s.id = run_record.source_id and s.org_id = any ((select rights.write_orgs())::uuid[]))
-           or my_upload(run_record.run_id))
+           or run_record.run_id in (select r.id from run r
+                                  where r.own_records and r.run_as_subject = (select rights.caller_subject())))
     with check (exists (select 1 from source s
                         where s.id = run_record.source_id
                           and s.org_id = any ((select rights.write_orgs())::uuid[]))
-                or my_upload(run_record.run_id));
+                or run_record.run_id in (select r.id from run r
+                                  where r.own_records and r.run_as_subject = (select rights.caller_subject())));
 
 drop policy run_item_scoped on run_item;
 create policy run_item_scoped on run_item to cairn_scoped
     using (exists (select 1 from source s
                    where s.id = run_item.source_id and s.org_id = any ((select rights.write_orgs())::uuid[]))
-           or my_upload(run_item.run_id))
+           or run_item.run_id in (select r.id from run r
+                                  where r.own_records and r.run_as_subject = (select rights.caller_subject())))
     with check (exists (select 1 from source s
                         where s.id = run_item.source_id and s.org_id = any ((select rights.write_orgs())::uuid[]))
-                or my_upload(run_item.run_id));
+                or run_item.run_id in (select r.id from run r
+                                  where r.own_records and r.run_as_subject = (select rights.caller_subject())));
 
 drop policy run_seen_scoped on run_seen;
 create policy run_seen_scoped on run_seen to cairn_scoped
     using (exists (select 1 from source s
                    where s.id = run_seen.source_id and s.org_id = any ((select rights.write_orgs())::uuid[]))
-           or my_upload(run_seen.run_id))
+           or run_seen.run_id in (select r.id from run r
+                                  where r.own_records and r.run_as_subject = (select rights.caller_subject())))
     with check (exists (select 1 from source s
                         where s.id = run_seen.source_id and s.org_id = any ((select rights.write_orgs())::uuid[]))
-                or my_upload(run_seen.run_id));
+                or run_seen.run_id in (select r.id from run r
+                                  where r.own_records and r.run_as_subject = (select rights.caller_subject())));
