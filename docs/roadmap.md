@@ -176,6 +176,12 @@ items come after 2.2 and before 2.4.
   objects by an attribute]. Tenancy: each source has a default owner
   organization, and rules may set the owner from a record field; a sync
   never moves a CI to another organization without a rule.
+  Part 1 done in migration 0032: sources (administrators only, with
+  history), runs and the latest state of each raw record, the push API
+  (open a run, send batches, complete with counts; wrong counts fail the
+  run) and a "Sources" page. Runs and records are read only by those who
+  may write the source's organization
+  ([ADR 0028](adr/0028-reconciliation-sources-runs-and-the-identity-of-a-run.md)).
 - 4.2 Each source's claims (`ci_attr_claim`), "which source wins" rules
   (`recon_rule`), manual edits as a lock, and a panel that explains where a
   value comes from [Per-field policy; Explain where a value comes from].

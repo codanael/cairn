@@ -182,6 +182,13 @@ search keep their plans and time limits on the large seed
 items (`GET /deleted-cis`) reads the partial index `ci_deleted`, newest first;
 deleted items are few, so it stays small.
 
+The runs of a source (`GET /sync-runs`, ADR 0028) start from the index
+`run_source` (source, newest first). A batch of records is one upsert into
+`run_record` on its primary key (run, type, key): 5,000 records per call at
+most. Completing a run counts its staged records through that key, then
+moves them to `source_record` in one upsert on (source, type, key); the index
+`source_record_seen` (source, run, type) finds the records of one run later.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
