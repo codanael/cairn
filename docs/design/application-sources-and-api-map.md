@@ -225,7 +225,41 @@ was deleted or renamed.
 - A shared base image: it is an item (3.5); many images `built_from` it.
   It is not linked to an application.
 
-### 3.5 What data we show, and what we keep
+### 3.5 One code base, several business units
+
+The owner said (2026-12-10) that there are 500 to 1,000 repositories, and
+that one code base can be deployed for several business units. With
+tenancy (ADR 0017) this gives a clear split:
+
+- The **component** (and its links to the repository, the Sonar project
+  and the packages) belongs to the organization that builds it, usually
+  the IT development organization. If that organization is marked
+  `shared_read`, every business unit can read the component, its build
+  data and its scan results, but only the builders change them.
+- Each **instance** (an OpenShift workload or a JAR on a host) belongs to
+  the business unit it runs for. The owner rules of phase 4 set it from a
+  namespace label, a host, or the deploy record. A unit sees and changes
+  only its own instances.
+- The **application** can be one item per business unit (each unit has
+  its own owner, criticality and business services) that all contain
+  the same component, or one shared item. Recommended: one application
+  per business unit when the units own and rate it on their own, because
+  criticality and impact are per unit; the shared component carries the
+  code.
+- **CVE impact** then works per unit: a vulnerable library in the
+  component reaches every instance, and each unit sees only its own
+  instances and business services, while the IT department and the
+  overseers see all of them.
+- The **API map** follows the same split: an `api` item belongs to the
+  builders; `consumes` links are between components, so they are shared;
+  derived links between instances stay inside one unit and one
+  environment, unless a person adds a cross-unit link by hand.
+
+Volume: 500 to 1,000 repositories, with build folders perhaps 1,000 to
+3,000 records per Git source. This is small for the engine of phase 4
+(built for 100,000 records per run).
+
+### 3.6 What data we show, and what we keep
 
 Cairn is not a mirror of these tools. It keeps a small summary per record
 (in the `payload` of the raw record), shows it, and gives a link to the
@@ -254,7 +288,7 @@ A new tab on the item page, for `application`, `component`,
 `application_instance` and workloads.
 
 - One section per tool: Git, Artifactory, Xray, SonarQube, OpenShift,
-  RHACS, Linux. Each linked record shows its summary (3.5), the date the
+  RHACS, Linux. Each linked record shows its summary (3.6), the date the
   source last saw it, how the link was made ("linked by Anna on 3 Dec",
   "found by image digest"), and a link to open it in the tool.
 - On an application, the tab shows the sum of its components and
@@ -783,6 +817,7 @@ and their tenancy (8.2), the generic REST connector and its allowed hosts
 | Who sees records that are not linked | Administrators and people with a grant on the default organization of the source. Product owners see them only as suggestions for their own items. |
 | Name of the level between application and instance | `component`. |
 | Mono-repositories | Some exist: one record per build folder. |
+| Size | 500 to 1,000 repositories. One code base can be deployed for several business units (section 3.5). |
 | Observed API calls | RHACS network graph, and OpenTelemetry traces in Elastic APM. No API gateway. |
 | Event topics and queues in the API map | No, HTTP APIs only for now. |
 | Priority | 8.1, 8.2 and 8.10 after phase 5, before phases 6 and 7. |
@@ -797,9 +832,8 @@ These are product facts. Agents must not invent the answers.
 1. **Versions of the other tools:** Artifactory, Xray, SonarQube
    (edition), RHACS, Elastic APM, and the version of Azure DevOps
    Server. Are they all on-prem?
-2. **How many?** Roughly how many applications, repositories, Sonar
-   projects and in-house APIs. This sets the volume of records and the
-   size of the API map.
+2. **How many in-house APIs?** Roughly. This sets the size of the API
+   map.
 
 ## Sources checked
 
