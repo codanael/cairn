@@ -9,6 +9,36 @@ FROM registry.access.redhat.com/hi/postgresql:18 AS pg
 
 FROM registry.access.redhat.com/hi/nodejs:24-builder AS node
 
+# vcsim, the vCenter simulator of govmomi (Apache-2.0), for tests/test_recon_vcenter.py (approved by the owner on
+# 2026-12-10, ADR 0041). Built here from the source of the govmomi release v0.56.2 (tag commit 10a792c), because the
+# check run has no network. Every download is checked: the Go toolchain and the two source archives against the pinned
+# SHA-256 below (fetch_checked.py), the Go modules they need by Go itself against the go.sum of vcsim and the checksum
+# database, and the binary against its pinned SHA-256 (the build is reproducible). Only the binary is copied over.
+# The Go module proxy is configurable for an internal mirror: --build-arg GOPROXY=https://goproxy.example.internal
+FROM registry.access.redhat.com/hi/python:3.14-builder AS vcsim
+ARG GOPROXY=https://proxy.golang.org
+ARG GO_TOOLCHAIN=v0.0.1-go1.26.12.linux-amd64
+ARG GO_TOOLCHAIN_SHA256=b4dfe500903d8957b1fe31e1aafe907dca15443ade3e95219005614fda43c386
+ARG GOVMOMI_VERSION=v0.56.2
+ARG GOVMOMI_SHA256=195de21afbe5a372c5afedcc59fef87cec96d07e9564cecf50e037fa31d079d4
+ARG VCSIM_VERSION=v0.0.0-20261026192846-10a792caabf0
+ARG VCSIM_SHA256=530058aab2f7cd6640ee81f5f9a4977dd31d51ce4e71780ae0d9f0f4ed98a8ff
+ARG VCSIM_BINARY_SHA256=58dc46a3c49ac8d0e5549438d7665b89ccfcbc36ff5289365a36e0cb658f6c0a
+COPY fetch_checked.py /tmp/fetch_checked.py
+RUN set -eu; cd /tmp \
+    && python3 -I fetch_checked.py "${GOPROXY}/golang.org/toolchain/@v/${GO_TOOLCHAIN}.zip" "${GO_TOOLCHAIN_SHA256}" go.zip \
+    && python3 -I fetch_checked.py "${GOPROXY}/github.com/vmware/govmomi/@v/${GOVMOMI_VERSION}.zip" "${GOVMOMI_SHA256}" govmomi.zip \
+    && python3 -I fetch_checked.py "${GOPROXY}/github.com/vmware/govmomi/vcsim/@v/${VCSIM_VERSION}.zip" "${VCSIM_SHA256}" vcsim.zip \
+    && python3 -I -m zipfile -e go.zip x && python3 -I -m zipfile -e govmomi.zip x && python3 -I -m zipfile -e vcsim.zip x \
+    && GOROOT_DIR="/tmp/x/golang.org/toolchain@${GO_TOOLCHAIN}" \
+    && chmod +x "${GOROOT_DIR}"/bin/* "${GOROOT_DIR}"/pkg/tool/linux_amd64/* \
+    && mv "x/github.com/vmware/govmomi@${GOVMOMI_VERSION}" /tmp/govmomi \
+    && mv "x/github.com/vmware/govmomi/vcsim@${VCSIM_VERSION}" /tmp/govmomi/vcsim \
+    && cd /tmp/govmomi/vcsim \
+    && GOTOOLCHAIN=local GOFLAGS=-mod=readonly GOSUMDB=sum.golang.org CGO_ENABLED=0 GOPATH=/tmp/gopath GOCACHE=/tmp/gocache \
+       "${GOROOT_DIR}/bin/go" build -trimpath -o /tmp/vcsim . \
+    && echo "${VCSIM_BINARY_SHA256}  /tmp/vcsim" | sha256sum -c -
+
 FROM registry.access.redhat.com/hi/python:3.14-builder
 # Node.js and npm for the Angular UI (ui/), copied from the hardened Node.js builder the same way as PostgreSQL.
 COPY --from=node /usr/bin/node-24 /usr/bin/node
@@ -32,6 +62,8 @@ COPY --from=pg \
     /usr/lib64/libsasl2.so.3* /usr/lib64/libselinux.so.1* /usr/lib64/libssl.so.3* \
     /usr/lib64/libsystemd.so.0* /usr/lib64/libxml2.so.16* /usr/lib64/libzstd.so.1* /usr/lib64/libreadline.so.8* /usr/lib64/libtinfo.so.6* \
     ${PG_HOME}/lib64/
+# vcsim (see the stage above): tests/test_recon_vcenter.py fails without it here.
+COPY --from=vcsim /tmp/vcsim /usr/local/bin/vcsim
 ENV PG_BIN=${PG_HOME}/bin \
     LD_LIBRARY_PATH=${PG_HOME}/lib64 \
     PATH=${PG_HOME}/bin:${PATH}

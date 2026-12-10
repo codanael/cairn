@@ -227,7 +227,11 @@ items come after 2.2 and before 2.4.
   library `ldap3`, no migration
   ([ADR 0040](adr/0040-reconciliation-ldap-connector.md)).
 - 4.6 vCenter connector (tested with `vcsim`) [Ready-made collectors].
-  Waits for the owner: `pyvmomi` and the `vcsim` binary in the check image.
+  Done in migration 0045: the connector `vcenter` (clusters, hosts and
+  VMs with their identifiers and links, template rules for CPU, memory and
+  power state, owner rules on folder, resource pool and tags), with
+  `pyvmomi`, tested against `vcsim` in the check image
+  ([ADR 0041](adr/0041-reconciliation-vcenter-connector.md)).
 - 4.7 OpenShift connector [Ready-made collectors].
   Done: the connector `openshift` (platform, nodes, namespaces, workloads
   and images; owner rules on a namespace label or name prefix), no migration
@@ -241,7 +245,7 @@ items come after 2.2 and before 2.4.
   sent by hand and not imported within 24 hours are cancelled by a daily
   job, and running a schedule by hand needs an administrator.
 
-Phase 4 status: done except 4.6 (vCenter).
+Phase 4 status: done.
 
 Tanium, Qualys and Jira Assets connectors come after this roadmap, when the
 owner has access details.

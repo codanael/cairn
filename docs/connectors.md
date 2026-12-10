@@ -155,6 +155,10 @@ A built-in connector runs in the worker, with no HTTP and no token
 4. The job `recon.collect` reads the settings and the secret, gives the
    source the connector's default mapping when it has none, and runs the
    connector. The run then goes on as the job `recon.run`.
+5. A connector may also have `rules`: template "which source wins" rules
+   (rows of `PUT /recon-rules`, `source: None` for its own source). The job
+   adds them on the first collect of the source only, and keeps every rule
+   that exists.
 
 Secrets never go in the settings (Cairn refuses keys like `password` or
 `token`). The worker reads the secret named `ldap-bind` from the variable
@@ -300,7 +304,72 @@ check of writes on, it cannot change the members of a team that holds an
 access grant: the record shows an error, and an administrator makes the
 change by hand.
 
-## 9. Software lists (SBOMs and packages)
+## 9. The vCenter connector
+
+The built-in connector `vcenter` reads the clusters, ESXi hosts and virtual
+machines of one vCenter. Add one source of the kind `connector` per
+vCenter. Decisions:
+[ADR 0041](adr/0041-reconciliation-vcenter-connector.md).
+
+Access: a vCenter user with the role `Read-only` on the inventory
+(`username`). Its password is the secret of the source (`secret_name`). The
+connector uses HTTPS only, always checks TLS (the CA file, and the host name
+in the certificate), uses no proxy, follows no redirect, and logs counts
+only.
+
+Settings:
+
+| Setting | Meaning |
+|---|---|
+| `url` | vCenter, `https://vcenter.example.internal`. Required. |
+| `username` | The vCenter user that reads, `cairn-reader@vsphere.local`. Required. |
+| `ca_file` | A CA file to check the certificate of vCenter. Default: the CA certificates of the system. |
+| `datacenters` | Names of the datacenters to read. Default: all. |
+| `tag_categories` | Tag categories whose tags go into the records, for owner rules, for example `["Owner"]`. Default: none (no call to the REST API). |
+| `page_size` | Objects per page of the property collector. Default 500. |
+| `timeout` | Seconds per call, from 1 to 600. Default 60. |
+| `schedule` | Cron (UTC), as for any connector. |
+
+Records (all sent in full; the key is the managed object id, `vm-62`):
+
+| Type | Class (default mapping) | Name | Identifiers | Links |
+|---|---|---|---|---|
+| `cluster` | `vmware_cluster` | `<datacenter>/<cluster>` | - | - |
+| `host` | `server` | host name | BIOS UUID (`smbios_uuid`), serial number, host name | `member_of` its cluster |
+| `vm` | `virtual_machine` | VM name | instance UUID (`cloud_resource_id`), BIOS UUID (`smbios_uuid`), guest host name (`hostname`), MAC addresses | `runs_on` its host |
+
+- Hosts and VMs also give the attributes CPU count, memory, power state
+  (`on`, `off`, `suspended`, `standby`, `unknown`) and FQDN; VMs the OS
+  family when VMware Tools runs.
+- MAC addresses are kept, but no identification rule uses them.
+- A VM made by hand, or by another source, with the same BIOS UUID is
+  matched, not doubled.
+- Templates are left out.
+
+**Template rules.** On its first collect, the source gets "which source
+wins" rules for hosts (servers and VMs): the source has priority 10 and
+`manual` 200 for the CPU count, the memory and the power state. So vCenter
+wins over edits by hand for these fields. Change them on the rules page
+like any rule.
+
+**Owner.** Hosts and VMs carry fields for owner rules: `datacenter`,
+`cluster`, `tags` (`{"<category>": "<tag>"}`), and VMs also `folder` (the
+folder path from the datacenter, `DC1/health/web`) and `resource_pool` (the
+pool path below the root pool, `health/web`). For example:
+
+```json
+{"rules": [
+  {"from_field": "tags.Owner", "match": "org_path"},
+  {"from_field": "resource_pool", "match": "prefix", "value": "retail", "organization_id": "<Retail>"},
+  {"from_field": "folder", "match": "prefix", "value": "DC1/health", "organization_id": "<Health>"}
+]}
+```
+
+The first rule reads the tag of the category `Owner` as the name or path of
+an organization. Clusters and other hosts get the organization of the
+source.
+
+## 10. Software lists (SBOMs and packages)
 
 A source can say what software an item has. Records of the types `sbom` and
 `packages` go to the `vuln` module: they do not use the mapping and never
@@ -336,12 +405,12 @@ The subject is one of:
 - People upload an SBOM on the item page: that is the built-in source
   `sbom-upload`, not a connector.
 
-## 10. Checklist
+## 11. Checklist
 
 - The key of a record never changes.
 - `record_types` lists only the types you send in full.
 - No password, token, personal data or payload in a log or an error text.
 - No call leaves the site: a connector talks to an internal system.
 - A test runs the connector against a list of records or a fake server
-  (see `tests/test_recon_sdk.py`, `tests/test_recon_openshift.py` and
-  `tests/test_recon_ldap.py`).
+  (see `tests/test_recon_sdk.py`, `tests/test_recon_openshift.py`,
+  `tests/test_recon_ldap.py` and `tests/test_recon_vcenter.py`).

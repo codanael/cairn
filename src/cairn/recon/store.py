@@ -218,12 +218,13 @@ LOAD_BUNDLE = "select recon.load_bundle(%(code)s, %(full)s::boolean, %(records)s
 RUN_JSON = "select recon.run_json(%(run)s::bigint)"
 
 # Read by the worker (the owner, no roles) for the job `recon.collect`: the source, its settings and the name of its
-# secret (never a secret), and whether it has a mapping. Null for an unknown source.
+# secret (never a secret), whether it has a mapping, and whether it has had a run. Null for an unknown source.
 COLLECT_SOURCE = """
 select jsonb_build_object('kind', s.kind, 'connector', s.connector, 'enabled', s.enabled, 'subject', s.subject,
                           'roles', to_jsonb(s.roles), 'settings', coalesce(c.settings, '{}'::jsonb),
                           'secret_name', c.secret_name,
-                          'mapped', exists (select 1 from recon.source_mapping m where m.source_id = s.id))
+                          'mapped', exists (select 1 from recon.source_mapping m where m.source_id = s.id),
+                          'has_run', exists (select 1 from recon.run r where r.source_id = s.id))
 from recon.source s
 left join recon.source_config c on c.source_id = s.id
 where s.code = %(code)s
@@ -232,6 +233,26 @@ where s.code = %(code)s
 # Run by the worker with a change set of origin `job` (no roles): the default mapping of a connector, only for a source
 # that still has none once its row is locked (migration 0041): a mapping an administrator saved meanwhile stays.
 SET_DEFAULT_MAPPING = "select recon.set_default_mapping(%(code)s, %(rows)s::jsonb)"
+
+# Run by the worker with a change set of origin `job` (no roles), on the first collect of a connector source only (no
+# run yet): the template "which source wins" rules of its connector (ADR 0041), each one unless a rule for the same
+# class, field and source exists; every other rule stays. Through recon.set_recon_rules (history, checks). No row when
+# there is nothing to add.
+SET_TEMPLATE_RULES = """
+with cur as (
+    select r.class_code, r.attr, s.code as source, r.priority
+    from recon.recon_rule r
+    join recon.source s on s.id = r.source_id),
+tpl as (
+    select x.class_code, x.attr, x.source, x.priority
+    from jsonb_to_recordset(%(rules)s::jsonb) as x(class_code text, attr text, source text, priority int)
+    where not exists (select 1 from cur c
+                      where c.class_code = x.class_code and c.attr = x.attr and c.source = x.source))
+select recon.set_recon_rules((select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb) from cur c)
+                             || (select jsonb_agg(to_jsonb(t)) from tpl t))
+where exists (select 1 from tpl)
+  and not exists (select 1 from recon.run r join recon.source s on s.id = r.source_id where s.code = %(code)s)
+"""
 
 # Read by the worker before each batch of people and teams: is there one left? (No change set when there is none.)
 PARTY_PENDING = "select recon.party_pending(%(run)s::bigint)"
