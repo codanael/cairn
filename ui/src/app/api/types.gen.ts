@@ -987,6 +987,64 @@ export type CiSources = {
 };
 
 /**
+ * CiVulnerabilities
+ *
+ * The vulnerabilities of one item, and with `include=dependencies` of what it depends on.
+ */
+export type CiVulnerabilities = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Dependencies
+     */
+    dependencies: boolean;
+    /**
+     * Feeds
+     */
+    feeds: Array<FeedDate>;
+    /**
+     * Hidden Dependencies
+     *
+     * Items it depends on that belong to organizations you may not read: counted, never read
+     */
+    hidden_dependencies: number;
+    /**
+     * Items
+     */
+    items: Array<Exposure>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Open
+     *
+     * Open exposures in the answer (all pages)
+     */
+    open: number;
+    /**
+     * State
+     */
+    state: 'open' | 'closed' | 'all';
+    /**
+     * To Check
+     *
+     * Of them, exposures to check
+     */
+    to_check: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Claim
  *
  * What one source says about one field of the item.
@@ -1739,6 +1797,138 @@ export type EndOfSupportReport = {
 };
 
 /**
+ * Exposure
+ *
+ * A period in which an item has a vulnerability.
+ */
+export type Exposure = {
+    ci: ExposureItem;
+    /**
+     * Close Reason
+     */
+    close_reason: 'fixed' | 'removed' | 'item_gone' | 'feed' | 'list_gone' | null;
+    /**
+     * Closed At
+     */
+    closed_at: string | null;
+    /**
+     * Depth
+     *
+     * 0: the item itself; else how many steps of its dependencies away
+     */
+    depth: number;
+    /**
+     * Exact
+     *
+     * False when every reason is a less exact match
+     */
+    exact: boolean;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Reasons
+     *
+     * While it is open: the versions that make it
+     */
+    reasons: Array<ExposureReason>;
+    /**
+     * To Check
+     *
+     * The version cannot be compared with the feed: check it, it is not safe
+     */
+    to_check: boolean;
+    vulnerability: VulnerabilityInfo;
+};
+
+/**
+ * ExposureItem
+ */
+export type ExposureItem = {
+    /**
+     * Class Code
+     */
+    class_code: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Criticality
+     */
+    criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id: string;
+    /**
+     * Organization Name
+     */
+    organization_name: string | null;
+};
+
+/**
+ * ExposureReason
+ *
+ * A version on a list of the item that a feed names.
+ */
+export type ExposureReason = {
+    /**
+     * Exact
+     */
+    exact: boolean;
+    /**
+     * Feed
+     */
+    feed: string;
+    /**
+     * Fixed Version
+     *
+     * The first fixed version, when the feed gives it
+     */
+    fixed_version: string | null;
+    /**
+     * List Id
+     */
+    list_id: number;
+    /**
+     * Purl
+     */
+    purl: string;
+    /**
+     * Result
+     */
+    result: 'affected' | 'to_check';
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+    /**
+     * Version
+     *
+     * Null when the list gives the package with no version
+     */
+    version: string | null;
+};
+
+/**
  * Feed
  *
  * A vulnerability feed, read from the mirror.
@@ -1803,6 +1993,26 @@ export type Feed = {
      * Who last turned it on or off
      */
     updated_by: string | null;
+};
+
+/**
+ * FeedDate
+ */
+export type FeedDate = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Data Date
+     *
+     * The date of the data of its last successful import
+     */
+    data_date: string | null;
+    /**
+     * Label
+     */
+    label: string;
 };
 
 /**
@@ -7329,6 +7539,68 @@ export type VersionCount = {
 };
 
 /**
+ * VulnerabilityInfo
+ */
+export type VulnerabilityInfo = {
+    /**
+     * Code
+     *
+     * The CVE id, or the id of an advisory that has no CVE
+     */
+    code: string;
+    /**
+     * Cvss Score
+     *
+     * The CVSS 3.x base score; null for a CVSS 4.0 vector or none
+     */
+    cvss_score: number | null;
+    /**
+     * Cvss Vector
+     */
+    cvss_vector: string | null;
+    /**
+     * Epss Percentile
+     */
+    epss_percentile: number | null;
+    /**
+     * Epss Score
+     *
+     * The probability of exploitation in the next 30 days (FIRST EPSS)
+     */
+    epss_score: number | null;
+    /**
+     * Kev Added
+     *
+     * Added to the CISA list of known exploited vulnerabilities on this day
+     */
+    kev_added: string | null;
+    /**
+     * Kev Due
+     */
+    kev_due: string | null;
+    /**
+     * Kev Ransomware
+     */
+    kev_ransomware: boolean | null;
+    /**
+     * Published
+     */
+    published: string | null;
+    /**
+     * Severity
+     */
+    severity: 'critical' | 'high' | 'medium' | 'low' | 'none' | null;
+    /**
+     * Summary
+     */
+    summary: string | null;
+    /**
+     * Withdrawn
+     */
+    withdrawn: boolean;
+};
+
+/**
  * WriteScope
  */
 export type WriteScope = {
@@ -9029,6 +9301,73 @@ export type CiSourcesResponses = {
 };
 
 export type CiSourcesResponse = CiSourcesResponses[keyof CiSourcesResponses];
+
+export type CiVulnerabilitiesData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: {
+        /**
+         * Include
+         *
+         * `dependencies`: also the vulnerabilities of the items this one depends on
+         */
+        include?: 'dependencies' | null;
+        /**
+         * State
+         *
+         * Open or closed exposures, or all
+         */
+        state?: 'open' | 'closed' | 'all';
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/cis/{ci_id}/vulnerabilities';
+};
+
+export type CiVulnerabilitiesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one outside the organizations you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiVulnerabilitiesError = CiVulnerabilitiesErrors[keyof CiVulnerabilitiesErrors];
+
+export type CiVulnerabilitiesResponses = {
+    /**
+     * Successful Response
+     */
+    200: CiVulnerabilities;
+};
+
+export type CiVulnerabilitiesResponse = CiVulnerabilitiesResponses[keyof CiVulnerabilitiesResponses];
 
 export type ListClassesData = {
     body?: never;

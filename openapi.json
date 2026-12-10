@@ -1798,6 +1798,85 @@
         "title": "CiSources",
         "type": "object"
       },
+      "CiVulnerabilities": {
+        "description": "The vulnerabilities of one item, and with `include=dependencies` of what it depends on.",
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "dependencies": {
+            "title": "Dependencies",
+            "type": "boolean"
+          },
+          "feeds": {
+            "items": {
+              "$ref": "#/components/schemas/FeedDate"
+            },
+            "title": "Feeds",
+            "type": "array"
+          },
+          "hidden_dependencies": {
+            "description": "Items it depends on that belong to organizations you may not read: counted, never read",
+            "title": "Hidden Dependencies",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Exposure"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "open": {
+            "description": "Open exposures in the answer (all pages)",
+            "title": "Open",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "closed",
+              "all"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "to_check": {
+            "description": "Of them, exposures to check",
+            "title": "To Check",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ci_id",
+          "dependencies",
+          "state",
+          "hidden_dependencies",
+          "open",
+          "to_check",
+          "total",
+          "limit",
+          "offset",
+          "feeds",
+          "items"
+        ],
+        "title": "CiVulnerabilities",
+        "type": "object"
+      },
       "Claim": {
         "description": "What one source says about one field of the item.",
         "properties": {
@@ -3039,6 +3118,232 @@
         "title": "EndOfSupportReport",
         "type": "object"
       },
+      "Exposure": {
+        "description": "A period in which an item has a vulnerability.",
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/ExposureItem"
+          },
+          "close_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fixed",
+                  "removed",
+                  "item_gone",
+                  "feed",
+                  "list_gone"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Reason"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "depth": {
+            "description": "0: the item itself; else how many steps of its dependencies away",
+            "title": "Depth",
+            "type": "integer"
+          },
+          "exact": {
+            "description": "False when every reason is a less exact match",
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "While it is open: the versions that make it",
+            "items": {
+              "$ref": "#/components/schemas/ExposureReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "to_check": {
+            "description": "The version cannot be compared with the feed: check it, it is not safe",
+            "title": "To Check",
+            "type": "boolean"
+          },
+          "vulnerability": {
+            "$ref": "#/components/schemas/VulnerabilityInfo"
+          }
+        },
+        "required": [
+          "id",
+          "ci",
+          "depth",
+          "vulnerability",
+          "opened_at",
+          "closed_at",
+          "close_reason",
+          "to_check",
+          "exact",
+          "reasons"
+        ],
+        "title": "Exposure",
+        "type": "object"
+      },
+      "ExposureItem": {
+        "properties": {
+          "class_code": {
+            "title": "Class Code",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class_code",
+          "class_label",
+          "organization_id",
+          "organization_name",
+          "criticality"
+        ],
+        "title": "ExposureItem",
+        "type": "object"
+      },
+      "ExposureReason": {
+        "description": "A version on a list of the item that a feed names.",
+        "properties": {
+          "exact": {
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "feed": {
+            "title": "Feed",
+            "type": "string"
+          },
+          "fixed_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first fixed version, when the feed gives it",
+            "title": "Fixed Version"
+          },
+          "list_id": {
+            "title": "List Id",
+            "type": "integer"
+          },
+          "purl": {
+            "title": "Purl",
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "affected",
+              "to_check"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the list gives the package with no version",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "purl",
+          "version",
+          "result",
+          "feed",
+          "fixed_version",
+          "exact",
+          "list_id",
+          "source",
+          "source_label"
+        ],
+        "title": "ExposureReason",
+        "type": "object"
+      },
       "Feed": {
         "description": "A vulnerability feed, read from the mirror.",
         "properties": {
@@ -3156,6 +3461,38 @@
           "last_import"
         ],
         "title": "Feed",
+        "type": "object"
+      },
+      "FeedDate": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "data_date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date of the data of its last successful import",
+            "title": "Data Date"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "data_date"
+        ],
+        "title": "FeedDate",
         "type": "object"
       },
       "FeedImport": {
@@ -12742,6 +13079,158 @@
         "title": "VersionCount",
         "type": "object"
       },
+      "VulnerabilityInfo": {
+        "properties": {
+          "code": {
+            "description": "The CVE id, or the id of an advisory that has no CVE",
+            "title": "Code",
+            "type": "string"
+          },
+          "cvss_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The CVSS 3.x base score; null for a CVSS 4.0 vector or none",
+            "title": "Cvss Score"
+          },
+          "cvss_vector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvss Vector"
+          },
+          "epss_percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epss Percentile"
+          },
+          "epss_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The probability of exploitation in the next 30 days (FIRST EPSS)",
+            "title": "Epss Score"
+          },
+          "kev_added": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Added to the CISA list of known exploited vulnerabilities on this day",
+            "title": "Kev Added"
+          },
+          "kev_due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Due"
+          },
+          "kev_ransomware": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Ransomware"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "withdrawn": {
+            "title": "Withdrawn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "summary",
+          "severity",
+          "cvss_score",
+          "cvss_vector",
+          "published",
+          "withdrawn",
+          "kev_added",
+          "kev_due",
+          "kev_ransomware",
+          "epss_score",
+          "epss_percentile"
+        ],
+        "title": "VulnerabilityInfo",
+        "type": "object"
+      },
       "WriteScope": {
         "properties": {
           "checked": {
@@ -15700,6 +16189,128 @@
         "summary": "Ci Sources",
         "tags": [
           "recon"
+        ]
+      }
+    },
+    "/cis/{ci_id}/vulnerabilities": {
+      "get": {
+        "description": "The vulnerabilities of the item: its exposures, known exploited first, then by EPSS and CVSS score, each with\nthe versions that make it and the first fixed version. With `include=dependencies`, also those of the items it\ndepends on that you may read; the others are only counted.",
+        "operationId": "ci_vulnerabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`dependencies`: also the vulnerabilities of the items this one depends on",
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "dependencies",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`dependencies`: also the vulnerabilities of the items this one depends on",
+              "title": "Include"
+            }
+          },
+          {
+            "description": "Open or closed exposures, or all",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "description": "Open or closed exposures, or all",
+              "enum": [
+                "open",
+                "closed",
+                "all"
+              ],
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiVulnerabilities"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or one outside the organizations you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Vulnerabilities",
+        "tags": [
+          "software",
+          "vulnerabilities"
         ]
       }
     },
