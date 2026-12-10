@@ -202,6 +202,9 @@ items come after 2.2 and before 2.4.
   "Import by hand" writes as the person, and the page "Import a CSV file
   with a column mapping"
   ([ADR 0033](adr/0033-reconciliation-mapped-csv-import-on-the-engine.md)).
+  Part 2 done in migration 0039: the JSON bundle loader, through
+  `POST /imports/bundle` and `python -m cairn.recon.load`
+  ([ADR 0034](adr/0034-reconciliation-json-bundle-loader.md)).
 - 4.5 A connector toolkit and the LDAP connector [Collector toolkit; Import
   people and teams from LDAP].
 - 4.6 vCenter connector (tested with `vcsim`) [Ready-made collectors].

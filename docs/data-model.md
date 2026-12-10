@@ -347,3 +347,12 @@ transaction, at most 20,000 records) or in batches. The seeded source
 with `manual` claims and change sets of origin `csv`. Its records are
 closed when the run ends. The old CSV import (`cmdb.import_cis`) is not
 changed.
+
+## The JSON bundle
+
+([ADR 0034](adr/0034-reconciliation-json-bundle-loader.md)). A bundle is
+one JSON file of items in Cairn's own field names, with their links by key.
+It loads as one run of a push source (records of the type `ci`, the
+identity mapping), through `POST /imports/bundle` or
+`python -m cairn.recon.load bundle.json`. A link to a key that is not in
+the bundle stops the load. Loading the same bundle again writes nothing.

@@ -205,3 +205,6 @@ PLAN_FILE_RUN = "select recon.plan_file_run(%(run)s::bigint)"
 
 # Every batch of an `atomic` run and its end, in the one transaction of the job (all or nothing).
 APPLY_ATOMIC = "select recon.apply_atomic(%(run)s::bigint)"
+
+# A JSON bundle as one run of its source (open, store the records, complete), checked by the API before.
+LOAD_BUNDLE = "select recon.load_bundle(%(code)s, %(full)s::boolean, %(records)s::jsonb)"
