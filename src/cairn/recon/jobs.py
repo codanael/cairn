@@ -26,7 +26,8 @@ as the actor.
 
 Records of people, teams and memberships (migration 0040) are not items: once the run may apply, and before its
 batches, they go to `party.sync_parties` in batches (`sync_party_batch`), as the source, with change sets of origin
-`sync`.
+`sync`. Records of software lists (`sbom`, `packages`, migration 0043) are not items either: after the people, and
+before the batches of items, they go to `vuln.load_record` one by one (`load_software_batch`), as the source.
 
 `recon.collect` (ADR 0035) runs the built-in connector of a source (`cairn.recon.collect`) with `DbSink`: it opens a
 run, sends the records and completes the run, which adds the job `recon.run`. The source names its secret; the worker
@@ -238,6 +239,28 @@ async def _sync_parties(ctx: JobContext, run_id: int, size: int) -> None:
             return
 
 
+async def _load_software(ctx: JobContext, run_id: int) -> None:
+    """Load the software lists (SBOMs, package lists) of the run with the vuln module, one record a transaction, as the
+    source."""
+    if not await ctx.fetch("recon software pending", store.SOFTWARE_PENDING, {"run": run_id}):
+        return
+    row = await ctx.fetch("recon apply info", store.RUN_APPLY_INFO, {"run": run_id})
+    info = _ApplyInfo.model_validate(row)
+    change = {
+        "actor": f"source:{info.source}",
+        "reason": f"Sync run {run_id}",
+        "request": info.uid,
+        "origin": "sync",
+        "subject": info.subject,
+        "roles": info.roles,
+    }
+    while await ctx.fetch("recon software pending", store.SOFTWARE_PENDING, {"run": run_id}):
+        async with ctx.transaction("begin_change", store.BEGIN_SYNC_CHANGE, change) as tx:
+            done = await tx.fetch("recon load software", store.LOAD_SOFTWARE_BATCH, {"run": run_id})
+        if not isinstance(done, dict) or not done.get("loaded"):
+            return
+
+
 @register("recon.run")
 async def run_sync(ctx: JobContext, payload: Payload) -> Result:
     """Map, match, plan and apply the run `run_id` (payload) as its source. Optional `batch_size` (default 1000)."""
@@ -257,6 +280,7 @@ async def run_sync(ctx: JobContext, payload: Payload) -> Result:
             state = await _plan(ctx, run_id, caller, size, payload)
         if state == "applying":
             await _sync_parties(ctx, run_id, size)
+            await _load_software(ctx, run_id)
             state = await _apply(ctx, run_id)
     except psycopg.Error as exc:
         # A batch refused even record by record, or a rule or right of the run itself: a retry gives the same answer.

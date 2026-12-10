@@ -927,6 +927,38 @@ export type ChangeSetRef = {
 };
 
 /**
+ * CiSoftware
+ *
+ * The software of one item: the lists that reach it, and a page of their components.
+ */
+export type CiSoftware = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Items
+     */
+    items: Array<SoftwareItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Lists
+     */
+    lists: Array<SoftwareList>;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * CiSources
  */
 export type CiSources = {
@@ -2364,6 +2396,106 @@ export type ImportRow = {
      * What is wrong with the row; empty when nothing is
      */
     messages: Array<string>;
+};
+
+/**
+ * Install
+ */
+export type Install = {
+    ci: InstallItem;
+    /**
+     * Direct
+     */
+    direct: boolean | null;
+    /**
+     * List Id
+     */
+    list_id: number;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+    /**
+     * To Check
+     *
+     * The version cannot be compared with `below`: check it, it is not safe
+     */
+    to_check: boolean;
+    /**
+     * Version
+     */
+    version: string | null;
+};
+
+/**
+ * InstallItem
+ */
+export type InstallItem = {
+    /**
+     * Class Code
+     */
+    class_code: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Criticality
+     */
+    criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id: string;
+    /**
+     * Organization Name
+     */
+    organization_name: string | null;
+};
+
+/**
+ * InstallPage
+ */
+export type InstallPage = {
+    /**
+     * Below
+     */
+    below: string | null;
+    /**
+     * Items
+     */
+    items: Array<Install>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    package: Package;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Version
+     *
+     * Without `below`: the version of the package URL, if it gives one
+     */
+    version: string | null;
 };
 
 /**
@@ -3848,6 +3980,133 @@ export type OwnerRulesIn = {
      * In order: the first rule that fits gives the owner
      */
     rules: Array<OwnerRuleIn>;
+};
+
+/**
+ * Package
+ */
+export type Package = {
+    /**
+     * Distro
+     */
+    distro: string;
+    /**
+     * Ecosystem
+     */
+    ecosystem: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Purl
+     *
+     * The package URL without version: the identity of the package
+     */
+    purl: string;
+    /**
+     * Scheme
+     *
+     * How its versions compare
+     */
+    scheme: 'semver' | 'maven' | 'pep440' | 'rpm' | 'generic';
+};
+
+/**
+ * PackageCount
+ */
+export type PackageCount = {
+    /**
+     * Distro
+     */
+    distro: string;
+    /**
+     * Ecosystem
+     */
+    ecosystem: string;
+    /**
+     * Items
+     *
+     * Items you may read that have it
+     */
+    items: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Purl
+     *
+     * The package URL without version: the identity of the package
+     */
+    purl: string;
+    /**
+     * Scheme
+     *
+     * How its versions compare
+     */
+    scheme: 'semver' | 'maven' | 'pep440' | 'rpm' | 'generic';
+    /**
+     * Versions
+     *
+     * Versions on items you may read
+     */
+    versions: number;
+};
+
+/**
+ * PackagePage
+ */
+export type PackagePage = {
+    /**
+     * Items
+     */
+    items: Array<PackageCount>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * PackageVersions
+ */
+export type PackageVersions = {
+    /**
+     * Items
+     *
+     * Items you may read that have the package
+     */
+    items: number;
+    /**
+     * No Version Items
+     *
+     * Of them, items where the source gives no version
+     */
+    no_version_items: number;
+    package: Package;
+    /**
+     * Versions
+     *
+     * In the order of the scheme; versions to check last
+     */
+    versions: Array<VersionCount>;
 };
 
 /**
@@ -5758,6 +6017,158 @@ export type SinglePointOfFailure = {
 };
 
 /**
+ * SoftwareItem
+ */
+export type SoftwareItem = {
+    /**
+     * Direct
+     *
+     * The main component depends on it directly; null when the SBOM does not say
+     */
+    direct: boolean | null;
+    /**
+     * Ecosystem
+     */
+    ecosystem: string | null;
+    /**
+     * Identified
+     *
+     * The component has a package URL that can be read
+     */
+    identified: boolean;
+    /**
+     * List Id
+     */
+    list_id: number;
+    /**
+     * Location
+     *
+     * Where it is, when the source says
+     */
+    location: string | null;
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Namespace
+     */
+    namespace: string | null;
+    /**
+     * Purl
+     *
+     * The package URL without version (the identity of the package)
+     */
+    purl: string | null;
+    /**
+     * Scope
+     */
+    scope: 'required' | 'optional' | 'excluded' | null;
+    /**
+     * Version
+     */
+    version: string | null;
+};
+
+/**
+ * SoftwareList
+ *
+ * What one source says is inside or on one subject (an SBOM, a package list).
+ */
+export type SoftwareList = {
+    /**
+     * Format
+     */
+    format: 'CycloneDX' | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Identified Count
+     *
+     * Of them, with a package URL that can be read
+     */
+    identified_count: number;
+    /**
+     * Item Count
+     *
+     * Components (or package URLs) given
+     */
+    item_count: number;
+    /**
+     * Kind
+     */
+    kind: 'sbom' | 'packages';
+    /**
+     * Received At
+     */
+    received_at: string;
+    /**
+     * Received By
+     */
+    received_by: string;
+    /**
+     * Run Id
+     *
+     * The run that delivered it (`GET /sync-runs?run_id=`)
+     */
+    run_id: number;
+    /**
+     * Serial
+     *
+     * The serial number of the SBOM
+     */
+    serial: string | null;
+    /**
+     * Source
+     *
+     * The code of the source, e.g. `sbom-upload`
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+    /**
+     * Spec Version
+     */
+    spec_version: string | null;
+    /**
+     * Subject Ci Id
+     *
+     * The item the list is about, when it is about an item
+     */
+    subject_ci_id: string | null;
+    /**
+     * Subject Hash
+     */
+    subject_hash: string | null;
+    /**
+     * Subject Hash Kind
+     *
+     * When the list is about an artifact: the kind of its hash
+     */
+    subject_hash_kind: 'image_digest' | 'file_sha256' | null;
+    /**
+     * Subject Name
+     *
+     * The main component of the SBOM
+     */
+    subject_name: string | null;
+    /**
+     * Subject Version
+     */
+    subject_version: string | null;
+    /**
+     * Unidentified Count
+     *
+     * Of them, without one: listed, never matched
+     */
+    unidentified_count: number;
+};
+
+/**
  * Source
  */
 export type Source = {
@@ -6528,6 +6939,108 @@ export type UniquenessRuleIn = {
 };
 
 /**
+ * UploadedList
+ */
+export type UploadedList = {
+    /**
+     * Changed
+     *
+     * False when the item already had this same file: nothing changed
+     */
+    changed: boolean;
+    /**
+     * Format
+     */
+    format: 'CycloneDX' | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Identified Count
+     *
+     * Of them, with a package URL that can be read
+     */
+    identified_count: number;
+    /**
+     * Item Count
+     *
+     * Components (or package URLs) given
+     */
+    item_count: number;
+    /**
+     * Kind
+     */
+    kind: 'sbom' | 'packages';
+    /**
+     * Received At
+     */
+    received_at: string;
+    /**
+     * Received By
+     */
+    received_by: string;
+    /**
+     * Run Id
+     *
+     * The run that delivered it (`GET /sync-runs?run_id=`)
+     */
+    run_id: number;
+    /**
+     * Serial
+     *
+     * The serial number of the SBOM
+     */
+    serial: string | null;
+    /**
+     * Source
+     *
+     * The code of the source, e.g. `sbom-upload`
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+    /**
+     * Spec Version
+     */
+    spec_version: string | null;
+    /**
+     * Subject Ci Id
+     *
+     * The item the list is about, when it is about an item
+     */
+    subject_ci_id: string | null;
+    /**
+     * Subject Hash
+     */
+    subject_hash: string | null;
+    /**
+     * Subject Hash Kind
+     *
+     * When the list is about an artifact: the kind of its hash
+     */
+    subject_hash_kind: 'image_digest' | 'file_sha256' | null;
+    /**
+     * Subject Name
+     *
+     * The main component of the SBOM
+     */
+    subject_name: string | null;
+    /**
+     * Subject Version
+     */
+    subject_version: string | null;
+    /**
+     * Unidentified Count
+     *
+     * Of them, without one: listed, never matched
+     */
+    unidentified_count: number;
+};
+
+/**
  * ValidationError
  */
 export type ValidationError = {
@@ -6604,6 +7117,26 @@ export type Version = {
      * Version
      */
     version: number;
+};
+
+/**
+ * VersionCount
+ */
+export type VersionCount = {
+    /**
+     * Items
+     */
+    items: number;
+    /**
+     * To Check
+     *
+     * The version cannot be read in the scheme of the package: it is never safe
+     */
+    to_check: boolean;
+    /**
+     * Version
+     */
+    version: string;
 };
 
 /**
@@ -8121,6 +8654,146 @@ export type RestoreCiResponses = {
 };
 
 export type RestoreCiResponse = RestoreCiResponses[keyof RestoreCiResponses];
+
+export type UploadSbomData = {
+    /**
+     * A CycloneDX SBOM, JSON, versions 1.4 to 1.6, at most 10 MiB and 50,000 components
+     */
+    body: {
+        [key: string]: unknown;
+    };
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/sbom';
+};
+
+export type UploadSbomErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * You may not update this item (class right `update` and write access to its organization)
+     */
+    403: unknown;
+    /**
+     * No such item, or one outside the organizations you may read
+     */
+    404: unknown;
+    /**
+     * The file is larger than 10 MiB
+     */
+    413: unknown;
+    /**
+     * The file is not a CycloneDX SBOM in JSON (1.4 to 1.6), it has too many components, or the item is deleted
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UploadSbomResponses = {
+    /**
+     * Successful Response
+     */
+    200: UploadedList;
+};
+
+export type UploadSbomResponse = UploadSbomResponses[keyof UploadSbomResponses];
+
+export type CiSoftwareData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: {
+        /**
+         * Q
+         *
+         * A part of the package URL or name
+         */
+        q?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/cis/{ci_id}/software';
+};
+
+export type CiSoftwareErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one outside the organizations you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiSoftwareError = CiSoftwareErrors[keyof CiSoftwareErrors];
+
+export type CiSoftwareResponses = {
+    /**
+     * Successful Response
+     */
+    200: CiSoftware;
+};
+
+export type CiSoftwareResponse = CiSoftwareResponses[keyof CiSoftwareResponses];
 
 export type CiSourcesData = {
     body?: never;
@@ -13420,6 +14093,172 @@ export type RightsHistoryResponses = {
 };
 
 export type RightsHistoryResponse = RightsHistoryResponses[keyof RightsHistoryResponses];
+
+export type ListSoftwareData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Q
+         *
+         * A part of the package URL or name
+         */
+        q?: string | null;
+        /**
+         * Ecosystem
+         *
+         * One package type, e.g. `maven`
+         */
+        ecosystem?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/software';
+};
+
+export type ListSoftwareErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListSoftwareError = ListSoftwareErrors[keyof ListSoftwareErrors];
+
+export type ListSoftwareResponses = {
+    /**
+     * Successful Response
+     */
+    200: PackagePage;
+};
+
+export type ListSoftwareResponse = ListSoftwareResponses[keyof ListSoftwareResponses];
+
+export type SoftwareInstallsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Purl
+         *
+         * A package URL, e.g. `pkg:maven/org.apache.logging.log4j/log4j-core`; its version, qualifiers and subpath do not name another package
+         */
+        purl: string;
+        /**
+         * Below
+         *
+         * Only the versions lower than this one (e.g. `2.15.0`); versions that cannot be compared are listed too, marked `to_check`
+         */
+        below?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/software/installs';
+};
+
+export type SoftwareInstallsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such package on the items you may read
+     */
+    404: unknown;
+    /**
+     * `below` cannot be read as a version
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SoftwareInstallsResponses = {
+    /**
+     * Successful Response
+     */
+    200: InstallPage;
+};
+
+export type SoftwareInstallsResponse = SoftwareInstallsResponses[keyof SoftwareInstallsResponses];
+
+export type SoftwareVersionsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Purl
+         *
+         * A package URL, e.g. `pkg:maven/org.apache.logging.log4j/log4j-core`; its version, qualifiers and subpath do not name another package
+         */
+        purl: string;
+    };
+    url: '/software/versions';
+};
+
+export type SoftwareVersionsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such package on the items you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SoftwareVersionsError = SoftwareVersionsErrors[keyof SoftwareVersionsErrors];
+
+export type SoftwareVersionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PackageVersions;
+};
+
+export type SoftwareVersionsResponse = SoftwareVersionsResponses[keyof SoftwareVersionsResponses];
 
 export type ListSourcesData = {
     body?: never;

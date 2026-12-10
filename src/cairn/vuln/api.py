@@ -1,0 +1,285 @@
+"""Public interface of the vuln module, step 2 (roadmap 5.1, part 2, ADR 0038): the software lists of items and the
+SBOM upload.
+
+An SBOM (CycloneDX JSON, 1.4 to 1.6) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
+document as the payload of one record and loads its components as the software list of the item. Push and connector
+sources send records of the types `sbom` and `packages` (docs/connectors.md); the engine loads them the same way. Reads
+follow the read scope: a package is listed only when the caller sees it on an item, and every count is a count of
+items the caller reads. Documents are data of the caller: they never go into logs, spans or error messages.
+"""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException, Query, Request, status
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
+
+from cairn.cmdb.api import Actor, Criticality, Origin, Reason, Ticket, change_of, session
+from cairn.vuln import sbom, store
+
+__all__ = ["router"]
+
+router = APIRouter(tags=["software"])
+
+_NO_ITEM = "No such item, or one outside the organizations you may read"
+_NO_PACKAGE = "No such package on the items you may read"
+_UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "You may not update this item (class right `update` and write access to its organization)"},
+    404: {"description": _NO_ITEM},
+    413: {"description": f"The file is larger than {sbom.MAX_BYTES // (1024 * 1024)} MiB"},
+    422: {
+        "description": "The file is not a CycloneDX SBOM in JSON (1.4 to 1.6), it has too many components, or the item"
+        " is deleted"
+    },
+}
+_SBOM_BODY: dict[str, object] = {
+    "requestBody": {
+        "required": True,
+        "content": {"application/json": {"schema": {"type": "object", "additionalProperties": True}}},
+        "description": (
+            f"A CycloneDX SBOM, JSON, versions 1.4 to 1.6, at most {sbom.MAX_BYTES // (1024 * 1024)} MiB and"
+            f" {sbom.MAX_COMPONENTS:,} components"
+        ),
+    }
+}
+
+Limit = Annotated[int, Query(ge=1, le=500)]
+Offset = Annotated[int, Query(ge=0, le=1_000_000)]
+Search = Annotated[str | None, Query(min_length=1, max_length=200, description="A part of the package URL or name")]
+Purl = Annotated[
+    str,
+    Query(
+        min_length=5,
+        max_length=4000,
+        description="A package URL, e.g. `pkg:maven/org.apache.logging.log4j/log4j-core`; its version, qualifiers"
+        " and subpath do not name another package",
+    ),
+]
+
+
+class SoftwareList(BaseModel):
+    """What one source says is inside or on one subject (an SBOM, a package list)."""
+
+    id: int
+    kind: Literal["sbom", "packages"]
+    source: str = Field(description="The code of the source, e.g. `sbom-upload`")
+    source_label: str
+    run_id: int = Field(description="The run that delivered it (`GET /sync-runs?run_id=`)")
+    subject_ci_id: uuid.UUID | None = Field(description="The item the list is about, when it is about an item")
+    subject_hash_kind: Literal["image_digest", "file_sha256"] | None = Field(
+        description="When the list is about an artifact: the kind of its hash"
+    )
+    subject_hash: str | None
+    subject_name: str | None = Field(description="The main component of the SBOM")
+    subject_version: str | None
+    format: Literal["CycloneDX"] | None
+    spec_version: str | None
+    serial: str | None = Field(description="The serial number of the SBOM")
+    item_count: int = Field(description="Components (or package URLs) given")
+    identified_count: int = Field(description="Of them, with a package URL that can be read")
+    unidentified_count: int = Field(description="Of them, without one: listed, never matched")
+    received_at: datetime
+    received_by: str
+
+
+class UploadedList(SoftwareList):
+    changed: bool = Field(description="False when the item already had this same file: nothing changed")
+
+
+class SoftwareItem(BaseModel):
+    list_id: int
+    identified: bool = Field(description="The component has a package URL that can be read")
+    purl: str | None = Field(description="The package URL without version (the identity of the package)")
+    ecosystem: str | None
+    namespace: str | None
+    name: str | None
+    version: str | None
+    direct: bool | None = Field(
+        description="The main component depends on it directly; null when the SBOM does not say"
+    )
+    scope: Literal["required", "optional", "excluded"] | None
+    location: str | None = Field(description="Where it is, when the source says")
+
+
+class CiSoftware(BaseModel):
+    """The software of one item: the lists that reach it, and a page of their components."""
+
+    ci_id: uuid.UUID
+    lists: list[SoftwareList]
+    total: int
+    limit: int
+    offset: int
+    items: list[SoftwareItem]
+
+
+class Package(BaseModel):
+    purl: str = Field(description="The package URL without version: the identity of the package")
+    ecosystem: str
+    namespace: str
+    name: str
+    distro: str
+    scheme: Literal["semver", "maven", "pep440", "rpm", "generic"] = Field(description="How its versions compare")
+
+
+class PackageCount(Package):
+    versions: int = Field(description="Versions on items you may read")
+    items: int = Field(description="Items you may read that have it")
+
+
+class PackagePage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[PackageCount]
+
+
+class VersionCount(BaseModel):
+    version: str
+    to_check: bool = Field(description="The version cannot be read in the scheme of the package: it is never safe")
+    items: int
+
+
+class PackageVersions(BaseModel):
+    package: Package
+    items: int = Field(description="Items you may read that have the package")
+    no_version_items: int = Field(description="Of them, items where the source gives no version")
+    versions: list[VersionCount] = Field(description="In the order of the scheme; versions to check last")
+
+
+class InstallItem(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_code: str
+    class_label: str
+    organization_id: uuid.UUID
+    organization_name: str | None
+    criticality: Criticality | None
+
+
+class Install(BaseModel):
+    ci: InstallItem
+    version: str | None
+    to_check: bool = Field(description="The version cannot be compared with `below`: check it, it is not safe")
+    list_id: int
+    direct: bool | None
+    source: str
+    source_label: str
+
+
+class InstallPage(BaseModel):
+    package: Package
+    below: str | None
+    version: str | None = Field(description="Without `below`: the version of the package URL, if it gives one")
+    total: int
+    limit: int
+    offset: int
+    items: list[Install]
+
+
+def _or_404(row: object | None, what: str) -> object:
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, what)
+    return row
+
+
+async def _read_file(request: Request) -> dict[str, object]:
+    """The body, read with a byte counter (413 as soon as it is over the limit, also for a chunked body), then checked
+    as a CycloneDX SBOM (422 with a plain message)."""
+    too_large = f"the file is larger than {sbom.MAX_BYTES // (1024 * 1024)} MiB"
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > sbom.MAX_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, too_large)
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > sbom.MAX_BYTES:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, too_large)
+    try:
+        return sbom.read_sbom(bytes(raw))
+    except sbom.SbomError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+
+
+@router.post("/cis/{ci_id}/sbom", operation_id="upload_sbom", openapi_extra=_SBOM_BODY, responses=_UPLOAD_ERRORS)
+async def upload_sbom(
+    ci_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> UploadedList:
+    """Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.6). It replaces the list this upload gave the item before;
+    the same file again changes nothing. Components without a package URL are kept and counted as not identified. You
+    need the right to update the item and write access to its organization."""
+    change = change_of(request, x_actor, x_reason, x_ticket, x_origin)
+    doc = await _read_file(request)
+    async with session(request, change) as s:
+        row = await s.fetch("upload sbom", store.UPLOAD_SBOM, {"ci": ci_id, "doc": Jsonb(doc)})
+    return UploadedList.model_validate(_or_404(row, "configuration item not found"))
+
+
+@router.get("/cis/{ci_id}/software", operation_id="ci_software", responses={404: {"description": _NO_ITEM}})
+async def ci_software(
+    ci_id: uuid.UUID, request: Request, q: Search = None, limit: Limit = 100, offset: Offset = 0
+) -> CiSoftware:
+    """The software of the item: the lists that reach it (its own SBOMs and package lists, and those of an image or a
+    file it holds), and a page of their components, identified first."""
+    async with session(request) as s:
+        row = await s.fetch("item software", store.CI_SOFTWARE, {"ci": ci_id, "q": q, "limit": limit, "offset": offset})
+    return CiSoftware.model_validate(_or_404(row, "configuration item not found"))
+
+
+@router.get("/software", operation_id="list_software")
+async def list_software(
+    request: Request,
+    q: Search = None,
+    ecosystem: Annotated[
+        str | None, Query(pattern=r"^[a-z][a-z0-9.+-]{0,49}$", description="One package type, e.g. `maven`")
+    ] = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> PackagePage:
+    """The packages on the items you may read, with how many versions and items have them."""
+    params = {"q": q, "ecosystem": ecosystem, "limit": limit, "offset": offset}
+    async with session(request) as s:
+        row = await s.fetch("list software", store.PACKAGES, params)
+    return PackagePage.model_validate(row)
+
+
+@router.get("/software/versions", operation_id="software_versions", responses={404: {"description": _NO_PACKAGE}})
+async def software_versions(request: Request, purl: Purl) -> PackageVersions:
+    """The versions of a package on the items you may read, in the order of its scheme, with the items of each."""
+    async with session(request) as s:
+        row = await s.fetch("software versions", store.VERSIONS, {"purl": purl})
+    return PackageVersions.model_validate(_or_404(row, "package not found"))
+
+
+@router.get(
+    "/software/installs",
+    operation_id="software_installs",
+    responses={404: {"description": _NO_PACKAGE}, 422: {"description": "`below` cannot be read as a version"}},
+)
+async def software_installs(
+    request: Request,
+    purl: Purl,
+    below: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=256,
+            description="Only the versions lower than this one (e.g. `2.15.0`); versions that cannot be compared are"
+            " listed too, marked `to_check`",
+        ),
+    ] = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> InstallPage:
+    """Where a package is: the items you may read that have it, with the version and the source. With `below`, only
+    the versions lower than it; without it, only the version of the package URL when it gives one."""
+    params = {"purl": purl, "below": below, "limit": limit, "offset": offset}
+    async with session(request) as s:
+        row = await s.fetch("software installs", store.INSTALLS, params)
+    return InstallPage.model_validate(_or_404(row, "package not found"))

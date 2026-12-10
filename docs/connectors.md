@@ -233,7 +233,43 @@ The third rule reads the label as the name or path of an organization. The
 platform, nodes, images and other namespaces get the organization of the
 source.
 
-## 8. Checklist
+## 8. Software lists (SBOMs and packages)
+
+A source can say what software an item has. Records of the types `sbom` and
+`packages` go to the `vuln` module: they do not use the mapping and never
+create an item. Decisions:
+[ADR 0038](adr/0038-software-lists-an-sbom-is-a-run-not-claims.md).
+
+| Type | Payload |
+|---|---|
+| `sbom` | `{"subject": ..., "bom": <a CycloneDX 1.4, 1.5 or 1.6 document in JSON>}` |
+| `packages` | `{"subject": ..., "packages": ["pkg:rpm/redhat/openssl@3.0.7-27.el9?distro=rhel-9", ...]}` |
+
+The subject is one of:
+
+- `{"identifiers": {"serial_number": "SN-1"}}`: the one item, among those
+  the source reads, that holds one of these identifiers;
+- `{"image_digest": "sha256:..."}` or `{"file_sha256": "..."}`: an
+  artifact. The list reaches every item that holds this hash as an
+  identifier, now or later.
+
+- One record is one full list: it replaces the list the source gave for the
+  same subject. The same document again changes nothing.
+- A subject that no item holds, or that several items hold, waits in the
+  review queue ("Records to review"). A person links it to an item or
+  ignores it. A list of an artifact is kept and reaches the items that get
+  the hash later.
+- Give each subject one record key: two records of one source for one
+  subject are "ambiguous".
+- A record that disappears from a full run loses its list after the missing
+  grace of the source.
+- The source needs the right to update items of the subject's class and
+  write access to its organization.
+- Limits: 50,000 components, components nested 32 levels at most.
+- People upload an SBOM on the item page: that is the built-in source
+  `sbom-upload`, not a connector.
+
+## 9. Checklist
 
 - The key of a record never changes.
 - `record_types` lists only the types you send in full.
