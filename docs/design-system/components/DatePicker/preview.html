@@ -1,0 +1,80 @@
+<!-- @dsCard group="Forms" height=470 subtitle="Type YYYY-MM-DD or pick in the calendar. Weeks start on Monday. Dates are UTC." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DatePicker — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }.p-hold { height: 400px; }
+</style>
+</head>
+<body>
+<div class="p-cols">
+  <div class="p-hold">
+    <div class="c-field">
+      <label class="c-field__label" for="d1">End of support</label>
+      <span class="c-datefield">
+        <input class="c-input" id="d1" inputmode="numeric" placeholder="YYYY-MM-DD" value="2026-12-15" aria-describedby="d1h">
+        <button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Choose date" aria-haspopup="dialog" aria-expanded="true" aria-controls="cal"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v4"/> <path d="M16 2v4"/> <rect width="18" height="18" x="3" y="4" rx="2"/> <path d="M3 10h18"/></svg></button>
+        <div class="c-calendar" id="cal" role="dialog" aria-modal="false" aria-label="Choose date">
+          <div class="c-calendar__head">
+            <button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" type="button" aria-label="Previous month" data-m="-1"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg></button>
+            <span class="c-calendar__month" aria-live="polite" id="cal-m"></span>
+            <button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" type="button" aria-label="Next month" data-m="1"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></button>
+          </div>
+          <table role="grid" aria-labelledby="cal-m"><thead><tr><th scope="col" abbr="Monday">Mo</th><th scope="col" abbr="Tuesday">Tu</th><th scope="col" abbr="Wednesday">We</th><th scope="col" abbr="Thursday">Th</th><th scope="col" abbr="Friday">Fr</th><th scope="col" abbr="Saturday">Sa</th><th scope="col" abbr="Sunday">Su</th></tr></thead><tbody id="cal-b"></tbody></table>
+          <div class="c-calendar__foot"><button class="c-link" type="button" id="cal-today">Today</button><span>UTC</span></div>
+        </div>
+      </span>
+      <p class="c-field__hint" id="d1h">YYYY-MM-DD. Leave empty if the vendor has not said.</p>
+    </div>
+  </div>
+  <fieldset class="c-choices"><legend>Changes between (UTC)</legend>
+    <div class="c-date-range">
+      <div class="c-field"><label class="c-field__label" for="d2" style="font-weight:400">From</label><span class="c-datefield"><input class="c-input" id="d2" inputmode="numeric" value="2026-05-01"><button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Choose From date"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v4"/> <path d="M16 2v4"/> <rect width="18" height="18" x="3" y="4" rx="2"/> <path d="M3 10h18"/></svg></button></span></div>
+      <div class="c-field"><label class="c-field__label" for="d3" style="font-weight:400">To</label><span class="c-datefield"><input class="c-input" id="d3" inputmode="numeric" value="2026-04-01" aria-invalid="true" aria-describedby="d3e"><button class="c-btn c-btn--quiet c-btn--icon" type="button" aria-label="Choose To date"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v4"/> <path d="M16 2v4"/> <rect width="18" height="18" x="3" y="4" rx="2"/> <path d="M3 10h18"/></svg></button></span></div>
+    </div>
+    <p class="c-field__error" id="d3e"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg><span>Pick a To date after 2026-05-01.</span></p>
+  </fieldset>
+</div>
+<script>
+var input = document.getElementById('d1'), body = document.getElementById('cal-b'), label = document.getElementById('cal-m');
+var TODAY = '2026-12-09', MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+var view = new Date(Date.UTC(2026, 11, 1)), focusIso = input.value;
+function iso(d) { return d.toISOString().slice(0, 10); }
+function render() {
+  label.textContent = MONTHS[view.getUTCMonth()] + ' ' + view.getUTCFullYear();
+  var start = new Date(view); start.setUTCDate(1 - ((view.getUTCDay() + 6) % 7));
+  var html = '';
+  for (var w = 0; w < 6; w++) {
+    html += '<tr>';
+    for (var d = 0; d < 7; d++) {
+      var day = new Date(start); day.setUTCDate(start.getUTCDate() + w * 7 + d); var v = iso(day);
+      html += '<td><button type="button" class="c-calendar__day' + (day.getUTCMonth() !== view.getUTCMonth() ? ' is-outside' : '') + '" data-d="' + v + '"' +
+        (v === TODAY ? ' aria-current="date"' : '') + ' aria-selected="' + (v === input.value) + '" tabindex="' + (v === focusIso ? 0 : -1) + '" aria-label="' + v + '">' + day.getUTCDate() + '</button></td>';
+    }
+    html += '</tr>';
+  }
+  body.innerHTML = html;
+}
+function move(n, unit) {
+  var d = new Date(focusIso + 'T00:00:00Z');
+  if (unit === 'm') d.setUTCMonth(d.getUTCMonth() + n); else d.setUTCDate(d.getUTCDate() + n);
+  focusIso = iso(d); view = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); render();
+  body.querySelector('[data-d="' + focusIso + '"]').focus();
+}
+body.addEventListener('keydown', function (e) {
+  var k = { ArrowLeft: [-1], ArrowRight: [1], ArrowUp: [-7], ArrowDown: [7], PageUp: [-1, 'm'], PageDown: [1, 'm'] }[e.key];
+  if (k) { e.preventDefault(); move(k[0], k[1]); }
+});
+body.addEventListener('click', function (e) { var b = e.target.closest('[data-d]'); if (b) { input.value = focusIso = b.dataset.d; render(); input.focus(); } });
+document.querySelectorAll('[data-m]').forEach(function (b) { b.addEventListener('click', function () { view.setUTCMonth(view.getUTCMonth() + Number(b.dataset.m)); render(); }); });
+document.getElementById('cal-today').addEventListener('click', function () { input.value = focusIso = TODAY; render(); });
+render();
+</script>
+</body>
+</html>

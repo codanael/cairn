@@ -1,0 +1,31 @@
+<!-- @dsCard group="Charts" height=340 subtitle="Horizontal bars for long names. One colour, values at the bar end, hover and focus show the value." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BarChart — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<figure class="c-chart" style="max-width:640px"><figcaption><p class="c-chart__title" id="bc-t">Open CVE matches by business service</p><p class="c-chart__sub">Retail Banking and Insurance, as of 2026-12-09 15:00 UTC</p></figcaption><svg viewBox="0 0 640 224" role="img" aria-labelledby="bc-t"><line class="c-chart__grid" x1="136.0" x2="136.0" y1="4" y2="200"/><text class="c-chart__tick" x="136.0" y="218" text-anchor="middle">0</text><line class="c-chart__grid" x1="250.0" x2="250.0" y1="4" y2="200"/><text class="c-chart__tick" x="250.0" y="218" text-anchor="middle">4</text><line class="c-chart__grid" x1="364.0" x2="364.0" y1="4" y2="200"/><text class="c-chart__tick" x="364.0" y="218" text-anchor="middle">8</text><line class="c-chart__grid" x1="478.0" x2="478.0" y1="4" y2="200"/><text class="c-chart__tick" x="478.0" y="218" text-anchor="middle">12</text><line class="c-chart__grid" x1="592.0" x2="592.0" y1="4" y2="200"/><text class="c-chart__tick" x="592.0" y="218" text-anchor="middle">16</text><text class="c-chart__label" x="128" y="22" text-anchor="end">Payments</text><path class="c-chart__bar" d="M136,8 h397.0 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-397.0 z"/><text class="c-chart__label" x="541.0" y="22">14</text><rect class="c-chart__hit" x="0" y="2.0" width="640" height="32" tabindex="0" data-tip="Payments: 14 open CVE matches" aria-label="Payments: 14"/><text class="c-chart__label" x="128" y="54" text-anchor="end">Customer portal</text><path class="c-chart__bar" d="M136,40 h254.5 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-254.5 z"/><text class="c-chart__label" x="398.5" y="54">9</text><rect class="c-chart__hit" x="0" y="34.0" width="640" height="32" tabindex="0" data-tip="Customer portal: 9 open CVE matches" aria-label="Customer portal: 9"/><text class="c-chart__label" x="128" y="86" text-anchor="end">Billing</text><path class="c-chart__bar" d="M136,72 h197.5 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-197.5 z"/><text class="c-chart__label" x="341.5" y="86">7</text><rect class="c-chart__hit" x="0" y="66.0" width="640" height="32" tabindex="0" data-tip="Billing: 7 open CVE matches" aria-label="Billing: 7"/><text class="c-chart__label" x="128" y="118" text-anchor="end">Claims</text><path class="c-chart__bar" d="M136,104 h112.0 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-112.0 z"/><text class="c-chart__label" x="256.0" y="118">4</text><rect class="c-chart__hit" x="0" y="98.0" width="640" height="32" tabindex="0" data-tip="Claims: 4 open CVE matches" aria-label="Claims: 4"/><text class="c-chart__label" x="128" y="150" text-anchor="end">HR self-service</text><path class="c-chart__bar" d="M136,136 h55.0 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-55.0 z"/><text class="c-chart__label" x="199.0" y="150">2</text><rect class="c-chart__hit" x="0" y="130.0" width="640" height="32" tabindex="0" data-tip="HR self-service: 2 open CVE matches" aria-label="HR self-service: 2"/><text class="c-chart__label" x="128" y="182" text-anchor="end">Intranet</text><path class="c-chart__bar" d="M136,168 h26.5 a2,2 0 0 1 2,2 v16 a2,2 0 0 1 -2,2 h-26.5 z"/><text class="c-chart__label" x="170.5" y="182">1</text><rect class="c-chart__hit" x="0" y="162.0" width="640" height="32" tabindex="0" data-tip="Intranet: 1 open CVE matches" aria-label="Intranet: 1"/><line class="c-chart__axis" x1="136" x2="136" y1="4" y2="200"/></svg><div class="c-chart__tip" hidden></div><details class="c-chart-table"><summary>Show as table</summary><table class="c-table" style="margin-top:8px"><caption class="u-sr-only">Open CVE matches by business service</caption><thead><tr><th>Business service</th><th class="is-num">Open CVE matches</th></tr></thead><tbody><tr><td>Payments</td><td class="is-num">14</td></tr><tr><td>Customer portal</td><td class="is-num">9</td></tr><tr><td>Billing</td><td class="is-num">7</td></tr><tr><td>Claims</td><td class="is-num">4</td></tr><tr><td>HR self-service</td><td class="is-num">2</td></tr><tr><td>Intranet</td><td class="is-num">1</td></tr></tbody></table></details></figure>
+<script>
+document.querySelectorAll('.c-chart').forEach(function (c) {
+  var tip = c.querySelector('.c-chart__tip'), svg = c.querySelector('svg');
+  function show(el, x, y) { tip.textContent = el.getAttribute('data-tip'); tip.hidden = false; tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+  function pos(el) { var r = el.getBoundingClientRect(), b = c.getBoundingClientRect(); return [r.left - b.left + r.width / 2, r.top - b.top]; }
+  c.querySelectorAll('[data-tip]').forEach(function (el) {
+    el.addEventListener('mousemove', function (e) { var b = c.getBoundingClientRect(); show(el, e.clientX - b.left, e.clientY - b.top); });
+    el.addEventListener('focus', function () { var p = pos(el); show(el, p[0], p[1]); });
+    el.addEventListener('mouseleave', function () { tip.hidden = true; });
+    el.addEventListener('blur', function () { tip.hidden = true; });
+  });
+});
+</script>
+</body>
+</html>

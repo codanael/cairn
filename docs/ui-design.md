@@ -24,6 +24,11 @@ Do not change its words here. To change a rule for Cairn, add it to
   the end of support has passed and someone must act. "Ends soon" is a
   normal state, not a warning badge.
 - No emoji in the UI.
+- The design system in [design-system/](design-system/README.md) is the
+  reference for the coming UI overhaul: tokens, layout, components and
+  copy. It replaces the rule "keep the current base" above once the
+  overhaul starts. Until then, new screens keep the current base, and may
+  already follow the design system's copy and layout rules.
 - Copy names the user's task and data. It does not describe our stack,
   our API or how the data is stored.
 - Pages load on first use ([ADR 0023](adr/0023-ui-pages-load-on-first-use.md)).

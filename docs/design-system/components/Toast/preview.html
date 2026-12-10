@@ -1,0 +1,23 @@
+<!-- @dsCard group="Feedback" height=160 subtitle="A finished action. Polite live region, 6 s, stays while hovered or focused. Never for errors." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Toast — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }.p-hold { position: relative; height: 130px; } .p-hold .c-toast-region { position: absolute; }
+</style>
+</head>
+<body>
+<div class="p-hold">
+  <div class="c-toast-region" role="status" aria-live="polite">
+    <div class="c-toast"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <path d="m9 12 2 2 4-4"/></svg><span class="c-toast__text">Relationship added.</span><button class="c-btn c-btn--quiet c-btn--sm">Undo</button><button class="c-btn c-btn--quiet c-btn--icon c-btn--sm" aria-label="Dismiss"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></div>
+    <div class="c-toast"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <path d="m9 12 2 2 4-4"/></svg><span class="c-toast__text">1,204 rows imported from servers-paris-north.csv. <a class="c-link" href="#">See import</a></span></div>
+  </div>
+</div>
+</body>
+</html>

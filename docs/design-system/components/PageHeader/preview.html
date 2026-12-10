@@ -1,0 +1,46 @@
+<!-- @dsCard group="Layout" height=230 width=1280 subtitle="Breadcrumb, title, item facts, main and secondary actions, in-page views" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PageHeader — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<header class="c-page-header">
+  <nav class="c-breadcrumb" aria-label="Breadcrumb">
+    <ol><li><a href="#">Configuration items</a></li><li><a href="#">Databases</a></li><li><span aria-current="page">billing-db-prod-02</span></li></ol>
+  </nav>
+  <div class="c-page-header__row">
+    <div class="c-page-header__title">
+      <h1 class="t-page-title">billing-db-prod-02</h1>
+      <div class="c-page-header__meta">
+        <span>Database</span>
+        <span class="c-org">Retail Banking</span>
+        <span class="c-crit" data-level="4"><span class="c-crit__meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="c-crit__label">Critical</span></span>
+        <a class="c-pill" href="#"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg>2 CVE matches</a>
+      </div>
+    </div>
+    <div class="c-page-header__actions">
+      <button class="c-btn"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/> <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/> <rect x="6" y="14" width="12" height="8" rx="1"/></svg>Print</button>
+      <span class="c-menu-anchor"><button class="c-btn c-btn--icon" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="1"/> <circle cx="19" cy="12" r="1"/> <circle cx="5" cy="12" r="1"/></svg></button></span>
+      <button class="c-btn c-btn--primary"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/> <path d="m15 5 4 4"/></svg>Edit item</button>
+    </div>
+  </div>
+  <div class="c-tabs" role="tablist" aria-label="Item views">
+    <button class="c-tab" role="tab" aria-selected="true">Overview</button>
+    <button class="c-tab" role="tab" aria-selected="false" tabindex="-1">Relationships <span class="c-tab__count">18</span></button>
+    <button class="c-tab" role="tab" aria-selected="false" tabindex="-1">Impact <span class="c-tab__count">6</span></button>
+    <button class="c-tab" role="tab" aria-selected="false" tabindex="-1">Software <span class="c-tab__count">9</span></button>
+    <button class="c-tab" role="tab" aria-selected="false" tabindex="-1">Contacts <span class="c-tab__count">4</span></button>
+    <button class="c-tab" role="tab" aria-selected="false" tabindex="-1">History</button>
+  </div>
+</header>
+</body>
+</html>

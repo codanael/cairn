@@ -1,0 +1,22 @@
+<!-- @dsCard group="Feedback" height=280 subtitle="Says what is missing and offers one next action. No illustration." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EmptyState — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-cols">
+  <div class="c-empty"><h2 class="c-empty__title">No relationships yet</h2><p class="c-empty__text">Add what this database depends on and what uses it, so the impact of a CVE reaches the right business services.</p><button class="c-btn c-btn--primary"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/> <path d="M12 5v14"/></svg>Add relationship</button></div>
+  <div class="c-empty"><h2 class="c-empty__title">No CVE matches your items</h2><p class="c-empty__text">Checked 4,812 items against 214 CVEs published since 2026-12-01. Last check: 2026-12-09 15:00 UTC.</p><a class="c-btn" href="#">See all CVEs</a></div>
+  <div class="c-empty"><h2 class="c-empty__title">You cannot see items here yet</h2><p class="c-empty__text">Your account is not linked to an organization. Ask a Cairn administrator to give you access.</p><a class="c-btn" href="#">Find administrators</a></div>
+</div>
+</body>
+</html>

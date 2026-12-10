@@ -1,0 +1,39 @@
+<!-- @dsCard group="Data" height=380 subtitle="History of changes: who, when (UTC), origin, old value to new value" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timeline — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<ol class="c-timeline" aria-label="History">
+  <li><h3 class="c-timeline__day">2026-12-08</h3>
+    <ol class="c-timeline" role="list">
+      <li class="c-timeline__entry">
+        <div class="c-timeline__line"><a class="c-timeline__who" href="#">Marie Laurent</a><span>changed 2 values</span><span class="c-timeline__meta"><time datetime="2026-12-08T14:32Z">14:32 UTC</time> · in Cairn</span></div>
+        <ul class="c-timeline__changes">
+          <li class="c-change"><span class="c-change__field">Business criticality</span><span class="c-change__old">High</span><span class="c-change__arrow" aria-label="changed to">→</span><span class="c-change__new">Critical</span></li>
+          <li class="c-change"><span class="c-change__field">Owner</span><span class="c-change__empty">empty</span><span class="c-change__arrow" aria-label="changed to">→</span><span class="c-change__new"><a href="#">Marie Laurent</a></span></li>
+        </ul></li>
+      <li class="c-timeline__entry">
+        <div class="c-timeline__line"><span class="c-timeline__who">vCenter Paris North</span><span>changed 1 value</span><span class="c-timeline__meta"><time datetime="2026-12-08T03:00Z">03:00 UTC</time> · by sync</span></div>
+        <ul class="c-timeline__changes"><li class="c-change"><span class="c-change__field">Operating system</span><span class="c-change__old">Red Hat Enterprise Linux 9.3</span><span class="c-change__arrow" aria-label="changed to">→</span><span class="c-change__new">Red Hat Enterprise Linux 9.4</span></li></ul></li>
+    </ol></li>
+  <li><h3 class="c-timeline__day">2026-11-30</h3>
+    <ol class="c-timeline" role="list">
+      <li class="c-timeline__entry">
+        <div class="c-timeline__line"><a class="c-timeline__who" href="#">Karim Benali</a><span>added a relationship</span><span class="c-timeline__meta"><time datetime="2026-11-30T09:12Z">09:12 UTC</time> · from CSV import <a href="#">servers-paris-north.csv</a></span></div>
+        <ul class="c-timeline__changes"><li class="c-change"><span class="c-change__field">Depends on</span><span class="c-change__new"><a href="#">par1-vm-0412</a></span></li></ul></li>
+      <li class="c-timeline__entry">
+        <div class="c-timeline__line"><span class="c-timeline__who">ci-bot (API token)</span><span>created this item</span><span class="c-timeline__meta"><time datetime="2026-11-30T08:58Z">08:58 UTC</time> · through the API</span></div></li>
+    </ol></li>
+</ol>
+</body>
+</html>

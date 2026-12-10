@@ -1,0 +1,26 @@
+<!-- @dsCard group="Forms" height=170 subtitle="Native select for short fixed lists (up to about 12 options)" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Select — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-cols">
+  <div class="c-field"><label class="c-field__label" for="s1">Business criticality</label>
+    <span class="c-select-wrap"><select class="c-select" id="s1"><option>Low</option><option>Medium</option><option>High</option><option selected>Critical</option></select><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></div>
+  <div class="c-field"><label class="c-field__label" for="s2">Environment</label>
+    <span class="c-select-wrap"><select class="c-select" id="s2" aria-invalid="true" aria-describedby="s2e"><option value="">Choose an environment</option><option>Production</option><option>Test</option></select><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span>
+    <p class="c-field__error" id="s2e"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg><span>Choose an environment.</span></p></div>
+  <div class="c-field"><label class="c-field__label" for="s3">Datacenter</label>
+    <span class="c-select-wrap"><select class="c-select" id="s3" disabled><option>Paris North (DC1)</option></select><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></div>
+</div>
+</body>
+</html>

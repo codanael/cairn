@@ -1,0 +1,678 @@
+{
+  "manifestVersion": 3,
+  "name": "Cairn",
+  "namespace": "Cairn",
+  "files": [
+    "assets/Icons/README.md",
+    "assets/Logos/README.md",
+    "components/AppShell/README.md",
+    "components/Banner/README.md",
+    "components/BarChart/README.md",
+    "components/Breadcrumb/README.md",
+    "components/Button/README.md",
+    "components/Checkbox/README.md",
+    "components/Combobox/README.md",
+    "components/Criticality/README.md",
+    "components/DataTable/README.md",
+    "components/DatePicker/README.md",
+    "components/DetailLayout/README.md",
+    "components/Dialog/README.md",
+    "components/Diff/README.md",
+    "components/Drawer/README.md",
+    "components/EmptyState/README.md",
+    "components/EndOfSupport/README.md",
+    "components/FactList/README.md",
+    "components/Field/README.md",
+    "components/FileDrop/README.md",
+    "components/FilterBar/README.md",
+    "components/HiddenItem/README.md",
+    "components/Icons/README.md",
+    "components/ImpactGraph/README.md",
+    "components/InlineMessage/README.md",
+    "components/LineChart/README.md",
+    "components/Link/README.md",
+    "components/Loading/README.md",
+    "components/MarkdownEditor/README.md",
+    "components/Menu/README.md",
+    "components/MultiSelect/README.md",
+    "components/NumberTile/README.md",
+    "components/OrgTag/README.md",
+    "components/PageHeader/README.md",
+    "components/Pagination/README.md",
+    "components/Radio/README.md",
+    "components/Select/README.md",
+    "components/StackedBar/README.md",
+    "components/StatusPill/README.md",
+    "components/Switch/README.md",
+    "components/Tabs/README.md",
+    "components/TextField/README.md",
+    "components/Timeline/README.md",
+    "components/Toast/README.md",
+    "components/Tree/README.md",
+    "components/bundle.css",
+    "handoff.md",
+    "handoff/tokens.css",
+    "layout.md",
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [
+    {
+      "name": "AppShell",
+      "group": "Layout",
+      "summary": "The frame of every Cairn page: side navigation in groups on the left, a top bar with global search, organization scope and user menu, and the page in .c-main."
+    },
+    {
+      "name": "Banner",
+      "group": "Feedback",
+      "summary": "A state of the whole page or app, full width under the top bar: viewing the CMDB as of a past date, a failed sync that makes data stale, planned maintenance."
+    },
+    {
+      "name": "BarChart",
+      "group": "Charts",
+      "summary": "Compares a count across categories, such as open CVE matches per business service."
+    },
+    {
+      "name": "Breadcrumb",
+      "group": "Navigation",
+      "summary": "Shows where the page sits and lets people go up one level; above the page title."
+    },
+    {
+      "name": "Button",
+      "group": "Actions",
+      "summary": "A button does one thing on this page; its label is a verb: \"Save\", \"Add relationship\", \"Delete item\"."
+    },
+    {
+      "name": "Checkbox",
+      "group": "Forms",
+      "summary": "An on/off choice that takes effect when the form is saved, or a selection (table rows)."
+    },
+    {
+      "name": "Combobox",
+      "group": "Forms",
+      "summary": "Pick one item, person, team or organization from thousands by typing part of its name."
+    },
+    {
+      "name": "Criticality",
+      "group": "Status",
+      "summary": "Business criticality of an item or service: Low, Medium, High, Critical."
+    },
+    {
+      "name": "DataTable",
+      "group": "Data",
+      "summary": "The main way to read Cairn: lists of items, relationships, CVEs, jobs."
+    },
+    {
+      "name": "DatePicker",
+      "group": "Forms",
+      "summary": "A date typed as YYYY-MM-DD or picked in a calendar."
+    },
+    {
+      "name": "DetailLayout",
+      "group": "Layout",
+      "summary": "Two columns for an item page: the main column for content people read and edit, a side column (side-column, 320 px) for the facts people look for first."
+    },
+    {
+      "name": "Dialog",
+      "group": "Overlays",
+      "summary": "Stops the page for a decision that needs attention: confirm a delete, a bulk change, a form too small for its own page."
+    },
+    {
+      "name": "Diff",
+      "group": "Data",
+      "summary": "Old and new versions of one long value side by side, for descriptions and notes in the history."
+    },
+    {
+      "name": "Drawer",
+      "group": "Overlays",
+      "summary": "A panel from the right for a side task that keeps the page in view: where a value comes from, quick edit of a few fields, a row's details from a table."
+    },
+    {
+      "name": "EmptyState",
+      "group": "Feedback",
+      "summary": "Says what is missing and offers the one next action."
+    },
+    {
+      "name": "EndOfSupport",
+      "group": "Status",
+      "summary": "Whether the vendor still supports a product version, as plain text with the date."
+    },
+    {
+      "name": "FactList",
+      "group": "Data",
+      "summary": "Label and value pairs: the facts and attributes of an item, grouped under small headings."
+    },
+    {
+      "name": "Field",
+      "group": "Forms",
+      "summary": "The layout around every input: label, required mark, hint, error, and read-only value; plus form sections and the action bar."
+    },
+    {
+      "name": "FileDrop",
+      "group": "Forms",
+      "summary": "Import a file (CSV of items, a certificate) by dropping it or choosing it."
+    },
+    {
+      "name": "FilterBar",
+      "group": "Data",
+      "summary": "Narrows a list: a search field, one chip per active filter, \"Add filter\", \"Clear all\"."
+    },
+    {
+      "name": "HiddenItem",
+      "group": "Status",
+      "summary": "Stands for an item of another organization that the person may not see, so counts and graphs stay true without leaking names."
+    },
+    {
+      "name": "Icons",
+      "group": "Foundations",
+      "summary": "31 single-weight icons from Lucide (lucide-static 0.460.0, ISC license), inlined as SVG with stroke=\"currentColor\", so they take the text colour."
+    },
+    {
+      "name": "ImpactGraph",
+      "group": "Charts",
+      "summary": "Shows which items and business services depend on an item, so people see how far a CVE reaches."
+    },
+    {
+      "name": "InlineMessage",
+      "group": "Feedback",
+      "summary": "A message inside the content, next to what it is about: info, warning, error, success."
+    },
+    {
+      "name": "LineChart",
+      "group": "Charts",
+      "summary": "Shows how a count changes over weeks or months: exposed items, open CVEs, items past end of support."
+    },
+    {
+      "name": "Link",
+      "group": "Navigation",
+      "summary": "Links go to another page or item; they are always underlined and in text-link."
+    },
+    {
+      "name": "Loading",
+      "group": "Feedback",
+      "summary": "Skeletons for content with a known shape (tables, fact lists), a spinner with words for the rest."
+    },
+    {
+      "name": "MarkdownEditor",
+      "group": "Forms",
+      "summary": "Long descriptions and notes with light formatting: a Write view (the text area) and a Preview view."
+    },
+    {
+      "name": "Menu",
+      "group": "Overlays",
+      "summary": "A short list of actions behind a button: \"More actions\" on a page or row, the user menu, \"Add filter\"."
+    },
+    {
+      "name": "MultiSelect",
+      "group": "Forms",
+      "summary": "Pick several values (organizations, classes, teams) shown as chips inside the field."
+    },
+    {
+      "name": "NumberTile",
+      "group": "Charts",
+      "summary": "A headline number with a short label and its change in words: the top of an overview page or report."
+    },
+    {
+      "name": "OrgTag",
+      "group": "Status",
+      "summary": "Names the business unit an item belongs to, where people see items of several organizations."
+    },
+    {
+      "name": "PageHeader",
+      "group": "Layout",
+      "summary": "The top of every page: breadcrumb, title, the item's key facts, page actions, and the in-page views (tabs) when the page has several."
+    },
+    {
+      "name": "Pagination",
+      "group": "Navigation",
+      "summary": "Moves through long lists a page at a time; under the table, with the range and the page size."
+    },
+    {
+      "name": "Radio",
+      "group": "Forms",
+      "summary": "One choice among 2–5 visible options."
+    },
+    {
+      "name": "Select",
+      "group": "Forms",
+      "summary": "The browser's own select, for short fixed lists (up to about 12 options): criticality, environment, page size."
+    },
+    {
+      "name": "StackedBar",
+      "group": "Charts",
+      "summary": "Shows parts of a whole across groups: exposed items by criticality per organization."
+    },
+    {
+      "name": "StatusPill",
+      "group": "Status",
+      "summary": "Marks a state that needs someone to act: a CVE match, a failed sync, a job in error, an item without owner."
+    },
+    {
+      "name": "Switch",
+      "group": "Forms",
+      "summary": "A setting that applies at once, such as \"Include shared IT infrastructure\" in a view."
+    },
+    {
+      "name": "Tabs",
+      "group": "Navigation",
+      "summary": "Switch between views of the same item or page without leaving it: Overview, Relationships, Impact, Software, Contacts, History."
+    },
+    {
+      "name": "TextField",
+      "group": "Forms",
+      "summary": "Free text: names, hostnames, versions, notes."
+    },
+    {
+      "name": "Timeline",
+      "group": "Data",
+      "summary": "Every change to an item, newest first: who, when (UTC), from where, and each value from old to new."
+    },
+    {
+      "name": "Toast",
+      "group": "Feedback",
+      "summary": "Confirms an action that finished: \"Relationship added.\", \"1,204 rows imported.\""
+    },
+    {
+      "name": "Tree",
+      "group": "Data",
+      "summary": "Hierarchies people expand and collapse: organizations, locations, the class tree."
+    }
+  ],
+  "assetGroups": [
+    {
+      "name": "Logos",
+      "tile": "l",
+      "order": [
+        "cairn-mark.svg",
+        "cairn-mark-on-dark.svg",
+        "cairn-mark-black.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Logos/cairn-mark.svg",
+          "id": "c670b29f884ab05e6e421ef1c7b873ce"
+        },
+        {
+          "path": "assets/Logos/cairn-mark-on-dark.svg",
+          "id": "83c094ee31f7996d1e048b76b9aeed28"
+        },
+        {
+          "path": "assets/Logos/cairn-mark-black.svg",
+          "id": "978012cfb870991dee16bc0befa8a3fb"
+        }
+      ]
+    },
+    {
+      "name": "Icons",
+      "tile": "s",
+      "order": [
+        "search.svg",
+        "chevron-down.svg",
+        "chevron-right.svg",
+        "chevron-left.svg",
+        "x.svg",
+        "plus.svg",
+        "check.svg",
+        "minus.svg",
+        "ellipsis.svg",
+        "arrow-up.svg",
+        "arrow-down.svg",
+        "arrow-up-down.svg",
+        "columns-3.svg",
+        "triangle-alert.svg",
+        "circle-alert.svg",
+        "info.svg",
+        "circle-check.svg",
+        "calendar.svg",
+        "upload.svg",
+        "eye-off.svg",
+        "lock.svg",
+        "printer.svg",
+        "download.svg",
+        "pencil.svg",
+        "trash-2.svg",
+        "copy.svg",
+        "external-link.svg",
+        "panel-left.svg",
+        "building-2.svg",
+        "circle-user.svg",
+        "menu.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Icons/search.svg",
+          "id": "d87f12627673e20d2ebd2674441c4c71"
+        },
+        {
+          "path": "assets/Icons/chevron-down.svg",
+          "id": "5e0bd25088b6a68ae8817bc38747c03d"
+        },
+        {
+          "path": "assets/Icons/chevron-right.svg",
+          "id": "4dd0aea55ae934a5d0488402efb88ed8"
+        },
+        {
+          "path": "assets/Icons/chevron-left.svg",
+          "id": "228fc74e9d4d4d4fcff6d3db53ca59ba"
+        },
+        {
+          "path": "assets/Icons/x.svg",
+          "id": "baf58917f7e020b87c00ea5aaa2ace37"
+        },
+        {
+          "path": "assets/Icons/plus.svg",
+          "id": "161e4c658a44a4f03dffa28625d87c94"
+        },
+        {
+          "path": "assets/Icons/check.svg",
+          "id": "78d53147cfdfa2207f648b5718cfb98d"
+        },
+        {
+          "path": "assets/Icons/minus.svg",
+          "id": "61a6b673d373c919b39c9f82a4714ed1"
+        },
+        {
+          "path": "assets/Icons/ellipsis.svg",
+          "id": "4d186a29fc714416941a3ee38cb2e1d1"
+        },
+        {
+          "path": "assets/Icons/arrow-up.svg",
+          "id": "61749f9fab1f471100abe72be1517991"
+        },
+        {
+          "path": "assets/Icons/arrow-down.svg",
+          "id": "5b0aa3afefd66634650830cf2fb97e79"
+        },
+        {
+          "path": "assets/Icons/arrow-up-down.svg",
+          "id": "96c6bce7a31f5c6da3cf45a75d8d35a9"
+        },
+        {
+          "path": "assets/Icons/columns-3.svg",
+          "id": "9b7c8c01c855d7eea60d5a41c175f724"
+        },
+        {
+          "path": "assets/Icons/triangle-alert.svg",
+          "id": "5a245abb1d750810650470d8c2fc6d67"
+        },
+        {
+          "path": "assets/Icons/circle-alert.svg",
+          "id": "2fffc95eb3b68f41f1ebe8dea33bbe00"
+        },
+        {
+          "path": "assets/Icons/info.svg",
+          "id": "bdc85abadf22878fcc052c3a6ad57c46"
+        },
+        {
+          "path": "assets/Icons/circle-check.svg",
+          "id": "ac19592e51bd38d5c6aaebf640a08d6d"
+        },
+        {
+          "path": "assets/Icons/calendar.svg",
+          "id": "0f7ce7340d37cc7b37c329802753a2e2"
+        },
+        {
+          "path": "assets/Icons/upload.svg",
+          "id": "4368acccd457afa3400145cbe672f6f4"
+        },
+        {
+          "path": "assets/Icons/eye-off.svg",
+          "id": "f0e88515c0dd432639d50b1b2fd799ad"
+        },
+        {
+          "path": "assets/Icons/lock.svg",
+          "id": "54e07462c4e27b632abbc36240dcf7a7"
+        },
+        {
+          "path": "assets/Icons/printer.svg",
+          "id": "9d65d2112a51798e152a22b3e95923fa"
+        },
+        {
+          "path": "assets/Icons/download.svg",
+          "id": "99fe1ec43c41b1782fd91204cf09cf11"
+        },
+        {
+          "path": "assets/Icons/pencil.svg",
+          "id": "db4c6c64e428f11734a8c0fab1d1b6c1"
+        },
+        {
+          "path": "assets/Icons/trash-2.svg",
+          "id": "f7c9bc444b5283470ed3b7119adaf1de"
+        },
+        {
+          "path": "assets/Icons/copy.svg",
+          "id": "443f995b8c64683d441377b57c3a4c48"
+        },
+        {
+          "path": "assets/Icons/external-link.svg",
+          "id": "766802b9536556fd24bdfb958751e541"
+        },
+        {
+          "path": "assets/Icons/panel-left.svg",
+          "id": "41d50276c2f470dc678b8186e81555c4"
+        },
+        {
+          "path": "assets/Icons/building-2.svg",
+          "id": "13700f9b7cc9543eacb4d78882a35fc9"
+        },
+        {
+          "path": "assets/Icons/circle-user.svg",
+          "id": "86f4f13a2082011e46571e517922b468"
+        },
+        {
+          "path": "assets/Icons/menu.svg",
+          "id": "c79eb9b0ad1aca57c0287940c2df8592"
+        }
+      ]
+    }
+  ],
+  "storage": {
+    "files": {
+      "assets/Icons/arrow-down.svg": {
+        "store": "blob",
+        "id": "5b0aa3afefd66634650830cf2fb97e79",
+        "bytes": 246,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/arrow-up-down.svg": {
+        "store": "blob",
+        "id": "96c6bce7a31f5c6da3cf45a75d8d35a9",
+        "bytes": 303,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/arrow-up.svg": {
+        "store": "blob",
+        "id": "61749f9fab1f471100abe72be1517991",
+        "bytes": 245,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/building-2.svg": {
+        "store": "blob",
+        "id": "13700f9b7cc9543eacb4d78882a35fc9",
+        "bytes": 470,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/calendar.svg": {
+        "store": "blob",
+        "id": "0f7ce7340d37cc7b37c329802753a2e2",
+        "bytes": 320,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/check.svg": {
+        "store": "blob",
+        "id": "78d53147cfdfa2207f648b5718cfb98d",
+        "bytes": 220,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/chevron-down.svg": {
+        "store": "blob",
+        "id": "5e0bd25088b6a68ae8817bc38747c03d",
+        "bytes": 217,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/chevron-left.svg": {
+        "store": "blob",
+        "id": "228fc74e9d4d4d4fcff6d3db53ca59ba",
+        "bytes": 219,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/chevron-right.svg": {
+        "store": "blob",
+        "id": "4dd0aea55ae934a5d0488402efb88ed8",
+        "bytes": 218,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/circle-alert.svg": {
+        "store": "blob",
+        "id": "2fffc95eb3b68f41f1ebe8dea33bbe00",
+        "bytes": 321,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/circle-check.svg": {
+        "store": "blob",
+        "id": "ac19592e51bd38d5c6aaebf640a08d6d",
+        "bytes": 259,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/circle-user.svg": {
+        "store": "blob",
+        "id": "86f4f13a2082011e46571e517922b468",
+        "bytes": 334,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/columns-3.svg": {
+        "store": "blob",
+        "id": "9b7c8c01c855d7eea60d5a41c175f724",
+        "bytes": 295,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/copy.svg": {
+        "store": "blob",
+        "id": "443f995b8c64683d441377b57c3a4c48",
+        "bytes": 323,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/download.svg": {
+        "store": "blob",
+        "id": "99fe1ec43c41b1782fd91204cf09cf11",
+        "bytes": 339,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/ellipsis.svg": {
+        "store": "blob",
+        "id": "4d186a29fc714416941a3ee38cb2e1d1",
+        "bytes": 305,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/external-link.svg": {
+        "store": "blob",
+        "id": "766802b9536556fd24bdfb958751e541",
+        "bytes": 319,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/eye-off.svg": {
+        "store": "blob",
+        "id": "f0e88515c0dd432639d50b1b2fd799ad",
+        "bytes": 494,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/info.svg": {
+        "store": "blob",
+        "id": "bdc85abadf22878fcc052c3a6ad57c46",
+        "bytes": 283,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/lock.svg": {
+        "store": "blob",
+        "id": "54e07462c4e27b632abbc36240dcf7a7",
+        "bytes": 293,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/menu.svg": {
+        "store": "blob",
+        "id": "c79eb9b0ad1aca57c0287940c2df8592",
+        "bytes": 319,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/minus.svg": {
+        "store": "blob",
+        "id": "61a6b673d373c919b39c9f82a4714ed1",
+        "bytes": 213,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/panel-left.svg": {
+        "store": "blob",
+        "id": "41d50276c2f470dc678b8186e81555c4",
+        "bytes": 268,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/pencil.svg": {
+        "store": "blob",
+        "id": "db4c6c64e428f11734a8c0fab1d1b6c1",
+        "bytes": 361,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/plus.svg": {
+        "store": "blob",
+        "id": "161e4c658a44a4f03dffa28625d87c94",
+        "bytes": 240,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/printer.svg": {
+        "store": "blob",
+        "id": "9d65d2112a51798e152a22b3e95923fa",
+        "bytes": 393,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/search.svg": {
+        "store": "blob",
+        "id": "d87f12627673e20d2ebd2674441c4c71",
+        "bytes": 259,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/trash-2.svg": {
+        "store": "blob",
+        "id": "f7c9bc444b5283470ed3b7119adaf1de",
+        "bytes": 413,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/triangle-alert.svg": {
+        "store": "blob",
+        "id": "5a245abb1d750810650470d8c2fc6d67",
+        "bytes": 332,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/upload.svg": {
+        "store": "blob",
+        "id": "4368acccd457afa3400145cbe672f6f4",
+        "bytes": 336,
+        "type": "image/svg+xml"
+      },
+      "assets/Icons/x.svg": {
+        "store": "blob",
+        "id": "baf58917f7e020b87c00ea5aaa2ace37",
+        "bytes": 244,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/cairn-mark-black.svg": {
+        "store": "blob",
+        "id": "978012cfb870991dee16bc0befa8a3fb",
+        "bytes": 322,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/cairn-mark-on-dark.svg": {
+        "store": "blob",
+        "id": "83c094ee31f7996d1e048b76b9aeed28",
+        "bytes": 322,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/cairn-mark.svg": {
+        "store": "blob",
+        "id": "c670b29f884ab05e6e421ef1c7b873ce",
+        "bytes": 322,
+        "type": "image/svg+xml"
+      }
+    },
+    "blobBytesUsed": 10367
+  }
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign-in states</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a343f912047715b419efc0a1fb47e5f6">
+<link rel="stylesheet" href="/_blob/a1b8b44077fc8185a1cff60543919449">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.c-table{overflow:clip}
+
+</style>
+</helmet>
+<div data-theme="{{theme}}" style="width:1280px;box-sizing:border-box;padding:32px;background:var(--bg-surface);color:var(--text);font-family:var(--font-sans);display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:32px">
+<section aria-label="Signing in" style="display:flex;flex-direction:column;gap:8px">
+<p class="u-muted" style="margin:0;font-size:13px">Signing in</p>
+<div style="height:380px;display:grid;place-items:center;background:var(--bg-app);border:1px solid var(--border);border-radius:6px">
+<div style="width:400px;box-sizing:border-box;padding:32px;background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;display:flex;flex-direction:column;gap:12px">
+<p style="margin:0;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--text-strong)"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:var(--accent)" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</p>
+<h1 class="t-section-title">Signing in…</h1><p class="c-loading" role="status" style="padding:0"><span class="c-spinner" aria-hidden="true"></span>Checking your account with your company sign-in.</p>
+</div></div></section>
+<section aria-label="Signed out" style="display:flex;flex-direction:column;gap:8px">
+<p class="u-muted" style="margin:0;font-size:13px">Signed out</p>
+<div style="height:380px;display:grid;place-items:center;background:var(--bg-app);border:1px solid var(--border);border-radius:6px">
+<div style="width:400px;box-sizing:border-box;padding:32px;background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;display:flex;flex-direction:column;gap:12px">
+<p style="margin:0;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--text-strong)"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:var(--accent)" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</p>
+<h1 class="t-section-title">You are signed out</h1><p class="u-muted" style="margin:0">On a shared computer, close the browser too.</p><a class="c-btn c-btn--primary" href="#" style="align-self:flex-start">Sign in</a>
+</div></div></section>
+<section aria-label="Signed in, no role" style="display:flex;flex-direction:column;gap:8px">
+<p class="u-muted" style="margin:0;font-size:13px">Signed in, no role</p>
+<div style="height:380px;display:grid;place-items:center;background:var(--bg-app);border:1px solid var(--border);border-radius:6px">
+<div style="width:400px;box-sizing:border-box;padding:32px;background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;display:flex;flex-direction:column;gap:12px">
+<p style="margin:0;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--text-strong)"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:var(--accent)" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</p>
+<h1 class="t-section-title">You have no role in Cairn</h1><p style="margin:0">You are signed in as <strong>claire.dubois@bank.example</strong>, but nobody has given you access yet.</p><p class="u-muted" style="margin:0">Ask a Cairn administrator to give you a role, then sign in again.</p><div class="c-actions"><a class="c-btn" href="#">Email the administrators</a><button class="c-btn c-btn--quiet">Sign out</button></div>
+</div></div></section>
+<section aria-label="Sign-in error" style="display:flex;flex-direction:column;gap:8px">
+<p class="u-muted" style="margin:0;font-size:13px">Sign-in error</p>
+<div style="height:380px;display:grid;place-items:center;background:var(--bg-app);border:1px solid var(--border);border-radius:6px">
+<div style="width:400px;box-sizing:border-box;padding:32px;background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;display:flex;flex-direction:column;gap:12px">
+<p style="margin:0;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--text-strong)"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:var(--accent)" aria-hidden="true"><ellipse cx="12" cy="19.2" rx="9.2" ry="3"/><ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5"/><ellipse cx="12.7" cy="7.4" rx="4.4" ry="2"/><ellipse cx="11.9" cy="3" rx="2.3" ry="1.5"/></svg>Cairn</p>
+<h1 class="t-section-title">Sign-in did not work</h1><div class="c-message c-message--error" role="alert"><svg class="c-icon c-icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg><p class="c-message__body">Your company sign-in answered with an error. Try again. If it fails again, call the service desk and give them this reference: <span class="u-mono">7F3A-21C9</span>.</p></div><a class="c-btn c-btn--primary" href="#" style="align-self:flex-start">Try again</a>
+</div></div></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["light", "dark"], "default": "light", "section": "Look"}, "$preview": {"width": 1280, "height": 940}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.theme ?? 'light' };
+  }
+}
+</script>
+</body>
+</html>

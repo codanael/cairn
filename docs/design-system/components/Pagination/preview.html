@@ -1,0 +1,27 @@
+<!-- @dsCard group="Navigation" height=100 subtitle="Range, page size, previous and next. Below the table." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pagination — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<nav class="c-pagination" aria-label="Pages">
+  <span class="c-pagination__range" aria-live="polite">51–100 of 4,812</span>
+  <label class="c-pagination__size">Rows per page
+    <span class="c-select-wrap"><select class="c-select c-select--sm"><option>50</option><option>100</option><option>200</option></select><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></label>
+  <div class="c-pagination__nav">
+    <button class="c-btn c-btn--sm c-btn--quiet" aria-label="Previous page"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg>Previous</button>
+    <span class="c-pagination__page">Page 2 of 97</span>
+    <button class="c-btn c-btn--sm c-btn--quiet" aria-label="Next page">Next<svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6"/></svg></button>
+  </div>
+</nav>
+</body>
+</html>

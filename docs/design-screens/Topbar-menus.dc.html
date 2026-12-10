@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Top bar menus</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a343f912047715b419efc0a1fb47e5f6">
+<link rel="stylesheet" href="/_blob/a1b8b44077fc8185a1cff60543919449">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.c-table{overflow:clip}
+
+</style>
+</helmet>
+<div data-theme="{{theme}}" style="width:1280px;box-sizing:border-box;padding:24px;background:var(--bg-app);color:var(--text);font-family:var(--font-sans);display:flex;flex-direction:column;gap:32px">
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 class="t-section-title">Organization scope · person who oversees 3 organizations</h2><p class="u-muted" style="margin:0">Shown only to people who see more than one organization. Changing it reloads the page with the new scope and keeps it in the address.</p>
+<div style="position:relative;height:430px;overflow:hidden;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface)">
+<header class="c-topbar">
+<button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-wide" aria-label="Hide navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/> <path d="M9 3v18"/></svg></button>
+<button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-narrow" aria-label="Open navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/> <line x1="4" x2="20" y1="6" y2="6"/> <line x1="4" x2="20" y1="18" y2="18"/></svg></button>
+<div class="c-topbar__search" role="search" style="position:relative"><span class="c-input-wrap"><svg class="c-icon c-icon--start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/></svg><input class="c-input" id="gs" type="search" placeholder="Search items, people, CVEs" aria-label="Search items, people, CVEs"><kbd class="c-kbd">/</kbd></span></div>
+<div class="c-topbar__end">
+<button class="c-btn c-btn--quiet" aria-haspopup="dialog" aria-label="View as of a date"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/> <path d="M16 2v4"/> <rect width="18" height="18" x="3" y="4" rx="2"/> <path d="M3 10h18"/></svg><span>Today</span></button>
+<button class="c-btn c-btn--quiet" aria-label="Notifications, 3 unread"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/> <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="u-num">3</span></button>
+<button class="c-btn c-btn--quiet" aria-haspopup="dialog" aria-label="Organizations shown: Retail Banking, Insurance"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/> <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/> <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/> <path d="M10 6h4"/> <path d="M10 10h4"/> <path d="M10 14h4"/> <path d="M10 18h4"/></svg><span>Retail Banking, Insurance</span><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<button class="c-btn c-btn--quiet" aria-haspopup="menu" aria-label="Claire Dubois: account and sign out"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/> <circle cx="12" cy="10" r="3"/> <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg><span>Claire Dubois</span></button>
+</div>
+</header>
+<div style="padding:20px 24px;opacity:0.35" aria-hidden="true"><p class="t-page-title">Configuration items</p><p class="u-muted">4,812 items</p></div>
+<div class="c-popover" role="dialog" aria-label="Organizations shown" style="top:52px;right:150px;left:auto;width:320px">
+<p class="c-popover__title">Organizations shown</p>
+<div class="c-choices">
+<label class="c-check"><input class="c-checkbox" type="checkbox"><span>All my organizations</span><span class="c-check__hint">3 organizations you oversee</span></label>
+<label class="c-check"><input class="c-checkbox" type="checkbox" checked><span>Retail Banking</span></label>
+<label class="c-check"><input class="c-checkbox" type="checkbox" checked><span>Insurance</span></label>
+<label class="c-check"><input class="c-checkbox" type="checkbox"><span>Corporate Banking</span></label>
+</div>
+<p class="c-field__lock" style="margin-top:12px"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/> <path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Shared IT infrastructure is always shown, read only.</p>
+<div class="c-actions" style="margin-top:12px"><button class="c-btn c-btn--sm c-btn--primary">Show 2 organizations</button><button class="c-btn c-btn--sm c-btn--quiet">Cancel</button></div>
+</div>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 class="t-section-title">Notifications · to come (7.3)</h2>
+<div style="position:relative;height:540px;overflow:hidden;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface)">
+<header class="c-topbar">
+<button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-wide" aria-label="Hide navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/> <path d="M9 3v18"/></svg></button>
+<button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-narrow" aria-label="Open navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/> <line x1="4" x2="20" y1="6" y2="6"/> <line x1="4" x2="20" y1="18" y2="18"/></svg></button>
+<div class="c-topbar__search" role="search" style="position:relative"><span class="c-input-wrap"><svg class="c-icon c-icon--start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/></svg><input class="c-input" id="gs" type="search" placeholder="Search items, people, CVEs" aria-label="Search items, people, CVEs"><kbd class="c-kbd">/</kbd></span></div>
+<div class="c-topbar__end">
+<button class="c-btn c-btn--quiet" aria-haspopup="dialog" aria-label="View as of a date"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/> <path d="M16 2v4"/> <rect width="18" height="18" x="3" y="4" rx="2"/> <path d="M3 10h18"/></svg><span>Today</span></button>
+<button class="c-btn c-btn--quiet" aria-label="Notifications, 3 unread"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/> <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="u-num">3</span></button>
+
+<button class="c-btn c-btn--quiet" aria-haspopup="menu" aria-label="Marie Laurent: account and sign out"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/> <circle cx="12" cy="10" r="3"/> <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg><span>Marie Laurent</span></button>
+</div>
+</header>
+<div style="padding:20px 24px;opacity:0.35" aria-hidden="true"><p class="t-page-title">Configuration items</p><p class="u-muted">4,812 items</p></div>
+<div class="c-popover" role="dialog" aria-label="Notifications" style="top:52px;right:300px;left:auto;width:400px;padding:12px 16px">
+<div style="display:flex;align-items:center;gap:8px"><p class="c-popover__title" style="margin:0">Notifications</p><span class="u-muted">3 unread</span><button class="c-link" style="margin-left:auto">Mark all as read</button></div>
+<ul style="list-style:none;margin:4px 0 0;padding:0"><li style="display:grid;grid-template-columns:10px minmax(0,1fr);gap:4px 10px;padding:10px 4px;border-bottom:1px solid var(--border-subtle)">
+<span style="width:8px;height:8px;margin-top:6px;border-radius:999px;background:var(--accent)" aria-hidden="true"></span>
+<p style="margin:0"><span class="u-sr-only">Unread. </span>CVE-2021-44228 matches <a href="#">pay-api</a>, which you own.</p>
+<p class="u-muted" style="grid-column:2;margin:0;font-size:12px">Today 08:12 UTC</p></li><li style="display:grid;grid-template-columns:10px minmax(0,1fr);gap:4px 10px;padding:10px 4px;border-bottom:1px solid var(--border-subtle)">
+<span style="width:8px;height:8px;margin-top:6px;border-radius:999px;background:var(--accent)" aria-hidden="true"></span>
+<p style="margin:0"><span class="u-sr-only">Unread. </span><a href="#">Karim Benali</a> mentioned you in a note on <a href="#">srv-par-db-07</a>: “Can we move the reboot to Sunday?”</p>
+<p class="u-muted" style="grid-column:2;margin:0;font-size:12px">Today 07:40 UTC</p></li><li style="display:grid;grid-template-columns:10px minmax(0,1fr);gap:4px 10px;padding:10px 4px;border-bottom:1px solid var(--border-subtle)">
+<span style="width:8px;height:8px;margin-top:6px;border-radius:999px;background:var(--accent)" aria-hidden="true"></span>
+<p style="margin:0"><span class="u-sr-only">Unread. </span>End of support in 30 days: Windows Server 2016 on <a href="#">srv-par-app-03</a>, on 2027-01-12.</p>
+<p class="u-muted" style="grid-column:2;margin:0;font-size:12px">Yesterday 06:00 UTC</p></li><li style="display:grid;grid-template-columns:10px minmax(0,1fr);gap:4px 10px;padding:10px 4px;border-bottom:1px solid var(--border-subtle)">
+<span style="width:8px;height:8px;margin-top:6px;border-radius:999px;background:transparent" aria-hidden="true"></span>
+<p style="margin:0">Import of servers-paris-north.csv finished: 1,204 rows, no errors.</p>
+<p class="u-muted" style="grid-column:2;margin:0;font-size:12px">2026-12-07 09:12 UTC</p></li></ul>
+<div style="display:flex;justify-content:space-between;padding-top:10px"><a href="#">All notifications</a><a href="#">Email settings</a></div>
+</div>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 class="t-section-title">User menu · administrator</h2>
+<div style="position:relative;height:430px;overflow:hidden;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface)">
+<header class="c-topbar">
+<button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-wide" aria-label="Hide navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/> <path d="M9 3v18"/></svg></button>
+<button class="c-btn c-btn--quiet c-btn--icon c-nav-toggle-narrow" aria-label="Open navigation"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/> <line x1="4" x2="20" y1="6" y2="6"/> <line x1="4" x2="20" y1="18" y2="18"/></svg></button>
+<div class="c-topbar__search" role="search" style="position:relative"><span class="c-input-wrap"><svg class="c-icon c-icon--start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/></svg><input class="c-input" id="gs" type="search" placeholder="Search items, people, CVEs" aria-label="Search items, people, CVEs"><kbd class="c-kbd">/</kbd></span></div>
+<div class="c-topbar__end">
+<button class="c-btn c-btn--quiet" aria-haspopup="dialog" aria-label="View as of a date"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/> <path d="M16 2v4"/> <rect width="18" height="18" x="3" y="4" rx="2"/> <path d="M3 10h18"/></svg><span>Today</span></button>
+<button class="c-btn c-btn--quiet" aria-label="Notifications, 0 unread"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/> <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="u-num">0</span></button>
+
+<button class="c-btn c-btn--quiet" aria-haspopup="menu" aria-label="Thomas Meyer: account and sign out"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/> <circle cx="12" cy="10" r="3"/> <path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg><span>Thomas Meyer</span></button>
+</div>
+</header>
+<div style="padding:20px 24px;opacity:0.35" aria-hidden="true"><p class="t-page-title">Configuration items</p><p class="u-muted">4,812 items</p></div>
+<div class="c-menu" role="menu" aria-label="Thomas Meyer" style="top:52px;right:16px;left:auto;width:300px;max-width:300px">
+<div style="padding:8px 8px 10px"><p class="t-body-strong" style="margin:0">Thomas Meyer</p><p class="u-muted" style="margin:0;font-size:13px">thomas.meyer@bank.example</p>
+<p style="margin:8px 0 0;font-size:13px">Roles: Cairn administrator, Editor in Shared IT</p></div>
+<div class="c-menu__sep" role="separator"></div>
+<div style="padding:6px 8px;display:flex;align-items:center;gap:8px"><span style="flex:1">Theme</span><div class="c-btn-group" role="group" aria-label="Theme"><button class="c-btn c-btn--sm" aria-pressed="false">Light</button><button class="c-btn c-btn--sm" aria-pressed="false">Dark</button><button class="c-btn c-btn--sm" aria-pressed="true">System</button></div></div>
+<button class="c-menu__item" role="menuitem">Language<span class="c-menu__end">English</span></button>
+<button class="c-menu__item" role="menuitem">Notification settings</button>
+<div class="c-menu__sep" role="separator"></div>
+<button class="c-menu__item" role="menuitem">Sign out</button>
+</div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["light", "dark"], "default": "light", "section": "Look"}, "$preview": {"width": 1280, "height": 1720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.theme ?? 'light' };
+  }
+}
+</script>
+</body>
+</html>

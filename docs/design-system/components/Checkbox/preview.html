@@ -1,0 +1,32 @@
+<!-- @dsCard group="Forms" height=210 subtitle="Checked, unchecked, indeterminate, disabled, error; group in a fieldset" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Checkbox — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-cols">
+  <fieldset class="c-choices">
+    <legend>Notify me when</legend>
+    <label class="c-check"><input class="c-checkbox" type="checkbox" checked><span>A CVE matches one of my items</span></label>
+    <label class="c-check"><input class="c-checkbox" type="checkbox"><span>A sync fails</span><span class="c-check__hint">Only for sources my team manages.</span></label>
+    <label class="c-check"><input class="c-checkbox" type="checkbox" disabled><span>A job is late</span></label>
+  </fieldset>
+  <div class="c-choices">
+    <label class="c-check"><input class="c-checkbox" type="checkbox" id="ind"><span>Select all 50 rows on this page</span></label>
+    <label class="c-check"><input class="c-checkbox" type="checkbox" checked disabled><span>Shared IT infrastructure (always shown)</span></label>
+    <label class="c-check"><input class="c-checkbox" type="checkbox" aria-invalid="true" aria-describedby="ce"><span>I checked who will lose access</span></label>
+    <p class="c-field__error" id="ce"><svg class="c-icon c-icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg><span>Confirm before you remove these rights.</span></p>
+  </div>
+</div>
+<script>document.getElementById('ind').indeterminate = true;</script>
+</body>
+</html>

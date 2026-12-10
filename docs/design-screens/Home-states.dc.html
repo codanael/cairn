@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home, loading, empty and error</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/a343f912047715b419efc0a1fb47e5f6">
+<link rel="stylesheet" href="/_blob/a1b8b44077fc8185a1cff60543919449">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.c-table{overflow:clip}
+
+</style>
+</helmet>
+<div data-theme="{{theme}}" style="width:1280px;height:620px;box-sizing:border-box;padding:32px;background:var(--bg-surface);color:var(--text);font-family:var(--font-sans);display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:40px">
+<section aria-label="Loading" style="display:flex;flex-direction:column;gap:16px">
+<p class="t-section-title">Loading (after 300 ms)</p>
+<h1 class="t-page-title">Home</h1>
+<div aria-busy="true" style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:24px;padding:16px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
+<div style="display:flex;flex-direction:column;gap:10px"><span class="c-skeleton" style="width:70%"></span><span class="c-skeleton" style="width:40%;height:28px"></span></div>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="c-skeleton" style="width:80%"></span><span class="c-skeleton" style="width:30%;height:28px"></span></div>
+</div>
+<div aria-busy="true" style="display:flex;flex-direction:column;gap:14px"><span class="c-skeleton" style="width:45%"></span><span class="c-skeleton" style="width:90%"></span><span class="c-skeleton" style="width:85%"></span><span class="c-skeleton" style="width:92%"></span><span class="c-skeleton" style="width:70%"></span></div>
+</section>
+<section aria-label="Empty" style="display:flex;flex-direction:column;gap:16px">
+<p class="t-section-title">Empty: new person, no items yet</p>
+<h1 class="t-page-title">Home</h1>
+<div class="c-empty" style="padding:24px 0">
+<h2 class="c-empty__title">You do not own any item yet</h2>
+<p class="c-empty__text">Items appear here when you or one of your teams is named owner or support team. Find the items you look after and add yourself as a contact.</p>
+<a class="c-btn c-btn--primary" href="#"><svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/></svg>Find your items</a>
+</div>
+<p class="u-muted">Member of: <a href="#">Payments squad</a> (no items yet)</p>
+</section>
+<section aria-label="Error" style="display:flex;flex-direction:column;gap:16px">
+<p class="t-section-title">Error: one part did not load</p>
+<h1 class="t-page-title">Home</h1>
+<div class="c-message c-message--error" role="alert"><svg class="c-icon c-icon--lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/> <line x1="12" x2="12" y1="8" y2="12"/> <line x1="12" x2="12.01" y1="16" y2="16"/></svg><p class="c-message__title">Recent changes did not load</p><p class="c-message__body">Cairn could not get the history of your items. The rest of this page is up to date. Try again in a minute. If it keeps failing, tell your Cairn administrator.</p><div class="c-message__actions"><button class="c-btn c-btn--sm">Try again</button></div></div>
+<p class="u-muted">Each part of Home loads on its own: a failure in one part never blanks the page.</p>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["light", "dark"], "default": "light", "section": "Look"}, "$preview": {"width": 1280, "height": 620}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: this.props.theme ?? 'light' };
+  }
+}
+</script>
+</body>
+</html>

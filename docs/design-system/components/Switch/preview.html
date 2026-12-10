@@ -1,0 +1,30 @@
+<!-- @dsCard group="Forms" height=130 subtitle="A setting that applies at once. Space or Enter toggles. The state is also written." -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Switch — Cairn</title>
+<style>
+body { padding: 16px; }
+.p-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.p-stack { display: grid; gap: 16px; }
+.p-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.p-label { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="p-stack">
+  <label class="c-switch-row"><button class="c-switch" role="switch" aria-checked="true" type="button"></button><span>Include shared IT infrastructure</span><span class="c-switch__state" aria-hidden="true">On</span></label>
+  <label class="c-switch-row"><button class="c-switch" role="switch" aria-checked="false" type="button"></button><span>Show retired items</span><span class="c-switch__state" aria-hidden="true">Off</span></label>
+  <label class="c-switch-row"><button class="c-switch" role="switch" aria-checked="false" type="button" disabled></button><span>Weekly exposure email (set by your administrator)</span><span class="c-switch__state" aria-hidden="true">Off</span></label>
+</div>
+<script>
+document.querySelectorAll('.c-switch').forEach(function (s) {
+  s.addEventListener('click', function () {
+    var on = s.getAttribute('aria-checked') !== 'true'; s.setAttribute('aria-checked', on);
+    s.parentNode.querySelector('.c-switch__state').textContent = on ? 'On' : 'Off';
+  });
+});
+</script>
+</body>
+</html>
