@@ -472,3 +472,98 @@ def test_the_cpe_of_one_sbom_matches_only_the_items_of_that_list(database: str, 
         assert (full["versions_changed"], full["opened"], full["closed"], full["updated"]) == (0, 0, 0, 0)
 
     run(open_mode(database), scenario)
+
+
+# --- From the review of step 7: a direct write as a scoped caller gets the rules of vuln.decide -----------------------
+
+
+def as_scoped(conn: psycopg.Connection[tuple[object, ...]], roles: str, subject: str) -> None:
+    conn.execute(b"select rights.set_caller(%s::text[], %s)", (roles, subject))
+
+
+def test_a_scoped_caller_writing_decisions_directly_gets_the_rules_of_decide(database: str, key: TestKey) -> None:
+    e = build(database)
+    import_all(database)
+    root = user(key, "root", "admin")
+    alma = user(key, "alma", "product-owner")
+
+    async def scenario(api: Api) -> int:
+        for ci in (e.alpha_app, e.zeta_app):
+            await upload(api, ci, log4j_bom("2.14.1"), root)
+        await process(database)
+        made = ok_list(await decide(api, {"id": CVE, "ci_ids": [e.alpha_app], "status": "confirmed",
+                                          "note": "Seen."}, alma), 201)  # fmt: skip
+        return int(str(made[0]["id"]))
+
+    first = run(oidc(database), scenario, FakeIssuer([key]))
+    insert = b"""
+        insert into vuln.decision (vuln_id, ci_id, org_id, status, justification, note, expires_at, decided_by,
+                                   decided_at, revoked_by, revoked_at)
+        select v.id, %s, %s, 'not_affected', 'code_not_present', 'n', null, 'zelda', now() + interval '300 days',
+               null, null
+        from vuln.vulnerability v where v.code = %s
+        returning decided_by, decided_at = now(), org_id"""
+    # Who and when are the caller and now, whatever the row says.
+    with psycopg.connect(database) as conn:
+        as_scoped(conn, "{product-owner}", "sub-alma")
+        row = conn.execute(insert, (e.alpha_app, e.retail, CVE)).fetchone()
+        assert row is not None and row[0] != "zelda" and row[1] is True
+        conn.rollback()
+    # An item of another unit, under the caller's own organization: refused; so is an organization the item is not in.
+    for ci, org in ((e.zeta_app, e.retail), (e.alpha_app, e.health), (e.zeta_app, e.health)):
+        with psycopg.connect(database) as conn:
+            as_scoped(conn, "{product-owner}", "sub-alma")
+            with pytest.raises(psycopg.Error):
+                conn.execute(insert, (ci, org, CVE))
+    # A read-only role: refused.
+    with psycopg.connect(database) as conn:
+        as_scoped(conn, "{risk-manager}", "sub-olga")
+        with pytest.raises(psycopg.Error):
+            conn.execute(insert, (e.alpha_app, e.retail, CVE))
+    # A revocation names the caller and now, never another person or another time; and only once.
+    with psycopg.connect(database) as conn:
+        as_scoped(conn, "{product-owner}", "sub-alma")
+        row = conn.execute(
+            b"""update vuln.decision set revoked_by = 'zelda', revoked_at = decided_at where id = %s
+                returning revoked_by, revoked_at = now()""",
+            (first,),
+        ).fetchone()
+        assert row is not None and row[0] != "zelda" and row[1] is True
+        conn.commit()
+        as_scoped(conn, "{product-owner}", "sub-alma")
+        with pytest.raises(psycopg.Error) as caught:
+            conn.execute(b"update vuln.decision set revoked_by = 'x', revoked_at = now() where id = %s", (first,))
+        assert caught.value.sqlstate == "CMD01"
+    assert scalar(database, "select count(*) from vuln.decision") == 1
+
+
+def test_a_scoped_caller_adds_only_a_package_that_is_what_its_purl_says(database: str, key: TestKey) -> None:
+    build(database)
+    add = b"insert into vuln.package (ecosystem, namespace, name, purl_base, scheme, cpe_vendor, cpe_product) "
+    add += b"values (%s, %s, %s, %s, %s, %s, %s) returning cpe_vendor, cpe_product"
+    # Another identity than its purl_base: the CPE name apache:log4j of every unit would match nothing.
+    for wrong in (
+        ("cpe", "evil", "nothing", "pkg:cpe/apache/log4j", "generic", None, None),
+        ("maven", "g", "other", "pkg:maven/org.apache.logging.log4j/log4j-core", "maven", None, None),
+        ("maven", "org.apache.logging.log4j", "log4j-core", "pkg:maven/org.apache.logging.log4j/log4j-core",
+         "generic", None, None),
+    ):  # fmt: skip
+        with psycopg.connect(database) as conn:
+            as_scoped(conn, "{product-owner}", "sub-alma")
+            with pytest.raises(psycopg.Error) as caught:
+                conn.execute(add, wrong)
+            assert caught.value.sqlstate == "CMD01"
+    with psycopg.connect(database) as conn:
+        as_scoped(conn, "{product-owner}", "sub-alma")
+        # A CPE product of its own is not kept; a package of the ecosystem cpe has the one of its identity.
+        assert conn.execute(add, ("maven", "g", "a", "pkg:maven/g/a", "maven", "apache", "log4j")).fetchone() == (
+            None,
+            None,
+        )
+        assert conn.execute(add, ("cpe", "apache", "http_server", "pkg:cpe/apache/http_server", "generic", "x",
+                                  "y")).fetchone() == ("apache", "http_server")  # fmt: skip
+        # A package of the ecosystem cpe without a vendor has none, and is never given one.
+        assert conn.execute(add, ("cpe", "", "foo", "pkg:cpe/foo", "generic", None, None)).fetchone() == (None, None)
+        changed = conn.execute(b"""update vuln.package set cpe_vendor = 'apache', cpe_product = 'log4j'
+                                   where purl_base = 'pkg:cpe/foo' returning id""").fetchall()
+        assert changed == []

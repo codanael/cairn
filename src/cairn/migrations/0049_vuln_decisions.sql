@@ -23,7 +23,9 @@
 --   list is matched for the items of that list only. An item's own `cpe` identifier was already such a package
 --   (`vuln.ci_package`). The CPE product kept on a package with a purl is no longer read to match.
 --
--- Replaces (each from its latest definition): vuln.package_statements, vuln.trg_dirty_statements,
+-- Replaces (each from its latest definition): vuln.trg_package_cpe (a scoped caller adds only a package that is what
+-- its purl_base says, with no CPE product of its own) and the policy package_cpe (never on the ecosystem `cpe`),
+-- vuln.package_statements, vuln.trg_dirty_statements,
 -- vuln.trg_dirty_ranges, vuln.match_versions, vuln.update_exposures, vuln.exposure_json, vuln.run_match,
 -- vuln.load_list, vuln.ci_vulnerabilities_json, vuln.vulnerabilities_json and vuln.vulnerability_exposed_json of
 -- migration 0048; vuln.vulnerability_detail_json of migration 0047; vuln.snapshot of migration 0046. The three read
@@ -33,14 +35,16 @@
 --
 -- Who reads (ADR 0017, docs/data-access.md rule 13): `decision` holds data of an organization: row level security
 -- with a policy for `cairn_scoped` on `rights.read_orgs()` to read, and on `rights.write_orgs()` to add and to revoke;
--- a scoped caller may only update the columns of the revocation. The view `current_decision` has
+-- a scoped caller may only update the columns of the revocation. The triggers decision_add and decision_frozen apply
+-- the rules of vuln.decide and vuln.revoke_decisions to any write (who, when, the item and its organization, the
+-- right to update it), so a direct insert or update cannot name another person or bypass them. The view `current_decision` has
 -- `security_invoker = true` and joins `cmdb.ci` as the caller. No function here is SECURITY DEFINER. No new extension.
 --
 -- Undo: drop the functions vuln.decide, vuln.revoke_decisions, vuln.decisions_json, vuln.decision_list_json,
--- vuln.decision_json, vuln.trend_json, vuln.trg_decision_frozen; drop the view vuln.current_decision and the table
+-- vuln.decision_json, vuln.trend_json, vuln.trg_decision_frozen, vuln.trg_decision_add; drop the view vuln.current_decision and the table
 -- vuln.decision (the decisions are lost: export them first); drop the column exposure_daily.dismissed; drop the
 -- columns software_item.cpe_package_id and cpe_package_version_id and the trigger software_item_dirty_change; create
--- the replaced functions and the trigger package_cpe_dirty again from the migrations named above (the three read
+-- the replaced functions, the policy package_cpe and the trigger package_cpe_dirty again from the migrations named above (the three read
 -- functions with their old parameters), then run a full match (`{"full": true}`).
 
 set local search_path = vuln, public;
@@ -63,6 +67,42 @@ create index software_item_cpe_version on software_item (cpe_package_version_id)
 comment on column package.cpe_vendor is
     'For the ecosystem cpe: the vendor of its identity, matched by CPE. For a package with a purl: the first CPE name '
     'an SBOM gave, kept for people, never matched (ADR 0045)';
+
+-- Replaces vuln.trg_package_cpe of migration 0048: a package that a scoped caller adds must be what its purl_base says
+-- (vuln.parse_purl), and gets no CPE product but the one of its identity. The package catalogue is global: a row whose
+-- identity does not match its purl_base (`pkg:cpe/apache/log4j` with the product `x`), or with a CPE product of its
+-- own, would change the matches of every organization that later lists the same purl or CPE name. Otherwise the same.
+-- A package of the ecosystem `cpe` is a CPE product: its namespace is the vendor, its name the product.
+create or replace function vuln.trg_package_cpe() returns trigger
+language plpgsql as $$
+declare
+    x record;
+begin
+    if current_user = 'cairn_scoped' then
+        select p.ecosystem, p.namespace, p.name, p.distro, p.purl_base, p.scheme into x
+        from vuln.parse_purl(new.purl_base) p;
+        if x.purl_base is null
+           or (x.ecosystem, x.namespace, x.name, x.distro, x.purl_base, x.scheme)
+              is distinct from (new.ecosystem, new.namespace, new.name, new.distro, new.purl_base, new.scheme) then
+            raise exception 'a package is the one its package URL names' using errcode = 'CMD01';
+        end if;
+        new.cpe_vendor := null;
+        new.cpe_product := null;
+    end if;
+    if new.ecosystem = 'cpe' and new.namespace <> '' and strpos(new.namespace, '/') = 0
+       and length(new.namespace) <= 200 and length(new.name) <= 200 then
+        new.cpe_vendor := lower(new.namespace collate "C");
+        new.cpe_product := lower(new.name collate "C");
+    end if;
+    return new;
+end $$;
+
+-- A scoped caller gives a CPE product (for people, ADR 0045) only to a package with a purl, never to one of the
+-- ecosystem `cpe`, whose CPE product is its identity (one without a vendor has none and is never matched by CPE).
+drop policy package_cpe on package;
+create policy package_cpe on package for update to cairn_scoped
+    using (cpe_vendor is null and cpe_product is null and ecosystem <> 'cpe')
+    with check (cpe_vendor is not null and cpe_product is not null and ecosystem <> 'cpe');
 
 -- The items of a list changed (now also the package of their CPE name): the list.
 create trigger software_item_dirty_change after update on software_item
@@ -808,6 +848,8 @@ create index decision_recent on decision (decided_at desc);
 -- only with its item or its vulnerability (a delete that cascades).
 create function trg_decision_frozen() returns trigger
 language plpgsql set search_path = vuln, public as $$
+declare
+    v_class smallint;
 begin
     if tg_op = 'DELETE' then
         if exists (select 1 from cmdb.ci c where c.id = old.ci_id)
@@ -826,11 +868,63 @@ begin
                             old.expires_at, old.decided_by, old.decided_at, old.change_set_id, old.source_id) then
         raise exception 'a decision is never changed: revoke it and make a new one' using errcode = 'CMD01';
     end if;
+    -- A revocation by a request (vuln.revoke_decisions, or a scoped caller's own update): the right to update the
+    -- item and write access to the organization of the decision; who and when are the caller and now.
+    if rights.current_roles() is not null or current_user = 'cairn_scoped' then
+        select c.class_id into v_class from cmdb.ci c where c.id = old.ci_id;
+        if v_class is null then
+            raise exception 'no such item' using errcode = 'CMD01';
+        end if;
+        perform rights.check_right(v_class, 'update');
+        if not rights.may_write_org(old.org_id) then
+            raise exception 'you have no write access to the organization of the item' using errcode = 'CMD03';
+        end if;
+        new.revoked_by := current_actor();
+        new.revoked_at := greatest(now(), old.decided_at);
+        new.revoke_change_set_id := nullif(current_setting('cmdb.change_set_id', true), '')::bigint;
+    end if;
     return new;
 end $$;
 
 create trigger decision_frozen before update or delete on decision
 for each row execute function trg_decision_frozen();
+
+-- A new decision, also one a scoped caller inserts without vuln.decide: the same rules as vuln.decide. The item is one
+-- the caller reads, not deleted, and the decision names its organization of now; the class right `update` and write
+-- access to that organization (CMD03). For a request (a caller with roles, or the role cairn_scoped), who and when are
+-- the caller, now and the change set, and the decision is not revoked, has no source and needs an open exposure; the
+-- owner (the worker, a later VEX source) writes what it says.
+create function trg_decision_add() returns trigger
+language plpgsql set search_path = vuln, public as $$
+declare
+    item record;
+begin
+    select c.org_id, c.class_id, c.deleted_at into item from cmdb.ci c where c.id = new.ci_id;
+    if item.class_id is null or item.deleted_at is not null or item.org_id is distinct from new.org_id then
+        raise exception 'a decision names an item, not deleted, in its organization of now' using errcode = 'CMD01';
+    end if;
+    perform rights.check_right(item.class_id, 'update');
+    if not rights.may_write_org(item.org_id) then
+        raise exception 'you have no write access to the organization of the item' using errcode = 'CMD03';
+    end if;
+    if rights.current_roles() is not null or current_user = 'cairn_scoped' then
+        new.decided_by := current_actor();
+        new.decided_at := now();
+        new.change_set_id := nullif(current_setting('cmdb.change_set_id', true), '')::bigint;
+        new.revoked_by := null;
+        new.revoked_at := null;
+        new.revoke_change_set_id := null;
+        new.source_id := null;
+        if not exists (select 1 from exposure e
+                       where e.ci_id = new.ci_id and e.vuln_id = new.vuln_id and e.closed_at is null) then
+            raise exception 'the item has no open exposure to this vulnerability' using errcode = 'CMD01';
+        end if;
+    end if;
+    return new;
+end $$;
+
+create trigger decision_add before insert on decision
+for each row execute function trg_decision_add();
 
 -- The decision that applies to each item and vulnerability now: the newest one that is not revoked and not expired,
 -- made while the item was in its organization of now (a decision of another unit does not follow a moved item). Read
