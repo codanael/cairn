@@ -18,10 +18,8 @@ searches. TLS and StartTLS are checked against a small TLS server on this machin
 import asyncio
 import json
 import logging
-import shutil
 import socket
 import ssl
-import subprocess
 import threading
 import time
 import uuid
@@ -265,18 +263,14 @@ def test_keys_and_dns() -> None:
 # --- TLS against a small server on this machine -----------------------------------------------------------------------
 
 
-def certificate(tmp_path: Path, name: str, san: str) -> tuple[Path, Path]:
-    if shutil.which("openssl") is None:
-        if in_project_image():
-            pytest.fail("openssl is missing from the check image")
-        pytest.skip("openssl not found")
-    cert, key = tmp_path / f"{name}.pem", tmp_path / f"{name}.key"
-    subprocess.run(  # noqa: S603 (a fixed command)
-        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", f"/CN={name}",
-         "-addext", f"subjectAltName={san}", "-keyout", str(key), "-out", str(cert)],
-        check=True, capture_output=True,
-    )  # fmt: skip
-    return cert, key
+TLS_FILES = Path(__file__).parent / "data/tls"
+# Test-only certificates (tests/data/tls/README.md): the check image has no openssl command to make them.
+CERTIFICATES = {"IP:127.0.0.1": "test-only", "DNS:other.example": "test-only-other"}
+
+
+def certificate(san: str) -> tuple[Path, Path]:
+    name = CERTIFICATES[san]
+    return TLS_FILES / f"{name}-cert.pem", TLS_FILES / f"{name}-key.pem"
 
 
 START_TLS = b"1.3.6.1.4.1.1466.20037"
@@ -330,9 +324,9 @@ def connect_to(url: str, ca: Path | None) -> str:
 
 
 @pytest.mark.parametrize("start_tls", [False, True], ids=["ldaps", "starttls"])
-def test_tls_is_checked_with_the_ca_file_and_the_host_name(tmp_path: Path, start_tls: bool) -> None:
-    good, good_key = certificate(tmp_path, "good", "IP:127.0.0.1")
-    other, other_key = certificate(tmp_path, "other", "DNS:other.example")
+def test_tls_is_checked_with_the_ca_file_and_the_host_name(start_tls: bool) -> None:
+    good, good_key = certificate("IP:127.0.0.1")
+    other, other_key = certificate("DNS:other.example")
     scheme = "ldap" if start_tls else "ldaps"
     step = "start TLS with" if start_tls else "connect to"
 
