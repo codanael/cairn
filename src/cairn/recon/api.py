@@ -1432,7 +1432,7 @@ async def load_bundle(
         found = bundle.parse(json.loads(raw))
     except bundle.BundleError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"the bundle was not loaded: {exc}") from None
-    except ValueError:
+    except ValueError, RecursionError:  # RecursionError: JSON nested too deeply
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "the bundle is not JSON") from None
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch(

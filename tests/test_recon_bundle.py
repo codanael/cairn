@@ -362,3 +362,88 @@ def test_the_loader_uses_the_standard_library_only_and_no_definer_function(datab
         )
         == 1
     )
+
+
+# --- Review fixes ---------------------------------------------------------------------------------------------------
+
+
+def test_the_loader_follows_no_redirect_so_the_token_stays_with_cairn(tmp_path: Path) -> None:
+    import http.server
+
+    seen: list[str | None] = []
+
+    class Elsewhere(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 (the name http.server calls)
+            seen.append(self.headers.get("Authorization"))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        do_POST = do_GET  # noqa: N815
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere)
+
+    class Moved(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{other.server_port}/steal")
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    first = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Moved)
+    for srv in (other, first):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        send = load.http_sender(f"http://127.0.0.1:{first.server_port}", "secret-token", {}, timeout=10)
+        status, _ = send("POST", "/sources/bundle-demo/runs", {})
+        assert status == 302
+        assert seen == []
+        path = tmp_path / "bundle.json"
+        path.write_text(json.dumps(demo_bundle()), encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        assert load.main([str(path), "--url", f"http://127.0.0.1:{first.server_port}"], out, err) == 2
+        assert "Cairn answered 302" in err.getvalue() and seen == []
+    finally:
+        for srv in (other, first):
+            srv.shutdown()
+            srv.server_close()
+
+    # Only http and https addresses.
+    with pytest.raises(SystemExit):
+        load.main([str(path), "--url", "file:///etc"], io.StringIO(), io.StringIO())
+
+
+def test_a_connection_lost_during_the_load_aborts_the_run_and_is_reported(tmp_path: Path) -> None:
+    calls: list[tuple[str, str]] = []
+
+    def send(method: str, path: str, body: object) -> tuple[int, object]:
+        calls.append((method, path))
+        if path.endswith("/runs"):
+            return 201, {"id": 7, "state": "open"}
+        raise ConnectionResetError("closed")
+
+    with pytest.raises(ConnectionResetError):
+        load.load(bundle.parse(demo_bundle()), send)
+    assert calls[-1] == ("POST", "/sources/bundle-demo/runs/7/abort")
+
+    # A bundle nested too deeply is not JSON Cairn reads, not a crash.
+    path = tmp_path / "deep.json"
+    path.write_text("[" * 200_000, encoding="utf-8")
+    err = io.StringIO()
+    assert load.main([str(path)], io.StringIO(), err) == 1
+    assert "nested too deeply" in err.getvalue()
+
+
+def test_the_api_answers_422_for_json_nested_too_deeply(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        refused(await api("POST", "/imports/bundle", body="[" * 200_000, headers=ACTOR), 422, "not JSON")
+
+    run(open_mode(database), scenario)

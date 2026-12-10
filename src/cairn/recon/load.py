@@ -9,11 +9,13 @@ completes the run, with the same calls as any client of the push API (`POST /sou
 Loading the same bundle again changes nothing. The source needs the mapping row `identity` (with "may create") for
 the record type `ci`, so that the bundle may create items.
 
-Standard library only. The address of Cairn comes from `--url` or `CAIRN_URL`, the access token from `CAIRN_TOKEN`
-(sign-in on). Exit status: 0 loaded, 1 the bundle has problems, 2 Cairn refused it or cannot be reached.
+Standard library only. The address of Cairn (http or https) comes from `--url` or `CAIRN_URL`, the access token from
+`CAIRN_TOKEN` (sign-in on). Redirects are not followed: the token goes only to the address given. Exit status: 0
+loaded, 1 the bundle has problems, 2 Cairn refused it or cannot be reached.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -36,9 +38,17 @@ class LoadError(Exception):
     """Cairn refused a call: the message says which and why."""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an answer, not followed: urllib would send the token to the new address, and a POST as a GET."""
+
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
 def http_sender(url: str, token: str | None, change: dict[str, str], timeout: float = 120) -> Send:
     """Calls of the API at `url` with urllib: JSON in and out, the token and the change headers on each call."""
     base = url.rstrip("/")
+    opener = urllib.request.build_opener(_NoRedirect())
     head = {"Content-Type": "application/json", "Accept": "application/json"}
     if token:
         head["Authorization"] = f"Bearer {token}"
@@ -49,7 +59,7 @@ def http_sender(url: str, token: str | None, change: dict[str, str], timeout: fl
             base + path, data=json.dumps(body).encode(), method=method, headers=head
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as reply:  # noqa: S310
+            with opener.open(request, timeout=timeout) as reply:
                 return reply.status, json.loads(reply.read() or b"null")
         except urllib.error.HTTPError as exc:
             raw = exc.read()
@@ -89,9 +99,11 @@ def load(bundle: Bundle, send: Send, batch: int = BATCH) -> dict[str, object]:
         return _call(
             send, "complete the run", "POST", f"{runs}/{rid}/complete", {"counts": {RECORD_TYPE: len(bundle.records)}}
         )
-    except LoadError:
-        # Nothing of a run that is not complete is applied; abort it so the next load can start.
-        send("POST", f"{runs}/{rid}/abort", {})
+    except LoadError, OSError:
+        # Nothing of a run that is not complete is applied; abort it so the next load can start (also when Cairn
+        # stopped answering: the abort may fail too, and the first error is the one reported).
+        with contextlib.suppress(OSError):
+            send("POST", f"{runs}/{rid}/abort", {})
         raise
 
 
@@ -106,11 +118,16 @@ def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout, err: TextI
     args = parser.parse_args(argv)
     if not 1 <= args.batch <= MAX_BATCH:
         parser.error(f"--batch is between 1 and {MAX_BATCH}")
+    if urllib.parse.urlsplit(args.url).scheme not in ("http", "https"):
+        parser.error("--url is an http or https address")
     try:
         with open(args.bundle, encoding="utf-8") as f:
             bundle = parse(json.load(f))
     except OSError as exc:
         print(f"The bundle cannot be read: {exc.strerror}", file=err)
+        return 1
+    except RecursionError:
+        print("The bundle is not JSON Cairn reads: it is nested too deeply", file=err)
         return 1
     except ValueError as exc:  # JSON or UTF-8 that cannot be decoded
         if isinstance(exc, BundleError):
@@ -127,7 +144,7 @@ def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout, err: TextI
     except LoadError as exc:
         print(f"The bundle was not loaded: {exc}", file=err)
         return 2
-    except (urllib.error.URLError, TimeoutError) as exc:
+    except OSError as exc:  # urllib.error.URLError, a timeout, a closed connection
         print(f"Cairn cannot be reached at {args.url}: {exc}", file=err)
         return 2
     print(
