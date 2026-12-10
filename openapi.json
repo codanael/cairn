@@ -8455,19 +8455,12 @@
             "title": "Name"
           },
           "payload": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "$ref": "#/components/schemas/JsonValue"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The record as the source gave it; null when you may not see the records of the source (a role that only reads, or the organization of the source is outside your write scope)",
-            "title": "Payload"
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "The record as the source gave it",
+            "title": "Payload",
+            "type": "object"
           },
           "processed_run": {
             "anyOf": [

@@ -768,10 +768,7 @@ class ReviewRecord(BaseModel):
     class_code: str | None
     name: str | None
     message: str | None
-    payload: dict[str, JsonValue] | None = Field(
-        description="The record as the source gave it; null when you may not see the records of the source (a role"
-        " that only reads, or the organization of the source is outside your write scope)"
-    )
+    payload: dict[str, JsonValue] = Field(description="The record as the source gave it")
     item: ItemRef | None
     candidates: list[ItemRef] = Field(description="The items it matched that you may read")
     decision: Literal["link", "create", "ignore"] | None
