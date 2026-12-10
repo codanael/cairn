@@ -8995,7 +8995,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why a planned run waits for a person",
+            "description": "Why a planned run waits for a person (the safety stop): every reason, separated by `; `",
             "title": "Stop Reason"
           },
           "uid": {
@@ -9096,6 +9096,7 @@
                   "link",
                   "retire",
                   "delete",
+                  "missing",
                   "review",
                   "error",
                   "skip"
@@ -9225,6 +9226,9 @@
                   "created",
                   "updated",
                   "unchanged",
+                  "gone",
+                  "retired",
+                  "deleted",
                   "error"
                 ],
                 "type": "string"
@@ -9233,7 +9237,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the apply step did: `unchanged` when nothing was written (or another claim wins, see `note`); null before the apply step",
+            "description": "What the apply step did: `unchanged` when nothing was written (or another claim wins, see `note`); for a missing record: `gone` (its claims were removed), `retired` or `deleted`; null before the apply step",
             "title": "Result"
           },
           "status": {
@@ -9769,6 +9773,19 @@
           "row_version": {
             "title": "Row Version",
             "type": "integer"
+          },
+          "silent_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "No successful run since then (the daily check; only a note, nothing is retired); null when it runs, or when you may not read its runs",
+            "title": "Silent Since"
           },
           "stale_after_hours": {
             "anyOf": [
@@ -24216,7 +24233,7 @@
     },
     "/sync-review": {
       "get": {
-        "description": "Records that wait for a person: ambiguous, in conflict, or with no item, of the sources whose organization you\nmay write.",
+        "description": "Records that wait for a person: ambiguous, in conflict, with no item, or whose item a person deleted\n(`suppressed`), of the sources whose organization you may write.",
         "operationId": "list_sync_review",
         "parameters": [
           {
@@ -24249,7 +24266,8 @@
                   "enum": [
                     "ambiguous",
                     "conflict",
-                    "unmatched"
+                    "unmatched",
+                    "suppressed"
                   ],
                   "type": "string"
                 },
@@ -24608,7 +24626,7 @@
     },
     "/sync-runs/approve": {
       "post": {
-        "description": "Approve a planned run that waits for a person (mode `review`, or the first run of its source). It is planned\nagain (data may have moved) and applied.",
+        "description": "Approve a planned run that waits for a person (the safety stop: mode `review`, the first run of its source, too\nmany missing records, creates or updates, too few records, no record). It is planned again (data may have moved)\nand applied without the stop.",
         "operationId": "approve_sync_run",
         "parameters": [
           {
@@ -24902,6 +24920,7 @@
                     "link",
                     "retire",
                     "delete",
+                    "missing",
                     "review",
                     "error",
                     "skip"

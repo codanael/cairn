@@ -1,19 +1,21 @@
-"""Job kinds of the recon module (ADR 0029, ADR 0031): `recon.run` maps, matches, plans and applies a loaded run;
-`recon.cleanup_items` deletes the work rows of old runs.
+"""Job kinds of the recon module (ADR 0029, ADR 0031, ADR 0032): `recon.run` maps, matches, plans and applies a
+loaded run; `recon.cleanup_items` deletes the work rows of old runs; `recon.check_silent` notes the sources with no
+successful run for a while (it retires nothing).
 
 `recon.run` runs its steps as SQL function calls, each in its own transaction, opened with the run's roles and subject
 as a request of the source would be (`rights.set_caller`, or `cmdb.begin_change` with the origin `sync` for the batches
 that write): the source only matches the items it may read, and every write goes through the class rights, the write
 scope and the triggers of an API write.
 
-1. `prepare_run`, then `match_run`, `plan_run` and `start_apply` in one transaction that holds the apply lock (every
-   batch takes it too, so the match sees every item another run wrote). A run waits at `planned` for a person (mode
-   `review`, or the first run of its source): `approve_run` adds the job again. While another run is applying, the
-   job is added again for later, before it matches (or, when that run started in between, its plan is rolled back);
-   an applying run whose job gave up gets its job again then.
+1. `prepare_run`, then `match_run`, `match_deleted`, `plan_run` and `start_apply` in one transaction that holds the
+   apply lock (every batch takes it too, so the match sees every item another run wrote). `start_apply` also plans the
+   missing records and checks the safety stop. A run waits at `planned` for a person (the safety stop: mode `review`,
+   the first run of its source, too many missing records, ...): `approve_run` adds the job again. While another run
+   is applying, the job is added again for later, before it matches (or, when that run started in between, its plan
+   is rolled back); an applying run whose job gave up gets its job again then.
 2. `apply_batch` for each batch, in order, from the last one applied: a job that was stopped goes on from there. A
    batch that a trigger refuses (rights, rules, uniqueness) is applied again record by record: a refused record keeps
-   the message, the others are applied.
+   the message, the others are applied. The kinds of batches, in order: write, claims, links, missing, seen.
 3. `finish_apply`: the run is `done`, with its counts.
 
 Every step is safe to run again. The job result holds the run id, the state and counts only (jobs are readable by every
@@ -53,6 +55,11 @@ class _ApplyInfo(BaseModel):
     uid: str
     applied_batch: int
     batches: dict[str, int]
+    opened_by_change_set: bool = False
+
+
+# The kinds of batches of a run, in the order they are applied (recon.batch_kind, migration 0037).
+_KINDS = ("write", "claims", "links", "missing", "seen")
 
 
 def _run_id(payload: Payload) -> int:
@@ -124,6 +131,8 @@ async def _plan(ctx: JobContext, run_id: int, caller: Mapping[str, object], size
             await tx.fetch("recon apply lock", store.APPLY_LOCK)
             state = _state(await tx.fetch("recon match", store.MATCH_RUN, {"run": run_id}))
             if state == "matching":
+                state = _state(await tx.fetch("recon match deleted", store.MATCH_DELETED, {"run": run_id}))
+            if state == "matching":
                 state = _state(await tx.fetch("recon plan", store.PLAN_RUN, {"run": run_id}))
             if state == "planned":
                 state = _state(await tx.fetch("recon start apply", store.START_APPLY, {"run": run_id, "size": size}))
@@ -147,14 +156,16 @@ async def _apply(ctx: JobContext, run_id: int) -> str:
         "subject": info.subject,
         "roles": info.roles,
     }
-    writes = info.batches.get("write", 0)
-    claims = info.batches.get("claims", 0)
-    total = sum(info.batches.get(k, 0) for k in ("write", "claims", "links", "seen"))
-    for batch in range(info.applied_batch + 1, total + 1):
-        only_claims = writes < batch <= writes + claims
+    kinds = [kind for kind in _KINDS for _ in range(info.batches.get(kind, 0))]
+    for batch in range(info.applied_batch + 1, len(kinds) + 1):
+        # Claims write no item: no change set. The heartbeat writes no version: with the change set that opened the
+        # run, it opens none of its own (apply_batch names that one), so a run that changes nothing leaves no empty
+        # change set.
+        kind = kinds[batch - 1]
+        no_change_set = kind == "claims" or (kind == "seen" and info.opened_by_change_set)
         setup = (
             ("set_caller", store.SET_CALLER, caller)
-            if only_claims
+            if no_change_set
             else ("begin_change", store.BEGIN_SYNC_CHANGE, change)
         )
         args = {"run": run_id, "batch": batch, "one_by_one": False}
@@ -213,3 +224,11 @@ async def cleanup_items(ctx: JobContext, payload: Payload) -> Result:
         raise ValueError("`days` must be a whole number from 1 to 3650")
     deleted = await ctx.fetch("recon cleanup run items", store.CLEANUP_RUN_ITEMS, {"days": days})
     return {"deleted": int(deleted) if isinstance(deleted, int) else 0}
+
+
+@register("recon.check_silent")
+async def check_silent(ctx: JobContext, payload: Payload) -> Result:
+    """Note the sources that have had no successful run for a while (daily). Only a note: nothing is retired."""
+    del payload
+    found = await ctx.fetch("recon check silent sources", store.CHECK_SILENT)
+    return {k: v for k, v in found.items() if isinstance(v, int)} if isinstance(found, dict) else {}
