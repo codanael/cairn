@@ -369,7 +369,7 @@ owner organization is a filter and a grouping field.
   the same history and with the same rules. Contact tests and
   `last_seen_at` are refused at a date.
 - 6.6 Dashboards with counts and charts [Dashboards].
-  Part 1 done in migration 0065
+  Part 1 done in migration 0066
   ([ADR 0059](adr/0059-dashboards-are-widgets-computed-as-the-caller.md)):
   dashboards of widgets over queries of the filter engine (a count, counts
   per value of a field as bars or a line of months, the first rows, the

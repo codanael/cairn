@@ -1,6 +1,6 @@
 # Tasks
 
-- [x] Migration 0065: the mode `hit`, the groups and the count of the
+- [x] Migration 0066: the mode `hit`, the groups and the count of the
   engine; `reporting.dashboard`, its triggers, policies and read functions;
   the seeded Overview (`tests/test_dashboards.py`)
 - [x] API: list, definition and numbers of a dashboard; OpenAPI and the UI

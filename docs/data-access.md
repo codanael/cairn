@@ -465,7 +465,7 @@ to 400 as a scoped caller (PostgreSQL 16; the limit is 10 seconds).
 `tests/test_search_at_date.py` checks it; set `CAIRN_SEARCH_AT_TIMES` to a
 file name to keep the times and the plans.
 
-The numbers of a dashboard (`GET /dashboards/{code}/data`, migration 0065,
+The numbers of a dashboard (`GET /dashboards/{code}/data`, migration 0066,
 ADR 0059) are one statement as the caller: `reporting.dashboard_data_json`
 reads the dashboard and runs, for each widget, the statement of the engine
 (`cmdb.search_count`, `cmdb.search_groups`, `cmdb.search_json`) or the

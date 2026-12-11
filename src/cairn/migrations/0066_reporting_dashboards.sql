@@ -674,6 +674,6 @@ values ('overview', 'Overview',
           {"title": "Items added per month", "kind": "groups", "query": {"v": 1, "include_obsolete": true},
            "group_by": "created_at", "top": 12, "chart": "line"},
           {"title": "Data quality errors by rule", "kind": "quality"}]',
-        'cairn', 'Cairn', 'everyone', 'migration 0065');
+        'cairn', 'Cairn', 'everyone', 'migration 0066');
 alter table dashboard enable trigger dashboard_0_rules;
 alter table dashboard enable trigger dashboard_history;

@@ -1,4 +1,4 @@
-"""Phase 6, step 11: dashboards, the data and the view (roadmap 6.6, ADR 0059, migration 0065).
+"""Phase 6, step 11: dashboards, the data and the view (roadmap 6.6, ADR 0059, migration 0066).
 
 - The widgets give the right counts on the demo estate: the seeded "Overview" and a dashboard with every kind of
   widget; the groups add up to the count of the same query.

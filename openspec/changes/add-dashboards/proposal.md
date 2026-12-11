@@ -13,12 +13,12 @@ in
 
 ## What changes
 
-- Migration 0065, engine (module `cmdb`): a mode `hit` of
+- Migration 0066, engine (module `cmdb`): a mode `hit` of
   `cmdb.filter_sql`; `cmdb.filter_group_sql`, `cmdb.search_groups` (counts
   per value of a field: class, organization, list values, criticality, yes
   or no, models, dates by month) and `cmdb.search_count`. Values stay in
   the parameter; names come from the metamodel (ADR 0052).
-- Migration 0065, module `reporting`: `reporting.dashboard` (at most 12
+- Migration 0066, module `reporting`: `reporting.dashboard` (at most 12
   widgets: `count`, `groups`, `list`, `quality`), its triggers (owner from
   the change set, the rights of sharing of saved searches, the widgets must
   run, versions of shared dashboards in `reporting.history`), row level

@@ -1,4 +1,4 @@
-"""SQL access of the reporting module (schema `reporting`, migrations 0060 to 0062 and 0065): one named statement per
+"""SQL access of the reporting module (schema `reporting`, migrations 0060 to 0062 and 0066): one named statement per
 operation.
 
 The logic lives in the database functions. They run as the caller, inside the session of `cairn.cmdb.api.session`, so
@@ -106,7 +106,7 @@ select r from reporting.quality_finding_rows(%(code)s, {_ORGS}, %(max)s::int) r
 # `{ci_id, items}`: the rules an item breaks, among the findings the caller reads; null when they may not read it.
 CI_QUALITY = "select reporting.ci_quality_json(%(ci)s::uuid)"
 
-# --- Dashboards (migration 0065, ADR 0059) ---------------------------------------------------------------------------
+# --- Dashboards (migration 0066, ADR 0059) ---------------------------------------------------------------------------
 
 # `{total, limit, offset, items}`: the dashboards the caller sees, by name.
 DASHBOARDS = "select reporting.dashboards_json(%(me)s, %(limit)s::int, %(offset)s::int)"

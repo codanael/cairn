@@ -22,7 +22,7 @@ function summary(code: string, more: Partial<DashboardSummary> = {}): DashboardS
     row_version: 1,
     created_at: '2026-12-11T10:00:00Z',
     updated_at: '2026-12-11T10:00:00Z',
-    updated_by: 'migration 0065',
+    updated_by: 'migration 0066',
     ...more,
   };
 }

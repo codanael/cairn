@@ -20,7 +20,7 @@ once dashboards are stored and shared.
 
 ### A dashboard is a definition, never stored numbers
 
-`reporting.dashboard` (migration 0065) stores a name, a description, the
+`reporting.dashboard` (migration 0066) stores a name, a description, the
 owner, who sees it, and a JSON list of at most 12 widgets:
 
 | Kind | Shows | Defined by |
