@@ -1,0 +1,202 @@
+{
+ "resultsPerPage": 4,
+ "startIndex": 0,
+ "totalResults": 4,
+ "format": "NVD_CVE",
+ "version": "2.0",
+ "timestamp": "2026-12-11T08:15:00.000",
+ "vulnerabilities": [
+  {
+   "cve": {
+    "id": "CVE-2021-41773",
+    "sourceIdentifier": "security@example.org",
+    "published": "2021-10-05T09:15:07.593",
+    "lastModified": "2026-12-11T08:00:00.000",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "es",
+      "value": "Una descripcion."
+     },
+     {
+      "lang": "en",
+      "value": "A flaw was found in a change made to path normalization in Apache HTTP Server 2.4.49."
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "nvd@nist.gov",
+       "type": "Primary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        "baseScore": 7.5,
+        "baseSeverity": "HIGH"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 6.0
+      }
+     ]
+    },
+    "references": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:apache:http_server:2.4.49:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:apache:http_server:2.4.50:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2099-1000",
+    "sourceIdentifier": "security@example.org",
+    "published": "2021-12-10T10:15:09.143",
+    "lastModified": "2026-12-01T00:00:00.000",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "es",
+      "value": "Una descripcion."
+     },
+     {
+      "lang": "en",
+      "value": "A test record that has only a CVSS 4.0 metric of its numbering authority."
+     }
+    ],
+    "metrics": {
+     "cvssMetricV40": [
+      {
+       "source": "cna@example.org",
+       "type": "Secondary",
+       "cvssData": {
+        "version": "4.0",
+        "vectorString": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+        "baseScore": 9.3,
+        "baseSeverity": "CRITICAL"
+       }
+      }
+     ]
+    },
+    "references": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:example:widget:*:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000",
+          "versionEndIncluding": "3.2"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2099-1005",
+    "sourceIdentifier": "security@example.org",
+    "published": "2026-12-11T07:00:00.000",
+    "lastModified": "2026-12-11T08:00:00.000",
+    "vulnStatus": "Awaiting Analysis",
+    "descriptions": [
+     {
+      "lang": "es",
+      "value": "Una descripcion."
+     },
+     {
+      "lang": "en",
+      "value": "A new test record, awaiting analysis: NVD has no metric yet."
+     }
+    ],
+    "metrics": {},
+    "references": [],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:example:widget:*:*:*:*:*:*:*:*",
+          "matchCriteriaId": "00000000-0000-0000-0000-000000000000",
+          "versionStartIncluding": "4.0",
+          "versionEndExcluding": "4.1"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2099-1003",
+    "sourceIdentifier": "security@example.org",
+    "published": "2021-12-10T10:15:09.143",
+    "lastModified": "2026-11-01T00:00:00.000",
+    "vulnStatus": "Analyzed",
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "An older version of the record: it must not come back."
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "cna@example.org",
+       "type": "Secondary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "baseScore": 9.8,
+        "baseSeverity": "CRITICAL"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 6.0
+      }
+     ],
+     "cvssMetricV30": [
+      {
+       "source": "nvd@nist.gov",
+       "type": "Primary",
+       "cvssData": {
+        "version": "3.0",
+        "vectorString": "CVSS:3.0/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+        "baseScore": 5.5,
+        "baseSeverity": "MEDIUM"
+       }
+      }
+     ]
+    },
+    "references": []
+   }
+  }
+ ]
+}

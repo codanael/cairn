@@ -5,7 +5,7 @@ import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ExposedItem, FeedDate, FeedRange, FeedStatement, RankedVulnerability, VulnerabilityDetail, VulnerabilityPage } from './api';
 import { ApiError, ApiService } from './api.service';
-import { errorText } from './format';
+import { LESS_EXACT, errorText } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
 import { ExposureStatus, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi } from './vulnerabilities-api';
 
@@ -92,8 +92,9 @@ export function exposedVersions(e: ExposedItem): string[] {
   return e.reasons.map((r) => {
     const name = r.purl.replace(/^pkg:[^/]+\//, '').replace(/^.*\//, '');
     const what = `${name} ${r.version ?? '(no version given)'}`;
-    if (r.result === 'to_check') return `${what}, to check`;
-    return r.fixed_version ? `${what}, fixed in ${r.fixed_version}` : `${what}, no fixed version known`;
+    const text =
+      r.result === 'to_check' ? `${what}, to check` : r.fixed_version ? `${what}, fixed in ${r.fixed_version}` : `${what}, no fixed version known`;
+    return r.exact ? text : `${text} (${LESS_EXACT})`;
   });
 }
 
@@ -116,7 +117,7 @@ function severityOf(value: string | null): SeverityLevel | undefined {
 }
 
 function statusOf(value: string | null): ExposureStatus {
-  return value === 'affected' || value === 'to_check' ? value : 'all';
+  return value === 'affected' || value === 'to_check' || value === 'exact' ? value : 'all';
 }
 
 /** The organization filter of the query string (`organization`, `sub=no`). */
@@ -182,6 +183,7 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
           <option value="all" [selected]="status() === 'all'">All exposures</option>
           <option value="affected" [selected]="status() === 'affected'">Affected versions only</option>
           <option value="to_check" [selected]="status() === 'to_check'">Versions to check only</option>
+          <option value="exact" [selected]="status() === 'exact'">Without less exact matches (CPE)</option>
         </select>
       </label>
       <label class="check">

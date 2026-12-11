@@ -3,7 +3,7 @@ import { Component, effect, inject, input, signal, untracked } from '@angular/co
 import { RouterLink } from '@angular/router';
 import { CiVulnerabilities, Exposure, ExposureReason, FeedDate, VulnerabilityInfo } from './api';
 import { ApiError } from './api.service';
-import { errorText } from './format';
+import { LESS_EXACT, errorText } from './format';
 import { ExposureState, VulnerabilitiesApi } from './vulnerabilities-api';
 
 // The "Vulnerabilities" section of the item page (ADR 0042): the vulnerabilities the software of the item has, and
@@ -44,10 +44,13 @@ export function reasonText(r: ExposureReason): string {
   const name = r.purl.replace(/^pkg:[^/]+\//, '');
   const version = r.version === null ? 'no version given' : r.version;
   const what = `${name} ${version}`;
-  if (r.result === 'to_check') {
-    return `${what} (to check: the version cannot be compared)`;
-  }
-  return r.fixed_version ? `${what}, fixed in ${r.fixed_version}` : `${what}, no fixed version known`;
+  const text =
+    r.result === 'to_check'
+      ? `${what} (to check: the version cannot be compared)`
+      : r.fixed_version
+        ? `${what}, fixed in ${r.fixed_version}`
+        : `${what}, no fixed version known`;
+  return r.exact ? text : `${text} (${LESS_EXACT})`;
 }
 
 /** The state of an exposure in words. */
