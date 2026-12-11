@@ -1,5 +1,5 @@
 -- Phase 6, step 7: data quality rules and their run (roadmap 6.4, part 1; design
--- docs/design/phase6-search-quality-reporting.md, sections 3.0 and 3.3; ADR 0056), in the schema `reporting`.
+-- docs/design/phase6-search-quality-reporting.md, sections 3.0 and 3.3; ADR 0058), in the schema `reporting`.
 --
 -- A rule answers: which items of this kind are wrong? It has a scope (a query of the filter engine, ADR 0052: the
 -- items it checks, such as "active applications") and a test (a filter of the same engine). With `test_finds =
@@ -25,7 +25,7 @@
 -- counts of the day. A rule that fails (a field the model no longer has, a hostile stored query) is marked `broken`
 -- with a plain message, and the run goes on with the next rule.
 --
--- Whose view (ADR 0056): the worker connects as the Cairn database user, the owner of the tables, without
+-- Whose view (ADR 0058): the worker connects as the Cairn database user, the owner of the tables, without
 -- `rights.set_caller`. The tables do not FORCE row level security, so the owner reads every organization: a finding
 -- is true for the whole CMDB, not for what one caller may see. No function here is SECURITY DEFINER; the engine
 -- functions stay SECURITY INVOKER and run with the rights of the worker. Each finding and each count carries the
@@ -144,7 +144,7 @@ create table quality_rule (
     constraint quality_rule_problem check ((state = 'broken') = (problem is not null))
 );
 comment on table quality_rule is
-    'A data quality rule (ADR 0056): the items of `scope` that match `test` (test_finds errors) or that do not '
+    'A data quality rule (ADR 0058): the items of `scope` that match `test` (test_finds errors) or that do not '
     '(test_finds valid) are wrong. Global: every role reads the rules; only an administrator writes them';
 comment on column quality_rule.description is 'What is wrong and how to fix the item, for people';
 comment on column quality_rule.category is 'Free text for grouping: ownership, lifecycle, model, sources...';

@@ -25,7 +25,7 @@ import { ExportedFile } from './search-api';
 export type QualityExportOptions = NonNullable<ExportQualityRuleData['query']>;
 
 /**
- * The calls of the data quality pages (roadmap 6.4, ADR 0056), apart from ApiService so that their code stays in the
+ * The calls of the data quality pages (roadmap 6.4, ADR 0058), apart from ApiService so that their code stays in the
  * chunk of these pages, loaded on first use. Every count and every list is among the items the user may read; with
  * `organization`, of that organization and the ones below it.
  */

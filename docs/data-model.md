@@ -454,7 +454,7 @@ tables.
 
 ## Data quality rules
 
-([ADR 0056](adr/0056-data-quality-rules-run-on-the-whole-cmdb.md)).
+([ADR 0058](adr/0058-data-quality-rules-run-on-the-whole-cmdb.md)).
 The module `reporting` keeps the data quality rules (`quality_rule`): a
 scope (a query of the filter engine: the items the rule checks) and a test
 (a filter), with `test_finds` (`errors`: the items that match the test are
@@ -470,3 +470,19 @@ and the items in error, for ever. `quality_run` keeps each run with the
 number of rules run and broken, and no count of items. Findings and daily
 counts belong to the organization of their item: row level security
 filters them as the items.
+
+## Past state
+
+([ADR 0057](adr/0057-past-state-is-read-from-history.md)).
+The state of an item at a past time is read from history, with no new
+data: its version in `ci_history` whose period (`valid_from` to
+`valid_to`) holds that time, its relationship versions in `ci_rel_history`
+that hold it, and the last version of each of its identifiers in
+`ci_identifier_history` written by then. GiST indexes on the period
+(`ci_history_period`, `ci_rel_history_period`) and the two ends of a
+relationship version as columns (`source_ci_id`, `target_ci_id`) serve
+these reads. The policies of the history tables decide what a reader sees:
+the periods when the item belonged to one of their organizations.
+Contacts, software, exposures, claims, impact, the location path and
+`last_seen_at` are not kept by date. Names of classes, organizations and
+product models are those of today.

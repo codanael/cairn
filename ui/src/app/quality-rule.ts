@@ -1,6 +1,6 @@
 import { Condition, QualityDay, SearchQuery } from './api';
 
-// Data quality rules (roadmap 6.4, ADR 0056): the words and the queries the pages need. No Angular here, so the unit
+// Data quality rules (roadmap 6.4, ADR 0058): the words and the queries the pages need. No Angular here, so the unit
 // tests need no page.
 
 export type TestFinds = 'errors' | 'valid';

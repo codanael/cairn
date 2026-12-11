@@ -1,5 +1,5 @@
 """Public interface of the reporting module: saved searches and favourites (roadmap 6.3, phase 6 step 6, ADR 0055),
-and data quality rules (roadmap 6.4, phase 6 step 7, ADR 0056).
+and data quality rules (roadmap 6.4, phase 6 step 7, ADR 0058).
 
 `GET /saved-queries` (mine and those shared with me), `POST /saved-queries`, `GET`, `PATCH` and `DELETE
 /saved-queries/{code}`, `GET /saved-queries/{code}/items` (run it: a page of its items), `GET
@@ -399,7 +399,7 @@ async def remove_favourite(
     return await _favourite(request, code, False, (x_actor, x_reason, x_ticket, x_origin))
 
 
-# --- Data quality rules (phase 6 step 7, ADR 0056) -------------------------------------------------------------------
+# --- Data quality rules (phase 6 step 7, ADR 0058) -------------------------------------------------------------------
 
 Severity = Literal["low", "medium", "high"]
 TestFinds = Literal["errors", "valid"]
@@ -755,7 +755,7 @@ async def list_quality_runs(request: Request, limit: Annotated[int, Query(ge=1, 
     return [QualityRunInfo.model_validate(v) for v in row]
 
 
-# --- Data quality screens (phase 6 step 8, ADR 0056) -----------------------------------------------------------------
+# --- Data quality screens (phase 6 step 8, ADR 0058) -----------------------------------------------------------------
 
 
 class FindingOrganization(BaseModel):

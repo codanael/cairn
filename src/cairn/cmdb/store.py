@@ -573,7 +573,8 @@ left join cmdb.ci f on f.id = s.spof_id left join cmdb.ci_class fk on fk.id = f.
 # that moved the CI in from an organization the caller cannot see shows no old values. `refs` names the organizations
 # and the product models (ADR 0021) whose ids are in the diff. A CI version with an empty diff only raised the
 # row_version for a change of its identifiers (cmdb.ci_identifier_touch, migration 0022): left out, the identifier
-# versions show the change.
+# versions show the change. The relationship versions are found by the columns of their two ends (migration 0064),
+# whose indexes a scoped caller can use.
 HISTORY = """
 select case when exists (select 1 from cmdb.ci where id = %(id)s) then
     (select coalesce(jsonb_agg(v.item order by v.at, v.item ->> 'kind' = 'identifier', v.version), '[]'::jsonb) from (
@@ -610,7 +611,7 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
                                              'origin', cs.origin, 'reason', cs.reason,
                                              'ticket_ref', cs.ticket_ref, 'request_id', cs.request_id))
         from cmdb.ci_rel_history h join cmdb.change_set cs on cs.id = h.change_set_id
-        where h.snapshot ->> 'source_ci_id' = %(id)s::text or h.snapshot ->> 'target_ci_id' = %(id)s::text
+        where h.source_ci_id = %(id)s or h.target_ci_id = %(id)s
         union all
         -- Shown after the version of the CI written by the same change, which its trigger writes at the end of the
         -- statement: a new item shows "Created" first, then its identifiers.
@@ -630,6 +631,11 @@ select case when exists (select 1 from cmdb.ci where id = %(id)s) then
     ) v)
 end
 """
+
+# The item as it was at a time (ADR 0057): its version of that time, its relationships and identifiers then, read
+# from history as the caller (the policies of the history tables decide). Null when the caller reads no version of
+# the item valid at that time. Without a time: now, by the clock of the database.
+CI_STATE_AT = "select cmdb.ci_state_at(%(id)s, coalesce(%(at)s::timestamptz, clock_timestamp()))"
 
 # One page of live CIs, sorted by name, and the total count, each with its owner organization and its end of support
 # (ADR 0021). `q` is a case-insensitive part of the name (served by ci_name_trgm_idx); `class` is a class code and takes

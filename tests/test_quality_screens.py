@@ -1,4 +1,4 @@
-"""Phase 6, step 8: the data quality screens (roadmap 6.4, part 2; ADR 0056; migration 0062).
+"""Phase 6, step 8: the data quality screens (roadmap 6.4, part 2; ADR 0058; migration 0062).
 
 - `GET /quality-rules/{code}/items`: the error list of a rule, by page, as the caller: a unit sees only its findings.
 - `GET /quality-rules/{code}/export`: the same list as a CSV or an Excel file, as the caller, with the limits of every

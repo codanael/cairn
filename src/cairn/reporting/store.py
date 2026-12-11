@@ -34,7 +34,7 @@ QUERY_ROWS = "select r from reporting.saved_query_rows(%(code)s, %(me)s, %(max)s
 # Whether the search has the caller's star now; null when they may not open it.
 SET_FAVOURITE = "select reporting.set_favourite(%(code)s, %(me)s, %(on)s::boolean)"
 
-# --- Data quality rules (migration 0061, ADR 0056) -------------------------------------------------------------------
+# --- Data quality rules (migration 0061, ADR 0058) -------------------------------------------------------------------
 
 # The organizations of a read: null for every organization the caller reads, else the organization and, with
 # `subtree`, the organizations under it (as the vulnerability pages).

@@ -34,7 +34,7 @@ export const routes: Routes = [
   // Saved searches (ADR 0055): one download for the list and the page of a search.
   { path: 'saved-searches', loadComponent: () => import('./saved-searches').then((m) => m.SavedSearches), title: 'Saved searches · Cairn' },
   { path: 'saved-searches/:code', loadComponent: () => import('./saved-searches').then((m) => m.SavedSearch), title: 'Saved search · Cairn' },
-  // Data quality (ADR 0056): one download for the summary and the page of a rule; the editor is another (administrators).
+  // Data quality (ADR 0058): one download for the summary and the page of a rule; the editor is another (administrators).
   { path: 'quality', loadComponent: () => quality().then((m) => m.DataQuality), title: 'Data quality · Cairn' },
   { path: 'quality/rules/new', loadComponent: qualityEditor, canActivate: [qualityAdmins], title: 'New data quality rule · Cairn' },
   { path: 'quality/rules/:code', loadComponent: () => quality().then((m) => m.QualityRulePage), title: 'Data quality rule · Cairn' },
@@ -48,6 +48,8 @@ export const routes: Routes = [
     title: 'Import a CSV file with a column mapping · Cairn',
   },
   { path: 'cis/:id/edit', loadComponent: ciForm, canActivate: [writersOnly, mayUpdateCi] },
+  // The item as it was at a date, read from its history (ADR 0057); its title names the item.
+  { path: 'cis/:id/at', loadComponent: () => import('./ci-at-date').then((m) => m.CiAtDate) },
   { path: 'locations', loadComponent: () => import('./locations').then((m) => m.Locations), title: 'Locations · Cairn' },
   // Organizations, teams and people: one download for all their pages.
   { path: 'organizations', loadComponent: () => party().then((m) => m.Organizations), title: 'Organizations · Cairn' },

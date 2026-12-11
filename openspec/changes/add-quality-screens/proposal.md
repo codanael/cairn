@@ -11,7 +11,7 @@ of that list, the rules an item breaks on its own page, and administrators
 want to write rules with the same condition builder as the search screen.
 The words are "Data quality", never "audit" (the owner's decision in step
 7). The choices of the run stay those of
-[ADR 0056](../../../docs/adr/0056-data-quality-rules-run-on-the-whole-cmdb.md).
+[ADR 0058](../../../docs/adr/0058-data-quality-rules-run-on-the-whole-cmdb.md).
 
 ## What changes
 

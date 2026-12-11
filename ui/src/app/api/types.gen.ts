@@ -1107,6 +1107,56 @@ export type CiRelationship = {
 };
 
 /**
+ * CIState
+ *
+ * An item at a time, read from its history (ADR 0057). Not as of a date: contacts, software, vulnerabilities,
+ * impact, the location path and `last_seen_at`.
+ */
+export type CiState = {
+    /**
+     * At
+     *
+     * The time asked for
+     */
+    at: string;
+    /**
+     * Who wrote this version, and why
+     */
+    change_set: ChangeSet;
+    ci: CiThen;
+    /**
+     * Identifiers
+     *
+     * Its identifiers at that time
+     */
+    identifiers: Array<Identifier>;
+    /**
+     * Relationships
+     *
+     * Its relationships at that time, with the other item as it was then (its name then). Empty when the item was deleted then. Only relationships whose other item you may read at that time
+     */
+    relationships: Array<CiRelationship>;
+    /**
+     * Valid From
+     *
+     * When this version was written
+     */
+    valid_from: string;
+    /**
+     * Valid To
+     *
+     * When the next version replaced it; null: it is the current one
+     */
+    valid_to: string | null;
+    /**
+     * Version
+     *
+     * The version of the item valid at that time
+     */
+    version: number;
+};
+
+/**
  * CISummary
  *
  * A CI as one row of a list.
@@ -1162,6 +1212,75 @@ export type CiSummary = {
      * The name of that organization
      */
     organization_name?: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * CIThen
+ *
+ * An item as it was at a past time (ADR 0057): its fields then, with the names of today.
+ */
+export type CiThen = {
+    /**
+     * Attrs
+     */
+    attrs: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Criticality
+     */
+    criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Deleted At
+     *
+     * Set when the item was deleted at that time
+     */
+    deleted_at: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * The organization that owned the item then
+     */
+    organization_id: string | null;
+    /**
+     * Organization Name
+     *
+     * Its name today
+     */
+    organization_name: string | null;
+    os_model: ProductModelRef | null;
+    /**
+     * Its product model then, as the model is today
+     */
+    product_model: ProductModelRef | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
     /**
      * Updated At
      */
@@ -13089,6 +13208,57 @@ export type CiSourcesResponses = {
 };
 
 export type CiSourcesResponse = CiSourcesResponses[keyof CiSourcesResponses];
+
+export type CiStateData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: {
+        /**
+         * At
+         *
+         * The time, in ISO 8601: `2026-06-01T08:00:00+02:00` or `2026-06-01T06:00:00Z`. A time without an offset is UTC. A date alone (`2026-06-01`) means the end of that day in UTC (23:59:59.999999). Left out: now. A time in the future gives the item as it is now
+         */
+        at?: string | null;
+    };
+    url: '/cis/{ci_id}/state';
+};
+
+export type CiStateErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The item did not exist at that time, or it belonged then to an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * `at` is not a date or a date and time in ISO 8601
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiStateResponses = {
+    /**
+     * Successful Response
+     */
+    200: CiState;
+};
+
+export type CiStateResponse = CiStateResponses[keyof CiStateResponses];
 
 export type CiVulnerabilitiesData = {
     body?: never;

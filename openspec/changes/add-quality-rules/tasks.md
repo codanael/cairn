@@ -6,4 +6,4 @@
 - [x] Job kind `reporting.quality_run` (`cairn.reporting.jobs`) and its
   place in `HANDLER_MODULES`
 - [x] API of the rules, run now, summary and runs; OpenAPI and UI client
-- [x] ADR 0056, data model, data access (times on the large seed), roadmap
+- [x] ADR 0058, data model, data access (times on the large seed), roadmap

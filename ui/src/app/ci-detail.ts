@@ -444,7 +444,12 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
               <tbody>
                 @for (v of versions(); track v.key) {
                   <tr>
-                    <td>{{ v.at | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
+                    <td>
+                      {{ v.at | date: 'yyyy-MM-dd HH:mm:ss' }}
+                      <div>
+                        <a [routerLink]="['/cis', c.id, 'at']" [queryParams]="{ at: v.at }" [attr.aria-label]="'See the item at this date: ' + (v.at | date: 'yyyy-MM-dd HH:mm:ss')">See the item at this date</a>
+                      </div>
+                    </td>
                     <td>
                       @for (line of v.lines; track $index) {
                         <div [class.change-head]="$first">{{ line }}</div>

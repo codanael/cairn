@@ -1,10 +1,11 @@
-# ADR 0056: Data quality rules run on the whole CMDB, results belong to the item's organization
+# ADR 0058: Data quality rules run on the whole CMDB, results belong to the item's organization
 
 - Status: proposed
 - Date: 2026-12-11
 
-Number: the design of phase 6 planned ADR 0054 for this decision. Steps take
-the next free number when they merge, so this ADR takes 0056.
+Number: the design of phase 6 planned ADR 0054 for this decision. It merged
+as 0056, at the same time as ADR 0056 on the CVE check, so it was renumbered
+to 0058.
 
 ## Context
 
