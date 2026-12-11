@@ -22,10 +22,11 @@ def test_e2e_script_is_executable_and_runs_the_e2e_tests() -> None:
 
 def test_browser_image_and_playwright_package_have_the_same_major_minor_version() -> None:
     text = (ROOT / "ci" / "e2e").read_text()
-    pinned = re.search(r"^PLAYWRIGHT_VERSION=(\S+)$", text, re.M)
-    assert pinned, "ci/e2e must pin PLAYWRIGHT_VERSION"
-    assert "playwright:v${PLAYWRIGHT_VERSION}-" in text, "the browser image tag must use PLAYWRIGHT_VERSION"
-    assert re.search(r"@sha256:[0-9a-f]{64}", text), "the default browser image must be pinned by digest"
+    # One string holds the version and the digest, so Renovate updates both (ADR 0056); the script reads the version.
+    image = r"mcr\.microsoft\.com/playwright:v(\S+)-noble@sha256:[0-9a-f]{64}"
+    pinned = re.search(rf'^DEFAULT_PLAYWRIGHT_IMAGE="{image}"$', text, re.M)
+    assert pinned, "ci/e2e must pin the browser image by version and digest"
+    assert 'PLAYWRIGHT_VERSION="${BASH_REMATCH[1]}"' in text, "the playwright npm package must follow the image"
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     package = next(p for p in lock["package"] if p["name"] == "playwright")
     assert _minor(pinned.group(1)) == _minor(package["version"]), (

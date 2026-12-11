@@ -1,0 +1,66 @@
+# Self-hosted Renovate (ADR 0056): opens the update pull requests of every dependency.
+# Thin wrapper: all logic is in ci/renovate and renovate.json.
+# Off until the repository variable RENOVATE_APP_CLIENT_ID is set.
+# Setup: docs/adr/0056-cve-check-and-automated-updates.md.
+name: renovate
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  # A ticked box on the Dependency Dashboard issue (approve an update, rebase, retry) is handled at once.
+  issues:
+    types: [edited]
+  workflow_dispatch:
+    inputs:
+      log-level:
+        description: Log level of Renovate
+        type: choice
+        options: [info, debug]
+        default: info
+
+permissions:
+  contents: read
+
+# One run at a time: two runs on the same branches would fight.
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    if: >-
+      vars.RENOVATE_APP_CLIENT_ID != '' &&
+      (github.event_name != 'issues' || github.event.issue.title == 'Dependency Dashboard')
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # A token of the GitHub App, not GITHUB_TOKEN: pull requests opened with GITHUB_TOKEN do not start CI.
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+      # Commits are signed off as the App's bot user, so GitHub shows who made them.
+      - id: author
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        with:
+          github-token: ${{ steps.app.outputs.token }}
+          script: |
+            const login = `${process.env.APP_SLUG}[bot]`
+            const { data } = await github.rest.users.getByUsername({ username: login })
+            core.setOutput('git-author', `${login} <${data.id}+${login}@users.noreply.github.com>`)
+      - run: ci/renovate
+        env:
+          RENOVATE_TOKEN: ${{ steps.app.outputs.token }}
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_GIT_AUTHOR: ${{ steps.author.outputs.git-author }}
+          # Internal mirrors, when the runner cannot reach the public registries (JSON, see ci/renovate).
+          RENOVATE_HOST_RULES: ${{ secrets.RENOVATE_HOST_RULES }}
+          RENOVATE_REGISTRY_ALIASES: ${{ vars.RENOVATE_REGISTRY_ALIASES }}
+          CAIRN_RENOVATE_IMAGE: ${{ vars.CAIRN_RENOVATE_IMAGE }}
+          LOG_LEVEL: ${{ inputs.log-level || 'info' }}

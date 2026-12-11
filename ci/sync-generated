@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# sync-generated: regenerate the files that copy a lock file, after a dependency update.
+#
+#   bash ci/sync-generated
+#
+# Renovate runs it after each update (postUpgradeTasks in renovate.json), so its pull requests keep these in step
+# (tests/test_review_pr14.py and the check image test fail when they differ):
+#   - ci/requirements.txt and deploy/requirements.txt: exported from uv.lock (all packages / runtime only);
+#   - ci/ui-package.json and ci/ui-package-lock.json: copies of ui/package.json and ui/package-lock.json.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+uv export --frozen --no-emit-project --format requirements-txt -o ci/requirements.txt >/dev/null
+uv export --frozen --no-emit-project --no-dev --format requirements-txt -o deploy/requirements.txt >/dev/null
+cp ui/package.json ci/ui-package.json
+cp ui/package-lock.json ci/ui-package-lock.json

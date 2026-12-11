@@ -133,10 +133,12 @@ Storage:
 - A change to the realm file does not change an existing realm: the import
   skips it. Change the realm in the admin console, or delete the Keycloak
   release and its database to import it again.
-- Updates of the image are by hand (Renovate does not read the script):
-  check the Keycloak releases (<https://www.keycloak.org/downloads>) and the
-  digest of the linux/amd64 image in the tag's index on quay.io. The project rebuilds a tag when its base image
-  gets fixes, so the same version can get a new digest.
+- Updates of the image: Renovate reads the pin in the deploy script and
+  opens the pull request, with the digest of the linux/amd64 image of the
+  new version ([ADR 0056](0056-cve-check-and-automated-updates.md); a new
+  major or minor version waits for a tick on the Dependency Dashboard). The
+  project rebuilds a tag when its base image gets fixes, so the same version
+  can get a new digest: Renovate updates that too.
 - This replaces the last consequence of ADR 0011 ("Until the deploy
   environment has a Keycloak URL, its deploy script passes `auth.mode=open`").
 - Production still uses the company's Keycloak (ADR 0007); this chart is not

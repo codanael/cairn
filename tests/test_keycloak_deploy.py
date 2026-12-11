@@ -236,29 +236,30 @@ def test_the_route_hosts_agree_with_keycloak_and_the_realm() -> None:
     assert '--set-string "route.host=$cairn_host"' in script
 
 
-AMD64_DIGEST = "410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51"
-INDEX_DIGEST = "b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43"
-
-
 def test_the_keycloak_image_is_pinned_by_digest_and_copied_to_the_cluster_registry() -> None:
     script = text(DEPLOY)
-    # The linux/amd64 image of 26.8.2, not the multi-arch index: the runner and the cluster get the same bytes.
-    source = f"quay.io/keycloak/keycloak@sha256:{AMD64_DIGEST}"
-    assert f'KEYCLOAK_SOURCE_DEFAULT="{source}"\n' in script
-    assert "KEYCLOAK_VERSION=26.8.2\n" in script and INDEX_DIGEST in script
+    # The linux/amd64 image, not the multi-arch index: the runner and the cluster get the same bytes. The version and
+    # the digest are on two lines next to each other, the form that Renovate updates (renovate.json, ADR 0056).
+    pin = re.search(
+        r'^KEYCLOAK_VERSION=(\d+\.\d+\.\d+)\nKEYCLOAK_SOURCE_DEFAULT="quay\.io/keycloak/keycloak@sha256:[0-9a-f]{64}"$',
+        script,
+        re.M,
+    )
+    assert pin, "deploy must pin Keycloak by version and digest"
     assert 'pull --quiet --platform linux/amd64 "$keycloak_source"' in script
     assert 'tag "$keycloak_source" "$keycloak_image"' in script and 'push "$keycloak_image"' in script
-    # The cluster tag names the version and the start of the digest (26.8.2-410dba71): a new pin rolls out.
+    # The cluster tag names the version and the start of the digest (e.g. 26.8.2-410dba71): a new pin rolls out.
     assert "@sha256:([0-9a-f]{64})$ ]] ||" in script  # an override must be pinned by digest too
     assert 'keycloak_tag="$KEYCLOAK_VERSION-${BASH_REMATCH[1]:0:8}"' in script
     assert 'keycloak_image="$OPENSHIFT_REGISTRY/$ns/cairn-keycloak:$keycloak_tag"' in script
     assert '--set-string "image=$pull_registry/$ns/cairn-keycloak:$keycloak_tag"' in script
     assert "cairn-keycloak:$KEYCLOAK_VERSION" not in script
-    # ADR 0004: the image is recorded, with both digests, and flagged for the owner (ADR 0005 exception).
+    # ADR 0004: the image is recorded and flagged for the owner (ADR 0005 exception).
     deps = text(ROOT / "docs" / "dependencies.md")
     row = next(line for line in deps.splitlines() if "quay.io/keycloak/keycloak" in line)
-    assert source in row and INDEX_DIGEST in row
+    assert "linux/amd64" in row and "Renovate" in row
     assert "Approved by the owner" in row and "ADR 0005" in row
+    # The first pin, as decided.
     adr = text(ROOT / "docs" / "adr" / "0016-keycloak-on-the-sandbox.md")
     assert "sha256:410dba71" in adr and "sha256:b12c63c2" in adr and "26.8.2-410dba71" in adr
 

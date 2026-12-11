@@ -1,16 +1,135 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", ":semanticCommits"],
+  "description": "Self-hosted Renovate (ci/renovate, .github/workflows/renovate.yml, ADR 0056): every dependency, always the latest.",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigestsToSemver"
+  ],
   "timezone": "Europe/Luxembourg",
-  "lockFileMaintenance": { "enabled": true },
-  "vulnerabilityAlerts": { "enabled": true, "labels": ["security"] },
+  "labels": ["dependencies"],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/vendor/**",
+    "**/tests/**",
+    "docs/**",
+    "openspec/**",
+    "ci/ui-package.json"
+  ],
+  "lockFileMaintenance": { "enabled": true, "schedule": ["before 6am on monday"] },
+  "vulnerabilityAlerts": { "enabled": true, "labels": ["security"], "minimumReleaseAge": null },
   "osvVulnerabilityAlerts": true,
+  "pip_requirements": {
+    "description": "ci/ and deploy/requirements.txt are exported from uv.lock (ci/sync-generated): update uv.lock only.",
+    "enabled": false
+  },
+  "github-actions": {
+    "managerFilePatterns": ["/^deploy/cd/github-workflow\\.yml$/"]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Images pinned by tag and digest in scripts: DEFAULT_<NAME>_IMAGE=\"<image>:<tag>@sha256:<digest>\".",
+      "managerFilePatterns": ["/^ci/[a-z0-9-]+$/"],
+      "matchStrings": [
+        "_IMAGE=\"(?<depName>[a-z0-9.-]+(?:/[a-z0-9._-]+)+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Images that a deploy copies to the cluster: <NAME>_VERSION=<tag> then <NAME>_SOURCE_DEFAULT=\"<image>@sha256:<linux/amd64 digest>\". Renovate keeps the digest of the same architecture.",
+      "managerFilePatterns": ["/^deploy/targets/[^/]+/deploy$/"],
+      "matchStrings": [
+        "[A-Z]+_VERSION=(?<currentValue>[A-Za-z0-9._-]+)\\n[A-Z]+_SOURCE_DEFAULT=\"(?<depName>[a-z0-9.-]+(?:/[a-z0-9._-]+)+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Helm, downloaded and checked by deploy/cd/lib.sh.",
+      "managerFilePatterns": ["/^deploy/cd/lib\\.sh$/"],
+      "matchStrings": ["HELM_VERSION=\"\\$\\{HELM_VERSION:-(?<currentValue>v[0-9.]+)\\}\""],
+      "depNameTemplate": "helm",
+      "packageNameTemplate": "helm/helm",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "kubectl, downloaded and checked by deploy/cd/lib.sh.",
+      "managerFilePatterns": ["/^deploy/cd/lib\\.sh$/"],
+      "matchStrings": ["KUBECTL_VERSION=\"\\$\\{KUBECTL_VERSION:-(?<currentValue>v[0-9.]+)\\}\""],
+      "depNameTemplate": "kubectl",
+      "packageNameTemplate": "kubernetes/kubernetes",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
   "packageRules": [
     {
       "matchUpdateTypes": ["major"],
-      "dependencyDashboardApproval": false,
       "labels": ["dependencies", "major"]
+    },
+    {
+      "description": "Copies of the lock files (ci/requirements.txt, deploy/requirements.txt, ci/ui-package*.json) follow in the same commit.",
+      "matchManagers": ["pep621", "npm"],
+      "postUpgradeTasks": {
+        "commands": ["bash ci/sync-generated"],
+        "installTools": { "uv": {} },
+        "fileFilters": [
+          "ci/requirements.txt",
+          "deploy/requirements.txt",
+          "ci/ui-package.json",
+          "ci/ui-package-lock.json"
+        ],
+        "executionMode": "branch"
+      }
+    },
+    {
+      "description": "Supply chain: a new package release waits 3 days (most malicious releases are pulled by then). Security fixes do not wait.",
+      "matchDatasources": ["npm", "pypi"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "The Red Hat hardened images move together: the check image, the API image and the deploy use the same bases.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["registry.access.redhat.com/hi/**"],
+      "matchUpdateTypes": ["pin", "digest", "pinDigest"],
+      "groupName": "Red Hat hardened images"
+    },
+    {
+      "description": "Node.js: LTS (even) majors only.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["registry.access.redhat.com/hi/nodejs"],
+      "allowedVersions": "/^[0-9]*[02468](-builder)?$/"
+    },
+    {
+      "description": "Changes that need a plan: a new PostgreSQL major needs a dump and restore, a new Keycloak major a realm check, kubectl must stay within one minor version of the cluster. Tick the box on the Dependency Dashboard to get the pull request.",
+      "matchDepNames": ["registry.access.redhat.com/hi/postgresql", "quay.io/keycloak/keycloak", "kubectl"],
+      "matchUpdateTypes": ["major", "minor"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The Playwright browser image and the playwright package must have the same major.minor version (tests/test_e2e_ci.py).",
+      "matchPackageNames": ["playwright", "mcr.microsoft.com/playwright"],
+      "groupName": "Playwright"
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["mcr.microsoft.com/playwright"],
+      "versioning": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-noble$"
+    },
+    {
+      "description": "CI tools (Trivy, Renovate): once a week. Trivy waits a week after a release (its images were hijacked in March 2026).",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/aquasecurity/trivy", "ghcr.io/renovatebot/renovate"],
+      "groupName": "CI tools",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/aquasecurity/trivy"],
+      "minimumReleaseAge": "7 days"
     }
-  ],
-  "labels": ["dependencies"]
+  ]
 }
