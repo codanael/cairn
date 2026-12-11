@@ -130,7 +130,8 @@ def sql_spans(spans: list[ReadableSpan]) -> list[ReadableSpan]:
 
 def test_ac3_readyz_ping_is_a_sql_span_under_the_request_span(postgres: Postgres) -> None:
     url = f"postgresql://?host={postgres.socket_dir}&dbname=postgres"
-    status, spans, _ = request(Settings(database_url=url), "/readyz", db_url=url)
+    # More time than the probe's 0.8 s: a new connection on a busy CI runner can take longer (see test_api_skeleton).
+    status, spans, _ = request(Settings(database_url=url, ready_timeout_seconds=10.0), "/readyz", db_url=url)
     assert status == 200
     (ping,) = sql_spans(spans)
     (server,) = [s for s in spans if s.name == "GET /readyz"]
