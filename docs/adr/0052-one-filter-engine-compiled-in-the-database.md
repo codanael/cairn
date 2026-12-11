@@ -155,6 +155,16 @@ Step 2 fills the first three (migration 0057,
 [ADR 0053](0053-links-contacts-and-identifiers-in-filters.md)), under the
 same rules.
 
+Step 3 fills the key `text` (migration 0058), under the same rules: the
+statement reads each word from `$1` by its position
+(`cmdb.filter_text_like($1, 2)`), so the text of the statement holds no
+word. The words are found with two trigram indexes, on the immutable
+`cmdb.ci_search_text(name, attrs)` and on the value of the identifiers. The
+migration explains why that function is honestly IMMUTABLE. A scoped
+caller cannot use these indexes (row level security and `LIKE`, see
+`docs/data-access.md`): the search reads the items of their organizations,
+and every identifier row, which the policy filters one by one.
+
 ## Consequences
 
 - Dynamic SQL inside the database is new in Cairn. It is kept to the

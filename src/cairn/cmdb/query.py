@@ -6,6 +6,7 @@ refused twice. Nothing here builds SQL: the whole query goes to the database as 
 """
 
 import json
+import re
 import uuid
 from typing import Annotated, Literal
 
@@ -21,6 +22,16 @@ MAX_COLUMNS = 30
 MAX_SORT_KEYS = 3
 MAX_LIMIT = 200
 MAX_OFFSET = 10_000
+MAX_TEXT_LENGTH = 200
+MAX_TEXT_WORDS = 5
+WORD_SPACE = " \t\r\n"
+"""The characters that split the words of `text`, the same four as `cmdb.filter_text_words` (migration 0058)."""
+
+
+def text_words(text: str | None) -> list[str]:
+    """The words of a text to find, split as the database splits them: at spaces, tabs and line breaks only."""
+    return [w for w in re.split(f"[{WORD_SPACE}]+", (text or "").strip(WORD_SPACE)) if w]
+
 
 FieldName = Annotated[
     str,
@@ -207,6 +218,13 @@ class SearchQuery(BaseModel):
         description="A class code; its subclasses are included. Without it: every class",
     )
     where: Condition | None = Field(default=None, description="The filter: a field test, or a group of conditions")
+    text: str | None = Field(
+        default=None,
+        max_length=MAX_TEXT_LENGTH,
+        description="Words to find (at most 5, split at spaces): an item matches when each word is a part of its "
+        "name, of a text or number value of its attributes, or of one of its identifiers. Case is ignored; `%` and "
+        "`_` are plain characters. A blank text finds every item",
+    )
     columns: list[FieldName] | None = Field(
         default=None,
         min_length=1,
@@ -226,6 +244,8 @@ class SearchQuery(BaseModel):
         """The cost guards of the shape: conditions, depth of groups, values of `in`, size (ADR 0052)."""
         if self.where is not None and _shape(self.where, 0) > MAX_CONDITIONS:
             raise ValueError(f"a query has {MAX_CONDITIONS} conditions at most")
+        if len(text_words(self.text)) > MAX_TEXT_WORDS:
+            raise ValueError(f"a text to find has {MAX_TEXT_WORDS} words at most")
         if len(json.dumps(self.document()).encode()) > MAX_BYTES:
             raise ValueError("the query is larger than 32 kB")
         return self

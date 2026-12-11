@@ -14240,6 +14240,19 @@
             "description": "Up to 3 sort keys; empty values last. Default: name",
             "title": "Sort"
           },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Words to find (at most 5, split at spaces): an item matches when each word is a part of its name, of a text or number value of its attributes, or of one of its identifiers. Case is ignored; `%` and `_` are plain characters. A blank text finds every item",
+            "title": "Text"
+          },
           "v": {
             "const": 1,
             "default": 1,
@@ -17739,6 +17752,18 @@
               ],
               "description": "Case-insensitive part of the name",
               "title": "Q"
+            }
+          },
+          {
+            "description": "With `q`: find each word of `q` (at most 5, split at spaces) in the name, the attribute values and the identifiers of the CI, as the `text` of `POST /search/cis`; 422 with more words",
+            "in": "query",
+            "name": "everywhere",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "With `q`: find each word of `q` (at most 5, split at spaces) in the name, the attribute values and the identifiers of the CI, as the `text` of `POST /search/cis`; 422 with more words",
+              "title": "Everywhere",
+              "type": "boolean"
             }
           },
           {

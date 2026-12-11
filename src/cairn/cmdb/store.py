@@ -612,6 +612,10 @@ end
 # - `product_model`: the CIs whose product model or operating system is this model (served by ci_product_model and
 #   ci_os_model).
 # - `eol`: a list of end-of-support statuses (`cmdb.eol_status`).
+# - `words` (1 to 5): `q` searched everywhere (design section 2.6, migration 0058), as the key `text` of a search: each
+#   word `w1`... is a part of the search text of the CI (name and attribute values, cmdb.ci_search_text, served by
+#   ci_search_text_trgm) or of the value of one of its identifiers (served by ci_identifier_value_trgm). Then `q` is
+#   null. One constant fragment per word.
 # Without `include_obsolete`, the CIs in an obsolete lifecycle state (Retired, Disposed: `lifecycle_state.is_obsolete`,
 # ADR 0027) are left out.
 _LIST_CIS = """
@@ -620,7 +624,7 @@ hit as (
     select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id, c.org_id, c.criticality,
            c.product_model_id, c.os_model_id
     from cmdb.ci c
-    where c.deleted_at is null{obsolete}{level}{model}{eol}
+    where c.deleted_at is null{obsolete}{level}{model}{eol}{words}
       and (%(q)s::text is null
            or lower(c.name) like '%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'),
                                                   '_', '\\_') || '%%')
@@ -659,6 +663,17 @@ _MODEL = """
       and (c.product_model_id = %(product_model)s::uuid or c.os_model_id = %(product_model)s::uuid)"""
 _EOL = """
       and cmdb.eol_status(cmdb.ci_end_of_support(c.product_model_id, c.os_model_id)) = any (%(eol)s::text[])"""
+# A word of `q` searched everywhere; `{n}` is the number of the word (1 to 5), the word itself is a parameter. The words
+# are intersected (`_WORDS`), so each one is computed once.
+_WORD = """(select x.id from cmdb.ci x where x.deleted_at is null
+              and cmdb.ci_search_text(x.name, x.attrs) like '%%' || cmdb.filter_like_text(lower(%(w{n})s::text)) || '%%'
+            union all
+            select i.ci_id from cmdb.ci_identifier i
+            where lower(i.value) like '%%' || cmdb.filter_like_text(lower(%(w{n})s::text)) || '%%')"""
+# `is true` keeps the set a hashed subplan, built once, not a semi-join that may compare each item with each item of the
+# set under row level security (see cmdb.filter_where, migration 0058).
+_WORDS = """
+      and (c.id in ({words})) is true"""
 # The CIs in an obsolete lifecycle state (migration 0031, ADR 0027) are left out: a constant fragment, no parameter.
 _NOT_OBSOLETE = """
       and c.lifecycle not in (select s.code from cmdb.lifecycle_state s where s.is_obsolete)"""
@@ -672,9 +687,13 @@ def list_cis_sql(
     model: bool = False,
     eol: bool = False,
     include_obsolete: bool = False,
+    words: int = 0,
 ) -> str:
     """The list of CIs with the filters asked for: constant fragments only, values stay parameters."""
     return _LIST_CIS.format(
+        words=_WORDS.format(words="\n        intersect\n        ".join(_WORD.format(n=n) for n in range(1, words + 1)))
+        if words
+        else "",
         obsolete="" if include_obsolete else _NOT_OBSOLETE,
         orgs=_ORGS if organization else "",
         filter=_ORG_FILTER if organization else "",
