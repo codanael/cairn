@@ -24,6 +24,9 @@ import psycopg
 
 from cairn import demo, migrate
 
+# Timed against limits: under pytest-xdist the scale tests share one worker, so they never compete with each other.
+pytestmark = pytest.mark.xdist_group("scale")
+
 RECORDS = 100_000
 # Seconds per step.
 LIMITS = {"prepare": 30.0, "match": 30.0, "plan": 30.0}

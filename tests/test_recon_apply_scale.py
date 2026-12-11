@@ -29,6 +29,9 @@ from cairn import demo, migrate
 from test_recon_match import process
 from test_recon_match_scale import RECORDS, SETUP
 
+# Timed against limits: under pytest-xdist the scale tests share one worker, so they never compete with each other.
+pytestmark = pytest.mark.xdist_group("scale")
+
 LIMIT_S = 30 * 60.0
 
 

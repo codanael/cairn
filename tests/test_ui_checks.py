@@ -14,6 +14,9 @@ from conftest import in_project_image
 ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "ui"
 GENERATED = ("app", "api")  # the generated API client holds every operation; the app only imports the read ones
+# ui/node_modules, ui/dist and the generated client are shared: one xdist worker runs the UI tests (make test).
+pytestmark = pytest.mark.xdist_group("ui")
+
 SOURCES = [p for p in (UI / "src").rglob("*") if p.is_file() and p.relative_to(UI / "src").parts[:2] != GENERATED]
 
 

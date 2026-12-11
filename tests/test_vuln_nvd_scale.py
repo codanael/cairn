@@ -34,6 +34,9 @@ from cairn.telemetry import Telemetry
 from cairn.vuln import feeds, mirror
 from cairn.vuln.jobs import import_feed
 
+# Timed against limits: under pytest-xdist the scale tests share one worker, so they never compete with each other.
+pytestmark = pytest.mark.xdist_group("scale")
+
 FULL = 300_000
 RECORDS = int(os.environ.get("CAIRN_VULN_NVD_SCALE") or 20_000)
 PAGE = 2000

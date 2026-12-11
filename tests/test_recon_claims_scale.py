@@ -29,6 +29,9 @@ import psycopg
 
 from cairn import demo, migrate
 
+# Timed against limits: under pytest-xdist the scale tests share one worker, so they never compete with each other.
+pytestmark = pytest.mark.xdist_group("scale")
+
 SINGLE_UPDATES = 100
 # Milliseconds the triggers may add to one write of one item, on average; seconds for 2,000 items in one statement.
 EXTRA_PER_WRITE_MS = 20.0
