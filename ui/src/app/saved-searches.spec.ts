@@ -202,6 +202,7 @@ describe('saved searches', () => {
   });
 
   it('offers a copy of a search of someone else, and no settings', async () => {
+    localStorage.clear(); // another spec may leave an author name behind
     const fake = new FakeSaved();
     fake.items = [saved('theirs', { name: 'Theirs', mine: false, may_change: false, owner_name: 'zoe', visibility: 'everyone' })];
     const { el, harness } = await open('/saved-searches/theirs', fake);
