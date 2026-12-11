@@ -5,7 +5,8 @@ the environment. It downloads the public feeds and writes them to the mirror in 
 (`cairn.vuln.feeds`): one folder per feed, files of bounded size, a `manifest.json` written last. Cairn's pods read only
 the mirror.
 
-    python -m cairn.vuln.mirror [--feeds osv-maven,osv-pypi,osv-npm,kev,epss,nvd] [--with-malware] [--nvd-full]
+    python -m cairn.vuln.mirror [--feeds osv-maven,osv-pypi,osv-npm,kev,epss,nvd,redhat-vex] [--with-malware]
+                                [--nvd-full] [--redhat-full]
     python -m cairn.vuln.mirror index FOLDER [--data-date 2026-12-10T06:00:00Z]
 
 Settings (environment):
@@ -15,8 +16,9 @@ Settings (environment):
   token of the repository (as for sources: `CAIRN_SECRET_<NAME>` or a file in `CAIRN_SECRETS_DIR`). The token goes
   only to the host of the mirror. `CAIRN_VULN_MIRROR_CA_FILE`: the CA file of the mirror (optional).
 - `CAIRN_VULN_OSV_URL` (default https://osv-vulnerabilities.storage.googleapis.com), `CAIRN_VULN_KEV_URL`,
-  `CAIRN_VULN_EPSS_URL`, `CAIRN_VULN_NVD_URL` (default https://services.nvd.nist.gov/rest/json/cves/2.0): where the
-  public feeds are (an internal cache may stand in for them).
+  `CAIRN_VULN_EPSS_URL`, `CAIRN_VULN_NVD_URL` (default https://services.nvd.nist.gov/rest/json/cves/2.0),
+  `CAIRN_VULN_REDHAT_URL` (default https://security.access.redhat.com/data/csaf/v2/vex): where the public feeds are
+  (an internal cache may stand in for them).
 - `CAIRN_VULN_NVD_SECRET`: the name of the secret that holds the NVD API key (optional, as for the mirror). The key
   goes only to the host of the NVD API, in the header `apiKey`; with it the job may call NVD ten times as often.
 
@@ -36,21 +38,37 @@ exit code is 1 when one failed.
   `--nvd-full`. The job waits between two calls as NVD asks (6 seconds, 0.6 with an API key) and tries a call that
   fails again up to 5 times, waiting longer each time. A run that fails deletes the pages it wrote: the manifest stays
   the one of the last run.
+- Red Hat CSAF VEX (folder `redhat-vex`), as Red Hat publishes it at `CAIRN_VULN_REDHAT_URL`: `archive_latest.txt`
+  names the latest archive of every document (`csaf_vex_<day>.tar.zst`); `changes.csv` and `deletions.csv` list the
+  documents (`<year>/cve-<id>.json`) changed or deleted, with their time. First a full set: the archive is read as a
+  stream, one document at a time, and cut into at most 256 zips by the sha256 of the document name
+  (`rh-full-<time>-<bucket>-<sha256 prefix>.zip`), then the documents changed or deleted since the day before the
+  archive are added. Then at each run, the documents changed or deleted since the last run (from 15 minutes before
+  it), fetched one by one into zips (`rh-mod-<time>-<n>-<sha256 prefix>.zip`) added to the end of the manifest; a
+  deleted document is written as `{"cairn_deleted": {"id": "CVE-...", "time": "..."}}`, which the import reads as
+  withdrawn. A full set again replaces them all after 30 days, after 1,000 runs, when more than 20,000 documents
+  changed since the last run, or with `--redhat-full`. A run that fails deletes the files it wrote.
 
 Files that left the manifest are deleted one run later (the manifest lists them as `retired`), so an import that read
 the previous manifest still finds its files. `index` writes the manifest of a folder filled by hand.
 """
 
 import argparse
+import csv
+import io
+import json
 import logging
 import os
+import re
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.parse
 import zipfile
 import zlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from compression import zstd
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -65,7 +83,7 @@ OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com"
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 EPSS_URL = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
 OSV_ECOSYSTEMS = {"osv-maven": "Maven", "osv-pypi": "PyPI", "osv-npm": "npm", "osv-go": "Go"}
-DEFAULT_FEEDS = ("osv-maven", "osv-pypi", "osv-npm", "kev", "epss", "nvd")
+DEFAULT_FEEDS = ("osv-maven", "osv-pypi", "osv-npm", "kev", "epss", "nvd", "redhat-vex")
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 NVD_PAGE = 2000  # CVEs per page: the most the API gives
 NVD_WINDOW = timedelta(days=120)  # the longest "last modified" window the API takes
@@ -79,6 +97,19 @@ NVD_RETRY_WAIT = 30.0  # seconds before the second call of a page; then twice as
 NVD_MAX_TOTAL = 2_000_000  # CVEs one answer may announce
 NVD_MAX_PAGES = 9_999
 _NVD_FILE_TIME = "%Y%m%dT%H%M%SZ"
+REDHAT_URL = "https://security.access.redhat.com/data/csaf/v2/vex"
+REDHAT_FOLDER = "redhat-vex"
+REDHAT_MARGIN = timedelta(minutes=15)  # a run reads the changes from this long before the start of the last run
+REDHAT_FULL_AFTER = timedelta(days=30)  # a full set again after this long
+REDHAT_MAX_WINDOWS = 1000  # runs of changes in the manifest before a full set again
+REDHAT_MAX_CHANGES = 20_000  # documents fetched one by one in a run; more changed: a full set
+REDHAT_MAX_ARCHIVE = 8 * 1024**3  # bytes of the archive of every document (tar.zst)
+REDHAT_MAX_UNPACKED = 64 * 1024**3  # bytes of all its documents
+REDHAT_MAX_LIST = 256 * 1024**2  # bytes of changes.csv or deletions.csv
+REDHAT_ZIP_DOCS = 96 * 1024**2  # bytes of documents (unpacked) in one zip of changes
+_REDHAT_ARCHIVE = re.compile(r"^csaf_vex_([0-9]{4}-[0-9]{2}-[0-9]{2})\.tar\.zst$")
+_REDHAT_DOC = re.compile(r"^([0-9]{4})/(cve-[0-9]{4}-[0-9]{4,19})\.json$")
+_REDHAT_MEMBER = re.compile(r"(?:^|/)[0-9]{4}/(cve-[0-9]{4}-[0-9]{4,19})\.json$")
 MAX_ALL_ZIP = 4 * 1024**3  # bytes of one all.zip of OSV
 MAX_ALL_UNPACKED = 16 * 1024**3  # bytes of all the documents of one all.zip (a zip bomb stops here)
 BUCKETS = 256
@@ -172,6 +203,7 @@ class Upstream:
     epss: str
     nvd: str = NVD_URL
     nvd_key: str | None = field(default=None, repr=False)
+    redhat: str = REDHAT_URL
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> Upstream:
@@ -181,17 +213,22 @@ class Upstream:
             raise ValueError("the NVD API key holds a space, a line end or a sign a header cannot hold")
         found = cls(environ.get("CAIRN_VULN_OSV_URL") or OSV_URL, environ.get("CAIRN_VULN_KEV_URL") or KEV_URL,
                     environ.get("CAIRN_VULN_EPSS_URL") or EPSS_URL, environ.get("CAIRN_VULN_NVD_URL") or NVD_URL,
-                    key)  # fmt: skip
-        for url in (found.osv, found.kev, found.epss, found.nvd):
+                    key, environ.get("CAIRN_VULN_REDHAT_URL") or REDHAT_URL)  # fmt: skip
+        for url in (found.osv, found.kev, found.epss, found.nvd, found.redhat):
             parts = urllib.parse.urlsplit(url)
             if not parts.hostname or parts.username or parts.password:
                 raise ValueError("an address of a public feed has no host, or holds a user")
         if urllib.parse.urlsplit(found.nvd).query or urllib.parse.urlsplit(found.nvd).fragment:
             raise ValueError("the address of the NVD API has no query or fragment")
+        if urllib.parse.urlsplit(found.redhat).query or urllib.parse.urlsplit(found.redhat).fragment:
+            raise ValueError("the address of the Red Hat security data has no query or fragment")
         return found
 
     def nvd_client(self) -> feeds.Http:
         return feeds.Http([urllib.parse.urlsplit(self.nvd).hostname or ""], proxy=True, timeout=600)
+
+    def redhat_client(self) -> feeds.Http:
+        return feeds.Http([urllib.parse.urlsplit(self.redhat).hostname or ""], proxy=True, timeout=3600)
 
     def client(self) -> feeds.Http:
         hosts = {urllib.parse.urlsplit(u).hostname or "" for u in (self.osv, self.kev, self.epss)}
@@ -463,8 +500,220 @@ def mirror_nvd(target: Target, upstream: Upstream, full: bool = False, now: date
     return len(written)
 
 
+@dataclass(frozen=True)
+class _RedHatChange:
+    """A document of Red Hat changed (`deleted` false) or deleted at `when`; `path` is `<year>/cve-<id>.json`."""
+
+    when: datetime
+    path: str
+    deleted: bool
+
+
+def _redhat_list(http: feeds.Http, base: str, name: str, since: datetime, deleted: bool) -> list[_RedHatChange]:
+    """The documents of `changes.csv` or `deletions.csv` (lines `"<year>/cve-<id>.json","<time>"`) at or after
+    `since`. A line that cannot be read is left out. `deletions.csv` may be missing (404); `changes.csv` may not."""
+    data = http.get(f"{base}/{name}", REDHAT_MAX_LIST)
+    if data is None:
+        if deleted:
+            return []
+        raise feeds.FeedError(f"redhat: {name} is not there (404)")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise feeds.FeedError(f"redhat: {name} is not UTF-8 text") from None
+    found: list[_RedHatChange] = []
+    for row in csv.reader(io.StringIO(text, newline="")):
+        if len(row) < 2 or not _REDHAT_DOC.match(row[0].strip()):
+            continue
+        when = _parse_time(row[1].strip()[:40])
+        if when is not None and when >= since:
+            found.append(_RedHatChange(when, row[0].strip(), deleted))
+    return found
+
+
+def _redhat_changes(http: feeds.Http, base: str, since: datetime) -> list[_RedHatChange]:
+    """The documents changed or deleted since `since`, oldest first (a document deleted then added again ends added)."""
+    changes = _redhat_list(http, base, "changes.csv", since, False)
+    changes += _redhat_list(http, base, "deletions.csv", since, True)
+    return sorted(changes, key=lambda c: (c.when, c.deleted is False, c.path))
+
+
+def _zip_entry(name: str) -> zipfile.ZipInfo:
+    entry = zipfile.ZipInfo(name, _ZIP_TIME)
+    entry.compress_type = zipfile.ZIP_DEFLATED
+    entry.external_attr = 0o644 << 16
+    return entry
+
+
+def _redhat_archive(http: feeds.Http, base: str) -> tuple[str, datetime]:
+    """The name of the latest archive (`archive_latest.txt`) and its day."""
+    data = http.get(f"{base}/archive_latest.txt", 4096)
+    if data is None:
+        raise feeds.FeedError("redhat: archive_latest.txt is not there (404)")
+    name = data.decode("ascii", "replace").strip()
+    found = _REDHAT_ARCHIVE.match(name)
+    day = _parse_time(found[1]) if found else None
+    if found is None or day is None:
+        raise feeds.FeedError("redhat: archive_latest.txt does not name an archive csaf_vex_<day>.tar.zst")
+    return name, day
+
+
+def _redhat_full_set(http: feeds.Http, base: str, name: str, target: Target, stamp: str,
+                     written: list[str]) -> list[feeds.FileRef]:  # fmt: skip
+    """The archive `name` cut into at most BUCKETS zips by the sha256 of the document name, read as a stream, one
+    document at a time; each zip is written to the mirror (its name in `written`)."""
+    refs: list[feeds.FileRef] = []
+    with tempfile.TemporaryDirectory() as work:
+        download = Path(work) / "archive.tar.zst"
+        with download.open("wb") as sink:
+            if http.get(f"{base}/{name}", REDHAT_MAX_ARCHIVE, sink) is None:
+                raise feeds.FeedError(f"redhat: the archive {name} is not there (404)")
+        zips: dict[str, zipfile.ZipFile] = {}
+        unpacked = 0
+        try:
+            with zstd.open(download, "rb") as raw, tarfile.open(fileobj=raw, mode="r|") as archive:
+                for member in archive:
+                    found = _REDHAT_MEMBER.search(member.name)
+                    if not member.isfile() or found is None:
+                        continue
+                    if member.size > feeds.MAX_REDHAT_DOC:
+                        log.warning("Red Hat document left out: too large", extra={"document": found[1]})
+                        continue
+                    unpacked += member.size
+                    if unpacked > REDHAT_MAX_UNPACKED:
+                        raise feeds.FeedError(f"redhat: the archive unpacks to more than {REDHAT_MAX_UNPACKED} bytes")
+                    handle = archive.extractfile(member)
+                    if handle is None:
+                        continue
+                    data = handle.read(feeds.MAX_REDHAT_DOC + 1)
+                    member_name = f"{found[1]}.json"
+                    bucket = sha256(member_name.encode()).hexdigest()[:2]
+                    if bucket not in zips:
+                        zips[bucket] = zipfile.ZipFile(Path(work) / f"{bucket}.zip", "w", zipfile.ZIP_DEFLATED)
+                    zips[bucket].writestr(_zip_entry(member_name), data)
+        except (tarfile.TarError, zstd.ZstdError, EOFError, OSError) as exc:
+            raise feeds.FeedError(f"redhat: the archive cannot be read ({type(exc).__name__})") from None
+        finally:
+            for out in zips.values():
+                out.close()
+        for bucket in sorted(zips):
+            data = (Path(work) / f"{bucket}.zip").read_bytes()
+            if len(data) > feeds.MAX_FILE:
+                raise feeds.FeedError(f"redhat: the zip of bucket {bucket} is larger than {feeds.MAX_FILE} bytes")
+            path = f"rh-full-{stamp}-{bucket}-{sha256(data).hexdigest()[:16]}.zip"
+            target.write(REDHAT_FOLDER, path, data)
+            written.append(path)
+            refs.append(feeds.FileRef(path, sha256(data).hexdigest(), len(data)))
+    return refs
+
+
+def _redhat_window(http: feeds.Http, base: str, changes: Sequence[_RedHatChange], target: Target, stamp: str,
+                   written: list[str]) -> list[feeds.FileRef]:  # fmt: skip
+    """The documents changed or deleted, fetched one by one, in zips of at most REDHAT_ZIP_DOCS bytes of documents, in
+    the order of `changes`; each zip is written to the mirror (its name in `written`)."""
+    refs: list[feeds.FileRef] = []
+    buffer = io.BytesIO()
+    out = zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED)
+    size = 0
+    count = 0
+
+    def flush() -> None:
+        nonlocal buffer, out, size, count
+        out.close()
+        if count:
+            data = buffer.getvalue()
+            if len(data) > feeds.MAX_FILE:
+                raise feeds.FeedError(f"redhat: a zip of changes is larger than {feeds.MAX_FILE} bytes")
+            path = f"rh-mod-{stamp}-{len(refs) + 1:05d}-{sha256(data).hexdigest()[:16]}.zip"
+            target.write(REDHAT_FOLDER, path, data)
+            written.append(path)
+            refs.append(feeds.FileRef(path, sha256(data).hexdigest(), len(data)))
+        buffer = io.BytesIO()
+        out = zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED)
+        size = count = 0
+
+    for change in changes:
+        found = _REDHAT_DOC.match(change.path)
+        if found is None:
+            continue
+        cve = found[2].upper()
+        if change.deleted:
+            name = f"{found[2]}-deleted.json"
+            data = json.dumps({"cairn_deleted": {"id": cve, "time": change.when.isoformat()}}).encode()
+        else:
+            name = f"{found[2]}.json"
+            fetched = http.get(f"{base}/{change.path}", feeds.MAX_REDHAT_DOC)
+            if fetched is None:  # deleted since the list was read: the next run sees it in deletions.csv
+                log.warning("Red Hat document not there", extra={"document": found[2]})
+                continue
+            data = fetched
+        if count and size + len(data) > REDHAT_ZIP_DOCS:
+            flush()
+        out.writestr(_zip_entry(name), data)
+        size += len(data)
+        count += 1
+    flush()
+    return refs
+
+
+def _redhat_full_time(manifest: feeds.Manifest | None) -> datetime | None:
+    """The time of the full set a manifest starts with (from the name of its first file)."""
+    first = manifest.files[0].path if manifest and manifest.files else ""
+    if not first.startswith("rh-full-"):
+        return None
+    try:
+        return datetime.strptime(first.split("-")[2], _NVD_FILE_TIME).replace(tzinfo=UTC)
+    except ValueError, IndexError:
+        return None
+
+
+def mirror_redhat(target: Target, upstream: Upstream, full: bool = False, now: datetime | None = None) -> int:
+    """Mirror the Red Hat CSAF VEX documents: a full set from the archive, or the documents changed or deleted since
+    the last run (module text). Returns the number of files written."""
+    started = (now or datetime.now(UTC)).astimezone(UTC).replace(microsecond=0)
+    base = upstream.redhat.rstrip("/")
+    http = upstream.redhat_client()
+    old = _old_manifest(target, REDHAT_FOLDER)
+    last = _parse_time(old.data_date) if old else None
+    full_at = _redhat_full_time(old)
+    windows = sum(1 for f in old.files if f.path.startswith("rh-mod-")) if old else 0
+    changes: list[_RedHatChange] = []
+    if (old is None or last is None or full_at is None or full or started - full_at > REDHAT_FULL_AFTER
+            or windows >= REDHAT_MAX_WINDOWS or last > started):  # fmt: skip
+        full = True
+    else:
+        changes = _redhat_changes(http, base, last - REDHAT_MARGIN)
+        if len(changes) > REDHAT_MAX_CHANGES:
+            full = True
+    stamp = started.strftime(_NVD_FILE_TIME)
+    written: list[str] = []
+    refs: list[feeds.FileRef] = []
+    try:
+        if full:
+            name, day = _redhat_archive(http, base)
+            refs += _redhat_full_set(http, base, name, target, stamp, written)
+            if not refs:
+                raise feeds.FeedError("redhat: the archive holds no document")
+            changes = _redhat_changes(http, base, day - timedelta(days=1))
+            if len(changes) > REDHAT_MAX_CHANGES:
+                raise feeds.FeedError(f"redhat: more than {REDHAT_MAX_CHANGES} documents changed after the archive")
+        refs += _redhat_window(http, base, changes, target, stamp, written)
+    except BaseException:
+        for path in written:  # the manifest stays the one of the last run: its files only
+            try:
+                target.delete(REDHAT_FOLDER, path)
+            except feeds.FeedError, OSError:
+                log.warning("Red Hat file of a failed run not deleted", extra={"file": path})
+        raise
+    keep = () if full or old is None else old.files
+    _finish(target, REDHAT_FOLDER, [*keep, *refs], started.strftime("%Y-%m-%dT%H:%M:%SZ"), old)
+    log.info("Red Hat mirrored", extra={"set": "full" if full else "changes", "files": len(refs),
+                                        "documents": len(changes)})  # fmt: skip
+    return len(written)
+
+
 def run(codes: Sequence[str], target: Target, upstream: Upstream, with_malware: bool = False,
-        nvd_full: bool = False) -> dict[str, str]:  # fmt: skip
+        nvd_full: bool = False, redhat_full: bool = False) -> dict[str, str]:  # fmt: skip
     """Mirror the feeds `codes`; returns `ok` or the error of each."""
     http = upstream.client()
     results: dict[str, str] = {}
@@ -478,6 +727,8 @@ def run(codes: Sequence[str], target: Target, upstream: Upstream, with_malware: 
                 written = mirror_epss(http, target, upstream.epss)
             elif code == "nvd":
                 written = mirror_nvd(target, upstream, nvd_full)
+            elif code == REDHAT_FOLDER:
+                written = mirror_redhat(target, upstream, redhat_full)
             else:
                 raise feeds.FeedError(f"{code}: the mirror job does not know this feed")
         except (feeds.FeedError, ValueError) as exc:
@@ -529,6 +780,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
     parser.add_argument("--feeds", default=",".join(DEFAULT_FEEDS))
     parser.add_argument("--with-malware", action="store_true")
     parser.add_argument("--nvd-full", action="store_true", help="fetch a full set of NVD again")
+    parser.add_argument("--redhat-full", action="store_true", help="fetch a full set of Red Hat again")
     found = parser.parse_args(args)
     location = env.get("CAIRN_VULN_MIRROR", "").strip()
     if not location:
@@ -541,7 +793,7 @@ def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = 
         print(str(exc), file=sys.stderr)
         return 2
     codes = [c.strip() for c in found.feeds.split(",") if c.strip()]
-    results = run(codes, target, upstream, found.with_malware, found.nvd_full)
+    results = run(codes, target, upstream, found.with_malware, found.nvd_full, found.redhat_full)
     return 0 if all(v == "ok" for v in results.values()) else 1
 
 

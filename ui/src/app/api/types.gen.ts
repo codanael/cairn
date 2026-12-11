@@ -2314,7 +2314,7 @@ export type Feed = {
     /**
      * Kind
      */
-    kind: 'osv' | 'kev' | 'epss' | 'nvd';
+    kind: 'osv' | 'kev' | 'epss' | 'nvd' | 'redhat';
     /**
      * Label
      */

@@ -4009,7 +4009,8 @@
               "osv",
               "kev",
               "epss",
-              "nvd"
+              "nvd",
+              "redhat"
             ],
             "title": "Kind",
             "type": "string"
