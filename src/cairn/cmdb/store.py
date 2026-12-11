@@ -89,6 +89,24 @@ select cmdb.begin_change(%(actor)s, %(reason)s, %(request)s, %(ticket)s, %(origi
 """
 # The roles and the write scope of the caller (migration 0015), for a statement that checks rights but writes nothing.
 SET_CALLER = "select rights.set_caller(%(roles)s::text[], %(subject)s)"
+# The same, with a time limit for the statements of the transaction (a search, ADR 0052); and the time limit alone,
+# with sign-in off.
+SET_CALLER_TIMED = (
+    "select rights.set_caller(%(roles)s::text[], %(subject)s), set_config('statement_timeout', %(timeout)s, true)"
+)
+SET_TIMEOUT = "select set_config('statement_timeout', %(timeout)s, true)"
+
+
+@dataclass(frozen=True)
+class TimeLimit:
+    """A time limit for the statements of a read-only session, and the answer (503) when a statement passes it."""
+
+    milliseconds: int
+    message: str
+
+    @property
+    def setting(self) -> str:
+        return f"{self.milliseconds}ms"
 
 
 @asynccontextmanager
@@ -98,6 +116,7 @@ async def session(
     *,
     roles: tuple[str, ...] | None = None,
     subject: str | None = None,
+    time_limit: TimeLimit | None = None,
 ) -> AsyncIterator[Session]:
     """A transaction on a pooled connection; with `change`, its change set is opened first.
 
@@ -108,9 +127,14 @@ async def session(
     0016, ADR 0017) applies to reads too. This first statement is the session's set-up: the request still runs one
     statement of its own.
 
+    With `time_limit` (a session without a change only), the set-up statement also sets a local `statement_timeout`;
+    a statement that runs longer is cancelled and answered 503 with the message of the limit.
+
     Refused rights become 403, database rule violations 422, duplicates (also a value a uniqueness rule refuses) and
     stale rights 409, an unreachable database 503.
     """
+    if change is not None and time_limit is not None:
+        raise ValueError("a time limit is only for a session that writes nothing")
     pool: AsyncConnectionPool = request.app.state.pool
     change_set: object | None = None
     try:
@@ -136,13 +160,20 @@ async def session(
                     who = identity(request)
                     if who.mode != "open":
                         roles, subject = tuple(sorted(who.roles)), who.subject
-                if roles is not None:
+                if roles is not None and time_limit is not None:
+                    params = {"roles": list(roles), "subject": subject, "timeout": time_limit.setting}
+                    await s.fetch("set_caller", SET_CALLER_TIMED, params)
+                elif roles is not None:
                     await s.fetch("set_caller", SET_CALLER, {"roles": list(roles), "subject": subject})
+                elif time_limit is not None:
+                    await s.fetch("set_timeout", SET_TIMEOUT, {"timeout": time_limit.setting})
             yield s
         # Committed: the log of API calls records the change set of the call.
         if isinstance(change_set, int):
             request.state.change_set_id = change_set
     except (PoolTimeout, psycopg.Error) as exc:
+        if time_limit is not None and isinstance(exc, psycopg.errors.QueryCanceled):
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, time_limit.message) from exc
         if isinstance(exc, psycopg.Error) and exc.sqlstate == _RIGHT_REFUSED:
             raise HTTPException(status.HTTP_403_FORBIDDEN, exc.diag.message_primary) from exc
         if isinstance(exc, psycopg.Error) and exc.sqlstate == _NO_PRIVILEGE and "row-level security" in str(exc):
@@ -1596,3 +1627,12 @@ select case
             order by p.deleted_at desc, p.id), '[]'::jsonb) from page p))
 end
 """
+
+
+# The filter engine (migration 0056, ADR 0052): the database checks the query against the metamodel, builds one
+# statement and runs it as the caller. The query is one JSON parameter; no part of it becomes SQL text in Python.
+SEARCH_CIS = "select cmdb.search_json(%(query)s, %(limit)s, %(offset)s)"
+CHECK_QUERY = "select cmdb.filter_check(%(query)s)"
+QUERY_SQL = "select cmdb.filter_sql(%(query)s, 'page')"
+# The fields a query on a class may use; null (404) when the class does not exist.
+FILTER_FIELDS = "select cmdb.filter_fields(%(class)s)"

@@ -11,11 +11,13 @@ from typing import Annotated, Literal
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
 
-from cairn.auth.api import identity
+from cairn.auth.api import READ_ONLY_POST, identity
 from cairn.cmdb import csv_rows, store
+from cairn.cmdb import query as query_format
 
 router = APIRouter(tags=["cmdb"])
 
@@ -3305,6 +3307,150 @@ async def restore_relationship(
             raise HTTPException(status.HTTP_409_CONFLICT, "the relationship is not deleted")
         row = await s.fetch("select relationship", store.GET_REL, {"id": rel_id})
     return Relationship.model_validate(_or_404(row, "relationship"))
+
+
+# --- The filter engine (roadmap 6.1, ADR 0052) -----------------------------------------------------------------------
+
+_SEARCH_ERRORS: dict[int | str, dict[str, object]] = {
+    422: {
+        "description": "The query is not valid: an unknown field, class or key, an operator the field does not take, "
+        "a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, 200 "
+        "values in a list, 30 columns, 3 sort keys). The message names the place in the query"
+    },
+    503: {"description": "The search takes too long: add a class or a condition"},
+}
+_TOO_SLOW = "this search takes too long; add a class or a condition"
+
+
+class SearchRequest(BaseModel):
+    """A query and the page to return."""
+
+    model_config = ConfigDict(extra="forbid")
+    query: query_format.SearchQuery
+    limit: int = Field(default=50, ge=1, le=query_format.MAX_LIMIT)
+    offset: int = Field(
+        default=0, ge=0, le=query_format.MAX_OFFSET, description="Up to 10,000: narrow the search or export past it"
+    )
+
+
+class QueryOnly(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: query_format.SearchQuery
+
+
+class SearchItem(BaseModel):
+    id: uuid.UUID
+    cells: dict[str, JsonValue] = Field(
+        description="The value of each column, by its name: the stored value of an attribute, `{id, name}` for the "
+        "organization, the model as in an item for `product_model` and `os_model`"
+    )
+
+
+class SearchPage(BaseModel):
+    total: int = Field(description="The number of items that match, among those you may read")
+    limit: int
+    offset: int
+    columns: list[str] = Field(description="The columns of the cells, in order")
+    items: list[SearchItem]
+
+
+class QueryCheck(BaseModel):
+    valid: bool
+    errors: list[str] = Field(description="What is wrong, in words, starting with the place in the query")
+
+
+class QuerySql(BaseModel):
+    sql: str = Field(
+        description="The statement the query runs: $1 is the query (jsonb), $2 the limit and $3 the offset (int)"
+    )
+
+
+class ValueChoice(BaseModel):
+    code: str
+    label: str
+
+
+class FilterField(BaseModel):
+    field: str = Field(description="The name to use in a query")
+    label: str
+    kind: str = Field(
+        description="id, class, text, number, date, timestamp, duration, bool, list, criticality, network, ref, "
+        "org or json"
+    )
+    data_type: str | None = Field(description="The data type of an attribute; null for an item field")
+    operators: list[str]
+    values: list[ValueChoice] | None = Field(description="The allowed values of a list; null for other kinds")
+    sortable: bool
+
+
+def _query_param(query: query_format.SearchQuery) -> object:
+    """The query as the one JSON parameter of the engine; 422 for a text that PostgreSQL cannot hold."""
+    document = query.document()
+    if not query_format.texts_ok(document):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, query_format.TEXT_REFUSED)
+    return store.json_param(document)
+
+
+def _search_limit(request: Request) -> store.TimeLimit:
+    return store.TimeLimit(request.app.state.settings.search_timeout_ms, _TOO_SLOW)
+
+
+@router.post("/search/cis", operation_id="search_cis", responses=_SEARCH_ERRORS, openapi_extra=dict(READ_ONLY_POST))
+async def search_cis(body: SearchRequest, request: Request) -> SearchPage:
+    """A page of the live items that match a query, with the columns it names and the total, among the items you may
+    read (ADR 0052). A read: every role may call it, and it is not in the log of API calls."""
+    params = {"query": _query_param(body.query), "limit": body.limit, "offset": body.offset}
+    async with store.session(request, time_limit=_search_limit(request)) as s:
+        row = await s.fetch("search cis", store.SEARCH_CIS, params)
+    return SearchPage.model_validate(row)
+
+
+@router.post("/search/check", operation_id="check_query", responses=_SEARCH_ERRORS, openapi_extra=dict(READ_ONLY_POST))
+async def check_query(body: QueryOnly, request: Request) -> QueryCheck:
+    """Check a query against the data model without running it: the errors in words (for a screen that builds a
+    query). Today the first error only."""
+    params = {"query": _query_param(body.query)}
+    async with store.session(request) as s:
+        row = await s.fetch("check query", store.CHECK_QUERY, params)
+    errors = [str(e) for e in _as_list(row)]
+    return QueryCheck(valid=not errors, errors=errors)
+
+
+@router.get(
+    "/search/sql",
+    operation_id="query_sql",
+    responses={403: {"description": "Only an administrator reads the statement of a query"}, 422: _ERRORS[422]},
+)
+async def query_sql(
+    request: Request,
+    query: Annotated[str, Query(description="The query, as JSON", max_length=query_format.MAX_BYTES * 2)],
+) -> QuerySql:
+    """The statement a query runs, for plan checks (administrators only, docs/data-access.md rule 7)."""
+    who = identity(request)
+    if who.mode != "open" and "admin" not in who.roles:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "only an administrator reads the statement of a query")
+    try:
+        parsed = query_format.SearchQuery.model_validate_json(query)
+    except ValidationError as exc:
+        errors = [
+            {"type": e["type"], "loc": ("query", "query", *e["loc"]), "msg": e["msg"]}
+            for e in exc.errors(include_url=False, include_input=False, include_context=False)
+        ]
+        raise RequestValidationError(errors) from None
+    params = {"query": _query_param(parsed)}
+    async with store.session(request) as s:
+        row = await s.fetch("query sql", store.QUERY_SQL, params)
+    return QuerySql(sql=str(row))
+
+
+@router.get("/classes/{code}/filter-fields", operation_id="filter_fields", responses={404: _ERRORS[404]})
+async def filter_fields(code: str, request: Request) -> list[FilterField]:
+    """The fields a query on this class may use, with their operators and values: the item fields, then the
+    attributes of the class, its parents and its subclasses. An attribute code with two data types there is left
+    out: choose a narrower class."""
+    async with store.session(request) as s:
+        row = await s.fetch("filter fields", store.FILTER_FIELDS, {"class": code})
+    return [FilterField.model_validate(v) for v in _as_list(_or_404(row, "class"))]
 
 
 def _as_list(value: object) -> list[object]:
