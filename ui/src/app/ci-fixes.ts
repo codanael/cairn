@@ -22,14 +22,20 @@ export function packageName(purl: string): string {
 
 /**
  * The recommended upgrade in words: "Upgrade to 2.17.1 fixes 4 vulnerabilities.", "Upgrade to 1.1 fixes 1 of 2
- * vulnerabilities. No fixed version is known for 1.", or "No fixed version is known for its 1 vulnerability."
+ * vulnerabilities. No fixed version is known for 1.", or "No fixed version is known for its 1 vulnerability.". When
+ * the feeds give fixed versions but none is recommended, it says why: the server never recommends a version that
+ * brings another known vulnerability, or that a feed still says is affected (ADR 0047).
  */
 export function upgradeText(p: PackageFix): string {
   const total = p.vulnerabilities.length;
   if (p.upgrade_to === null) {
-    return p.no_fix === total
-      ? `No fixed version is known for its ${vulnerabilities(total)}.`
-      : `No single version fixes its ${vulnerabilities(total)}.`;
+    if (p.no_fix >= total) return `No fixed version is known for its ${vulnerabilities(total)}.`;
+    const known = p.no_fix === 0 ? `all ${vulnerabilities(total)}` : `${total - p.no_fix} of ${vulnerabilities(total)}`;
+    return (
+      `No upgrade is recommended. Fixed versions are known for ${known}, but each one brings another known ` +
+      'vulnerability, or a feed still says it is affected: no single version fixes them. The fixed version of each ' +
+      'vulnerability is in the next column.'
+    );
   }
   const fixes = p.fixes === total ? vulnerabilities(total) : `${p.fixes} of ${vulnerabilities(total)}`;
   const missing = p.no_fix > 0 ? ` No fixed version is known for ${p.no_fix}.` : '';
@@ -49,6 +55,40 @@ export function upgradeLine(u: PackageUpgrade): string {
   return `${packageName(u.purl).replace(/\?.*$/, '')} ${u.version} to ${u.fixed_version}`;
 }
 
+/** The codes of the open vulnerabilities that the table of packages shows. */
+function shownCodes(d: CiFixes): Set<string> {
+  return new Set(d.packages.flatMap((p) => p.vulnerabilities.map((v) => v.code)));
+}
+
+/**
+ * What to say when no package version of the item has an open vulnerability, or null when the table has rows. An
+ * open vulnerability can come from a package listed without a version: it is to check, and no upgrade can be computed
+ * for it, so the text does not say "nothing to fix".
+ */
+export function noPackageText(d: CiFixes): string | null {
+  if (d.packages.length > 0) return null;
+  if (d.open === 0) return 'No package of this item has an open vulnerability.';
+  return (
+    `This item has ${vulnerabilities(d.open)} open, but none comes from a package with a known version ` +
+    '(they come from packages listed without a version, which are to check): no upgrade can be computed. ' +
+    'See them in the Vulnerabilities section.'
+  );
+}
+
+/**
+ * A note when some open vulnerabilities are not in the table of packages (they come from packages listed without a
+ * version), or null. Only when the table shows every package.
+ */
+export function unlistedText(d: CiFixes): string | null {
+  if (d.packages.length === 0 || d.packages_total > d.packages.length) return null;
+  const others = d.open - shownCodes(d).size;
+  if (others <= 0) return null;
+  return (
+    `${others === 1 ? '1 other open vulnerability comes' : `${others} other open vulnerabilities come`} from ` +
+    'packages listed without a version: no upgrade can be computed for them. See the Vulnerabilities section.'
+  );
+}
+
 /** "Data of the feeds: OSV, Maven of 2026-12-10; Red Hat CSAF VEX: no data yet". */
 export function feedsLine(feeds: CiFixes['feeds']): string {
   if (feeds.length === 0) return 'No feed that gives fixed versions is on.';
@@ -63,8 +103,8 @@ export function feedsLine(feeds: CiFixes['feeds']): string {
     @if (loadError(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (data(); as d) {
-      @if (d.packages.length === 0) {
-        <p class="muted" id="fixes-none">No package of this item has an open vulnerability.</p>
+      @if (none(d); as message) {
+        <p class="muted" id="fixes-none">{{ message }}</p>
       } @else {
         <table id="fixes">
           <caption class="visually-hidden">Packages of this item with open vulnerabilities, and the upgrade that fixes them</caption>
@@ -95,6 +135,9 @@ export function feedsLine(feeds: CiFixes['feeds']): string {
         </table>
         @if (d.packages_total > d.packages.length) {
           <p class="muted">{{ d.packages.length }} of {{ d.packages_total }} packages, the most urgent first.</p>
+        }
+        @if (unlisted(d); as message) {
+          <p class="muted" id="fixes-unlisted">{{ message }}</p>
         }
       }
       <h3>Missing patches</h3>
@@ -145,6 +188,8 @@ export class CiFixesPanel {
   protected readonly detail = fixDetail;
   protected readonly upgradeOf = upgradeLine;
   protected readonly feeds = feedsLine;
+  protected readonly none = noPackageText;
+  protected readonly unlisted = unlistedText;
   /** The number of the last query asked: an answer for another item is dropped. */
   private asked = 0;
 
