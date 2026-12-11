@@ -1,5 +1,6 @@
 """Shared fixtures. `postgres` gives tests a throwaway PostgreSQL, no network involved."""
 
+import asyncio
 import os
 import shutil
 import subprocess
@@ -80,3 +81,38 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Postgres]:
         subprocess.run(
             [bin_dir / "pg_ctl", "-D", str(data), "-m", "immediate", "stop"], check=False, capture_output=True
         )
+
+
+# How long a pool of a test waits for its first connection to the throwaway server (see below).
+FIRST_CONNECTION_SECONDS = 30.0
+
+
+@pytest.fixture(scope="session", autouse=True)
+def pools_wait_for_their_first_connection(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """A pool on the throwaway server opens with its first connection ready, so the first request does not race it.
+
+    The API opens its pool without waiting (`/healthz` must answer while PostgreSQL is down), and a request waits
+    5 seconds for a connection. On the shared CI host, opening a new connection sometimes takes longer: the host
+    stalls for a few seconds, and two runners failed in the same second. The first request of a test app then got
+    503 "database unavailable". Here, a pool that points at a server of these tests (a socket under the pytest
+    temporary folder) waits up to FIRST_CONNECTION_SECONDS for its first connection before the test goes on. Pools
+    that point elsewhere (the dead and hung servers of some tests) are not touched, and if the connection never
+    comes, the test goes on as before and sees what the API does. Product code and its timeouts do not change.
+    """
+    from psycopg_pool import AsyncConnectionPool
+
+    base = str(tmp_path_factory.getbasetemp())
+    original = AsyncConnectionPool.open
+
+    async def open_then_wait(self: AsyncConnectionPool, wait: bool = False, timeout: float = 30.0) -> None:
+        await original(self, wait=wait, timeout=timeout)
+        if wait or base not in self.conninfo or self.min_size < 1:
+            return
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + FIRST_CONNECTION_SECONDS
+        while self.get_stats().get("pool_available", 0) < 1 and loop.time() < deadline and not self.closed:
+            await asyncio.sleep(0.01)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(AsyncConnectionPool, "open", open_then_wait)
+        yield
