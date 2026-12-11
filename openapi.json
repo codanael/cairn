@@ -1711,6 +1711,58 @@
         "title": "ChangeSetRef",
         "type": "object"
       },
+      "CiFixes": {
+        "description": "The fixes of one item: the recommended upgrade of each package with open vulnerabilities, and the advisories\nit misses. The exposures decided not affected or false positive do not count.",
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "feeds": {
+            "items": {
+              "$ref": "#/components/schemas/FeedDate"
+            },
+            "title": "Feeds",
+            "type": "array"
+          },
+          "open": {
+            "description": "Open vulnerabilities of the item that count",
+            "title": "Open",
+            "type": "integer"
+          },
+          "packages": {
+            "description": "Most known exploited, then most vulnerabilities (500 at most)",
+            "items": {
+              "$ref": "#/components/schemas/PackageFix"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "packages_total": {
+            "title": "Packages Total",
+            "type": "integer"
+          },
+          "patches": {
+            "description": "Newest first; none when the item is at the fixed versions",
+            "items": {
+              "$ref": "#/components/schemas/MissingPatch"
+            },
+            "title": "Patches",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ci_id",
+          "open",
+          "packages_total",
+          "packages",
+          "patches",
+          "feeds"
+        ],
+        "title": "CiFixes",
+        "type": "object"
+      },
       "CiSoftware": {
         "description": "The software of one item: the lists that reach it, and a page of their components.",
         "properties": {
@@ -4623,6 +4675,89 @@
         "title": "FileSample",
         "type": "object"
       },
+      "FixVulnerability": {
+        "description": "A vulnerability of a package version, and its first fixed version.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "cvss_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvss Score"
+          },
+          "fixed_by_upgrade": {
+            "description": "The recommended upgrade fixes it",
+            "title": "Fixed By Upgrade",
+            "type": "boolean"
+          },
+          "fixed_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first fixed version above the installed one; null when no feed gives one",
+            "title": "Fixed Version"
+          },
+          "kev_added": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Added"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "to_check": {
+            "description": "The version cannot be compared with the feeds: check it, it is not safe",
+            "title": "To Check",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "cvss_score",
+          "kev_added",
+          "to_check",
+          "fixed_version",
+          "fixed_by_upgrade"
+        ],
+        "title": "FixVulnerability",
+        "type": "object"
+      },
       "Grant": {
         "properties": {
           "created_at": {
@@ -7363,6 +7498,81 @@
         "title": "MetamodelChange",
         "type": "object"
       },
+      "MissingPatch": {
+        "description": "An advisory of a vendor that the item misses.",
+        "properties": {
+          "code": {
+            "description": "The id of the advisory, e.g. `RHSA-2023:0946`",
+            "title": "Code",
+            "type": "string"
+          },
+          "feed": {
+            "title": "Feed",
+            "type": "string"
+          },
+          "packages": {
+            "description": "The package versions of the item it upgrades",
+            "items": {
+              "$ref": "#/components/schemas/PackageUpgrade"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "released": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "vulnerabilities": {
+            "description": "The open vulnerabilities of the item it fixes",
+            "items": {
+              "type": "string"
+            },
+            "title": "Vulnerabilities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "url",
+          "released",
+          "feed",
+          "vulnerabilities",
+          "packages"
+        ],
+        "title": "MissingPatch",
+        "type": "object"
+      },
       "ModelKinds": {
         "properties": {
           "os_model": {
@@ -8245,6 +8455,87 @@
         "title": "PackageCount",
         "type": "object"
       },
+      "PackageFix": {
+        "description": "A package version on the item with open vulnerabilities, and the upgrade that fixes the most of them.",
+        "properties": {
+          "distro": {
+            "title": "Distro",
+            "type": "string"
+          },
+          "ecosystem": {
+            "title": "Ecosystem",
+            "type": "string"
+          },
+          "fixes": {
+            "description": "Vulnerabilities that `upgrade_to` fixes",
+            "title": "Fixes",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "no_fix": {
+            "description": "Vulnerabilities with no fixed version in the feeds",
+            "title": "No Fix",
+            "type": "integer"
+          },
+          "purl": {
+            "description": "The package URL without version",
+            "title": "Purl",
+            "type": "string"
+          },
+          "to_check": {
+            "description": "Vulnerabilities whose version cannot be compared",
+            "title": "To Check",
+            "type": "integer"
+          },
+          "upgrade_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lowest of the fixed versions the feeds give that fixes the most of its vulnerabilities; null when the feeds give no fixed version",
+            "title": "Upgrade To"
+          },
+          "version": {
+            "description": "The installed version",
+            "title": "Version",
+            "type": "string"
+          },
+          "vulnerabilities": {
+            "description": "Known exploited first, then by CVSS score",
+            "items": {
+              "$ref": "#/components/schemas/FixVulnerability"
+            },
+            "title": "Vulnerabilities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "purl",
+          "ecosystem",
+          "namespace",
+          "name",
+          "distro",
+          "version",
+          "upgrade_to",
+          "fixes",
+          "no_fix",
+          "to_check",
+          "vulnerabilities"
+        ],
+        "title": "PackageFix",
+        "type": "object"
+      },
       "PackagePage": {
         "properties": {
           "items": {
@@ -8274,6 +8565,31 @@
           "items"
         ],
         "title": "PackagePage",
+        "type": "object"
+      },
+      "PackageUpgrade": {
+        "properties": {
+          "fixed_version": {
+            "description": "The version the advisory delivers",
+            "title": "Fixed Version",
+            "type": "string"
+          },
+          "purl": {
+            "title": "Purl",
+            "type": "string"
+          },
+          "version": {
+            "description": "The installed version",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purl",
+          "version",
+          "fixed_version"
+        ],
+        "title": "PackageUpgrade",
         "type": "object"
       },
       "PackageVersions": {
@@ -8441,6 +8757,341 @@
           "change_set"
         ],
         "title": "PartyVersion",
+        "type": "object"
+      },
+      "PatchInfo": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "feed": {
+            "title": "Feed",
+            "type": "string"
+          },
+          "released": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "url",
+          "released",
+          "feed"
+        ],
+        "title": "PatchInfo",
+        "type": "object"
+      },
+      "PatchItem": {
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/ExposureItem"
+          },
+          "packages": {
+            "items": {
+              "$ref": "#/components/schemas/PackageUpgrade"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "vulnerabilities": {
+            "description": "Its open vulnerabilities the advisory fixes",
+            "items": {
+              "type": "string"
+            },
+            "title": "Vulnerabilities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ci",
+          "vulnerabilities",
+          "packages"
+        ],
+        "title": "PatchItem",
+        "type": "object"
+      },
+      "PatchItems": {
+        "description": "The items you may read that miss one advisory.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PatchItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "patch": {
+            "$ref": "#/components/schemas/PatchInfo"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "vulnerabilities": {
+            "description": "Every vulnerability the advisory fixes, as the feed says (200 at most)",
+            "items": {
+              "$ref": "#/components/schemas/PatchVulnerability"
+            },
+            "title": "Vulnerabilities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "patch",
+          "vulnerabilities",
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "PatchItems",
+        "type": "object"
+      },
+      "PatchPage": {
+        "properties": {
+          "feeds": {
+            "items": {
+              "$ref": "#/components/schemas/FeedDate"
+            },
+            "title": "Feeds",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PatchSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "items_missing": {
+            "description": "Items you may read that miss at least one of them",
+            "title": "Items Missing",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Advisories that match the filters",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items_missing",
+          "limit",
+          "offset",
+          "feeds",
+          "items"
+        ],
+        "title": "PatchPage",
+        "type": "object"
+      },
+      "PatchSummary": {
+        "description": "An advisory that items you may read miss.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "feed": {
+            "title": "Feed",
+            "type": "string"
+          },
+          "items": {
+            "description": "Items you may read that miss it",
+            "title": "Items",
+            "type": "integer"
+          },
+          "known_exploited": {
+            "description": "Of them, known exploited (CISA KEV)",
+            "title": "Known Exploited",
+            "type": "integer"
+          },
+          "packages": {
+            "description": "Names of the packages it upgrades (10 at most)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "released": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest severity among them",
+            "title": "Severity"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "vulnerabilities": {
+            "description": "Open vulnerabilities it fixes on those items",
+            "title": "Vulnerabilities",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "url",
+          "released",
+          "feed",
+          "items",
+          "vulnerabilities",
+          "known_exploited",
+          "severity",
+          "packages"
+        ],
+        "title": "PatchSummary",
+        "type": "object"
+      },
+      "PatchVulnerability": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "cvss_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvss Score"
+          },
+          "kev_added": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kev Added"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "cvss_score",
+          "kev_added"
+        ],
+        "title": "PatchVulnerability",
         "type": "object"
       },
       "Person": {
@@ -16679,6 +17330,68 @@
         ]
       }
     },
+    "/cis/{ci_id}/fixes": {
+      "get": {
+        "description": "The fixes of the item: for each package version with open vulnerabilities, the upgrade that fixes the most of\nthem (\"upgrade to 2.17.1 fixes 4\") and the vulnerabilities with no fixed version; and the advisories of a vendor\n(RHSA) the item misses.",
+        "operationId": "ci_fixes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiFixes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or one outside the organizations you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Fixes",
+        "tags": [
+          "software",
+          "vulnerabilities"
+        ]
+      }
+    },
     "/cis/{ci_id}/graph": {
       "get": {
         "description": "The impact and the dependencies of a CI as a graph to draw: nodes (nearest first) and edges.\n\nBounded: at most `max_nodes` nodes; `truncated` says some were left out. A CI of an organization you may not\nread is a node without id or name when it lies on the path of a readable node, otherwise only counted (`hidden`).",
@@ -24359,6 +25072,272 @@
         "summary": "Party History",
         "tags": [
           "party"
+        ]
+      }
+    },
+    "/patches": {
+      "get": {
+        "description": "The advisories of vendors (RHSA) that items you may read miss, with how many items miss each and the open\nvulnerabilities they fix: those that fix a known exploited vulnerability first, then by severity and items.",
+        "operationId": "list_patches",
+        "parameters": [
+          {
+            "description": "Only the exposed items of this organization (the organizations you may read only)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposed items of this organization (the organizations you may read only)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the items of its sub-organizations, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the items of its sub-organizations, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the advisories that fix this vulnerability (a CVE id or an alias)",
+            "in": "query",
+            "name": "vulnerability",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the advisories that fix this vulnerability (a CVE id or an alias)",
+              "title": "Vulnerability"
+            }
+          },
+          {
+            "description": "A part of the advisory id",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A part of the advisory id",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatchPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Patches",
+        "tags": [
+          "software",
+          "vulnerabilities"
+        ]
+      }
+    },
+    "/patches/items": {
+      "get": {
+        "description": "The items you may read that miss the advisory, the most critical first, with the vulnerabilities it fixes on\neach and the package versions it upgrades.",
+        "operationId": "patch_items",
+        "parameters": [
+          {
+            "description": "The id of the advisory, e.g. `RHSA-2023:0946`",
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "The id of the advisory, e.g. `RHSA-2023:0946`",
+              "maxLength": 100,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the exposed items of this organization (the organizations you may read only)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposed items of this organization (the organizations you may read only)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the items of its sub-organizations, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the items of its sub-organizations, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatchItems"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such advisory"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Patch Items",
+        "tags": [
+          "software",
+          "vulnerabilities"
         ]
       }
     },

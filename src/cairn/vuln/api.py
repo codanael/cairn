@@ -4,7 +4,8 @@ vulnerabilities of an item (step 4, ADR 0042: `GET /cis/{ci_id}/vulnerabilities`
 0043: `GET /vulnerabilities` ranked by business impact, `GET /vulnerabilities/detail`, `GET /vulnerabilities/exposed`;
 the id of a vulnerability is a query parameter), and the decisions on a vulnerability and the exposure over time (step
 7, ADR 0045: `POST /vulnerabilities/decisions`, `POST /vulnerabilities/decisions/revoke`,
-`GET /vulnerabilities/decisions`, `GET /vulnerabilities/trend`).
+`GET /vulnerabilities/decisions`, `GET /vulnerabilities/trend`), and the fixed versions and patches (step 9, ADR 0047:
+`GET /cis/{ci_id}/fixes`, `GET /patches`, `GET /patches/items`).
 
 An SBOM (CycloneDX JSON, 1.4 to 1.6) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
 document as the payload of one record and loads its components as the software list of the item. Push and connector
@@ -1052,3 +1053,202 @@ async def vulnerability_trend(
     async with session(request) as s:
         row = await s.fetch("vulnerability trend", store.TREND, params)
     return Trend.model_validate(row)
+
+
+# --- Fixed versions and patches (step 9, ADR 0047) --------------------------------------------------------------------
+
+PatchId = Annotated[
+    str,
+    Query(
+        min_length=1,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+        description="The id of the advisory, e.g. `RHSA-2023:0946`",
+    ),
+]
+
+
+class FixVulnerability(BaseModel):
+    """A vulnerability of a package version, and its first fixed version."""
+
+    code: str
+    severity: Severity | None
+    cvss_score: float | None
+    kev_added: date | None
+    to_check: bool = Field(description="The version cannot be compared with the feeds: check it, it is not safe")
+    fixed_version: str | None = Field(
+        description="The first fixed version above the installed one; null when no feed gives one"
+    )
+    fixed_by_upgrade: bool = Field(description="The recommended upgrade fixes it")
+
+
+class PackageFix(BaseModel):
+    """A package version on the item with open vulnerabilities, and the upgrade that fixes the most of them."""
+
+    purl: str = Field(description="The package URL without version")
+    ecosystem: str
+    namespace: str
+    name: str
+    distro: str
+    version: str = Field(description="The installed version")
+    upgrade_to: str | None = Field(
+        description="The lowest of the fixed versions the feeds give that fixes the most of its vulnerabilities; null"
+        " when the feeds give no fixed version"
+    )
+    fixes: int = Field(description="Vulnerabilities that `upgrade_to` fixes")
+    no_fix: int = Field(description="Vulnerabilities with no fixed version in the feeds")
+    to_check: int = Field(description="Vulnerabilities whose version cannot be compared")
+    vulnerabilities: list[FixVulnerability] = Field(description="Known exploited first, then by CVSS score")
+
+
+class PackageUpgrade(BaseModel):
+    purl: str
+    version: str = Field(description="The installed version")
+    fixed_version: str = Field(description="The version the advisory delivers")
+
+
+class MissingPatch(BaseModel):
+    """An advisory of a vendor that the item misses."""
+
+    code: str = Field(description="The id of the advisory, e.g. `RHSA-2023:0946`")
+    title: str | None
+    url: str | None
+    released: datetime | None
+    feed: str
+    vulnerabilities: list[str] = Field(description="The open vulnerabilities of the item it fixes")
+    packages: list[PackageUpgrade] = Field(description="The package versions of the item it upgrades")
+
+
+class CiFixes(BaseModel):
+    """The fixes of one item: the recommended upgrade of each package with open vulnerabilities, and the advisories
+    it misses. The exposures decided not affected or false positive do not count."""
+
+    ci_id: uuid.UUID
+    open: int = Field(description="Open vulnerabilities of the item that count")
+    packages_total: int
+    packages: list[PackageFix] = Field(description="Most known exploited, then most vulnerabilities (500 at most)")
+    patches: list[MissingPatch] = Field(description="Newest first; none when the item is at the fixed versions")
+    feeds: list[FeedDate]
+
+
+class PatchSummary(BaseModel):
+    """An advisory that items you may read miss."""
+
+    code: str
+    title: str | None
+    url: str | None
+    released: datetime | None
+    feed: str
+    items: int = Field(description="Items you may read that miss it")
+    vulnerabilities: int = Field(description="Open vulnerabilities it fixes on those items")
+    known_exploited: int = Field(description="Of them, known exploited (CISA KEV)")
+    severity: Severity | None = Field(description="The highest severity among them")
+    packages: list[str] = Field(description="Names of the packages it upgrades (10 at most)")
+
+
+class PatchPage(BaseModel):
+    total: int = Field(description="Advisories that match the filters")
+    items_missing: int = Field(description="Items you may read that miss at least one of them")
+    limit: int
+    offset: int
+    feeds: list[FeedDate]
+    items: list[PatchSummary]
+
+
+class PatchInfo(BaseModel):
+    code: str
+    title: str | None
+    url: str | None
+    released: datetime | None
+    feed: str
+
+
+class PatchVulnerability(BaseModel):
+    code: str
+    severity: Severity | None
+    cvss_score: float | None
+    kev_added: date | None
+
+
+class PatchItem(BaseModel):
+    ci: ExposureItem
+    vulnerabilities: list[str] = Field(description="Its open vulnerabilities the advisory fixes")
+    packages: list[PackageUpgrade]
+
+
+class PatchItems(BaseModel):
+    """The items you may read that miss one advisory."""
+
+    patch: PatchInfo
+    vulnerabilities: list[PatchVulnerability] = Field(
+        description="Every vulnerability the advisory fixes, as the feed says (200 at most)"
+    )
+    total: int
+    limit: int
+    offset: int
+    items: list[PatchItem]
+
+
+@router.get(
+    "/cis/{ci_id}/fixes",
+    operation_id="ci_fixes",
+    tags=["vulnerabilities"],
+    responses={404: {"description": _NO_ITEM}},
+)
+async def ci_fixes(ci_id: uuid.UUID, request: Request) -> CiFixes:
+    """The fixes of the item: for each package version with open vulnerabilities, the upgrade that fixes the most of
+    them ("upgrade to 2.17.1 fixes 4") and the vulnerabilities with no fixed version; and the advisories of a vendor
+    (RHSA) the item misses."""
+    async with session(request) as s:
+        row = await s.fetch("item fixes", store.CI_FIXES, {"ci": ci_id})
+    return CiFixes.model_validate(_or_404(row, "configuration item not found"))
+
+
+@router.get("/patches", operation_id="list_patches", tags=["vulnerabilities"])
+async def list_patches(
+    request: Request,
+    organization: Organization = None,
+    include_sub_organizations: SubOrganizations = True,
+    vulnerability: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=100,
+            pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+            description="Only the advisories that fix this vulnerability (a CVE id or an alias)",
+        ),
+    ] = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=100, description="A part of the advisory id")] = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> PatchPage:
+    """The advisories of vendors (RHSA) that items you may read miss, with how many items miss each and the open
+    vulnerabilities they fix: those that fix a known exploited vulnerability first, then by severity and items."""
+    params = {"organization": organization, "subtree": include_sub_organizations, "vulnerability": vulnerability,
+              "q": q, "limit": limit, "offset": offset}  # fmt: skip
+    async with session(request) as s:
+        row = await s.fetch("list patches", store.PATCHES, params)
+    return PatchPage.model_validate(row)
+
+
+@router.get(
+    "/patches/items",
+    operation_id="patch_items",
+    tags=["vulnerabilities"],
+    responses={404: {"description": "No such advisory"}},
+)
+async def patch_items(
+    request: Request,
+    id: PatchId,  # noqa: A002 (the name of the query parameter)
+    organization: Organization = None,
+    include_sub_organizations: SubOrganizations = True,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> PatchItems:
+    """The items you may read that miss the advisory, the most critical first, with the vulnerabilities it fixes on
+    each and the package versions it upgrades."""
+    params = {"code": id, "organization": organization, "subtree": include_sub_organizations, "limit": limit,
+              "offset": offset}  # fmt: skip
+    async with session(request) as s:
+        row = await s.fetch("patch items", store.PATCH_ITEMS, params)
+    return PatchItems.model_validate(_or_404(row, "advisory not found"))
