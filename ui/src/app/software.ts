@@ -1,9 +1,10 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Install, InstallPage, PackagePage, PackageVersions } from './api';
+import { Install, InstallPage, LicenceCount, PackagePage, PackageVersions } from './api';
 import { ApiError } from './api.service';
 import { errorText } from './format';
+import { anyLicence, licencesText } from './licences';
 import { SoftwareApi } from './software-api';
 
 const PAGE_SIZE = 50;
@@ -62,12 +63,22 @@ export function installsErrorText(status: number | null, below: string): string 
             {{ v.no_version_items }} of them give no version.
           }
         </p>
+        <p id="package-licences">
+          @if (v.licences?.length) {
+            Licences, as the SBOMs say: {{ licences(v.licences) }}.
+          } @else {
+            <span class="muted">No SBOM you may read gives a licence for this package.</span>
+          }
+        </p>
         <table id="versions">
           <caption>Versions, lowest first; versions that cannot be compared last</caption>
           <thead>
             <tr>
               <th scope="col">Version</th>
               <th scope="col">Items</th>
+              @if (withLicences(v.versions)) {
+                <th scope="col">Licences</th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -80,6 +91,9 @@ export function installsErrorText(status: number | null, below: string): string 
                   }
                 </td>
                 <td>{{ x.items }}</td>
+                @if (withLicences(v.versions)) {
+                  <td>{{ licences(x.licences) }}</td>
+                }
               </tr>
             }
           </tbody>
@@ -171,7 +185,30 @@ export function installsErrorText(status: number | null, below: string): string 
           Package
           <input type="search" #search [value]="q()" (input)="onSearch(search.value)" placeholder="Part of a name, e.g. log4j" />
         </label>
+        <label>
+          Licence
+          <input
+            type="search"
+            id="sw-licence"
+            #lic
+            list="sw-licences"
+            [value]="licence()"
+            (change)="onLicence(lic.value)"
+            placeholder="An SPDX id, e.g. MIT"
+          />
+        </label>
+        <datalist id="sw-licences">
+          @for (l of knownLicences(); track l.licence) {
+            <option [value]="l.licence">{{ l.packages }} package{{ l.packages === 1 ? '' : 's' }}</option>
+          }
+        </datalist>
       </div>
+      @if (licence()) {
+        <p class="muted" id="licence-filter">
+          Only the packages whose SBOM components name the licence {{ licence() }}, also inside an expression such as
+          "MIT OR Apache-2.0".
+        </p>
+      }
       @if (packagesError(); as message) {
         <p class="message error" role="alert">{{ message }}</p>
       } @else if (packages(); as page) {
@@ -191,6 +228,9 @@ export function installsErrorText(status: number | null, below: string): string 
                 <th scope="col">Type</th>
                 <th scope="col">Versions</th>
                 <th scope="col">Items</th>
+                @if (withLicences(page.items)) {
+                  <th scope="col">Licences</th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -202,6 +242,9 @@ export function installsErrorText(status: number | null, below: string): string 
                   <td>{{ x.ecosystem }}</td>
                   <td>{{ x.versions }}</td>
                   <td>{{ x.items }}</td>
+                  @if (withLicences(page.items)) {
+                    <td>{{ licences(x.licences) }}</td>
+                  }
                 </tr>
               }
             </tbody>
@@ -231,6 +274,8 @@ export class Software {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly q = signal('');
+  protected readonly licence = signal('');
+  protected readonly knownLicences = signal<LicenceCount[]>([]);
   protected readonly purl = signal('');
   protected readonly below = signal('');
   protected readonly version = signal('');
@@ -242,6 +287,9 @@ export class Software {
   protected readonly installsError = signal<string | null>(null);
   protected readonly criticality = criticalityText;
   protected readonly versionText = installVersionText;
+  protected readonly licences = licencesText;
+  protected readonly withLicences = anyLicence;
+  private licencesAsked = false;
   private latest = 0;
   private shownPurl = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -250,6 +298,7 @@ export class Software {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.q.set(params.get('q') ?? '');
+      this.licence.set((params.get('licence') ?? '').trim());
       this.purl.set((params.get('purl') ?? '').trim());
       this.below.set((params.get('below') ?? '').trim());
       this.version.set((params.get('version') ?? '').trim());
@@ -268,6 +317,10 @@ export class Software {
     this.timer = setTimeout(() => void this.go({ q: value.trim() || null, offset: null }), 250);
   }
 
+  protected onLicence(value: string): void {
+    void this.go({ licence: value.trim() || null, offset: null });
+  }
+
   protected onBelow(event: Event, value: string): void {
     event.preventDefault();
     void this.go({ below: value.trim() || null, version: null, offset: null });
@@ -280,8 +333,10 @@ export class Software {
   private async loadPackages(offset: number): Promise<void> {
     const ticket = ++this.latest;
     this.shownPurl = '';
+    this.loadLicences();
     try {
-      const page = await this.api.packages({ ...(this.q() ? { q: this.q() } : {}), limit: PAGE_SIZE, offset });
+      const query = { ...(this.q() ? { q: this.q() } : {}), ...(this.licence() ? { licence: this.licence() } : {}) };
+      const page = await this.api.packages({ ...query, limit: PAGE_SIZE, offset });
       if (ticket === this.latest) {
         this.packages.set(page);
         this.packagesError.set(null);
@@ -292,6 +347,18 @@ export class Software {
         this.packagesError.set(errorText(e instanceof ApiError ? e.status : null, 'The list of packages'));
       }
     }
+  }
+
+  /** The licences for the filter, once: without them the filter still takes any text. */
+  private loadLicences(): void {
+    if (this.licencesAsked) return;
+    this.licencesAsked = true;
+    Promise.resolve()
+      .then(() => this.api.licences())
+      .then(
+        (found) => this.knownLicences.set(found.items),
+        () => this.knownLicences.set([]),
+      );
   }
 
   private async loadPackage(offset: number): Promise<void> {

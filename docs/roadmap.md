@@ -263,14 +263,39 @@ wants it sooner.
 
 - 5.1 Software products, versions, installs on hosts and components inside
   applications, with CycloneDX SBOM upload [Software and software
-  instances].
+  instances]. Done in migrations 0042 and 0043: packages and versions keyed
+  by purl with a sort key per version scheme
+  ([ADR 0037](adr/0037-software-inventory-purl-identity-and-version-keys.md)),
+  software lists and the SBOM upload as runs of a source
+  ([ADR 0038](adr/0038-software-lists-an-sbom-is-a-run-not-claims.md)), the
+  "Software" page and the Software section of the item page.
 - 5.2 Feed import from the internal mirror: OSV, NVD, CISA KEV, EPSS, then
-  Red Hat CSAF ([ADR 0006](adr/0006-cve-feeds.md)).
+  Red Hat CSAF ([ADR 0006](adr/0006-cve-feeds.md)). Done in migrations
+  0044, 0048 and 0050: the mirror layout and the incremental import
+  ([ADR 0039](adr/0039-feed-mirror-layout-and-incremental-import.md)), NVD
+  and matching by CPE
+  ([ADR 0044](adr/0044-nvd-feed-cpe-matching-and-feeds-that-disagree.md)),
+  Red Hat CSAF VEX and the vendor feed rule
+  ([ADR 0046](adr/0046-red-hat-csaf-vex-and-the-vendor-feed-rule.md)), and
+  the "Feeds" page.
 - 5.3 Matching, a CVE page ranked by business impact, and exposure over time.
   Tenancy: a unit sees its own exposure; an overseer and the IT department
-  see every organization they cover, with a filter by organization.
+  see every organization they cover, with a filter by organization. Done in
+  migrations 0046, 0047 and 0049: matching per version and exposures per
+  item ([ADR 0042](adr/0042-matching-per-version-exposures-per-item.md)),
+  the ranking by business impact under tenancy
+  ([ADR 0043](adr/0043-ranking-by-business-impact-under-tenancy.md)),
+  decisions (VEX) and the trend
+  ([ADR 0045](adr/0045-decisions-on-a-vulnerability-vex.md)).
 - 5.4 Fixed versions and patches; licences as a simple class [Patches;
-  Software licences].
+  Software licences]. Done in migrations 0051 and 0052: recommended
+  upgrades and missing patches, read from the matches
+  ([ADR 0047](adr/0047-fixed-versions-and-missing-patches-read-from-the-matches.md)),
+  the class `software_licence` for licence contracts and the licences of
+  SBOM components on the Software page
+  ([ADR 0048](adr/0048-licences-a-class-pack-and-the-licences-of-sbom-components.md)).
+
+Phase 5 status: done.
 
 ### Phase 6: search, data quality and reporting
 

@@ -289,6 +289,12 @@ and the fixes of one host about 40 milliseconds: the filters on the item
 reach the view, so only its rows are read. Set `CAIRN_VULN_FIXES_EXPLAIN` to
 a file name to keep the times and plans.
 
+The licences of SBOM components (ADR 0048) are a column of
+`vuln.software_item`: the Software page (`vuln.packages_json`) reads them in
+the same scan of the items the caller reads, with one more aggregate per
+package; the filter by licence is a hashed sub-plan on that aggregate. The
+list of licences (`vuln.licences_json`) is one scan and one aggregate.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

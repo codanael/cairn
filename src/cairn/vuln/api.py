@@ -5,7 +5,8 @@ vulnerabilities of an item (step 4, ADR 0042: `GET /cis/{ci_id}/vulnerabilities`
 the id of a vulnerability is a query parameter), and the decisions on a vulnerability and the exposure over time (step
 7, ADR 0045: `POST /vulnerabilities/decisions`, `POST /vulnerabilities/decisions/revoke`,
 `GET /vulnerabilities/decisions`, `GET /vulnerabilities/trend`), and the fixed versions and patches (step 9, ADR 0047:
-`GET /cis/{ci_id}/fixes`, `GET /patches`, `GET /patches/items`).
+`GET /cis/{ci_id}/fixes`, `GET /patches`, `GET /patches/items`), and the licences of SBOM components (step 10, ADR
+0048: on the components of an item and on the packages, `GET /software?licence=`, `GET /software/licences`).
 
 An SBOM (CycloneDX JSON, 1.4 to 1.6) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
 document as the payload of one record and loads its components as the software list of the item. Push and connector
@@ -108,6 +109,10 @@ class SoftwareItem(BaseModel):
     )
     scope: Literal["required", "optional", "excluded"] | None
     location: str | None = Field(description="Where it is, when the source says")
+    licences: list[str] | None = Field(
+        description="What the SBOM says of its licences: SPDX ids, SPDX expressions or licence names, as given; null"
+        " when it says nothing"
+    )
 
 
 class CiSoftware(BaseModel):
@@ -133,6 +138,7 @@ class Package(BaseModel):
 class PackageCount(Package):
     versions: int = Field(description="Versions on items you may read")
     items: int = Field(description="Items you may read that have it")
+    licences: list[str] = Field(description="The licences the lists you may read name for it (at most 50)")
 
 
 class PackagePage(BaseModel):
@@ -146,13 +152,26 @@ class VersionCount(BaseModel):
     version: str
     to_check: bool = Field(description="The version cannot be read in the scheme of the package: it is never safe")
     items: int
+    licences: list[str] = Field(description="The licences the lists you may read name for this version (at most 50)")
 
 
 class PackageVersions(BaseModel):
     package: Package
     items: int = Field(description="Items you may read that have the package")
     no_version_items: int = Field(description="Of them, items where the source gives no version")
+    licences: list[str] = Field(description="The licences the lists you may read name for the package (at most 50)")
     versions: list[VersionCount] = Field(description="In the order of the scheme; versions to check last")
+
+
+class LicenceCount(BaseModel):
+    licence: str = Field(description="An SPDX id, an SPDX expression or a licence name, as the SBOMs give it")
+    packages: int = Field(description="Packages you see with a component of this licence")
+    items: int = Field(description="Items you may read that have such a component")
+
+
+class LicencePage(BaseModel):
+    total: int
+    items: list[LicenceCount] = Field(description="Most packages first, at most 500")
 
 
 class InstallItem(BaseModel):
@@ -246,14 +265,31 @@ async def list_software(
     ecosystem: Annotated[
         str | None, Query(pattern=r"^[a-z][a-z0-9.+-]{0,49}$", description="One package type, e.g. `maven`")
     ] = None,
+    licence: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=200,
+            description="Only the packages with a component of this licence (an SPDX id such as `MIT` also finds"
+            " it inside an expression; case does not count)",
+        ),
+    ] = None,
     limit: Limit = 100,
     offset: Offset = 0,
 ) -> PackagePage:
-    """The packages on the items you may read, with how many versions and items have them."""
-    params = {"q": q, "ecosystem": ecosystem, "limit": limit, "offset": offset}
+    """The packages on the items you may read, with how many versions and items have them, and their licences."""
+    params = {"q": q, "ecosystem": ecosystem, "licence": licence, "limit": limit, "offset": offset}
     async with session(request) as s:
         row = await s.fetch("list software", store.PACKAGES, params)
     return PackagePage.model_validate(row)
+
+
+@router.get("/software/licences", operation_id="software_licences")
+async def software_licences(request: Request) -> LicencePage:
+    """The licences that the SBOMs on the items you may read name, with how many packages and items have each."""
+    async with session(request) as s:
+        row = await s.fetch("software licences", store.LICENCES, {})
+    return LicencePage.model_validate(row)
 
 
 @router.get("/software/versions", operation_id="software_versions", responses={404: {"description": _NO_PACKAGE}})
