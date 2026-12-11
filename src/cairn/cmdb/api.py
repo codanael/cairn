@@ -821,6 +821,13 @@ async def create_ci(
 async def list_cis(
     request: Request,
     q: Annotated[str | None, Query(description="Case-insensitive part of the name", max_length=200)] = None,
+    everywhere: Annotated[
+        bool,
+        Query(
+            description="With `q`: find each word of `q` (at most 5, split at spaces) in the name, the attribute "
+            "values and the identifiers of the CI, as the `text` of `POST /search/cis`; 422 with more words"
+        ),
+    ] = False,
     class_: Annotated[
         str | None, Query(alias="class", description="Class code; its subclasses are included", max_length=100)
     ] = None,
@@ -849,6 +856,12 @@ async def list_cis(
     """A page of CIs that are not deleted, sorted by name, with the total count. CIs in an obsolete lifecycle state
     (Retired, Disposed) are left out unless `include_obsolete` (ADR 0027); they still open by their id."""
     params: dict[str, object] = {"q": q or None, "class": class_ or None, "limit": limit, "offset": offset}
+    words = query_format.text_words(q) if everywhere else []
+    if len(words) > query_format.MAX_TEXT_WORDS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"q has {query_format.MAX_TEXT_WORDS} words at most")
+    if everywhere:
+        params["q"] = None
+        params |= {f"w{n}": word for n, word in enumerate(words, 1)}
     if criticality:
         params["criticality"] = criticality
     if product_model is not None:
@@ -863,6 +876,7 @@ async def list_cis(
         model=product_model is not None,
         eol=bool(eol_status),
         include_obsolete=include_obsolete,
+        words=len(words),
     )
     async with store.session(request) as s:
         row = await s.fetch("list cis" if organization is None else "list cis of organization", sql, params)

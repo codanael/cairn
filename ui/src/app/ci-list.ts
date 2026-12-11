@@ -9,6 +9,13 @@ import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, 
 import { OrganizationChoice, organizationChoices } from './party';
 
 const PAGE_SIZE = 50;
+/** The words of a search everywhere, at most (the API refuses more). */
+const MAX_WORDS = 5;
+
+/** The number of words of a search everywhere, split as the API splits them: at spaces, tabs and line breaks. */
+function searchWords(text: string): number {
+  return text.split(/[ \t\r\n]+/).filter((w) => w !== '').length;
+}
 
 @Component({
   selector: 'app-ci-list',
@@ -35,15 +42,23 @@ const PAGE_SIZE = 50;
     }
     <div class="filters" role="search">
       <label>
-        Name
+        {{ everywhere() ? 'Name, attributes or identifiers' : 'Name' }}
         <input
           type="search"
           #search
           [value]="q()"
           (input)="onSearch(search.value)"
-          placeholder="Part of a name"
+          [placeholder]="everywhere() ? 'Parts of a name, an address, a serial number' : 'Part of a name'"
         />
       </label>
+      <!-- Not a wrapping label: its name would include the option "Name". -->
+      <div class="field">
+        <label for="ci-list-in">Search in</label>
+        <select id="ci-list-in" #where (change)="onWhere(where.value)">
+          <option value="name" [selected]="!everywhere()">Name</option>
+          <option value="everywhere" [selected]="everywhere()">Everywhere</option>
+        </select>
+      </div>
       <!-- Not a wrapping label: its name would include every class, so "Name" would match a class like "Namespace". -->
       <div class="field">
         <label for="ci-list-class">Class</label>
@@ -180,6 +195,8 @@ export class CiList {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly q = signal('');
+  /** `?in=everywhere`: the words of the search are found in the name, the attribute values and the identifiers. */
+  protected readonly everywhere = signal(false);
   protected readonly cls = signal('');
   protected readonly organization = signal('');
   protected readonly withSubs = signal(true);
@@ -236,6 +253,7 @@ export class CiList {
     void organizationChoices(this.api).then((choices) => this.orgChoices.set(choices));
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.q.set(params.get('q') ?? '');
+      this.everywhere.set(params.get('in') === 'everywhere');
       this.cls.set(params.get('class') ?? '');
       this.organization.set(params.get('organization') ?? '');
       this.criticality.set(criticalityOf(params.get('criticality')) ?? '');
@@ -259,6 +277,10 @@ export class CiList {
   protected onSearch(value: string): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.go({ q: value.trim() || null, offset: null }), 250);
+  }
+
+  protected onWhere(value: string): void {
+    void this.go({ in: value === 'everywhere' ? 'everywhere' : null, offset: null });
   }
 
   protected onClass(value: string): void {
@@ -312,9 +334,16 @@ export class CiList {
     const ticket = ++this.latest;
     const level = criticalityOf(this.criticality());
     const eol = eolStatusOf(this.eolStatus());
+    const everywhere = this.everywhere() && !!this.q();
+    if (everywhere && searchWords(this.q()) > MAX_WORDS) {
+      this.page.set(null);
+      this.error.set(`Search with ${MAX_WORDS} words at most.`);
+      return;
+    }
     try {
       const page = await this.api.listCis({
         q: this.q() || undefined,
+        everywhere: everywhere || undefined,
         class: this.cls() || undefined,
         organization: this.organization() || undefined,
         include_sub_organizations: this.organization() ? this.withSubs() : undefined,

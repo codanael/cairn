@@ -335,6 +335,28 @@ seed a page takes about 1 to 15 milliseconds on PostgreSQL 16, as the owner
 and as a scoped caller; `tests/test_filter_links.py` keeps each page under
 5 seconds and writes its plans to `CAIRN_SEARCH_EXPLAIN` too.
 
+Search inside attributes (the key `text` of a query and
+`GET /cis?everywhere=true`, migration 0058) reads two GIN trigram indexes:
+`ci_search_text_trgm` on `cmdb.ci_search_text(name, attrs)` (live items)
+and `ci_identifier_value_trgm` on `lower(value)` of `cmdb.ci_identifier`.
+The words of a query are intersected in one semi-join, so each word is
+looked up once. On the large seed a page takes about 5 to 30 milliseconds
+as the owner on PostgreSQL 16. A scoped caller cannot use the trigram
+indexes: under row level security PostgreSQL applies the policy first and
+never uses a function that is not LEAKPROOF (`LIKE` is not) as an index
+condition. The search then reads the items of the caller's organizations
+(index `ci_org_class`) and tests their text: about 50 to 90 milliseconds
+for the 4,200 items of one unit and the shared ones. The same is true of
+the name search of `GET /cis`. The identifiers of the large seed (4,800)
+are read in 2 milliseconds without the index; it serves a larger table.
+The indexes cost little: on the large seed they are built in about 0.1
+second, and 2,000 items written in one statement take the same time with
+and without them (5.5 seconds for an update, 2.4 for an insert, on
+PostgreSQL 16; GIN puts new entries in its pending list first). The margin
+is 30 % plus 1 second. `tests/test_filter_text.py` checks the plans, the
+time of a page and the cost of writes; set `CAIRN_SEARCH_EXPLAIN` and
+`CAIRN_SEARCH_WRITES` to file names to keep the plans and the times.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

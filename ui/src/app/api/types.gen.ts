@@ -8332,6 +8332,12 @@ export type SearchQuery = {
      */
     sort?: Array<SortKey> | null;
     /**
+     * Text
+     *
+     * Words to find (at most 5, split at spaces): an item matches when each word is a part of its name, of a text or number value of its attributes, or of one of its identifiers. Case is ignored; `%` and `_` are plain characters. A blank text finds every item
+     */
+    text?: string | null;
+    /**
      * V
      *
      * Version of the format
@@ -10213,6 +10219,12 @@ export type ListCisData = {
          * Case-insensitive part of the name
          */
         q?: string | null;
+        /**
+         * Everywhere
+         *
+         * With `q`: find each word of `q` (at most 5, split at spaces) in the name, the attribute values and the identifiers of the CI, as the `text` of `POST /search/cis`; 422 with more words
+         */
+        everywhere?: boolean;
         /**
          * Class
          *

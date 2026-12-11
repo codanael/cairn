@@ -190,6 +190,8 @@ export interface JobQuery {
 
 export interface CiQuery {
   q?: string;
+  /** With `q`: find each word in the name, the attribute values and the identifiers, not only in the name. */
+  everywhere?: boolean;
   class?: string;
   /** Only the items this organization owns. */
   organization?: string;
