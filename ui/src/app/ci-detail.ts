@@ -13,6 +13,7 @@ import { CiImpact } from './ci-impact';
 import { CiSourcesPanel } from './ci-sources';
 import { CiSoftwarePanel } from './ci-software';
 import { CiVulnerabilitiesPanel } from './ci-vulnerabilities';
+import { CiFixesPanel } from './ci-fixes';
 import { RelAdd } from './rel-add';
 import { RelEdit } from './rel-attributes';
 import { GroupMembers } from './group-members';
@@ -62,7 +63,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -356,6 +357,11 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
       <!-- A chunk of its own, like the software lists. -->
       @defer (on immediate) {
         <app-ci-vulnerabilities [ciId]="c.id" />
+      }
+
+      <!-- A chunk of its own, like the vulnerabilities. -->
+      @defer (on immediate) {
+        <app-ci-fixes [ciId]="c.id" />
       }
 
       <h2>History</h2>

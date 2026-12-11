@@ -20,6 +20,7 @@ const sources = () => import('./sources');
 const reconRules = () => import('./recon-rules');
 const syncRuns = () => import('./sync-runs');
 const vulnerabilities = () => import('./vulnerabilities');
+const patches = () => import('./patches');
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -83,6 +84,9 @@ export const routes: Routes = [
   // Vulnerabilities ranked by business impact, and the page of one (ADR 0043): one download for both pages.
   { path: 'vulnerabilities', loadComponent: () => vulnerabilities().then((m) => m.Vulnerabilities), title: 'Vulnerabilities · Cairn' },
   { path: 'vulnerabilities/:code', loadComponent: () => vulnerabilities().then((m) => m.CveDetail), title: 'Vulnerability · Cairn' },
+  // Advisories that items miss, and the page of one (ADR 0047): one download for both pages.
+  { path: 'patches', loadComponent: () => patches().then((m) => m.Patches), title: 'Patches · Cairn' },
+  { path: 'patches/:code', loadComponent: () => patches().then((m) => m.PatchDetail), title: 'Patch · Cairn' },
   { path: 'feeds', loadComponent: () => import('./feeds').then((m) => m.Feeds), title: 'Feeds · Cairn' },
   { path: 'recon-rules', loadComponent: () => import('./winner-rules').then((m) => m.WinnerRules), title: 'Which source wins · Cairn' },
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },

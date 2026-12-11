@@ -1,4 +1,4 @@
-"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0050): one named statement per operation.
+"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0051): one named statement per operation.
 
 The logic lives in the database functions; they run as the caller, inside the session of `cairn.cmdb.api.session`, so
 the rights, the write scope and row level security apply. Each statement returns one JSON document.
@@ -146,4 +146,28 @@ select vuln.trend_json(
          when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
          else array[%(organization)s::uuid] end,
     %(days)s::int)
+"""
+
+# --- Fixed versions and patches (migration 0051) ---------------------------------------------------------------------
+
+# Null when the caller may not read the item.
+CI_FIXES = "select vuln.ci_fixes_json(%(ci)s::uuid)"
+
+# The organizations as for VULNERABILITIES.
+PATCHES = """
+select vuln.patches_json(
+    case when %(organization)s::uuid is null then null
+         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
+         else array[%(organization)s::uuid] end,
+    %(vulnerability)s, %(q)s, %(limit)s::int, %(offset)s::int)
+"""
+
+# Null when no feed has an advisory with this id. The organizations as for VULNERABILITIES.
+PATCH_ITEMS = """
+select vuln.patch_items_json(
+    %(code)s,
+    case when %(organization)s::uuid is null then null
+         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
+         else array[%(organization)s::uuid] end,
+    %(limit)s::int, %(offset)s::int)
 """

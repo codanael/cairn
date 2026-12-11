@@ -927,6 +927,45 @@ export type ChangeSetRef = {
 };
 
 /**
+ * CiFixes
+ *
+ * The fixes of one item: the recommended upgrade of each package with open vulnerabilities, and the advisories
+ * it misses. The exposures decided not affected or false positive do not count.
+ */
+export type CiFixes = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Feeds
+     */
+    feeds: Array<FeedDate>;
+    /**
+     * Open
+     *
+     * Open vulnerabilities of the item that count
+     */
+    open: number;
+    /**
+     * Packages
+     *
+     * Most known exploited, then most vulnerabilities (500 at most)
+     */
+    packages: Array<PackageFix>;
+    /**
+     * Packages Total
+     */
+    packages_total: number;
+    /**
+     * Patches
+     *
+     * Newest first; none when the item is at the fixed versions
+     */
+    patches: Array<MissingPatch>;
+};
+
+/**
  * CiSoftware
  *
  * The software of one item: the lists that reach it, and a page of their components.
@@ -2667,6 +2706,48 @@ export type FileSample = {
 };
 
 /**
+ * FixVulnerability
+ *
+ * A vulnerability of a package version, and its first fixed version.
+ */
+export type FixVulnerability = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Cvss Score
+     */
+    cvss_score: number | null;
+    /**
+     * Fixed By Upgrade
+     *
+     * The recommended upgrade fixes it
+     */
+    fixed_by_upgrade: boolean;
+    /**
+     * Fixed Version
+     *
+     * The first fixed version above the installed one; null when no feed gives one
+     */
+    fixed_version: string | null;
+    /**
+     * Kev Added
+     */
+    kev_added: string | null;
+    /**
+     * Severity
+     */
+    severity: 'critical' | 'high' | 'medium' | 'low' | 'none' | null;
+    /**
+     * To Check
+     *
+     * The version cannot be compared with the feeds: check it, it is not safe
+     */
+    to_check: boolean;
+};
+
+/**
  * Grant
  */
 export type Grant = {
@@ -4379,6 +4460,48 @@ export type MetamodelChange = {
 };
 
 /**
+ * MissingPatch
+ *
+ * An advisory of a vendor that the item misses.
+ */
+export type MissingPatch = {
+    /**
+     * Code
+     *
+     * The id of the advisory, e.g. `RHSA-2023:0946`
+     */
+    code: string;
+    /**
+     * Feed
+     */
+    feed: string;
+    /**
+     * Packages
+     *
+     * The package versions of the item it upgrades
+     */
+    packages: Array<PackageUpgrade>;
+    /**
+     * Released
+     */
+    released: string | null;
+    /**
+     * Title
+     */
+    title: string | null;
+    /**
+     * Url
+     */
+    url: string | null;
+    /**
+     * Vulnerabilities
+     *
+     * The open vulnerabilities of the item it fixes
+     */
+    vulnerabilities: Array<string>;
+};
+
+/**
  * ModelKinds
  */
 export type ModelKinds = {
@@ -4915,6 +5038,72 @@ export type PackageCount = {
 };
 
 /**
+ * PackageFix
+ *
+ * A package version on the item with open vulnerabilities, and the upgrade that fixes the most of them.
+ */
+export type PackageFix = {
+    /**
+     * Distro
+     */
+    distro: string;
+    /**
+     * Ecosystem
+     */
+    ecosystem: string;
+    /**
+     * Fixes
+     *
+     * Vulnerabilities that `upgrade_to` fixes
+     */
+    fixes: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * No Fix
+     *
+     * Vulnerabilities with no fixed version in the feeds
+     */
+    no_fix: number;
+    /**
+     * Purl
+     *
+     * The package URL without version
+     */
+    purl: string;
+    /**
+     * To Check
+     *
+     * Vulnerabilities whose version cannot be compared
+     */
+    to_check: number;
+    /**
+     * Upgrade To
+     *
+     * The lowest of the fixed versions the feeds give that fixes the most of its vulnerabilities; null when the feeds give no fixed version
+     */
+    upgrade_to: string | null;
+    /**
+     * Version
+     *
+     * The installed version
+     */
+    version: string;
+    /**
+     * Vulnerabilities
+     *
+     * Known exploited first, then by CVSS score
+     */
+    vulnerabilities: Array<FixVulnerability>;
+};
+
+/**
  * PackagePage
  */
 export type PackagePage = {
@@ -4934,6 +5123,28 @@ export type PackagePage = {
      * Total
      */
     total: number;
+};
+
+/**
+ * PackageUpgrade
+ */
+export type PackageUpgrade = {
+    /**
+     * Fixed Version
+     *
+     * The version the advisory delivers
+     */
+    fixed_version: string;
+    /**
+     * Purl
+     */
+    purl: string;
+    /**
+     * Version
+     *
+     * The installed version
+     */
+    version: string;
 };
 
 /**
@@ -5051,6 +5262,194 @@ export type PartyVersion = {
      * Version
      */
     version: number;
+};
+
+/**
+ * PatchInfo
+ */
+export type PatchInfo = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Feed
+     */
+    feed: string;
+    /**
+     * Released
+     */
+    released: string | null;
+    /**
+     * Title
+     */
+    title: string | null;
+    /**
+     * Url
+     */
+    url: string | null;
+};
+
+/**
+ * PatchItem
+ */
+export type PatchItem = {
+    ci: ExposureItem;
+    /**
+     * Packages
+     */
+    packages: Array<PackageUpgrade>;
+    /**
+     * Vulnerabilities
+     *
+     * Its open vulnerabilities the advisory fixes
+     */
+    vulnerabilities: Array<string>;
+};
+
+/**
+ * PatchItems
+ *
+ * The items you may read that miss one advisory.
+ */
+export type PatchItems = {
+    /**
+     * Items
+     */
+    items: Array<PatchItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    patch: PatchInfo;
+    /**
+     * Total
+     */
+    total: number;
+    /**
+     * Vulnerabilities
+     *
+     * Every vulnerability the advisory fixes, as the feed says (200 at most)
+     */
+    vulnerabilities: Array<PatchVulnerability>;
+};
+
+/**
+ * PatchPage
+ */
+export type PatchPage = {
+    /**
+     * Feeds
+     */
+    feeds: Array<FeedDate>;
+    /**
+     * Items
+     */
+    items: Array<PatchSummary>;
+    /**
+     * Items Missing
+     *
+     * Items you may read that miss at least one of them
+     */
+    items_missing: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     *
+     * Advisories that match the filters
+     */
+    total: number;
+};
+
+/**
+ * PatchSummary
+ *
+ * An advisory that items you may read miss.
+ */
+export type PatchSummary = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Feed
+     */
+    feed: string;
+    /**
+     * Items
+     *
+     * Items you may read that miss it
+     */
+    items: number;
+    /**
+     * Known Exploited
+     *
+     * Of them, known exploited (CISA KEV)
+     */
+    known_exploited: number;
+    /**
+     * Packages
+     *
+     * Names of the packages it upgrades (10 at most)
+     */
+    packages: Array<string>;
+    /**
+     * Released
+     */
+    released: string | null;
+    /**
+     * Severity
+     *
+     * The highest severity among them
+     */
+    severity: 'critical' | 'high' | 'medium' | 'low' | 'none' | null;
+    /**
+     * Title
+     */
+    title: string | null;
+    /**
+     * Url
+     */
+    url: string | null;
+    /**
+     * Vulnerabilities
+     *
+     * Open vulnerabilities it fixes on those items
+     */
+    vulnerabilities: number;
+};
+
+/**
+ * PatchVulnerability
+ */
+export type PatchVulnerability = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Cvss Score
+     */
+    cvss_score: number | null;
+    /**
+     * Kev Added
+     */
+    kev_added: string | null;
+    /**
+     * Severity
+     */
+    severity: 'critical' | 'high' | 'medium' | 'low' | 'none' | null;
 };
 
 /**
@@ -9501,6 +9900,52 @@ export type DependenciesResponses = {
 };
 
 export type DependenciesResponse = DependenciesResponses[keyof DependenciesResponses];
+
+export type CiFixesData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/fixes';
+};
+
+export type CiFixesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one outside the organizations you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiFixesError = CiFixesErrors[keyof CiFixesErrors];
+
+export type CiFixesResponses = {
+    /**
+     * Successful Response
+     */
+    200: CiFixes;
+};
+
+export type CiFixesResponse = CiFixesResponses[keyof CiFixesResponses];
 
 export type CiGraphData = {
     body?: never;
@@ -13988,6 +14433,144 @@ export type PartyHistoryResponses = {
 };
 
 export type PartyHistoryResponse = PartyHistoryResponses[keyof PartyHistoryResponses];
+
+export type ListPatchesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Organization
+         *
+         * Only the exposed items of this organization (the organizations you may read only)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the items of its sub-organizations, at any depth
+         */
+        include_sub_organizations?: boolean;
+        /**
+         * Vulnerability
+         *
+         * Only the advisories that fix this vulnerability (a CVE id or an alias)
+         */
+        vulnerability?: string | null;
+        /**
+         * Q
+         *
+         * A part of the advisory id
+         */
+        q?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/patches';
+};
+
+export type ListPatchesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListPatchesError = ListPatchesErrors[keyof ListPatchesErrors];
+
+export type ListPatchesResponses = {
+    /**
+     * Successful Response
+     */
+    200: PatchPage;
+};
+
+export type ListPatchesResponse = ListPatchesResponses[keyof ListPatchesResponses];
+
+export type PatchItemsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Id
+         *
+         * The id of the advisory, e.g. `RHSA-2023:0946`
+         */
+        id: string;
+        /**
+         * Organization
+         *
+         * Only the exposed items of this organization (the organizations you may read only)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the items of its sub-organizations, at any depth
+         */
+        include_sub_organizations?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/patches/items';
+};
+
+export type PatchItemsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such advisory
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type PatchItemsError = PatchItemsErrors[keyof PatchItemsErrors];
+
+export type PatchItemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PatchItems;
+};
+
+export type PatchItemsResponse = PatchItemsResponses[keyof PatchItemsResponses];
 
 export type ListPeopleData = {
     body?: never;

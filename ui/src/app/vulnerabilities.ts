@@ -7,6 +7,7 @@ import { Decision, ExposedItem, FeedDate, FeedRange, FeedStatement, RankedVulner
 import { ApiError, ApiService } from './api.service';
 import { LESS_EXACT, errorText } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
+import { CvePatches } from './cve-patches';
 import { DecisionForm, DecisionHistory, decisionText } from './vuln-decisions';
 import { VulnTrend } from './vuln-trend';
 import { DecisionFilter, ExposureStatus, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi } from './vulnerabilities-api';
@@ -417,7 +418,7 @@ export class Vulnerabilities {
  */
 @Component({
   selector: 'app-cve-detail',
-  imports: [DatePipe, RouterLink, DecisionForm, DecisionHistory],
+  imports: [DatePipe, RouterLink, DecisionForm, DecisionHistory, CvePatches],
   template: `
     <p><a routerLink="/vulnerabilities" [queryParams]="backParams()">← All vulnerabilities</a></p>
     @if (error(); as message) {
@@ -594,6 +595,8 @@ export class Vulnerabilities {
       @if (decidedText(); as message) {
         <p class="message" role="status">{{ message }}</p>
       }
+
+      <app-cve-patches [code]="d.code" [filter]="filter()" />
 
       <h2>Decisions</h2>
       <app-decision-history [code]="d.code" [version]="historyVersion()" (revoked)="reload()" />
