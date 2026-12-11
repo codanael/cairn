@@ -15702,6 +15702,19 @@
         "additionalProperties": false,
         "description": "A query (format version 1): the class, the filter, the columns, the sort order and the options.",
         "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Answer as the CMDB was at this time, read from history (ADR 0057): a date (`2026-06-01`, the end of that day in UTC) or a date and time in ISO 8601 (`2026-06-01T08:00:00+02:00`; UTC without an offset). Null or missing: now. A time in the future gives the CMDB as it is now. Not available with a date: contact tests and `contact:<role>` columns, and the field `last_seen_at` (refused with 422). `end_of_support`, `eol_status` and the names of organizations, models and classes are those of today",
+            "title": "At"
+          },
           "class": {
             "anyOf": [
               {
@@ -23520,7 +23533,7 @@
     },
     "/exports/cis": {
       "post": {
-        "description": "The items that match a query, with its columns and its sort order, as a CSV or an Excel file, among the items\nyou may read (ADR 0054). The same statement as `POST /search/cis`, without paging; at most 100,000 items. Columns\n`organization` (a path from the first organization you see), `product_model` and `os_model`\n(`manufacturer/model[/version]`) and `identifier:<kind>` (values joined by `; `) are written as the CSV import\nreads them. Every role that reads may export; the log of API calls keeps who exported and when (not the content).\nAt most 2 exports run at once in one API process.",
+        "description": "The items that match a query, with its columns and its sort order, as a CSV or an Excel file, among the items\nyou may read (ADR 0054). The same statement as `POST /search/cis`, without paging; at most 100,000 items. Columns\n`organization` (a path from the first organization you see), `product_model` and `os_model`\n(`manufacturer/model[/version]`) and `identifier:<kind>` (values joined by `; `) are written as the CSV import\nreads them. Every role that reads may export; the log of API calls keeps who exported and when (not the content).\nAt most 2 exports run at once in one API process. With `at` in the query, the items as they were at that time\n(ADR 0057); the file name then carries that date.",
         "operationId": "export_cis",
         "parameters": [
           {
@@ -35077,7 +35090,7 @@
     },
     "/search/cis": {
       "post": {
-        "description": "A page of the live items that match a query, with the columns it names and the total, among the items you may\nread (ADR 0052). A read: every role may call it, and it is not in the log of API calls.",
+        "description": "A page of the live items that match a query, with the columns it names and the total, among the items you may\nread (ADR 0052). With `at` in the query, the items as they were at that time, read from history (ADR 0057): you\nsee an item at that time only when it belonged then to an organization you may read. A read: every role may call\nit, and it is not in the log of API calls.",
         "operationId": "search_cis",
         "requestBody": {
           "content": {

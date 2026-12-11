@@ -8,9 +8,19 @@ refused twice. Nothing here builds SQL: the whole query goes to the database as 
 import json
 import re
 import uuid
+from datetime import UTC, date, datetime, time
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, StrictInt, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StrictBool,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 MAX_BYTES = 32_768
 MAX_CONDITIONS = 50
@@ -31,6 +41,29 @@ WORD_SPACE = " \t\r\n"
 def text_words(text: str | None) -> list[str]:
     """The words of a text to find, split as the database splits them: at spaces, tabs and line breaks only."""
     return [w for w in re.split(f"[{WORD_SPACE}]+", (text or "").strip(WORD_SPACE)) if w]
+
+
+AT_PATTERN = r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)?)?$"
+"""The forms of `at`, the same as `cmdb.filter_at_ok` (migration 0064)."""
+AT_REFUSED = (
+    "give a date (2026-06-01: the end of that day in UTC) or a date and time in ISO 8601 "
+    "(2026-06-01T08:00:00+02:00; UTC without an offset)"
+)
+
+
+def at_time(at: str) -> datetime:
+    """The time of the key `at` of a query, as the database reads it (`cmdb.filter_at`): a date alone is the end of
+    that day in UTC, a time without an offset is UTC. ValueError when it is not one of the forms of AT_PATTERN or
+    not a real day and time."""
+    if not re.fullmatch(AT_PATTERN, at):
+        raise ValueError(AT_REFUSED)
+    try:
+        if len(at) == 10:
+            return datetime.combine(date.fromisoformat(at), time.max, tzinfo=UTC)
+        value = datetime.fromisoformat(at)
+    except ValueError as exc:
+        raise ValueError(AT_REFUSED) from exc
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 FieldName = Annotated[
@@ -250,6 +283,23 @@ class SearchQuery(BaseModel):
     include_obsolete: StrictBool = Field(
         default=False, description="Also the items in an obsolete lifecycle state (Retired, Disposed; ADR 0027)"
     )
+    at: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Answer as the CMDB was at this time, read from history (ADR 0057): a date (`2026-06-01`, the "
+        "end of that day in UTC) or a date and time in ISO 8601 (`2026-06-01T08:00:00+02:00`; UTC without an "
+        "offset). Null or missing: now. A time in the future gives the CMDB as it is now. Not available with a "
+        "date: contact tests and `contact:<role>` columns, and the field `last_seen_at` (refused with 422). "
+        "`end_of_support`, `eol_status` and the names of organizations, models and classes are those of today",
+    )
+
+    @field_validator("at")
+    @classmethod
+    def at_is_a_time(cls, value: str | None) -> str | None:
+        """`at` must be a date or a date and time the database reads the same way (`cmdb.filter_at_ok`)."""
+        if value is not None:
+            at_time(value)
+        return value
 
     @model_validator(mode="after")
     def limits(self) -> SearchQuery:

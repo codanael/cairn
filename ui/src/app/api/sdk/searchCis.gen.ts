@@ -9,7 +9,9 @@ import type { SearchCisData, SearchCisErrors, SearchCisResponses } from '../type
  * Search Cis
  *
  * A page of the live items that match a query, with the columns it names and the total, among the items you may
- * read (ADR 0052). A read: every role may call it, and it is not in the log of API calls.
+ * read (ADR 0052). With `at` in the query, the items as they were at that time, read from history (ADR 0057): you
+ * see an item at that time only when it belonged then to an organization you may read. A read: every role may call
+ * it, and it is not in the log of API calls.
  */
 export const searchCis = <ThrowOnError extends boolean = false>(options: Options<SearchCisData, ThrowOnError>): RequestResult<SearchCisResponses, SearchCisErrors, ThrowOnError> => (options.client ?? client).post<SearchCisResponses, SearchCisErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

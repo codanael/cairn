@@ -363,7 +363,11 @@ owner organization is a filter and a grouping field.
   organizations), with its attributes, relationships and identifiers of
   that time; the page "Item at a date" and a link on each line of the
   history of an item. Contacts, software, impact and `last_seen_at` are
-  not shown at a date. Part 2 (search and export as of a date) is next.
+  not shown at a date. Part 2 done in migration 0064: the key `at` of a
+  query of the filter engine, so the search page (field "As of", kept in
+  the address), the saved searches and the export work as of a date, from
+  the same history and with the same rules. Contact tests and
+  `last_seen_at` are refused at a date.
 - 6.6 Dashboards with counts and charts [Dashboards].
 - 6.7 Bulk modify and delete, copy an object, templates, and a preview before
   delete [Bulk modify and delete; Copy an object; Create from templates;

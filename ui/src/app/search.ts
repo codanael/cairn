@@ -1,8 +1,10 @@
+import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FilterField, SearchPage, SearchQuery } from './api';
 import { ApiError } from './api.service';
+import { atDate, atOfInput, localInput } from './at-time';
 import { ConditionBuilder } from './condition-builder';
 import { FilterData, clearUnknown } from './filter-data';
 import { eolStatusText, errorText, modelText, words } from './format';
@@ -34,7 +36,7 @@ const MAX_OFFSET = 10_000;
 
 @Component({
   selector: 'app-search',
-  imports: [RouterLink, ConditionBuilder, SaveSearch],
+  imports: [DatePipe, RouterLink, ConditionBuilder, SaveSearch],
   providers: [FilterData],
   styles: `
     fieldset { border: none; padding: 0; margin: 0 0 0.75rem; min-width: 0; }
@@ -87,6 +89,17 @@ const MAX_OFFSET = 10_000;
         <app-condition-builder [root]="form().root" [cls]="form().cls" [version]="rev()" [errors]="nodeErrors()" (changed)="changed()" (removed)="dropError($event)" />
       </fieldset>
 
+      <div class="filters">
+        <div class="field">
+          <label for="s-at">As of</label>
+          <input id="s-at" type="datetime-local" step="1" #asOfField [value]="atInput()" (change)="onAt(asOfField.value)" [attr.aria-invalid]="topError('at') ? true : null" aria-describedby="s-at-hint s-at-err" />
+          <p class="muted" id="s-at-hint">Empty: now. Contacts and “last seen” are not kept by date.</p>
+          @if (topError('at'); as e) {
+            <p class="field-error" id="s-at-err">{{ e }}</p>
+          }
+        </div>
+      </div>
+
       <p class="sentence" aria-live="polite" id="s-sentence">{{ readBack() }}</p>
       @if (formError(); as e) {
         <p class="message error" role="alert">{{ e }}</p>
@@ -99,6 +112,12 @@ const MAX_OFFSET = 10_000;
 
     <section aria-labelledby="s-results">
       <h2 id="s-results">Results</h2>
+      @if (applied().at; as at) {
+        <p class="message" id="s-as-of">
+          The CMDB as it was on {{ asOf(at) | date: 'd MMMM y' }} at {{ asOf(at) | date: 'HH:mm:ss' }} ({{ asOf(at) | date: 'ZZZZ' }}).
+          <button type="button" class="link" (click)="backToToday()">Back to today</button>
+        </p>
+      }
       <div class="columns">
         <button type="button" (click)="showColumns.set(!showColumns())" [attr.aria-expanded]="showColumns()" aria-controls="s-columns">Choose columns</button>
         @if (showColumns()) {
@@ -210,7 +229,7 @@ const MAX_OFFSET = 10_000;
                   @for (c of p.columns; track c; let first = $first) {
                     @if (first) {
                       <th scope="row">
-                        <a [routerLink]="['/cis', item.id]">{{ cell(c, item.cells[c]) || 'Open the item' }}</a>
+                        <a [routerLink]="applied().at ? ['/cis', item.id, 'at'] : ['/cis', item.id]" [queryParams]="applied().at ? { at: applied().at } : null">{{ cell(c, item.cells[c]) || 'Open the item' }}</a>
                       </th>
                     } @else {
                       <td [class.eol-ended]="c === 'eol_status' && item.cells[c] === 'ended'">{{ cell(c, item.cells[c]) || '—' }}</td>
@@ -307,7 +326,9 @@ export class Search {
   /** The fields that can be added as a column: those of the class of the query that are not shown yet. */
   protected readonly columnChoices = computed(() => {
     const shown = new Set(this.shownColumns());
-    return this.fields(this.state.cls || this.rootClass()).filter((f) => !shown.has(f.field));
+    // As of a date, "last seen" is not kept (a heartbeat writes no version).
+    const past = this.state.at !== '';
+    return this.fields(this.state.cls || this.rootClass()).filter((f) => !shown.has(f.field) && !(past && f.field === 'last_seen_at'));
   });
 
   constructor() {
@@ -390,6 +411,30 @@ export class Search {
   protected onText(value: string): void {
     this.state.text = value;
     this.changed();
+  }
+
+  /** The value of the field "As of": the `at` of the form in local time. */
+  protected atInput(): string {
+    const at = this.form().at;
+    return at ? localInput(at) : '';
+  }
+
+  protected onAt(value: string): void {
+    this.state.at = atOfInput(value) ?? '';
+    this.changed();
+  }
+
+  protected asOf(at: string): Date | null {
+    return atDate(at);
+  }
+
+  /** The same search, now. */
+  protected backToToday(): void {
+    this.state.at = '';
+    this.changed();
+    const query: SearchQuery = { ...this.applied() };
+    delete query.at;
+    void this.go(query);
   }
 
   protected onObsolete(checked: boolean): void {
@@ -539,8 +584,8 @@ export class Search {
         const first = nodes.keys().next().value;
         if (first !== undefined) {
           this.focusError(first);
-        } else if (top['class'] || top['text']) {
-          this.focus(top['class'] ? 's-class' : 's-text');
+        } else if (top['class'] || top['text'] || top['at']) {
+          this.focus(top['class'] ? 's-class' : top['text'] ? 's-text' : 's-at');
         }
         return;
       }

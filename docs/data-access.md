@@ -449,6 +449,22 @@ the test is 30 % plus 1 second). `tests/test_item_at_date.py` checks the
 plans, the time and the cost; set `CAIRN_STATE_EXPLAIN` and
 `CAIRN_STATE_WRITES` to file names to keep the plans and the times.
 
+A search or an export as of a date (the key `at` of a query, migration
+0064, ADR 0057) is the statement of the filter engine with the versions of
+`cmdb.ci_history` valid at that time in place of `cmdb.ci`. The owner reads
+them through the GiST index `ci_history_period`; a scoped caller through
+the policy of `ci_history` (the range operator `@>` is not LEAKPROOF, so
+no index serves it under row level security). Link tests, the column of
+linked items and the other end of a relationship use LEAKPROOF comparisons
+(`valid_from <= T and valid_to > T`) on the primary key of `ci_history`
+and the indexes on the two ends of `ci_rel_history`; identifiers use
+`ci_identifier_history_ci`. The time is read with `cmdb.filter_at($1)`, an
+inlined SQL function, so the planner knows it. On the large seed with ten
+versions per item a page takes 20 to 500 milliseconds as the owner and 40
+to 400 as a scoped caller (PostgreSQL 16; the limit is 10 seconds).
+`tests/test_search_at_date.py` checks it; set `CAIRN_SEARCH_AT_TIMES` to a
+file name to keep the times and the plans.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

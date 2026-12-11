@@ -9212,6 +9212,12 @@ export type SearchPage = {
  */
 export type SearchQuery = {
     /**
+     * At
+     *
+     * Answer as the CMDB was at this time, read from history (ADR 0057): a date (`2026-06-01`, the end of that day in UTC) or a date and time in ISO 8601 (`2026-06-01T08:00:00+02:00`; UTC without an offset). Null or missing: now. A time in the future gives the CMDB as it is now. Not available with a date: contact tests and `contact:<role>` columns, and the field `last_seen_at` (refused with 422). `end_of_support`, `eol_status` and the names of organizations, models and classes are those of today
+     */
+    at?: string | null;
+    /**
      * Class
      *
      * A class code; its subclasses are included. Without it: every class

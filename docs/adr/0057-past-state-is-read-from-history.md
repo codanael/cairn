@@ -1,7 +1,7 @@
 # ADR 0057: Past state is read from history
 
 - Status: proposed
-- Date: 2026-12-11
+- Date: 2026-12-11 (step 10 added the same day)
 
 Number: the design of phase 6 planned ADR 0055 for this decision. Steps take
 the next free number when they merge, so this ADR takes 0057.
@@ -103,3 +103,73 @@ time in the future, is the item now (the current version has
   version is no longer a HOT update. Measured above: no visible cost.
 - Step 10 reads the same versions through the period index, with
   `jsonb_populate_record` to give the engine rows of the type `cmdb.ci`.
+
+## Step 10: search and export at a past date
+
+Added with migration 0064 (design section 5, step 10).
+
+### The key `at` of a query runs the whole query on the versions of that time
+
+A query of the filter engine (ADR 0052) may hold `at`, in the same forms
+as above (a date alone is the end of that day in UTC; no offset is UTC).
+The engine then builds the same statement, with one change: the alias `c`
+is not the table `cmdb.ci` but the versions of `cmdb.ci_history` valid at
+that time and not deleted, turned back into rows of `cmdb.ci`
+(`jsonb_populate_record`). So class, field and attribute tests, sort,
+columns, total, page and export work unchanged. The other parts read
+their own history at the same time:
+
+- a link test reads the relationship versions valid at that time (through
+  the index on their end) and the item at the other end through its own
+  version then (the primary key of `ci_history`);
+- `identifier:<kind>`, the words of `text` and the identifier columns read
+  the identifiers at that time (`cmdb.ci_identifiers_at`, the rule of
+  `cmdb.ci_state_at`);
+- `older_than` and `within_next` count from that time (or from now when it
+  is later);
+- the column `rel:<type>:<direction>` gives the items linked then, with
+  their names then.
+
+A time in the future gives the CMDB as it is now (the current versions
+are valid until `infinity`). Null or no `at` reads the live tables, as
+before.
+
+### What is not available at a date is refused
+
+The engine refuses, with a plain message and 422, the parts the history
+does not hold: contact tests and `contact:<role>` columns ("contacts are
+not kept as of a date"), and the field `last_seen_at` in a test, a column
+or a sort ("a heartbeat writes no version"). `end_of_support` and
+`eol_status` are computed from the product models of today and the date
+of today. A data quality rule checks the CMDB of today: a scope with `at`
+is refused. A saved search may keep a date.
+
+### Safety and tenancy stay those of ADR 0052 and of step 9
+
+The time stays in the parameter: the statement reads
+`cmdb.filter_at($1)`, a fixed text, so the text holds no value of the
+query. Names still come from the metamodel. Every new function is
+SECURITY INVOKER and STABLE (or IMMUTABLE), and the statement runs as the
+caller, so the policies of the history tables decide what a scoped caller
+counts, finds and exports at a date: only the items that were theirs
+then, the relationships written while both ends were theirs and whose
+other end is theirs at that time, and the identifiers written while the
+item was theirs.
+
+### Cost
+
+For the owner, the versions valid at a time come through the GiST index
+`ci_history_period`. Under row level security PostgreSQL uses an index
+only for a LEAKPROOF condition, and `@>` on a range is not one, so a
+scoped caller reads `ci_history` through its policy (one sequential scan;
+the large seed with ten versions per item holds about 58,000 versions).
+The versions of one item and the relationships of one item are read with
+`valid_from <= T and valid_to > T` (LEAKPROOF comparisons) on the primary
+key and the indexes on the two ends, for every caller. The time is a
+plain call of a small SQL function that PostgreSQL inlines, so the planner
+knows it and chooses these indexes. On the large seed with ten versions
+per item (PostgreSQL 16), a page as of a date takes 20 to 500
+milliseconds as the owner and 40 to 400 milliseconds as a scoped caller,
+against 5 to 90 milliseconds now; the time limit of a page stays 10
+seconds. `tests/test_search_at_date.py` measures it (best of 3 runs) and
+keeps the plans in the file named by `CAIRN_SEARCH_AT_TIMES`.
