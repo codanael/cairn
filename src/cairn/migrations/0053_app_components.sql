@@ -14,9 +14,11 @@
 --   or a vulnerable library in it, reaches every instance, then the applications and the business services. So the
 --   CVE ranking of phase 5 reaches the instances of each unit from an SBOM on the component (vuln.ci_reach), with no
 --   change in `vuln`.
--- - An application `contains` its components; impact flows from the component to the application (to_source, as for
---   its instances), so a component with no instance recorded yet still reaches the application. An application or a
---   component may `depends_on` a component of another application (a shared library or service).
+-- - An application `contains` its components, with no impact (rule override `none`): a bad component reaches the
+--   application through its instances. With impact, the components would join the instances in the one group of
+--   alternative providers (`contains`, any_of) of the application, and a healthy component would keep the application
+--   only degraded when every instance is lost. An application or a component may `depends_on` a component of another
+--   application (a shared library or service).
 -- - Identifier kinds for the keys of the delivery tools: `git_url` (the new mode `git_url`), `maven_coordinates`,
 --   `npm_package`, `image_repository`, `sonar_project_key` and `k8s_workload`. `image_digest` (migration 0024) and
 --   `file_sha256` (migration 0043) exist already. A component holds the build-time keys, an instance or a workload the
@@ -75,8 +77,9 @@ alter table identifier_kind add constraint identifier_kind_normalize_check
 -- The normalized form of an identifier value, for mode p_mode (identifier_kind.normalize); null when the value is not
 -- valid for that mode (empty, a MAC address without 12 hex digits, a host name with spaces, a Git address with no
 -- path). `git_url`: with a scheme (`https://`, `ssh://`), the scheme, the user and the port go; without one (the SSH
--- form `git@host:path`), the user goes and the first `:` becomes `/`. Then the query, the `/` and the `.git` at the
--- end go, and the host is put in lower case. No `set search_path`: it reads no table.
+-- form `git@host:path`), the user goes and the first `:` becomes `/`. The user is everything up to the last `@`
+-- before the host; a host may be an IPv6 address in brackets (`[2001:db8::1]`). Then the query, the `/` and the
+-- `.git` at the end go, and the host is put in lower case. No `set search_path`: it reads no table.
 create or replace function normalize_identifier(p_mode text, p_value text)
 returns text language sql immutable as $$
     select nullif(case p_mode
@@ -95,10 +98,10 @@ returns text language sql immutable as $$
          lateral (select regexp_replace(regexp_replace(
                     case when t.v ~ '^[A-Za-z][A-Za-z0-9+.-]*://'
                          -- scheme://[user[:password]@]host[:port]/path
-                         then regexp_replace(regexp_replace(t.v, '^[A-Za-z][A-Za-z0-9+.-]*://([^/@]*@)?', ''),
-                                             '^([^/:]+):[0-9]*(/|$)', '\1\2')
-                         -- [user@]host:path
-                         else regexp_replace(regexp_replace(t.v, '^[^/@:]*@', ''), '^([^/:]+):/*', '\1/')
+                         then regexp_replace(regexp_replace(t.v, '^[A-Za-z][A-Za-z0-9+.-]*://([^/]*@)?', ''),
+                                             '^(\[[^]/]*\]|[^/:\[]+):[0-9]*(/|$)', '\1\2')
+                         -- [user@]host:path, the host maybe an IPv6 address in brackets
+                         else regexp_replace(regexp_replace(t.v, '^[^/:]*@', ''), '^(\[[^]/]*\]|[^/:\[]+):/*', '\1/')
                     end, '[?#].*$', ''), '(/*\.git)?/*$', '') as g) u
 $$;
 
@@ -187,11 +190,11 @@ insert into identifier_kind (code, label, normalize, description, sort_order) va
 insert into rel_type (code, forward_label, reverse_label, is_containment, is_symmetric, impact_flows) values
     ('instance_of', 'is an instance of', 'has instance', false, false, 'to_source');
 
--- contains (application to component) flows impact to the application, as for its instances (migration 0004).
+-- contains (application to component) carries no impact: the instances carry it (see the header).
 insert into rel_rule (rel_type_id, source_class_id, target_class_id, max_targets, impact_flows)
 select t.id, s.id, g.id, null, v.impact_flows
 from (values
-    ('contains', 'application', 'component', 'to_source'),
+    ('contains', 'application', 'component', 'none'),
     ('instance_of', 'application_instance', 'component', null::text),
     ('instance_of', 'openshift_workload', 'component', null),
     ('depends_on', 'application', 'component', null),

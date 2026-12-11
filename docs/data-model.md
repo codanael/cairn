@@ -213,7 +213,7 @@ Small packs of classes come with Cairn as metamodel data, one migration each
   a front end, a batch), with a kind, a language and a build tool. An
   application `contains` its components; an application instance or an
   OpenShift workload is `instance_of` a component. A bad component impacts
-  its instances and its application, so an SBOM on a component reaches the
+  its instances, and through them its application, so an SBOM on a component reaches the
   instances of every unit. A component holds the keys of the delivery tools
   as identifiers (`git_url`, compared without scheme, user, port and
   `.git`; `maven_coordinates`, `npm_package`, `image_repository`,

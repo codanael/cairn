@@ -60,13 +60,15 @@ SECURITY DEFINER function.
   on the component, with no change in `vuln`. Each unit then sees only its
   own instances and services. A failed instance does not reach its
   component.
-- **An application `contains` its components**, with impact flowing from
-  the component to the application (a rule override, as for instances in
-  migration 0004). So a component with no instance recorded yet still
-  reaches its application. The providers of `contains` stay alternatives
-  (`any_of`): one bad component of an application that has working
-  instances makes it degraded, not down; through its instances it is down
-  when they all are. The HA evaluation still reads only instances.
+- **An application `contains` its components**, with no impact (a rule
+  override `none`). A bad component reaches its application through its
+  instances: down when all of them run it. Impact on this link would put
+  the components in the same group of alternative providers as the
+  instances (`contains`, `any_of`, grouped by type in
+  `cmdb.impacted_by_set`): a healthy component would then keep the
+  application only degraded when the host of every instance fails. A
+  component with no instance recorded runs nowhere and reaches nothing.
+  The HA evaluation still reads only instances.
 - An application or a component may `depends_on` a component of another
   application: a shared library or a shared service (design 3.4). The API
   links of 8.10 (`provides`, `consumes`) come later.
@@ -84,7 +86,8 @@ SECURITY DEFINER function.
   `ssh://git@git.corp:7999/pay/api`, `git@git.corp:pay/api.git`. The mode
   drops the scheme, the user, the port, the query, the `.git` and the `/` at
   the end, turns the `:` of the SSH form into `/`, and puts the host in
-  lower case: all of them become `git.corp/pay/api`. The path keeps its
+  lower case: all of them become `git.corp/pay/api`. An IPv6 host stays in
+  its brackets (`[2001:db8::1]/pay/api`). The path keeps its
   case, as the design says: some Git servers tell `Api` from `api`. A value
   with a space or with no path is refused. `cmdb.normalize_identifier` is
   replaced in full; the other modes give the same values, so no stored

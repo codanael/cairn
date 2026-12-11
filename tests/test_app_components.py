@@ -174,6 +174,15 @@ def test_ac2_a_git_address_compares_in_one_form(database: str) -> None:
     assert (
         normalize(database, "git_url", "git@ssh.dev.azure.com:v3/org/proj/repo") == "ssh.dev.azure.com/v3/org/proj/repo"
     )
+    # IPv6 hosts in brackets, a user name with `@`.
+    for value in (
+        "ssh://git@[2001:DB8::1]:22/pay/api.git",
+        "git@[2001:db8::1]:pay/api",
+        "https://[2001:db8::1]/pay/api",
+    ):
+        assert normalize(database, "git_url", value) == "[2001:db8::1]/pay/api", value
+    assert normalize(database, "git_url", "https://ann@corp@git.corp/pay/api") == "git.corp/pay/api"
+    assert normalize(database, "git_url", "ann@corp@git.corp:pay/api") == "git.corp/pay/api"
     for bad in ("", "   ", "git.corp", "https://git.corp/", "git.corp/pay /x", "https://git.corp/.git"):
         assert normalize(database, "git_url", bad) is None, bad
     # The other modes are as before.
@@ -231,9 +240,9 @@ def test_ac3_a_bad_component_impacts_its_instances_the_application_and_the_servi
         hit = {str(x["name"]): x for x in dicts(impact["impacted"])}
         assert {"payments-api", "payments-prod", "payments-api-wl", "payments", "pay-service"} <= set(hit)
         assert hit["payments-prod"]["via"] == ["depends_on", "instance_of"]
-        # A component with no instance yet still reaches the application.
+        # A component reaches the application through its instances only: one with no instance runs nowhere.
         impact = ok(await api("GET", f"/cis/{lonely}/impact"))
-        assert {"payments", "pay-service"} <= {str(x["name"]) for x in dicts(impact["impacted"])}
+        assert impact["impacted"] == []
         # A failed instance does not reach the component.
         impact = ok(await api("GET", f"/cis/{inst}/impact"))
         assert "payments-api" not in {str(x["name"]) for x in dicts(impact["impacted"])}
@@ -345,3 +354,34 @@ def test_ac5_the_large_seed_has_components_and_their_instances(postgres: Postgre
     gits = scalar(url, "select count(distinct normalized) from cmdb.ci_identifier where kind = 'git_url'")
     assert gits == 40
     assert demo.load(url, large=True) == 0
+
+
+# --- Review: severity of an application when its instances are lost ---------------------------------------------------
+
+
+def test_review_components_do_not_soften_the_loss_of_every_instance(database: str) -> None:
+    """The instances and the components of an application must not be one group of alternative providers: when the
+    host of every instance fails, the application is down, whatever healthy components it contains."""
+
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Payments")
+        app = await new_ci(api, "application", "payments", org)
+        vm = await new_ci(api, "virtual_machine", "vm-1", org)
+        prod = await new_ci(api, "application_instance", "payments-prod", org)
+        api_comp = str(ok(await component(api, "payments-api", org), 201)["id"])
+        ui_comp = str(ok(await component(api, "payments-ui", org), 201)["id"])
+        ok(await link(api, "runs_on", prod, vm), 201)
+        for target in (prod, api_comp, ui_comp):
+            ok(await link(api, "contains", app, target), 201)
+        ok(await link(api, "instance_of", prod, api_comp), 201)
+        ok(await link(api, "instance_of", prod, ui_comp), 201)
+
+        hit = {str(x["name"]): x for x in dicts(ok(await api("GET", f"/cis/{vm}/impact"))["impacted"])}
+        assert hit["payments-prod"]["severity"] == "down"
+        assert hit["payments"]["severity"] == "down"
+        # A bad component takes down every instance that runs it, so the application too.
+        hit = {str(x["name"]): x for x in dicts(ok(await api("GET", f"/cis/{api_comp}/impact"))["impacted"])}
+        assert hit["payments-prod"]["severity"] == "down"
+        assert hit["payments"]["severity"] == "down"
+
+    run(open_mode(database), scenario)

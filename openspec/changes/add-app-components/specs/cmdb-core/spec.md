@@ -39,8 +39,10 @@ lower case. The other modes SHALL give the same values as before.
 
 ### Requirement: Impact of a component
 
-A bad component SHALL impact its instances, and through them and through
-`contains` the application and its business services. A failed instance
+A bad component SHALL impact its instances, and through them the
+application and its business services; `contains` from an application to a
+component SHALL carry no impact, so that the healthy components of an
+application never soften the loss of all its instances. A failed instance
 SHALL NOT impact its component.
 
 #### Scenario: AC3 impact
