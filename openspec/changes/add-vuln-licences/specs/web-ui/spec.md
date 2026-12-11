@@ -19,11 +19,11 @@ licence filter that offers the licences seen.
 
 When the feeds give fixed versions for the vulnerabilities of a package but
 no upgrade is recommended, the Fixes section SHALL say that each known fixed
-version brings another known vulnerability or is still affected, and that
-no single version fixes them. When open vulnerabilities come only from
-packages listed without a version, it SHALL NOT say that no package has an
-open vulnerability: it SHALL say that they come from packages without a
-version and that no upgrade can be computed.
+version brings another known vulnerability or is still affected, so none
+is recommended. When open vulnerabilities come only from packages listed
+without a version, it SHALL NOT say that no package has an open
+vulnerability: it SHALL say that they come from packages without a version
+and that no upgrade can be computed.
 
 #### Scenario: open vulnerabilities from packages without a version
 

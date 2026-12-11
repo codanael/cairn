@@ -30,10 +30,11 @@ export function upgradeText(p: PackageFix): string {
   const total = p.vulnerabilities.length;
   if (p.upgrade_to === null) {
     if (p.no_fix >= total) return `No fixed version is known for its ${vulnerabilities(total)}.`;
-    const known = p.no_fix === 0 ? `all ${vulnerabilities(total)}` : `${total - p.no_fix} of ${vulnerabilities(total)}`;
+    const some = `${total - p.no_fix} of ${vulnerabilities(total)}`;
+    const known = total === 1 ? 'its vulnerability' : p.no_fix === 0 ? `all ${total} vulnerabilities` : some;
     return (
-      `No upgrade is recommended. Fixed versions are known for ${known}, but each one brings another known ` +
-      'vulnerability, or a feed still says it is affected: no single version fixes them. The fixed version of each ' +
+      `No upgrade is recommended. A fixed version is known for ${known}, but each fixed version brings ` +
+      'another known vulnerability, or a feed still says that version is affected. The fixed version of each ' +
       'vulnerability is in the next column.'
     );
   }

@@ -38,15 +38,21 @@ describe('upgrade text when no upgrade is recommended', () => {
   it('says that fixed versions are known but each brings another vulnerability or is still affected', () => {
     const text = upgradeText(pkg());
     expect(text).toContain('No upgrade is recommended.');
-    expect(text).toContain('Fixed versions are known for all 2 vulnerabilities');
-    expect(text).toContain('each one brings another known vulnerability, or a feed still says it is affected');
-    expect(text).toContain('no single version fixes them');
+    expect(text).toContain('A fixed version is known for all 2 vulnerabilities');
+    expect(text).toContain('each fixed version brings another known vulnerability, or a feed still says that version is affected');
+    expect(text).not.toContain('no single version');
     expect(text).not.toContain('No fixed version is known');
   });
 
   it('counts the vulnerabilities that have a fixed version when some have none', () => {
     const text = upgradeText(pkg({ no_fix: 1, vulnerabilities: [vuln('CVE-1', '2.15.0'), vuln('CVE-2', null)] }));
-    expect(text).toContain('Fixed versions are known for 1 of 2 vulnerabilities');
+    expect(text).toContain('A fixed version is known for 1 of 2 vulnerabilities');
+  });
+
+  it('speaks of one vulnerability without "all"', () => {
+    const text = upgradeText(pkg({ vulnerabilities: [vuln('CVE-1', '2.15.0')] }));
+    expect(text).toContain('A fixed version is known for its vulnerability, but each fixed version brings');
+    expect(text).not.toContain('all 1');
   });
 
   it('still says when no fixed version is known at all, and the recommended upgrade when there is one', () => {
@@ -104,7 +110,7 @@ describe('Fixes section', () => {
 
   it('shows why no upgrade is recommended, and the vulnerabilities the table leaves out', async () => {
     const el = await render(fixes({ open: 3, packages_total: 1, packages: [pkg()] }));
-    expect(el.querySelector('#fixes tbody tr')?.textContent).toContain('each one brings another known vulnerability');
+    expect(el.querySelector('#fixes tbody tr')?.textContent).toContain('each fixed version brings another known vulnerability');
     expect(el.querySelector('#fixes-unlisted')?.textContent).toContain('1 other open vulnerability comes from packages listed without a version');
   });
 });
