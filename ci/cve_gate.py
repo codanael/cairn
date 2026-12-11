@@ -41,6 +41,7 @@ class Finding:
     severity: str
     target: str
     title: str
+    path: str = ""
 
     def key(self) -> tuple[str, str, str]:
         return (self.id, self.package, self.version)
@@ -86,6 +87,7 @@ def load_findings(reports: list[Path]) -> list[Finding]:
                     severity=str(v.get("Severity", "UNKNOWN")).upper(),
                     target=target,
                     title=str(v.get("Title") or ""),
+                    path=str(v.get("PkgPath") or ""),
                 )
                 seen.setdefault(f.key(), f)
     return sorted(seen.values(), key=lambda f: (f.severity not in FAILING, f.id, f.package))
@@ -173,7 +175,20 @@ def evaluate(
 
 
 def describe(f: Finding) -> str:
-    return f"{f.severity} {f.id} in {f.package} {f.version} ({f.target})"
+    where = f"{f.target}, {f.path}" if f.path else f.target
+    return f"{f.severity} {f.id} in {f.package} {f.version} ({where})"
+
+
+def scanned(reports: list[Path]) -> list[str]:
+    """One line per report: what was scanned, and the OS that Trivy found (its OS packages are only checked then)."""
+    lines = []
+    for report in reports:
+        data: dict[str, Any] = json.loads(report.read_text(encoding="utf-8"))
+        os_info = (data.get("Metadata") or {}).get("OS") or {}
+        os_name = f"{os_info.get('Family', '?')} {os_info.get('Name', '')}".strip() if os_info else "none found"
+        targets = len(data.get("Results") or [])
+        lines.append(f"{report.name}: {targets} target(s), operating system: {os_name}")
+    return lines
 
 
 def summary(result: Result) -> str:
@@ -199,6 +214,8 @@ def main(argv: list[str]) -> int:
     today = dt.date.today()
     exceptions, errors = load_exceptions(EXCEPTIONS, today)
     result = evaluate(load_findings(args.reports), exceptions, errors, today, partial=args.partial)
+    for line in scanned(args.reports):
+        print(f"scanned: {line}")
     for f in result.other:
         print(f"note: {describe(f)}" + (f": fixed in {f.fixed}" if f.fixed else ""))
     for line in result.waived:

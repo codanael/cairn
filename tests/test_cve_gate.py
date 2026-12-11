@@ -145,6 +145,24 @@ def test_main_writes_the_summary_and_returns_the_status(tmp_path: Path) -> None:
     assert g.main(["--partial", str(report(tmp_path, "clean"))]) == 0
 
 
+def test_the_report_names_the_package_path_and_the_os(tmp_path: Path) -> None:
+    v = vuln("CVE-2026-9", "setuptools", "CRITICAL") | {"PkgPath": "usr/lib/python3.14/site-packages/x.dist-info"}
+    path = tmp_path / "image.json"
+    path.write_text(
+        json.dumps(
+            {
+                "ArtifactName": "image",
+                "Metadata": {"OS": {"Family": "redhat", "Name": "9.9"}},
+                "Results": [{"Target": "Python", "Vulnerabilities": [v]}],
+            }
+        )
+    )
+    (finding,) = g.load_findings([path])
+    assert "usr/lib/python3.14/site-packages" in g.describe(finding)
+    assert g.scanned([path]) == ["image.json: 1 target(s), operating system: redhat 9.9"]
+    assert "none found" in g.scanned([report(tmp_path, "repo")])[0]
+
+
 def test_the_repository_exception_list_is_valid() -> None:
     _, errors = g.load_exceptions(g.EXCEPTIONS, dt.date.today())
     assert errors == []
