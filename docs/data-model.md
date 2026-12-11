@@ -451,3 +451,22 @@ organization) or `everyone`. The code of a search is made from its name and
 never changes. A search that names a field the model no longer has stays
 stored and is marked "needs a fix". Row level security filters all three
 tables.
+
+## Data quality rules
+
+([ADR 0056](adr/0056-data-quality-rules-run-on-the-whole-cmdb.md)).
+The module `reporting` keeps the data quality rules (`quality_rule`): a
+scope (a query of the filter engine: the items the rule checks) and a test
+(a filter), with `test_finds` (`errors`: the items that match the test are
+wrong; `valid`: the items that do not match it are wrong), a category, a
+severity and a state (`ok` or `broken` with a message). Rules are global:
+every role reads them, only administrators write them, and each write is a
+version in `history`. The job `reporting.quality_run` runs them every
+night in the worker, on the whole CMDB. An item that breaks a rule has one
+row in `quality_finding` (with the organization of the item and `since`,
+when a run first found it wrong) until a run finds it right again.
+`quality_daily` keeps, per day, rule and organization, the items checked
+and the items in error, for ever. `quality_run` keeps each run with the
+number of rules run and broken, and no count of items. Findings and daily
+counts belong to the organization of their item: row level security
+filters them as the items.

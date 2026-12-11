@@ -1,4 +1,5 @@
-"""Public interface of the reporting module: saved searches and favourites (roadmap 6.3, phase 6 step 6, ADR 0055).
+"""Public interface of the reporting module: saved searches and favourites (roadmap 6.3, phase 6 step 6, ADR 0055),
+and data quality rules (roadmap 6.4, phase 6 step 7, ADR 0056).
 
 `GET /saved-queries` (mine and those shared with me), `POST /saved-queries`, `GET`, `PATCH` and `DELETE
 /saved-queries/{code}`, `GET /saved-queries/{code}/items` (run it: a page of its items), `GET
@@ -9,6 +10,12 @@ caller, so each caller gets the items they may read. Every role may save private
 person's own settings); the database checks the owner and the rights of sharing (CMD03, 403). Writes of these settings
 carry the mark `OWN_SETTINGS`, so the read-only roles pass the role check; they stay in the log of API calls. The
 export by URL carries `LOGGED_GET`: the log keeps who exported which search, and when.
+
+Data quality: `GET /quality-rules` (every rule with its counts), `POST /quality-rules`, `GET`, `PATCH` and `DELETE
+/quality-rules/{code}`, `POST /quality-rules/run` (run now), `GET /quality/summary` and `GET /quality/runs`. Every role
+reads the rules; only an administrator writes them or runs them now (the database checks it: CMD03, 403). The rules run
+in the worker on the whole CMDB (`cairn.reporting.jobs`); the counts each caller reads are those of the items they may
+read.
 """
 
 import uuid
@@ -24,6 +31,7 @@ from cairn.cmdb.api import (
     EXPORT_MAX_ROWS,
     EXPORT_RESPONSES,
     Actor,
+    Condition,
     Origin,
     Reason,
     SearchPage,
@@ -384,3 +392,355 @@ async def remove_favourite(
 ) -> Favourite:
     """Remove your star from a saved search."""
     return await _favourite(request, code, False, (x_actor, x_reason, x_ticket, x_origin))
+
+
+# --- Data quality rules (phase 6 step 7, ADR 0056) -------------------------------------------------------------------
+
+Severity = Literal["low", "medium", "high"]
+TestFinds = Literal["errors", "valid"]
+RuleCode = Annotated[
+    str,
+    Path(
+        max_length=80,
+        pattern=CODE_PATTERN,
+        description="The code of the data quality rule, e.g. `server-without-location`",
+    ),
+]
+QualityOrganization = Annotated[
+    uuid.UUID | None,
+    Query(description="Only the counts of the items of this organization (among the organizations you may read)"),
+]
+QualitySubOrganizations = Annotated[
+    bool, Query(description="With `organization`: also the organizations below it, at any depth")
+]
+
+_RULE_NOT_FOUND = "No such data quality rule"
+_RULE_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Only an administrator creates, changes or deletes a data quality rule"},
+    404: {"description": _RULE_NOT_FOUND},
+    422: {"description": "A scope or a test that the filter engine refuses (the message says what and where)"},
+}
+_SCOPE_DESCRIPTION = (
+    "The items the rule checks: a query of the filter engine as for `POST /search/cis`, without `columns` and `sort`"
+)
+_TEST_DESCRIPTION = "A filter of the filter engine (a condition), applied to the items of the scope"
+_TEST_FINDS_DESCRIPTION = (
+    "errors: the items of the scope that match the test are wrong; valid: the items of the scope that do not match "
+    "it are wrong (an item without the field does not match)"
+)
+
+
+def _scope_document(scope: SearchQuery) -> dict[str, JsonValue]:
+    if scope.columns is not None or scope.sort is not None:
+        raise ValueError("the scope of a rule has no columns and no sort order")
+    return scope.document()
+
+
+class QualityRuleIn(BaseModel):
+    """A new data quality rule."""
+
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(max_length=80, pattern=CODE_PATTERN, description="Its address: `/quality-rules/{code}`")
+    name: str = Field(min_length=1, max_length=200, pattern=_PLAIN_TEXT)
+    description: str | None = Field(default=None, max_length=2000, description="What is wrong and how to fix it")
+    category: str = Field(default="other", min_length=1, max_length=50, pattern=_PLAIN_TEXT)
+    scope: SearchQuery = Field(description=_SCOPE_DESCRIPTION)
+    test: Condition = Field(description=_TEST_DESCRIPTION)
+    test_finds: TestFinds = Field(default="errors", description=_TEST_FINDS_DESCRIPTION)
+    severity: Severity = Field(default="medium", description="Only for sorting")
+    enabled: bool = True
+
+    _check_texts = field_validator("name", "description", "category")(_texts)
+
+    @model_validator(mode="after")
+    def shape(self) -> QualityRuleIn:
+        _scope_document(self.scope)
+        if not self.name.strip() or not self.category.strip():
+            raise ValueError("the name or the category is blank")
+        return self
+
+    def document(self) -> dict[str, object]:
+        out: dict[str, object] = self.model_dump(mode="json", by_alias=True, exclude_unset=True)
+        out["scope"] = _scope_document(self.scope)
+        out["name"] = self.name.strip()
+        return out
+
+
+class QualityRulePatch(BaseModel):
+    """The fields to change; the others stay. `row_version` refuses the change when the rule changed since."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=200, pattern=_PLAIN_TEXT)
+    description: str | None = Field(default=None, max_length=2000)
+    category: str | None = Field(default=None, min_length=1, max_length=50, pattern=_PLAIN_TEXT)
+    scope: SearchQuery | None = Field(default=None, description=_SCOPE_DESCRIPTION)
+    test: Condition | None = Field(default=None, description=_TEST_DESCRIPTION)
+    test_finds: TestFinds | None = Field(default=None, description=_TEST_FINDS_DESCRIPTION)
+    severity: Severity | None = None
+    enabled: bool | None = Field(default=None, description="False: the rule no longer runs, and its findings go")
+    row_version: int | None = Field(default=None, ge=1)
+
+    _check_texts = field_validator("name", "description", "category")(_texts)
+
+    @model_validator(mode="after")
+    def consistent(self) -> QualityRulePatch:
+        for name in ("name", "category", "scope", "test", "test_finds", "severity", "enabled"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        if self.scope is not None:
+            _scope_document(self.scope)
+        if (self.name is not None and not self.name.strip()) or (
+            self.category is not None and not self.category.strip()
+        ):
+            raise ValueError("the name or the category is blank")
+        return self
+
+    def changes(self) -> dict[str, object]:
+        dumped = self.model_dump(mode="json", by_alias=True, exclude_unset=True)
+        out: dict[str, object] = {k: v for k, v in dumped.items() if k != "row_version"}
+        if self.scope is not None:
+            out["scope"] = _scope_document(self.scope)
+        if self.name is not None:
+            out["name"] = self.name.strip()
+        return out
+
+
+class QualityRule(BaseModel):
+    code: str = Field(description="Its address: `/quality-rules/{code}`. Never changes")
+    name: str
+    description: str | None = Field(description="What is wrong and how to fix the item")
+    category: str
+    scope: dict[str, JsonValue] = Field(description=_SCOPE_DESCRIPTION)
+    test: dict[str, JsonValue] = Field(description=_TEST_DESCRIPTION)
+    test_finds: TestFinds = Field(description=_TEST_FINDS_DESCRIPTION)
+    severity: Severity
+    enabled: bool
+    state: Literal["ok", "broken"] = Field(description="broken: the last run could not run the rule (see `problem`)")
+    problem: str | None = Field(description="Why the rule is broken, in words")
+    checked: int | None = Field(
+        description="Items the rule checked at the last run, among those you may read; null before the first run"
+    )
+    errors: int | None = Field(description="Of them, the items in error")
+    percent: float | None = Field(description="errors / checked in percent, one decimal; null when nothing was checked")
+    row_version: int
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+
+
+class QualityRuleList(BaseModel):
+    day: str | None = Field(description="The day (UTC, YYYY-MM-DD) of the last run, whose counts are shown")
+    items: list[QualityRule] = Field(description="Every rule, by category and name")
+
+
+class QualityRunQueued(BaseModel):
+    job_id: int = Field(description="The job of the run (see `GET /jobs`)")
+    queued_already: bool = Field(description="A run was waiting already: no other job was added")
+
+
+class QualityDay(BaseModel):
+    day: str = Field(description="A day (UTC, YYYY-MM-DD) with a run")
+    checked: int
+    errors: int
+
+
+class QualityRuleSummary(BaseModel):
+    code: str
+    name: str
+    category: str
+    severity: Severity
+    enabled: bool
+    state: Literal["ok", "broken"]
+    checked: int | None
+    errors: int | None
+    percent: float | None
+    trend: list[QualityDay] = Field(description="With `days`: the counts of each day with a run, oldest first")
+
+
+class QualityOrganizationSummary(BaseModel):
+    id: uuid.UUID
+    name: str | None = Field(description="Null when you may not read the organization")
+    checked: int
+    errors: int
+    percent: float | None
+
+
+class QualityRunInfo(BaseModel):
+    id: int
+    state: Literal["running", "done", "stopped"] = Field(
+        description="running, done, or stopped (its job ended before the run did)"
+    )
+    started_at: datetime
+    finished_at: datetime | None
+    rules: int = Field(description="The rules that were on at the start")
+    broken: int | None = Field(description="The rules that are broken at the end; null while it runs")
+
+
+class QualitySummary(BaseModel):
+    day: str | None = Field(description="The day (UTC) of the last run, whose counts are shown; null before it")
+    last_run: QualityRunInfo | None
+    checked: int = Field(description="Item checks of that day: an item counts once per rule that checks it")
+    errors: int = Field(description="Of them, the checks in error")
+    rules: list[QualityRuleSummary]
+    organizations: list[QualityOrganizationSummary] | None = Field(
+        description="With `group=organization`: the counts per organization, most errors first"
+    )
+    trend: list[QualityDay] = Field(description="With `days`: the counts of each day with a run, oldest first")
+
+
+def _rule_found(row: object | None) -> object:
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "data quality rule not found")
+    return row
+
+
+def _orgs(organization: uuid.UUID | None, subtree: bool) -> dict[str, object]:
+    return {"organization": organization, "subtree": subtree}
+
+
+@router.get("/quality-rules", operation_id="list_quality_rules")
+async def list_quality_rules(
+    request: Request,
+    organization: QualityOrganization = None,
+    include_sub_organizations: QualitySubOrganizations = True,
+) -> QualityRuleList:
+    """Every data quality rule, by category and name, with the items it checked and those in error at the last run,
+    among the items you may read. Every role reads the rules."""
+    async with session(request) as s:
+        row = await s.fetch("list quality rules", store.QUALITY_RULES, _orgs(organization, include_sub_organizations))
+    return QualityRuleList.model_validate(row)
+
+
+@router.post("/quality-rules", operation_id="create_quality_rule", status_code=201, responses={
+    **{k: v for k, v in _RULE_ERRORS.items() if k != 404},
+    409: {"description": "A rule with this code exists already"},
+})  # fmt: skip
+async def create_quality_rule(
+    body: QualityRuleIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> QualityRule:
+    """Create a data quality rule. Administrators only. The scope and the test must run on the data model of today;
+    the rule runs at the next run (every night, or "Run now")."""
+    document = body.document()
+    if not texts_ok(document):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a text of the rule holds a NUL character")
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create quality rule", store.CREATE_QUALITY_RULE, {"rule": json_param(document)})
+    return QualityRule.model_validate(row)
+
+
+@router.post(
+    "/quality-rules/run",
+    operation_id="run_quality_rules",
+    status_code=202,
+    responses={403: {"description": "Only an administrator runs the data quality rules now"}},
+)
+async def run_quality_rules(
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> QualityRunQueued:
+    """Run the data quality rules now: adds a job for the worker (or gives the one that waits already).
+    Administrators only. `GET /quality/runs` shows when it is done."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("run quality rules", store.REQUEST_QUALITY_RUN)
+    return QualityRunQueued.model_validate(row)
+
+
+@router.get("/quality-rules/{code}", operation_id="get_quality_rule", responses={404: _RULE_ERRORS[404]})
+async def get_quality_rule(
+    code: RuleCode,
+    request: Request,
+    organization: QualityOrganization = None,
+    include_sub_organizations: QualitySubOrganizations = True,
+) -> QualityRule:
+    """One data quality rule, with its counts at the last run among the items you may read."""
+    params = {"code": code, **_orgs(organization, include_sub_organizations)}
+    async with session(request) as s:
+        row = await s.fetch("get quality rule", store.QUALITY_RULE, params)
+    return QualityRule.model_validate(_rule_found(row))
+
+
+@router.patch(
+    "/quality-rules/{code}",
+    operation_id="update_quality_rule",
+    responses={**_RULE_ERRORS, 409: {"description": "The rule changed since `row_version`: read it again"}},
+)
+async def update_quality_rule(
+    code: RuleCode,
+    body: QualityRulePatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> QualityRule:
+    """Change a data quality rule. Administrators only. A rule turned off, or whose scope or test changes, loses its
+    findings until the next run."""
+    changes = body.changes()
+    if not texts_ok(changes):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a text of the rule holds a NUL character")
+    params = {"code": code, "changes": json_param(changes), "row_version": body.row_version}
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update quality rule", store.UPDATE_QUALITY_RULE, params)
+    if isinstance(row, dict) and row.get("stale") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the rule changed since you read it: read it again")
+    return QualityRule.model_validate(_rule_found(row))
+
+
+@router.delete(
+    "/quality-rules/{code}",
+    operation_id="delete_quality_rule",
+    status_code=204,
+    responses={k: v for k, v in _RULE_ERRORS.items() if k != 422},
+)
+async def delete_quality_rule(
+    code: RuleCode,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Delete a data quality rule, with its findings and its daily counts. Administrators only. To keep its counts,
+    turn it off instead (`enabled: false`)."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _rule_found(await s.fetch("delete quality rule", store.DELETE_QUALITY_RULE, {"code": code}))
+    return Response(status_code=204)
+
+
+@router.get("/quality/summary", operation_id="quality_summary")
+async def quality_summary(
+    request: Request,
+    organization: QualityOrganization = None,
+    include_sub_organizations: QualitySubOrganizations = True,
+    group: Annotated[
+        Literal["rule", "organization"],
+        Query(description="rule (default): counts per rule; organization: also the counts per organization"),
+    ] = "rule",
+    days: Annotated[
+        int, Query(ge=0, le=3650, description="The trend: the counts of each day with a run in the last N days")
+    ] = 0,
+) -> QualitySummary:
+    """The data quality at the last run, among the items you may read: the counts in total and per rule, per
+    organization with `group=organization`, and the trend of the last `days` days."""
+    params = {**_orgs(organization, include_sub_organizations), "by_org": group == "organization", "days": days}
+    async with session(request) as s:
+        row = await s.fetch("quality summary", store.QUALITY_SUMMARY, params)
+    return QualitySummary.model_validate(row)
+
+
+@router.get("/quality/runs", operation_id="list_quality_runs")
+async def list_quality_runs(request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 20) -> list[QualityRunInfo]:
+    """The last runs of the data quality rules, newest first: when, the rules run and broken. No count of items."""
+    async with session(request) as s:
+        row = await s.fetch("list quality runs", store.QUALITY_RUNS, {"limit": limit})
+    if not isinstance(row, list):
+        raise TypeError("expected a JSON array")
+    return [QualityRunInfo.model_validate(v) for v in row]
