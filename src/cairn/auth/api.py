@@ -31,8 +31,10 @@ __all__ = [
     "WRITER_ROLES",
     "Authenticator",
     "HttpGet",
+    "READ_ONLY_POST",
     "Identity",
     "authenticate",
+    "is_read_only",
     "identity",
     "public_router",
     "router",
@@ -45,6 +47,17 @@ ROLES = frozenset({"product-owner", "risk-manager", "rssi", "it-manager", "admin
 WRITER_ROLES = frozenset({"admin", "importer", "product-owner"})
 LEEWAY_SECONDS = 30.0
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+_READ_ONLY_KEY = "x-cairn-read-only"
+READ_ONLY_POST: dict[str, object] = {_READ_ONLY_KEY: True}
+"""The `openapi_extra` of a POST that only reads (a search sent as a body, ADR 0052): every role that reads may call
+it, and the log of API calls leaves it out unless it is refused."""
+
+
+def is_read_only(route: object) -> bool:
+    """True for the route of a POST marked with `READ_ONLY_POST`."""
+    extra = getattr(route, "openapi_extra", None)
+    return isinstance(extra, dict) and extra.get(_READ_ONLY_KEY) is True
+
 
 SIGN_IN_RESPONSES: dict[int | str, dict[str, object]] = {
     401: {"description": "No bearer token, or the token is not valid (sign-in on)"},
@@ -184,7 +197,8 @@ async def authenticate(request: Request, who: Annotated[Identity, Depends(sign_i
         return who
     if not who.roles:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "you have no role in Cairn")
-    if request.method not in _READ_METHODS and not who.roles & WRITER_ROLES:
+    reads = request.method in _READ_METHODS or is_read_only(request.scope.get("route"))
+    if not reads and not who.roles & WRITER_ROLES:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "your roles do not allow changes")
     return who
 

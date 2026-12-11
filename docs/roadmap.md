@@ -305,6 +305,11 @@ owner organization is a filter and a grouping field.
 
 - 6.1 Filters on any attribute, an advanced search screen, search inside
   attributes [Advanced search; Global search; Query language, as filters].
+  Design: [phase 6](design/phase6-search-quality-reporting.md). Part 1 done
+  in migration 0056
+  ([ADR 0052](adr/0052-one-filter-engine-compiled-in-the-database.md)): the
+  filter engine (fields, groups, sort and paging) behind `POST /search/cis`,
+  with no screen yet.
 - 6.2 Export to CSV and Excel, also by URL [Export; Export from a URL].
 - 6.3 Saved queries and favourites [Saved queries; Favourite searches].
 - 6.4 Audit rules with results and error lists [Audit rules].

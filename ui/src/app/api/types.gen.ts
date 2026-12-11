@@ -59,6 +59,18 @@ export type AccessChange = {
 };
 
 /**
+ * AndGroup
+ *
+ * True when every condition of the list is true.
+ */
+export type AndGroup = {
+    /**
+     * And
+     */
+    and: Array<Condition>;
+};
+
+/**
  * ApiCall
  *
  * One write call or refused call. Never the body, the token or the query string.
@@ -1709,6 +1721,8 @@ export type ComponentInstance = {
     organization_name?: string | null;
 };
 
+export type Condition = FieldTest | AndGroup | OrGroup | NotGroup;
+
 /**
  * Contact
  *
@@ -3053,6 +3067,34 @@ export type FieldSources = {
 };
 
 /**
+ * FieldTest
+ *
+ * A test on one field: `{"field": "attr:os_family", "op": "in", "value": ["linux", "unix"]}`.
+ */
+export type FieldTest = {
+    /**
+     * Field
+     *
+     * An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`) or `attr:<code>` (see `GET /classes/{code}/filter-fields`)
+     */
+    field: string;
+    /**
+     * Op
+     */
+    op: 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge' | 'between' | 'in' | 'contains' | 'starts_with' | 'ends_with' | 'is_set' | 'older_than' | 'within_next' | 'in_subnet';
+    /**
+     * Subtree
+     *
+     * For `organization` only: also the organizations below it, at any depth
+     */
+    subtree?: boolean | null;
+    /**
+     * A value of the type of the field; a list for `in` (1 to 200 values) and `between` (2 values); an ISO 8601 duration (`P30D`) for `older_than` and `within_next`; true or false (default true) for `is_set`
+     */
+    value?: JsonValue;
+};
+
+/**
  * FileRun
  *
  * The run of a CSV file: what the mapping step needs.
@@ -3103,6 +3145,48 @@ export type FileSample = {
      * The key of the record: the key column, else the line (`<run>:<line>` by hand)
      */
     key: string;
+};
+
+/**
+ * FilterField
+ */
+export type FilterField = {
+    /**
+     * Data Type
+     *
+     * The data type of an attribute; null for an item field
+     */
+    data_type: string | null;
+    /**
+     * Field
+     *
+     * The name to use in a query
+     */
+    field: string;
+    /**
+     * Kind
+     *
+     * id, class, text, number, date, timestamp, duration, bool, list, criticality, network, ref, org or json
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Operators
+     */
+    operators: Array<string>;
+    /**
+     * Sortable
+     */
+    sortable: boolean;
+    /**
+     * Values
+     *
+     * The allowed values of a list; null for other kinds
+     */
+    values: Array<ValueChoice> | null;
 };
 
 /**
@@ -5168,6 +5252,27 @@ export type MyOrganizations = {
 };
 
 /**
+ * NotGroup
+ *
+ * True when the condition is false. A test on a field that is not set is false, so its `not` is true.
+ */
+export type NotGroup = {
+    not: Condition;
+};
+
+/**
+ * OrGroup
+ *
+ * True when one condition of the list is true.
+ */
+export type OrGroup = {
+    /**
+     * Or
+     */
+    or: Array<Condition>;
+};
+
+/**
  * Organization
  */
 export type Organization = {
@@ -6468,6 +6573,41 @@ export type ProductModelRef = {
      * Empty when the model has no version
      */
     version: string;
+};
+
+/**
+ * QueryCheck
+ */
+export type QueryCheck = {
+    /**
+     * Errors
+     *
+     * What is wrong, in words, starting with the place in the query
+     */
+    errors: Array<string>;
+    /**
+     * Valid
+     */
+    valid: boolean;
+};
+
+/**
+ * QueryOnly
+ */
+export type QueryOnly = {
+    query: SearchQuery;
+};
+
+/**
+ * QuerySql
+ */
+export type QuerySql = {
+    /**
+     * Sql
+     *
+     * The statement the query runs: $1 is the query (jsonb), $2 the limit and $3 the offset (int)
+     */
+    sql: string;
 };
 
 /**
@@ -8038,6 +8178,115 @@ export type SchedulePatch = {
 };
 
 /**
+ * SearchItem
+ */
+export type SearchItem = {
+    /**
+     * Cells
+     *
+     * The value of each column, by its name: the stored value of an attribute, `{id, name}` for the organization, the model as in an item for `product_model` and `os_model`
+     */
+    cells: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Id
+     */
+    id: string;
+};
+
+/**
+ * SearchPage
+ */
+export type SearchPage = {
+    /**
+     * Columns
+     *
+     * The columns of the cells, in order
+     */
+    columns: Array<string>;
+    /**
+     * Items
+     */
+    items: Array<SearchItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     *
+     * The number of items that match, among those you may read
+     */
+    total: number;
+};
+
+/**
+ * SearchQuery
+ *
+ * A query (format version 1): the class, the filter, the columns, the sort order and the options.
+ */
+export type SearchQuery = {
+    /**
+     * Class
+     *
+     * A class code; its subclasses are included. Without it: every class
+     */
+    class?: string | null;
+    /**
+     * Columns
+     *
+     * The fields to show, in order. Default: name, class, lifecycle, organization, criticality, eol_status
+     */
+    columns?: Array<string> | null;
+    /**
+     * Include Obsolete
+     *
+     * Also the items in an obsolete lifecycle state (Retired, Disposed; ADR 0027)
+     */
+    include_obsolete?: boolean;
+    /**
+     * Sort
+     *
+     * Up to 3 sort keys; empty values last. Default: name
+     */
+    sort?: Array<SortKey> | null;
+    /**
+     * V
+     *
+     * Version of the format
+     */
+    v?: 1;
+    /**
+     * The filter: a field test, or a group of conditions
+     */
+    where?: Condition | null;
+};
+
+/**
+ * SearchRequest
+ *
+ * A query and the page to return.
+ */
+export type SearchRequest = {
+    /**
+     * Limit
+     */
+    limit?: number;
+    /**
+     * Offset
+     *
+     * Up to 10,000: narrow the search or export past it
+     */
+    offset?: number;
+    query: SearchQuery;
+};
+
+/**
  * ServiceAtRisk
  */
 export type ServiceAtRisk = {
@@ -8323,6 +8572,22 @@ export type SoftwareList = {
      * Of them, without one: listed, never matched
      */
     unidentified_count: number;
+};
+
+/**
+ * SortKey
+ */
+export type SortKey = {
+    /**
+     * Dir
+     */
+    dir?: 'asc' | 'desc';
+    /**
+     * Field
+     *
+     * An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`) or `attr:<code>` (see `GET /classes/{code}/filter-fields`)
+     */
+    field: string;
 };
 
 /**
@@ -9360,6 +9625,20 @@ export type ValidationError = {
      * Error Type
      */
     type: string;
+};
+
+/**
+ * ValueChoice
+ */
+export type ValueChoice = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
 };
 
 /**
@@ -12029,6 +12308,54 @@ export type ClassAttributesResponses = {
 };
 
 export type ClassAttributesResponse = ClassAttributesResponses[keyof ClassAttributesResponses];
+
+export type FilterFieldsData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/classes/{code}/filter-fields';
+};
+
+export type FilterFieldsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type FilterFieldsError = FilterFieldsErrors[keyof FilterFieldsErrors];
+
+export type FilterFieldsResponses = {
+    /**
+     * Response Filter Fields
+     *
+     * Successful Response
+     */
+    200: Array<FilterField>;
+};
+
+export type FilterFieldsResponse = FilterFieldsResponses[keyof FilterFieldsResponses];
 
 export type ClassLifecycleTransitionsData = {
     body?: never;
@@ -17494,6 +17821,118 @@ export type RightsHistoryResponses = {
 };
 
 export type RightsHistoryResponse = RightsHistoryResponses[keyof RightsHistoryResponses];
+
+export type CheckQueryData = {
+    body: QueryOnly;
+    path?: never;
+    query?: never;
+    url: '/search/check';
+};
+
+export type CheckQueryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query
+     */
+    422: unknown;
+    /**
+     * The search takes too long: add a class or a condition
+     */
+    503: unknown;
+};
+
+export type CheckQueryResponses = {
+    /**
+     * Successful Response
+     */
+    200: QueryCheck;
+};
+
+export type CheckQueryResponse = CheckQueryResponses[keyof CheckQueryResponses];
+
+export type SearchCisData = {
+    body: SearchRequest;
+    path?: never;
+    query?: never;
+    url: '/search/cis';
+};
+
+export type SearchCisErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query
+     */
+    422: unknown;
+    /**
+     * The search takes too long: add a class or a condition
+     */
+    503: unknown;
+};
+
+export type SearchCisResponses = {
+    /**
+     * Successful Response
+     */
+    200: SearchPage;
+};
+
+export type SearchCisResponse = SearchCisResponses[keyof SearchCisResponses];
+
+export type QuerySqlData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Query
+         *
+         * The query, as JSON
+         */
+        query: string;
+    };
+    url: '/search/sql';
+};
+
+export type QuerySqlErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator reads the statement of a query
+     */
+    403: unknown;
+    /**
+     * Unknown attribute, wrong type, class pair no rule allows, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type QuerySqlResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuerySql;
+};
+
+export type QuerySqlResponse = QuerySqlResponses[keyof QuerySqlResponses];
 
 export type ListSoftwareData = {
     body?: never;

@@ -313,6 +313,18 @@ about 5 milliseconds on PostgreSQL 16; the lists of an API or a component
 walks read one more key of `ci_rel.attrs` (the criticality of a consumer)
 on the rows they already read: their plans do not change.
 
+The filter engine (`POST /search/cis`, ADR 0052) builds one statement per
+query (`cmdb.filter_sql`) and runs it as the caller, with a time limit of 10
+seconds. On the large seed, a page takes about 3 to 30 milliseconds on
+PostgreSQL 16, as the owner and as a scoped caller: a filter on a column, on
+an attribute (the GIN index `ci_attrs_gin` serves "equals" on a list value
+when it is selective), a part of the name (the trigram index), groups with
+`not`, and a sort of all 5,800 items by end of support.
+`tests/test_filter_engine.py` keeps each page under 5 seconds; set
+`CAIRN_SEARCH_EXPLAIN` to a file name to keep the times and plans. To
+explain a query by hand: `prepare q(jsonb, int, int) as <the text of
+cmdb.filter_sql>;` then `explain (analyze) execute q('<query>', 50, 0);`.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
