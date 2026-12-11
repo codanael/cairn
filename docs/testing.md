@@ -1,0 +1,102 @@
+# Writing fast and stable tests
+
+Read this before you add or change a test. These rules come from the work
+that made CI faster and stable (PRs 101, 104, 111, 118 and 119). The full
+suite runs in `make check` with 4 pytest-xdist workers
+(`-n auto --maxprocesses 4 --dist loadgroup`). Each worker starts its own
+PostgreSQL 18 server.
+
+The goal: the whole suite takes about 3 minutes on the CI runner (4 CPUs,
+8 GB). Keep it there.
+
+## 1. Databases
+
+- **New database: create it, then call `migrate.migrate(url)` with no
+  other arguments.** `tests/conftest.py` then turns it into a copy of a
+  migrated template database. This takes milliseconds instead of about one
+  second. Pass a folder or a tracer only when the test is about migrations.
+- **Large demo estate: call `demo.load(url, large=True)` right after the
+  migration, before you write anything.** This is a copy too. A load after
+  other writes, or with other options, costs about 10 s each time.
+- **Call them as `migrate.migrate(...)` and `demo.load(...)`** (import the
+  module: `from cairn import demo, migrate`). The conftest patches these
+  module attributes. `from cairn.migrate import migrate` skips the fast path.
+- **Never keep a database across test files.** Every database a test file
+  creates is dropped when the file ends. To share data between tests, use a
+  `scope="module"` fixture in the same file.
+- **Never name a database `cairn_migrated` or `cairn_large`.** These are
+  the templates.
+
+## 2. Waiting and timeouts
+
+- **Never let a request wait for a database that does not exist.** With
+  `DEAD_URL` or a stopped server, each request that uses the pool waits 5 s.
+  Use a migrated database, unless the test is about the database being down.
+- **Test pools wait for their first connection** (`tests/conftest.py`, PR
+  104). A pool on a test server waits up to 30 s for it. Do not add your own
+  retry or sleep for this.
+- **Never use `sleep` to wait for something.** Wait for the event itself
+  (a row, a status, a log line), with an outer limit that only catches a
+  hang (for example 30 s).
+
+## 3. Limits on time
+
+A wall-clock limit fails at random on a busy CI runner. Before you add one,
+choose the best of these, in this order:
+
+1. **Count the work, not the time.** For "this query must not be slow", use
+   `blocks()` from `tests/plan_work.py` (PR 111). It counts the pages a
+   query reads. The count is the same on every machine. Set the limit a few
+   times above the real count, and check that the bug you guard against goes
+   far above it.
+2. **Check the result, not the speed.** For example: "stop returns, and it
+   waited `STOP_SECONDS`", not "stop takes less than 2.5 s".
+3. **If you really need a wall-clock limit** (`*_scale.py` tests): set it
+   at 3 times or more what CI measures, and put the test in the `scale`
+   xdist group, so it never runs next to another scale test.
+
+## 4. The longest test sets the time of the CI job
+
+- Keep each new test under about 30 s. Check with
+  `pytest --durations=20`.
+- A test of several minutes needs its own `xdist_group`, and must start
+  first: add it to the sort key of `pytest_collection_modifyitems` in
+  `tests/conftest.py`. Today, only `test_recon_apply_scale` (about 80 s)
+  does this.
+- More workers do not help: after 4, the run is not faster and it uses more
+  memory.
+
+## 5. Shared setup
+
+- **Do expensive setup once.** Setup that many tests share belongs in a
+  `session` or `module` fixture, or in a template database like above, not
+  in each test.
+- **Tests that share files in the repository** (for example
+  `ui/node_modules` or `ui/dist`) must share an xdist group (`ui`), or they
+  break each other.
+
+## 6. Flaky tests
+
+- **A flaky test is a bug. Fix it, do not rerun CI or add a retry.** Read
+  the failed runs and find the cause. Most causes so far: a time limit too
+  tight for a busy runner, or a wait for a first connection.
+- Prove the fix: the test must still fail when you put the bug back.
+
+## 7. Speed of SQL in tests and migrations
+
+A slow migration or function makes both the product and the tests slow. When
+you change recon, rights, triggers or history, follow the rules in
+[data-access.md](data-access.md) and these (PR 118):
+
+- After a bulk change to a work table that later statements filter on, run
+  `analyze` on it. Otherwise the planner uses old row counts.
+- A function called per row (trigger, rights check) must be cheap to plan.
+  Measure it with `track_functions` and `pg_stat_user_functions`.
+- In a SQL function, a subquery used several times runs each time: compute
+  it once with `with x as materialized (...)`.
+- When you already know the ids, use `= any (array)` instead of a join to a
+  large work table.
+- Measure before and after with the scale tests, and look at plans with
+  `auto_explain`. Do not guess.
+- `test_recon_apply_scale` must not get slower (about 75 to 85 s on the
+  check image).

@@ -227,7 +227,7 @@ sends the 100,000 records of the match test to a source with an approved
 first run: mapping, matching, the plan and the apply of 97,504 new items
 (104 batches) took about 204 seconds on the development container with
 PostgreSQL 16; the limit of the test is 30 minutes. Set `CAIRN_RECON_APPLY_TIMES` to a file name
-to keep the time and the counts. With migration 0062 the same run takes
+to keep the time and the counts. With migration 0063 the same run takes
 about 75 seconds in the check image (PostgreSQL 18) instead of 175 to 230,
 and writes the same rows: `plan_run` analyzes `run_item` once the actions are set (the
 counts taken by `prepare_run` know no action, and the planner then expected
