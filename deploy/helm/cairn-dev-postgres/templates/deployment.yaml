@@ -18,6 +18,9 @@ spec:
     metadata:
       labels:
         {{- include "devpg.labels" . | nindent 8 }}
+      annotations:
+        # A change to the start script rolls the pod out; nothing else in it changes from one deploy to the next.
+        checksum/start: {{ .Files.Get "files/start.sh" | sha256sum | trunc 12 }}
     spec:
       securityContext:
         runAsNonRoot: true
@@ -27,11 +30,16 @@ spec:
           type: RuntimeDefault
       containers:
         - name: postgres
+          # The unchanged Red Hat hardened image, pinned by digest and copied to the cluster registry by the deploy.
           image: {{ required "image is required" .Values.image | quote }}
+          command: [/bin/sh, /opt/cairn/start.sh]
           ports:
             - name: postgres
               containerPort: 5432
           env:
+            # Same path as the volumes made by the former custom image, so existing data is kept.
+            - name: PGDATA
+              value: /var/lib/pgsql/data/pgdata
             - name: POSTGRES_USER
               value: {{ .Values.user | quote }}
             - name: POSTGRES_DB
@@ -45,6 +53,13 @@ spec:
             exec:
               command: [pg_isready, -h, /tmp, -U, {{ .Values.user | quote }}, -d, {{ .Values.database | quote }}]
             periodSeconds: 5
+          lifecycle:
+            # A plain stop (SIGTERM) is a "smart" shutdown: PostgreSQL waits for every client (the API pool, the
+            # worker, Keycloak) to leave, the grace period ends, and the next start must recover. Stop it fast and
+            # clean before Kubernetes sends SIGTERM.
+            preStop:
+              exec:
+                command: [pg_ctl, stop, -D, /var/lib/pgsql/data/pgdata, -m, fast, -w]
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -54,7 +69,13 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/pgsql/data
+            - name: start
+              mountPath: /opt/cairn
+              readOnly: true
       volumes:
+        - name: start
+          configMap:
+            name: {{ .Release.Name }}-start
         - name: data
           persistentVolumeClaim:
             claimName: {{ .Release.Name }}-data

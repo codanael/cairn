@@ -15,13 +15,14 @@ pipeline.
 3. The `openshift` target:
    - builds the API image ([Dockerfile](Dockerfile)) on the runner, tagged
      with the commit, and pushes it to the cluster's own image registry;
-   - without `CAIRN_DATABASE_SECRET`, also builds and runs a throwaway
-     PostgreSQL 18 ([dev-postgres](dev-postgres/), dev only, data on a 1 GiB
-     volume). Its image is tagged with a hash of the files in
-     [dev-postgres](dev-postgres/), not with the commit, and is built only when
-     that tag is not in the registry yet. So a deploy restarts PostgreSQL only
-     when these files or its [Helm chart](helm/cairn-dev-postgres/) change.
-     To take a newer base image, change a file there (a comment is enough);
+   - without `CAIRN_DATABASE_SECRET`, also runs a throwaway
+     PostgreSQL 18 (chart [cairn-dev-postgres](helm/cairn-dev-postgres/), dev
+     only, data on a 1 GiB volume). It runs the Red Hat hardened image
+     `hi/postgresql:18` unchanged, pinned by digest in
+     [targets/openshift/deploy](targets/openshift/deploy) and copied to the
+     cluster's registry. A small start script in a ConfigMap does the first
+     start (cluster, user, database). So a deploy restarts PostgreSQL only
+     when the pin, the script or the chart changes;
    - deploys a Keycloak with the `cairn` realm and its own throwaway
      PostgreSQL, and waits for it (see
      [Sign-in on the sandbox](#sign-in-on-the-sandbox)). Cairn then runs
