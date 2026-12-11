@@ -19,5 +19,7 @@ lint:
 typecheck:
 	mypy --strict
 
+# One process per CPU, at most 4: the scale tests (one xdist group, ~5 min) are the long pole, so more workers only
+# cost memory (each one starts its own PostgreSQL). Tests that must not run at the same time share an xdist_group.
 test:
-	pytest -q tests
+	pytest -q -n auto --maxprocesses 4 --dist loadgroup tests

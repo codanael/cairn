@@ -31,6 +31,9 @@ import psycopg
 
 from cairn import migrate
 
+# Timed against limits: under pytest-xdist the scale tests share one worker, so they never compete with each other.
+pytestmark = pytest.mark.xdist_group("scale")
+
 # Seconds. Generous: a developer machine with PostgreSQL 16 takes about 9, 5, 0.1, 0.5 and 0.1 seconds.
 LIMITS = {"full": 300.0, "check": 300.0, "change": 60.0, "snapshot": 60.0, "read": 5.0}
 

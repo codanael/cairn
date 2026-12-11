@@ -30,6 +30,9 @@ from cairn.vuln import feeds, mirror
 from test_recon_match import scalar
 from test_vuln_feeds import do_import
 
+# Timed against limits: under pytest-xdist the scale tests share one worker, so they never compete with each other.
+pytestmark = pytest.mark.xdist_group("scale")
+
 DOCS = int(os.environ.get("CAIRN_VULN_REDHAT_SCALE", "400"))
 TARGET = 50_000
 LIMIT = 60 * 60  # seconds for TARGET documents

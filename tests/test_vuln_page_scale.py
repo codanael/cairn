@@ -26,6 +26,9 @@ import psycopg
 from cairn import migrate
 from test_vuln_match_scale import FILLER, SETUP
 
+# Timed against limits: under pytest-xdist the scale tests share one worker, so they never compete with each other.
+pytestmark = pytest.mark.xdist_group("scale")
+
 # Seconds. Generous: see the times in the pull request and in docs/data-access.md.
 LIMITS = {"reach": 600.0, "list": 5.0, "list_scoped": 5.0, "list_org": 5.0, "detail": 5.0, "exposed": 5.0}
 

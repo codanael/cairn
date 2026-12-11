@@ -15,6 +15,7 @@ ROUTES = UI / "src" / "app" / "app.routes.ts"
 # The pages of the first download: the item list, the item page, the sign-in pages and "Page not found".
 START_PAGES = {"CiList", "CiDetail", "SignInPage", "NotFound"}
 BUDGET_KB = 500.0  # the warning budget of ui/angular.json; we aim for about 450 kB (ADR 0023)
+pytestmark = pytest.mark.xdist_group("ui")  # shares ui/node_modules with tests/test_ui_checks.py
 
 
 def test_ac1_only_the_start_pages_are_in_the_first_download() -> None:
