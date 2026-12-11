@@ -1,11 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CiSoftware, SoftwareItem, SoftwareList, UploadedList } from './api';
 import { ApiError } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { errorText } from './format';
+import { anyLicence, licencesText } from './licences';
 import { SoftwareApi } from './software-api';
 
 // The "Software" section of the item page (ADR 0038): the software lists that reach the item, their components, and
@@ -108,6 +109,9 @@ export function packageLink(item: SoftwareItem): { purl: string } | null {
                 <th scope="col">Package</th>
                 <th scope="col">Version</th>
                 <th scope="col">Direct</th>
+                @if (withLicences()) {
+                  <th scope="col">Licences</th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -122,6 +126,9 @@ export function packageLink(item: SoftwareItem): { purl: string } | null {
                   </td>
                   <td>{{ i.version ?? '' }}</td>
                   <td>{{ i.direct === null ? '' : i.direct ? 'Yes' : 'No' }}</td>
+                  @if (withLicences()) {
+                    <td>{{ licences(i.licences) }}</td>
+                  }
                 </tr>
               }
             </tbody>
@@ -181,6 +188,9 @@ export class CiSoftwarePanel {
   protected readonly subject = subjectText;
   protected readonly components = componentsText;
   protected readonly link = packageLink;
+  protected readonly licences = licencesText;
+  /** The column "Licences" shows only when a component of the page names one. */
+  protected readonly withLicences = computed(() => anyLicence(this.items()));
 
   constructor() {
     effect(() => {

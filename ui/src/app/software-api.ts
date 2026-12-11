@@ -2,12 +2,14 @@ import { Injectable } from '@angular/core';
 import {
   CiSoftware,
   InstallPage,
+  LicencePage,
   PackagePage,
   PackageVersions,
   UploadedList,
   ciSoftware,
   listSoftware,
   softwareInstalls,
+  softwareLicences,
   softwareVersions,
   uploadSbom,
 } from './api';
@@ -17,6 +19,8 @@ import { Change, changeHeaders, unwrap } from './api.service';
 export interface PackageQuery {
   q?: string;
   ecosystem?: string;
+  /** Only the packages with a component of this licence (step 10, ADR 0048). */
+  licence?: string;
   limit?: number;
   offset?: number;
 }
@@ -41,6 +45,11 @@ export class SoftwareApi {
   /** The packages on the items the user may read. */
   packages(query: PackageQuery): Promise<PackagePage> {
     return unwrap(() => listSoftware({ query }));
+  }
+
+  /** The licences the SBOMs on the items the user may read name, most packages first. */
+  licences(): Promise<LicencePage> {
+    return unwrap(() => softwareLicences());
   }
 
   /** The versions of a package on the items the user may read. */
