@@ -17,7 +17,11 @@ pipeline.
      with the commit, and pushes it to the cluster's own image registry;
    - without `CAIRN_DATABASE_SECRET`, also builds and runs a throwaway
      PostgreSQL 18 ([dev-postgres](dev-postgres/), dev only, data on a 1 GiB
-     volume);
+     volume). Its image is tagged with a hash of the files in
+     [dev-postgres](dev-postgres/), not with the commit, and is built only when
+     that tag is not in the registry yet. So a deploy restarts PostgreSQL only
+     when these files or its [Helm chart](helm/cairn-dev-postgres/) change.
+     To take a newer base image, change a file there (a comment is enough);
    - deploys a Keycloak with the `cairn` realm and its own throwaway
      PostgreSQL, and waits for it (see
      [Sign-in on the sandbox](#sign-in-on-the-sandbox)). Cairn then runs

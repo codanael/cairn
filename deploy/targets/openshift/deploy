@@ -113,9 +113,18 @@ cd_build_push "$engine" deploy/Dockerfile "$api_image"
 db_secret="${CAIRN_DATABASE_SECRET:-}"
 if [[ -n "$db_secret" ]]; then demo_data="${CAIRN_DEMO_DATA:-false}"; else demo_data="${CAIRN_DEMO_DATA:-true}"; fi
 # The throwaway PostgreSQL image serves Cairn (without CAIRN_DATABASE_SECRET) and Keycloak (with sign-in on).
+# Its tag is a hash of its own files (deploy/dev-postgres), not the commit. A deploy that does not change these files
+# gives the same tag, so the PostgreSQL Deployments do not change and their pods keep running: no restart, no
+# "database unavailable" while the API and Keycloak deploy. A change to these files gives a new tag and a rollout.
 if [[ -z "$db_secret" || "$sign_in" == on ]]; then
-	db_image="$OPENSHIFT_REGISTRY/$ns/cairn-dev-postgres:$version"
-	cd_build_push "$engine" deploy/dev-postgres/Dockerfile "$db_image"
+	db_tag="$(cd "$CD_ROOT" && find deploy/dev-postgres -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)"
+	db_image="$OPENSHIFT_REGISTRY/$ns/cairn-dev-postgres:$db_tag"
+	if curl -fsS -o /dev/null -H "Authorization: Bearer $OPENSHIFT_TOKEN" \
+		"$server/apis/image.openshift.io/v1/namespaces/$ns/imagestreamtags/cairn-dev-postgres:$db_tag" 2>/dev/null; then
+		cd_info "$db_image is already in the registry: not rebuilt"
+	else
+		cd_build_push "$engine" deploy/dev-postgres/Dockerfile "$db_image"
+	fi
 fi
 if [[ "$sign_in" == on ]]; then
 	# Keycloak's upstream image, unchanged: pull the amd64 image by digest, push it under its version and digest.
@@ -135,7 +144,7 @@ if [[ -z "$db_secret" ]]; then
 	cd_info "deploying the throwaway PostgreSQL ($db_secret)"
 	cd_helm_unstick "$db_secret" "$ns"
 	helm upgrade --install "$db_secret" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
-		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" --wait --timeout 5m ||
+		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$db_tag" --wait --timeout 5m ||
 		cd_helm_failed "$db_secret" "$ns"
 fi
 if [[ "$sign_in" == on ]]; then
@@ -143,7 +152,7 @@ if [[ "$sign_in" == on ]]; then
 	cd_info "deploying Keycloak $keycloak_tag ($kc_release) at https://$kc_host"
 	cd_helm_unstick "$kc_release-db" "$ns"
 	helm upgrade --install "$kc_release-db" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
-		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" \
+		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$db_tag" \
 		--set-string user=keycloak --set-string database=keycloak --wait --timeout 5m ||
 		cd_helm_failed "$kc_release-db" "$ns"
 	cd_helm_unstick "$kc_release" "$ns"
