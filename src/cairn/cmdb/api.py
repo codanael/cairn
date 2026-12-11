@@ -489,6 +489,89 @@ class AppComponents(BaseModel):
     )
 
 
+class ApiLink(BaseModel):
+    relationship_id: uuid.UUID = Field(description="The `provides` or `consumes` relationship")
+    id: uuid.UUID = Field(description="The item at the other end: a component, or an API")
+    name: str
+    class_: str = Field(alias="class")
+    lifecycle: str
+    organization_id: uuid.UUID | None = None
+    organization_name: str | None = None
+    version_major: int | None = Field(default=None, description="The major version, when the other end is an API")
+    criticality: str | None = Field(
+        default=None,
+        description="`consumes` only: `blocking`, `degraded` or `optional` (ADR 0051); null means blocking",
+    )
+    criticality_label: str | None = None
+    protocol: str | None = Field(default=None, description="`consumes` only: the label of the protocol")
+    auth: str | None = Field(default=None, description="`consumes` only: the label of the authentication")
+    since_version: str | None = Field(default=None, description="`consumes` only: the consumer version that began")
+    notes: str | None = None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ApiVersion(BaseModel):
+    id: uuid.UUID
+    name: str
+    lifecycle: str
+    version_major: int | None = None
+    organization_id: uuid.UUID | None = None
+    organization_name: str | None = None
+
+
+class ApiLinks(BaseModel):
+    """The APIs of a component, or the providers, consumers and other versions of an API (ADR 0051)."""
+
+    ci_id: uuid.UUID
+    provides: list[ApiLink] = Field(description="A component: the APIs it provides, by name")
+    consumes: list[ApiLink] = Field(description="A component: the APIs it consumes, by name")
+    providers: list[ApiLink] = Field(description="An API: the components that provide it, by name")
+    consumers: list[ApiLink] = Field(description="An API: the components that consume it, by name")
+    versions: list[ApiVersion] = Field(
+        description="An API: the other APIs with one of its `api_id` identifiers, by major version, then name"
+    )
+
+
+class ApiMapNode(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    layer: int = Field(
+        description="The column of the drawing: 0 for the item asked about; a provider is one column left of its API, "
+        "a consumer one column right"
+    )
+    depth: int = Field(description="Steps from the item asked about")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ApiMapEdge(BaseModel):
+    from_: uuid.UUID = Field(alias="from", description="The provider, the API called, or the application")
+    to: uuid.UUID = Field(description="The API provided, the consumer, or the component")
+    rel_type: str = Field(description="`provides`, `consumes` or `contains`")
+    attrs: dict[str, JsonValue] | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="The attributes of the relationship (ADR 0025), such as the criticality of a consumer. Only "
+        "present when it has some",
+    )
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ApiMap(BaseModel):
+    """The `provides` and `consumes` links around an item, as a graph to draw (ADR 0051)."""
+
+    ci_id: uuid.UUID
+    max_depth: int
+    max_nodes: int
+    total: int = Field(description="Items reached by the walk (the item asked about not counted), kept or not")
+    truncated: bool = Field(description="True when some items were left out to keep at most `max_nodes` nodes")
+    nodes: list[ApiMapNode] = Field(description="The item asked about first, then the nearest items")
+    edges: list[ApiMapEdge]
+
+
 class CIClass(BaseModel):
     code: str
     label: str
@@ -1052,6 +1135,36 @@ async def app_components(ci_id: uuid.UUID, request: Request) -> AppComponents:
     async with store.session(request) as s:
         row = await s.fetch("app components", store.APP_COMPONENTS, {"id": ci_id})
     return AppComponents.model_validate(_or_404(row, "CI"))
+
+
+@router.get("/cis/{ci_id}/apis", operation_id="ci_apis", responses={404: _ERRORS[404]})
+async def ci_apis(ci_id: uuid.UUID, request: Request) -> ApiLinks:
+    """The API links of an item (ADR 0051). A component: the APIs it provides and consumes. An API: the components
+    that provide it and consume it (with the criticality, protocol and authentication of each consumer), and its other
+    major versions (same `api_id`). Items of organizations you may not read are left out. Empty lists for other
+    items."""
+    async with store.session(request) as s:
+        row = await s.fetch("ci apis", store.API_LINKS, {"id": ci_id})
+    return ApiLinks.model_validate(_or_404(row, "CI"))
+
+
+@router.get("/cis/{ci_id}/api-map", operation_id="api_map", responses={404: _ERRORS[404]})
+async def api_map(
+    ci_id: uuid.UUID,
+    request: Request,
+    depth: Annotated[int, Query(ge=1, le=10, description="How many steps to walk")] = 4,
+    max_nodes: Annotated[int, Query(ge=2, le=500, description="The most nodes to return, this item included")] = 150,
+) -> ApiMap:
+    """The API map around an application, a component or an API: the `provides` and `consumes` links, walked from
+    this item, as a graph to draw (ADR 0051). From an application, the walk starts at the components it contains.
+
+    Bounded: at most `max_nodes` nodes, the nearest first; `truncated` says some were left out. Only the items and
+    links you may read are walked and shown.
+    """
+    params = {"id": ci_id, "max_depth": depth, "max_nodes": max_nodes}
+    async with store.session(request) as s:
+        row = await s.fetch("api map", store.API_MAP, params)
+    return ApiMap.model_validate(_or_404(row, "CI"))
 
 
 @router.get("/locations/tree", operation_id="location_tree")

@@ -304,6 +304,15 @@ seconds). The links of an item (`recon.ci_record_links_json`) read the
 index `record_link_ci` for the item and, on an application, for the items
 it contains.
 
+The API map (`GET /cis/{ci_id}/api-map`, ADR 0051) walks one level per
+step through the indexes `ci_rel_out` and `ci_rel_in`, as the caller, and
+stops at 10 steps and 500 nodes. On the large seed (20 APIs in a chain of
+consumers), the whole chain from an application or an API (10 steps) takes
+about 5 milliseconds on PostgreSQL 16; the lists of an API or a component
+(`GET /cis/{ci_id}/apis`) about 5 milliseconds. The impact and dependency
+walks read one more key of `ci_rel.attrs` (the criticality of a consumer)
+on the rows they already read: their plans do not change.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

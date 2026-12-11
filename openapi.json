@@ -313,6 +313,399 @@
         "title": "ApiCallPage",
         "type": "object"
       },
+      "ApiLink": {
+        "properties": {
+          "auth": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`consumes` only: the label of the authentication",
+            "title": "Auth"
+          },
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`consumes` only: `blocking`, `degraded` or `optional` (ADR 0051); null means blocking",
+            "title": "Criticality"
+          },
+          "criticality_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality Label"
+          },
+          "id": {
+            "description": "The item at the other end: a component, or an API",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`consumes` only: the label of the protocol",
+            "title": "Protocol"
+          },
+          "relationship_id": {
+            "description": "The `provides` or `consumes` relationship",
+            "format": "uuid",
+            "title": "Relationship Id",
+            "type": "string"
+          },
+          "since_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`consumes` only: the consumer version that began",
+            "title": "Since Version"
+          },
+          "version_major": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The major version, when the other end is an API",
+            "title": "Version Major"
+          }
+        },
+        "required": [
+          "relationship_id",
+          "id",
+          "name",
+          "class",
+          "lifecycle"
+        ],
+        "title": "ApiLink",
+        "type": "object"
+      },
+      "ApiLinks": {
+        "description": "The APIs of a component, or the providers, consumers and other versions of an API (ADR 0051).",
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "consumers": {
+            "description": "An API: the components that consume it, by name",
+            "items": {
+              "$ref": "#/components/schemas/ApiLink"
+            },
+            "title": "Consumers",
+            "type": "array"
+          },
+          "consumes": {
+            "description": "A component: the APIs it consumes, by name",
+            "items": {
+              "$ref": "#/components/schemas/ApiLink"
+            },
+            "title": "Consumes",
+            "type": "array"
+          },
+          "providers": {
+            "description": "An API: the components that provide it, by name",
+            "items": {
+              "$ref": "#/components/schemas/ApiLink"
+            },
+            "title": "Providers",
+            "type": "array"
+          },
+          "provides": {
+            "description": "A component: the APIs it provides, by name",
+            "items": {
+              "$ref": "#/components/schemas/ApiLink"
+            },
+            "title": "Provides",
+            "type": "array"
+          },
+          "versions": {
+            "description": "An API: the other APIs with one of its `api_id` identifiers, by major version, then name",
+            "items": {
+              "$ref": "#/components/schemas/ApiVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ci_id",
+          "provides",
+          "consumes",
+          "providers",
+          "consumers",
+          "versions"
+        ],
+        "title": "ApiLinks",
+        "type": "object"
+      },
+      "ApiMap": {
+        "description": "The `provides` and `consumes` links around an item, as a graph to draw (ADR 0051).",
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/ApiMapEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "max_depth": {
+            "title": "Max Depth",
+            "type": "integer"
+          },
+          "max_nodes": {
+            "title": "Max Nodes",
+            "type": "integer"
+          },
+          "nodes": {
+            "description": "The item asked about first, then the nearest items",
+            "items": {
+              "$ref": "#/components/schemas/ApiMapNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "total": {
+            "description": "Items reached by the walk (the item asked about not counted), kept or not",
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "True when some items were left out to keep at most `max_nodes` nodes",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ci_id",
+          "max_depth",
+          "max_nodes",
+          "total",
+          "truncated",
+          "nodes",
+          "edges"
+        ],
+        "title": "ApiMap",
+        "type": "object"
+      },
+      "ApiMapEdge": {
+        "properties": {
+          "attrs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The attributes of the relationship (ADR 0025), such as the criticality of a consumer. Only present when it has some",
+            "title": "Attrs"
+          },
+          "from": {
+            "description": "The provider, the API called, or the application",
+            "format": "uuid",
+            "title": "From",
+            "type": "string"
+          },
+          "rel_type": {
+            "description": "`provides`, `consumes` or `contains`",
+            "title": "Rel Type",
+            "type": "string"
+          },
+          "to": {
+            "description": "The API provided, the consumer, or the component",
+            "format": "uuid",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "rel_type"
+        ],
+        "title": "ApiMapEdge",
+        "type": "object"
+      },
+      "ApiMapNode": {
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "depth": {
+            "description": "Steps from the item asked about",
+            "title": "Depth",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "layer": {
+            "description": "The column of the drawing: 0 for the item asked about; a provider is one column left of its API, a consumer one column right",
+            "title": "Layer",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "layer",
+          "depth"
+        ],
+        "title": "ApiMapNode",
+        "type": "object"
+      },
+      "ApiVersion": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "version_major": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Major"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "lifecycle"
+        ],
+        "title": "ApiVersion",
+        "type": "object"
+      },
       "AppComponent": {
         "properties": {
           "build_tool": {
@@ -17445,6 +17838,156 @@
           }
         ],
         "summary": "Subnet Addresses",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/api-map": {
+      "get": {
+        "description": "The API map around an application, a component or an API: the `provides` and `consumes` links, walked from\nthis item, as a graph to draw (ADR 0051). From an application, the walk starts at the components it contains.\n\nBounded: at most `max_nodes` nodes, the nearest first; `truncated` says some were left out. Only the items and\nlinks you may read are walked and shown.",
+        "operationId": "api_map",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many steps to walk",
+            "in": "query",
+            "name": "depth",
+            "required": false,
+            "schema": {
+              "default": 4,
+              "description": "How many steps to walk",
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Depth",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The most nodes to return, this item included",
+            "in": "query",
+            "name": "max_nodes",
+            "required": false,
+            "schema": {
+              "default": 150,
+              "description": "The most nodes to return, this item included",
+              "maximum": 500,
+              "minimum": 2,
+              "title": "Max Nodes",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiMap"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Api Map",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/apis": {
+      "get": {
+        "description": "The API links of an item (ADR 0051). A component: the APIs it provides and consumes. An API: the components\nthat provide it and consume it (with the criticality, protocol and authentication of each consumer), and its other\nmajor versions (same `api_id`). Items of organizations you may not read are left out. Empty lists for other\nitems.",
+        "operationId": "ci_apis",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiLinks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Apis",
         "tags": [
           "cmdb"
         ]
