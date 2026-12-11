@@ -152,6 +152,7 @@ def test_the_report_names_the_package_path_and_the_os(tmp_path: Path) -> None:
         json.dumps(
             {
                 "ArtifactName": "image",
+                "ArtifactType": "container_image",
                 "Metadata": {"OS": {"Family": "redhat", "Name": "9.9"}},
                 "Results": [{"Target": "Python", "Vulnerabilities": [v]}],
             }
@@ -159,8 +160,15 @@ def test_the_report_names_the_package_path_and_the_os(tmp_path: Path) -> None:
     )
     (finding,) = g.load_findings([path])
     assert "usr/lib/python3.14/site-packages" in g.describe(finding)
-    assert g.scanned([path]) == ["image.json: 1 target(s), operating system: redhat 9.9"]
-    assert "none found" in g.scanned([report(tmp_path, "repo")])[0]
+    assert g.scanned([path]) == (["image.json: 1 target(s), operating system: redhat 9.9"], [])
+
+
+def test_an_image_whose_os_trivy_does_not_know_is_flagged(tmp_path: Path) -> None:
+    image = tmp_path / "api.json"
+    image.write_text(json.dumps({"ArtifactType": "container_image", "Metadata": {"OS": {"Family": "none"}}}))
+    lines, warnings = g.scanned([image, report(tmp_path, "repo")])
+    assert "not detected" in lines[0] and len(warnings) == 1 and "OS packages are NOT checked" in warnings[0]
+    assert "### Not checked" in g.summary(g.Result([], [], []), warnings)
 
 
 def test_the_repository_exception_list_is_valid() -> None:

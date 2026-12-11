@@ -179,21 +179,31 @@ def describe(f: Finding) -> str:
     return f"{f.severity} {f.id} in {f.package} {f.version} ({where})"
 
 
-def scanned(reports: list[Path]) -> list[str]:
-    """One line per report: what was scanned, and the OS that Trivy found (its OS packages are only checked then)."""
-    lines = []
+def scanned(reports: list[Path]) -> tuple[list[str], list[str]]:
+    """One line per report (what was scanned, and the OS that Trivy found), and a warning for each image whose OS
+    Trivy does not know: it then checks only the language packages of that image, not its OS packages."""
+    lines: list[str] = []
+    warnings: list[str] = []
     for report in reports:
         data: dict[str, Any] = json.loads(report.read_text(encoding="utf-8"))
         os_info = (data.get("Metadata") or {}).get("OS") or {}
-        os_name = f"{os_info.get('Family', '?')} {os_info.get('Name', '')}".strip() if os_info else "none found"
-        targets = len(data.get("Results") or [])
-        lines.append(f"{report.name}: {targets} target(s), operating system: {os_name}")
-    return lines
+        family = str(os_info.get("Family") or "")
+        known = family not in ("", "none")
+        os_name = f"{family} {os_info.get('Name', '')}".strip() if known else "not detected"
+        lines.append(f"{report.name}: {len(data.get('Results') or [])} target(s), operating system: {os_name}")
+        if data.get("ArtifactType") == "container_image" and not known:
+            warnings.append(
+                f"{report.name}: Trivy does not know the operating system of this image, so its OS packages "
+                "are NOT checked (only its language packages are). See ADR 0056."
+            )
+    return lines, warnings
 
 
-def summary(result: Result) -> str:
+def summary(result: Result, warnings: list[str] | None = None) -> str:
     """The report as Markdown, for the job summary of GitHub Actions."""
     out = ["## CVE check", "", "Passed." if result.ok else "**Failed.**", ""]
+    if warnings:
+        out += ["### Not checked", "", *[f"- {x}" for x in warnings], ""]
     for title, lines in (("Failures", result.failures), ("Accepted by an exception", result.waived)):
         if lines:
             out += [f"### {title}", "", *[f"- {x}" for x in lines], ""]
@@ -214,8 +224,11 @@ def main(argv: list[str]) -> int:
     today = dt.date.today()
     exceptions, errors = load_exceptions(EXCEPTIONS, today)
     result = evaluate(load_findings(args.reports), exceptions, errors, today, partial=args.partial)
-    for line in scanned(args.reports):
+    lines, warnings = scanned(args.reports)
+    for line in lines:
         print(f"scanned: {line}")
+    for line in warnings:
+        print(f"WARNING: {line}")
     for f in result.other:
         print(f"note: {describe(f)}" + (f": fixed in {f.fixed}" if f.fixed else ""))
     for line in result.waived:
@@ -224,7 +237,7 @@ def main(argv: list[str]) -> int:
         print(f"FAIL: {line}")
     print("CVE check passed." if result.ok else f"CVE check failed: {len(result.failures)} problem(s).")
     if args.summary:
-        args.summary.write_text(summary(result), encoding="utf-8")
+        args.summary.write_text(summary(result, warnings), encoding="utf-8")
     return 0 if result.ok else 1
 
 
