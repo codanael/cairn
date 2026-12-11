@@ -198,3 +198,39 @@ def test_bad_archives_and_addresses_are_refused(site: tuple[type[RedHat], mirror
         out.writestr("cve-2026-0002.json", b" " * (feeds.MAX_REDHAT_DOC + 1))
     found = list(feeds.redhat_documents("x.zip", buffer.getvalue()))
     assert [type(f).__name__ for f in found] == ["tuple", "Bad"]
+
+
+def test_member_names_large_documents_and_skipped_members_are_bounded(
+    site: tuple[type[RedHat], mirror.Upstream], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api, up = site
+    target = mirror.FolderTarget(tmp_path)
+    small = vex("CVE-2026-0009", "2026-12-01T00:00:00+00:00")
+    # Member names that climb out or are absolute give only the CVE name of the zip member; a document too large is
+    # left out; a member that is not a document is not written.
+    api.files["csaf_vex_2026-12-09.tar.zst"] = archive({
+        "../../etc/2026/cve-2026-0007.json": vex("CVE-2026-0007", "2026-12-01T00:00:00+00:00"),
+        "/abs/2026/cve-2026-0008.json": vex("CVE-2026-0008", "2026-12-01T00:00:00+00:00"),
+        "2026/cve-2026-0009.json": small,
+        "2026/cve-2026-0010.json": b" " * (len(small) + 100),
+    })  # fmt: skip
+    monkeypatch.setattr(feeds, "MAX_REDHAT_DOC", len(small) + 50)
+    # In the changes, a document too large is left out too: the run goes on.
+    api.files["changes.csv"] = (b'"2026/cve-2026-0001.json","2026-12-09T12:00:00+00:00"\n'
+                                b'"2026/cve-2026-0011.json","2026-12-09T12:00:00+00:00"\n')  # fmt: skip
+    api.files["2026/cve-2026-0011.json"] = b" " * (len(small) + 100)
+    mirror.mirror_redhat(target, up, now=START)
+    found = manifest(tmp_path)
+    names = sorted(
+        info.filename for ref in found.files for info in zipfile.ZipFile(tmp_path / "redhat-vex" / ref.path).infolist()
+    )
+    assert names == ["cve-2026-0001.json", "cve-2026-0007.json", "cve-2026-0008.json", "cve-2026-0009.json"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["redhat-vex"]
+    # Members that are not documents count towards the unpacked limit: a bomb of other files stops the run.
+    api.files["csaf_vex_2026-12-09.tar.zst"] = archive(
+        {"2026/padding.bin": b"\0" * 4096, "2026/cve-2026-0009.json": small}
+    )
+    monkeypatch.setattr(mirror, "REDHAT_MAX_UNPACKED", 4000)
+    with pytest.raises(feeds.FeedError, match="unpacks to more than 4000 bytes"):
+        mirror.mirror_redhat(target, up, full=True, now=START + timedelta(hours=1))
+    assert manifest(tmp_path) == found

@@ -46,8 +46,9 @@ exit code is 1 when one failed.
   archive are added. Then at each run, the documents changed or deleted since the last run (from 15 minutes before
   it), fetched one by one into zips (`rh-mod-<time>-<n>-<sha256 prefix>.zip`) added to the end of the manifest; a
   deleted document is written as `{"cairn_deleted": {"id": "CVE-...", "time": "..."}}`, which the import reads as
-  withdrawn. A full set again replaces them all after 30 days, after 1,000 runs, when more than 20,000 documents
-  changed since the last run, or with `--redhat-full`. A run that fails deletes the files it wrote.
+  withdrawn. A document larger than `feeds.MAX_REDHAT_DOC` is left out (logged), in the archive as in the changes. A
+  full set again replaces them all after 30 days, after 1,000 runs, when more than 20,000 documents changed since the
+  last run, or with `--redhat-full`. A run that fails deletes the files it wrote.
 
 Files that left the manifest are deleted one run later (the manifest lists them as `retired`), so an import that read
 the previous manifest still finds its files. `index` writes the manifest of a folder filled by hand.
@@ -68,7 +69,6 @@ import urllib.parse
 import zipfile
 import zlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from compression import zstd
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -562,6 +562,9 @@ def _redhat_full_set(http: feeds.Http, base: str, name: str, target: Target, sta
                      written: list[str]) -> list[feeds.FileRef]:  # fmt: skip
     """The archive `name` cut into at most BUCKETS zips by the sha256 of the document name, read as a stream, one
     document at a time; each zip is written to the mirror (its name in `written`)."""
+    # Imported here: a Python built without zstd still mirrors the other feeds.
+    from compression import zstd  # noqa: PLC0415
+
     refs: list[feeds.FileRef] = []
     with tempfile.TemporaryDirectory() as work:
         download = Path(work) / "archive.tar.zst"
@@ -573,15 +576,18 @@ def _redhat_full_set(http: feeds.Http, base: str, name: str, target: Target, sta
         try:
             with zstd.open(download, "rb") as raw, tarfile.open(fileobj=raw, mode="r|") as archive:
                 for member in archive:
+                    if not member.isfile():
+                        continue
+                    # Every file counts, read or not: the stream unpacks the members it skips too.
+                    unpacked += member.size
+                    if unpacked > REDHAT_MAX_UNPACKED:
+                        raise feeds.FeedError(f"redhat: the archive unpacks to more than {REDHAT_MAX_UNPACKED} bytes")
                     found = _REDHAT_MEMBER.search(member.name)
-                    if not member.isfile() or found is None:
+                    if found is None:
                         continue
                     if member.size > feeds.MAX_REDHAT_DOC:
                         log.warning("Red Hat document left out: too large", extra={"document": found[1]})
                         continue
-                    unpacked += member.size
-                    if unpacked > REDHAT_MAX_UNPACKED:
-                        raise feeds.FeedError(f"redhat: the archive unpacks to more than {REDHAT_MAX_UNPACKED} bytes")
                     handle = archive.extractfile(member)
                     if handle is None:
                         continue
@@ -642,7 +648,11 @@ def _redhat_window(http: feeds.Http, base: str, changes: Sequence[_RedHatChange]
             data = json.dumps({"cairn_deleted": {"id": cve, "time": change.when.isoformat()}}).encode()
         else:
             name = f"{found[2]}.json"
-            fetched = http.get(f"{base}/{change.path}", feeds.MAX_REDHAT_DOC)
+            try:
+                fetched = http.get(f"{base}/{change.path}", feeds.MAX_REDHAT_DOC)
+            except feeds.TooLarge:  # left out, as in a full set: one document must not stop the feed
+                log.warning("Red Hat document left out: too large", extra={"document": found[2]})
+                continue
             if fetched is None:  # deleted since the list was read: the next run sees it in deletions.csv
                 log.warning("Red Hat document not there", extra={"document": found[2]})
                 continue

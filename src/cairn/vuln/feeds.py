@@ -78,6 +78,10 @@ class FeedError(RuntimeError):
     The message names the file, never a token or a part of an answer."""
 
 
+class TooLarge(FeedError):
+    """An answer of Http.get is larger than its limit."""
+
+
 @dataclass(frozen=True)
 class Bad:
     """A document that cannot be read: its key (an id, a file, a line) and why, in words."""
@@ -335,13 +339,13 @@ class Http:
                     raise FeedError(f"{where} answered {reply.status}")
                 size = reply.headers.get("Content-Length")
                 if size is not None and size.isdigit() and int(size) > limit:
-                    raise FeedError(f"{where} is larger than {limit} bytes")
+                    raise TooLarge(f"{where} is larger than {limit} bytes")
                 chunks: list[bytes] = []
                 total = 0
                 while chunk := reply.read1(1024**2):
                     total += len(chunk)
                     if total > limit:
-                        raise FeedError(f"{where} is larger than {limit} bytes")
+                        raise TooLarge(f"{where} is larger than {limit} bytes")
                     if time.monotonic() > deadline:
                         raise FeedError(f"{where} did not answer within {self.timeout:g} seconds")
                     if sink is not None:

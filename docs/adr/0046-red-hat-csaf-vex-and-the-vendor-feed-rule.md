@@ -18,12 +18,15 @@ SECURITY DEFINER function.
 
 ## Decision
 
-- **The mirror** (folder `redhat-vex`, ADR 0039 layout). We assume the
-  layout Red Hat documents at
-  `https://security.access.redhat.com/data/csaf/v2/vex/`:
-  `archive_latest.txt` names the archive of every document
-  (`csaf_vex_<day>.tar.zst`); `changes.csv` and `deletions.csv` list
-  `"<year>/cve-<id>.json","<time>"`; each document is at its path. The
+- **The mirror** (folder `redhat-vex`, ADR 0039 layout). The layout of
+  `https://security.access.redhat.com/data/csaf/v2/vex/` (checked on
+  2026-12-11 against the site and the Red Hat Security Data Changelog,
+  https://access.redhat.com/articles/5554431): `archive_latest.txt` holds
+  one line, the name of the weekly archive of every document
+  (`csaf_vex_<day>.tar.zst`, with `.asc` and `.sha256` beside it);
+  `changes.csv` and `deletions.csv` have no header and one line per file,
+  `"<year>/cve-<id>.json","<time>"` (ISO 8601, `+00:00`), newest first;
+  each document is at its path, in one folder per year. The
   mirror job reads the archive as a stream (`compression.zstd` and
   `tarfile` of Python 3.14, one document at a time) into at most 256 zips by
   the hash of the name, then adds the documents changed or deleted since
@@ -79,6 +82,19 @@ SECURITY DEFINER function.
   `openssl-libs`). An installed binary package of an unfixed CVE is then
   not matched. A later step can match by the source rpm (the purl qualifier
   `upstream`).
+- Several fixed versions of one rpm name in one stream give one range
+  "before" each, so a version is affected below the highest of them. This
+  happens with the module streams of RHEL 8 (`postgresql:12` and
+  `postgresql:15` both fixed in `rhel-8`): an up to date package of the
+  older module stream stays affected (the safe side) until matching knows
+  the module of a package (its modularity label).
+- Since June 2026 Red Hat removes the documents of CVEs that affect none of
+  its products (they go to `deletions.csv`): they are loaded as withdrawn,
+  so their "not affected" statements go away; a CVE that no other feed
+  names is then marked withdrawn, which for Red Hat only means "no
+  statement".
+- A document larger than 32 MiB is left out of the mirror (logged); the
+  largest seen in 2023 is about 6 MB.
 - If the Red Hat feed is off, Red Hat rpms get no match at all from other
   feeds. The Feeds page shows the feed off.
 - An rpm whose epoch was raised because its version went back is compared
