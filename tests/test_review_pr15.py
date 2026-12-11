@@ -22,8 +22,8 @@ from cairn import migrate
 from cairn.app import create_app
 from cairn.config import ConfigError, Settings
 from http_client import Reply, call
+from plan_work import blocks
 from test_cmdb import as_dict, link, make, scalar, with_app
-from timing import fastest_ms
 
 ROOT = Path(__file__).resolve().parent.parent
 Api = Callable[..., Awaitable[Reply]]
@@ -172,7 +172,9 @@ def test_ac11_the_direction_is_data_a_rule_override_not_code(database: str) -> N
 # --- AC12: each CI is visited once ------------------------------------------------------------
 
 
-MESH_MS = 200  # a walk of every path (about 10^250 of them) would never end
+# Pages read by the walk: about 490,000 (once per CI, 2026-12-11). A walk of every path (about 10^250 of them) would
+# never end. The limit leaves room for plan changes, not for a different algorithm.
+MESH_BLOCKS = 1_500_000
 
 
 def test_ac12_a_dense_mesh_of_hosts_is_walked_once_per_ci(database: str) -> None:
@@ -216,7 +218,8 @@ def test_ac12_a_dense_mesh_of_hosts_is_walked_once_per_ci(database: str) -> None
         host1 = conn.execute("select id from cmdb.ci where name = 'host1'").fetchone()
         assert host1 is not None
         statement = "select i.ci_id, i.depth, i.severity from cmdb.impacted_by_set(array[%s::uuid], 10) i"  # noqa: S608
-        rows, elapsed_ms = fastest_ms(lambda: conn.execute(statement.encode(), (host1[0],)).fetchall(), MESH_MS)
+        rows = conn.execute(statement.encode(), (host1[0],)).fetchall()
+        work = blocks(conn, statement.encode(), (host1[0],))
     by_severity: dict[str, int] = {}
     for _, depth, severity in rows:
         by_severity[severity] = by_severity.get(severity, 0) + 1
@@ -224,7 +227,7 @@ def test_ac12_a_dense_mesh_of_hosts_is_walked_once_per_ci(database: str) -> None
     assert len(rows) == len({r[0] for r in rows}) == (hosts - 1) + hosts + 1  # hosts, instances, the application
     # host1 down: its instance is down; every other host and instance, and the application, degraded
     assert by_severity == {"down": 1, "degraded": 2 * (hosts - 1) + 1}
-    assert elapsed_ms < MESH_MS, elapsed_ms
+    assert work < MESH_BLOCKS, work
 
 
 # --- AC13: deleting a CI deletes its relationships --------------------------------------------
