@@ -245,6 +245,21 @@ indexes on `software_item (package_id, package_version_id)` and `list_ci
 (ci_id)`: about 20 ms and 200 ms on that list. Every reader joins
 `cmdb.ci` as the caller.
 
+Matching (`vuln.run_match`, ADR 0042) is set-based, in one transaction, on
+work tables of the dirty packages and items. `tests/test_vuln_match_scale.py`
+builds 2,000 hosts with 100,000 installs of 50,000 versions and 2 million
+ranges: the full match opens 200,000 exposures in about 9 seconds on
+PostgreSQL 16, the full check (nothing to change) takes about 5, one new
+SBOM is matched in 0.1 second, the daily snapshot takes 0.5. New exposures
+are written with `on conflict ... do nothing` on the partial unique index of
+the open ones: an anti-join on the table being filled, with its empty
+statistics, took 4 minutes. The vulnerabilities of an item
+(`vuln.ci_vulnerabilities_json`) read the exposures item by item (a lateral
+sub-query kept apart with `offset 0`) and turn JIT off: with the 1,000 rows
+the planner assumes for the walk, it compiled this 0.1 second read for 0.5
+second. Set `CAIRN_VULN_MATCH_EXPLAIN` to a file name to keep the times and
+plans.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

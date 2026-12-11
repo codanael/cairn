@@ -1,5 +1,6 @@
-"""Job kinds of the vuln module (ADR 0039): `vuln.feed_import` imports the feeds from the mirror; `vuln.check_feeds`
-notes the feeds with no successful import for a while.
+"""Job kinds of the vuln module (ADR 0039, ADR 0042): `vuln.feed_import` imports the feeds from the mirror;
+`vuln.check_feeds` notes the feeds with no successful import for a while; `vuln.match` matches the versions of the
+estate with the feeds and opens and closes the exposures of items; `vuln.snapshot` writes the daily counts of exposures.
 
 `vuln.feed_import` (payload: `feed`, optional, the code of one feed; else every feed that is on) reads, for each feed,
 the manifest of its folder in the mirror, asks the database which files it has not applied yet, and applies them in
@@ -19,7 +20,7 @@ import contextlib
 import logging
 import re
 from collections.abc import Awaitable, Callable, Iterator, Mapping
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -207,3 +208,40 @@ async def check_feeds(ctx: JobContext, payload: Payload) -> Result:
     if found.get("stale"):
         log.warning("vulnerability feeds without a recent import", extra={"feeds": found.get("feeds")})
     return dict(found)
+
+
+@register("vuln.match")
+async def match(ctx: JobContext, payload: Payload) -> Result:
+    """Match what changed (`vuln.dirty`), or with `full` (payload) every version and item: the weekly check, whose
+    counts of changes should be zero. Changes of software lists and imports of feeds queue this job; at most one waits
+    at a time (ADR 0042)."""
+    full = payload.get("full", False)
+    if not isinstance(full, bool):
+        raise ValueError("`full` must be true or false")
+    await ctx.fetch("vuln start match", store.START_MATCH)
+    found = await ctx.fetch("vuln run match", store.RUN_MATCH, {"full": full})
+    if not isinstance(found, dict):
+        return {}
+    changes = {k: v for k, v in found.items() if k in ("versions_changed", "opened", "closed", "updated")}
+    if full and any(isinstance(v, int) and v > 0 for v in changes.values()):
+        log.warning("the full match changed matches or exposures", extra=changes)
+    log.info("match ended", extra={k: v for k, v in found.items() if isinstance(v, int)})
+    return dict(found)
+
+
+@register("vuln.snapshot")
+async def snapshot(ctx: JobContext, payload: Payload) -> Result:
+    """Write the daily counts of exposures of `day` (payload, `YYYY-MM-DD`, UTC); by default the day that just
+    ended."""
+    day = payload.get("day")
+    if day is None:
+        when = datetime.now(UTC).date() - timedelta(days=1)
+    elif isinstance(day, str):
+        try:
+            when = date.fromisoformat(day)
+        except ValueError:
+            raise ValueError("`day` must be a date, YYYY-MM-DD") from None
+    else:
+        raise ValueError("`day` must be a date, YYYY-MM-DD")
+    rows = await ctx.fetch("vuln snapshot", store.SNAPSHOT, {"day": when})
+    return {"day": when.isoformat(), "rows": rows if isinstance(rows, int) else 0}

@@ -77,6 +77,14 @@ statements of affected packages and version ranges, replaced when its
 document changes, so feeds that disagree are all kept
 ([ADR 0039](adr/0039-feed-mirror-layout-and-incremental-import.md)).
 
+Matching is done **per distinct version**, not per install: the answer of
+each feed for each version of the estate is kept (affected, to check, or
+not affected; a version or range that cannot be compared is never safe). An
+**exposure** is a period in which an item has a vulnerability: it opens and
+closes with a reason, so its history is never lost, and the reasons are
+read from the lists and the matches, not stored twice
+([ADR 0042](adr/0042-matching-per-version-exposures-per-item.md)).
+
 ## People and organizations
 
 Organizations, teams and people are not CIs. They live in the `party`

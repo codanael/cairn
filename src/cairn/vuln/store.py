@@ -1,4 +1,4 @@
-"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0044): one named statement per operation.
+"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0046): one named statement per operation.
 
 The logic lives in the database functions; they run as the caller, inside the session of `cairn.cmdb.api.session`, so
 the rights, the write scope and row level security apply. Each statement returns one JSON document.
@@ -56,3 +56,20 @@ FEED_IMPORTS = "select vuln.imports_json(%(feed)s, %(limit)s::int)"
 
 # Null when there is no such feed; CMD03 for a caller who is not an administrator.
 SET_FEED = "select vuln.set_feed(%(code)s, %(enabled)s)"
+
+# --- Matching and exposures (migration 0046) -------------------------------------------------------------------------
+
+# The job vuln.match: first turn off the flag of the queue (its own transaction), then match, as the owner.
+START_MATCH = "select vuln.start_match()"
+
+# `{packages, versions_changed, items, opened, closed, updated}`.
+RUN_MATCH = "select vuln.run_match(%(full)s::boolean)"
+
+# The daily counts of one day (UTC); returns how many rows.
+SNAPSHOT = "select vuln.snapshot(%(day)s::date)"
+
+# Null when the caller may not read the item.
+CI_VULNERABILITIES = (
+    "select vuln.ci_vulnerabilities_json(%(ci)s::uuid, %(dependencies)s::boolean, %(state)s, %(limit)s::int,"
+    " %(offset)s::int)"
+)

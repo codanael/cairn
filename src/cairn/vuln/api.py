@@ -1,5 +1,6 @@
 """Public interface of the vuln module: the software lists of items and the SBOM upload (step 2, ADR 0038), and the
-vulnerability feeds (step 3, ADR 0039: `GET /feeds`, `GET /feeds/imports`, `PATCH /feeds/{code}`).
+vulnerability feeds (step 3, ADR 0039: `GET /feeds`, `GET /feeds/imports`, `PATCH /feeds/{code}`), and the
+vulnerabilities of an item (step 4, ADR 0042: `GET /cis/{ci_id}/vulnerabilities`).
 
 An SBOM (CycloneDX JSON, 1.4 to 1.6) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
 document as the payload of one record and loads its components as the software list of the item. Push and connector
@@ -9,7 +10,7 @@ items the caller reads. Documents are data of the caller: they never go into log
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
@@ -397,3 +398,113 @@ async def update_feed(
     async with session(request, change) as s:
         row = await s.fetch("update feed", store.SET_FEED, {"code": code, "enabled": body.enabled})
     return Feed.model_validate(_or_404(row, "feed not found"))
+
+
+# --- Vulnerabilities of an item (step 4, ADR 0042) --------------------------------------------------------------------
+
+Severity = Literal["critical", "high", "medium", "low", "none"]
+
+
+class VulnerabilityInfo(BaseModel):
+    code: str = Field(description="The CVE id, or the id of an advisory that has no CVE")
+    summary: str | None
+    severity: Severity | None
+    cvss_score: float | None = Field(description="The CVSS 3.x base score; null for a CVSS 4.0 vector or none")
+    cvss_vector: str | None
+    published: datetime | None
+    withdrawn: bool
+    kev_added: date | None = Field(description="Added to the CISA list of known exploited vulnerabilities on this day")
+    kev_due: date | None
+    kev_ransomware: bool | None
+    epss_score: float | None = Field(description="The probability of exploitation in the next 30 days (FIRST EPSS)")
+    epss_percentile: float | None
+
+
+class ExposureReason(BaseModel):
+    """A version on a list of the item that a feed names."""
+
+    purl: str
+    version: str | None = Field(description="Null when the list gives the package with no version")
+    result: Literal["affected", "to_check"]
+    feed: str
+    fixed_version: str | None = Field(description="The first fixed version, when the feed gives it")
+    exact: bool
+    list_id: int
+    source: str
+    source_label: str
+
+
+class ExposureItem(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_code: str
+    class_label: str
+    organization_id: uuid.UUID
+    organization_name: str | None
+    criticality: Criticality | None
+
+
+class Exposure(BaseModel):
+    """A period in which an item has a vulnerability."""
+
+    id: int
+    ci: ExposureItem
+    depth: int = Field(description="0: the item itself; else how many steps of its dependencies away")
+    vulnerability: VulnerabilityInfo
+    opened_at: datetime
+    closed_at: datetime | None
+    close_reason: Literal["fixed", "removed", "item_gone", "feed", "list_gone"] | None
+    to_check: bool = Field(description="The version cannot be compared with the feed: check it, it is not safe")
+    exact: bool = Field(description="False when every reason is a less exact match")
+    reasons: list[ExposureReason] = Field(description="While it is open: the versions that make it")
+
+
+class FeedDate(BaseModel):
+    code: str
+    label: str
+    data_date: datetime | None = Field(description="The date of the data of its last successful import")
+
+
+class CiVulnerabilities(BaseModel):
+    """The vulnerabilities of one item, and with `include=dependencies` of what it depends on."""
+
+    ci_id: uuid.UUID
+    dependencies: bool
+    state: Literal["open", "closed", "all"]
+    hidden_dependencies: int = Field(
+        description="Items it depends on that belong to organizations you may not read: counted, never read"
+    )
+    open: int = Field(description="Open exposures in the answer (all pages)")
+    to_check: int = Field(description="Of them, exposures to check")
+    total: int
+    limit: int
+    offset: int
+    feeds: list[FeedDate]
+    items: list[Exposure]
+
+
+@router.get(
+    "/cis/{ci_id}/vulnerabilities",
+    operation_id="ci_vulnerabilities",
+    tags=["vulnerabilities"],
+    responses={404: {"description": _NO_ITEM}},
+)
+async def ci_vulnerabilities(
+    ci_id: uuid.UUID,
+    request: Request,
+    include: Annotated[
+        Literal["dependencies"] | None,
+        Query(description="`dependencies`: also the vulnerabilities of the items this one depends on"),
+    ] = None,
+    state: Annotated[Literal["open", "closed", "all"], Query(description="Open or closed exposures, or all")] = "open",
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> CiVulnerabilities:
+    """The vulnerabilities of the item: its exposures, known exploited first, then by EPSS and CVSS score, each with
+    the versions that make it and the first fixed version. With `include=dependencies`, also those of the items it
+    depends on that you may read; the others are only counted."""
+    params = {"ci": ci_id, "dependencies": include == "dependencies", "state": state, "limit": limit,
+              "offset": offset}  # fmt: skip
+    async with session(request) as s:
+        row = await s.fetch("item vulnerabilities", store.CI_VULNERABILITIES, params)
+    return CiVulnerabilities.model_validate(_or_404(row, "configuration item not found"))
