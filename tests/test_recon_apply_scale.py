@@ -29,8 +29,9 @@ from cairn import demo, migrate
 from test_recon_match import process
 from test_recon_match_scale import RECORDS, SETUP
 
-# Timed against limits: under pytest-xdist the scale tests share one worker, so they never compete with each other.
-pytestmark = pytest.mark.xdist_group("scale")
+# The longest test (minutes): a worker of its own under pytest-xdist, started first (tests/conftest.py), so the
+# rest of the suite runs beside it. Its limit (30 minutes) leaves room for the other tests that share the CPUs.
+pytestmark = pytest.mark.xdist_group("scale_apply")
 
 LIMIT_S = 30 * 60.0
 
