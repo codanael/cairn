@@ -200,7 +200,14 @@ export class SavedSearches {
         }
       </p>
       @if (q.needs_fix) {
-        <p class="message error" role="alert">This search needs a fix: {{ q.problem }}. Edit the filter, then save it again.</p>
+        <p class="message error" role="alert">
+          This search needs a fix: {{ q.problem }}.
+          @if (q.may_change) {
+            Edit the filter, then use "Save the filter into the saved search".
+          } @else {
+            Ask its owner to fix it.
+          }
+        </p>
       }
       @if (actionError(); as e) {
         <p class="message error" role="alert">{{ e }}</p>
@@ -346,7 +353,8 @@ export class SavedSearch {
 
   protected readonly editParams = computed(() => {
     const q = this.saved();
-    return q ? { [QUERY_PARAM]: toAddress(q.query) } : {};
+    // The owner (or an administrator) saves the edited filter back into this search: `saved` names it.
+    return q ? { [QUERY_PARAM]: toAddress(q.query), saved: q.may_change ? q.code : null } : {};
   });
 
   constructor() {

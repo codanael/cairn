@@ -137,6 +137,18 @@ def test_e2e_a_search_that_names_a_deleted_attribute_needs_a_fix(page: Page, dem
     row.get_by_role("link", name="Slot A1").click()
     expect(page.get_by_role("alert").first).to_contain_text("This search needs a fix")
     expect(page.get_by_role("alert").first).to_contain_text("gone_slot")
+    # The owner edits the filter and saves it back into the same search: the code (the export address) stays.
+    edit = page.get_by_role("link", name="Edit the filter")
+    assert "saved=slot-a1" in (edit.get_attribute("href") or "")
+    page.goto(f"/ui/search?query={quote(json.dumps(QUERY, separators=(',', ':')))}&saved=slot-a1")
+    expect(page.get_by_text(re.compile(r"Showing 1–\d+ of \d+"))).to_be_visible()
+    page.get_by_role("button", name="Save the filter into the saved search").click()
+    page.get_by_role("status").get_by_role("link", name="Slot A1").click()
+    expect(page).to_have_url(re.compile(r"/ui/saved-searches/slot-a1$"))
+    expect(page.get_by_text("This search needs a fix")).to_have_count(0)
+    expect(page.get_by_text(re.compile(r"Showing 1–\d+ of \d+"))).to_be_visible()
+    with psycopg.connect(demo_database) as conn:
+        assert conn.execute(b"select query from reporting.saved_query where code = 'slot-a1'").fetchone() == (QUERY,)
     with psycopg.connect(demo_database) as conn:
         conn.execute(b"select cmdb.begin_change('e2e')")
         conn.execute(b"delete from reporting.saved_query where code = 'slot-a1'")

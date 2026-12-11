@@ -163,6 +163,8 @@ describe('saved searches', () => {
     expect(el.textContent).toContain('/saved-queries/linux/export?format=csv');
     const edit = [...el.querySelectorAll('a')].find((a) => a.textContent === 'Edit the filter') as HTMLAnchorElement;
     expect(decodeURIComponent(edit.href)).toContain(`query=${toAddress({ v: 1, class: 'server' } as SearchQuery)}`);
+    // The owner gets the filter back with the code, to save it into the same search.
+    expect(edit.href).toContain('saved=linux');
     button(el, 'Download').click();
     await settled(harness.fixture);
     expect(fake.calls).toContainEqual(['export', 'linux', { format: 'csv' }]);
@@ -205,6 +207,8 @@ describe('saved searches', () => {
     const { el, harness } = await open('/saved-searches/theirs', fake);
     expect(el.textContent).not.toContain('Delete this search');
     expect(el.textContent).toContain('Everyone');
+    const edit = [...el.querySelectorAll('a')].find((x) => x.textContent === 'Edit the filter') as HTMLAnchorElement;
+    expect(edit.href).not.toContain('saved=');
     button(el, 'Save a copy').click();
     await settled(harness.fixture);
     expect(fake.calls).toContainEqual(['save', { name: 'Copy of Theirs', description: null, query: { v: 1, class: 'server' }, visibility: 'private' }, { actor: '' }]);

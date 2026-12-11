@@ -80,7 +80,9 @@ API calls keeps them as writes.
   the write that stops sharing or deletes it), each visible as the search
   was in that version. Written by the trigger as the caller: the insert
   policy allows versions of the caller's own searches in the caller's own
-  change set only. No SECURITY DEFINER function.
+  change set, from inside a trigger only (`pg_trigger_depth() > 0`, as
+  `catalog.history`): a plain insert cannot forge a version. No SECURITY
+  DEFINER function.
 
 ### Codes
 

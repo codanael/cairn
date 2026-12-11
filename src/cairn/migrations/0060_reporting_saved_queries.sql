@@ -204,7 +204,7 @@ create trigger saved_query_0_rules before insert or update or delete on saved_qu
 
 -- A version of a shared search: each write while it is shared, and the write that stops sharing it or deletes it.
 -- Written as the caller (no SECURITY DEFINER): the insert policy of `history` lets a scoped caller write versions of
--- their own searches in their own change set only.
+-- their own searches in their own change set, and only from inside a trigger.
 create function reporting.trg_saved_query_history() returns trigger
 language plpgsql as $$
 declare
@@ -272,8 +272,12 @@ alter table history enable row level security;
 create policy history_read on history for select to cairn_scoped
     using (owner = (select reporting.caller()) or visibility = 'everyone'
            or (visibility = 'organization' and org_id = any ((select rights.read_orgs())::uuid[])));
+-- A version only from inside a trigger (trg_saved_query_history), for the caller's own search, in the change set of
+-- this transaction: a plain `insert into reporting.history` of a scoped caller is refused (as catalog.history).
 create policy history_add on history for insert to cairn_scoped
-    with check (owner = (select reporting.caller()) and change_set_id = (select cmdb.current_change_set()));
+    with check (pg_trigger_depth() > 0
+                and owner = (select reporting.caller())
+                and change_set_id = (select cmdb.current_change_set()));
 
 grant select, insert, update, delete on saved_query, favourite to cairn_scoped;
 grant select, insert on history to cairn_scoped;

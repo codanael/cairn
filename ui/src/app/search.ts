@@ -1230,7 +1230,8 @@ export class Search {
     if (text.length > MAX_ADDRESS_LENGTH) {
       this.tooLong.set(true);
       this.applied.set(query);
-      await this.router.navigate([], { relativeTo: this.route, queryParams: { [QUERY_PARAM]: null, offset: null } });
+      // `merge` keeps the other parameters of the address, such as `saved` (the saved search whose filter is edited).
+      await this.router.navigate([], { relativeTo: this.route, queryParams: { [QUERY_PARAM]: null, offset: null }, queryParamsHandling: 'merge' });
       void this.run(query, 0);
       return;
     }
@@ -1242,7 +1243,7 @@ export class Search {
       return;
     }
     this.own = text;
-    await this.router.navigate([], { relativeTo: this.route, queryParams: { [QUERY_PARAM]: empty ? null : text, offset: null } });
+    await this.router.navigate([], { relativeTo: this.route, queryParams: { [QUERY_PARAM]: empty ? null : text, offset: null }, queryParamsHandling: 'merge' });
   }
 
   /** A new address: read its query into the form when it differs, and search. */

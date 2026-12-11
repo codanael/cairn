@@ -1,5 +1,6 @@
 import { Component, inject, input, model, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SavedQuery, SearchQuery } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
@@ -104,7 +105,11 @@ export function saveRefusal(e: unknown): string {
   return 'The search could not be saved.';
 }
 
-/** "Save this search" on the search page: a name, a description and who sees it. */
+/**
+ * "Save this search" on the search page: a name, a description and who sees it. Opened from the page of a saved search
+ * ("Edit the filter", the address holds `saved=<code>`), it also offers to save the filter into that search: its code,
+ * and so the address of its export, stay the same.
+ */
 @Component({
   selector: 'app-save-search',
   imports: [RouterLink, ShareFields],
@@ -115,6 +120,12 @@ export function saveRefusal(e: unknown): string {
   `,
   template: `
     <div class="save">
+      @if (replacing(); as code) {
+        <button type="button" (click)="update(code)" [disabled]="saving()">Save the filter into the saved search</button>
+        @if (updateError(); as e) {
+          <p class="message error" role="alert">{{ e }}</p>
+        }
+      }
       <button type="button" (click)="toggle()" [attr.aria-expanded]="open()" aria-controls="s-save">Save this search</button>
       @if (open()) {
         <form id="s-save" aria-label="Save this search" (submit)="$event.preventDefault(); save()">
@@ -148,6 +159,10 @@ export class SaveSearch {
   /** The search to save: the one the page ran. */
   readonly query = input.required<SearchQuery>();
 
+  /** The code of the saved search whose filter is edited here, from the address; null for a new search. */
+  protected readonly replacing = signal<string | null>(null);
+  protected readonly updateError = signal<string | null>(null);
+
   protected readonly open = signal(false);
   protected readonly name = signal('');
   protected readonly description = signal('');
@@ -156,6 +171,29 @@ export class SaveSearch {
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly saved = signal<SavedQuery | null>(null);
+
+  constructor() {
+    inject(ActivatedRoute)
+      .queryParamMap.pipe(takeUntilDestroyed())
+      .subscribe((params) => this.replacing.set(params.get('saved') || null));
+  }
+
+  /** Save the filter that ran into the saved search of the address. */
+  protected async update(code: string): Promise<void> {
+    if (this.saving()) {
+      return;
+    }
+    this.saving.set(true);
+    this.updateError.set(null);
+    this.saved.set(null);
+    try {
+      this.saved.set(await this.savedApi.update(code, { query: this.query() }, { actor: this.author.name() }));
+    } catch (e) {
+      this.updateError.set(saveRefusal(e));
+    } finally {
+      this.saving.set(false);
+    }
+  }
 
   protected toggle(): void {
     this.open.set(!this.open());

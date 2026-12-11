@@ -581,3 +581,141 @@ def test_fail_closed_cairn_scoped_without_a_scope_sees_no_saved_search(database:
         assert conn.execute(b"select count(*) from reporting.favourite").fetchone() == (0,)
         assert conn.execute(b"select count(*) from reporting.history").fetchone() == (1,)
         assert conn.execute(b"delete from reporting.saved_query").rowcount == 0
+
+
+# --- Review of step 6: the marks, the callers row level security lets through, forged versions ----------------------
+
+
+def test_only_the_writes_of_own_settings_and_the_export_by_url_carry_the_new_marks() -> None:
+    """`x-cairn-own-settings` opens a write to the read-only roles, and `x-cairn-logged-get` puts a GET in the log of
+    API calls. A route that carried the first by mistake would let a reader write; pin both lists, in the app and in the
+    committed OpenAPI file."""
+    from pathlib import Path
+
+    from cairn.auth.api import is_logged_get, is_own_settings
+
+    def routes(items: list[object]) -> Iterator[object]:
+        for item in items:
+            inner = getattr(item, "original_router", None) or item
+            if hasattr(inner, "routes"):
+                yield from routes(list(inner.routes))
+            else:
+                yield item
+
+    every = list(routes(list(create_app(Settings(database_url="postgresql://?host=/nonexistent")).routes)))
+    assert len(every) > 100
+
+    def marked(check: Callable[[object], bool]) -> set[tuple[str, str]]:
+        return {(m, str(getattr(r, "path", ""))) for r in every if check(r) for m in getattr(r, "methods", set())}
+
+    own = {
+        ("POST", "/saved-queries"),
+        ("PATCH", "/saved-queries/{code}"),
+        ("DELETE", "/saved-queries/{code}"),
+        ("PUT", "/saved-queries/{code}/favourite"),
+        ("DELETE", "/saved-queries/{code}/favourite"),
+    }
+    assert marked(is_own_settings) == own
+    assert marked(is_logged_get) == {("GET", "/saved-queries/{code}/export")}
+    spec = json.loads((Path(__file__).parent.parent / "openapi.json").read_text(encoding="utf-8"))
+
+    def in_spec(key: str) -> set[tuple[str, str]]:
+        return {
+            (method.upper(), path)
+            for path, item in spec["paths"].items()
+            for method, operation in item.items()
+            if isinstance(operation, dict) and operation.get(key) is True
+        }
+
+    assert in_spec("x-cairn-own-settings") == own
+    assert in_spec("x-cairn-logged-get") == {("GET", "/saved-queries/{code}/export")}
+    for check in (is_own_settings, is_logged_get):
+        assert not check(None) and not check(object())
+
+
+def test_callers_that_row_level_security_lets_through_see_only_their_own_private_searches(
+    database: str, key: TestKey
+) -> None:
+    """With read isolation off, a signed-in caller is not `cairn_scoped`: only the subject the API gives the read
+    functions hides the private searches of others. An administrator's list holds only theirs and the shared ones; an
+    administrator still opens and manages any search by its code."""
+    build(database, isolated=False)
+    alma = token(key, "alma", "product-owner")
+    rita = token(key, "rita", "rssi")
+    zelda = token(key, "zelda", "product-owner")
+    admin = token(key, "ada", "admin")
+
+    async def scenario(api: Api) -> None:
+        ok(await api("POST", "/saved-queries", token=zelda, body=_save("Zelda private")), 201)
+        ok(await api("PUT", "/saved-queries/zelda-private/favourite", token=zelda))
+        ok(await api("POST", "/saved-queries", token=alma, body=_save("Alma private")), 201)
+        ok(await api("POST", "/saved-queries", token=admin, body=_save("Ada private")), 201)
+        ok(await api("POST", "/saved-queries", token=admin, body=_save("For all", visibility="everyone")), 201)
+        for who in (alma, rita):
+            seen = codes(await api("GET", "/saved-queries", token=who))
+            assert "zelda-private" not in seen and "ada-private" not in seen and "for-all" in seen
+            assert "zelda-private" not in codes(await api("GET", "/saved-queries?favourites=true", token=who))
+            for method, path in (
+                ("GET", "/saved-queries/zelda-private"),
+                ("GET", "/saved-queries/zelda-private/items"),
+                ("GET", "/saved-queries/zelda-private/export"),
+                ("PUT", "/saved-queries/zelda-private/favourite"),
+                ("DELETE", "/saved-queries/zelda-private/favourite"),
+                ("DELETE", "/saved-queries/zelda-private"),
+            ):
+                assert (await api(method, path, token=who)).status == 404, (method, path)
+            refused = await api("PATCH", "/saved-queries/zelda-private", token=who, body={"name": "Mine now"})
+            assert refused.status == 404
+            # A search shared with everyone: read, starred, never changed by someone else.
+            assert (await api("PATCH", "/saved-queries/for-all", token=who, body={"name": "x"})).status == 403
+            assert (await api("DELETE", "/saved-queries/for-all", token=who)).status == 403
+        assert codes(await api("GET", "/saved-queries", token=alma)) == {"alma-private", "for-all"}
+        assert codes(await api("GET", "/saved-queries", token=admin)) == {"ada-private", "for-all"}
+        assert ok(await api("GET", "/saved-queries/zelda-private", token=admin))["may_change"] is True
+        ok(await api("PATCH", "/saved-queries/zelda-private", token=admin, body={"description": "checked"}))
+        # The star of zelda stays hers: nobody else's list shows it.
+        favourites = ok(await api("GET", "/saved-queries?favourites=true", token=zelda))
+        assert [as_dict(x)["code"] for x in favourites["items"]] == ["zelda-private"]  # type: ignore[union-attr]
+        assert ok(await api("GET", "/saved-queries?favourites=true", token=admin))["total"] == 0
+        # A read-only role keeps its search private, also with read isolation off.
+        ok(await api("POST", "/saved-queries", token=rita, body=_save("Rita private")), 201)
+        assert (
+            await api("PATCH", "/saved-queries/rita-private", token=rita, body={"visibility": "everyone"})
+        ).status == 403
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+    assert scalar(database, "select owner from reporting.saved_query where code = 'zelda-private'") == "sub-zelda"  # type: ignore[comparison-overlap]
+    assert scalar(database, "select description from reporting.saved_query where code = 'zelda-private'") == "checked"  # type: ignore[comparison-overlap]
+
+
+def test_a_scoped_caller_cannot_forge_a_version_of_a_shared_search(database: str, key: TestKey) -> None:
+    """A version of `reporting.history` comes only from the trigger: a plain insert as `cairn_scoped`, even with the
+    caller's own subject and change set, is refused, so nobody writes a false version of a search others read."""
+    e = build(database)
+    admin = token(key, "ada", "admin")
+    alma = token(key, "alma", "product-owner")
+
+    async def scenario(api: Api) -> None:
+        ok(await api("POST", "/saved-queries", token=admin, body=_save("For all", visibility="everyone")), 201)
+        retail = {"visibility": "organization", "organization_id": e.retail}
+        ok(await api("POST", "/saved-queries", token=alma, body=_save("Alma retail", **retail)), 201)
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+    before = scalar(database, "select count(*) from reporting.history")
+    for code in ("for-all", "alma-retail"):
+        with psycopg.connect(database) as conn:
+            _scoped(conn, "alma", "product-owner")
+            with pytest.raises(psycopg.Error) as refused:
+                conn.execute(
+                    b"insert into reporting.history (kind, code, row_version, op, change_set_id, owner, visibility, "
+                    b"snapshot) select 'saved_query', %s, 9, 'update', cmdb.current_change_set(), 'sub-alma', "
+                    b"'everyone', '{\"name\": \"forged\"}'",
+                    (code,),
+                )
+            assert refused.value.sqlstate == "42501", refused.value
+    # The trigger still writes the versions of the caller's own shared search.
+    with psycopg.connect(database) as conn:
+        _scoped(conn, "alma", "product-owner")
+        conn.execute(b"update reporting.saved_query set name = 'Alma retail 2' where code = 'alma-retail'")
+    assert scalar(database, "select count(*) from reporting.history") == before + 1  # type: ignore[operator]
+    assert scalar(database, "select count(*) from reporting.history where snapshot ->> 'name' = 'forged'") == 0  # type: ignore[comparison-overlap]

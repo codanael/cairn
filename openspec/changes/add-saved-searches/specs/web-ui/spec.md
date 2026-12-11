@@ -11,7 +11,10 @@ list the searches of the user and those shared with them, with the class,
 the owner, who sees it, a star and "Needs a fix". The page of a search
 SHALL show its items, a download, the address of the export by URL, "Edit
 the filter", a star, "Save a copy" for a search of someone else, and the
-settings and delete for its owner. The item list SHALL show the starred
+settings and delete for its owner. For its owner (or an administrator),
+"Edit the filter" SHALL open the search screen with the search named in
+the address, and the search screen SHALL offer to save the filter into
+that search, so its code and the address of its export stay the same. The item list SHALL show the starred
 searches under its search box ("My searches"), loaded after the list. The
 new pages SHALL load on first use and the first download SHALL stay under
 about 450 kB.

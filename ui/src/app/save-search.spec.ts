@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { FilterField, Metamodel, MyOrganizations, QueryCheck, SavedQuery, SavedQueryIn, SavedQueryList, SearchPage, SearchQuery } from './api';
+import { FilterField, Metamodel, MyOrganizations, QueryCheck, SavedQuery, SavedQueryIn, SavedQueryList, SavedQueryPatch, SearchPage, SearchQuery } from './api';
 import { ApiError, Change } from './api.service';
 import { MySearches } from './my-searches';
 import { SavedQueriesApi } from './saved-queries-api';
@@ -27,6 +28,7 @@ class FakeSearch implements Partial<SearchApi> {
 
 class FakeSaved implements Partial<SavedQueriesApi> {
   saves: [SavedQueryIn, Change][] = [];
+  updates: [string, SavedQueryPatch][] = [];
   error: ApiError | null = null;
   favourites: SavedQuery[] = [];
   save(body: SavedQueryIn, change: Change): Promise<SavedQuery> {
@@ -35,6 +37,13 @@ class FakeSaved implements Partial<SavedQueriesApi> {
       return Promise.reject(this.error);
     }
     return Promise.resolve({ code: 'db-servers', name: body.name } as SavedQuery);
+  }
+  update(code: string, body: SavedQueryPatch): Promise<SavedQuery> {
+    this.updates.push([code, body]);
+    if (this.error) {
+      return Promise.reject(this.error);
+    }
+    return Promise.resolve({ code, name: 'DB servers' } as SavedQuery);
   }
   list(): Promise<SavedQueryList> {
     return Promise.resolve({ total: this.favourites.length + 1, limit: 10, offset: 0, items: this.favourites });
@@ -50,11 +59,11 @@ class Api extends FakeApi {
   }
 }
 
-async function open(saved: FakeSaved) {
+async function open(saved: FakeSaved, more = '') {
   TestBed.configureTestingModule({
     providers: [...providers(new Api()), { provide: SearchApi, useValue: new FakeSearch() }, { provide: SavedQueriesApi, useValue: saved }],
   });
-  const harness = await RouterTestingHarness.create(`/search?query=${encodeURIComponent(toAddress(QUERY))}`);
+  const harness = await RouterTestingHarness.create(`/search?query=${encodeURIComponent(toAddress(QUERY))}${more}`);
   await settled(harness.fixture);
   return { harness, el: harness.routeNativeElement as HTMLElement };
 }
@@ -110,6 +119,40 @@ describe('"Save this search" on the search screen', () => {
     button(el, 'Save').click();
     await settled(harness.fixture);
     expect(el.querySelector('#s-save [role="alert"]')?.textContent).toBe('Only an administrator shares a search with everyone.');
+  });
+});
+
+describe('"Edit the filter" of a saved search, back on the search screen', () => {
+  it('saves the filter that ran into the saved search of the address, which keeps its code', async () => {
+    const saved = new FakeSaved();
+    const { el, harness } = await open(saved, '&saved=db-servers');
+    button(el, 'Save the filter into the saved search').click();
+    await settled(harness.fixture);
+    expect(saved.updates).toEqual([['db-servers', { query: QUERY }]]);
+    expect(saved.saves).toEqual([]);
+    const link = el.querySelector('[role="status"] a') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toContain('/saved-searches/db-servers');
+    saved.error = new ApiError(403, 'only the owner or an administrator changes a saved search');
+    button(el, 'Save the filter into the saved search').click();
+    await settled(harness.fixture);
+    expect(el.querySelector('[role="alert"]')?.textContent).toBe('Only the owner or an administrator changes a saved search.');
+  });
+
+  it('keeps the saved search in the address when the filter runs again', async () => {
+    const saved = new FakeSaved();
+    const { harness } = await open(saved, '&saved=db-servers');
+    const el = harness.routeNativeElement as HTMLElement;
+    type(el.querySelector('#s-text') as HTMLInputElement, 'web');
+    (el.querySelector('form[role="search"] button[type="submit"]') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    const url = decodeURIComponent(TestBed.inject(Router).url);
+    expect(url).toContain('"text":"web"');
+    expect(url).toContain('saved=db-servers');
+  });
+
+  it('offers no update without a saved search in the address', async () => {
+    const { el } = await open(new FakeSaved());
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('into the saved search'))).toBe(false);
   });
 });
 
