@@ -38,7 +38,8 @@ def test_the_pod_runs_the_start_script_and_stops_fast() -> None:
 
 
 def _wait_ready(bin_dir: Path, sockets: Path, port: int, server: subprocess.Popen[str]) -> None:
-    for _ in range(100):
+    # initdb syncs its files to disk: on a busy runner (tests in parallel) that can take a while.
+    for _ in range(1200):
         assert server.poll() is None, server.communicate()[0]
         ready = subprocess.run(
             [bin_dir / "pg_isready", "-h", str(sockets), "-p", str(port)], capture_output=True, check=False
@@ -106,5 +107,10 @@ def test_the_start_script_creates_the_database_once_then_keeps_it(postgres: Post
         finally:
             # What the preStop hook does.
             subprocess.run([bin_dir / "pg_ctl", "stop", "-D", str(data), "-m", "fast", "-w"], check=False)
-            log = server.communicate(timeout=30)[0]
+            try:
+                log = server.communicate(timeout=60)[0]
+            except subprocess.TimeoutExpired:
+                server.kill()
+                log = server.communicate()[0]
+                pytest.fail(f"PostgreSQL did not stop:\n{log}")
         assert ("creating a new cluster" in log) == (start == 1), log
