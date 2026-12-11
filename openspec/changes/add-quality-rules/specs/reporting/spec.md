@@ -77,7 +77,9 @@ broken with a plain message, keep its findings, and not stop the run.
 `GET /quality-rules`, `GET /quality-rules/{code}` and `GET
 /quality/summary` SHALL count only the items of the organizations the
 caller reads (policies on `quality_finding` and `quality_daily` for
-`cairn_scoped`). `GET /quality/runs` SHALL hold no count of items.
+`cairn_scoped`). `GET /quality/runs` and the result of the job (`GET
+/jobs`) SHALL hold no count of items. Only the run (the owner, with no
+caller and no change set) SHALL write the state of a rule.
 
 #### Scenario: AC7 unit A sees nothing of unit B
 

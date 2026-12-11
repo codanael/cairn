@@ -32,7 +32,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
-import cairn.reporting.jobs  # noqa: F401  (registers the job kind reporting.quality_run)
+import cairn.reporting.jobs  # registers the job kind reporting.quality_run
 from cairn import demo
 from cairn.config import Settings
 from cairn.jobs import store as jobs_store
@@ -518,9 +518,14 @@ def test_the_run_is_one_statement_per_rule_on_the_large_seed(postgres: Postgres)
         finally:
             telemetry.shutdown()
 
+    found = (
+        "select jsonb_build_array(count(*), coalesce(string_agg(xmin::text || ctid::text, ',' order by rule_id, ci_id),"
+        " '')) from reporting.quality_finding"
+    )
     started = time.perf_counter()
     db, result = asyncio.run(go())
     first = time.perf_counter() - started
+    after_first = scalar(url, found)
     started = time.perf_counter()
     db2, result2 = asyncio.run(go())
     second = time.perf_counter() - started
@@ -530,15 +535,167 @@ def test_the_run_is_one_statement_per_rule_on_the_large_seed(postgres: Postgres)
     assert len(db.names) == 2 + 2 * len(rules), db.names
     per_rule = {rules[r]: round(t * 1000) for r, t in db.times if r in rules}
     assert all(ms < RULE_MS for ms in per_rule.values()), per_rule
-    assert result2["added"] == 0 and result2["fixed"] == 0 and result2["errors"] == result["errors"]
+    # The second run wrote no finding (no row version changed); the job result holds no count of items.
+    assert scalar(url, found) == after_first and result2["rules"] == len(rules)
+    assert set(result) == {"run_id", "rules", "broken"}
     report = {
         "items": items[0] if items else None,
         "first_run_s": round(first, 2),
         "second_run_s": round(second, 2),
         "rule_ms_first_run": per_rule,
         "rule_ms_second_run": {rules[r]: round(t * 1000) for r, t in db2.times if r in rules},
-        "errors": result["errors"],
+        "findings": after_first[0] if isinstance(after_first, list) else None,
     }
     target = os.environ.get("CAIRN_QUALITY_TIMES")
     if target:
         Path(target).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
+# --- Review of step 7: the items checked, the bookkeeping of the run, the time limit, the job result -----------------
+
+# Rules whose scope and test hold the shapes where the paths of the two statements could differ: no `where` (null),
+# nested groups with `not` and `text`, a link test (with its own `where`) in the scope, a `not` around a link test.
+SHAPES: dict[str, tuple[dict[str, object], dict[str, object], str]] = {
+    "shape-no-where": (
+        {"v": 1, "class": "application", "where": None},
+        {"rel": "contains", "direction": "out"},
+        "valid",
+    ),
+    "shape-nested": (
+        {
+            "v": 1,
+            "text": "app",
+            "where": {
+                "or": [
+                    {
+                        "and": [
+                            {"field": "name", "op": "starts_with", "value": "alpha"},
+                            {"not": {"field": "name", "op": "eq", "value": "alpha-moved"}},
+                        ]
+                    },
+                    {"field": "name", "op": "contains", "value": "zeta"},
+                ]
+            },
+        },
+        {"not": {"rel": "depends_on", "direction": "out"}},
+        "valid",
+    ),
+    "shape-link-scope": (
+        {
+            "v": 1,
+            "where": {"rel": "runs_on", "direction": "out", "where": {"field": "name", "op": "eq", "value": "it-esx"}},
+        },
+        {"field": "name", "op": "starts_with", "value": "zeta"},
+        "errors",
+    ),
+}
+
+
+def _ids_of(conn: psycopg.Connection[tuple[object, ...]], query: dict[str, object]) -> set[str]:
+    """The items of a query by the engine's `ids` statement, run on its own (the query is its own $1)."""
+    row = conn.execute(b"select cmdb.filter_sql(%s, 'ids')", (Jsonb(query),)).fetchone()
+    assert row is not None
+    conn.execute(b"deallocate all")
+    conn.execute(f"prepare ids_q(jsonb) as {row[0]}".encode())
+    with psycopg.ClientCursor(conn) as cur:  # EXECUTE takes no server-side parameter: the query as a literal
+        return {str(r[0]) for r in cur.execute(b"execute ids_q(%s::jsonb)", (json.dumps(query),))}
+
+
+def test_the_items_checked_are_those_of_the_scope_for_every_shape_of_rule(database: str) -> None:
+    build(database, isolated=False)
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('olga')")
+        for code, (scope, test, finds) in SHAPES.items():
+            rule = {"code": code, "name": code, "scope": scope, "test": test, "test_finds": finds}
+            conn.execute(b"select reporting.create_quality_rule(%s)", (Jsonb(rule),))
+    run_now(database)
+    with psycopg.connect(database, autocommit=True) as conn:
+        for code, (scope, test, finds) in SHAPES.items():
+            state = conn.execute(b"select state from reporting.quality_rule where code = %s", (code,)).fetchone()
+            assert state == ("ok",), (code, state)
+            wrong_query = conn.execute(
+                b"select reporting.rule_query(%s, %s, %s, true)", (Jsonb(scope), Jsonb(test), finds)
+            ).fetchone()
+            assert wrong_query is not None
+            # Each statement on its own, with its own query as $1: what the run must agree with.
+            in_scope = _ids_of(conn, {k: v for k, v in scope.items() if v is not None})
+            wrong = _ids_of(conn, wrong_query[0])
+            found = {
+                str(r[0])
+                for r in conn.execute(
+                    b"select f.ci_id from reporting.quality_finding f "
+                    b"join reporting.quality_rule r on r.id = f.rule_id where r.code = %s",
+                    (code,),
+                )
+            }
+            counts = conn.execute(
+                b"select sum(d.checked)::int, sum(d.errors)::int from reporting.quality_daily d "
+                b"join reporting.quality_rule r on r.id = d.rule_id where r.code = %s",
+                (code,),
+            ).fetchone()
+            assert wrong and wrong < in_scope, (code, wrong, in_scope)  # not a vacuous rule
+            assert found == wrong, code
+            assert counts == (len(in_scope), len(wrong)), (code, counts, len(in_scope), len(wrong))
+        # The result of the job, which every role reads in GET /jobs, holds no count of items of any organization.
+        result = conn.execute(
+            b"select result from jobs.job where kind = 'reporting.quality_run' order by id desc limit 1"
+        ).fetchone()
+    assert result is not None and set(result[0]) == {"run_id", "rules", "broken"}, result
+
+
+def test_only_the_run_writes_the_state_of_a_rule(database: str) -> None:
+    build(database, isolated=False)
+    bookkeeping = (
+        b"update reporting.quality_rule set state = 'broken', problem = 'x' where code = 'server-without-location'"
+    )
+    callers = [
+        b"select cmdb.begin_change('alma', null, null, null, 'api', 'sub-alma', array['product-owner'])",
+        b"select cmdb.begin_change('ada', null, null, null, 'api', 'sub-ada', array['admin'])",
+        b"select cmdb.begin_change('olga')",  # sign-in off: a write of the API, not the run
+        b"select rights.set_roles(array['product-owner'])",
+    ]
+    for caller in callers:
+        with psycopg.connect(database) as conn:
+            conn.execute(caller)
+            assert conn.execute(b"select current_user").fetchone() != ("cairn_scoped",)
+            with pytest.raises(psycopg.Error) as refused:
+                conn.execute(bookkeeping)
+            assert refused.value.sqlstate == "CMD03", caller
+    # A PATCH with no field, by an administrator: nothing changes, no version.
+    with psycopg.connect(database) as conn:
+        conn.execute(callers[1])
+        conn.execute(b"select reporting.update_quality_rule('server-without-location', '{}', null)")
+        assert conn.execute(b"select count(*) from reporting.history where kind = 'quality_rule'").fetchone() == (0,)
+    # The worker (the owner, no caller, no change set) writes it, without a version.
+    with psycopg.connect(database) as conn:
+        conn.execute(bookkeeping)
+    with psycopg.connect(database) as conn:
+        row = conn.execute(
+            b"select state, problem, row_version from reporting.quality_rule where code = 'server-without-location'"
+        ).fetchone()
+        assert row == ("broken", "x", 1)
+        assert conn.execute(b"select count(*) from reporting.history where kind = 'quality_rule'").fetchone() == (0,)
+
+
+def test_a_rule_past_its_time_limit_is_broken_and_the_others_run(
+    database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build(database, isolated=False)
+    monkeypatch.setattr(cairn.reporting.jobs, "RULE_TIME_LIMIT_MS", 1_500)
+    slow = scalar(database, "select id from reporting.quality_rule where code = 'server-without-location'")
+    assert isinstance(slow, int)
+    # Another run of the same rule holds its lock: this run waits for it until the time limit stops the statement.
+    with psycopg.connect(database) as holder:
+        holder.execute(b"select pg_advisory_xact_lock(1366256964, %s::int)", (slow,))
+        started = time.monotonic()
+        run_now(database)
+        assert time.monotonic() - started < 20
+    with psycopg.connect(database) as conn:
+        states = dict(conn.execute(b"select code, state || ':' || coalesce(problem, '') from reporting.quality_rule"))
+        daily = {str(r[0]) for r in conn.execute(
+            b"select distinct r.code from reporting.quality_daily d join reporting.quality_rule r on r.id = d.rule_id"
+        )}  # fmt: skip
+    assert states["server-without-location"].startswith("broken:the rule took longer than 60 seconds")
+    assert all(s == "ok:" for c, s in states.items() if c != "server-without-location"), states
+    assert "server-without-location" not in daily and "application-without-owner" in daily
+    assert scalar(database, "select broken from reporting.quality_run order by id desc limit 1") == 1

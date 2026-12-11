@@ -244,6 +244,9 @@ end $$;
 -- writes rules (CMD03); every write needs a change set (cmdb.current_change_set raises CMD01 without one). The code
 -- never changes. A new or changed scope or test must pass the engine's check (CMD01). The run writes only `state`
 -- and `problem`: that bookkeeping needs no change set and is not a version (cairn_scoped has no grant to write here).
+-- Only the run may do it: the owner with no caller (no roles, no subject) and no change set, as the worker connects.
+-- Anyone else who writes only `state` and `problem` must be an administrator and change nothing (a PATCH with no
+-- field), else CMD03: a caller who runs as the owner (read isolation off) cannot hide or fake a broken rule.
 create function reporting.trg_quality_rule_rules() returns trigger
 language plpgsql as $$
 declare
@@ -252,6 +255,13 @@ declare
 begin
     if tg_op = 'UPDATE'
        and to_jsonb(new) - array['state', 'problem'] = to_jsonb(old) - array['state', 'problem'] then
+        if rights.current_roles() is null and rights.caller_subject() is null
+           and nullif(current_setting('cmdb.change_set_id', true), '') is null then
+            return new;
+        end if;
+        if not reporting.may_manage() or (new.state, new.problem) is distinct from (old.state, old.problem) then
+            raise exception 'only the run of the rules sets the state of a data quality rule' using errcode = 'CMD03';
+        end if;
         return new;
     end if;
     select i.actor into v_actor from cmdb.change_set_info i where i.id = cmdb.current_change_set();

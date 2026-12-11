@@ -88,7 +88,9 @@ scope and the test with the engine (CMD01, 422). Each write is a version in
 `reporting.history`. Turning a rule off, or changing its scope or test,
 deletes its findings; its daily counts stay. The run writes only `state`
 and `problem`, without a change set: `cairn_scoped` has no grant to write
-these tables.
+these tables, and the trigger lets such a write pass only for the owner
+with no caller and no change set (the worker). The result of the job
+(read by every role in `GET /jobs`) holds no count of items.
 
 ## Consequences
 

@@ -8,7 +8,9 @@ organization of its item; the policies filter them when people read them.
 The handler loops over the rules, never over items: each rule that is on is one call of
 `reporting.quality_run_rule` (one set-based statement), in its own transaction with a time limit. A rule that fails
 is marked broken by the database; a rule stopped by the time limit is marked broken here. The other rules go on. The
-job is safe to run twice: a finding that stays is not written again. Only counts are logged.
+job is safe to run twice: a finding that stays is not written again. Only counts are logged. The result of the job
+(`GET /jobs`, which every role reads) holds the counts of rules only: the counts of items cover every organization,
+so they go to the log only.
 """
 
 from collections.abc import Mapping
@@ -37,7 +39,7 @@ class _RuleResult(BaseModel):
 
 @register("reporting.quality_run")
 async def quality_run(ctx: JobContext, payload: Payload) -> Result:
-    """Run every rule that is on; return the counts of the run (numbers only)."""
+    """Run every rule that is on; return the run and its counts of rules (no count of items: see the module)."""
     started = _Started.model_validate(await ctx.fetch("quality start", store.QUALITY_START, {"job": ctx.job_id}))
     totals = {"rules": len(started.rules), "broken": 0, "errors": 0, "added": 0, "fixed": 0}
     for rule in started.rules:
@@ -62,4 +64,4 @@ async def quality_run(ctx: JobContext, payload: Payload) -> Result:
     ctx.log.info(
         "quality run done", extra={"quality_run_id": started.run_id, **{f"quality_{k}": v for k, v in totals.items()}}
     )
-    return {"run_id": started.run_id, **totals}
+    return {"run_id": started.run_id, "rules": totals["rules"], "broken": totals["broken"]}
