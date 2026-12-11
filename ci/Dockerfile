@@ -5,9 +5,9 @@
 # Every base is a Red Hat hardened image (ADR 0005), pulled through the internal
 # mirror of that registry. Tool versions come from ci/requirements.txt,
 # exported from uv.lock.
-FROM registry.access.redhat.com/hi/postgresql:18 AS pg
+FROM registry.access.redhat.com/hi/postgresql:18@sha256:82b9a369f748c0658d12ff565fd2480bebf7c00b259282c91e93cc13935e3158 AS pg
 
-FROM registry.access.redhat.com/hi/nodejs:24-builder AS node
+FROM registry.access.redhat.com/hi/nodejs:24-builder@sha256:e3cd1f493389e2c79fb866e88ac281a1e3332a6d122f25ac3e85945cdebab8f5 AS node
 
 # vcsim, the vCenter simulator of govmomi (Apache-2.0), for tests/test_recon_vcenter.py (approved by the owner on
 # 2026-12-10, ADR 0041). Built here from the source of the govmomi release v0.56.2 (tag commit 10a792c), because the
@@ -15,7 +15,7 @@ FROM registry.access.redhat.com/hi/nodejs:24-builder AS node
 # SHA-256 below (fetch_checked.py), the Go modules they need by Go itself against the go.sum of vcsim and the checksum
 # database, and the binary against its pinned SHA-256 (the build is reproducible). Only the binary is copied over.
 # The Go module proxy is configurable for an internal mirror: --build-arg GOPROXY=https://goproxy.example.internal
-FROM registry.access.redhat.com/hi/python:3.14-builder AS vcsim
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:e914bf723544707870ffda2c5b915667ea97df12a7ed69982b8629c9e256fbbd AS vcsim
 ARG GOPROXY=https://proxy.golang.org
 ARG GO_TOOLCHAIN=v0.0.1-go1.26.12.linux-amd64
 ARG GO_TOOLCHAIN_SHA256=b4dfe500903d8957b1fe31e1aafe907dca15443ade3e95219005614fda43c386
@@ -39,7 +39,7 @@ RUN set -eu; cd /tmp \
        "${GOROOT_DIR}/bin/go" build -trimpath -o /tmp/vcsim . \
     && echo "${VCSIM_BINARY_SHA256}  /tmp/vcsim" | sha256sum -c -
 
-FROM registry.access.redhat.com/hi/python:3.14-builder
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:e914bf723544707870ffda2c5b915667ea97df12a7ed69982b8629c9e256fbbd
 # Node.js and npm for the Angular UI (ui/), copied from the hardened Node.js builder the same way as PostgreSQL.
 COPY --from=node /usr/bin/node-24 /usr/bin/node
 COPY --from=node /usr/lib64/libnode.so.137* /usr/lib64/libuv.so.1* /usr/lib64/libcares.so.2* /usr/lib64/
