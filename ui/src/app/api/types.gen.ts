@@ -1279,6 +1279,46 @@ export type ChangeSetRef = {
 };
 
 /**
+ * CiFinding
+ *
+ * A rule the item breaks.
+ */
+export type CiFinding = {
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Description
+     *
+     * What is wrong and how to fix the item
+     */
+    description: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Severity
+     */
+    severity: 'low' | 'medium' | 'high';
+    /**
+     * Since
+     *
+     * When a run first found the item wrong
+     */
+    since: string;
+    /**
+     * State
+     */
+    state: 'ok' | 'broken';
+};
+
+/**
  * CiFixes
  *
  * The fixes of one item: the recommended upgrade of each package with open vulnerabilities, and the advisories
@@ -1315,6 +1355,22 @@ export type CiFixes = {
      * Newest first; none when the item is at the fixed versions
      */
     patches: Array<MissingPatch>;
+};
+
+/**
+ * CiQuality
+ */
+export type CiQuality = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Items
+     *
+     * The rules the item breaks, the most severe first; empty when none
+     */
+    items: Array<CiFinding>;
 };
 
 /**
@@ -3225,6 +3281,22 @@ export type FilterField = {
      * The allowed values of a list; null for other kinds
      */
     values: Array<ValueChoice> | null;
+};
+
+/**
+ * FindingOrganization
+ */
+export type FindingOrganization = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when you may not read the organization
+     */
+    name: string | null;
 };
 
 /**
@@ -6681,6 +6753,80 @@ export type QualityDay = {
      * Errors
      */
     errors: number;
+};
+
+/**
+ * QualityFinding
+ *
+ * An item that breaks a rule.
+ */
+export type QualityFinding = {
+    /**
+     * Class
+     *
+     * The class code of the item
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Id
+     *
+     * The item
+     */
+    id: string;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * The organization of the item now
+     */
+    organization: FindingOrganization;
+    /**
+     * Since
+     *
+     * When a run first found the item wrong
+     */
+    since: string;
+};
+
+/**
+ * QualityFindingPage
+ *
+ * A page of the error list of a rule, among the items you may read, by name.
+ */
+export type QualityFindingPage = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Items
+     */
+    items: Array<QualityFinding>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -12318,6 +12464,52 @@ export type ImpactResponses = {
 };
 
 export type ImpactResponse = ImpactResponses[keyof ImpactResponses];
+
+export type CiQualityData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/quality';
+};
+
+export type CiQualityErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such CI
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiQualityError = CiQualityErrors[keyof CiQualityErrors];
+
+export type CiQualityResponses = {
+    /**
+     * Successful Response
+     */
+    200: CiQuality;
+};
+
+export type CiQualityResponse = CiQualityResponses[keyof CiQualityResponses];
 
 export type CiRecordLinksData = {
     body?: never;
@@ -18196,6 +18388,162 @@ export type UpdateQualityRuleResponses = {
 };
 
 export type UpdateQualityRuleResponse = UpdateQualityRuleResponses[keyof UpdateQualityRuleResponses];
+
+export type ExportQualityRuleData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the data quality rule, e.g. `server-without-location`
+         */
+        code: string;
+    };
+    query?: {
+        /**
+         * Organization
+         *
+         * Only the findings of this organization (among the organizations you may read)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the organizations below it, at any depth
+         */
+        include_sub_organizations?: boolean;
+        /**
+         * Format
+         *
+         * csv (default) or xlsx (Excel)
+         */
+        format?: 'csv' | 'xlsx';
+        /**
+         * Separator
+         *
+         * CSV only: comma (default) or semicolon (Excel in French)
+         */
+        separator?: 'comma' | 'semicolon';
+        /**
+         * Headers
+         *
+         * codes (default): name, class, organization, lifecycle, since, id; labels: for people
+         */
+        headers?: 'codes' | 'labels';
+        /**
+         * Raw
+         *
+         * CSV only: true leaves cells that start with =, +, - or @ as they are (for scripts)
+         */
+        raw?: boolean;
+    };
+    url: '/quality-rules/{code}/export';
+};
+
+export type ExportQualityRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such data quality rule
+     */
+    404: unknown;
+    /**
+     * The query is not valid (see `POST /search/cis`), or it finds more than 100,000 items: add a condition
+     */
+    422: unknown;
+    /**
+     * 2 exports run already: try again in a moment
+     */
+    429: unknown;
+    /**
+     * The export takes too long: add a class or a condition
+     */
+    503: unknown;
+};
+
+export type ExportQualityRuleResponses = {
+    /**
+     * The file, written as the rows come (no Content-Length). CSV: UTF-8 with a byte order mark, lines end in CRLF. Excel: one sheet named Items
+     */
+    200: Blob | File;
+};
+
+export type ExportQualityRuleResponse = ExportQualityRuleResponses[keyof ExportQualityRuleResponses];
+
+export type QualityRuleItemsData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the data quality rule, e.g. `server-without-location`
+         */
+        code: string;
+    };
+    query?: {
+        /**
+         * Organization
+         *
+         * Only the findings of this organization (among the organizations you may read)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the organizations below it, at any depth
+         */
+        include_sub_organizations?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/quality-rules/{code}/items';
+};
+
+export type QualityRuleItemsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such data quality rule
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type QualityRuleItemsError = QualityRuleItemsErrors[keyof QualityRuleItemsErrors];
+
+export type QualityRuleItemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: QualityFindingPage;
+};
+
+export type QualityRuleItemsResponse = QualityRuleItemsResponses[keyof QualityRuleItemsResponses];
 
 export type ListQualityRunsData = {
     body?: never;

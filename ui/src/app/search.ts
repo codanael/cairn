@@ -1,49 +1,29 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CiClass, ContactRole, FilterField, LinkCount, Metamodel, SearchPage, SearchQuery } from './api';
-import { ApiError, ApiService } from './api.service';
-import { PartyApi } from './party-api';
-import { ContactPicker } from './contact-picker';
-import { classOptions, eolStatusText, errorText, modelText, words } from './format';
-import { OrganizationChoice, organizationChoices } from './party';
+import { FilterField, SearchPage, SearchQuery } from './api';
+import { ApiError } from './api.service';
+import { ConditionBuilder } from './condition-builder';
+import { FilterData, clearUnknown } from './filter-data';
+import { eolStatusText, errorText, modelText, words } from './format';
 import { SaveSearch } from './save-search';
 import { ExportOptions, SearchApi, saveFile } from './search-api';
 import {
   DEFAULT_COLUMNS,
   DEFAULT_SORT,
-  FieldNode,
   GroupNode,
-  LinkNode,
-  LinkOption,
   MAX_ADDRESS_LENGTH,
-  MAX_LINK_DEPTH,
-  Match,
-  Names,
-  Node,
   Places,
   QUERY_PARAM,
   SearchState,
-  commonClass,
-  daysOf,
-  daysValue,
   emptyState,
   fromAddress,
   fromQuery,
   linkOptions,
   missing,
-  needsValue,
-  newContact,
-  newField,
-  newGroup,
-  newLink,
   nextSort,
-  opLabel,
-  pickerOps,
   placeError,
   sentence,
-  startValue,
   toAddress,
   toQuery,
 } from './search-query';
@@ -51,29 +31,14 @@ import {
 const PAGE_SIZE = 50;
 /** The engine pages up to an offset of 10,000. */
 const MAX_OFFSET = 10_000;
-/** Groups inside groups: the engine takes 5 levels, the top group and the links count too. */
-const MAX_INNER_GROUPS = 3;
-
-/** What a group of conditions knows: the class of its fields, the classes of its items and how they can be linked. */
-interface GroupContext {
-  fieldClass: string;
-  options: LinkOption[];
-  links: number;
-  groups: number;
-}
-
-interface Choice {
-  code: string;
-  label: string;
-}
 
 @Component({
   selector: 'app-search',
-  imports: [NgTemplateOutlet, RouterLink, ContactPicker, SaveSearch],
+  imports: [RouterLink, ConditionBuilder, SaveSearch],
+  providers: [FilterData],
   styles: `
     fieldset { border: none; padding: 0; margin: 0 0 0.75rem; min-width: 0; }
     legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
-    .nested { border-left: 2px solid var(--line); padding-left: 0.75rem; }
     .line { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
     .line .field { display: flex; flex-direction: column; gap: 0.25rem; }
     .line .field label, .line .field legend { font-weight: 600; font-size: 0.9rem; }
@@ -81,8 +46,6 @@ interface Choice {
     .line .choices { flex-direction: row; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; }
     .line label.check { display: flex; gap: 0.4rem; align-items: center; font-weight: 400; }
     .line label.check input { min-width: 0; }
-    .picker { max-width: 25rem; }
-    .add { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
     .sentence { margin: 0.75rem 0; }
     th button.link { font: inherit; font-weight: 600; padding: 0; }
     .columns ol { margin: 0.25rem 0 0.5rem; padding-left: 1.5rem; }
@@ -121,7 +84,7 @@ interface Choice {
 
       <fieldset>
         <legend>Conditions</legend>
-        <ng-container *ngTemplateOutlet="groupBody; context: { $implicit: form().root, place: '' }" />
+        <app-condition-builder [root]="form().root" [cls]="form().cls" [version]="rev()" [errors]="nodeErrors()" (changed)="changed()" (removed)="dropError($event)" />
       </fieldset>
 
       <p class="sentence" aria-live="polite" id="s-sentence">{{ readBack() }}</p>
@@ -133,232 +96,6 @@ interface Choice {
         <button type="button" (click)="startAgain()">Start again</button>
       </p>
     </form>
-
-    <!-- The conditions of a group (the top one, a group, or the item at the other end of a link). -->
-    <ng-template #groupBody let-group let-place="place" let-own="own">
-      @let ctx = context(group.key);
-      @if (own || group.items.length > 1 || group.match !== 'all') {
-        <div class="line">
-          <div class="field">
-            <label [for]="'s-' + group.key + '-match'">Match</label>
-            <select [id]="'s-' + group.key + '-match'" #match (change)="onMatch(group, match.value)">
-              <option value="all" [selected]="group.match === 'all'">All of these conditions</option>
-              <option value="any" [selected]="group.match === 'any'">Any of these conditions</option>
-              <option value="none" [selected]="group.match === 'none'">None of these conditions</option>
-            </select>
-          </div>
-        </div>
-      }
-      @for (node of group.items; track node.key; let i = $index) {
-        @let label = (place === '' ? '' : place + '.') + (i + 1);
-        @switch (node.kind) {
-          @case ('field') {
-            <fieldset>
-              <legend>Condition {{ label }}</legend>
-              <ng-container *ngTemplateOutlet="fieldLine; context: { $implicit: node, group: group, ctx: ctx }" />
-            </fieldset>
-          }
-          @case ('contact') {
-            <fieldset>
-              <legend>Contact {{ label }}</legend>
-              <div class="line">
-                <div class="field">
-                  <label [for]="'s-' + node.key + '-first'">Role</label>
-                  <select [id]="'s-' + node.key + '-first'" #role (change)="onRole(node, role.value)" [attr.aria-invalid]="nodeError(node.key) ? true : null" [attr.aria-describedby]="'s-' + node.key + '-err'">
-                    <option value="" [selected]="!node.role">Choose a role</option>
-                    @for (r of roles(); track r.code) {
-                      <option [value]="r.code" [selected]="r.code === node.role">{{ r.label }}</option>
-                    }
-                    @if (node.role && !knownRole(node.role)) {
-                      <option [value]="node.role" selected>{{ words(node.role) }}</option>
-                    }
-                  </select>
-                </div>
-                <div class="field">
-                  <span class="label">Person or team: {{ node.party ? partyName(node.party) : 'anyone' }}</span>
-                  @if (node.party) {
-                    <button type="button" (click)="onParty(node, null)">Any person or team</button>
-                  }
-                </div>
-                @if (node.party) {
-                  <label class="check">
-                    <input type="checkbox" #members [checked]="node.members" (change)="onMembers(node, members.checked)" />
-                    Also the members of the team
-                  </label>
-                }
-                <button type="button" (click)="remove(group, node)">Remove</button>
-              </div>
-              <div class="picker">
-                <app-contact-picker [label]="'Choose a person or a team'" [prefix]="'s-' + node.key + '-party'" [value]="node.party" (valueChange)="onParty(node, $event)" />
-              </div>
-              <ng-container *ngTemplateOutlet="errorLine; context: { $implicit: node }" />
-            </fieldset>
-          }
-          @case ('group') {
-            <fieldset class="nested">
-              <legend>Group {{ label }}</legend>
-              <ng-container *ngTemplateOutlet="groupBody; context: { $implicit: node, place: label, own: true }" />
-              <p class="add"><button type="button" (click)="remove(group, node)">Remove the group</button></p>
-            </fieldset>
-          }
-          @case ('link') {
-            <fieldset class="nested">
-              <legend>Linked item {{ label }}</legend>
-              <div class="line">
-                <div class="field">
-                  <label [for]="'s-' + node.key + '-first'">Link</label>
-                  <select [id]="'s-' + node.key + '-first'" #rel (change)="onLink(node, rel.value)" [attr.aria-invalid]="nodeError(node.key) ? true : null" [attr.aria-describedby]="'s-' + node.key + '-err'">
-                    <option value="" [selected]="!node.rel">Choose a link</option>
-                    @for (o of ctx.options; track linkId(o)) {
-                      <option [value]="linkId(o)" [selected]="linkId(o) === linkId(node)">{{ linkLabel(o) }}</option>
-                    }
-                    @if (node.rel && !knownLink(ctx, node)) {
-                      <option [value]="linkId(node)" selected>{{ words(node.rel) }}</option>
-                    }
-                  </select>
-                </div>
-                <div class="field">
-                  <label [for]="'s-' + node.key + '-count'">How many</label>
-                  <select [id]="'s-' + node.key + '-count'" #count (change)="onCountOp(node, count.value)">
-                    @for (c of countChoices; track c.code) {
-                      <option [value]="c.code" [selected]="c.code === countOp(node.count)">{{ c.label }}</option>
-                    }
-                  </select>
-                </div>
-                @if (node.count && countOp(node.count) !== 'none') {
-                  <div class="field">
-                    <label [for]="'s-' + node.key + '-number'">Number of links</label>
-                    <input [id]="'s-' + node.key + '-number'" type="number" min="0" step="1" #n [value]="node.count.value" (input)="onCountValue(node, n.value)" />
-                  </div>
-                }
-                <button type="button" (click)="remove(group, node)">Remove</button>
-              </div>
-              <ng-container *ngTemplateOutlet="errorLine; context: { $implicit: node }" />
-              <p class="muted">Conditions on the linked item:</p>
-              <ng-container *ngTemplateOutlet="groupBody; context: { $implicit: node.inner, place: label }" />
-            </fieldset>
-          }
-        }
-      }
-      <p class="add">
-        <button type="button" [id]="'s-' + group.key + '-add'" (click)="addField(group)">Add a condition</button>
-        @if (ctx.groups < maxInnerGroups) {
-          <button type="button" (click)="add(group, newGroup('any', [newField()]))">Add a group</button>
-        }
-        @if (ctx.links < maxLinks) {
-          <button type="button" (click)="add(group, newLink())">Add a linked item</button>
-        }
-        <button type="button" (click)="add(group, newContact())">Add a contact</button>
-      </p>
-    </ng-template>
-
-    <!-- One field test: field, test and value; the value control fits the kind of the field. -->
-    <ng-template #fieldLine let-node let-group="group" let-ctx="ctx">
-      @let f = fieldOf(node);
-      @let id = 's-' + node.key;
-      <div class="line">
-        <div class="field">
-          <label [for]="id + '-first'">Field</label>
-          <select [id]="id + '-first'" #field (change)="onField(node, field.value)" [attr.aria-invalid]="nodeError(node.key) && !node.field ? true : null" [attr.aria-describedby]="id + '-err'">
-            <option value="" [selected]="!node.field">Choose a field</option>
-            @for (x of fields(ctx.fieldClass); track x.field) {
-              <option [value]="x.field" [selected]="x.field === node.field">{{ x.label }}</option>
-            }
-            @if (node.field && !f) {
-              <option [value]="node.field" selected>{{ node.field }}</option>
-            }
-          </select>
-        </div>
-        @if (node.field) {
-          <div class="field">
-            <label [for]="id + '-op'">Test</label>
-            <select [id]="id + '-op'" #op (change)="onOp(node, op.value)">
-              @if (!node.op) {
-                <option value="" selected>Choose a test</option>
-              }
-              @for (o of ops(f, node); track o) {
-                <option [value]="o" [selected]="o === node.op">{{ opLabel(o, f?.kind ?? '') }}</option>
-              }
-            </select>
-          </div>
-        }
-        @if (node.op && needsValue(node.op)) {
-          @let choices = choicesOf(f);
-          @let type = inputType(f);
-          @let invalid = nodeError(node.key) ? true : null;
-          @switch (valueShape(node.op)) {
-            @case ('days') {
-              <div class="field">
-                <label [for]="id + '-value'">Days</label>
-                <input [id]="id + '-value'" type="number" min="0" step="1" #d [value]="daysOf(node.value)" (input)="setValue(node, daysValue(d.value))" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'" />
-              </div>
-            }
-            @case ('pair') {
-              <div class="field">
-                <label [for]="id + '-value'">From</label>
-                <input [id]="id + '-value'" [type]="type" #a [value]="str(pair(node)[0])" (input)="setPair(node, 0, convert(f, a.value))" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'" />
-              </div>
-              <div class="field">
-                <label [for]="id + '-value2'">To</label>
-                <input [id]="id + '-value2'" [type]="type" #b [value]="str(pair(node)[1])" (input)="setPair(node, 1, convert(f, b.value))" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'" />
-              </div>
-            }
-            @case ('list') {
-              @if (choices) {
-                <fieldset class="choices field">
-                  <legend>Values</legend>
-                  @for (c of choices; track c.code) {
-                    <label class="check">
-                      <input type="checkbox" #pick [checked]="picked(node, c.code)" (change)="onPick(node, c.code, pick.checked)" />
-                      {{ c.label }}
-                    </label>
-                  }
-                </fieldset>
-              } @else {
-                <div class="field">
-                  <label [for]="id + '-value'">Values, one per line</label>
-                  <textarea [id]="id + '-value'" rows="3" #lines [value]="linesOf(node.value)" (input)="setValue(node, valuesOf(f, lines.value))" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'"></textarea>
-                </div>
-              }
-            }
-            @default {
-              <div class="field">
-                <label [for]="id + '-value'">Value</label>
-                @if (f?.kind === 'bool') {
-                  <select [id]="id + '-value'" #yes (change)="setValue(node, yes.value === 'true')">
-                    <option value="true" [selected]="node.value !== false">Yes</option>
-                    <option value="false" [selected]="node.value === false">No</option>
-                  </select>
-                } @else if (choices) {
-                  <select [id]="id + '-value'" #one (change)="setValue(node, one.value || null)" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'">
-                    <option value="" [selected]="!node.value">Choose a value</option>
-                    @for (c of choices; track c.code) {
-                      <option [value]="c.code" [selected]="c.code === node.value">{{ c.label }}</option>
-                    }
-                  </select>
-                } @else {
-                  <input [id]="id + '-value'" [type]="type" #v [value]="str(node.value)" (input)="setValue(node, convert(f, v.value))" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'" />
-                }
-              </div>
-              @if (node.field === 'organization') {
-                <label class="check">
-                  <input type="checkbox" #sub [checked]="node.subtree" (change)="onSubtree(node, sub.checked)" />
-                  Also the organizations below it
-                </label>
-              }
-            }
-          }
-        }
-        <button type="button" (click)="remove(group, node)">Remove</button>
-      </div>
-      <ng-container *ngTemplateOutlet="errorLine; context: { $implicit: node }" />
-    </ng-template>
-
-    <ng-template #errorLine let-node>
-      @if (nodeError(node.key); as e) {
-        <p class="field-error" [id]="'s-' + node.key + '-err'">{{ e }}</p>
-      }
-    </ng-template>
 
     <section aria-labelledby="s-results">
       <h2 id="s-results">Results</h2>
@@ -506,47 +243,16 @@ interface Choice {
   `,
 })
 export class Search {
-  private readonly api = inject(ApiService);
-  private readonly party = inject(PartyApi);
+  private readonly data = inject(FilterData);
   private readonly searchApi = inject(SearchApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly words = words;
-  protected readonly opLabel = opLabel;
-  protected readonly needsValue = needsValue;
-  protected readonly daysOf = daysOf;
-  protected readonly daysValue = daysValue;
-  protected readonly newGroup = newGroup;
-  protected readonly newField = newField;
-  protected readonly newLink = newLink;
-  protected readonly newContact = newContact;
-  protected readonly maxLinks = MAX_LINK_DEPTH;
-  protected readonly maxInnerGroups = MAX_INNER_GROUPS;
   protected readonly maxOffset = MAX_OFFSET;
-  protected readonly countChoices: Choice[] = [
-    { code: 'some', label: 'At least one' },
-    { code: 'none', label: 'None' },
-    { code: 'ge', label: 'At least' },
-    { code: 'le', label: 'At most' },
-    { code: 'eq', label: 'Exactly' },
-    { code: 'gt', label: 'More than' },
-    { code: 'lt', label: 'Fewer than' },
-    { code: 'ne', label: 'Not exactly' },
-  ];
 
-  /** The form. Mutated in place by the handlers; `rev` tells the computed values and the template that it changed. */
+  /** The form. Mutated in place by the handlers and the condition builder; `rev` tells that it changed. */
   private state: SearchState = emptyState();
-  private readonly rev = signal(0);
-
-  private readonly classes = signal<CiClass[]>([]);
-  private readonly metamodel = signal<Metamodel | null>(null);
-  private readonly fieldLists = signal<Record<string, FilterField[]>>({});
-  private readonly asked = new Set<string>();
-  protected readonly roles = signal<ContactRole[]>([]);
-  private readonly orgs = signal<OrganizationChoice[]>([]);
-  private readonly parties = signal<Record<string, string>>({});
-  private readonly partiesAsked = new Set<string>();
+  protected readonly rev = signal(0);
 
   /** The query of the address, as last searched. */
   protected readonly applied = signal<SearchQuery>({ v: 1 });
@@ -554,7 +260,7 @@ export class Search {
   protected readonly error = signal<string | null>(null);
   protected readonly tooLong = signal(false);
   protected readonly formError = signal<string | null>(null);
-  private readonly nodeErrors = signal<Map<number, string>>(new Map());
+  protected readonly nodeErrors = signal<Map<number, string>>(new Map());
   private readonly topErrors = signal<Record<string, string>>({});
   protected readonly showColumns = signal(false);
   protected readonly showExport = signal(false);
@@ -583,80 +289,13 @@ export class Search {
   private own: string | null = null;
   private focusTimer: ReturnType<typeof setTimeout> | undefined;
 
-  protected readonly classChoices = computed(() => classOptions(this.classes()));
-  private readonly rootClass = computed(() => this.classes().find((c) => c.parent === null)?.code ?? 'ci');
-
-  /** The context of every group of the form, by the key of the group. */
-  private readonly contexts = computed(() => {
-    this.rev();
-    const mm = this.metamodel();
-    const root = this.rootClass();
-    const out = new Map<number, GroupContext>();
-    const options = (classes: string[]) => (mm ? linkOptions(mm, classes) : []);
-    const walk = (group: GroupNode, ctx: GroupContext): void => {
-      out.set(group.key, ctx);
-      for (const node of group.items) {
-        if (node.kind === 'group') {
-          walk(node, { ...ctx, groups: ctx.groups + 1 });
-        } else if (node.kind === 'link') {
-          const option = this.optionOf(ctx, node);
-          const others = option?.others ?? [root];
-          const fieldClass = mm ? commonClass(mm, others) : root;
-          walk(node.inner, { fieldClass, options: options(others), links: ctx.links + 1, groups: ctx.groups });
-        }
-      }
-    };
-    const cls = this.state.cls || root;
-    walk(this.state.root, { fieldClass: cls, options: options([cls]), links: 0, groups: 0 });
-    return out;
-  });
-
-  /** The class whose fields each field test uses, by the key of the test. */
-  private readonly fieldClassOf = computed(() => {
-    const contexts = this.contexts();
-    const out = new Map<number, string>();
-    const walk = (group: GroupNode): void => {
-      const ctx = contexts.get(group.key);
-      for (const node of group.items) {
-        if (node.kind === 'field' && ctx) {
-          out.set(node.key, ctx.fieldClass);
-        } else if (node.kind === 'group') {
-          walk(node);
-        } else if (node.kind === 'link') {
-          walk(node.inner);
-        }
-      }
-    };
-    walk(this.state.root);
-    return out;
-  });
+  protected readonly classChoices = this.data.classChoices;
+  private readonly rootClass = this.data.rootClass;
 
   protected readonly readBack = computed(() => {
     this.rev();
-    const contexts = this.contexts();
-    const fieldClassOf = this.fieldClassOf();
-    const linkOf = new Map<number, LinkOption | undefined>();
-    const walk = (group: GroupNode): void => {
-      const ctx = contexts.get(group.key);
-      for (const node of group.items) {
-        if (node.kind === 'link') {
-          linkOf.set(node.key, ctx ? this.optionOf(ctx, node) : undefined);
-          walk(node.inner);
-        } else if (node.kind === 'group') {
-          walk(node);
-        }
-      }
-    };
-    walk(this.state.root);
-    const names: Names = {
-      classLabel: (code) => this.classLabel(code),
-      field: (node) => this.fields(fieldClassOf.get(node.key) ?? '').find((f) => f.field === node.field),
-      link: (node) => linkOf.get(node.key),
-      role: (code) => this.roles().find((r) => r.code === code)?.label ?? words(code),
-      party: (id) => this.partyName(id),
-      organization: (id) => this.orgs().find((o) => o.id === id)?.label.trim() ?? 'an organization',
-    };
-    return sentence(this.state, names);
+    const contexts = this.data.contexts(this.state.root, this.state.cls);
+    return sentence(this.state, this.data.names(this.state.root, contexts));
   });
 
   /** The columns of the form: those it names, or the default ones. */
@@ -673,29 +312,10 @@ export class Search {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.focusTimer));
-    this.api.classes().then(
-      (list) => this.classes.set(list),
-      () => undefined,
-    );
-    this.searchApi.metamodel().then(
-      (mm) => this.metamodel.set(mm),
-      () => undefined,
-    );
-    this.api.contactRoles().then(
-      (list) => this.roles.set(list.filter((r) => r.active)),
-      () => undefined,
-    );
-    void organizationChoices(this.api).then((list) => this.orgs.set(list));
-    // The fields of every class a group of the form uses, and the names of the people and teams it names.
-    effect(() => {
-      for (const ctx of this.contexts().values()) {
-        this.loadFields(ctx.fieldClass);
-      }
-      this.loadFields(this.state.cls || this.rootClass());
-    });
+    // The fields of the class of the search: the columns, and the cells of the results.
     effect(() => {
       this.rev();
-      this.loadParties(this.state.root);
+      this.data.loadFields(this.state.cls || this.rootClass());
     });
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const offset = Number(params.get('offset') ?? 0);
@@ -709,166 +329,25 @@ export class Search {
     return this.state;
   }
 
-  private changed(): void {
+  protected changed(): void {
     this.rev.update((n) => n + 1);
   }
 
-  protected context(key: number): GroupContext {
-    return this.contexts().get(key) ?? { fieldClass: this.state.cls || this.rootClass(), options: [], links: MAX_LINK_DEPTH, groups: MAX_INNER_GROUPS };
+  /** A condition was removed: its message goes. */
+  protected dropError(key: number): void {
+    this.nodeErrors.update((all) => {
+      const next = new Map(all);
+      next.delete(key);
+      return next;
+    });
   }
-
-  private optionOf(ctx: GroupContext, node: LinkNode): LinkOption | undefined {
-    const match = (o: LinkOption) => o.rel === node.rel && o.direction === node.direction;
-    const mm = this.metamodel();
-    return ctx.options.find(match) ?? (mm ? linkOptions(mm, [this.rootClass()]).find(match) : undefined);
-  }
-
-  // --- Data for the controls -----------------------------------------------------------------------------------------
 
   protected fields(classCode: string): FilterField[] {
-    return this.fieldLists()[classCode] ?? [];
-  }
-
-  protected fieldOf(node: FieldNode): FilterField | undefined {
-    return this.fields(this.fieldClassOf().get(node.key) ?? '').find((f) => f.field === node.field);
-  }
-
-  private loadFields(classCode: string): void {
-    if (!classCode || this.asked.has(classCode)) {
-      return;
-    }
-    this.asked.add(classCode);
-    this.searchApi.fields(classCode).then(
-      (list) => this.fieldLists.update((all) => ({ ...all, [classCode]: list })),
-      () => this.asked.delete(classCode),
-    );
-  }
-
-  private loadParties(group: GroupNode): void {
-    for (const node of group.items) {
-      if (node.kind === 'group') {
-        this.loadParties(node);
-      } else if (node.kind === 'link') {
-        this.loadParties(node.inner);
-      } else if (node.kind === 'contact' && node.party && !this.partiesAsked.has(node.party)) {
-        const id = node.party;
-        this.partiesAsked.add(id);
-        this.party
-          .getTeam(id)
-          .then(
-            (t) => t.name,
-            () => this.party.getPerson(id).then((p) => p.name),
-          )
-          .then(
-            (name) => this.parties.update((all) => ({ ...all, [id]: name })),
-            () => undefined,
-          );
-      }
-    }
-  }
-
-  protected partyName(id: string): string {
-    return this.parties()[id] ?? 'the person or team chosen';
+    return this.data.fields(classCode);
   }
 
   protected classLabel(code: string): string {
-    return this.classes().find((c) => c.code === code)?.label ?? words(code);
-  }
-
-  protected knownRole(code: string): boolean {
-    return this.roles().some((r) => r.code === code);
-  }
-
-  protected ops(field: FilterField | undefined, node: FieldNode): string[] {
-    const ops = field ? pickerOps(field) : [];
-    return node.op && !ops.includes(node.op) ? [...ops, node.op] : ops;
-  }
-
-  /** The choices of a value: the values of a list, the classes, or the organizations. Null for a typed value. */
-  protected choicesOf(field: FilterField | undefined): Choice[] | null {
-    if (!field) {
-      return null;
-    }
-    if (field.values) {
-      return field.values;
-    }
-    if (field.kind === 'class') {
-      return this.classChoices().map((c) => ({ code: c.code, label: c.label }));
-    }
-    if (field.kind === 'org') {
-      return this.orgs().map((o) => ({ code: o.id, label: o.label }));
-    }
-    return null;
-  }
-
-  protected inputType(field: FilterField | undefined): string {
-    switch (field?.kind) {
-      case 'number':
-        return 'number';
-      case 'date':
-      case 'timestamp':
-        return 'date';
-      default:
-        return 'text';
-    }
-  }
-
-  protected valueShape(op: string): 'days' | 'pair' | 'list' | 'one' {
-    return op === 'older_than' || op === 'within_next' ? 'days' : op === 'between' ? 'pair' : op === 'in' ? 'list' : 'one';
-  }
-
-  protected convert(field: FilterField | undefined, text: string): unknown {
-    if (field?.kind === 'number') {
-      return text.trim() === '' ? null : Number(text);
-    }
-    return text;
-  }
-
-  protected str(value: unknown): string {
-    return value === null || value === undefined ? '' : String(value);
-  }
-
-  protected pair(node: FieldNode): unknown[] {
-    return Array.isArray(node.value) && node.value.length === 2 ? node.value : [null, null];
-  }
-
-  protected linesOf(value: unknown): string {
-    return Array.isArray(value) ? value.map((v) => this.str(v)).join('\n') : '';
-  }
-
-  protected valuesOf(field: FilterField | undefined, text: string): unknown[] {
-    return text
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l !== '')
-      .map((l) => this.convert(field, l));
-  }
-
-  protected picked(node: FieldNode, code: string): boolean {
-    return Array.isArray(node.value) && node.value.includes(code);
-  }
-
-  protected linkId(o: { rel: string; direction: 'in' | 'out' | null }): string {
-    return `${o.rel}/${o.direction ?? ''}`;
-  }
-
-  protected linkLabel(o: LinkOption): string {
-    return `${o.label} (${o.others.map((c) => this.classLabel(c)).join(', ')})`;
-  }
-
-  protected knownLink(ctx: GroupContext, node: LinkNode): boolean {
-    return ctx.options.some((o) => this.linkId(o) === this.linkId(node));
-  }
-
-  protected countOp(count: LinkCount | null): string {
-    if (!count) {
-      return 'some';
-    }
-    return count.op === 'eq' && count.value === 0 ? 'none' : count.op;
-  }
-
-  protected nodeError(key: number): string | null {
-    return this.nodeErrors().get(key) ?? null;
+    return this.data.classLabel(code);
   }
 
   protected topError(name: string): string | null {
@@ -891,33 +370,16 @@ export class Search {
     const code = cls || this.rootClass();
     let list: FilterField[];
     try {
-      list = this.fieldLists()[code] ?? (await this.searchApi.fields(code));
+      list = await this.data.fieldsNow(code);
     } catch {
       return;
     }
     if (this.state.cls !== cls) {
       return; // the class changed again meanwhile
     }
-    this.fieldLists.update((all) => ({ ...all, [code]: list }));
+    const mm = this.data.metamodel();
+    clearUnknown(this.state.root, list, mm ? linkOptions(mm, [code]) : null);
     const known = new Set(list.map((f) => f.field));
-    const mm = this.metamodel();
-    const links = mm ? linkOptions(mm, [code]) : null;
-    const clear = (group: GroupNode): void => {
-      for (const node of group.items) {
-        if (node.kind === 'field' && node.field && !known.has(node.field)) {
-          node.field = '';
-          node.op = '';
-          node.value = null;
-          node.subtree = false;
-        } else if (node.kind === 'group') {
-          clear(node);
-        } else if (node.kind === 'link' && node.rel && links && !links.some((o) => o.rel === node.rel && o.direction === node.direction)) {
-          node.rel = '';
-          node.direction = null;
-        }
-      }
-    };
-    clear(this.state.root);
     const columns = this.state.columns?.filter((c) => known.has(c)) ?? null;
     this.state.columns = columns && columns.length > 0 ? columns : null;
     const sort = this.state.sort?.filter((s) => known.has(s.field)) ?? null;
@@ -935,128 +397,10 @@ export class Search {
     this.changed();
   }
 
-  protected onMatch(group: GroupNode, value: string): void {
-    group.match = (['all', 'any', 'none'].includes(value) ? value : 'all') as Match;
-    this.changed();
-  }
-
-  protected addField(group: GroupNode): void {
-    this.add(group, newField());
-  }
-
-  protected add(group: GroupNode, node: Node): void {
-    group.items.push(node);
-    this.changed();
-    const first = node.kind === 'group' ? node.items[0] : node;
-    this.focus(`s-${first.key}-first`);
-  }
-
-  protected remove(group: GroupNode, node: Node): void {
-    group.items = group.items.filter((n) => n !== node);
-    this.nodeErrors.update((all) => {
-      const next = new Map(all);
-      next.delete(node.key);
-      return next;
-    });
-    this.changed();
-    this.focus(`s-${group.key}-add`);
-  }
-
   /** Focus a control once the page shows the change (the change detection runs first: it was scheduled before). */
   private focus(id: string): void {
     clearTimeout(this.focusTimer);
     this.focusTimer = setTimeout(() => document.getElementById(id)?.focus());
-  }
-
-  protected onField(node: FieldNode, value: string): void {
-    node.field = value;
-    this.changed();
-    const field = this.fieldOf(node);
-    node.op = field ? (pickerOps(field)[0] ?? '') : '';
-    node.value = startValue(field, node.op);
-    node.subtree = false;
-    this.changed();
-  }
-
-  protected onOp(node: FieldNode, op: string): void {
-    const before = this.valueShape(node.op);
-    node.op = op;
-    if (this.valueShape(op) !== before || !needsValue(op)) {
-      node.value = startValue(this.fieldOf(node), op);
-    }
-    this.changed();
-  }
-
-  protected setValue(node: FieldNode, value: unknown): void {
-    node.value = value;
-    this.changed();
-  }
-
-  protected setPair(node: FieldNode, i: number, value: unknown): void {
-    const pair = [...this.pair(node)];
-    pair[i] = value;
-    node.value = pair;
-    this.changed();
-  }
-
-  protected onPick(node: FieldNode, code: string, checked: boolean): void {
-    const list = Array.isArray(node.value) ? node.value.filter((v) => v !== code) : [];
-    node.value = checked ? [...list, code] : list;
-    this.changed();
-  }
-
-  protected onSubtree(node: FieldNode, checked: boolean): void {
-    node.subtree = checked;
-    this.changed();
-  }
-
-  protected onRole(node: Node, value: string): void {
-    if (node.kind === 'contact') {
-      node.role = value;
-      this.changed();
-    }
-  }
-
-  protected onParty(node: Node, id: string | null): void {
-    if (node.kind === 'contact') {
-      node.party = id;
-      if (!id) {
-        node.members = false;
-      }
-      this.changed();
-    }
-  }
-
-  protected onMembers(node: Node, checked: boolean): void {
-    if (node.kind === 'contact') {
-      node.members = checked;
-      this.changed();
-    }
-  }
-
-  protected onLink(node: LinkNode, value: string): void {
-    const [rel, direction] = value.split('/');
-    node.rel = rel ?? '';
-    node.direction = direction === 'in' || direction === 'out' ? direction : null;
-    this.changed();
-  }
-
-  protected onCountOp(node: LinkNode, op: string): void {
-    if (op === 'some') {
-      node.count = null;
-    } else if (op === 'none') {
-      node.count = { op: 'eq', value: 0 };
-    } else {
-      node.count = { op: op as LinkCount['op'], value: node.count && node.count.value > 0 ? node.count.value : 1 };
-    }
-    this.changed();
-  }
-
-  protected onCountValue(node: LinkNode, text: string): void {
-    if (node.count) {
-      node.count = { op: node.count.op, value: text.trim() === '' ? Number.NaN : Number(text) };
-      this.changed();
-    }
   }
 
   // --- Columns and sort: they change the search at once ------------------------------------------------------------

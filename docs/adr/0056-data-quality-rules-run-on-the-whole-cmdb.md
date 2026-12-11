@@ -105,5 +105,9 @@ with no caller and no change set (the worker). The result of the job
 - Daily counts are kept for ever: one small row per day, rule and
   organization. Deleting a rule deletes its counts; turning it off keeps
   them.
-- The error list of a rule, its export, the item page section and the
-  screens come in step 8.
+- Step 8 (migration 0062) adds the reads of the screens: the error list of
+  a rule, its export and the rules of an item. They run as the caller (the
+  policy of `quality_finding` and a join to `cmdb.ci`), so the list, the
+  file and the item page of a unit hold only its own findings. The export
+  uses the export of ADR 0054 and is in the log of API calls, like every
+  export.

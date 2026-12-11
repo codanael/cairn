@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
 
-from cairn.auth.api import LOGGED_READ_POST, READ_ONLY_POST, identity
+from cairn.auth.api import LOGGED_READ_POST, READ_ONLY_POST, identity, keep_in_api_log
 from cairn.cmdb import csv_rows, export, store
 from cairn.cmdb import query as query_format
 
@@ -3577,6 +3577,7 @@ async def export_file(
     one JSON array of texts per item. A statement that gives no row at all is 404 (a saved search the caller may not
     open). At most EXPORTS_AT_ONCE exports run at once in this process; the time limit of an export applies. `name`
     is the file name, made only of safe characters by the caller."""
+    keep_in_api_log(request)  # every export is in the log of API calls, a GET too: who exported what, and when
     limit = store.TimeLimit(request.app.state.settings.export_timeout_ms, _EXPORT_TOO_SLOW)
     slots = _export_slots(request)
     if not slots.take():

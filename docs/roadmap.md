@@ -347,8 +347,14 @@ owner organization is a filter and a grouping field.
   example rules turned on, the job `reporting.quality_run` (every night
   and "Run now", in the worker on the whole CMDB, one statement per rule),
   findings with the organization of their item and `since`, daily counts
-  kept for ever, and the API of the rules, the summary and the runs. No
-  screen yet.
+  kept for ever, and the API of the rules, the summary and the runs.
+  Part 2 done in migration 0062: the error list of a rule
+  (`GET /quality-rules/{code}/items`), its export to CSV and Excel (in the
+  log of API calls), the rules an item breaks (`GET /cis/{ci_id}/quality`),
+  the screens "Data quality" and the page of a rule, the rule editor for
+  administrators (the condition builder of the search screen, with a live
+  count), and a "Data quality" section on the item page. Every list and
+  count holds only the items the reader may read.
 - 6.5 The state of the CMDB at a past date [State at a past date].
 - 6.6 Dashboards with counts and charts [Dashboards].
 - 6.7 Bulk modify and delete, copy an object, templates, and a preview before
