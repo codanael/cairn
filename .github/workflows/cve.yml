@@ -28,6 +28,16 @@ jobs:
             for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL', 'ACTIONS_CACHE_SERVICE_V2']) {
               if (process.env[name]) core.exportVariable(name, process.env[name])
             }
+      # The Trivy databases (~5 min to download): one cache a day, and Trivy still updates them when they are stale.
+      - id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cache/cairn-trivy/db
+            ~/.cache/cairn-trivy/java-db
+          key: trivy-db-${{ steps.day.outputs.day }}
+          restore-keys: trivy-db-
       - run: ci/cve-scan
         env:
           # Internal mirrors (repository variables), when the runner cannot reach the public ones.
