@@ -112,6 +112,28 @@ def _shape(node: Condition, groups: int) -> int:
     return 1 + sum(_shape(child, groups + 1) for child in children)
 
 
+TEXT_REFUSED = "a text of the query holds a NUL character or a broken Unicode character"
+
+
+def texts_ok(value: object) -> bool:
+    """False when a text of the value (a key or a string, at any depth) holds a NUL or a lone surrogate: PostgreSQL
+    cannot hold them in `jsonb`, so the query would stop in the database. The API checks it after the model, with an
+    answer that does not repeat the input (a lone surrogate cannot be written in a JSON answer)."""
+    if isinstance(value, str):
+        if "\x00" in value:
+            return False
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return True
+    if isinstance(value, dict):
+        return all(texts_ok(k) and texts_ok(v) for k, v in value.items())
+    if isinstance(value, list):
+        return all(texts_ok(v) for v in value)
+    return True
+
+
 class SearchQuery(BaseModel):
     """A query (format version 1): the class, the filter, the columns, the sort order and the options."""
 

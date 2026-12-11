@@ -17,7 +17,7 @@ import json
 import os
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -881,3 +881,133 @@ def test_pages_on_the_large_seed_as_the_owner_and_as_a_scoped_caller(postgres: P
     out = os.environ.get("CAIRN_SEARCH_EXPLAIN")
     if out:
         Path(out).write_text("\n".join(plans), encoding="utf-8")
+
+
+# --- Review of step 1: values that stopped the statement, `not` of a test on a field that is not set, the time limit
+# of a signed-in caller, and the routes that read by POST ---------------------------------------------------------
+
+
+def test_a_huge_duration_a_nul_or_a_broken_character_is_422_never_500(estate: Estate) -> None:
+    """`now() - P200000Y` is out of the range of a timestamp; PostgreSQL cannot hold a NUL or a lone surrogate in jsonb.
+    Each one stopped the statement (500) before the review."""
+    huge = [
+        {"field": "created_at", "op": "older_than", "value": "P200000Y"},
+        {"field": "last_seen_at", "op": "within_next", "value": "P300000Y"},
+        {"field": "end_of_support", "op": "within_next", "value": "P300000Y"},
+        {"field": "attr:t_date", "op": "older_than", "value": "PT9999999999H"},
+        {"field": "attr:t_ts", "op": "within_next", "value": "P400000D"},
+    ]
+    with psycopg.connect(estate.url) as conn:
+        for where in huge:
+            with pytest.raises(psycopg.Error) as caught, conn.transaction():
+                conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb({"class": "server", "where": where}),))
+            assert caught.value.sqlstate == "CMD01" and "1,000 years" in str(caught.value), where
+        # At the limit, it runs.
+        at_limit = {"class": "server", "where": {"field": "created_at", "op": "older_than", "value": "P1000Y"}}
+        row = conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb(at_limit),)).fetchone()
+        assert row is not None and as_dict(row[0])["total"] == 0
+
+    async def scenario(api: Api) -> None:
+        bad: list[dict[str, object]] = [{"class": "server", "where": w} for w in huge]
+        for text in ("a\x00b", "\ud800", "x\udfff"):
+            bad += [
+                {"class": "server", "where": {"field": "attr:t_str", "op": "eq", "value": text}},
+                {"class": "server", "where": {"field": "name", "op": "in", "value": ["ok", text]}},
+            ]
+        for query in bad:
+            reply = await api("POST", "/search/cis", body={"query": query})
+            assert reply.status == 422, (query, reply.status)
+            check = await api("POST", "/search/check", body={"query": query})
+            assert check.status == 422 or as_dict(check.body)["valid"] is False, (query, check.status)
+            sql_reply = await api("GET", f"/search/sql?query={json.dumps(query)}")
+            assert sql_reply.status == 422, (query, sql_reply.status)
+
+    run(Settings(database_url=estate.url), scenario)
+
+
+def test_not_of_a_test_on_a_field_that_is_not_set_is_true(estate: Estate) -> None:
+    """fe-c has none of the attributes: the bare test is null there, and `not` must turn it into true."""
+
+    async def scenario(api: Api) -> None:
+        ten = {"field": "attr:t_int", "op": "eq", "value": 10}
+        assert await found(api, ten) == {"fe-a"}
+        assert await found(api, {"not": ten}) == {"fe-b", "fe-c"}
+        oracle = {"field": "attr:t_text", "op": "contains", "value": "oracle"}
+        assert await found(api, {"not": oracle}) == {"fe-b", "fe-c"}
+        both = {"or": [ten, {"field": "attr:t_int", "op": "eq", "value": 20}]}
+        assert await found(api, {"not": both}) == {"fe-c"}
+        assert await found(api, {"not": {"not": ten}}) == {"fe-a"}
+        early = {"field": "attr:t_date", "op": "lt", "value": TODAY.isoformat()}
+        assert await found(api, {"and": [{"not": early}, {"not": ten}]}) == {"fe-b", "fe-c"}
+
+    run(Settings(database_url=estate.url), scenario)
+
+
+def test_the_time_limit_holds_for_a_signed_in_scoped_caller_and_ends_with_the_search(
+    postgres: Postgres, key: TestKey
+) -> None:
+    """With sign-in on, the time limit is set in the same set-up statement as the caller's scope (SET_CALLER_TIMED)."""
+    url = _fresh(postgres, "filter_slow_rls")
+    e = build(url)
+    with psycopg.connect(url) as conn:
+        conn.execute(b"set session_replication_role = replica")  # test data only: no triggers, no history
+        conn.execute(
+            b"insert into cmdb.ci (class_id, name, org_id, attrs) "
+            b"select c.class_id, 'slow-' || g, %s, jsonb_build_object('n', md5(g::text)) "
+            b"from cmdb.ci c, generate_series(1, 60000) g where c.id = %s",
+            (e.retail, e.alpha_app),
+        )
+    alma = token(key, "alma", "product-owner")
+    query = {"where": {"field": "name", "op": "contains", "value": "99"}, "sort": [{"field": "name", "dir": "desc"}]}
+
+    async def slow(api: Api) -> None:
+        reply = await search(api, query, token=alma)
+        assert reply.status == 503, reply.body
+        assert as_dict(reply.body)["detail"] == "this search takes too long; add a class or a condition"
+        # The limit ends with the transaction of the search: the next requests on the pool run normally.
+        for _ in range(3):
+            assert (await api("GET", "/cis?limit=200", token=alma)).status == 200
+
+    run(replace(oidc(url), search_timeout_ms=1), slow, FakeIssuer([key]))
+
+    async def normal(api: Api) -> None:
+        page = ok(await search(api, query, token=alma))
+        assert int(str(page["total"])) > 0
+        assert not any(n in json.dumps(page) for n in ("zeta", e.health))
+
+    run(oidc(url), normal, FakeIssuer([key]))
+
+
+def test_only_the_two_search_posts_read_by_post() -> None:
+    """The mark `x-cairn-read-only` opens a POST to every role and keeps it out of the log of API calls: a write that
+    carried it would be open to readers and hidden from the log. Only the two searches carry it."""
+    from cairn.app import create_app
+    from cairn.auth.api import is_read_only
+
+    def routes(items: list[object]) -> Iterator[object]:
+        for item in items:
+            inner = getattr(item, "original_router", None) or item
+            if hasattr(inner, "routes"):
+                yield from routes(list(inner.routes))
+            else:
+                yield item
+
+    app = create_app(Settings(database_url="postgresql://?host=/nonexistent"))
+    every = list(routes(list(app.routes)))
+    assert len(every) > 100
+    marked = {
+        (method, str(getattr(route, "operation_id", "")))
+        for route in every
+        if is_read_only(route)
+        for method in getattr(route, "methods", set())
+    }
+    assert marked == {("POST", "search_cis"), ("POST", "check_query")}
+    spec = json.loads((Path(__file__).parent.parent / "openapi.json").read_text(encoding="utf-8"))
+    in_spec = {
+        (method.upper(), str(operation.get("operationId")), path)
+        for path, item in spec["paths"].items()
+        for method, operation in item.items()
+        if isinstance(operation, dict) and operation.get("x-cairn-read-only") is True
+    }
+    assert in_spec == {("POST", "search_cis", "/search/cis"), ("POST", "check_query", "/search/check")}
+    assert not is_read_only(None) and not is_read_only(object())

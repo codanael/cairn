@@ -102,7 +102,7 @@ language sql immutable as $$
         when 'number' then 'a number'
         when 'date' then 'a date (YYYY-MM-DD)'
         when 'timestamp' then 'a date and time (ISO 8601, for example 2026-12-01T08:00:00Z)'
-        when 'duration' then 'a duration in ISO 8601 format (for example P30D or PT4H)'
+        when 'duration' then 'a duration in ISO 8601 format, at most 1,000 years (for example P30D or PT4H)'
         when 'bool' then 'true or false'
         when 'network' then 'an IP address'
         when 'subnet' then 'a network (for example 10.1.0.0/16)'
@@ -125,9 +125,12 @@ language sql stable as $$
         when p_kind = 'date' then (p_value #>> '{}') ~ '^\d{4}-\d{2}-\d{2}$' and pg_input_is_valid(p_value #>> '{}', 'date')
         when p_kind = 'timestamp' then (p_value #>> '{}') ~ '^\d{4}-\d{2}-\d{2}([T ]|$)'
                                        and pg_input_is_valid(p_value #>> '{}', 'timestamptz')
+        -- At most 1,000 years: `now() - P200000Y` is out of the range of a timestamp and would stop the statement.
         when p_kind = 'duration' then (p_value #>> '{}') ~ '^P(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(\d+H)?(\d+M)?(\d+([.,]\d+)?S)?)?$'
                                       and (p_value #>> '{}') !~ '^PT?$' and (p_value #>> '{}') !~ 'T$'
-                                      and pg_input_is_valid(replace(p_value #>> '{}', ',', '.'), 'interval')
+                                      and case when pg_input_is_valid(replace(p_value #>> '{}', ',', '.'), 'interval')
+                                               then replace(p_value #>> '{}', ',', '.')::interval <= interval '1000 years'
+                                               else false end
         when p_kind = 'network' then pg_input_is_valid(p_value #>> '{}', 'inet')
         when p_kind = 'subnet' then pg_input_is_valid(p_value #>> '{}', 'cidr')
         when p_kind = 'class' then exists (select 1 from cmdb.ci_class k where k.code = p_value #>> '{}')

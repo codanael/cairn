@@ -3383,6 +3383,14 @@ class FilterField(BaseModel):
     sortable: bool
 
 
+def _query_param(query: query_format.SearchQuery) -> object:
+    """The query as the one JSON parameter of the engine; 422 for a text that PostgreSQL cannot hold."""
+    document = query.document()
+    if not query_format.texts_ok(document):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, query_format.TEXT_REFUSED)
+    return store.json_param(document)
+
+
 def _search_limit(request: Request) -> store.TimeLimit:
     return store.TimeLimit(request.app.state.settings.search_timeout_ms, _TOO_SLOW)
 
@@ -3391,7 +3399,7 @@ def _search_limit(request: Request) -> store.TimeLimit:
 async def search_cis(body: SearchRequest, request: Request) -> SearchPage:
     """A page of the live items that match a query, with the columns it names and the total, among the items you may
     read (ADR 0052). A read: every role may call it, and it is not in the log of API calls."""
-    params = {"query": store.json_param(body.query.document()), "limit": body.limit, "offset": body.offset}
+    params = {"query": _query_param(body.query), "limit": body.limit, "offset": body.offset}
     async with store.session(request, time_limit=_search_limit(request)) as s:
         row = await s.fetch("search cis", store.SEARCH_CIS, params)
     return SearchPage.model_validate(row)
@@ -3401,8 +3409,9 @@ async def search_cis(body: SearchRequest, request: Request) -> SearchPage:
 async def check_query(body: QueryOnly, request: Request) -> QueryCheck:
     """Check a query against the data model without running it: the errors in words (for a screen that builds a
     query). Today the first error only."""
+    params = {"query": _query_param(body.query)}
     async with store.session(request) as s:
-        row = await s.fetch("check query", store.CHECK_QUERY, {"query": store.json_param(body.query.document())})
+        row = await s.fetch("check query", store.CHECK_QUERY, params)
     errors = [str(e) for e in _as_list(row)]
     return QueryCheck(valid=not errors, errors=errors)
 
@@ -3428,8 +3437,9 @@ async def query_sql(
             for e in exc.errors(include_url=False, include_input=False, include_context=False)
         ]
         raise RequestValidationError(errors) from None
+    params = {"query": _query_param(parsed)}
     async with store.session(request) as s:
-        row = await s.fetch("query sql", store.QUERY_SQL, {"query": store.json_param(parsed.document())})
+        row = await s.fetch("query sql", store.QUERY_SQL, params)
     return QuerySql(sql=str(row))
 
 
