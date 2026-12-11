@@ -100,3 +100,17 @@ always target the latest stable versions. Details and reasons:
 
 A test checks what must be there, not the complete list. Use "contains", not
 "equals", unless the exact list is the requirement.
+
+Before you add or change a test, read [docs/testing.md](docs/testing.md).
+The short version:
+
+- Create test databases with `migrate.migrate(url)` (no other arguments):
+  they become fast copies of a template. Share data in a file with a
+  `scope="module"` fixture, never across files.
+- No `sleep`, no wall-clock limit when you can count work instead
+  (`tests/plan_work.py`). A wall-clock limit is 3 times what CI measures,
+  in the `scale` xdist group.
+- No request may wait on an unreachable database unless the test is about
+  that.
+- Keep a test under about 30 s (`pytest --durations=20`).
+- A flaky test is a bug: fix the cause, never rerun or retry.
