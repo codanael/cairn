@@ -530,7 +530,7 @@ def test_ac2_json_constants_are_refused(key: TestKey) -> None:
 # --- AC4: roles ----------------------------------------------------------------------------------------------------
 
 
-def test_ac4_reads_need_a_cairn_role_and_writes_need_a_writer_role(key: TestKey) -> None:
+def test_ac4_reads_need_a_cairn_role_and_writes_need_a_writer_role(key: TestKey, database: str) -> None:
     reader = mint(key, claims(realm_access={"roles": ["risk-manager", "rssi", "it-manager"]}))
     nobody = mint(key, claims(realm_access={"roles": ["offline_access"]}, resource_access={"x": {"roles": ["admin"]}}))
 
@@ -542,7 +542,7 @@ def test_ac4_reads_need_a_cairn_role_and_writes_need_a_writer_role(key: TestKey)
             refused = await api("GET", path, token=nobody)
             assert refused.status == 403, path
             assert 'error="insufficient_scope"' in refused.headers["www-authenticate"]
-            # A reader passes the role check (the database is not reachable here, so the answer is not 200).
+            # A reader passes the role check. A real database: with an unreachable one, each read waits 5 s for it.
             assert (await api("GET", path, token=reader)).status not in (401, 403), path
         for role in ("risk-manager", "rssi", "it-manager", "admin", "importer", "product-owner"):
             one = mint(key, claims(realm_access={"roles": [role]}))
@@ -562,7 +562,7 @@ def test_ac4_reads_need_a_cairn_role_and_writes_need_a_writer_role(key: TestKey)
                 assert reply.status == 403, (method, path, reply.body)
                 assert 'error="insufficient_scope"' in reply.headers["www-authenticate"]
 
-    run(oidc(), scenario, FakeIssuer([key]))
+    run(oidc(database), scenario, FakeIssuer([key]))
 
 
 PUBLIC_PATHS = {"/config", "/healthz", "/readyz"}

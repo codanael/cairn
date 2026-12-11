@@ -4,11 +4,14 @@ import asyncio
 import os
 import shutil
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+import psycopg
 import pytest
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 
 @dataclass(frozen=True)
@@ -50,6 +53,10 @@ def _bin_dir() -> Path | None:
     return Path(initdb).parent if initdb else None
 
 
+# The throwaway server of this worker, once a test started it.
+_running: list[Postgres] = []
+
+
 @pytest.fixture(scope="session")
 def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Postgres]:
     bin_dir = _bin_dir()
@@ -75,9 +82,12 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Postgres]:
         check=True,
         capture_output=True,
     )
+    server = Postgres(sockets, bin_dir)
+    _running.append(server)
     try:
-        yield Postgres(sockets, bin_dir)
+        yield server
     finally:
+        _running.remove(server)
         subprocess.run(
             [bin_dir / "pg_ctl", "-D", str(data), "-m", "immediate", "stop"], check=False, capture_output=True
         )
@@ -116,3 +126,113 @@ def pools_wait_for_their_first_connection(tmp_path_factory: pytest.TempPathFacto
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(AsyncConnectionPool, "open", open_then_wait)
         yield
+
+
+@pytest.fixture(scope="module", autouse=True)
+def databases_are_dropped_after_each_test_file() -> Iterator[None]:
+    """Each test file drops the databases it created, so the server holds a few at a time.
+
+    Without this, the databases of a whole run (one or more per test, never dropped) took more than 6 GB.
+    """
+    yield
+    for server in _running:
+        names = server.psql(
+            # The copy sources below stay for the next test files of this worker.
+            "select quote_ident(datname) from pg_database"
+            " where not datistemplate and datname not in ('postgres', 'cairn_migrated', 'cairn_large')"
+        )
+        for name in names.split():
+            server.psql(f"drop database {name} with (force)")
+
+
+def _is_ours(base: str, url: str) -> bool:
+    return base in str(conninfo_to_dict(url).get("host", ""))
+
+
+def _replace_with_copy(url: str, source: str) -> bool:
+    """Swap the database of `url` for a copy of `source`, if nothing uses it and it holds nothing; else False."""
+    name = str(conninfo_to_dict(url)["dbname"])
+    with psycopg.connect(url, autocommit=True) as conn:
+        row = conn.execute(
+            b"select (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace"
+            b"         where n.nspname not like 'pg\\_%' and n.nspname <> 'information_schema')"
+            b"     + (select count(*) from pg_stat_activity"
+            b"         where datname = current_database() and pid <> pg_backend_pid())"
+        ).fetchone()
+    if row is None or row[0] != 0:
+        return False
+    with psycopg.connect(make_conninfo(url, dbname="postgres"), autocommit=True) as conn:
+        conn.execute(f'drop database "{name}"'.encode())
+        conn.execute(f'create database "{name}" template "{source}" strategy file_copy'.encode())
+    return True
+
+
+@pytest.fixture(scope="session", autouse=True)
+def new_databases_are_copies_of_a_migrated_one(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Migrating a new database (60 migrations, ~0.5-1 s) and loading the large demo estate (~10 s) happen once per
+    worker; later databases are file copies of those (`create database ... template`).
+
+    Only for the default migrations on an empty database of these tests' server, with no other connection: a test
+    that migrates part of the way, with its own folder or tracer, a load with other options, or a database it already
+    changed runs the real code. The return values are the real ones.
+    """
+    from cairn import demo, migrate
+
+    base = str(tmp_path_factory.getbasetemp())
+    real_migrate, real_load = migrate.migrate, demo.load
+    every_version = [version for version, _ in migrate.discover()]
+    large_count: list[int] = []
+
+    def ensure(url: str, template: str, build: Callable[[str], object]) -> None:
+        with psycopg.connect(make_conninfo(url, dbname="postgres"), autocommit=True) as conn:
+            if conn.execute(b"select 1 from pg_database where datname = %s", (template,)).fetchone():
+                return
+            source = "cairn_migrated" if template == "cairn_large" else "template1"
+            conn.execute(f'create database "{template}" template "{source}"'.encode())
+        build(make_conninfo(url, dbname=template))
+
+    def fast_migrate(database_url: str, directory: Path = migrate.MIGRATIONS_DIR, tracer: object = None) -> list[str]:
+        if directory != migrate.MIGRATIONS_DIR or tracer is not None or not _is_ours(base, database_url):
+            return real_migrate(database_url, directory, tracer)  # type: ignore[arg-type]
+        ensure(database_url, "cairn_migrated", real_migrate)
+        if not _replace_with_copy(database_url, "cairn_migrated"):
+            return real_migrate(database_url, directory, tracer)  # type: ignore[arg-type]
+        return list(every_version)
+
+    def fast_load(database_url: str, large: bool = False, **other: Any) -> int:
+        if other or not large or not _is_ours(base, database_url) or not _only_migrated(database_url, every_version):
+            return real_load(database_url, large, **other)
+
+        def build(url: str) -> None:
+            large_count.append(real_load(url, large=True))
+
+        ensure(database_url, "cairn_migrated", real_migrate)
+        ensure(database_url, "cairn_large", build)
+        name = str(conninfo_to_dict(database_url)["dbname"])
+        with psycopg.connect(make_conninfo(database_url, dbname="postgres"), autocommit=True) as conn:
+            busy = conn.execute(b"select count(*) from pg_stat_activity where datname = %s", (name,)).fetchone()
+            if busy is None or busy[0] != 0 or not large_count:
+                return real_load(database_url, large)
+            conn.execute(f'drop database "{name}"'.encode())
+            conn.execute(f'create database "{name}" template "cairn_large" strategy file_copy'.encode())
+        return large_count[0]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(migrate, "migrate", fast_migrate)
+        patch.setattr(demo, "load", fast_load)
+        yield
+
+
+def _only_migrated(url: str, every_version: list[str]) -> bool:
+    """True for a database with every migration and nothing written since: no CI, no audit row, no job."""
+    with psycopg.connect(url) as conn:
+        versions = [r[0] for r in conn.execute(b"select version from public.schema_migration order by version")]
+        if versions != sorted(every_version):
+            return False
+        row = conn.execute(b"select count(*) from cmdb.ci").fetchone()
+    return row is not None and row[0] == 0
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """The longest test first: pytest-xdist hands out its group before the rest, and the run ends sooner."""
+    items.sort(key=lambda item: item.path.name != "test_recon_apply_scale.py")
