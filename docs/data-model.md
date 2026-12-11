@@ -435,3 +435,19 @@ functions. Records of the types `person`, `team` and `membership` are not
 items: the party module writes them (`party.sync_parties`), matched by
 external id, then username, never by name. A missing person or team is
 deactivated, never deleted. Claims are not used for them.
+
+## Saved searches
+
+([ADR 0055](adr/0055-reporting-module-saved-searches-are-definitions.md)).
+The module `reporting` (schema `reporting`) keeps saved searches
+(`saved_query`), the stars of people (`favourite`) and the versions of
+shared searches (`history`). A saved search is a definition, not data: it
+holds the query of the filter engine
+([ADR 0052](adr/0052-one-filter-engine-compiled-in-the-database.md)), and
+running it runs the engine as the caller, so each person gets the items
+they may read. Its owner is the Keycloak subject of the change set that
+saved it; who sees it is `private`, `organization` (the readers of one
+organization) or `everyone`. The code of a search is made from its name and
+never changes. A search that names a field the model no longer has stays
+stored and is marked "needs a fix". Row level security filters all three
+tables.

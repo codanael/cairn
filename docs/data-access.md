@@ -379,6 +379,15 @@ Excel (6 MB), and the peak of Python memory is about 2 MB (CSV) and 5 MB
 (Excel), the same as for 10,000 items. `tests/test_export.py` checks it;
 set `CAIRN_EXPORT_TIMES` to a file name to keep the times and the memory.
 
+Saved searches (`GET /saved-queries/{code}/items` and `/export`, migration
+0060, ADR 0055) read the search by its unique code and run the statement of
+the engine as above, in the same statement: the search adds one index read.
+The list of searches (`GET /saved-queries`) checks each search against the
+model (`cmdb.filter_check`, which builds the statement and throws it away:
+about a millisecond each), so it pages at 500 searches. The export by URL
+uses `Session.stream` and the limits of the export above, through
+`cairn.cmdb.api.export_file`.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

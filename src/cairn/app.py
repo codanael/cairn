@@ -29,6 +29,7 @@ from cairn.jobs.api import router as jobs_router
 from cairn.observability import ObservabilityMiddleware
 from cairn.party.api import router as party_router
 from cairn.recon.api import router as recon_router
+from cairn.reporting.api import router as reporting_router
 from cairn.telemetry import LOGGER_NAME, Telemetry
 from cairn.ui import router as ui_router
 from cairn.vuln.api import router as vuln_router
@@ -102,7 +103,15 @@ def create_app(
     # Every router with data is behind the one authentication dependency, which also checks the roles. `/me` needs
     # a sign-in but no role, so the UI can show "no access". Public: the probes below, `/config` (the UI reads it
     # before sign-in) and the web UI files (they hold no data).
-    for protected in (cmdb_router, party_router, recon_router, vuln_router, jobs_router, audit_router):
+    for protected in (
+        cmdb_router,
+        party_router,
+        recon_router,
+        vuln_router,
+        reporting_router,
+        jobs_router,
+        audit_router,
+    ):
         app.include_router(protected, dependencies=[Depends(authenticate)], responses=AUTH_RESPONSES)
     app.include_router(auth_router, dependencies=[Depends(sign_in)], responses=SIGN_IN_RESPONSES)
     app.include_router(public_router)
