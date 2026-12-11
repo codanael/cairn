@@ -573,7 +573,7 @@ left join cmdb.ci f on f.id = s.spof_id left join cmdb.ci_class fk on fk.id = f.
 # that moved the CI in from an organization the caller cannot see shows no old values. `refs` names the organizations
 # and the product models (ADR 0021) whose ids are in the diff. A CI version with an empty diff only raised the
 # row_version for a change of its identifiers (cmdb.ci_identifier_touch, migration 0022): left out, the identifier
-# versions show the change. The relationship versions are found by the columns of their two ends (migration 0063),
+# versions show the change. The relationship versions are found by the columns of their two ends (migration 0064),
 # whose indexes a scoped caller can use.
 HISTORY = """
 select case when exists (select 1 from cmdb.ci where id = %(id)s) then

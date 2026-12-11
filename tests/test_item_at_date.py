@@ -1,4 +1,4 @@
-"""Phase 6, step 9: an item at a past date (roadmap 6.5, part 1; design section 5; migration 0063; ADR 0057).
+"""Phase 6, step 9: an item at a past date (roadmap 6.5, part 1; design section 5; migration 0064; ADR 0057).
 
 - `GET /cis/{ci_id}/state?at=...`: after three changes and a delete, each time gives the right version, relationships
   (with the names of the other items at that time) and identifiers. A time before the item is 404. A time in the

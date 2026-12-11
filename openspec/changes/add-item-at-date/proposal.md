@@ -13,7 +13,7 @@ needed. The choices are in
 
 ## What changes
 
-- Migration 0063: two GiST indexes on the period of `cmdb.ci_history` and
+- Migration 0064: two GiST indexes on the period of `cmdb.ci_history` and
   `cmdb.ci_rel_history`; the two ends of a relationship version as
   generated columns with btree indexes (they replace the indexes on the
   JSON expressions, so a scoped caller uses them too); the function

@@ -356,7 +356,7 @@ owner organization is a filter and a grouping field.
   count), and a "Data quality" section on the item page. Every list and
   count holds only the items the reader may read.
 - 6.5 The state of the CMDB at a past date [State at a past date].
-  Part 1 done in migration 0063
+  Part 1 done in migration 0064
   ([ADR 0057](adr/0057-past-state-is-read-from-history.md)): one item
   at a past date (`GET /cis/{ci_id}/state?at=...`), read from its history
   as the reader (only the periods when the item was in one of their

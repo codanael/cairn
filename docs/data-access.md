@@ -426,7 +426,7 @@ before the first block is sent). `cairn.cmdb.api.export_file` asks the log
 of API calls to keep every export (`keep_in_api_log`), also a GET without
 the mark `LOGGED_GET`.
 
-An item at a past date (`GET /cis/{ci_id}/state`, migration 0063, ADR
+An item at a past date (`GET /cis/{ci_id}/state`, migration 0064, ADR
 0057) is one call of `cmdb.ci_state_at` as the caller. It reads the
 version of the item through the primary key of `cmdb.ci_history`, the
 relationship versions through the btree indexes on the two ends of
