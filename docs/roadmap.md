@@ -309,7 +309,10 @@ owner organization is a filter and a grouping field.
   in migration 0056
   ([ADR 0052](adr/0052-one-filter-engine-compiled-in-the-database.md)): the
   filter engine (fields, groups, sort and paging) behind `POST /search/cis`,
-  with no screen yet.
+  with no screen yet. Part 2 done in migration 0057
+  ([ADR 0053](adr/0053-links-contacts-and-identifiers-in-filters.md)): link
+  tests (3 levels deep, with a filter on the linked item and on the
+  relationship, and a count), contact tests and `identifier:<kind>` fields.
 - 6.2 Export to CSV and Excel, also by URL [Export; Export from a URL].
 - 6.3 Saved queries and favourites [Saved queries; Favourite searches].
 - 6.4 Audit rules with results and error lists [Audit rules].

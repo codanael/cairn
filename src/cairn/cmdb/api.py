@@ -3314,8 +3314,8 @@ async def restore_relationship(
 _SEARCH_ERRORS: dict[int | str, dict[str, object]] = {
     422: {
         "description": "The query is not valid: an unknown field, class or key, an operator the field does not take, "
-        "a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, 200 "
-        "values in a list, 30 columns, 3 sort keys). The message names the place in the query"
+        "a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, link "
+        "tests 3 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query"
     },
     503: {"description": "The search takes too long: add a class or a condition"},
 }
@@ -3342,7 +3342,8 @@ class SearchItem(BaseModel):
     id: uuid.UUID
     cells: dict[str, JsonValue] = Field(
         description="The value of each column, by its name: the stored value of an attribute, `{id, name}` for the "
-        "organization, the model as in an item for `product_model` and `os_model`"
+        "organization, the model as in an item for `product_model` and `os_model`, the list of values as written "
+        "(or null) for `identifier:<kind>`"
     )
 
 
@@ -3374,8 +3375,8 @@ class FilterField(BaseModel):
     field: str = Field(description="The name to use in a query")
     label: str
     kind: str = Field(
-        description="id, class, text, number, date, timestamp, duration, bool, list, criticality, network, ref, "
-        "org or json"
+        description="id, class, text, identifier, number, date, timestamp, duration, bool, list, criticality, "
+        "network, ref, org or json"
     )
     data_type: str | None = Field(description="The data type of an attribute; null for an item field")
     operators: list[str]

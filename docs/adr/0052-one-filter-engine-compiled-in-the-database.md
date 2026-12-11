@@ -151,6 +151,10 @@ Each is refused today with a plain message: link and contact tests (`rel`,
 the key `at` (step 10), and the modes `groups`, `ids` and `rows` of
 `cmdb.filter_sql` (steps 5, 11 and 13).
 
+Step 2 fills the first three (migration 0057,
+[ADR 0053](0053-links-contacts-and-identifiers-in-filters.md)), under the
+same rules.
+
 ## Consequences
 
 - Dynamic SQL inside the database is new in Cairn. It is kept to the

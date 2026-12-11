@@ -2976,6 +2976,12 @@
           },
           {
             "$ref": "#/components/schemas/NotGroup"
+          },
+          {
+            "$ref": "#/components/schemas/LinkTest"
+          },
+          {
+            "$ref": "#/components/schemas/ContactTest"
           }
         ]
       },
@@ -3209,6 +3215,50 @@
           "active"
         ],
         "title": "ContactRole",
+        "type": "object"
+      },
+      "ContactTest": {
+        "additionalProperties": false,
+        "description": "True when a person or a team has a role on the item: `{\"contact\": \"owner\", \"party\": \"<id>\"}`.",
+        "properties": {
+          "contact": {
+            "description": "The code of a contact role (`owner`, `support_team`...)",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Contact",
+            "type": "string"
+          },
+          "members": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With a team as `party`: a person of the team who has the role matches too",
+            "title": "Members"
+          },
+          "party": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person or team; without it, any contact",
+            "title": "Party"
+          }
+        },
+        "required": [
+          "contact"
+        ],
+        "title": "ContactTest",
         "type": "object"
       },
       "ContactVersion": {
@@ -5273,7 +5323,7 @@
         "description": "A test on one field: `{\"field\": \"attr:os_family\", \"op\": \"in\", \"value\": [\"linux\", \"unix\"]}`.",
         "properties": {
           "field": {
-            "description": "An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`) or `attr:<code>` (see `GET /classes/{code}/filter-fields`)",
+            "description": "An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`), `attr:<code>` or `identifier:<kind>` (see `GET /classes/{code}/filter-fields`)",
             "maxLength": 130,
             "minLength": 1,
             "pattern": "^[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?$",
@@ -5421,7 +5471,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "id, class, text, number, date, timestamp, duration, bool, list, criticality, network, ref, org or json",
+            "description": "id, class, text, identifier, number, date, timestamp, duration, bool, list, criticality, network, ref, org or json",
             "title": "Kind",
             "type": "string"
           },
@@ -7187,6 +7237,36 @@
         "title": "LinkChange",
         "type": "object"
       },
+      "LinkCount": {
+        "additionalProperties": false,
+        "description": "How many relationships the item must have: `{\"op\": \"ge\", \"value\": 2}`; `{\"op\": \"eq\", \"value\": 0}` for none.",
+        "properties": {
+          "op": {
+            "enum": [
+              "eq",
+              "ne",
+              "lt",
+              "le",
+              "gt",
+              "ge"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "value"
+        ],
+        "title": "LinkCount",
+        "type": "object"
+      },
       "LinkRefusal": {
         "properties": {
           "key": {
@@ -7247,6 +7327,74 @@
           "label"
         ],
         "title": "LinkRole",
+        "type": "object"
+      },
+      "LinkTest": {
+        "additionalProperties": false,
+        "description": "True when the item has relationships of a type whose item at the other end matches `where` and whose own\nattributes match `link`: `{\"rel\": \"runs_on\", \"direction\": \"in\", \"where\": {...}}`. Without `count`: at least one.\nLink tests nest 3 levels deep at most.",
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Compare the number of such relationships"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "out",
+                  "in"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`out`: the item is the source (it `runs_on` something); `in`: the item is the target. Not needed for a symmetric type, which looks at both ends",
+            "title": "Direction"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A filter on the attributes of the relationship (`attr:<code>` and groups only)"
+          },
+          "rel": {
+            "description": "The code of a relationship type",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Rel",
+            "type": "string"
+          },
+          "where": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A filter on the item at the other end"
+          }
+        },
+        "required": [
+          "rel"
+        ],
+        "title": "LinkTest",
         "type": "object"
       },
       "LocationNode": {
@@ -13974,7 +14122,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
             },
-            "description": "The value of each column, by its name: the stored value of an attribute, `{id, name}` for the organization, the model as in an item for `product_model` and `os_model`",
+            "description": "The value of each column, by its name: the stored value of an attribute, `{id, name}` for the organization, the model as in an item for `product_model` and `os_model`, the list of values as written (or null) for `identifier:<kind>`",
             "title": "Cells",
             "type": "object"
           },
@@ -14053,7 +14201,7 @@
             "anyOf": [
               {
                 "items": {
-                  "description": "An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`) or `attr:<code>` (see `GET /classes/{code}/filter-fields`)",
+                  "description": "An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`), `attr:<code>` or `identifier:<kind>` (see `GET /classes/{code}/filter-fields`)",
                   "maxLength": 130,
                   "minLength": 1,
                   "pattern": "^[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?$",
@@ -14672,7 +14820,7 @@
             "type": "string"
           },
           "field": {
-            "description": "An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`) or `attr:<code>` (see `GET /classes/{code}/filter-fields`)",
+            "description": "An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`), `attr:<code>` or `identifier:<kind>` (see `GET /classes/{code}/filter-fields`)",
             "maxLength": 130,
             "minLength": 1,
             "pattern": "^[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?$",
@@ -30895,7 +31043,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "422": {
-            "description": "The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query"
+            "description": "The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, link tests 3 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query"
           },
           "503": {
             "description": "The search takes too long: add a class or a condition"
@@ -30945,7 +31093,7 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "422": {
-            "description": "The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query"
+            "description": "The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, link tests 3 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query"
           },
           "503": {
             "description": "The search takes too long: add a class or a condition"
