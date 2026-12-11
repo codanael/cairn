@@ -217,6 +217,7 @@ export class HeldRun {
     <p class="see-also">
       See also: <a routerLink="/sync-runs">Sync runs</a> · <a routerLink="/identification-rules">Identification rules</a> ·
       <a routerLink="/sync-review">Records to review</a> ·
+      <a routerLink="/records-to-link">Records to link</a> ·
       <a routerLink="/recon-rules">Which source wins</a>
     </p>
     @if (error(); as message) {

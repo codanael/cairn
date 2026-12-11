@@ -76,6 +76,8 @@ export const routes: Routes = [
   // Mapping, identification rules and the review queue of the reconciliation: one download for their pages.
   { path: 'identification-rules', loadComponent: () => reconRules().then((m) => m.IdentificationRules), title: 'Identification rules · Cairn' },
   { path: 'sync-review', loadComponent: () => reconRules().then((m) => m.SyncReview), title: 'Records to review · Cairn' },
+  // Records of the delivery tools that no item has yet (ADR 0050).
+  { path: 'records-to-link', loadComponent: () => import('./records-to-link').then((m) => m.RecordsToLink), title: 'Records to link · Cairn' },
   // Runs of the sources, and one run: one download for both pages.
   { path: 'sync-runs', loadComponent: () => syncRuns().then((m) => m.SyncRuns), title: 'Sync runs · Cairn' },
   { path: 'sync-runs/:id', loadComponent: () => syncRuns().then((m) => m.SyncRun), title: 'Sync run · Cairn' },

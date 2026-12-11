@@ -159,3 +159,5 @@ svg.trend {
   max-width: 100%;
   height: auto;
 }
+/* A linked record that its source no longer sends (ADR 0050): someone must check the link. */
+.gone { color: var(--error); font-weight: 600; }
