@@ -4,11 +4,12 @@ Other modules import only this file. Validation of attributes and of class pairs
 (see migrations 0002 and 0003); this file checks the shape of the request and returns rows.
 """
 
+import re
 import uuid
 from collections.abc import AsyncIterator, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import Annotated, Literal
 from urllib.parse import unquote
 
@@ -1234,6 +1235,100 @@ async def history(ci_id: uuid.UUID, request: Request) -> list[Version]:
     async with store.session(request) as s:
         row = await s.fetch("history", store.HISTORY, {"id": ci_id})
     return [Version.model_validate(v) for v in _as_list(_or_404(row, "CI"))]
+
+
+class CIThen(BaseModel):
+    """An item as it was at a past time (ADR 0057): its fields then, with the names of today."""
+
+    id: uuid.UUID
+    class_: str = Field(alias="class")
+    name: str
+    lifecycle: str
+    attrs: dict[str, JsonValue]
+    row_version: int
+    created_at: datetime
+    updated_at: datetime
+    deleted_at: datetime | None = Field(description="Set when the item was deleted at that time")
+    organization_id: uuid.UUID | None = Field(description="The organization that owned the item then")
+    organization_name: str | None = Field(description="Its name today")
+    criticality: Criticality | None
+    product_model: ProductModelRef | None = Field(description="Its product model then, as the model is today")
+    os_model: ProductModelRef | None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class CIState(BaseModel):
+    """An item at a time, read from its history (ADR 0057). Not as of a date: contacts, software, vulnerabilities,
+    impact, the location path and `last_seen_at`."""
+
+    at: datetime = Field(description="The time asked for")
+    version: int = Field(description="The version of the item valid at that time")
+    valid_from: datetime = Field(description="When this version was written")
+    valid_to: datetime | None = Field(description="When the next version replaced it; null: it is the current one")
+    change_set: ChangeSet = Field(description="Who wrote this version, and why")
+    ci: CIThen
+    relationships: list[CIRelationship] = Field(
+        description="Its relationships at that time, with the other item as it was then (its name then). Empty "
+        "when the item was deleted then. Only relationships whose other item you may read at that time"
+    )
+    identifiers: list[Identifier] = Field(description="Its identifiers at that time")
+
+
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+# A `+` of an offset sent in a URL without encoding arrives as a space: `...T08:00:00 02:00`.
+_SPACE_OFFSET = re.compile(r" (\d{2}(?::?\d{2})?)$")
+StateTime = Annotated[
+    str | None,
+    Query(
+        max_length=40,
+        description="The time, in ISO 8601: `2026-06-01T08:00:00+02:00` or `2026-06-01T06:00:00Z`. A time without "
+        "an offset is UTC. A date alone (`2026-06-01`) means the end of that day in UTC (23:59:59.999999). Left "
+        "out: now. A time in the future gives the item as it is now",
+    ),
+]
+
+
+def state_time(at: str | None) -> datetime | None:
+    """The time of `at` (see StateTime), with its time zone; None for now. 422 when it is not ISO 8601."""
+    if at is None:
+        return None
+    text = at.strip()
+    if _DAY.fullmatch(text):
+        try:
+            return datetime.combine(date.fromisoformat(text), time.max, tzinfo=UTC)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "at: no such day") from exc
+    try:
+        value = datetime.fromisoformat(_SPACE_OFFSET.sub(r"+\1", text))
+    except ValueError as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "at: give a date (2026-06-01) or a date and time in ISO 8601 (2026-06-01T08:00:00+02:00)",
+        ) from exc
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+@router.get(
+    "/cis/{ci_id}/state",
+    operation_id="ci_state",
+    responses={
+        404: {"description": "The item did not exist at that time, or it belonged then to an organization you may "
+              "not read (ADR 0017)"},
+        422: {"description": "`at` is not a date or a date and time in ISO 8601"},
+    },
+)  # fmt: skip
+async def ci_state(ci_id: uuid.UUID, request: Request, at: StateTime = None) -> CIState:
+    """The item as it was at a time (ADR 0057): its fields, attributes, relationships and identifiers then, read
+    from its history. You see the item only in the periods when it belonged to an organization you may read."""
+    when = state_time(at)
+    async with store.session(request) as s:
+        row = await s.fetch("ci state at", store.CI_STATE_AT, {"id": ci_id, "at": when})
+    if row is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "the item did not exist at that time, or you may not read it at that time"
+        )
+    return CIState.model_validate(row)
 
 
 class ImportRow(BaseModel):

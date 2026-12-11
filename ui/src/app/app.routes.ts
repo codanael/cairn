@@ -48,6 +48,8 @@ export const routes: Routes = [
     title: 'Import a CSV file with a column mapping · Cairn',
   },
   { path: 'cis/:id/edit', loadComponent: ciForm, canActivate: [writersOnly, mayUpdateCi] },
+  // The item as it was at a date, read from its history (ADR 0057); its title names the item.
+  { path: 'cis/:id/at', loadComponent: () => import('./ci-at-date').then((m) => m.CiAtDate) },
   { path: 'locations', loadComponent: () => import('./locations').then((m) => m.Locations), title: 'Locations · Cairn' },
   // Organizations, teams and people: one download for all their pages.
   { path: 'organizations', loadComponent: () => party().then((m) => m.Organizations), title: 'Organizations · Cairn' },

@@ -1953,6 +1953,76 @@
         "title": "CIRelationship",
         "type": "object"
       },
+      "CIState": {
+        "description": "An item at a time, read from its history (ADR 0057). Not as of a date: contacts, software, vulnerabilities,\nimpact, the location path and `last_seen_at`.",
+        "properties": {
+          "at": {
+            "description": "The time asked for",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "change_set": {
+            "$ref": "#/components/schemas/ChangeSet",
+            "description": "Who wrote this version, and why"
+          },
+          "ci": {
+            "$ref": "#/components/schemas/CIThen"
+          },
+          "identifiers": {
+            "description": "Its identifiers at that time",
+            "items": {
+              "$ref": "#/components/schemas/Identifier"
+            },
+            "title": "Identifiers",
+            "type": "array"
+          },
+          "relationships": {
+            "description": "Its relationships at that time, with the other item as it was then (its name then). Empty when the item was deleted then. Only relationships whose other item you may read at that time",
+            "items": {
+              "$ref": "#/components/schemas/CIRelationship"
+            },
+            "title": "Relationships",
+            "type": "array"
+          },
+          "valid_from": {
+            "description": "When this version was written",
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the next version replaced it; null: it is the current one",
+            "title": "Valid To"
+          },
+          "version": {
+            "description": "The version of the item valid at that time",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "version",
+          "valid_from",
+          "valid_to",
+          "change_set",
+          "ci",
+          "relationships",
+          "identifiers"
+        ],
+        "title": "CIState",
+        "type": "object"
+      },
       "CISummary": {
         "description": "A CI as one row of a list.",
         "properties": {
@@ -2061,6 +2131,143 @@
           "updated_at"
         ],
         "title": "CISummary",
+        "type": "object"
+      },
+      "CIThen": {
+        "description": "An item as it was at a past time (ADR 0057): its fields then, with the names of today.",
+        "properties": {
+          "attrs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Attrs",
+            "type": "object"
+          },
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the item was deleted at that time",
+            "title": "Deleted At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The organization that owned the item then",
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its name today",
+            "title": "Organization Name"
+          },
+          "os_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductModelRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "product_model": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductModelRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its product model then, as the model is today"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "class",
+          "name",
+          "lifecycle",
+          "attrs",
+          "row_version",
+          "created_at",
+          "updated_at",
+          "deleted_at",
+          "organization_id",
+          "organization_name",
+          "criticality",
+          "product_model",
+          "os_model"
+        ],
+        "title": "CIThen",
         "type": "object"
       },
       "CatalogChange": {
@@ -22580,6 +22787,79 @@
         "summary": "Ci Sources",
         "tags": [
           "recon"
+        ]
+      }
+    },
+    "/cis/{ci_id}/state": {
+      "get": {
+        "description": "The item as it was at a time (ADR 0057): its fields, attributes, relationships and identifiers then, read\nfrom its history. You see the item only in the periods when it belonged to an organization you may read.",
+        "operationId": "ci_state",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The time, in ISO 8601: `2026-06-01T08:00:00+02:00` or `2026-06-01T06:00:00Z`. A time without an offset is UTC. A date alone (`2026-06-01`) means the end of that day in UTC (23:59:59.999999). Left out: now. A time in the future gives the item as it is now",
+            "in": "query",
+            "name": "at",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The time, in ISO 8601: `2026-06-01T08:00:00+02:00` or `2026-06-01T06:00:00Z`. A time without an offset is UTC. A date alone (`2026-06-01`) means the end of that day in UTC (23:59:59.999999). Left out: now. A time in the future gives the item as it is now",
+              "title": "At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CIState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "The item did not exist at that time, or it belonged then to an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "description": "`at` is not a date or a date and time in ISO 8601"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci State",
+        "tags": [
+          "cmdb"
         ]
       }
     },

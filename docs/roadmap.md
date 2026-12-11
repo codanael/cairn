@@ -356,6 +356,14 @@ owner organization is a filter and a grouping field.
   count), and a "Data quality" section on the item page. Every list and
   count holds only the items the reader may read.
 - 6.5 The state of the CMDB at a past date [State at a past date].
+  Part 1 done in migration 0063
+  ([ADR 0057](adr/0057-past-state-is-read-from-history.md)): one item
+  at a past date (`GET /cis/{ci_id}/state?at=...`), read from its history
+  as the reader (only the periods when the item was in one of their
+  organizations), with its attributes, relationships and identifiers of
+  that time; the page "Item at a date" and a link on each line of the
+  history of an item. Contacts, software, impact and `last_seen_at` are
+  not shown at a date. Part 2 (search and export as of a date) is next.
 - 6.6 Dashboards with counts and charts [Dashboards].
 - 6.7 Bulk modify and delete, copy an object, templates, and a preview before
   delete [Bulk modify and delete; Copy an object; Create from templates;
