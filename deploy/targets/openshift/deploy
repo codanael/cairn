@@ -37,9 +37,9 @@ domain="${domain%%:*}"
 if [[ -z "${OPENSHIFT_REGISTRY:-}" ]]; then
 	OPENSHIFT_REGISTRY="default-route-openshift-image-registry.apps.$domain"
 fi
-# Upstream Keycloak 26.8.2 (Apache-2.0, anonymous pull), pinned by the digest of its linux/amd64 image (ADR 0016).
-# The multi-arch index of the tag 26.8.2 is sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43;
-# we pin the amd64 image inside it, so the runner and the cluster get exactly these bytes.
+# Upstream Keycloak (Apache-2.0, anonymous pull), pinned by the digest of its linux/amd64 image (ADR 0016), not the
+# multi-arch index, so the runner and the cluster get exactly these bytes. Renovate updates the version and the digest
+# of the same architecture together (ADR 0056): keep the two lines next to each other.
 # An exception to ADR 0005 until the owner approves it or swaps it for the Red Hat build of Keycloak.
 KEYCLOAK_VERSION=26.8.2
 KEYCLOAK_SOURCE_DEFAULT="quay.io/keycloak/keycloak@sha256:410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51"

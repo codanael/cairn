@@ -36,9 +36,9 @@ library, we prefer to vendor those parts into `vendor/<name>/` with their
 licence file and a note of the upstream version, or to write them
 ourselves, rather than take the whole dependency.
 
-**Continuous checks.** `make check` runs the Trivy vulnerability scan and a
-licence check on every change, so a new CVE in an existing dependency turns
-the build red.
+**Continuous checks.** The `cve` CI job runs the Trivy vulnerability scan
+on every change and every day, so a new CVE in an existing dependency turns
+the build red ([ADR 0056](0056-cve-check-and-automated-updates.md)).
 
 ## Consequences
 

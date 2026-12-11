@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# renovate: run self-hosted Renovate on this repository (ADR 0056). It opens the update pull requests of every
+# dependency: Python (uv.lock), npm (ui/), container images (Dockerfiles and the images pinned in scripts),
+# GitHub Actions, and the deploy tools. The rules are in renovate.json; this script only starts it.
+#
+#   RENOVATE_TOKEN=... RENOVATE_REPOSITORIES=owner/repo ci/renovate
+#
+# Renovate runs from its own image, pinned by digest. Every RENOVATE_* variable of the environment is passed on, so
+# internal mirrors are set without a change here, e.g. RENOVATE_HOST_RULES or RENOVATE_REGISTRY_ALIASES (JSON).
+#
+# Environment:
+#   RENOVATE_TOKEN             token of the bot (a GitHub App installation token in CI)
+#   RENOVATE_REPOSITORIES      the repository to update, e.g. codanael/cairn
+#   CAIRN_CONTAINER_ENGINE     podman | docker (default: first one found)
+#   CAIRN_RENOVATE_IMAGE       the Renovate image, e.g. from an internal mirror (default: below)
+#   LOG_LEVEL                  debug for a detailed log (default: info)
+set -euo pipefail
+
+DEFAULT_RENOVATE_IMAGE="ghcr.io/renovatebot/renovate:45.30.1@sha256:59cfc2ce60010e84ff131e91ebf34f0fda9ceb208a9ef709cfc46dab8d0e80a0"
+image="${CAIRN_RENOVATE_IMAGE:-$DEFAULT_RENOVATE_IMAGE}"
+
+[[ -n "${RENOVATE_TOKEN:-}" ]] || {
+	echo "renovate: RENOVATE_TOKEN is not set" >&2
+	exit 2
+}
+[[ -n "${RENOVATE_REPOSITORIES:-}" ]] || {
+	echo "renovate: RENOVATE_REPOSITORIES is not set" >&2
+	exit 2
+}
+
+engine="${CAIRN_CONTAINER_ENGINE:-}"
+if [[ -z "$engine" ]]; then
+	for candidate in podman docker; do
+		if command -v "$candidate" >/dev/null 2>&1; then
+			engine="$candidate"
+			break
+		fi
+	done
+fi
+[[ -n "$engine" ]] || {
+	echo "renovate: no container engine (podman or docker)" >&2
+	exit 3
+}
+
+# Global settings: only the repositories given, only with a renovate.json, and the one post-upgrade command that
+# regenerates the copies of the lock files (ci/sync-generated).
+export RENOVATE_PLATFORM=github
+export RENOVATE_ONBOARDING=false
+export RENOVATE_REQUIRE_CONFIG=required
+export RENOVATE_ALLOWED_COMMANDS='["^bash ci/sync-generated$"]'
+export LOG_LEVEL="${LOG_LEVEL:-info}"
+
+run=("$engine" run --rm -e LOG_LEVEL)
+for var in $(compgen -e); do
+	if [[ "$var" == RENOVATE_* && -n "${!var}" ]]; then
+		run+=(-e "$var")
+	fi
+done
+for var in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
+	[[ -n "${!var:-}" ]] && run+=(-e "$var")
+done
+exec "${run[@]}" "$image"

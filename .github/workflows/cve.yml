@@ -1,0 +1,37 @@
+# The CVE check (ADR 0056). Thin wrapper: all logic is in ci/cve-scan, so the same check runs anywhere.
+# It runs on every change, and every day on main: a new CVE in a dependency turns main red without any change.
+name: cve
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cve:
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        with:
+          script: |
+            for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL', 'ACTIONS_CACHE_SERVICE_V2']) {
+              if (process.env[name]) core.exportVariable(name, process.env[name])
+            }
+      - run: ci/cve-scan
+        env:
+          # Internal mirrors (repository variables), when the runner cannot reach the public ones.
+          CAIRN_TRIVY_IMAGE: ${{ vars.CAIRN_TRIVY_IMAGE }}
+          TRIVY_DB_REPOSITORY: ${{ vars.TRIVY_DB_REPOSITORY }}
+          TRIVY_JAVA_DB_REPOSITORY: ${{ vars.TRIVY_JAVA_DB_REPOSITORY }}
+          npm_config_registry: ${{ vars.NPM_REGISTRY }}

@@ -22,9 +22,14 @@
 #   CAIRN_CHECK_IMAGE_TAG      passed on to ci/in-container
 set -euo pipefail
 
-PLAYWRIGHT_VERSION=1.65.2
-DEFAULT_IMAGE="mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5"
-image="${CAIRN_PLAYWRIGHT_IMAGE:-$DEFAULT_IMAGE}"
+# Version and digest in one string, so Renovate updates them together (renovate.json, ADR 0056).
+DEFAULT_PLAYWRIGHT_IMAGE="mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5"
+[[ "$DEFAULT_PLAYWRIGHT_IMAGE" =~ :v([0-9]+\.[0-9]+\.[0-9]+)- ]] || {
+	echo "e2e: no version in $DEFAULT_PLAYWRIGHT_IMAGE" >&2
+	exit 2
+}
+PLAYWRIGHT_VERSION="${BASH_REMATCH[1]}"
+image="${CAIRN_PLAYWRIGHT_IMAGE:-$DEFAULT_PLAYWRIGHT_IMAGE}"
 
 engine="${CAIRN_CONTAINER_ENGINE:-}"
 if [[ -z "$engine" ]]; then
