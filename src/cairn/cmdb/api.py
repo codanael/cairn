@@ -1328,6 +1328,10 @@ async def ci_state(ci_id: uuid.UUID, request: Request, at: StateTime = None) -> 
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "the item did not exist at that time, or you may not read it at that time"
         )
+    # The time asked for, as it was given: the database writes it in its own time zone, which can move a time near
+    # the ends of the calendar (year 1, year 9999) out of what a datetime can hold.
+    if when is not None and isinstance(row, dict):
+        row = {**row, "at": when}
     return CIState.model_validate(row)
 
 

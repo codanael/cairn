@@ -533,3 +533,26 @@ def test_the_state_of_one_item_reads_indexes_on_the_large_seed(large: str) -> No
         out = os.environ.get("CAIRN_STATE_EXPLAIN")
         if out:
             Path(out).write_text("\n".join(plans), encoding="utf-8")
+
+
+def test_times_at_the_ends_of_the_calendar_give_an_answer_not_an_error(story: Story) -> None:
+    """A time in year 9999 west of UTC is in year 10000 in UTC, and year 1 east of UTC is before year 1: the answer
+    gives the time back as it was asked (no 500). Years out of ISO 8601 are 422."""
+
+    async def scenario(api: Api) -> None:
+        for at, code in (
+            ("9999-12-31T23:59:59-05:00", 200),
+            ("9999-12-31", 200),
+            (quote("0001-01-01T00:00:00+14:00"), 404),
+            ("0001-01-01", 404),
+            ("275000-01-01", 422),
+            ("infinity", 422),
+            ("", 422),
+        ):
+            reply = await state(api, story.inst2, at)
+            assert reply.status == code, (at, reply.body)
+            if code == 200:
+                assert datetime.fromisoformat(str(as_dict(reply.body)["at"])) == state_time(at), at
+                assert _ci(as_dict(reply.body))["name"] == "inst-two", at
+
+    run(Settings(database_url=story.url), scenario)

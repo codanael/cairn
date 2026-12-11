@@ -447,7 +447,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                     <td>
                       {{ v.at | date: 'yyyy-MM-dd HH:mm:ss' }}
                       <div>
-                        <a [routerLink]="['/cis', c.id, 'at']" [queryParams]="{ at: v.at }" [attr.aria-label]="'See the item at ' + (v.at | date: 'yyyy-MM-dd HH:mm:ss')">See the item at this date</a>
+                        <a [routerLink]="['/cis', c.id, 'at']" [queryParams]="{ at: v.at }" [attr.aria-label]="'See the item at this date: ' + (v.at | date: 'yyyy-MM-dd HH:mm:ss')">See the item at this date</a>
                       </div>
                     </td>
                     <td>

@@ -144,6 +144,8 @@ describe('Item at a date', () => {
       (a) => a.textContent?.trim() === 'See the item at this date',
     );
     expect(link?.getAttribute('href')).toBe('/cis/1/at?at=2026-12-01T10:00:00.654321Z');
+    // The name a screen reader gives holds the words on the screen (WCAG 2.5.3), then the date.
+    expect(link?.getAttribute('aria-label')).toMatch(/^See the item at this date: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     const route = TestBed.inject(Router).config.find((r) => r.path === 'cis/:id/at');
     expect(route?.loadComponent).toBeDefined();
     expect(route?.component).toBeUndefined();
