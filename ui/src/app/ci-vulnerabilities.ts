@@ -1,14 +1,15 @@
 import { DatePipe } from '@angular/common';
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CiVulnerabilities, Exposure, ExposureReason, FeedDate, VulnerabilityInfo } from './api';
+import { CiVulnerabilities, Decision, Exposure, ExposureReason, FeedDate, VulnerabilityInfo } from './api';
 import { ApiError } from './api.service';
 import { LESS_EXACT, errorText } from './format';
-import { ExposureState, VulnerabilitiesApi } from './vulnerabilities-api';
+import { DecisionForm, DecisionHistory, decisionText } from './vuln-decisions';
+import { DecisionFilter, ExposureState, VulnerabilitiesApi } from './vulnerabilities-api';
 
 // The "Vulnerabilities" section of the item page (ADR 0042): the vulnerabilities the software of the item has, and
-// with "Include what it depends on" those of the items it depends on. The item page loads this file on first use
-// (`@defer`), so the first download does not grow.
+// with "Include what it depends on" those of the items it depends on, the decisions on them (ADR 0045) and their
+// history. The item page loads this file on first use (`@defer`), so the first download does not grow.
 
 const PAGE = 50;
 
@@ -66,16 +67,26 @@ export function feedsText(feeds: FeedDate[]): string {
   return feeds.map((f) => `${f.label}: ${f.data_date ? `data of ${f.data_date.slice(0, 10)}` : 'no data yet'}`).join('; ');
 }
 
-/** "2 open, 1 to check", "No open vulnerability". */
+/** "2 open, 1 to check", "No open vulnerability"; with the ones decided not affected when they are not listed. */
 export function countsText(d: CiVulnerabilities): string {
-  if (d.open === 0) return 'No open vulnerability.';
+  const dismissed = d.dismissed ?? 0;
+  const hidden =
+    (d.decision ?? 'open') === 'open' && dismissed > 0
+      ? ` ${dismissed} decided not affected or false positive ${dismissed === 1 ? 'is' : 'are'} not listed.`
+      : '';
+  if (d.open === 0) return `No open vulnerability.${hidden}`;
   const open = `${d.open} open`;
-  return d.to_check > 0 ? `${open}, ${d.to_check} to check.` : `${open}.`;
+  return (d.to_check > 0 ? `${open}, ${d.to_check} to check.` : `${open}.`) + hidden;
+}
+
+/** The decision that applies to an exposure, in words: "Risk accepted until 2027-03-01", or "". */
+export function exposureDecision(e: Exposure): string {
+  return e.decision ? decisionText(e.decision) : '';
 }
 
 @Component({
   selector: 'app-ci-vulnerabilities',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, DecisionForm, DecisionHistory],
   template: `
     <h2>Vulnerabilities</h2>
     <form class="inline" aria-label="Which vulnerabilities" (submit)="$event.preventDefault()">
@@ -83,6 +94,12 @@ export function countsText(d: CiVulnerabilities): string {
       <select id="vu-state" [value]="state()" (change)="setState($any($event.target).value)">
         <option value="open">Open</option>
         <option value="closed">Closed</option>
+        <option value="all">All</option>
+      </select>
+      <label for="vu-decision">Decisions</label>
+      <select id="vu-decision" [value]="decision()" (change)="setDecision($any($event.target).value)">
+        <option value="open">Without not affected and false positives</option>
+        <option value="dismissed">Only not affected and false positives</option>
         <option value="all">All</option>
       </select>
       <label>
@@ -152,6 +169,12 @@ export function countsText(d: CiVulnerabilities): string {
                       Since {{ e.opened_at | date: 'yyyy-MM-dd' : 'UTC' }}
                     }
                   </span>
+                  @if (e.decision) {
+                    <br />{{ decisionOf(e) }}
+                  }
+                  @if (e.may_decide && !e.closed_at) {
+                    <br /><button type="button" (click)="startDeciding(e)">Decide</button>
+                  }
                 </td>
               </tr>
             }
@@ -164,7 +187,22 @@ export function countsText(d: CiVulnerabilities): string {
           </p>
         }
       }
+      @if (deciding(); as e) {
+        <app-decision-form
+          prefix="vu-decide"
+          [code]="e.vulnerability.code"
+          [ciIds]="[e.ci.id]"
+          [itemName]="e.ci.name"
+          (decided)="onDecided($event)"
+          (cancelled)="deciding.set(null)"
+        />
+      }
+      @if (decidedText(); as message) {
+        <p class="message" role="status">{{ message }}</p>
+      }
       <p class="muted">{{ feeds(d.feeds) }}</p>
+      <h3>Decisions on this item</h3>
+      <app-decision-history tableId="item-decisions" [ciId]="ciId()" [version]="historyVersion()" (revoked)="reload()" />
     } @else {
       <p class="message" role="status">Loading…</p>
     }
@@ -179,6 +217,12 @@ export class CiVulnerabilitiesPanel {
   protected readonly items = signal<Exposure[]>([]);
   protected readonly state = signal<ExposureState>('open');
   protected readonly dependencies = signal(false);
+  protected readonly decision = signal<DecisionFilter>('open');
+  /** The exposure a decision is being made on. */
+  protected readonly deciding = signal<Exposure | null>(null);
+  protected readonly decidedText = signal<string | null>(null);
+  protected readonly historyVersion = signal(0);
+  protected readonly decisionOf = exposureDecision;
   protected readonly loadError = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly severity = severityText;
@@ -198,6 +242,8 @@ export class CiVulnerabilitiesPanel {
         // Another item: nothing of the item before stays on the screen.
         this.data.set(null);
         this.items.set([]);
+        this.deciding.set(null);
+        this.decidedText.set(null);
         void this.load(id);
       });
     });
@@ -206,7 +252,12 @@ export class CiVulnerabilitiesPanel {
   private async load(id: string): Promise<void> {
     const asked = ++this.asked;
     try {
-      const found = await this.api.ciVulnerabilities(id, { dependencies: this.dependencies(), state: this.state(), limit: PAGE });
+      const found = await this.api.ciVulnerabilities(id, {
+        dependencies: this.dependencies(),
+        state: this.state(),
+        ...this.decisionQuery(),
+        limit: PAGE,
+      });
       if (asked !== this.asked) return;
       this.data.set(found);
       this.items.set(found.items);
@@ -222,6 +273,34 @@ export class CiVulnerabilitiesPanel {
     void this.load(this.ciId());
   }
 
+  /** The decision filter, when it is not the default. */
+  private decisionQuery(): { decision?: DecisionFilter } {
+    return this.decision() === 'open' ? {} : { decision: this.decision() };
+  }
+
+  protected setDecision(value: string): void {
+    this.decision.set(value === 'dismissed' || value === 'all' ? value : 'open');
+    void this.load(this.ciId());
+  }
+
+  protected startDeciding(e: Exposure): void {
+    this.decidedText.set(null);
+    this.deciding.set(e);
+  }
+
+  protected onDecided(made: Decision[]): void {
+    const code = made[0]?.code ?? '';
+    this.deciding.set(null);
+    this.decidedText.set(`The decision on ${code} was recorded.`);
+    void this.reload();
+  }
+
+  /** After a decision or a revocation: the list and the history again. */
+  protected async reload(): Promise<void> {
+    this.historyVersion.update((v) => v + 1);
+    await this.load(this.ciId());
+  }
+
   protected setDependencies(value: boolean): void {
     this.dependencies.set(value);
     void this.load(this.ciId());
@@ -234,6 +313,7 @@ export class CiVulnerabilitiesPanel {
       const next = await this.api.ciVulnerabilities(this.ciId(), {
         dependencies: this.dependencies(),
         state: this.state(),
+        ...this.decisionQuery(),
         limit: PAGE,
         offset: this.items().length,
       });

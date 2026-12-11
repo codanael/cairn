@@ -1806,9 +1806,26 @@
             "title": "Ci Id",
             "type": "string"
           },
+          "decision": {
+            "default": "open",
+            "description": "Which exposures, by the decision that applies: the filter `decision`",
+            "enum": [
+              "open",
+              "dismissed",
+              "all"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
           "dependencies": {
             "title": "Dependencies",
             "type": "boolean"
+          },
+          "dismissed": {
+            "default": 0,
+            "description": "Open exposures decided not affected or false positive (in the answer only with `decision` `dismissed` or `all`)",
+            "title": "Dismissed",
+            "type": "integer"
           },
           "feeds": {
             "items": {
@@ -2531,6 +2548,227 @@
         "title": "ContactVersion",
         "type": "object"
       },
+      "Decision": {
+        "description": "A decision of a person on a vulnerability for an item, and what became of it.",
+        "properties": {
+          "ci": {
+            "$ref": "#/components/schemas/DecisionItem"
+          },
+          "code": {
+            "description": "The vulnerability",
+            "title": "Code",
+            "type": "string"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decided_by": {
+            "title": "Decided By",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After it the decision no longer applies",
+            "title": "Expires At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "justification": {
+            "anyOf": [
+              {
+                "enum": [
+                  "code_not_present",
+                  "code_not_reachable",
+                  "requires_configuration",
+                  "requires_dependency",
+                  "requires_environment",
+                  "protected_by_compiler",
+                  "protected_at_runtime",
+                  "protected_at_perimeter",
+                  "protected_by_mitigating_control"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `not_affected`: why (the CycloneDX VEX list)",
+            "title": "Justification"
+          },
+          "may_revoke": {
+            "description": "You may revoke it",
+            "title": "May Revoke",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "revoked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked By"
+          },
+          "state": {
+            "description": "`in_force`: it applies now; `replaced`: a newer decision applies, or the item moved to another organization; `expired`: its end date passed; `revoked`",
+            "enum": [
+              "in_force",
+              "replaced",
+              "expired",
+              "revoked"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "description": "`not_affected`, `false_positive`: left out of the open lists; `mitigated`, `risk_accepted`: in the lists, lower, until `expires_at`; `confirmed`: the item is affected",
+            "enum": [
+              "not_affected",
+              "false_positive",
+              "mitigated",
+              "risk_accepted",
+              "confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "justification",
+          "note",
+          "expires_at",
+          "decided_by",
+          "decided_at",
+          "code",
+          "ci",
+          "revoked_by",
+          "revoked_at",
+          "state",
+          "may_revoke"
+        ],
+        "title": "Decision",
+        "type": "object"
+      },
+      "DecisionCreate": {
+        "additionalProperties": false,
+        "description": "A decision on a vulnerability for one or more items. Each item is checked on its own; nothing is recorded\nunless every item passes.",
+        "properties": {
+          "ci_ids": {
+            "description": "The items, each with an open exposure",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ci Ids",
+            "type": "array"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the decision ends: required for `risk_accepted` and `mitigated`; in the future, at most one year away",
+            "title": "Expires At"
+          },
+          "id": {
+            "description": "The CVE id (`CVE-2021-44228`), or the id of an advisory",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "justification": {
+            "anyOf": [
+              {
+                "enum": [
+                  "code_not_present",
+                  "code_not_reachable",
+                  "requires_configuration",
+                  "requires_dependency",
+                  "requires_environment",
+                  "protected_by_compiler",
+                  "protected_at_runtime",
+                  "protected_at_perimeter",
+                  "protected_by_mitigating_control"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required for `not_affected`, and only for it",
+            "title": "Justification"
+          },
+          "note": {
+            "description": "Why, in words. Required",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "not_affected",
+              "false_positive",
+              "mitigated",
+              "risk_accepted",
+              "confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ci_ids",
+          "status",
+          "note"
+        ],
+        "title": "DecisionCreate",
+        "type": "object"
+      },
       "DecisionIn": {
         "additionalProperties": false,
         "properties": {
@@ -2563,6 +2801,101 @@
           "decision"
         ],
         "title": "DecisionIn",
+        "type": "object"
+      },
+      "DecisionItem": {
+        "properties": {
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "description": "The organization of the item when the decision was made",
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class_label",
+          "organization_id",
+          "organization_name"
+        ],
+        "title": "DecisionItem",
+        "type": "object"
+      },
+      "DecisionPage": {
+        "properties": {
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/Decision"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "DecisionPage",
+        "type": "object"
+      },
+      "DecisionRevoke": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "The decisions to revoke",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "DecisionRevoke",
         "type": "object"
       },
       "DeletedCI": {
@@ -3168,6 +3501,17 @@
             ],
             "description": "The first contact of the item by role: its owner if it has one"
           },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExposureDecision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The decision of a person that applies now; null for none"
+          },
           "exact": {
             "title": "Exact",
             "type": "boolean"
@@ -3175,6 +3519,12 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "may_decide": {
+            "default": false,
+            "description": "You may record or revoke a decision on this item",
+            "title": "May Decide",
+            "type": "boolean"
           },
           "opened_at": {
             "format": "date-time",
@@ -3249,6 +3599,17 @@
             "title": "Code",
             "type": "string"
           },
+          "decision": {
+            "default": "open",
+            "description": "Which exposures, by the decision that applies: the filter `decision`",
+            "enum": [
+              "open",
+              "dismissed",
+              "all"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ExposedItem"
@@ -3315,6 +3676,17 @@
             ],
             "title": "Closed At"
           },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExposureDecision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The decision of a person that applies now; null for none"
+          },
           "depth": {
             "description": "0: the item itself; else how many steps of its dependencies away",
             "title": "Depth",
@@ -3328,6 +3700,12 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "may_decide": {
+            "default": false,
+            "description": "You may record or revoke a decision on this item (the right to update it and write access to its organization)",
+            "title": "May Decide",
+            "type": "boolean"
           },
           "opened_at": {
             "format": "date-time",
@@ -3364,6 +3742,87 @@
           "reasons"
         ],
         "title": "Exposure",
+        "type": "object"
+      },
+      "ExposureDecision": {
+        "description": "The decision of a person that applies to an exposure now.",
+        "properties": {
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decided_by": {
+            "title": "Decided By",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After it the decision no longer applies",
+            "title": "Expires At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "justification": {
+            "anyOf": [
+              {
+                "enum": [
+                  "code_not_present",
+                  "code_not_reachable",
+                  "requires_configuration",
+                  "requires_dependency",
+                  "requires_environment",
+                  "protected_by_compiler",
+                  "protected_at_runtime",
+                  "protected_at_perimeter",
+                  "protected_by_mitigating_control"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `not_affected`: why (the CycloneDX VEX list)",
+            "title": "Justification"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "description": "`not_affected`, `false_positive`: left out of the open lists; `mitigated`, `risk_accepted`: in the lists, lower, until `expires_at`; `confirmed`: the item is affected",
+            "enum": [
+              "not_affected",
+              "false_positive",
+              "mitigated",
+              "risk_accepted",
+              "confirmed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "justification",
+          "note",
+          "expires_at",
+          "decided_by",
+          "decided_at"
+        ],
+        "title": "ExposureDecision",
         "type": "object"
       },
       "ExposureItem": {
@@ -8990,6 +9449,12 @@
       "RankedVulnerability": {
         "description": "A vulnerability with open exposures, and what gives it its place in the ranking.",
         "properties": {
+          "accepted": {
+            "default": 0,
+            "description": "Of them, items with an accepted risk or a mitigation; when it is every item, the vulnerability ranks after the others",
+            "title": "Accepted",
+            "type": "integer"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -11519,6 +11984,45 @@
         "title": "SetByHand",
         "type": "object"
       },
+      "SeverityCounts": {
+        "properties": {
+          "critical": {
+            "title": "Critical",
+            "type": "integer"
+          },
+          "high": {
+            "title": "High",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "integer"
+          },
+          "medium": {
+            "title": "Medium",
+            "type": "integer"
+          },
+          "none": {
+            "title": "None",
+            "type": "integer"
+          },
+          "unknown": {
+            "description": "Vulnerabilities with no severity",
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "none",
+          "unknown"
+        ],
+        "title": "SeverityCounts",
+        "type": "object"
+      },
       "SinglePointOfFailure": {
         "properties": {
           "ci": {
@@ -13201,6 +13705,99 @@
         "title": "TeamSummary",
         "type": "object"
       },
+      "Trend": {
+        "description": "The open exposures per day (UTC), counted every night.",
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/TrendDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day counted for these organizations; null: none yet",
+            "title": "First Day"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day"
+          }
+        },
+        "required": [
+          "first_day",
+          "last_day",
+          "days"
+        ],
+        "title": "Trend",
+        "type": "object"
+      },
+      "TrendDay": {
+        "properties": {
+          "closed": {
+            "description": "Exposures closed that day",
+            "title": "Closed",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "dismissed": {
+            "description": "Open exposures decided not affected or false positive",
+            "title": "Dismissed",
+            "type": "integer"
+          },
+          "kev": {
+            "description": "Of them, known exploited",
+            "title": "Kev",
+            "type": "integer"
+          },
+          "open": {
+            "description": "Open exposures (pairs of item and vulnerability) at the end of the day, without those decided not affected or false positive",
+            "title": "Open",
+            "type": "integer"
+          },
+          "opened": {
+            "description": "Exposures opened that day",
+            "title": "Opened",
+            "type": "integer"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/SeverityCounts",
+            "description": "Of them, per severity"
+          }
+        },
+        "required": [
+          "day",
+          "open",
+          "kev",
+          "severity",
+          "dismissed",
+          "opened",
+          "closed"
+        ],
+        "title": "TrendDay",
+        "type": "object"
+      },
       "UniquenessRule": {
         "properties": {
           "attribute": {
@@ -13700,6 +14297,12 @@
       "VulnerabilityDetail": {
         "description": "One vulnerability, as the CVE page shows it.",
         "properties": {
+          "accepted": {
+            "default": 0,
+            "description": "Of them, items with an accepted risk or a mitigation",
+            "title": "Accepted",
+            "type": "integer"
+          },
           "aliases": {
             "items": {
               "type": "string"
@@ -13732,6 +14335,12 @@
               }
             ],
             "title": "Cvss Vector"
+          },
+          "dismissed": {
+            "default": 0,
+            "description": "Items decided not affected or false positive: not in the other counts, the criticality or the business services",
+            "title": "Dismissed",
+            "type": "integer"
           },
           "epss_as_of": {
             "anyOf": [
@@ -13768,7 +14377,7 @@
             "title": "Epss Score"
           },
           "exposed_items": {
-            "description": "Items you may read with an open exposure",
+            "description": "Items you may read with an open exposure, without those decided not affected or false positive",
             "title": "Exposed Items",
             "type": "integer"
           },
@@ -14152,6 +14761,17 @@
       "VulnerabilityPage": {
         "description": "The vulnerabilities of the items you may read, ranked: known exploited first, then the business criticality\nreached, the EPSS score, the CVSS score and the number of items.",
         "properties": {
+          "decision": {
+            "default": "open",
+            "description": "Which exposures, by the decision that applies: the filter `decision`",
+            "enum": [
+              "open",
+              "dismissed",
+              "all"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
           "feeds": {
             "items": {
               "$ref": "#/components/schemas/FeedDate"
@@ -17173,7 +17793,7 @@
     },
     "/cis/{ci_id}/vulnerabilities": {
       "get": {
-        "description": "The vulnerabilities of the item: its exposures, known exploited first, then by EPSS and CVSS score, each with\nthe versions that make it and the first fixed version. With `include=dependencies`, also those of the items it\ndepends on that you may read; the others are only counted.",
+        "description": "The vulnerabilities of the item: its exposures, known exploited first, then by EPSS and CVSS score, each with\nthe versions that make it and the first fixed version. With `include=dependencies`, also those of the items it\ndepends on that you may read; the others are only counted. The exposures decided not affected or false positive\nare left out unless `decision` asks for them; an accepted risk or a mitigation comes after the others.",
         "operationId": "ci_vulnerabilities",
         "parameters": [
           {
@@ -17219,6 +17839,23 @@
                 "all"
               ],
               "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`open`: without the exposures decided not affected or false positive; `dismissed`: only those; `all`: every one",
+            "in": "query",
+            "name": "decision",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "description": "`open`: without the exposures decided not affected or false positive; `dismissed`: only those; `all`: every one",
+              "enum": [
+                "open",
+                "dismissed",
+                "all"
+              ],
+              "title": "Decision",
               "type": "string"
             }
           },
@@ -31264,7 +31901,7 @@
     },
     "/vulnerabilities": {
       "get": {
-        "description": "The vulnerabilities of the items you may read, ranked by business impact: known exploited first, then the\nhighest business criticality the exposed items reach (themselves and what their failure impacts, among the items\nyou may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank.",
+        "description": "The vulnerabilities of the items you may read, ranked by business impact: known exploited first, then the\nhighest business criticality the exposed items reach (themselves and what their failure impacts, among the items\nyou may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank. The\nexposures decided not affected or false positive are left out unless `decision` asks for them; a vulnerability\nwhose every exposure is an accepted risk or a mitigation comes after the others.",
         "operationId": "list_vulnerabilities",
         "parameters": [
           {
@@ -31417,6 +32054,23 @@
             }
           },
           {
+            "description": "`open`: without the exposures decided not affected or false positive; `dismissed`: only those; `all`: every one",
+            "in": "query",
+            "name": "decision",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "description": "`open`: without the exposures decided not affected or false positive; `dismissed`: only those; `all`: every one",
+              "enum": [
+                "open",
+                "dismissed",
+                "all"
+              ],
+              "title": "Decision",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -31478,6 +32132,421 @@
           }
         ],
         "summary": "List Vulnerabilities",
+        "tags": [
+          "software",
+          "vulnerabilities"
+        ]
+      }
+    },
+    "/vulnerabilities/decisions": {
+      "get": {
+        "description": "The decisions on vulnerabilities of the items you may read, newest first, with who made them and when: those\nin force, and those replaced, expired or revoked (the history).",
+        "operationId": "list_decisions",
+        "parameters": [
+          {
+            "description": "Only the decisions on this vulnerability (a CVE id or the id of an advisory)",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the decisions on this vulnerability (a CVE id or the id of an advisory)",
+              "title": "Id"
+            }
+          },
+          {
+            "description": "Only the decisions on this item",
+            "in": "query",
+            "name": "ci_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the decisions on this item",
+              "title": "Ci Id"
+            }
+          },
+          {
+            "description": "Only the exposed items of this organization (the organizations you may read only)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposed items of this organization (the organizations you may read only)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the items of its sub-organizations, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the items of its sub-organizations, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such vulnerability"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Decisions",
+        "tags": [
+          "software",
+          "vulnerabilities"
+        ]
+      },
+      "post": {
+        "description": "Record a decision on a vulnerability for one or more items: not affected (with a justification), false\npositive, mitigated or risk accepted (with an end date), or confirmed. A decision is never changed: revoke it and\nmake a new one. You need the right to update each item and write access to its organization.",
+        "operationId": "decide_vulnerability",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Decision"
+                  },
+                  "title": "Response Decide Vulnerability",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "You may not update one of the items (class right `update` and write access to its organization)"
+          },
+          "404": {
+            "description": "No such vulnerability, or an item or decision outside the organizations you may read"
+          },
+          "422": {
+            "description": "The decision breaks a rule (a justification, a note, an end date, an open exposure)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decide Vulnerability",
+        "tags": [
+          "software",
+          "vulnerabilities"
+        ]
+      }
+    },
+    "/vulnerabilities/decisions/revoke": {
+      "post": {
+        "description": "Revoke decisions: they stay in the history, with who revoked them and when, and no longer apply.",
+        "operationId": "revoke_decisions",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionRevoke"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Decision"
+                  },
+                  "title": "Response Revoke Decisions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "You may not update one of the items (class right `update` and write access to its organization)"
+          },
+          "404": {
+            "description": "No such vulnerability, or an item or decision outside the organizations you may read"
+          },
+          "422": {
+            "description": "The decision breaks a rule (a justification, a note, an end date, an open exposure)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke Decisions",
         "tags": [
           "software",
           "vulnerabilities"
@@ -31583,7 +32652,7 @@
     },
     "/vulnerabilities/exposed": {
       "get": {
-        "description": "The items you may read that have the vulnerability: the item, its owner, the package and version, the fixed\nversion and the business criticality its failure reaches; highest reach first.",
+        "description": "The items you may read that have the vulnerability: the item, its owner, the package and version, the fixed\nversion, the decision that applies and the business criticality its failure reaches; highest reach first, the\naccepted risks and mitigations after the others.",
         "operationId": "vulnerability_exposed",
         "parameters": [
           {
@@ -31669,6 +32738,23 @@
             }
           },
           {
+            "description": "`open`: without the exposures decided not affected or false positive; `dismissed`: only those; `all`: every one",
+            "in": "query",
+            "name": "decision",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "description": "`open`: without the exposures decided not affected or false positive; `dismissed`: only those; `all`: every one",
+              "enum": [
+                "open",
+                "dismissed",
+                "all"
+              ],
+              "title": "Decision",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -31733,6 +32819,100 @@
           }
         ],
         "summary": "Vulnerability Exposed",
+        "tags": [
+          "software",
+          "vulnerabilities"
+        ]
+      }
+    },
+    "/vulnerabilities/trend": {
+      "get": {
+        "description": "The open exposures of the items you may read per day (UTC), by severity: counted every night, so the last day\nis yesterday. The exposures decided not affected or false positive are counted apart.",
+        "operationId": "vulnerability_trend",
+        "parameters": [
+          {
+            "description": "Only the exposed items of this organization (the organizations you may read only)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposed items of this organization (the organizations you may read only)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the items of its sub-organizations, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the items of its sub-organizations, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "How many days, up to the last one counted",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "description": "How many days, up to the last one counted",
+              "maximum": 730,
+              "minimum": 7,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trend"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Vulnerability Trend",
         "tags": [
           "software",
           "vulnerabilities"

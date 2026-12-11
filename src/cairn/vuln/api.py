@@ -2,7 +2,9 @@
 vulnerability feeds (step 3, ADR 0039: `GET /feeds`, `GET /feeds/imports`, `PATCH /feeds/{code}`), and the
 vulnerabilities of an item (step 4, ADR 0042: `GET /cis/{ci_id}/vulnerabilities`), and the CVE page (step 5, ADR
 0043: `GET /vulnerabilities` ranked by business impact, `GET /vulnerabilities/detail`, `GET /vulnerabilities/exposed`;
-the id of a vulnerability is a query parameter).
+the id of a vulnerability is a query parameter), and the decisions on a vulnerability and the exposure over time (step
+7, ADR 0045: `POST /vulnerabilities/decisions`, `POST /vulnerabilities/decisions/revoke`,
+`GET /vulnerabilities/decisions`, `GET /vulnerabilities/trend`).
 
 An SBOM (CycloneDX JSON, 1.4 to 1.6) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
 document as the payload of one record and loads its components as the software list of the item. Push and connector
@@ -438,6 +440,35 @@ class ExposureReason(BaseModel):
     source_label: str
 
 
+DecisionStatus = Literal["not_affected", "false_positive", "mitigated", "risk_accepted", "confirmed"]
+Justification = Literal[
+    "code_not_present",
+    "code_not_reachable",
+    "requires_configuration",
+    "requires_dependency",
+    "requires_environment",
+    "protected_by_compiler",
+    "protected_at_runtime",
+    "protected_at_perimeter",
+    "protected_by_mitigating_control",
+]
+
+
+class ExposureDecision(BaseModel):
+    """The decision of a person that applies to an exposure now."""
+
+    id: int
+    status: DecisionStatus = Field(
+        description="`not_affected`, `false_positive`: left out of the open lists; `mitigated`, `risk_accepted`: in"
+        " the lists, lower, until `expires_at`; `confirmed`: the item is affected"
+    )
+    justification: Justification | None = Field(description="For `not_affected`: why (the CycloneDX VEX list)")
+    note: str
+    expires_at: datetime | None = Field(description="After it the decision no longer applies")
+    decided_by: str
+    decided_at: datetime
+
+
 class ExposureItem(BaseModel):
     id: uuid.UUID
     name: str
@@ -461,6 +492,14 @@ class Exposure(BaseModel):
     to_check: bool = Field(description="The version cannot be compared with the feed: check it, it is not safe")
     exact: bool = Field(description="False when every reason is a less exact match")
     reasons: list[ExposureReason] = Field(description="While it is open: the versions that make it")
+    decision: ExposureDecision | None = Field(
+        default=None, description="The decision of a person that applies now; null for none"
+    )
+    may_decide: bool = Field(
+        default=False,
+        description="You may record or revoke a decision on this item (the right to update it and write access to"
+        " its organization)",
+    )
 
 
 class FeedDate(BaseModel):
@@ -475,16 +514,33 @@ class CiVulnerabilities(BaseModel):
     ci_id: uuid.UUID
     dependencies: bool
     state: Literal["open", "closed", "all"]
+    decision: Literal["open", "dismissed", "all"] = Field(
+        default="open", description="Which exposures, by the decision that applies: the filter `decision`"
+    )
     hidden_dependencies: int = Field(
         description="Items it depends on that belong to organizations you may not read: counted, never read"
     )
     open: int = Field(description="Open exposures in the answer (all pages)")
     to_check: int = Field(description="Of them, exposures to check")
+    dismissed: int = Field(
+        default=0,
+        description="Open exposures decided not affected or false positive (in the answer only with `decision`"
+        " `dismissed` or `all`)",
+    )
     total: int
     limit: int
     offset: int
     feeds: list[FeedDate]
     items: list[Exposure]
+
+
+DecisionFilter = Annotated[
+    Literal["open", "dismissed", "all"],
+    Query(
+        description="`open`: without the exposures decided not affected or false positive; `dismissed`: only those;"
+        " `all`: every one"
+    ),
+]
 
 
 @router.get(
@@ -501,14 +557,16 @@ async def ci_vulnerabilities(
         Query(description="`dependencies`: also the vulnerabilities of the items this one depends on"),
     ] = None,
     state: Annotated[Literal["open", "closed", "all"], Query(description="Open or closed exposures, or all")] = "open",
+    decision: DecisionFilter = "open",
     limit: Limit = 100,
     offset: Offset = 0,
 ) -> CiVulnerabilities:
     """The vulnerabilities of the item: its exposures, known exploited first, then by EPSS and CVSS score, each with
     the versions that make it and the first fixed version. With `include=dependencies`, also those of the items it
-    depends on that you may read; the others are only counted."""
+    depends on that you may read; the others are only counted. The exposures decided not affected or false positive
+    are left out unless `decision` asks for them; an accepted risk or a mitigation comes after the others."""
     params = {"ci": ci_id, "dependencies": include == "dependencies", "state": state, "limit": limit,
-              "offset": offset}  # fmt: skip
+              "offset": offset, "decision": decision}  # fmt: skip
     async with session(request) as s:
         row = await s.fetch("item vulnerabilities", store.CI_VULNERABILITIES, params)
     return CiVulnerabilities.model_validate(_or_404(row, "configuration item not found"))
@@ -562,6 +620,11 @@ class RankedVulnerability(BaseModel):
     epss_percentile: float | None
     items: int = Field(description="Exposed items you may read")
     to_check: int = Field(description="Of them, items whose version cannot be compared: to check")
+    accepted: int = Field(
+        default=0,
+        description="Of them, items with an accepted risk or a mitigation; when it is every item, the vulnerability"
+        " ranks after the others",
+    )
     reach_criticality: Criticality | None = Field(
         description="The highest business criticality the exposed items reach (themselves and what their failure"
         " impacts), among the items you may read; null when none has a criticality"
@@ -579,6 +642,9 @@ class VulnerabilityPage(BaseModel):
     items_exposed: int = Field(description="Items you may read that have at least one of them")
     limit: int
     offset: int
+    decision: Literal["open", "dismissed", "all"] = Field(
+        default="open", description="Which exposures, by the decision that applies: the filter `decision`"
+    )
     reach_computed_at: datetime | None = Field(
         description="When the reach of the exposed items was computed (the oldest); live items are counted anyway"
     )
@@ -650,8 +716,16 @@ class VulnerabilityDetail(BaseModel):
     aliases: list[str]
     statements: list[FeedStatement] = Field(description="What each feed says (at most 100 statements)")
     feeds: list[FeedDate]
-    exposed_items: int = Field(description="Items you may read with an open exposure")
+    exposed_items: int = Field(
+        description="Items you may read with an open exposure, without those decided not affected or false positive"
+    )
     to_check: int
+    accepted: int = Field(default=0, description="Of them, items with an accepted risk or a mitigation")
+    dismissed: int = Field(
+        default=0,
+        description="Items decided not affected or false positive: not in the other counts, the criticality or the"
+        " business services",
+    )
     organizations: list[OrganizationCount] = Field(description="The organizations of the exposed items")
     reach_criticality: Criticality | None = Field(
         description="The highest criticality among the exposed items and the items their failure impacts, that you"
@@ -682,6 +756,10 @@ class ExposedItem(BaseModel):
     to_check: bool
     exact: bool
     reasons: list[ExposureReason] = Field(description="The versions that make it, with the first fixed version")
+    decision: ExposureDecision | None = Field(
+        default=None, description="The decision of a person that applies now; null for none"
+    )
+    may_decide: bool = Field(default=False, description="You may record or revoke a decision on this item")
     reach_criticality: Criticality | None = Field(
         description="The highest criticality its failure reaches among the items you may read (the item included)"
     )
@@ -693,6 +771,9 @@ class ExposedPage(BaseModel):
     total: int
     limit: int
     offset: int
+    decision: Literal["open", "dismissed", "all"] = Field(
+        default="open", description="Which exposures, by the decision that applies: the filter `decision`"
+    )
     items: list[ExposedItem]
 
 
@@ -711,15 +792,18 @@ async def list_vulnerabilities(
     q: Annotated[
         str | None, Query(min_length=1, max_length=200, description="A part of the id, of an alias or of the summary")
     ] = None,
+    decision: DecisionFilter = "open",
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> VulnerabilityPage:
     """The vulnerabilities of the items you may read, ranked by business impact: known exploited first, then the
     highest business criticality the exposed items reach (themselves and what their failure impacts, among the items
-    you may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank."""
+    you may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank. The
+    exposures decided not affected or false positive are left out unless `decision` asks for them; a vulnerability
+    whose every exposure is an accepted risk or a mitigation comes after the others."""
     params = {"organization": organization, "subtree": include_sub_organizations, "severity": severity, "kev": kev,
               "criticality": criticality, "class": class_, "status": status, "q": q, "limit": limit,
-              "offset": offset}  # fmt: skip
+              "offset": offset, "decision": decision}  # fmt: skip
     async with session(request) as s:
         row = await s.fetch("list vulnerabilities", store.VULNERABILITIES, params)
     return VulnerabilityPage.model_validate(row)
@@ -759,13 +843,212 @@ async def vulnerability_exposed(
     include_sub_organizations: SubOrganizations = True,
     class_: ItemClass = None,
     status: ExposureStatus = "all",
+    decision: DecisionFilter = "open",
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> ExposedPage:
     """The items you may read that have the vulnerability: the item, its owner, the package and version, the fixed
-    version and the business criticality its failure reaches; highest reach first."""
+    version, the decision that applies and the business criticality its failure reaches; highest reach first, the
+    accepted risks and mitigations after the others."""
     params = {"code": id, "organization": organization, "subtree": include_sub_organizations, "class": class_,
-              "status": status, "limit": limit, "offset": offset}  # fmt: skip
+              "status": status, "limit": limit, "offset": offset, "decision": decision}  # fmt: skip
     async with session(request) as s:
         row = await s.fetch("vulnerability exposed", store.VULNERABILITY_EXPOSED, params)
     return ExposedPage.model_validate(_or_404(row, "vulnerability not found"))
+
+
+# --- Decisions on a vulnerability and exposure over time (step 7, ADR 0045) ------------------------------------------
+
+_DECISION_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {
+        "description": "You may not update one of the items (class right `update` and write access to its organization)"
+    },
+    404: {"description": "No such vulnerability, or an item or decision outside the organizations you may read"},
+    422: {"description": "The decision breaks a rule (a justification, a note, an end date, an open exposure)"},
+}
+
+
+class DecisionCreate(BaseModel):
+    """A decision on a vulnerability for one or more items. Each item is checked on its own; nothing is recorded
+    unless every item passes."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(
+        min_length=1,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+        description="The CVE id (`CVE-2021-44228`), or the id of an advisory",
+    )
+    ci_ids: list[uuid.UUID] = Field(min_length=1, max_length=500, description="The items, each with an open exposure")
+    status: DecisionStatus
+    justification: Justification | None = Field(
+        default=None, description="Required for `not_affected`, and only for it"
+    )
+    note: str = Field(min_length=1, max_length=4000, description="Why, in words. Required")
+    expires_at: datetime | None = Field(
+        default=None,
+        description="When the decision ends: required for `risk_accepted` and `mitigated`; in the future, at most one"
+        " year away",
+    )
+
+
+class DecisionRevoke(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[int] = Field(min_length=1, max_length=500, description="The decisions to revoke")
+
+
+class DecisionItem(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_label: str
+    organization_id: uuid.UUID = Field(description="The organization of the item when the decision was made")
+    organization_name: str | None
+
+
+class Decision(ExposureDecision):
+    """A decision of a person on a vulnerability for an item, and what became of it."""
+
+    code: str = Field(description="The vulnerability")
+    ci: DecisionItem
+    revoked_by: str | None
+    revoked_at: datetime | None
+    state: Literal["in_force", "replaced", "expired", "revoked"] = Field(
+        description="`in_force`: it applies now; `replaced`: a newer decision applies, or the item moved to another"
+        " organization; `expired`: its end date passed; `revoked`"
+    )
+    may_revoke: bool = Field(description="You may revoke it")
+
+
+class DecisionPage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[Decision] = Field(description="Newest first")
+
+
+class SeverityCounts(BaseModel):
+    critical: int
+    high: int
+    medium: int
+    low: int
+    none: int
+    unknown: int = Field(description="Vulnerabilities with no severity")
+
+
+class TrendDay(BaseModel):
+    day: date
+    open: int = Field(
+        description="Open exposures (pairs of item and vulnerability) at the end of the day, without those decided"
+        " not affected or false positive"
+    )
+    kev: int = Field(description="Of them, known exploited")
+    severity: SeverityCounts = Field(description="Of them, per severity")
+    dismissed: int = Field(description="Open exposures decided not affected or false positive")
+    opened: int = Field(description="Exposures opened that day")
+    closed: int = Field(description="Exposures closed that day")
+
+
+class Trend(BaseModel):
+    """The open exposures per day (UTC), counted every night."""
+
+    first_day: date | None = Field(description="The first day counted for these organizations; null: none yet")
+    last_day: date | None
+    days: list[TrendDay]
+
+
+def _as_decisions(row: object) -> list[Decision]:
+    return [Decision.model_validate(v) for v in _as_list(_or_404(row, "vulnerability, item or decision not found"))]
+
+
+@router.post(
+    "/vulnerabilities/decisions",
+    operation_id="decide_vulnerability",
+    tags=["vulnerabilities"],
+    status_code=201,
+    responses=_DECISION_ERRORS,
+)
+async def decide_vulnerability(
+    body: DecisionCreate,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> list[Decision]:
+    """Record a decision on a vulnerability for one or more items: not affected (with a justification), false
+    positive, mitigated or risk accepted (with an end date), or confirmed. A decision is never changed: revoke it and
+    make a new one. You need the right to update each item and write access to its organization."""
+    change = change_of(request, x_actor, x_reason, x_ticket, x_origin)
+    params = {"code": body.id, "cis": body.ci_ids, "status": body.status, "justification": body.justification,
+              "note": body.note, "expires": body.expires_at}  # fmt: skip
+    async with session(request, change) as s:
+        row = await s.fetch("decide vulnerability", store.DECIDE, params)
+    return _as_decisions(row)
+
+
+@router.post(
+    "/vulnerabilities/decisions/revoke",
+    operation_id="revoke_decisions",
+    tags=["vulnerabilities"],
+    responses=_DECISION_ERRORS,
+)
+async def revoke_decisions(
+    body: DecisionRevoke,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> list[Decision]:
+    """Revoke decisions: they stay in the history, with who revoked them and when, and no longer apply."""
+    change = change_of(request, x_actor, x_reason, x_ticket, x_origin)
+    async with session(request, change) as s:
+        row = await s.fetch("revoke decisions", store.REVOKE_DECISIONS, {"ids": body.ids})
+    return _as_decisions(row)
+
+
+@router.get(
+    "/vulnerabilities/decisions",
+    operation_id="list_decisions",
+    tags=["vulnerabilities"],
+    responses={404: {"description": _NO_VULNERABILITY}},
+)
+async def list_decisions(
+    request: Request,
+    id: Annotated[  # noqa: A002 (the name of the query parameter)
+        str | None,
+        Query(
+            min_length=1,
+            max_length=100,
+            pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+            description="Only the decisions on this vulnerability (a CVE id or the id of an advisory)",
+        ),
+    ] = None,
+    ci_id: Annotated[uuid.UUID | None, Query(description="Only the decisions on this item")] = None,
+    organization: Organization = None,
+    include_sub_organizations: SubOrganizations = True,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> DecisionPage:
+    """The decisions on vulnerabilities of the items you may read, newest first, with who made them and when: those
+    in force, and those replaced, expired or revoked (the history)."""
+    params = {"code": id, "ci": ci_id, "organization": organization, "subtree": include_sub_organizations,
+              "limit": limit, "offset": offset}  # fmt: skip
+    async with session(request) as s:
+        row = await s.fetch("list decisions", store.DECISIONS, params)
+    return DecisionPage.model_validate(_or_404(row, "vulnerability not found"))
+
+
+@router.get("/vulnerabilities/trend", operation_id="vulnerability_trend", tags=["vulnerabilities"])
+async def vulnerability_trend(
+    request: Request,
+    organization: Organization = None,
+    include_sub_organizations: SubOrganizations = True,
+    days: Annotated[int, Query(ge=7, le=730, description="How many days, up to the last one counted")] = 90,
+) -> Trend:
+    """The open exposures of the items you may read per day (UTC), by severity: counted every night, so the last day
+    is yesterday. The exposures decided not affected or false positive are counted apart."""
+    params = {"organization": organization, "subtree": include_sub_organizations, "days": days}
+    async with session(request) as s:
+        row = await s.fetch("vulnerability trend", store.TREND, params)
+    return Trend.model_validate(row)

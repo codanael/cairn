@@ -1,23 +1,38 @@
 import { Injectable } from '@angular/core';
 import {
   CiVulnerabilities,
+  Decision,
+  DecisionCreate,
+  DecisionPage,
   ExposedPage,
+  Trend,
   VulnerabilityDetail,
   VulnerabilityPage,
   ciVulnerabilities,
+  decideVulnerability,
+  listDecisions,
   listVulnerabilities,
+  revokeDecisions,
   vulnerabilityDetail,
   vulnerabilityExposed,
+  vulnerabilityTrend,
 } from './api';
-import { unwrap } from './api.service';
+import { Change, changeHeaders, unwrap } from './api.service';
 
 /** Which exposures to show. */
 export type ExposureState = 'open' | 'closed' | 'all';
+
+/**
+ * Which exposures, by the decision in force: `open` leaves out those decided not affected or false positive (the
+ * default), `dismissed` keeps only those, `all` keeps every one.
+ */
+export type DecisionFilter = 'open' | 'dismissed' | 'all';
 
 /** A query of the vulnerabilities of an item. */
 export interface VulnerabilityQuery {
   dependencies?: boolean;
   state?: ExposureState;
+  decision?: DecisionFilter;
   limit?: number;
   offset?: number;
 }
@@ -41,7 +56,16 @@ export interface RankedQuery extends OrganizationFilter {
   criticality?: Level;
   cls?: string;
   status?: ExposureStatus;
+  decision?: DecisionFilter;
   q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** A query of the decisions: of one vulnerability, of one item, or every one the user may read. */
+export interface DecisionQuery {
+  code?: string;
+  ciId?: string;
   limit?: number;
   offset?: number;
 }
@@ -51,26 +75,32 @@ function orgQuery(f: OrganizationFilter): { organization?: string; include_sub_o
 }
 
 /**
- * The calls about vulnerabilities: the exposures of an item, and of what it depends on (ADR 0042), and the CVE pages:
- * the ranked list, one vulnerability and its exposed items (ADR 0043). Only the item section and the CVE pages use
+ * The calls about vulnerabilities: the exposures of an item, and of what it depends on (ADR 0042), the CVE pages:
+ * the ranked list, one vulnerability and its exposed items (ADR 0043), and the decisions and the trend (ADR 0045). Only the item section and the CVE pages use
  * it, so it is not in the first download.
  */
 @Injectable({ providedIn: 'root' })
 export class VulnerabilitiesApi {
   /** The exposures of an item: open ones by default; with `dependencies`, also those of the items it depends on. */
   ciVulnerabilities(ciId: string, query: VulnerabilityQuery = {}): Promise<CiVulnerabilities> {
-    const { dependencies = false, state = 'open', limit = 100, offset = 0 } = query;
+    const { dependencies = false, state = 'open', decision = 'open', limit = 100, offset = 0 } = query;
     return unwrap(() =>
       ciVulnerabilities({
         path: { ci_id: ciId },
-        query: { state, limit, offset, ...(dependencies ? { include: 'dependencies' as const } : {}) },
+        query: {
+          state,
+          limit,
+          offset,
+          ...(dependencies ? { include: 'dependencies' as const } : {}),
+          ...(decision !== 'open' ? { decision } : {}),
+        },
       }),
     );
   }
 
   /** The vulnerabilities of the items the user may read, ranked by business impact. */
   ranked(query: RankedQuery = {}): Promise<VulnerabilityPage> {
-    const { severity, kev, criticality, cls, status, q, limit = 50, offset = 0 } = query;
+    const { severity, kev, criticality, cls, status, decision, q, limit = 50, offset = 0 } = query;
     return unwrap(() =>
       listVulnerabilities({
         query: {
@@ -80,6 +110,7 @@ export class VulnerabilitiesApi {
           ...(criticality ? { criticality } : {}),
           ...(cls ? { class: cls } : {}),
           ...(status && status !== 'all' ? { status } : {}),
+          ...(decision && decision !== 'open' ? { decision } : {}),
           ...(q?.trim() ? { q: q.trim() } : {}),
           limit,
           offset,
@@ -94,7 +125,32 @@ export class VulnerabilitiesApi {
   }
 
   /** A page of the items the user may read that have the vulnerability, highest reach first. */
-  exposed(code: string, filter: OrganizationFilter = {}, limit = 50, offset = 0): Promise<ExposedPage> {
-    return unwrap(() => vulnerabilityExposed({ query: { id: code, ...orgQuery(filter), limit, offset } }));
+  exposed(code: string, filter: OrganizationFilter = {}, limit = 50, offset = 0, decision: DecisionFilter = 'open'): Promise<ExposedPage> {
+    return unwrap(() =>
+      vulnerabilityExposed({ query: { id: code, ...orgQuery(filter), limit, offset, ...(decision !== 'open' ? { decision } : {}) } }),
+    );
+  }
+
+  /** Record a decision on a vulnerability for one or more items. */
+  decide(body: DecisionCreate, change: Change): Promise<Decision[]> {
+    return unwrap(() => decideVulnerability({ body, headers: changeHeaders(change) }));
+  }
+
+  /** Revoke decisions: they stay in the history. */
+  revoke(ids: number[], change: Change): Promise<Decision[]> {
+    return unwrap(() => revokeDecisions({ body: { ids }, headers: changeHeaders(change) }));
+  }
+
+  /** The decisions the user may read, newest first: of one vulnerability, of one item, or all. */
+  decisions(query: DecisionQuery = {}): Promise<DecisionPage> {
+    const { code, ciId, limit = 50, offset = 0 } = query;
+    return unwrap(() =>
+      listDecisions({ query: { ...(code ? { id: code } : {}), ...(ciId ? { ci_id: ciId } : {}), limit, offset } }),
+    );
+  }
+
+  /** The open exposures per day of the organizations the user may read (or the one chosen). */
+  trend(filter: OrganizationFilter = {}, days = 90): Promise<Trend> {
+    return unwrap(() => vulnerabilityTrend({ query: { ...orgQuery(filter), days } }));
   }
 }

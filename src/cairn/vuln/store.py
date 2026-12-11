@@ -1,4 +1,4 @@
-"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0048): one named statement per operation.
+"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0049): one named statement per operation.
 
 The logic lives in the database functions; they run as the caller, inside the session of `cairn.cmdb.api.session`, so
 the rights, the write scope and row level security apply. Each statement returns one JSON document.
@@ -73,7 +73,7 @@ SNAPSHOT = "select vuln.snapshot(%(day)s::date)"
 # Null when the caller may not read the item.
 CI_VULNERABILITIES = (
     "select vuln.ci_vulnerabilities_json(%(ci)s::uuid, %(dependencies)s::boolean, %(state)s, %(limit)s::int,"
-    " %(offset)s::int)"
+    " %(offset)s::int, %(decision)s)"
 )
 
 # --- Ranking by business impact (migration 0047) ---------------------------------------------------------------------
@@ -92,7 +92,8 @@ select vuln.vulnerabilities_json(
     case when %(organization)s::uuid is null then null
          when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
          else array[%(organization)s::uuid] end,
-    %(severity)s, %(kev)s::boolean, %(criticality)s, %(class)s, %(status)s, %(q)s, %(limit)s::int, %(offset)s::int)
+    %(severity)s, %(kev)s::boolean, %(criticality)s, %(class)s, %(status)s, %(q)s, %(limit)s::int, %(offset)s::int,
+    %(decision)s)
 """
 
 # Null when there is no such vulnerability. The organizations as for VULNERABILITIES.
@@ -111,5 +112,36 @@ select vuln.vulnerability_exposed_json(
     case when %(organization)s::uuid is null then null
          when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
          else array[%(organization)s::uuid] end,
-    %(class)s, %(status)s, %(limit)s::int, %(offset)s::int)
+    %(class)s, %(status)s, %(limit)s::int, %(offset)s::int, %(decision)s)
+"""
+
+# --- Decisions and exposure over time (migration 0049) ---------------------------------------------------------------
+
+# The new decisions; null when the vulnerability or an item is unknown to the caller; CMD03 without the right to update
+# an item or write access to its organization; CMD01 for an input the rules refuse.
+DECIDE = """
+select vuln.decide(%(code)s, %(cis)s::uuid[], %(status)s, %(justification)s, %(note)s, %(expires)s::timestamptz)
+"""
+
+# The revoked decisions; null when one is unknown to the caller; CMD03, CMD01 as for DECIDE.
+REVOKE_DECISIONS = "select vuln.revoke_decisions(%(ids)s::bigint[])"
+
+# A page of the decisions, newest first; null when `code` names no vulnerability. The organizations as for
+# VULNERABILITIES.
+DECISIONS = """
+select vuln.decisions_json(
+    %(code)s, %(ci)s::uuid,
+    case when %(organization)s::uuid is null then null
+         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
+         else array[%(organization)s::uuid] end,
+    %(limit)s::int, %(offset)s::int)
+"""
+
+# The open exposures per day. The organizations as for VULNERABILITIES.
+TREND = """
+select vuln.trend_json(
+    case when %(organization)s::uuid is null then null
+         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
+         else array[%(organization)s::uuid] end,
+    %(days)s::int)
 """
