@@ -18,6 +18,8 @@
 #   CAIRN_SIGN_IN             on (default): deploy Keycloak (release <release>-keycloak, realm cairn) and run Cairn
 #                             with sign-in (auth.mode=oidc). off: no Keycloak, no sign-in (auth.mode=open).
 #   CAIRN_APPS_DOMAIN         domain of the cluster's Routes (default: from OPENSHIFT_REGISTRY, else apps.<cluster>)
+#   CAIRN_POSTGRES_SOURCE     PostgreSQL image of the throwaway databases, as <image>@sha256:<linux/amd64 digest>
+#                             (default: the pinned Red Hat hardened PostgreSQL 18 below)
 #   CAIRN_KEYCLOAK_SOURCE     Keycloak image to copy to the cluster registry, as <image>@sha256:<linux/amd64 digest>
 #                             (default: the pinned upstream Keycloak below, pulled anonymously from quay.io)
 #   REDHAT_REGISTRY_USER/TOKEN  log in to the Red Hat registry instead of pulling anonymously
@@ -43,6 +45,13 @@ fi
 # An exception to ADR 0005 until the owner approves it or swaps it for the Red Hat build of Keycloak.
 KEYCLOAK_VERSION=26.8.2
 KEYCLOAK_SOURCE_DEFAULT="quay.io/keycloak/keycloak@sha256:410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51"
+# Red Hat hardened PostgreSQL 18 (hi/postgresql:18), pinned by the digest of its linux/amd64 image, run unchanged.
+# The multi-arch index of the tag 18 was sha256:82b9a369f748c0658d12ff565fd2480bebf7c00b259282c91e93cc13935e3158
+# on 2026-12-11. To update: `docker buildx imagetools inspect registry.access.redhat.com/hi/postgresql:18`, then
+# copy the linux/amd64 digest here. A new pin is a new cluster tag, so PostgreSQL rolls out once.
+POSTGRES_VERSION=18
+POSTGRES_SOURCE_DEFAULT="registry.access.redhat.com/hi/postgresql@sha256:c58efab07e3d22dba62374896359d6abec2017e99dd52e14301f96dc30d4de13"
+postgres_source="${CAIRN_POSTGRES_SOURCE:-$POSTGRES_SOURCE_DEFAULT}"
 sign_in="${CAIRN_SIGN_IN:-on}"
 case "$sign_in" in
 on | off) ;;
@@ -112,10 +121,18 @@ api_image="$OPENSHIFT_REGISTRY/$ns/cairn-api:$version"
 cd_build_push "$engine" deploy/Dockerfile "$api_image"
 db_secret="${CAIRN_DATABASE_SECRET:-}"
 if [[ -n "$db_secret" ]]; then demo_data="${CAIRN_DEMO_DATA:-false}"; else demo_data="${CAIRN_DEMO_DATA:-true}"; fi
-# The throwaway PostgreSQL image serves Cairn (without CAIRN_DATABASE_SECRET) and Keycloak (with sign-in on).
+# The throwaway PostgreSQL serves Cairn (without CAIRN_DATABASE_SECRET) and Keycloak (with sign-in on). It runs the Red
+# Hat hardened image unchanged, pinned by digest like Keycloak: nothing to build, and the cluster tag changes only
+# with the pin. So a deploy does not touch the PostgreSQL Deployments, and their pods keep running.
 if [[ -z "$db_secret" || "$sign_in" == on ]]; then
-	db_image="$OPENSHIFT_REGISTRY/$ns/cairn-dev-postgres:$version"
-	cd_build_push "$engine" deploy/dev-postgres/Dockerfile "$db_image"
+	[[ "$postgres_source" =~ @sha256:([0-9a-f]{64})$ ]] ||
+		cd_die "the PostgreSQL image must be pinned by digest (<image>@sha256:<digest>), not '$postgres_source'"
+	db_tag="$POSTGRES_VERSION-${BASH_REMATCH[1]:0:8}"
+	db_image="$OPENSHIFT_REGISTRY/$ns/cairn-dev-postgres:$db_tag"
+	cd_info "copying $postgres_source to $db_image"
+	retry 5 "$engine" pull --quiet --platform linux/amd64 "$postgres_source" >/dev/null
+	"$engine" tag "$postgres_source" "$db_image"
+	retry 3 "$engine" push "$db_image"
 fi
 if [[ "$sign_in" == on ]]; then
 	# Keycloak's upstream image, unchanged: pull the amd64 image by digest, push it under its version and digest.
@@ -135,7 +152,7 @@ if [[ -z "$db_secret" ]]; then
 	cd_info "deploying the throwaway PostgreSQL ($db_secret)"
 	cd_helm_unstick "$db_secret" "$ns"
 	helm upgrade --install "$db_secret" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
-		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" --wait --timeout 5m ||
+		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$db_tag" --wait --timeout 5m ||
 		cd_helm_failed "$db_secret" "$ns"
 fi
 if [[ "$sign_in" == on ]]; then
@@ -143,7 +160,7 @@ if [[ "$sign_in" == on ]]; then
 	cd_info "deploying Keycloak $keycloak_tag ($kc_release) at https://$kc_host"
 	cd_helm_unstick "$kc_release-db" "$ns"
 	helm upgrade --install "$kc_release-db" "$CD_ROOT/deploy/helm/cairn-dev-postgres" "${helm_common[@]}" \
-		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$version" \
+		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$db_tag" \
 		--set-string user=keycloak --set-string database=keycloak --wait --timeout 5m ||
 		cd_helm_failed "$kc_release-db" "$ns"
 	cd_helm_unstick "$kc_release" "$ns"

@@ -1,4 +1,4 @@
-# Image built from deploy/dev-postgres/Dockerfile. Set by the deploy script.
+# The Red Hat hardened PostgreSQL 18 image (hi/postgresql), unchanged. Set by the deploy script.
 image: ""
 user: cairn
 database: cairn
