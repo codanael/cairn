@@ -3,54 +3,19 @@ import {
   ClassLifecycleTransitions,
   DeletedCiPage,
   RestoreResult,
-  classLifecycleTransitions,
-  listDeletedCis,
-  restoreCi,
   IdentifierKind,
   SubnetAddresses,
-  subnetAddresses,
-  listIdentifierKinds,
   ModelKinds,
   ProductModel,
-  classModelKinds,
-  listLookupLists,
   LookupList,
-  listProductModels,
   Dependencies,
   Graph,
   Impact,
-  ciGraph,
-  dependencies,
-  impact,
   CiCriticality,
   Contact,
   ContactRole,
   ContactVersion,
-  PartyContact,
-  addContact,
-  ciContacts,
-  ciCriticality,
-  contactHistory,
-  listContactRoles,
-  personContacts,
-  removeContact,
-  teamContacts,
-  AccessChange,
-  Grant,
-  GrantIn,
   MyOrganizations,
-  ReadScope,
-  WriteScope,
-  createGrant,
-  deleteGrant,
-  getReadScope,
-  getWriteScope,
-  grantHistory,
-  listGrants,
-  myOrganizations,
-  setReadScope,
-  setWriteScope,
-  updateGrant,
   ApiCallPage,
   AttributeDefinition,
   Ci,
@@ -70,77 +35,58 @@ import {
   RelationshipIn,
   RelationshipPatch,
   RelationshipRule,
-  Right,
-  RightChange,
-  RightsMatrix,
   Schedule,
   Version,
-  ciRelationships,
-  classAttributes,
-  classRelationshipRules,
-  clientConfig,
-  createCi,
-  createRelationship,
-  deleteCi,
-  deleteRelationship,
-  getCi,
-  history_,
-  importCis,
-  importRelationships,
-  listApiCalls,
-  listCis,
-  listClasses,
-  listJobs,
-  listLifecycleStates,
-  locationTree,
-  listSchedules,
-  me,
-  myRights,
-  Membership,
-  MembershipIn,
-  Organization,
-  OrganizationDetail,
-  OrganizationIn,
   OrganizationNode,
-  OrganizationPatch,
-  PartyVersion,
-  Person,
-  PersonDetail,
-  PersonIn,
   PersonPage,
-  PersonPatch,
-  Team,
-  TeamDetail,
-  TeamIn,
   TeamPage,
-  TeamPatch,
-  addTeamMember,
-  createOrganization,
-  createPerson,
-  createTeam,
-  deactivateOrganization,
-  deactivatePerson,
-  deactivateTeam,
-  getOrganization,
-  getPerson,
-  getTeam,
-  listPeople,
-  listTeams,
-  organizationTree,
-  partyHistory,
-  removeTeamMember,
-  updateOrganization,
-  updatePerson,
-  updateTeam,
-  updateTeamMember,
-  rightsHistory,
-  getRights,
-  setRights,
-  runSchedule,
-  updateCi,
-  updateRelationship,
-  updateSchedule,
 } from './api';
+import { addContact } from './api/sdk/addContact.gen';
+import { ciContacts } from './api/sdk/ciContacts.gen';
+import { ciCriticality } from './api/sdk/ciCriticality.gen';
+import { ciGraph } from './api/sdk/ciGraph.gen';
+import { ciRelationships } from './api/sdk/ciRelationships.gen';
+import { classAttributes } from './api/sdk/classAttributes.gen';
+import { classLifecycleTransitions } from './api/sdk/classLifecycleTransitions.gen';
+import { classModelKinds } from './api/sdk/classModelKinds.gen';
+import { classRelationshipRules } from './api/sdk/classRelationshipRules.gen';
+import { clientConfig } from './api/sdk/clientConfig.gen';
+import { contactHistory } from './api/sdk/contactHistory.gen';
+import { createCi } from './api/sdk/createCi.gen';
+import { createRelationship } from './api/sdk/createRelationship.gen';
+import { deleteCi } from './api/sdk/deleteCi.gen';
+import { deleteRelationship } from './api/sdk/deleteRelationship.gen';
+import { dependencies } from './api/sdk/dependencies.gen';
+import { getCi } from './api/sdk/getCi.gen';
+import { history_ } from './api/sdk/history.gen';
+import { impact } from './api/sdk/impact.gen';
+import { importCis } from './api/sdk/importCis.gen';
+import { importRelationships } from './api/sdk/importRelationships.gen';
+import { listApiCalls } from './api/sdk/listApiCalls.gen';
+import { listCis } from './api/sdk/listCis.gen';
+import { listClasses } from './api/sdk/listClasses.gen';
+import { listContactRoles } from './api/sdk/listContactRoles.gen';
+import { listDeletedCis } from './api/sdk/listDeletedCis.gen';
+import { listIdentifierKinds } from './api/sdk/listIdentifierKinds.gen';
+import { listJobs } from './api/sdk/listJobs.gen';
+import { listLifecycleStates } from './api/sdk/listLifecycleStates.gen';
+import { listLookupLists } from './api/sdk/listLookupLists.gen';
+import { listPeople } from './api/sdk/listPeople.gen';
+import { listProductModels } from './api/sdk/listProductModels.gen';
+import { listSchedules } from './api/sdk/listSchedules.gen';
+import { listTeams } from './api/sdk/listTeams.gen';
+import { locationTree } from './api/sdk/locationTree.gen';
+import { me } from './api/sdk/me.gen';
+import { myOrganizations } from './api/sdk/myOrganizations.gen';
+import { myRights } from './api/sdk/myRights.gen';
+import { organizationTree } from './api/sdk/organizationTree.gen';
+import { removeContact } from './api/sdk/removeContact.gen';
+import { restoreCi } from './api/sdk/restoreCi.gen';
+import { runSchedule } from './api/sdk/runSchedule.gen';
+import { subnetAddresses } from './api/sdk/subnetAddresses.gen';
+import { updateCi } from './api/sdk/updateCi.gen';
+import { updateRelationship } from './api/sdk/updateRelationship.gen';
+import { updateSchedule } from './api/sdk/updateSchedule.gen';
 import { client } from './api/client.gen';
 
 /** An API call that failed. `status` is null when the server could not be reached at all. */
@@ -335,48 +281,6 @@ export class ApiService {
     return unwrap(() => myOrganizations());
   }
 
-  /** Every grant, or those of one person or team. */
-  grants(partyId?: string): Promise<Grant[]> {
-    return unwrap(() => listGrants({ query: partyId ? { party_id: partyId } : {} }));
-  }
-
-  /** Give a person, a team or a machine client access to an organization (administrators only). */
-  createGrant(body: GrantIn, change: Change): Promise<Grant> {
-    return unwrap(() => createGrant({ body, headers: changeHeaders(change) }));
-  }
-
-  /** Change the level of a grant; `rowVersion` is the one read: 409 if it changed since. */
-  setGrantLevel(id: string, level: Grant['level'], rowVersion: number, change: Change): Promise<Grant> {
-    return unwrap(() => updateGrant({ path: { grant_id: id }, body: { level, row_version: rowVersion }, headers: changeHeaders(change) }));
-  }
-
-  removeGrant(id: string, change: Change): Promise<void> {
-    return unwrap(() => deleteGrant({ path: { grant_id: id }, headers: changeHeaders(change) })).then(() => undefined);
-  }
-
-  /** The latest changes of grants and of the check, newest first. */
-  grantHistory(limit = 20): Promise<AccessChange[]> {
-    return unwrap(() => grantHistory({ query: { limit } }));
-  }
-
-  /** Whether writes are checked against the grants. */
-  writeScope(): Promise<WriteScope> {
-    return unwrap(() => getWriteScope());
-  }
-
-  setWriteScope(checked: boolean, change: Change): Promise<WriteScope> {
-    return unwrap(() => setWriteScope({ body: { checked }, headers: changeHeaders(change) }));
-  }
-
-  /** Whether reads are limited to the organizations of the caller (ADR 0017, step 3). */
-  readScope(): Promise<ReadScope> {
-    return unwrap(() => getReadScope());
-  }
-
-  setReadScope(checked: boolean, change: Change): Promise<ReadScope> {
-    return unwrap(() => setReadScope({ body: { checked }, headers: changeHeaders(change) }));
-  }
-
   /** Every list of values, with its values (inactive ones too) and the attributes that use it. */
   lookupLists(): Promise<LookupList[]> {
     return unwrap(() => listLookupLists());
@@ -390,21 +294,6 @@ export class ApiService {
   /** The kinds of model an item of this class may point to, in each field. */
   modelKinds(classCode: string): Promise<ModelKinds> {
     return unwrap(() => classModelKinds({ path: { code: classCode } }));
-  }
-
-  /** The rights of every role on every class. */
-  rights(): Promise<RightsMatrix> {
-    return unwrap(() => getRights());
-  }
-
-  /** Replace the stored rights (administrators only); `version` is the one read: 409 if they changed since. */
-  setRights(rules: Right[], version: number, change: Change): Promise<RightsMatrix> {
-    return unwrap(() => setRights({ body: { rules, version }, headers: changeHeaders(change) }));
-  }
-
-  /** The latest changes of rights, newest first. */
-  rightsHistory(limit = 20): Promise<RightChange[]> {
-    return unwrap(() => rightsHistory({ query: { limit } }));
   }
 
   listCis(query: CiQuery): Promise<CiPage> {
@@ -548,13 +437,6 @@ export class ApiService {
     return unwrap(() => contactHistory({ path: { ci_id: ciId } }));
   }
 
-  /** The items a person (with their teams) or a team has a role on. */
-  partyContacts(kind: 'person' | 'team', id: string): Promise<PartyContact[]> {
-    return kind === 'person'
-      ? unwrap(() => personContacts({ path: { person_id: id }, query: { include_teams: true } }))
-      : unwrap(() => teamContacts({ path: { team_id: id } }));
-  }
-
   /** Every place (site, building, room, datacenter), depth first. */
   locationTree(): Promise<LocationNode[]> {
     return unwrap(() => locationTree());
@@ -565,85 +447,12 @@ export class ApiService {
     return unwrap(() => organizationTree({ query: { include_inactive: includeInactive } }));
   }
 
-  getOrganization(id: string): Promise<OrganizationDetail> {
-    return unwrap(() => getOrganization({ path: { organization_id: id } }));
-  }
-
-  createOrganization(body: OrganizationIn, change: Change): Promise<Organization> {
-    return unwrap(() => createOrganization({ body, headers: changeHeaders(change) }));
-  }
-
-  updateOrganization(id: string, body: OrganizationPatch, change: Change): Promise<Organization> {
-    return unwrap(() => updateOrganization({ path: { organization_id: id }, body, headers: changeHeaders(change) }));
-  }
-
-  deactivateOrganization(id: string, change: Change): Promise<void> {
-    return unwrap(() => deactivateOrganization({ path: { organization_id: id }, headers: changeHeaders(change) })).then(() => undefined);
-  }
-
   listTeams(query: PartyQuery): Promise<TeamPage> {
     return unwrap(() => listTeams({ query }));
   }
 
-  getTeam(id: string): Promise<TeamDetail> {
-    return unwrap(() => getTeam({ path: { team_id: id } }));
-  }
-
-  createTeam(body: TeamIn, change: Change): Promise<Team> {
-    return unwrap(() => createTeam({ body, headers: changeHeaders(change) }));
-  }
-
-  updateTeam(id: string, body: TeamPatch, change: Change): Promise<Team> {
-    return unwrap(() => updateTeam({ path: { team_id: id }, body, headers: changeHeaders(change) }));
-  }
-
-  deactivateTeam(id: string, change: Change): Promise<void> {
-    return unwrap(() => deactivateTeam({ path: { team_id: id }, headers: changeHeaders(change) })).then(() => undefined);
-  }
-
-  addTeamMember(teamId: string, body: MembershipIn, change: Change): Promise<Membership> {
-    return unwrap(() => addTeamMember({ path: { team_id: teamId }, body, headers: changeHeaders(change) }));
-  }
-
-  setTeamRole(teamId: string, personId: string, role: Membership['role'], rowVersion: number, change: Change): Promise<Membership> {
-    return unwrap(() =>
-      updateTeamMember({
-        path: { team_id: teamId, person_id: personId },
-        body: { role, row_version: rowVersion },
-        headers: changeHeaders(change),
-      }),
-    );
-  }
-
-  removeTeamMember(teamId: string, personId: string, change: Change): Promise<void> {
-    return unwrap(() =>
-      removeTeamMember({ path: { team_id: teamId, person_id: personId }, headers: changeHeaders(change) }),
-    ).then(() => undefined);
-  }
-
   listPeople(query: PartyQuery): Promise<PersonPage> {
     return unwrap(() => listPeople({ query }));
-  }
-
-  getPerson(id: string): Promise<PersonDetail> {
-    return unwrap(() => getPerson({ path: { person_id: id } }));
-  }
-
-  createPerson(body: PersonIn, change: Change): Promise<Person> {
-    return unwrap(() => createPerson({ body, headers: changeHeaders(change) }));
-  }
-
-  updatePerson(id: string, body: PersonPatch, change: Change): Promise<Person> {
-    return unwrap(() => updatePerson({ path: { person_id: id }, body, headers: changeHeaders(change) }));
-  }
-
-  deactivatePerson(id: string, change: Change): Promise<void> {
-    return unwrap(() => deactivatePerson({ path: { person_id: id }, headers: changeHeaders(change) })).then(() => undefined);
-  }
-
-  /** Versions of an organization, team or person and of its memberships, oldest first. */
-  partyHistory(id: string): Promise<PartyVersion[]> {
-    return unwrap(() => partyHistory({ path: { party_id: id } }));
   }
 
   /** Write calls and refused calls, newest first (administrators and the RSSI). */

@@ -1,7 +1,8 @@
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PartyContact } from './api';
-import { ApiError, ApiService } from './api.service';
+import { ApiError } from './api.service';
+import { PartyApi } from './party-api';
 import { criticalityText, errorText } from './format';
 
 /** "Owned items": the items a person (also through their teams) or a team has a role on, by role then name. */
@@ -54,7 +55,7 @@ export class PartyContacts {
   readonly kind = input.required<'person' | 'team'>();
   readonly partyId = input.required<string>();
 
-  private readonly api = inject(ApiService);
+  private readonly party = inject(PartyApi);
   protected readonly contacts = signal<PartyContact[] | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly criticality = criticalityText;
@@ -71,7 +72,7 @@ export class PartyContacts {
   private async load(kind: 'person' | 'team', id: string): Promise<void> {
     const ticket = ++this.latest;
     try {
-      const list = await this.api.partyContacts(kind, id);
+      const list = await this.party.partyContacts(kind, id);
       if (ticket === this.latest) {
         this.contacts.set(list);
         this.error.set(null);

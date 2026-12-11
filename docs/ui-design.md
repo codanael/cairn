@@ -40,6 +40,18 @@ Do not change its words here. To change a rule for Cairn, add it to
   under about 450 kB (`npm run build` shows "Initial total"). While a page
   downloads, the shell (`app.ts`) hides the page being left and shows
   "Loading the page…", so no click or typing goes to a page that is closing.
+- Keep the first download small. The build puts a whole file in the first
+  download as soon as one page of the first download uses it, so:
+  - Each generated API function has its own file
+    (`ui/src/app/api/sdk/<name>.gen.ts`, see `ui/openapi-ts.config.ts`).
+    Import it from that file, never from `./api`: `./api` only gives the
+    types. A function then costs bytes only in the chunks that use it.
+  - Put the calls of pages loaded on first use in a service of that area
+    (like `AccessApi`, `PartyApi`, `CatalogApi`), not in `ApiService`.
+    `ApiService` keeps the calls of the first pages and the writes that
+    `tests/test_ui_checks.py` keeps there.
+  - On the item page, a panel that not every item or every user needs is
+    a `@defer (on immediate)` block, so it is its own chunk.
 
 ---
 

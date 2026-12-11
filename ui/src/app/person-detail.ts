@@ -3,7 +3,9 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { PersonDetail as Detail } from './api';
-import { ApiError, ApiService } from './api.service';
+import { ApiError } from './api.service';
+import { PartyApi } from './party-api';
+import { AccessApi } from './access-api';
 import { Auth } from './auth';
 import { Author } from './author';
 import { errorText } from './format';
@@ -114,7 +116,8 @@ import { overseers } from './access';
 export class PersonDetail {
   readonly id = input.required<string>();
 
-  private readonly api = inject(ApiService);
+  private readonly party = inject(PartyApi);
+  private readonly access = inject(AccessApi);
   private readonly title = inject(Title);
   private readonly auth = inject(Auth);
   private readonly writer = inject(Author);
@@ -142,7 +145,7 @@ export class PersonDetail {
     this.busy.set(true);
     this.actionError.set(null);
     try {
-      await this.api.updatePerson(p.id, { active, row_version: p.row_version }, { actor: this.writer.name() });
+      await this.party.updatePerson(p.id, { active, row_version: p.row_version }, { actor: this.writer.name() });
       await this.load(p.id);
     } catch (e) {
       this.actionError.set(partySaveError(e, 'The person', 'this account or id is used by someone else.'));
@@ -155,7 +158,7 @@ export class PersonDetail {
   private async loadOverseer(id: string, ticket: number): Promise<void> {
     let names: string[];
     try {
-      names = overseers(await this.api.grants(id)).flatMap((o) => o.organizations);
+      names = overseers(await this.access.grants(id)).flatMap((o) => o.organizations);
     } catch {
       names = [];
     }
@@ -169,7 +172,7 @@ export class PersonDetail {
     this.title.setTitle('Person · Cairn');
     void this.loadOverseer(id, ticket);
     try {
-      const person = await this.api.getPerson(id);
+      const person = await this.party.getPerson(id);
       if (ticket === this.latest) {
         this.person.set(person);
         this.failure.set(null);

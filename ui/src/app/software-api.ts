@@ -1,18 +1,11 @@
 import { Injectable } from '@angular/core';
-import {
-  CiSoftware,
-  InstallPage,
-  LicencePage,
-  PackagePage,
-  PackageVersions,
-  UploadedList,
-  ciSoftware,
-  listSoftware,
-  softwareInstalls,
-  softwareLicences,
-  softwareVersions,
-  uploadSbom,
-} from './api';
+import { CiSoftware, InstallPage, LicencePage, PackagePage, PackageVersions, UploadedList } from './api';
+import { ciSoftware } from './api/sdk/ciSoftware.gen';
+import { listSoftware } from './api/sdk/listSoftware.gen';
+import { softwareInstalls } from './api/sdk/softwareInstalls.gen';
+import { softwareLicences } from './api/sdk/softwareLicences.gen';
+import { softwareVersions } from './api/sdk/softwareVersions.gen';
+import { uploadSbom } from './api/sdk/uploadSbom.gen';
 import { Change, changeHeaders, unwrap } from './api.service';
 
 /** A search of the packages of the estate. */
