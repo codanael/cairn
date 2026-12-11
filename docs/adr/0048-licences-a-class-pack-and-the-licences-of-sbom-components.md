@@ -60,6 +60,7 @@ DEFINER function.
   different licences for one package.
 - The filter by licence matches a licence equal to the text, or an SPDX id
   inside an expression (`MIT` finds `MIT OR Apache-2.0`), case not counted.
+  The operators of an expression (`OR`, `AND`, `WITH`) find nothing.
   `GET /software/licences` lists the licences seen, for the filter.
 - **The SBOMs loaded before the migration get their licences.** The
   migration loads again each list of kind `sbom` whose record still holds
@@ -67,7 +68,9 @@ DEFINER function.
   The same document gives the same items; only their licences change. The
   time, the person and the change set of the delivery are put back. Without
   this, the next delivery of the same file would change nothing (ADR 0038),
-  and the licences would never come.
+  and the licences would never come. A list that cannot be loaded again
+  (a document the loader now refuses) is left as it was, with a warning:
+  this never stops the migration.
 
 ## Consequences
 

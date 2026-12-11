@@ -352,3 +352,56 @@ def test_the_large_seed_has_licences(postgres: Postgres) -> None:
     assert covered == {"demo-big-lic-rhel": 400, "demo-big-lic-windows": 700, "demo-big-lic-oracle": 60,
                        "demo-big-lic-office": 20}  # fmt: skip
     assert demo.load(url, large=True) == 0
+
+
+def test_a_list_that_cannot_be_loaded_again_never_stops_the_migration(database: str) -> None:
+    """Section 9 of the migration: a document the loader refuses now is skipped; the other lists get their licences."""
+    backfill = MIGRATION.read_text(encoding="utf-8").split("-- 9. The SBOMs loaded before this migration", 1)[1]
+    backfill = backfill.split("\n", 1)[1]
+
+    async def scenario(api: Api) -> tuple[str, str]:
+        org = await new_org(api, "Retail")
+        good = await new_ci(api, "application", "shop", org)
+        bad = await new_ci(api, "application", "legacy", org)
+        await upload(api, good, licensed_bom())
+        await upload(api, bad, licensed_bom())
+        return good, bad
+
+    good, bad = run(open_mode(database), scenario)
+    broken = json.dumps({**licensed_bom(), "specVersion": "1.2"})  # a version the loader refuses
+    with psycopg.connect(database) as conn:
+        conn.execute(b"update vuln.software_item set licences = null")
+        conn.execute(
+            b"update recon.source_record r set payload = %s::jsonb from vuln.software_list l "
+            b"where l.record_id = r.id and l.subject_ci_id = %s::uuid",
+            (broken, bad),
+        )
+        conn.execute(
+            b"update vuln.software_list l set doc_hash = sha256(convert_to(r.payload::text, 'UTF8')) "
+            b"from recon.source_record r where r.id = l.record_id and l.subject_ci_id = %s::uuid",
+            (bad,),
+        )
+        before = conn.execute(
+            b"select doc_hash, received_at from vuln.software_list where subject_ci_id = %s::uuid", (bad,)
+        ).fetchone()
+    with psycopg.connect(database) as conn:
+        conn.execute(backfill.encode())  # no error
+    with psycopg.connect(database) as conn:
+        after = conn.execute(
+            b"select doc_hash, received_at from vuln.software_list where subject_ci_id = %s::uuid", (bad,)
+        ).fetchone()
+        assert after == before
+        licensed = conn.execute(
+            b"select l.subject_ci_id::text, count(*) filter (where i.licences is not null) from vuln.software_list l "
+            b"join vuln.software_item i on i.list_id = l.id group by l.subject_ci_id"
+        ).fetchall()
+        assert dict(licensed) == {good: 5, bad: 0}
+
+
+def test_blank_text_and_expression_operators_name_no_licence(database: str) -> None:
+    for text in (" ", "OR", "and", "With"):
+        found = scalar(
+            database, "select vuln.licence_matches(array['(MIT OR Apache-2.0)', 'GPL-2.0 WITH x'], %s)", text
+        )
+        assert found is False, text
+    assert scalar(database, "select vuln.licence_matches(array['(MIT OR Apache-2.0)'], ' mit ')") is True

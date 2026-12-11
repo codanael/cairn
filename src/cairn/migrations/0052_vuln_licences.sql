@@ -177,12 +177,14 @@ comment on column software_item.licences is
     '(at most 20); null when it says nothing';
 
 -- Does one of p_licences name p_licence: equal to it, or an SPDX id inside an expression (`MIT` in
--- `MIT OR Apache-2.0`)? Case does not count.
+-- `MIT OR Apache-2.0`)? Case does not count. Blank text and the operators of an expression (`OR`, `AND`, `WITH`) name
+-- no licence.
 create function licence_matches(p_licences text[], p_licence text)
 returns boolean language sql immutable parallel safe as $$
     select exists (select 1 from unnest(p_licences) l
-                   where lower(l) = lower(btrim(p_licence))
-                      or lower(btrim(p_licence)) = any (regexp_split_to_array(lower(l), '[[:space:]()]+')))
+                   where lower(btrim(p_licence)) not in ('', 'or', 'and', 'with')
+                     and (lower(l) = lower(btrim(p_licence))
+                          or lower(btrim(p_licence)) = any (regexp_split_to_array(lower(l), '[[:space:]()]+'))))
 $$;
 
 -- Replaces vuln.load_list of migration 0049: each component gives its item the licences of its `licenses` (an SPDX id,
@@ -633,11 +635,17 @@ begin
         order by x.id
     loop
         continue when l.doc is null;
-        update vuln.software_list set doc_hash = ''::bytea where id = l.id;
-        perform vuln.load_list(l.source_id, l.record_id, l.run_id, 'sbom', l.doc, l.subject_ci_id, l.subject_hash_kind,
-                               l.subject_hash, l.org_id);
-        update vuln.software_list
-        set received_at = l.received_at, received_by = l.received_by, change_set_id = l.change_set_id
-        where id = l.id;
+        -- A list that cannot be loaded again (a document the loader now refuses, a check that fails) never stops the
+        -- migration: it stays as it was, without licences, and gets them with its next delivery.
+        begin
+            update vuln.software_list set doc_hash = ''::bytea where id = l.id;
+            perform vuln.load_list(l.source_id, l.record_id, l.run_id, 'sbom', l.doc, l.subject_ci_id,
+                                   l.subject_hash_kind, l.subject_hash, l.org_id);
+            update vuln.software_list
+            set received_at = l.received_at, received_by = l.received_by, change_set_id = l.change_set_id
+            where id = l.id;
+        exception when others then
+            raise warning 'the licences of software list % were not loaded: %', l.id, sqlerrm;
+        end;
     end loop;
 end $$;
