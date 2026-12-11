@@ -670,8 +670,10 @@ _WORD = """(select x.id from cmdb.ci x where x.deleted_at is null
             union all
             select i.ci_id from cmdb.ci_identifier i
             where lower(i.value) like '%%' || cmdb.filter_like_text(lower(%(w{n})s::text)) || '%%')"""
+# `is true` keeps the set a hashed subplan, built once, not a semi-join that may compare each item with each item of the
+# set under row level security (see cmdb.filter_where, migration 0058).
 _WORDS = """
-      and c.id in ({words})"""
+      and (c.id in ({words})) is true"""
 # The CIs in an obsolete lifecycle state (migration 0031, ADR 0027) are left out: a constant fragment, no parameter.
 _NOT_OBSOLETE = """
       and c.lifecycle not in (select s.code from cmdb.lifecycle_state s where s.is_obsolete)"""

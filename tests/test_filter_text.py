@@ -34,6 +34,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from cairn import demo, migrate
+from cairn.cmdb import store
 from cairn.config import Settings
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, oidc, run
 from test_tenancy_rls import assert_no_leak, build, token
@@ -583,3 +584,32 @@ def test_creating_the_indexes_and_writing_2000_items_stay_cheap(large: str) -> N
     if out:
         Path(out).write_text("\n".join(report), encoding="utf-8")
     print("\n".join(report))
+
+
+def test_a_scoped_text_search_builds_the_set_of_items_once(large: str) -> None:
+    """Under row level security PostgreSQL guesses one row for the items of a word (it may not read the statistics of
+    a LIKE). As a semi-join, the plan could then compare each item of the unit with each item of the set: 4,200 x
+    4,200 on the large seed. The set must be a hashed subplan, for the engine and for `GET /cis?everywhere=true`."""
+    query = {"text": "demo-big", "where": {"field": "lifecycle", "op": "eq", "value": "active"}}
+    with psycopg.connect(large) as conn:
+        row = conn.execute(
+            b"select array_agg(id)::text from party.party where kind = 'organization' "
+            b"and (external_id = 'demo-org-finance' or shared_read)"
+        ).fetchone()
+        assert row is not None
+        conn.execute(b"select set_config('cairn.read_orgs', %s, false)", (row[0],))
+        conn.execute(b"select set_config('cairn.read_isolated', 'on', false)")
+        conn.execute(b"set role cairn_scoped")
+        conn.execute(b"set jit = off")
+        text = conn.execute(b"select cmdb.filter_sql(%s)", (Jsonb(query),)).fetchone()
+        assert text is not None
+        conn.execute(f"prepare q(jsonb, int, int) as {text[0]}".encode())
+        explain = sql.SQL("explain (analyze) execute q({}::jsonb, 50, 0)").format(sql.Literal(json.dumps(query)))
+        engine = "\n".join(r[0] for r in conn.execute(explain).fetchall())
+        params: dict[str, object] = {"q": None, "class": None, "limit": 50, "offset": 0, "w1": "demo", "w2": "big"}
+        listing = "\n".join(
+            r[0] for r in conn.execute(("explain analyze " + store.list_cis_sql(words=2)).encode(), params).fetchall()
+        )
+        conn.rollback()
+    for name, plan in (("engine", engine), ("GET /cis", listing)):
+        assert "hashed SubPlan" in plan and "Semi Join" not in plan, (name, plan)

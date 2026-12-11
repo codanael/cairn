@@ -162,7 +162,8 @@ word. The words are found with two trigram indexes, on the immutable
 `cmdb.ci_search_text(name, attrs)` and on the value of the identifiers. The
 migration explains why that function is honestly IMMUTABLE. A scoped
 caller cannot use these indexes (row level security and `LIKE`, see
-`docs/data-access.md`): the search reads the items of their organizations.
+`docs/data-access.md`): the search reads the items of their organizations,
+and every identifier row, which the policy filters one by one.
 
 ## Consequences
 

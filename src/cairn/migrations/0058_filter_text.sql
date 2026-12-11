@@ -118,9 +118,12 @@ begin
 end $$;
 
 -- The condition of `where` and of `text` for the alias `c`, after the checks of the whole query; `true` without
--- them. `text` is one semi-join: `c.id in (word 1 intersect word 2 ...)`, where the items of a word are the live items
--- whose search text holds it (index ci_search_text_trgm) and the items with an identifier whose value holds it (index
--- ci_identifier_value_trgm). Each word is computed once, then the sets are intersected. Both parts run as the caller.
+-- them. `text` is one set: `(c.id in (word 1 intersect word 2 ...)) is true`, where the items of a word are the live
+-- items whose search text holds it (index ci_search_text_trgm) and the items with an identifier whose value holds it
+-- (index ci_identifier_value_trgm). Each word is computed once, then the sets are intersected. Both parts run as the
+-- caller. `is true` keeps the set a hashed subplan, built once: as a semi-join, PostgreSQL guesses 1 row for the set
+-- (it may not read the statistics of a LIKE under row level security) and may compare each item of the caller with
+-- each item of the set (4,200 x 4,200 on the large seed, 0.9 s; it grows with the square of the unit).
 -- The word is read from `$1` by its position; the text holds only the position. Replaces cmdb.filter_where of
 -- migration 0056.
 create or replace function cmdb.filter_where(p_query jsonb) returns text
@@ -146,7 +149,7 @@ begin
     into v_words
     from generate_series(1, cardinality(filter_text_words(p_query ->> 'text'))) n;
     if v_words is not null then
-        v_sql := v_sql || E'\n      and c.id in (\n       ' || v_words || ')';
+        v_sql := v_sql || E'\n      and (c.id in (\n       ' || v_words || ')) is true';
     end if;
     return v_sql;
 end $$;
