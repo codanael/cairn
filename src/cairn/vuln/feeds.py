@@ -10,6 +10,7 @@ An import applies the files of the manifest that it has not applied yet, in the 
 (`MAX_FILE`). OSV files are one OSV document (`.json`) or a zip of OSV documents (`.zip`, as the `all.zip` of OSV); the
 KEV file is the JSON file of CISA; EPSS files are the CSV files of FIRST (`.csv` or `.csv.gz`); NVD files are pages of
 the NVD API 2.0, or files of its yearly feeds (`{"vulnerabilities": [{"cve": ...}]}`, `.json` or `.json.gz`).
+Red Hat files are one CSAF VEX document (`.json`) or a zip of them (`.zip`).
 
 Nothing read here is trusted: every file and document has a size limit, JSON has a depth limit and no text the database
 cannot store, a zip is read member by member with limits, and a document that cannot be read becomes a `Bad` (counted
@@ -49,6 +50,7 @@ MAX_MANIFEST = 4 * 1024**2  # bytes of a manifest
 MAX_FILES = 10_000  # files listed in one manifest
 MAX_FILE = 128 * 1024**2  # bytes of one file of the mirror, as stored
 MAX_DOC = 8 * 1024**2  # bytes of one OSV document
+MAX_REDHAT_DOC = 32 * 1024**2  # bytes of one Red Hat CSAF VEX document (the largest, of the kernel: a few MiB)
 MAX_MEMBERS = 200_000  # documents of one zip
 MAX_UNPACKED = 1024**3  # bytes of all the documents of one zip
 MAX_EPSS_UNPACKED = 256 * 1024**2  # bytes of one unpacked EPSS file, held in memory (the real one: about 15 MiB)
@@ -74,6 +76,10 @@ SECRETS_DIR = "/var/run/secrets/cairn"
 class FeedError(RuntimeError):
     """The mirror failed: it cannot be reached, a file is missing or too large, or is not the file its manifest names.
     The message names the file, never a token or a part of an answer."""
+
+
+class TooLarge(FeedError):
+    """An answer of Http.get is larger than its limit."""
 
 
 @dataclass(frozen=True)
@@ -333,13 +339,13 @@ class Http:
                     raise FeedError(f"{where} answered {reply.status}")
                 size = reply.headers.get("Content-Length")
                 if size is not None and size.isdigit() and int(size) > limit:
-                    raise FeedError(f"{where} is larger than {limit} bytes")
+                    raise TooLarge(f"{where} is larger than {limit} bytes")
                 chunks: list[bytes] = []
                 total = 0
                 while chunk := reply.read1(1024**2):
                     total += len(chunk)
                     if total > limit:
-                        raise FeedError(f"{where} is larger than {limit} bytes")
+                        raise TooLarge(f"{where} is larger than {limit} bytes")
                     if time.monotonic() > deadline:
                         raise FeedError(f"{where} did not answer within {self.timeout:g} seconds")
                     if sink is not None:
@@ -454,17 +460,22 @@ def fetch_file(mirror: Mirror, folder: str, ref: FileRef) -> bytes:
 
 def _doc_key(doc: object) -> str | None:
     found = doc.get("id") if isinstance(doc, dict) else None
+    if found is None and isinstance(doc, dict):  # a CSAF document: its tracking id
+        head = doc.get("document")
+        tracking = head.get("tracking") if isinstance(head, dict) else None
+        found = tracking.get("id") if isinstance(tracking, dict) else None
     return found[:200] if isinstance(found, str) else None
 
 
-def osv_documents(name: str, data: bytes) -> Iterator[tuple[dict[str, object], int] | Bad]:
+def osv_documents(name: str, data: bytes, max_doc: int = MAX_DOC,
+                  what: str = "OSV documents") -> Iterator[tuple[dict[str, object], int] | Bad]:  # fmt: skip
     """The OSV documents of a file of the mirror, each with its size in bytes: one (`.json`), or the members of a zip
     (`.zip`, members `*.json`). A document that cannot be read is a Bad."""
     if name.endswith(".json"):
-        yield _osv_doc(name, data)
+        yield _osv_doc(name, data, max_doc)
         return
     if not name.endswith(".zip"):
-        yield Bad(name, "the file is not a .json or .zip file of OSV documents")
+        yield Bad(name, f"the file is not a .json or .zip file of {what}")
         return
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
@@ -482,28 +493,28 @@ def osv_documents(name: str, data: bytes) -> Iterator[tuple[dict[str, object], i
             yield Bad(name, f"the archive has more than {MAX_MEMBERS} documents: the rest is left out")
             return
         key = info.filename.rsplit("/", 1)[-1][:-5][:200] or None
-        if info.file_size > MAX_DOC:
-            yield Bad(key, f"the document is larger than {MAX_DOC} bytes")
+        if info.file_size > max_doc:
+            yield Bad(key, f"the document is larger than {max_doc} bytes")
             continue
         try:
             with archive.open(info) as member:
-                raw = member.read(MAX_DOC + 1)
+                raw = member.read(max_doc + 1)
         except zipfile.BadZipFile, ValueError, OSError, EOFError, zlib.error, NotImplementedError, RuntimeError:
             yield Bad(key, "the document cannot be read from the archive")
             continue
-        if len(raw) > MAX_DOC:
-            yield Bad(key, f"the document is larger than {MAX_DOC} bytes")
+        if len(raw) > max_doc:
+            yield Bad(key, f"the document is larger than {max_doc} bytes")
             continue
         unpacked += len(raw)
         if unpacked > MAX_UNPACKED:
             yield Bad(name, f"the archive unpacks to more than {MAX_UNPACKED} bytes: the rest is left out")
             return
-        yield _osv_doc(key or name, raw)
+        yield _osv_doc(key or name, raw, max_doc)
 
 
-def _osv_doc(key: str, raw: bytes) -> tuple[dict[str, object], int] | Bad:
-    if len(raw) > MAX_DOC:
-        return Bad(key, f"the document is larger than {MAX_DOC} bytes")
+def _osv_doc(key: str, raw: bytes, max_doc: int = MAX_DOC) -> tuple[dict[str, object], int] | Bad:
+    if len(raw) > max_doc:
+        return Bad(key, f"the document is larger than {max_doc} bytes")
     try:
         doc = parse_json(raw)
     except ValueError as exc:
@@ -511,6 +522,13 @@ def _osv_doc(key: str, raw: bytes) -> tuple[dict[str, object], int] | Bad:
     if not isinstance(doc, dict):
         return Bad(key, "the document is not a JSON object")
     return doc, len(raw)
+
+
+def redhat_documents(name: str, data: bytes) -> Iterator[tuple[dict[str, object], int] | Bad]:
+    """The Red Hat CSAF VEX documents of a file of the mirror (one `.json`, or a zip of them), each with its size in
+    bytes, at most MAX_REDHAT_DOC each. The mirror job writes a file that Red Hat deleted as the document
+    `{"cairn_deleted": {"id": "CVE-...", "time": "..."}}`. A document that cannot be read is a Bad."""
+    return osv_documents(name, data, MAX_REDHAT_DOC, "Red Hat CSAF VEX documents")
 
 
 def kev_document(name: str, data: bytes) -> dict[str, object] | Bad:

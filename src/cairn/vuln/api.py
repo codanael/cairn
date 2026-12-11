@@ -293,7 +293,7 @@ async def software_installs(
 
 # --- Feeds (step 3, ADR 0039) ----------------------------------------------------------------------------------------
 
-FeedKind = Literal["osv", "kev", "epss", "nvd"]
+FeedKind = Literal["osv", "kev", "epss", "nvd", "redhat"]
 FeedCode = Annotated[str, Path(max_length=50, pattern=r"^[a-z][a-z0-9-]{1,49}$")]
 
 

@@ -7,8 +7,8 @@ writes the daily counts of exposures.
 `vuln.feed_import` (payload: `feed`, optional, the code of one feed; else every feed that is on) reads, for each feed,
 the manifest of its folder in the mirror, asks the database which files it has not applied yet, and applies them in
 the order of the manifest: each file is checked against its manifest (size and sha256), cut into documents, and sent in
-batches (one transaction each) to the loader of its kind (`vuln.load_osv`, `vuln.load_nvd`, `vuln.load_kev`,
-`vuln.load_epss`). The
+batches (one transaction each) to the loader of its kind (`vuln.load_osv`, `vuln.load_nvd`, `vuln.load_redhat`,
+`vuln.load_kev`, `vuln.load_epss`). The
 file is then noted as applied, so a stopped import goes on from the next file. A document that cannot be read is
 counted and reported, and the import goes on. A batch that the database refuses is sent again document by document:
 the refused ones are counted as failed. When the mirror fails (cannot be reached, a file is not the one its manifest
@@ -69,7 +69,11 @@ async def _note(fetch: Fetch, import_id: int, bad: list[feeds.Bad]) -> None:
 
 
 # The loaders of the kinds of feeds whose files hold documents: the name of the statement and the statement.
-_DOC_LOADERS = {"osv": ("vuln load osv", store.LOAD_OSV), "nvd": ("vuln load nvd", store.LOAD_NVD)}
+_DOC_LOADERS = {
+    "osv": ("vuln load osv", store.LOAD_OSV),
+    "nvd": ("vuln load nvd", store.LOAD_NVD),
+    "redhat": ("vuln load redhat", store.LOAD_REDHAT),
+}
 
 
 async def _load_docs(fetch: Fetch, kind: str, import_id: int, docs: list[dict[str, object]]) -> None:
@@ -100,6 +104,12 @@ async def _apply_nvd(fetch: Fetch, import_id: int, name: str, data: bytes) -> No
     for docs, bad in feeds.batches(feeds.nvd_documents(name, data)):
         await _note(fetch, import_id, bad)
         await _load_docs(fetch, "nvd", import_id, docs)
+
+
+async def _apply_redhat(fetch: Fetch, import_id: int, name: str, data: bytes) -> None:
+    for docs, bad in feeds.batches(feeds.redhat_documents(name, data)):
+        await _note(fetch, import_id, bad)
+        await _load_docs(fetch, "redhat", import_id, docs)
 
 
 async def _apply_kev(fetch: Fetch, import_id: int, name: str, data: bytes) -> None:
@@ -168,6 +178,8 @@ async def import_feed(fetch: Fetch, mirror: feeds.Mirror, code: str, job_id: int
                 await _apply_osv(fetch, import_id, ref.path, data)
             elif kind == "nvd":
                 await _apply_nvd(fetch, import_id, ref.path, data)
+            elif kind == "redhat":
+                await _apply_redhat(fetch, import_id, ref.path, data)
             elif kind == "kev":
                 await _apply_kev(fetch, import_id, ref.path, data)
             elif kind == "epss":
