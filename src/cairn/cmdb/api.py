@@ -440,6 +440,55 @@ class SubnetAddresses(BaseModel):
     addresses: list[SubnetAddress]
 
 
+class ComponentIdentifier(BaseModel):
+    kind: str = Field(description="Code of the identifier kind, e.g. `git_url`")
+    kind_label: str
+    value: str = Field(description="As written")
+
+
+class ComponentInstance(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class", description="`application_instance` or `openshift_workload` (or below)")
+    lifecycle: str
+    environment: str | None = Field(default=None, description="The environment of an application instance")
+    organization_id: uuid.UUID | None = None
+    organization_name: str | None = None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class AppComponent(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    lifecycle: str
+    organization_id: uuid.UUID | None = None
+    organization_name: str | None = None
+    kind: str | None = Field(default=None, description="The label of the kind, e.g. `Back end`")
+    language: str | None = Field(default=None, description="The label of the language, e.g. `Java`")
+    build_tool: str | None = Field(default=None, description="The label of the build tool, e.g. `Maven`")
+    repository_path: str | None = Field(
+        default=None, description="The folder of the component, when its repository builds several"
+    )
+    identifiers: list[ComponentIdentifier] = Field(
+        description="Its identifiers: the keys of the delivery tools, such as `git_url` or `maven_coordinates`"
+    )
+    instances: list[ComponentInstance] = Field(
+        description="The live items that are an instance of it (`instance_of`), that you may read"
+    )
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class AppComponents(BaseModel):
+    ci_id: uuid.UUID
+    components: list[AppComponent] = Field(description="The components the item contains, by name")
+    other_instances: list[ComponentInstance] = Field(
+        description="The instances the item contains that are an instance of none of its components"
+    )
+
+
 class CIClass(BaseModel):
     code: str
     label: str
@@ -992,6 +1041,17 @@ async def subnet_addresses(ci_id: uuid.UUID, request: Request) -> SubnetAddresse
     async with store.session(request) as s:
         row = await s.fetch("subnet addresses", store.SUBNET_ADDRESSES, {"id": ci_id})
     return SubnetAddresses.model_validate(_or_404(row, "CI"))
+
+
+@router.get("/cis/{ci_id}/components", operation_id="app_components", responses={404: _ERRORS[404]})
+async def app_components(ci_id: uuid.UUID, request: Request) -> AppComponents:
+    """The components of an application (ADR 0049): the items of class `component` it contains, by name, each with
+    its kind, language, build tool, identifiers and the instances that are an instance of it; and the instances of the
+    application that are an instance of none of them. Items of organizations you may not read are left out. Empty
+    lists for an item that is not an application."""
+    async with store.session(request) as s:
+        row = await s.fetch("app components", store.APP_COMPONENTS, {"id": ci_id})
+    return AppComponents.model_validate(_or_404(row, "CI"))
 
 
 @router.get("/locations/tree", operation_id="location_tree")
@@ -2703,9 +2763,10 @@ _UNIQUE_RULE_ERRORS: dict[int | str, dict[str, object]] = {
 class IdentifierKind(BaseModel):
     code: str
     label: str
-    normalize: Literal["upper", "lower", "fqdn", "mac", "exact"] = Field(
+    normalize: Literal["upper", "lower", "fqdn", "mac", "exact", "git_url"] = Field(
         description="How values compare: `upper` and `lower` ignore case, `fqdn` also a trailing dot, `mac` the "
-        "separators (written `aa:bb:cc:dd:ee:ff`), `exact` only spaces around"
+        "separators (written `aa:bb:cc:dd:ee:ff`), `exact` only spaces around, `git_url` the scheme, the user, "
+        "the port, `.git` and the case of the host of a Git address"
     )
     description: str | None
 

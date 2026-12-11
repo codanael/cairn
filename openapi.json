@@ -313,6 +313,156 @@
         "title": "ApiCallPage",
         "type": "object"
       },
+      "AppComponent": {
+        "properties": {
+          "build_tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the build tool, e.g. `Maven`",
+            "title": "Build Tool"
+          },
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "identifiers": {
+            "description": "Its identifiers: the keys of the delivery tools, such as `git_url` or `maven_coordinates`",
+            "items": {
+              "$ref": "#/components/schemas/ComponentIdentifier"
+            },
+            "title": "Identifiers",
+            "type": "array"
+          },
+          "instances": {
+            "description": "The live items that are an instance of it (`instance_of`), that you may read",
+            "items": {
+              "$ref": "#/components/schemas/ComponentInstance"
+            },
+            "title": "Instances",
+            "type": "array"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the kind, e.g. `Back end`",
+            "title": "Kind"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the language, e.g. `Java`",
+            "title": "Language"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "repository_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder of the component, when its repository builds several",
+            "title": "Repository Path"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "lifecycle",
+          "identifiers",
+          "instances"
+        ],
+        "title": "AppComponent",
+        "type": "object"
+      },
+      "AppComponents": {
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "components": {
+            "description": "The components the item contains, by name",
+            "items": {
+              "$ref": "#/components/schemas/AppComponent"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "other_instances": {
+            "description": "The instances the item contains that are an instance of none of its components",
+            "items": {
+              "$ref": "#/components/schemas/ComponentInstance"
+            },
+            "title": "Other Instances",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ci_id",
+          "components",
+          "other_instances"
+        ],
+        "title": "AppComponents",
+        "type": "object"
+      },
       "AttributeDefinition": {
         "properties": {
           "code": {
@@ -2308,6 +2458,96 @@
           "client_id"
         ],
         "title": "ClientConfig",
+        "type": "object"
+      },
+      "ComponentIdentifier": {
+        "properties": {
+          "kind": {
+            "description": "Code of the identifier kind, e.g. `git_url`",
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "value": {
+            "description": "As written",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "kind_label",
+          "value"
+        ],
+        "title": "ComponentIdentifier",
+        "type": "object"
+      },
+      "ComponentInstance": {
+        "properties": {
+          "class": {
+            "description": "`application_instance` or `openshift_workload` (or below)",
+            "title": "Class",
+            "type": "string"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The environment of an application instance",
+            "title": "Environment"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "lifecycle"
+        ],
+        "title": "ComponentInstance",
         "type": "object"
       },
       "Contact": {
@@ -5399,13 +5639,14 @@
             "type": "string"
           },
           "normalize": {
-            "description": "How values compare: `upper` and `lower` ignore case, `fqdn` also a trailing dot, `mac` the separators (written `aa:bb:cc:dd:ee:ff`), `exact` only spaces around",
+            "description": "How values compare: `upper` and `lower` ignore case, `fqdn` also a trailing dot, `mac` the separators (written `aa:bb:cc:dd:ee:ff`), `exact` only spaces around, `git_url` the scheme, the user, the port, `.git` and the case of the host of a Git address",
             "enum": [
               "upper",
               "lower",
               "fqdn",
               "mac",
-              "exact"
+              "exact",
+              "git_url"
             ],
             "title": "Normalize",
             "type": "string"
@@ -16729,6 +16970,67 @@
         "summary": "Unlock Ci Field",
         "tags": [
           "recon"
+        ]
+      }
+    },
+    "/cis/{ci_id}/components": {
+      "get": {
+        "description": "The components of an application (ADR 0049): the items of class `component` it contains, by name, each with\nits kind, language, build tool, identifiers and the instances that are an instance of it; and the instances of the\napplication that are an instance of none of them. Items of organizations you may not read are left out. Empty\nlists for an item that is not an application.",
+        "operationId": "app_components",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppComponents"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "App Components",
+        "tags": [
+          "cmdb"
         ]
       }
     },
