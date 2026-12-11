@@ -12,6 +12,8 @@
 #   CAIRN_CONTAINER_ENGINE     podman | docker (default: first one found)
 #   CAIRN_CHECK_IMAGE_TAG      use this prebuilt image, skip the build
 #   CAIRN_BUILD_NETWORK        network mode for the build (e.g. host)
+#   ACTIONS_RUNTIME_TOKEN, ACTIONS_RESULTS_URL
+#                              set by ci.yml: the build reuses layers from the GitHub Actions cache
 #   CAIRN_CONTAINER_NETWORK    network mode for the run (default: none; ci/e2e
 #                              shares the network of its browser container)
 #   CAIRN_E2E_WS               passed to the run: the browser server of ci/e2e
@@ -50,6 +52,12 @@ if [[ -z "$image" ]]; then
 		echo "in-container: building check image $image (first run only)" >&2
 		build=("$engine" build -t "$image" -f "$context/Dockerfile")
 		[[ -n "${CAIRN_BUILD_NETWORK:-}" ]] && build+=(--network "$CAIRN_BUILD_NETWORK")
+		# In CI (.github/workflows/ci.yml), reuse the layers of earlier builds from the GitHub Actions cache.
+		# A failed cache write (e.g. read-only token of a fork) does not fail the build.
+		if [[ "$engine" == docker && -n "${ACTIONS_RUNTIME_TOKEN:-}" && -n "${ACTIONS_RESULTS_URL:-}" ]]; then
+			build+=(--cache-from "type=gha,scope=cairn-check"
+				--cache-to "type=gha,scope=cairn-check,mode=max,ignore-error=true")
+		fi
 		for var in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
 			[[ -n "${!var:-}" ]] && build+=(--build-arg "$var")
 		done
