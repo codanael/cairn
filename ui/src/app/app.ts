@@ -32,6 +32,7 @@ import { statusTitle } from './title';
           <a routerLink="/" routerLinkActive="current" [routerLinkActiveOptions]="rootMatch" ariaCurrentWhenActive="page">Configuration items</a>
           <a routerLink="/search" routerLinkActive="current" ariaCurrentWhenActive="page">Search</a>
           <a routerLink="/saved-searches" routerLinkActive="current" ariaCurrentWhenActive="page">Saved searches</a>
+          <a routerLink="/quality" routerLinkActive="current" ariaCurrentWhenActive="page">Data quality</a>
           <a routerLink="/locations" routerLinkActive="current" ariaCurrentWhenActive="page">Locations</a>
           <a routerLink="/organizations" routerLinkActive="current" ariaCurrentWhenActive="page">Organizations</a>
           <a routerLink="/teams" routerLinkActive="current" ariaCurrentWhenActive="page">Teams</a>

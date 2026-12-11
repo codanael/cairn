@@ -16,6 +16,11 @@ Data quality: `GET /quality-rules` (every rule with its counts), `POST /quality-
 reads the rules; only an administrator writes them or runs them now (the database checks it: CMD03, 403). The rules run
 in the worker on the whole CMDB (`cairn.reporting.jobs`); the counts each caller reads are those of the items they may
 read.
+
+Data quality screens (phase 6 step 8): `GET /quality-rules/{code}/items` (the error list of a rule, a page at a time),
+`GET /quality-rules/{code}/export` (the same list as a CSV or an Excel file, with the limits of every export and in the
+log of API calls) and `GET /cis/{ci_id}/quality` (the rules an item breaks). All three read as the caller: a unit sees
+only its own findings.
 """
 
 import uuid
@@ -410,6 +415,10 @@ QualityOrganization = Annotated[
     uuid.UUID | None,
     Query(description="Only the counts of the items of this organization (among the organizations you may read)"),
 ]
+FindingOrganizationFilter = Annotated[
+    uuid.UUID | None,
+    Query(description="Only the findings of this organization (among the organizations you may read)"),
+]
 QualitySubOrganizations = Annotated[
     bool, Query(description="With `organization`: also the organizations below it, at any depth")
 ]
@@ -744,3 +753,117 @@ async def list_quality_runs(request: Request, limit: Annotated[int, Query(ge=1, 
     if not isinstance(row, list):
         raise TypeError("expected a JSON array")
     return [QualityRunInfo.model_validate(v) for v in row]
+
+
+# --- Data quality screens (phase 6 step 8, ADR 0056) -----------------------------------------------------------------
+
+
+class FindingOrganization(BaseModel):
+    id: uuid.UUID
+    name: str | None = Field(description="Null when you may not read the organization")
+
+
+class QualityFinding(BaseModel):
+    """An item that breaks a rule."""
+
+    id: uuid.UUID = Field(description="The item")
+    name: str
+    class_: str = Field(alias="class", description="The class code of the item")
+    class_label: str
+    lifecycle: str
+    organization: FindingOrganization = Field(description="The organization of the item now")
+    since: datetime = Field(description="When a run first found the item wrong")
+
+
+class QualityFindingPage(BaseModel):
+    """A page of the error list of a rule, among the items you may read, by name."""
+
+    code: str
+    name: str
+    total: int
+    limit: int
+    offset: int
+    items: list[QualityFinding]
+
+
+class CiFinding(BaseModel):
+    """A rule the item breaks."""
+
+    code: str
+    name: str
+    description: str | None = Field(description="What is wrong and how to fix the item")
+    category: str
+    severity: Severity
+    state: Literal["ok", "broken"]
+    since: datetime = Field(description="When a run first found the item wrong")
+
+
+class CiQuality(BaseModel):
+    ci_id: uuid.UUID
+    items: list[CiFinding] = Field(description="The rules the item breaks, the most severe first; empty when none")
+
+
+@router.get(
+    "/quality-rules/{code}/items",
+    operation_id="quality_rule_items",
+    responses={404: _RULE_ERRORS[404]},
+)
+async def quality_rule_items(
+    code: RuleCode,
+    request: Request,
+    organization: FindingOrganizationFilter = None,
+    include_sub_organizations: QualitySubOrganizations = True,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+) -> QualityFindingPage:
+    """The error list of a rule: a page of the items that broke it at the last run, by name, with since when they are
+    wrong. Only the items you may read (one statement, as you): a unit sees only its own findings."""
+    params = {"code": code, **_orgs(organization, include_sub_organizations), "limit": limit, "offset": offset}
+    async with session(request) as s:
+        row = await s.fetch("quality rule items", store.QUALITY_ITEMS, params)
+    return QualityFindingPage.model_validate(_rule_found(row))
+
+
+@router.get(
+    "/quality-rules/{code}/export",
+    operation_id="export_quality_rule",
+    responses={**EXPORT_RESPONSES, 404: {"description": _RULE_NOT_FOUND}},
+    response_class=StreamingResponse,
+)
+async def export_quality_rule(
+    code: RuleCode,
+    request: Request,
+    organization: FindingOrganizationFilter = None,
+    include_sub_organizations: QualitySubOrganizations = True,
+    file_format: Annotated[
+        Literal["csv", "xlsx"], Query(alias="format", description="csv (default) or xlsx (Excel)")
+    ] = "csv",
+    separator: Annotated[
+        Literal["comma", "semicolon"],
+        Query(description="CSV only: comma (default) or semicolon (Excel in French)"),
+    ] = "comma",
+    headers: Annotated[
+        Literal["codes", "labels"],
+        Query(description="codes (default): name, class, organization, lifecycle, since, id; labels: for people"),
+    ] = "codes",
+    raw: Annotated[
+        bool, Query(description="CSV only: true leaves cells that start with =, +, - or @ as they are (for scripts)")
+    ] = False,
+) -> StreamingResponse:
+    """The error list of a rule as a CSV or an Excel file, among the items you may read: name, class, organization,
+    lifecycle, since when it is wrong (UTC) and the id of the item. At most 100,000 items, with the limits of every
+    export (ADR 0054). The log of API calls keeps who exported which rule, and when (not the content)."""
+    options = export_options(file_format, separator, headers, raw)
+    params = {"code": code, **_orgs(organization, include_sub_organizations), "max": EXPORT_MAX_ROWS}
+    name = f"cairn-quality-{code}-{datetime.now(UTC).date().isoformat()}.{file_format}"
+    return await export_file(request, "export quality rule", store.QUALITY_ROWS, params, options, name)
+
+
+@router.get("/cis/{ci_id}/quality", operation_id="ci_quality", responses={404: {"description": "No such CI"}})
+async def ci_quality(ci_id: uuid.UUID, request: Request) -> CiQuality:
+    """The data quality rules the item broke at the last run, the most severe first, with since when."""
+    async with session(request) as s:
+        row = await s.fetch("item quality", store.CI_QUALITY, {"ci": ci_id})
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "configuration item not found")
+    return CiQuality.model_validate(row)

@@ -40,6 +40,8 @@ __all__ = [
     "is_read_only",
     "is_logged_get",
     "is_own_settings",
+    "keep_in_api_log",
+    "kept_in_api_log",
     "reads_only",
     "identity",
     "public_router",
@@ -85,6 +87,21 @@ def _marked(route: object, key: str) -> bool:
 def is_logged_get(route: object) -> bool:
     """True for the route of a GET marked with `LOGGED_GET`."""
     return _marked(route, _LOGGED_GET_KEY)
+
+
+_KEEP_KEY = "keep_in_api_log"
+
+
+def keep_in_api_log(request: Request) -> None:
+    """Ask the log of API calls to keep this call, also when it is a GET that is not marked `LOGGED_GET`: every file
+    export does (ADR 0054: the log keeps who exported what, and when). Its path parameters go to the log, never the
+    content."""
+    setattr(request.state, _KEEP_KEY, True)
+
+
+def kept_in_api_log(state: object) -> bool:
+    """True when the request (its ASGI `state`) asked the log of API calls to keep it."""
+    return isinstance(state, dict) and state.get(_KEEP_KEY) is True
 
 
 def is_own_settings(route: object) -> bool:

@@ -407,6 +407,16 @@ seconds; set `CAIRN_QUALITY_TIMES` to a file name to keep the times. The
 reads (`GET /quality-rules`, `GET /quality/summary`) read the daily counts
 of one day through their policy: one row per rule and organization.
 
+The error list of a rule (`reporting.quality_items_json`, migration 0062)
+is one statement as the caller: the findings of the rule through their
+policy, joined to `cmdb.ci` (its policy too), counted and paged by name.
+Its export (`reporting.quality_finding_rows`) is the same join read by
+`Session.stream` in blocks, with the limits of every export (100,000 rows;
+the function counts one row more and refuses the file past the limit,
+before the first block is sent). `cairn.cmdb.api.export_file` asks the log
+of API calls to keep every export (`keep_in_api_log`), also a GET without
+the mark `LOGGED_GET`.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

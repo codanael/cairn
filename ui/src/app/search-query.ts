@@ -659,6 +659,11 @@ export function sentence(state: SearchState, names: Names): string {
   return `${out}.`;
 }
 
+/** The conditions of a group in plain words, without the class: "Lifecycle is Active and someone has the role Owner". */
+export function conditionWords(group: GroupNode, names: Names): string {
+  return groupWords(group, names, true);
+}
+
 function groupWords(group: GroupNode, names: Names, top: boolean): string {
   const parts = group.items.filter((n) => !isEmpty(n)).map((n) => nodeWords(n, names));
   if (parts.length === 0) {

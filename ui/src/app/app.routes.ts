@@ -8,6 +8,7 @@ import { NotFound } from './not-found';
 import { SignInPage } from './title';
 import { mayUpdateCi } from './rights';
 import { partyWriters } from './party';
+import { qualityAdmins } from './quality-access';
 import { sourceAdmins } from './sources-access';
 
 // Only the item list, the item page and the sign-in pages are in the first download. Every other page is loaded on
@@ -21,6 +22,8 @@ const reconRules = () => import('./recon-rules');
 const syncRuns = () => import('./sync-runs');
 const vulnerabilities = () => import('./vulnerabilities');
 const patches = () => import('./patches');
+const quality = () => import('./quality');
+const qualityEditor = () => import('./quality-editor').then((m) => m.QualityRuleEditor);
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -31,6 +34,11 @@ export const routes: Routes = [
   // Saved searches (ADR 0055): one download for the list and the page of a search.
   { path: 'saved-searches', loadComponent: () => import('./saved-searches').then((m) => m.SavedSearches), title: 'Saved searches · Cairn' },
   { path: 'saved-searches/:code', loadComponent: () => import('./saved-searches').then((m) => m.SavedSearch), title: 'Saved search · Cairn' },
+  // Data quality (ADR 0056): one download for the summary and the page of a rule; the editor is another (administrators).
+  { path: 'quality', loadComponent: () => quality().then((m) => m.DataQuality), title: 'Data quality · Cairn' },
+  { path: 'quality/rules/new', loadComponent: qualityEditor, canActivate: [qualityAdmins], title: 'New data quality rule · Cairn' },
+  { path: 'quality/rules/:code', loadComponent: () => quality().then((m) => m.QualityRulePage), title: 'Data quality rule · Cairn' },
+  { path: 'quality/rules/:code/edit', loadComponent: qualityEditor, canActivate: [qualityAdmins], title: 'Edit a data quality rule · Cairn' },
   { path: 'deleted', loadComponent: () => import('./deleted-items').then((m) => m.DeletedItems), title: 'Deleted items · Cairn' },
   { path: 'import', loadComponent: () => import('./csv-import').then((m) => m.CsvImport), canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
   {

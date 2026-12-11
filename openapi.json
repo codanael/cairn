@@ -2274,6 +2274,69 @@
         "title": "ChangeSetRef",
         "type": "object"
       },
+      "CiFinding": {
+        "description": "A rule the item breaks.",
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is wrong and how to fix the item",
+            "title": "Description"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "since": {
+            "description": "When a run first found the item wrong",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "broken"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "description",
+          "category",
+          "severity",
+          "state",
+          "since"
+        ],
+        "title": "CiFinding",
+        "type": "object"
+      },
       "CiFixes": {
         "description": "The fixes of one item: the recommended upgrade of each package with open vulnerabilities, and the advisories\nit misses. The exposures decided not affected or false positive do not count.",
         "properties": {
@@ -2324,6 +2387,29 @@
           "feeds"
         ],
         "title": "CiFixes",
+        "type": "object"
+      },
+      "CiQuality": {
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "items": {
+            "description": "The rules the item breaks, the most severe first; empty when none",
+            "items": {
+              "$ref": "#/components/schemas/CiFinding"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ci_id",
+          "items"
+        ],
+        "title": "CiQuality",
         "type": "object"
       },
       "CiSoftware": {
@@ -5530,6 +5616,33 @@
           "sortable"
         ],
         "title": "FilterField",
+        "type": "object"
+      },
+      "FindingOrganization": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when you may not read the organization",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "FindingOrganization",
         "type": "object"
       },
       "FixVulnerability": {
@@ -11362,6 +11475,97 @@
           "errors"
         ],
         "title": "QualityDay",
+        "type": "object"
+      },
+      "QualityFinding": {
+        "description": "An item that breaks a rule.",
+        "properties": {
+          "class": {
+            "description": "The class code of the item",
+            "title": "Class",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "id": {
+            "description": "The item",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/FindingOrganization",
+            "description": "The organization of the item now"
+          },
+          "since": {
+            "description": "When a run first found the item wrong",
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "class_label",
+          "lifecycle",
+          "organization",
+          "since"
+        ],
+        "title": "QualityFinding",
+        "type": "object"
+      },
+      "QualityFindingPage": {
+        "description": "A page of the error list of a rule, among the items you may read, by name.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QualityFinding"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "QualityFindingPage",
         "type": "object"
       },
       "QualityOrganizationSummary": {
@@ -21317,6 +21521,67 @@
         "summary": "Impact",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/quality": {
+      "get": {
+        "description": "The data quality rules the item broke at the last run, the most severe first, with since when.",
+        "operationId": "ci_quality",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CiQuality"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such CI"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Quality",
+        "tags": [
+          "reporting"
         ]
       }
     },
@@ -31590,6 +31855,282 @@
           }
         ],
         "summary": "Update Quality Rule",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/quality-rules/{code}/export": {
+      "get": {
+        "description": "The error list of a rule as a CSV or an Excel file, among the items you may read: name, class, organization,\nlifecycle, since when it is wrong (UTC) and the id of the item. At most 100,000 items, with the limits of every\nexport (ADR 0054). The log of API calls keeps who exported which rule, and when (not the content).",
+        "operationId": "export_quality_rule",
+        "parameters": [
+          {
+            "description": "The code of the data quality rule, e.g. `server-without-location`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the data quality rule, e.g. `server-without-location`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the findings of this organization (among the organizations you may read)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the findings of this organization (among the organizations you may read)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the organizations below it, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the organizations below it, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "csv (default) or xlsx (Excel)",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "description": "csv (default) or xlsx (Excel)",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "description": "CSV only: comma (default) or semicolon (Excel in French)",
+            "in": "query",
+            "name": "separator",
+            "required": false,
+            "schema": {
+              "default": "comma",
+              "description": "CSV only: comma (default) or semicolon (Excel in French)",
+              "enum": [
+                "comma",
+                "semicolon"
+              ],
+              "title": "Separator",
+              "type": "string"
+            }
+          },
+          {
+            "description": "codes (default): name, class, organization, lifecycle, since, id; labels: for people",
+            "in": "query",
+            "name": "headers",
+            "required": false,
+            "schema": {
+              "default": "codes",
+              "description": "codes (default): name, class, organization, lifecycle, since, id; labels: for people",
+              "enum": [
+                "codes",
+                "labels"
+              ],
+              "title": "Headers",
+              "type": "string"
+            }
+          },
+          {
+            "description": "CSV only: true leaves cells that start with =, +, - or @ as they are (for scripts)",
+            "in": "query",
+            "name": "raw",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "CSV only: true leaves cells that start with =, +, - or @ as they are (for scripts)",
+              "title": "Raw",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file, written as the rows come (no Content-Length). CSV: UTF-8 with a byte order mark, lines end in CRLF. Excel: one sheet named Items"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such data quality rule"
+          },
+          "422": {
+            "description": "The query is not valid (see `POST /search/cis`), or it finds more than 100,000 items: add a condition"
+          },
+          "429": {
+            "description": "2 exports run already: try again in a moment"
+          },
+          "503": {
+            "description": "The export takes too long: add a class or a condition"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Export Quality Rule",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/quality-rules/{code}/items": {
+      "get": {
+        "description": "The error list of a rule: a page of the items that broke it at the last run, by name, with since when they are\nwrong. Only the items you may read (one statement, as you): a unit sees only its own findings.",
+        "operationId": "quality_rule_items",
+        "parameters": [
+          {
+            "description": "The code of the data quality rule, e.g. `server-without-location`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the data quality rule, e.g. `server-without-location`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the findings of this organization (among the organizations you may read)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the findings of this organization (among the organizations you may read)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the organizations below it, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the organizations below it, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityFindingPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such data quality rule"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Quality Rule Items",
         "tags": [
           "reporting"
         ]

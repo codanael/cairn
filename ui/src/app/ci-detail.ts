@@ -14,6 +14,7 @@ import { CiSourcesPanel } from './ci-sources';
 import { CiSoftwarePanel } from './ci-software';
 import { CiVulnerabilitiesPanel } from './ci-vulnerabilities';
 import { CiFixesPanel } from './ci-fixes';
+import { CiQualityPanel } from './ci-quality';
 import { AppComponentsPanel } from './app-components';
 import { RecordLinksPanel } from './record-links';
 import { CiApisPanel } from './ci-apis';
@@ -66,7 +67,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -378,6 +379,11 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
       <!-- A chunk of its own, like the vulnerabilities. -->
       @defer (on immediate) {
         <app-ci-fixes [ciId]="c.id" />
+      }
+
+      <!-- A chunk of its own: shown only when the item breaks a data quality rule. -->
+      @defer (on immediate) {
+        <app-ci-quality [ciId]="c.id" />
       }
 
       @if (isUnder(c.class, 'application')) {

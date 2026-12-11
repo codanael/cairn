@@ -1,4 +1,4 @@
-"""SQL access of the reporting module (schema `reporting`, migration 0060): one named statement per operation.
+"""SQL access of the reporting module (schema `reporting`, migrations 0060 to 0062): one named statement per operation.
 
 The logic lives in the database functions. They run as the caller, inside the session of `cairn.cmdb.api.session`, so
 row level security and the rights checks of the triggers apply; they run the engine only through the functions the
@@ -86,3 +86,20 @@ QUALITY_RULE_FAILED = "select reporting.quality_rule_failed(%(rule)s::bigint, %(
 
 # The end of a run: `{run_id, rules, broken}`.
 QUALITY_FINISH = "select reporting.quality_finish(%(run)s::bigint)"
+
+# --- Data quality screens (migration 0062) ---------------------------------------------------------------------------
+
+# `{code, name, total, limit, offset, items}`: a page of the findings of a rule, among the items the caller reads; null
+# when there is no such rule.
+QUALITY_ITEMS = f"""
+select reporting.quality_items_json(%(code)s, {_ORGS}, %(limit)s::int, %(offset)s::int)
+"""  # noqa: S608
+
+# The findings of a rule for an export (the header first); no row when there is no such rule. Read by `Session.stream`
+# in blocks (ADR 0054).
+QUALITY_ROWS = f"""
+select r from reporting.quality_finding_rows(%(code)s, {_ORGS}, %(max)s::int) r
+"""  # noqa: S608
+
+# `{ci_id, items}`: the rules an item breaks, among the findings the caller reads; null when they may not read it.
+CI_QUALITY = "select reporting.ci_quality_json(%(ci)s::uuid)"

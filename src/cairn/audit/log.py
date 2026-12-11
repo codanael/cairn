@@ -13,7 +13,8 @@ per `LOSS_LOG_SECONDS`). Calls still in the queue when the process stops are wri
 `STOP_SECONDS` (not when the database was never reached).
 
 A POST that only reads (a search sent as a body, `READ_ONLY_POST` of `cairn.auth.api`) is a read: it is not noted. A
-GET marked `LOGGED_GET` (an export by URL, ADR 0055) is noted like a write.
+GET marked `LOGGED_GET` (an export by URL, ADR 0055) is noted like a write, and so is every GET that writes a file
+(an export: the request asks for it with `keep_in_api_log`, such as the error list of a data quality rule).
 
 What is kept: time, method, route template, path parameters, status, actor, subject, roles, origin, client id,
 request id, trace id, duration and the change set. Never the body, the token, other headers or the query string.
@@ -36,7 +37,7 @@ from psycopg_pool import AsyncConnectionPool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from cairn.audit import store
-from cairn.auth.api import Identity, is_logged_get, is_read_only
+from cairn.auth.api import Identity, is_logged_get, is_read_only, kept_in_api_log
 from cairn.telemetry import LOGGER_NAME, Telemetry
 
 log = logging.getLogger(f"{LOGGER_NAME}.audit")
@@ -230,7 +231,8 @@ def _trace_id() -> str | None:
 
 
 class ApiLogMiddleware:
-    """Notes every write call and every refused call of a matched route, once the response is sent.
+    """Notes every write call, every refused call, the GETs marked `LOGGED_GET` and every export (`keep_in_api_log`)
+    of a matched route, once the response is sent.
 
     It gives each request an id (`request.state.request_id`), which the CMDB module stores in the change set, and
     reads the caller (`request.state.identity`, set by the sign-in) and the committed change set
@@ -268,7 +270,7 @@ class ApiLogMiddleware:
                 and _routed(scope, method, status)
                 and (
                     (method in WRITE_METHODS and not is_read_only(scope.get("route")))
-                    or (method == "GET" and is_logged_get(scope.get("route")))
+                    or (method == "GET" and (is_logged_get(scope.get("route")) or kept_in_api_log(state)))
                     or status in REFUSED
                 )
             ):
