@@ -1,0 +1,18 @@
+{
+  "cairn_feed_mirror": 1,
+  "feed": "osv-maven",
+  "data_date": "2026-12-10T06:00:00Z",
+  "files": [
+    {
+      "path": "GHSA-7rjr-3q55-vv33.json",
+      "sha256": "fe43a7c28e3497770b97bf553ec9bf91d6b6c8513b64d1c09c1eafc5e94e0bfc",
+      "size": 1281
+    },
+    {
+      "path": "GHSA-jfh8-c2jp-5v3q.json",
+      "sha256": "133a862626e44d602a4b234b0419463c326562e112f0f2a3e4940acb4c749e71",
+      "size": 2340
+    }
+  ],
+  "retired": []
+}

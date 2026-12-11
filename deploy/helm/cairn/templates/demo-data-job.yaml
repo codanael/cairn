@@ -1,5 +1,6 @@
 {{- if .Values.demoData.enabled }}
-# Loads the fictional demo estate once the migrations ran. Safe to run again: it adds nothing twice.
+# Loads the fictional demo estate once the migrations ran, with its showcase part (sync runs, CVE feeds, SBOMs, saved
+# searches): every screen has data to try. Safe to run again: it adds nothing twice.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -25,7 +26,7 @@ spec:
       containers:
         - name: demo-data
           image: {{ include "cairn.image" . | quote }}
-          command: [python3, -m, cairn.demo]
+          command: [python3, -m, cairn.demo, --showcase]
           env:
             {{- include "cairn.env" . | nindent 12 }}
           securityContext:

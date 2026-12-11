@@ -1,0 +1,13 @@
+{
+  "cairn_feed_mirror": 1,
+  "feed": "nvd",
+  "data_date": "2026-12-10T06:00:00Z",
+  "files": [
+    {
+      "path": "nvd-demo-00001.json",
+      "sha256": "4c2988e2deea25723143dda38dc46ec9d06af4b96c3eb46ea0e5c985e9b74613",
+      "size": 4642
+    }
+  ],
+  "retired": []
+}
