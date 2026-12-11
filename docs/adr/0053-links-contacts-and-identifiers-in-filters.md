@@ -37,6 +37,9 @@ of the type `rel`:
   number compared (`eq`, `ne`, `lt`, `le`, `gt`, `ge`) with a whole number
   from 0 to 10,000. "No instance" is `{"not": {"rel": ...}}` or
   `"count": {"op": "eq", "value": 0}`.
+  Each side counts up to the number + 1 only (`limit`): that decides every
+  operator, and a nested count on an item with thousands of links stops
+  early.
 - Link tests nest 3 levels deep at most. Groups count along the whole path
   (5 levels deep at most), and every JSON object counts as one of the 50
   conditions.
@@ -64,11 +67,12 @@ personas (the demo applications are owned by people, not by teams).
 `ends_with` and `is_set`. `eq`, `ne` and `in` normalize the value of the
 query the way the kind does (`cmdb.normalize_identifier`) and compare it
 with the stored normalized value, so `Demo-ESX-01.example.` finds
-`demo-esx-01.example`. The others compare parts, case ignored. An item can
-have several identifiers of a kind: a test is true when one of them
-matches; `ne` when none is equal. As a column, the cell is the list of the
-values as written (null when there is none); as a sort key, the smallest
-normalized value.
+`demo-esx-01.example`. A value the kind cannot normalize (a MAC address
+without 12 hex digits, a Git address with no path) is refused. The others
+compare parts, case ignored. An item can have several identifiers of a kind:
+a test is true when one of them matches; `ne` when none is equal. As a
+column, the cell is the list of the values as written (null when there is
+none); as a sort key, the smallest normalized value.
 
 ### Safety: the rules of ADR 0052 do not change
 

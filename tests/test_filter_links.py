@@ -742,3 +742,135 @@ def test_nested_links_on_the_large_seed_as_the_owner_and_as_a_scoped_caller(post
     out = os.environ.get("CAIRN_SEARCH_EXPLAIN")
     if out:
         Path(out).write_text("\n".join(plans), encoding="utf-8")
+
+
+# --- Review fixes: capped counts, identifier values the kind cannot normalize, the mode git_url -----------------------
+
+
+def test_a_count_gives_the_same_answer_for_every_operator_around_the_real_number(estate: Demo) -> None:
+    """Each side counts up to the number + 1 only: every operator must still decide right, also across both sides of
+    a symmetric type."""
+    with psycopg.connect(estate.url) as conn:
+        row = conn.execute(
+            b"select count(*) from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id "
+            b"where t.code = 'runs_on' and r.deleted_at is null and r.target_ci_id = %s",
+            (estate.ci["demo-esx-01"],),
+        ).fetchone()
+        assert row is not None
+        guests = int(row[0])
+        assert guests >= 2
+        text = conn.execute(
+            b"select cmdb.filter_sql(%s)",
+            (Jsonb({"where": {"rel": "runs_on", "direction": "in", "count": {"op": "ge", "value": 1}}}),),
+        ).fetchone()
+        assert text is not None and "limit" in str(text[0]).split("page as")[0]
+
+    def by_count(rel: str, op: str, value: int, direction: str | None = "in") -> dict[str, object]:
+        test: dict[str, object] = {"rel": rel, "count": {"op": op, "value": value}}
+        if direction:
+            test["direction"] = direction
+        return {"and": [{"field": "name", "op": "eq", "value": "demo-esx-01"}, test]}
+
+    async def scenario(api: Api) -> None:
+        for op, value, expected in [
+            ("eq", guests, True), ("eq", guests - 1, False), ("eq", guests + 1, False),
+            ("ne", guests, False), ("ne", guests - 1, True), ("ne", guests + 1, True),
+            ("ge", guests, True), ("ge", guests + 1, False), ("gt", guests - 1, True), ("gt", guests, False),
+            ("le", guests, True), ("le", guests - 1, False), ("lt", guests + 1, True), ("lt", guests, False),
+            ("ge", 0, True), ("eq", 0, False),
+        ]:  # fmt: skip
+            got = await found(api, "server", by_count("runs_on", op, value))
+            assert (got == {"demo-esx-01"}) is expected, (op, value, guests, got)
+        # The symmetric type connected_to: one link, found from either end, counted once.
+        for op, value, expected in [("eq", 1, True), ("ge", 2, False), ("lt", 2, True), ("ne", 0, True),
+                                    ("gt", 0, True), ("le", 0, False)]:  # fmt: skip
+            got = await found(api, "server", by_count("connected_to", op, value, None))
+            assert (got == {"demo-esx-01"}) is expected, (op, value, got)
+
+    run(Settings(database_url=estate.url), scenario)
+
+
+def test_an_identifier_value_the_kind_cannot_normalize_is_422_and_git_urls_compare_normalized(estate: Demo) -> None:
+    e = estate
+
+    async def scenario(api: Api) -> None:
+        # Migration 0053: the mode git_url drops the scheme, the user, the port, `.git` and the last `/`.
+        body = {"kind": "git_url", "value": "https://ci-bot@GIT.corp.invalid:8443/pay/Payments-API.git/"}
+        ok(await api("POST", f"/cis/{e.ci['demo-app-lonely']}/identifiers", body=body, headers=ACTOR), 201)
+
+        def test(kind: str, op: str, value: object) -> dict[str, object]:
+            return {"field": f"identifier:{kind}", "op": op, "value": value}
+
+        for value in ("git@git.corp.invalid:pay/Payments-API.git", "ssh://git.corp.invalid/pay/Payments-API",
+                      "https://git.corp.invalid/pay/Payments-API"):  # fmt: skip
+            assert await found(api, "application", test("git_url", "eq", value)) == {"demo-app-lonely"}, value
+        # The path keeps its case.
+        assert await found(api, "application", test("git_url", "eq", "git.corp.invalid/pay/payments-api/x")) == set()
+        either = test("git_url", "in", ["x.invalid/a", "GIT.corp.invalid/pay/Payments-API"])
+        assert await found(api, "application", either) == {"demo-app-lonely"}
+        assert "demo-app-lonely" not in await found(
+            api, "application", test("git_url", "ne", "git@git.corp.invalid:pay/Payments-API")
+        )
+        # Parts compare on the normalized value, case ignored.
+        assert await found(api, "application", test("git_url", "starts_with", "git.corp.invalid/pay/")) == {
+            "demo-app-lonely"}  # fmt: skip
+        # A value the kind cannot normalize: 422 that names the kind, never the value. `contains` takes any text.
+        for where in (
+            test("mac_address", "eq", "zz-not-a-mac"),
+            test("mac_address", "ne", "zz-not-a-mac"),
+            test("mac_address", "in", ["aa:bb:cc:00:11:22", "zz-not-a-mac"]),
+            test("git_url", "eq", "zz-not-a-mac"),
+            test("hostname", "eq", "two words"),
+            {"rel": "runs_on", "direction": "in", "where": test("mac_address", "eq", "zz-not-a-mac")},
+        ):
+            reply = await search(api, {"class": "server", "where": where})
+            assert reply.status == 422, (where, reply.body)
+            assert "must be a valid" in json.dumps(reply.body) and "zz-not" not in json.dumps(reply.body), reply.body
+        assert await found(api, "server", test("mac_address", "contains", "zz-not-a-mac")) == set()
+        assert await found(api, "server", test("mac_address", "eq", "AABB.CC00.1122")) == {"demo-esx-02"}
+
+    run(Settings(database_url=e.url), scenario)
+    with psycopg.connect(e.url) as conn:
+        with pytest.raises(psycopg.Error) as caught:
+            bad = {"where": {"field": "identifier:mac_address", "op": "eq", "value": "zz"}}
+            conn.execute(b"select cmdb.search_json(%s)", (Jsonb(bad),))
+        assert caught.value.sqlstate == "CMD01" and "where.value: the value must be a valid MAC address" in str(
+            caught.value
+        )
+
+
+FANOUT_MS = 3_000  # before the count was capped, this query took 9 s as the owner and 20 s as a scoped caller
+
+
+def test_nested_counts_on_a_large_fan_out_stop_early(postgres: Postgres) -> None:
+    """Items in a site: the site holds thousands of them, and each level of the test counts the links again."""
+    url = _fresh(postgres, "filter_links_fanout")
+    assert demo.load(url, large=True) >= 5_000
+    query = {"where": {"rel": "located_in", "direction": "out", "count": {"op": "ge", "value": 1}, "where": {
+        "rel": "located_in", "direction": "in", "count": {"op": "ge", "value": 1}, "where": {
+            "rel": "located_in", "direction": "out", "count": {"op": "ge", "value": 0}}}}}  # fmt: skip
+    exists = {"where": {"rel": "located_in", "direction": "out", "where": {
+        "rel": "located_in", "direction": "in", "where": {"rel": "located_in", "direction": "out"}}}}  # fmt: skip
+    with psycopg.connect(url) as conn:
+        row = conn.execute(
+            b"select (select array_agg(id)::text from party.party where kind = 'organization' "
+            b" and (external_id = 'demo-org-finance' or shared_read)), "
+            b"(select max(n) from (select count(*) n from cmdb.ci_rel r join cmdb.rel_type t on t.id = r.rel_type_id "
+            b" where t.code = 'located_in' and r.deleted_at is null group by r.target_ci_id) x)"
+        ).fetchone()
+        assert row is not None and int(row[1]) >= 500, row  # a real fan-out
+        orgs = row[0]
+        for who in ("owner", "scoped"):
+            with conn.transaction():
+                if who == "scoped":
+                    conn.execute(b"select set_config('cairn.read_orgs', %s, true)", (orgs,))
+                    conn.execute(b"select set_config('cairn.read_isolated', 'on', true)")
+                    conn.execute(b"set local role cairn_scoped")
+                start = time.perf_counter()
+                counted = conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb(query),)).fetchone()
+                elapsed_ms = (time.perf_counter() - start) * 1000
+                plain = conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb(exists),)).fetchone()
+                assert counted is not None and plain is not None
+                assert elapsed_ms < FANOUT_MS, (who, elapsed_ms)
+                # "At least one" with a count and without one are the same items.
+                assert as_dict(counted[0])["total"] == as_dict(plain[0])["total"] > 0, who

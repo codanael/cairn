@@ -8,14 +8,15 @@
 --   "value": 2}}`. True when the item has relationships of that type in that direction (`out`: the item is the
 --   source; `in`: the item is the target; a symmetric type looks at both ends and needs no direction) whose item at
 --   the other end matches `where`, and whose own attributes (ADR 0025) match `link`. Without `count`: at least one.
---   With `count`: the number of such relationships compared with a whole number (0 to 10,000). Link tests nest 3
+--   With `count`: the number of such relationships compared with a whole number (0 to 10,000); each side counts
+--   up to that number + 1 only, which decides every operator and keeps nested counts cheap. Link tests nest 3
 --   levels deep at most. A `link` filter holds groups and tests of `attr:<code>` of the relationship type only.
 -- - A contact test: `{"contact": "owner", "party": "<id>", "members": true}`. True when that person or team has that
 --   role on the item (party.ci_contact). With `members`, a person who is a member of the team `party` matches too
 --   ("owned by team X" finds the items owned by a person of team X). Without `party`: any contact with this role.
 -- - The fields `identifier:<kind>` (cmdb.ci_identifier, ADR 0024), compared on the normalized value: `eq`, `ne`
---   and `in` normalize the value of the query the way the kind does; `contains`, `starts_with` and `ends_with`
---   ignore case. An item may have several identifiers of a kind: a test is true when one of them matches (`ne`:
+--   and `in` normalize the value of the query the way the kind does (a value the kind cannot normalize is refused);
+--   `contains`, `starts_with` and `ends_with` ignore case. An item may have several identifiers of a kind: a test is true when one of them matches (`ne`:
 --   when none is equal). As a column, the values as written (a JSON list, or null); as a sort key, the smallest.
 --
 -- The safety rules of migration 0056 (ADR 0052) stay as they are:
@@ -356,6 +357,18 @@ begin
         perform filter_error(p_path || '{value}'::text[], format('the value must be %s', filter_words(v_kind, f.f_vals)));
     end if;
     if f.f_kind = 'identifier' then
+        -- `eq`, `ne` and `in` compare the normalized value: a value the kind cannot normalize (a MAC address without
+        -- 12 hex digits, a Git address with no path) would find nothing, or everything with `ne`. Refuse it, as a
+        -- wrong IP address is refused. The message names the kind, never the value.
+        if v_op in ('eq', 'ne', 'in') and exists (
+            select 1 from identifier_kind k,
+                 jsonb_array_elements(case when v_op = 'in' then v_value else jsonb_build_array(v_value) end) e
+            where k.code = f.f_attr and normalize_identifier(k.normalize, e #>> '{}') is null) then
+            perform filter_error(p_path || '{value}'::text[],
+                                 format('the value must be a valid %s', (select label_noun(k.label)
+                                                                         from identifier_kind k
+                                                                         where k.code = f.f_attr)));
+        end if;
         return format('(%s)', filter_identifier(f.f_attr, v_op, v_p));
     end if;
     -- The condition. Every operator and word below is a constant.
@@ -460,6 +473,7 @@ declare
     v_count jsonb := nullif(p_node -> 'count', 'null'::jsonb);
     v_tests text := '';
     v_parts text[];
+    v_number text;
 begin
     if exists (select 1 from jsonb_object_keys(p_node) k where k not in ('rel', 'direction', 'where', 'link', 'count'))
     then
@@ -521,11 +535,16 @@ begin
           or (v_count ->> 'value')::numeric <> trunc((v_count ->> 'value')::numeric) then
         perform filter_error(p_path || '{count,value}'::text[], 'must be a whole number from 0 to 10,000');
     end if;
+    -- Each side counts up to the number + 1 only (`limit`): that is enough for every operator, and a nested count on
+    -- an item with thousands of links (a site and what is located in it) stops early instead of counting them all.
+    v_number := filter_cast('number', format('($1 #> %L::text[])', (p_path || '{count,value}'::text[])::text));
     return format('((%s) %s %s)',
-                  (select string_agg(format('(select count(*) %s)', p), ' + ') from unnest(v_parts) p),
+                  (select string_agg(format('(select count(*) from (select 1 %s limit %s::bigint + 1) n)', p, v_number),
+                                     ' + ')
+                   from unnest(v_parts) p),
                   case v_count ->> 'op' when 'eq' then '=' when 'ne' then '<>' when 'lt' then '<' when 'le' then '<='
                                         when 'gt' then '>' else '>=' end,
-                  filter_cast('number', format('($1 #> %L::text[])', (p_path || '{count,value}'::text[])::text)));
+                  v_number);
 end $$;
 
 -- A condition at p_path: a group (`and`, `or`: a list; `not`: one condition), a link test (`rel`), a contact test
