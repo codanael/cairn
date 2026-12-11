@@ -6664,6 +6664,417 @@ export type ProductModelRef = {
 };
 
 /**
+ * QualityDay
+ */
+export type QualityDay = {
+    /**
+     * Checked
+     */
+    checked: number;
+    /**
+     * Day
+     *
+     * A day (UTC, YYYY-MM-DD) with a run
+     */
+    day: string;
+    /**
+     * Errors
+     */
+    errors: number;
+};
+
+/**
+ * QualityOrganizationSummary
+ */
+export type QualityOrganizationSummary = {
+    /**
+     * Checked
+     */
+    checked: number;
+    /**
+     * Errors
+     */
+    errors: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when you may not read the organization
+     */
+    name: string | null;
+    /**
+     * Percent
+     */
+    percent: number | null;
+};
+
+/**
+ * QualityRule
+ */
+export type QualityRule = {
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Checked
+     *
+     * Items the rule checked at the last run, among those you may read; null before the first run
+     */
+    checked: number | null;
+    /**
+     * Code
+     *
+     * Its address: `/quality-rules/{code}`. Never changes
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Description
+     *
+     * What is wrong and how to fix the item
+     */
+    description: string | null;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Errors
+     *
+     * Of them, the items in error
+     */
+    errors: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Percent
+     *
+     * errors / checked in percent, one decimal; null when nothing was checked
+     */
+    percent: number | null;
+    /**
+     * Problem
+     *
+     * Why the rule is broken, in words
+     */
+    problem: string | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Scope
+     *
+     * The items the rule checks: a query of the filter engine as for `POST /search/cis`, without `columns` and `sort`
+     */
+    scope: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Severity
+     */
+    severity: 'low' | 'medium' | 'high';
+    /**
+     * State
+     *
+     * broken: the last run could not run the rule (see `problem`)
+     */
+    state: 'ok' | 'broken';
+    /**
+     * Test
+     *
+     * A filter of the filter engine (a condition), applied to the items of the scope
+     */
+    test: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Test Finds
+     *
+     * errors: the items of the scope that match the test are wrong; valid: the items of the scope that do not match it are wrong (an item without the field does not match)
+     */
+    test_finds: 'errors' | 'valid';
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+};
+
+/**
+ * QualityRuleIn
+ *
+ * A new data quality rule.
+ */
+export type QualityRuleIn = {
+    /**
+     * Category
+     */
+    category?: string;
+    /**
+     * Code
+     *
+     * Its address: `/quality-rules/{code}`
+     */
+    code: string;
+    /**
+     * Description
+     *
+     * What is wrong and how to fix it
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * The items the rule checks: a query of the filter engine as for `POST /search/cis`, without `columns` and `sort`
+     */
+    scope: SearchQuery;
+    /**
+     * Severity
+     *
+     * Only for sorting
+     */
+    severity?: 'low' | 'medium' | 'high';
+    /**
+     * A filter of the filter engine (a condition), applied to the items of the scope
+     */
+    test: Condition;
+    /**
+     * Test Finds
+     *
+     * errors: the items of the scope that match the test are wrong; valid: the items of the scope that do not match it are wrong (an item without the field does not match)
+     */
+    test_finds?: 'errors' | 'valid';
+};
+
+/**
+ * QualityRuleList
+ */
+export type QualityRuleList = {
+    /**
+     * Day
+     *
+     * The day (UTC, YYYY-MM-DD) of the last run, whose counts are shown
+     */
+    day: string | null;
+    /**
+     * Items
+     *
+     * Every rule, by category and name
+     */
+    items: Array<QualityRule>;
+};
+
+/**
+ * QualityRulePatch
+ *
+ * The fields to change; the others stay. `row_version` refuses the change when the rule changed since.
+ */
+export type QualityRulePatch = {
+    /**
+     * Category
+     */
+    category?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     *
+     * False: the rule no longer runs, and its findings go
+     */
+    enabled?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * The items the rule checks: a query of the filter engine as for `POST /search/cis`, without `columns` and `sort`
+     */
+    scope?: SearchQuery | null;
+    /**
+     * Severity
+     */
+    severity?: 'low' | 'medium' | 'high' | null;
+    /**
+     * A filter of the filter engine (a condition), applied to the items of the scope
+     */
+    test?: Condition | null;
+    /**
+     * Test Finds
+     *
+     * errors: the items of the scope that match the test are wrong; valid: the items of the scope that do not match it are wrong (an item without the field does not match)
+     */
+    test_finds?: 'errors' | 'valid' | null;
+};
+
+/**
+ * QualityRuleSummary
+ */
+export type QualityRuleSummary = {
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Checked
+     */
+    checked: number | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Errors
+     */
+    errors: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Percent
+     */
+    percent: number | null;
+    /**
+     * Severity
+     */
+    severity: 'low' | 'medium' | 'high';
+    /**
+     * State
+     */
+    state: 'ok' | 'broken';
+    /**
+     * Trend
+     *
+     * With `days`: the counts of each day with a run, oldest first
+     */
+    trend: Array<QualityDay>;
+};
+
+/**
+ * QualityRunInfo
+ */
+export type QualityRunInfo = {
+    /**
+     * Broken
+     *
+     * The rules that are broken at the end; null while it runs
+     */
+    broken: number | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Rules
+     *
+     * The rules that were on at the start
+     */
+    rules: number;
+    /**
+     * Started At
+     */
+    started_at: string;
+    /**
+     * State
+     *
+     * running, done, or stopped (its job ended before the run did)
+     */
+    state: 'running' | 'done' | 'stopped';
+};
+
+/**
+ * QualityRunQueued
+ */
+export type QualityRunQueued = {
+    /**
+     * Job Id
+     *
+     * The job of the run (see `GET /jobs`)
+     */
+    job_id: number;
+    /**
+     * Queued Already
+     *
+     * A run was waiting already: no other job was added
+     */
+    queued_already: boolean;
+};
+
+/**
+ * QualitySummary
+ */
+export type QualitySummary = {
+    /**
+     * Checked
+     *
+     * Item checks of that day: an item counts once per rule that checks it
+     */
+    checked: number;
+    /**
+     * Day
+     *
+     * The day (UTC) of the last run, whose counts are shown; null before it
+     */
+    day: string | null;
+    /**
+     * Errors
+     *
+     * Of them, the checks in error
+     */
+    errors: number;
+    last_run: QualityRunInfo | null;
+    /**
+     * Organizations
+     *
+     * With `group=organization`: the counts per organization, most errors first
+     */
+    organizations: Array<QualityOrganizationSummary> | null;
+    /**
+     * Rules
+     */
+    rules: Array<QualityRuleSummary>;
+    /**
+     * Trend
+     *
+     * With `days`: the counts of each day with a run, oldest first
+     */
+    trend: Array<QualityDay>;
+};
+
+/**
  * QueryCheck
  */
 export type QueryCheck = {
@@ -17396,6 +17807,501 @@ export type UpdateProductModelResponses = {
 };
 
 export type UpdateProductModelResponse = UpdateProductModelResponses[keyof UpdateProductModelResponses];
+
+export type ListQualityRulesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Organization
+         *
+         * Only the counts of the items of this organization (among the organizations you may read)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the organizations below it, at any depth
+         */
+        include_sub_organizations?: boolean;
+    };
+    url: '/quality-rules';
+};
+
+export type ListQualityRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListQualityRulesError = ListQualityRulesErrors[keyof ListQualityRulesErrors];
+
+export type ListQualityRulesResponses = {
+    /**
+     * Successful Response
+     */
+    200: QualityRuleList;
+};
+
+export type ListQualityRulesResponse = ListQualityRulesResponses[keyof ListQualityRulesResponses];
+
+export type CreateQualityRuleData = {
+    body: QualityRuleIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/quality-rules';
+};
+
+export type CreateQualityRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator creates, changes or deletes a data quality rule
+     */
+    403: unknown;
+    /**
+     * A rule with this code exists already
+     */
+    409: unknown;
+    /**
+     * A scope or a test that the filter engine refuses (the message says what and where)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateQualityRuleResponses = {
+    /**
+     * Successful Response
+     */
+    201: QualityRule;
+};
+
+export type CreateQualityRuleResponse = CreateQualityRuleResponses[keyof CreateQualityRuleResponses];
+
+export type RunQualityRulesData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/quality-rules/run';
+};
+
+export type RunQualityRulesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator runs the data quality rules now
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RunQualityRulesError = RunQualityRulesErrors[keyof RunQualityRulesErrors];
+
+export type RunQualityRulesResponses = {
+    /**
+     * Successful Response
+     */
+    202: QualityRunQueued;
+};
+
+export type RunQualityRulesResponse = RunQualityRulesResponses[keyof RunQualityRulesResponses];
+
+export type DeleteQualityRuleData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the data quality rule, e.g. `server-without-location`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/quality-rules/{code}';
+};
+
+export type DeleteQualityRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator creates, changes or deletes a data quality rule
+     */
+    403: unknown;
+    /**
+     * No such data quality rule
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteQualityRuleError = DeleteQualityRuleErrors[keyof DeleteQualityRuleErrors];
+
+export type DeleteQualityRuleResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteQualityRuleResponse = DeleteQualityRuleResponses[keyof DeleteQualityRuleResponses];
+
+export type GetQualityRuleData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the data quality rule, e.g. `server-without-location`
+         */
+        code: string;
+    };
+    query?: {
+        /**
+         * Organization
+         *
+         * Only the counts of the items of this organization (among the organizations you may read)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the organizations below it, at any depth
+         */
+        include_sub_organizations?: boolean;
+    };
+    url: '/quality-rules/{code}';
+};
+
+export type GetQualityRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such data quality rule
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetQualityRuleError = GetQualityRuleErrors[keyof GetQualityRuleErrors];
+
+export type GetQualityRuleResponses = {
+    /**
+     * Successful Response
+     */
+    200: QualityRule;
+};
+
+export type GetQualityRuleResponse = GetQualityRuleResponses[keyof GetQualityRuleResponses];
+
+export type UpdateQualityRuleData = {
+    body: QualityRulePatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the data quality rule, e.g. `server-without-location`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/quality-rules/{code}';
+};
+
+export type UpdateQualityRuleErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator creates, changes or deletes a data quality rule
+     */
+    403: unknown;
+    /**
+     * No such data quality rule
+     */
+    404: unknown;
+    /**
+     * The rule changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A scope or a test that the filter engine refuses (the message says what and where)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateQualityRuleResponses = {
+    /**
+     * Successful Response
+     */
+    200: QualityRule;
+};
+
+export type UpdateQualityRuleResponse = UpdateQualityRuleResponses[keyof UpdateQualityRuleResponses];
+
+export type ListQualityRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/quality/runs';
+};
+
+export type ListQualityRunsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListQualityRunsError = ListQualityRunsErrors[keyof ListQualityRunsErrors];
+
+export type ListQualityRunsResponses = {
+    /**
+     * Response List Quality Runs
+     *
+     * Successful Response
+     */
+    200: Array<QualityRunInfo>;
+};
+
+export type ListQualityRunsResponse = ListQualityRunsResponses[keyof ListQualityRunsResponses];
+
+export type QualitySummaryData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Organization
+         *
+         * Only the counts of the items of this organization (among the organizations you may read)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the organizations below it, at any depth
+         */
+        include_sub_organizations?: boolean;
+        /**
+         * Group
+         *
+         * rule (default): counts per rule; organization: also the counts per organization
+         */
+        group?: 'rule' | 'organization';
+        /**
+         * Days
+         *
+         * The trend: the counts of each day with a run in the last N days
+         */
+        days?: number;
+    };
+    url: '/quality/summary';
+};
+
+export type QualitySummaryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type QualitySummaryError = QualitySummaryErrors[keyof QualitySummaryErrors];
+
+export type QualitySummaryResponses = {
+    /**
+     * Successful Response
+     */
+    200: QualitySummary;
+};
+
+export type QualitySummaryResponse = QualitySummaryResponses[keyof QualitySummaryResponses];
 
 export type GetReadScopeData = {
     body?: never;

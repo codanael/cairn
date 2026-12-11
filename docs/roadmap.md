@@ -339,7 +339,16 @@ owner organization is a filter and a grouping field.
   screen, "Saved searches", the page of a search, and "My searches" on the
   item list. A search that names what the model no longer has shows
   "Needs a fix".
-- 6.4 Audit rules with results and error lists [Audit rules].
+- 6.4 Audit rules with results and error lists [Audit rules]. The
+  screens and words say "Data quality" ("audit" is the log of API calls).
+  Part 1 done in migration 0061
+  ([ADR 0056](adr/0056-data-quality-rules-run-on-the-whole-cmdb.md)):
+  data quality rules (a scope and a test of the filter engine), six
+  example rules turned on, the job `reporting.quality_run` (every night
+  and "Run now", in the worker on the whole CMDB, one statement per rule),
+  findings with the organization of their item and `since`, daily counts
+  kept for ever, and the API of the rules, the summary and the runs. No
+  screen yet.
 - 6.5 The state of the CMDB at a past date [State at a past date].
 - 6.6 Dashboards with counts and charts [Dashboards].
 - 6.7 Bulk modify and delete, copy an object, templates, and a preview before

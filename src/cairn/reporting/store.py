@@ -33,3 +33,56 @@ QUERY_ROWS = "select r from reporting.saved_query_rows(%(code)s, %(me)s, %(max)s
 
 # Whether the search has the caller's star now; null when they may not open it.
 SET_FAVOURITE = "select reporting.set_favourite(%(code)s, %(me)s, %(on)s::boolean)"
+
+# --- Data quality rules (migration 0061, ADR 0056) -------------------------------------------------------------------
+
+# The organizations of a read: null for every organization the caller reads, else the organization and, with
+# `subtree`, the organizations under it (as the vulnerability pages).
+_ORGS = """
+    case when %(organization)s::uuid is null then null
+         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
+         else array[%(organization)s::uuid] end"""
+
+# `{day, items}`: every rule with its counts of the day of the last run, among the items the caller reads.
+QUALITY_RULES = f"select reporting.quality_rules_json({_ORGS})"  # noqa: S608 (constant fragments only)
+
+# One rule with its counts; null when there is no such rule.
+QUALITY_RULE = f"select reporting.quality_rule_get(%(code)s, {_ORGS})"  # noqa: S608
+
+# The new rule; CMD03 when the caller is not an administrator, CMD01 for a scope or a test the engine refuses,
+# CMD05 for a code that is taken.
+CREATE_QUALITY_RULE = "select reporting.create_quality_rule(%(rule)s::jsonb)"
+
+# Null when there is no such rule; `{"stale": true}` for an old row_version; CMD03 when not an administrator.
+UPDATE_QUALITY_RULE = "select reporting.update_quality_rule(%(code)s, %(changes)s::jsonb, %(row_version)s::int)"
+
+# Null when there is no such rule; CMD03 when not an administrator.
+DELETE_QUALITY_RULE = "select reporting.delete_quality_rule(%(code)s)"
+
+# "Run now": `{job_id, queued_already}`; CMD03 when not an administrator.
+REQUEST_QUALITY_RUN = "select reporting.request_quality_run()"
+
+# The summary among the items the caller reads: counts in total, per rule, per organization, and per day.
+QUALITY_SUMMARY = f"""
+select reporting.quality_summary_json({_ORGS}, %(by_org)s::boolean, %(days)s::int)
+"""  # noqa: S608
+
+# The last runs, newest first.
+QUALITY_RUNS = "select reporting.quality_runs_json(%(limit)s::int)"
+
+# --- The job reporting.quality_run (the worker, as the owner of the tables) ------------------------------------------
+
+# A new run and the ids of the rules that are on.
+QUALITY_START = "select reporting.quality_start(%(job)s::bigint)"
+
+# The set-up statement of the transaction of one rule: its time limit.
+QUALITY_TIME_LIMIT = "select set_config('statement_timeout', %(ms)s, true)"
+
+# One rule: one set-based statement (findings and counts of the day). Null when the rule is gone or off.
+QUALITY_RUN_RULE = "select reporting.quality_run_rule(%(run)s::bigint, %(rule)s::bigint)"
+
+# A rule stopped by its time limit is broken.
+QUALITY_RULE_FAILED = "select reporting.quality_rule_failed(%(rule)s::bigint, %(message)s)"
+
+# The end of a run: `{run_id, rules, broken}`.
+QUALITY_FINISH = "select reporting.quality_finish(%(run)s::bigint)"
