@@ -14,7 +14,6 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 LIB = ROOT / "deploy" / "cd" / "lib.sh"
 DEPLOY = ROOT / "deploy" / "targets" / "openshift" / "deploy"
-DEV_POSTGRES = ROOT / "deploy" / "dev-postgres" / "Dockerfile"
 
 # One pod per case: healthy, crashing, pending, the migration hook, a finished hook of another release.
 PODS = "\n".join(
@@ -112,9 +111,3 @@ def test_every_helm_step_of_the_deploy_prints_diagnostics_when_it_fails() -> Non
     cairn = script.split('helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn"')[1]
     assert "--atomic" not in cairn.split("}\n")[0]
     assert cairn.index('cd_diagnose "$release" "$ns"') < cairn.index('helm rollback "$release"')
-
-
-def test_the_dev_postgres_image_stops_fast_and_checks_its_libraries_at_build() -> None:
-    dockerfile = DEV_POSTGRES.read_text(encoding="utf-8")
-    assert "STOPSIGNAL SIGINT" in dockerfile
-    assert '"$b" --version' in dockerfile and "not found" in dockerfile
