@@ -3,8 +3,6 @@ import {
   AttributeIn,
   LifecycleTransition,
   LifecycleTransitions,
-  listLifecycleTransitions,
-  setLifecycleTransitions,
   AttributePatch,
   ClassIn,
   ClassPatch,
@@ -20,21 +18,23 @@ import {
   RelRulePatch,
   RelTypeIn,
   RelTypePatch,
-  createAttribute,
-  createClass,
-  createRelAttribute,
-  createRelRule,
-  createRelType,
-  deleteClass,
-  deleteRelRule,
-  getMetamodel,
-  metamodelHistory,
-  updateAttribute,
-  updateClass,
-  updateRelAttribute,
-  updateRelRule,
-  updateRelType,
 } from './api';
+import { createAttribute } from './api/sdk/createAttribute.gen';
+import { createClass } from './api/sdk/createClass.gen';
+import { createRelAttribute } from './api/sdk/createRelAttribute.gen';
+import { createRelRule } from './api/sdk/createRelRule.gen';
+import { createRelType } from './api/sdk/createRelType.gen';
+import { deleteClass } from './api/sdk/deleteClass.gen';
+import { deleteRelRule } from './api/sdk/deleteRelRule.gen';
+import { getMetamodel } from './api/sdk/getMetamodel.gen';
+import { listLifecycleTransitions } from './api/sdk/listLifecycleTransitions.gen';
+import { metamodelHistory } from './api/sdk/metamodelHistory.gen';
+import { setLifecycleTransitions } from './api/sdk/setLifecycleTransitions.gen';
+import { updateAttribute } from './api/sdk/updateAttribute.gen';
+import { updateClass } from './api/sdk/updateClass.gen';
+import { updateRelAttribute } from './api/sdk/updateRelAttribute.gen';
+import { updateRelRule } from './api/sdk/updateRelRule.gen';
+import { updateRelType } from './api/sdk/updateRelType.gen';
 import { Change, changeHeaders, unwrap } from './api.service';
 
 /**

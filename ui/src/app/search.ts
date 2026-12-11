@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, ContactRole, FilterField, LinkCount, Metamodel, SearchPage, SearchQuery } from './api';
 import { ApiError, ApiService } from './api.service';
+import { PartyApi } from './party-api';
 import { ContactPicker } from './contact-picker';
 import { classOptions, eolStatusText, errorText, modelText, words } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
@@ -506,6 +507,7 @@ interface Choice {
 })
 export class Search {
   private readonly api = inject(ApiService);
+  private readonly party = inject(PartyApi);
   private readonly searchApi = inject(SearchApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -751,11 +753,11 @@ export class Search {
       } else if (node.kind === 'contact' && node.party && !this.partiesAsked.has(node.party)) {
         const id = node.party;
         this.partiesAsked.add(id);
-        this.api
+        this.party
           .getTeam(id)
           .then(
             (t) => t.name,
-            () => this.api.getPerson(id).then((p) => p.name),
+            () => this.party.getPerson(id).then((p) => p.name),
           )
           .then(
             (name) => this.parties.update((all) => ({ ...all, [id]: name })),

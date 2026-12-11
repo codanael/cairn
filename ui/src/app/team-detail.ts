@@ -3,7 +3,8 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { TeamDetail as Detail, TeamMember } from './api';
-import { ApiError, ApiService } from './api.service';
+import { ApiError } from './api.service';
+import { PartyApi } from './party-api';
 import { Auth } from './auth';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
@@ -126,7 +127,7 @@ import { PersonPicker } from './person-picker';
 export class TeamDetail {
   readonly id = input.required<string>();
 
-  private readonly api = inject(ApiService);
+  private readonly party = inject(PartyApi);
   private readonly title = inject(Title);
   private readonly auth = inject(Auth);
   private readonly writer = inject(Author);
@@ -159,16 +160,16 @@ export class TeamDetail {
   }
 
   protected async setActive(t: Detail, active: boolean): Promise<void> {
-    await this.run(this.actionError, 'The team', () => this.api.updateTeam(t.id, { active, row_version: t.row_version }, this.change()));
+    await this.run(this.actionError, 'The team', () => this.party.updateTeam(t.id, { active, row_version: t.row_version }, this.change()));
   }
 
   protected async setRole(t: Detail, m: TeamMember): Promise<void> {
     const role = m.role === 'lead' ? 'member' : 'lead';
-    await this.run(this.actionError, 'The role', () => this.api.setTeamRole(t.id, m.person.id, role, m.row_version, this.change()));
+    await this.run(this.actionError, 'The role', () => this.party.setTeamRole(t.id, m.person.id, role, m.row_version, this.change()));
   }
 
   protected async remove(t: Detail, m: TeamMember): Promise<void> {
-    await this.run(this.actionError, 'The removal', () => this.api.removeTeamMember(t.id, m.person.id, this.change()));
+    await this.run(this.actionError, 'The removal', () => this.party.removeTeamMember(t.id, m.person.id, this.change()));
   }
 
   protected async add(event: Event, t: Detail): Promise<void> {
@@ -179,7 +180,7 @@ export class TeamDetail {
       return;
     }
     const done = await this.run(this.addError, 'The new member', () =>
-      this.api.addTeamMember(t.id, { person_id: person, role: this.newRole() }, this.change()),
+      this.party.addTeamMember(t.id, { person_id: person, role: this.newRole() }, this.change()),
     );
     if (done) {
       this.newMember.set(null);
@@ -212,7 +213,7 @@ export class TeamDetail {
     const ticket = ++this.latest;
     this.title.setTitle('Team · Cairn');
     try {
-      const team = await this.api.getTeam(id);
+      const team = await this.party.getTeam(id);
       if (ticket === this.latest) {
         this.team.set(team);
         this.failure.set(null);

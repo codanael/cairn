@@ -1,21 +1,14 @@
 import { Injectable } from '@angular/core';
-import {
-  ExportSavedQueryData,
-  SavedQuery,
-  SavedQueryIn,
-  SavedQueryList,
-  SavedQueryPage,
-  SavedQueryPatch,
-  addFavourite,
-  deleteSavedQuery,
-  exportSavedQuery,
-  getSavedQuery,
-  listSavedQueries,
-  removeFavourite,
-  runSavedQuery,
-  saveQuery,
-  updateSavedQuery,
-} from './api';
+import { ExportSavedQueryData, SavedQuery, SavedQueryIn, SavedQueryList, SavedQueryPage, SavedQueryPatch } from './api';
+import { addFavourite } from './api/sdk/addFavourite.gen';
+import { deleteSavedQuery } from './api/sdk/deleteSavedQuery.gen';
+import { exportSavedQuery } from './api/sdk/exportSavedQuery.gen';
+import { getSavedQuery } from './api/sdk/getSavedQuery.gen';
+import { listSavedQueries } from './api/sdk/listSavedQueries.gen';
+import { removeFavourite } from './api/sdk/removeFavourite.gen';
+import { runSavedQuery } from './api/sdk/runSavedQuery.gen';
+import { saveQuery } from './api/sdk/saveQuery.gen';
+import { updateSavedQuery } from './api/sdk/updateSavedQuery.gen';
 import { Change, changeHeaders, unwrap } from './api.service';
 import { ExportedFile } from './search-api';
 

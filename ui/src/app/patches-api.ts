@@ -1,5 +1,8 @@
 import { Injectable } from '@angular/core';
-import { CiFixes, PatchItems, PatchPage, ciFixes, listPatches, patchItems } from './api';
+import { CiFixes, PatchItems, PatchPage } from './api';
+import { ciFixes } from './api/sdk/ciFixes.gen';
+import { listPatches } from './api/sdk/listPatches.gen';
+import { patchItems } from './api/sdk/patchItems.gen';
 import { unwrap } from './api.service';
 import { OrganizationFilter } from './vulnerabilities-api';
 
