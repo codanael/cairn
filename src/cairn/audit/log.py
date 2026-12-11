@@ -12,7 +12,8 @@ dropped and counted too. Every loss is visible: the counter `cairn.api_log.dropp
 per `LOSS_LOG_SECONDS`). Calls still in the queue when the process stops are written first, for up to
 `STOP_SECONDS` (not when the database was never reached).
 
-A POST that only reads (a search sent as a body, `READ_ONLY_POST` of `cairn.auth.api`) is a read: it is not noted.
+A POST that only reads (a search sent as a body, `READ_ONLY_POST` of `cairn.auth.api`) is a read: it is not noted. A
+GET marked `LOGGED_GET` (an export by URL, ADR 0055) is noted like a write.
 
 What is kept: time, method, route template, path parameters, status, actor, subject, roles, origin, client id,
 request id, trace id, duration and the change set. Never the body, the token, other headers or the query string.
@@ -35,7 +36,7 @@ from psycopg_pool import AsyncConnectionPool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from cairn.audit import store
-from cairn.auth.api import Identity, is_read_only
+from cairn.auth.api import Identity, is_logged_get, is_read_only
 from cairn.telemetry import LOGGER_NAME, Telemetry
 
 log = logging.getLogger(f"{LOGGER_NAME}.audit")
@@ -265,7 +266,11 @@ class ApiLogMiddleware:
                 api_log is not None
                 and route is not None
                 and _routed(scope, method, status)
-                and ((method in WRITE_METHODS and not is_read_only(scope.get("route"))) or status in REFUSED)
+                and (
+                    (method in WRITE_METHODS and not is_read_only(scope.get("route")))
+                    or (method == "GET" and is_logged_get(scope.get("route")))
+                    or status in REFUSED
+                )
             ):
                 api_log.record(self._call(scope, state, method, route, status, at, start))
 

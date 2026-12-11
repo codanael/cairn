@@ -5,7 +5,7 @@ Other modules import only this file. Validation of attributes and of class pairs
 """
 
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -3549,8 +3549,34 @@ async def export_cis(
     (`manufacturer/model[/version]`) and `identifier:<kind>` (values joined by `; `) are written as the CSV import
     reads them. Every role that reads may export; the log of API calls keeps who exported and when (not the content).
     At most 2 exports run at once in one API process."""
-    options = export.Options(file_format, separator == "semicolon", headers == "labels", raw)
+    options = export_options(file_format, separator, headers, raw)
     params = {"query": _query_param(body.query), "max": EXPORT_MAX_ROWS}
+    name = export.file_name(body.query.class_, file_format, datetime.now(UTC).date())
+    return await export_file(request, "export cis", store.SEARCH_ROWS, params, options, name)
+
+
+def export_options(
+    file_format: Literal["csv", "xlsx"],
+    separator: Literal["comma", "semicolon"],
+    headers: Literal["codes", "labels"],
+    raw: bool,
+) -> export.Options:
+    """The options of an export file, from the query parameters of an export endpoint."""
+    return export.Options(file_format, separator == "semicolon", headers == "labels", raw)
+
+
+async def export_file(
+    request: Request,
+    operation: str,
+    sql: str,
+    params: Mapping[str, object],
+    options: export.Options,
+    name: str,
+) -> StreamingResponse:
+    """Stream the rows of one statement as a file (ADR 0054): `sql` gives the header of `cmdb.search_rows` first, then
+    one JSON array of texts per item. A statement that gives no row at all is 404 (a saved search the caller may not
+    open). At most EXPORTS_AT_ONCE exports run at once in this process; the time limit of an export applies. `name`
+    is the file name, made only of safe characters by the caller."""
     limit = store.TimeLimit(request.app.state.settings.export_timeout_ms, _EXPORT_TOO_SLOW)
     slots = _export_slots(request)
     if not slots.take():
@@ -3563,9 +3589,11 @@ async def export_cis(
     stack = AsyncExitStack()
     try:
         s = await stack.enter_async_context(store.session(request, time_limit=limit))
-        rows = s.stream("export cis", store.SEARCH_ROWS, params)
+        rows = s.stream(operation, sql, params)
         stack.push_async_callback(rows.aclose)
-        first = await anext(rows)  # the whole statement runs here: a bad query, too many items or too slow is an error
+        first = await anext(rows, None)  # the whole statement runs here: a bad query, too many items or too slow
+        if not first:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "not found")
         columns = export.ExportHeader.model_validate(first[0]).columns
     except BaseException as exc:
         slots.give()
@@ -3604,12 +3632,10 @@ async def export_cis(
             raise
         await finish(None)
 
-    extension: Literal["csv", "xlsx"] = file_format
-    name = export.file_name(body.query.class_, extension, datetime.now(UTC).date())
     return export.FileResponse(
         body_chunks(),
         lambda: finish(export.ReaderGone()),
-        media_type=export.XLSX_TYPE if file_format == "xlsx" else export.CSV_TYPE,
+        media_type=export.XLSX_TYPE if options.file_format == "xlsx" else export.CSV_TYPE,
         seconds=EXPORT_SEND_SECONDS,
         headers={
             "Content-Disposition": f'attachment; filename="{name}"',
@@ -3628,6 +3654,23 @@ session = store.session
 """A transaction on a pooled connection, opened with its change set; database errors become HTTP answers."""
 
 json_param = store.json_param
+
+SearchQuery = query_format.SearchQuery
+"""A query of the filter engine (ADR 0052): the shape checked here, the rest by the database."""
+
+texts_ok = query_format.texts_ok
+"""False when a text of a JSON value holds a NUL or a broken Unicode character (PostgreSQL cannot hold them)."""
+
+TimeLimit = store.TimeLimit
+"""A time limit for the statements of a session that writes nothing, and the answer (503) past it."""
+
+EXPORT_RESPONSES = _EXPORT_RESPONSES
+"""The answers of an export endpoint, for its OpenAPI description."""
+
+
+def search_time_limit(request: Request) -> store.TimeLimit:
+    """The time limit of a search (10 seconds by default): a session that runs the engine for a page uses it."""
+    return _search_limit(request)
 
 
 def change_of(

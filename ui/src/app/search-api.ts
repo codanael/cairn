@@ -52,3 +52,16 @@ export class SearchApi {
     return unwrap(() => getMetamodel());
   }
 }
+
+/** Save a file the browser holds: a link to it with a file name, clicked once. */
+export function saveFile(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

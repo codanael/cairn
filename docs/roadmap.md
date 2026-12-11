@@ -322,12 +322,23 @@ owner organization is a filter and a grouping field.
   of the page.
 - 6.2 Export to CSV and Excel, also by URL [Export; Export from a URL].
   Done in migration 0059
-  ([ADR 0054](adr/0054-export-streamed-from-one-statement.md)), except the
-  export of a saved search by URL (with 6.3): `POST /exports/cis` writes
-  the items of a query (up to 100,000) as CSV or Excel, as the rows come;
-  code headers import again; formula protection in CSV; an "Export" panel
-  on the search screen.
+  ([ADR 0054](adr/0054-export-streamed-from-one-statement.md)):
+  `POST /exports/cis` writes the items of a query (up to 100,000) as CSV or
+  Excel, as the rows come; code headers import again; formula protection
+  in CSV; an "Export" panel on the search screen. The export of a saved
+  search by URL came with 6.3.
 - 6.3 Saved queries and favourites [Saved queries; Favourite searches].
+  Done in migration 0060
+  ([ADR 0055](adr/0055-reporting-module-saved-searches-are-definitions.md)),
+  in the new module `reporting`: saved searches (private, shared with an
+  organization by a writer of it, or with everyone by an administrator;
+  read-only roles save private ones), stars, the versions of shared
+  searches, `GET /saved-queries/{code}/items` (run as the caller) and
+  `GET /saved-queries/{code}/export` (export by URL with a bearer token,
+  in the log of API calls). Screens: "Save this search" on the search
+  screen, "Saved searches", the page of a search, and "My searches" on the
+  item list. A search that names what the model no longer has shows
+  "Needs a fix".
 - 6.4 Audit rules with results and error lists [Audit rules].
 - 6.5 The state of the CMDB at a past date [State at a past date].
 - 6.6 Dashboards with counts and charts [Dashboards].

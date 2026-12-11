@@ -33,9 +33,13 @@ __all__ = [
     "HttpGet",
     "READ_ONLY_POST",
     "LOGGED_READ_POST",
+    "LOGGED_GET",
+    "OWN_SETTINGS",
     "Identity",
     "authenticate",
     "is_read_only",
+    "is_logged_get",
+    "is_own_settings",
     "reads_only",
     "identity",
     "public_router",
@@ -59,6 +63,33 @@ _LOGGED_READ_KEY = "x-cairn-logged-read"
 LOGGED_READ_POST: dict[str, object] = {_LOGGED_READ_KEY: True}
 """The `openapi_extra` of a POST that only reads but stays in the log of API calls (an export, design section 3.1):
 every role that reads may call it, and the log keeps who called it and when."""
+
+
+_LOGGED_GET_KEY = "x-cairn-logged-get"
+LOGGED_GET: dict[str, object] = {_LOGGED_GET_KEY: True}
+"""The `openapi_extra` of a GET that the log of API calls keeps (an export by URL, ADR 0055): who called it, when, and
+its path parameters (which saved search), never the content."""
+
+_OWN_SETTINGS_KEY = "x-cairn-own-settings"
+OWN_SETTINGS: dict[str, object] = {_OWN_SETTINGS_KEY: True}
+"""The `openapi_extra` of a write of the caller's own settings (a saved search, a star; ADR 0055): every role that
+reads may call it, also the read-only roles. The database checks the owner and the rights of sharing; the log of API
+calls keeps it as any write."""
+
+
+def _marked(route: object, key: str) -> bool:
+    extra = getattr(route, "openapi_extra", None)
+    return isinstance(extra, dict) and extra.get(key) is True
+
+
+def is_logged_get(route: object) -> bool:
+    """True for the route of a GET marked with `LOGGED_GET`."""
+    return _marked(route, _LOGGED_GET_KEY)
+
+
+def is_own_settings(route: object) -> bool:
+    """True for the route of a write marked with `OWN_SETTINGS`."""
+    return _marked(route, _OWN_SETTINGS_KEY)
 
 
 def is_read_only(route: object) -> bool:
@@ -211,8 +242,9 @@ async def authenticate(request: Request, who: Annotated[Identity, Depends(sign_i
         return who
     if not who.roles:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "you have no role in Cairn")
-    reads = request.method in _READ_METHODS or reads_only(request.scope.get("route"))
-    if not reads and not who.roles & WRITER_ROLES:
+    route = request.scope.get("route")
+    readers_too = request.method in _READ_METHODS or reads_only(route) or is_own_settings(route)
+    if not readers_too and not who.roles & WRITER_ROLES:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "your roles do not allow changes")
     return who
 

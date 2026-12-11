@@ -7,7 +7,8 @@ import { ApiError, ApiService } from './api.service';
 import { ContactPicker } from './contact-picker';
 import { classOptions, eolStatusText, errorText, modelText, words } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
-import { ExportOptions, SearchApi } from './search-api';
+import { SaveSearch } from './save-search';
+import { ExportOptions, SearchApi, saveFile } from './search-api';
 import {
   DEFAULT_COLUMNS,
   DEFAULT_SORT,
@@ -67,7 +68,7 @@ interface Choice {
 
 @Component({
   selector: 'app-search',
-  imports: [NgTemplateOutlet, RouterLink, ContactPicker],
+  imports: [NgTemplateOutlet, RouterLink, ContactPicker, SaveSearch],
   styles: `
     fieldset { border: none; padding: 0; margin: 0 0 0.75rem; min-width: 0; }
     legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
@@ -433,8 +434,9 @@ interface Choice {
           </form>
         }
       </div>
+      <app-save-search [query]="applied()" />
       @if (tooLong()) {
-        <p class="message" role="status">This search is too long to keep in the address of the page.</p>
+        <p class="message" role="status">This search is too long to keep in the address of the page. Save this search to share it.</p>
       }
       @if (error(); as message) {
         <p class="message error" role="alert">{{ message }}</p>
@@ -545,7 +547,7 @@ export class Search {
   private readonly partiesAsked = new Set<string>();
 
   /** The query of the address, as last searched. */
-  private readonly applied = signal<SearchQuery>({ v: 1 });
+  protected readonly applied = signal<SearchQuery>({ v: 1 });
   protected readonly page = signal<SearchPage | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly tooLong = signal(false);
@@ -1228,7 +1230,8 @@ export class Search {
     if (text.length > MAX_ADDRESS_LENGTH) {
       this.tooLong.set(true);
       this.applied.set(query);
-      await this.router.navigate([], { relativeTo: this.route, queryParams: { [QUERY_PARAM]: null, offset: null } });
+      // `merge` keeps the other parameters of the address, such as `saved` (the saved search whose filter is edited).
+      await this.router.navigate([], { relativeTo: this.route, queryParams: { [QUERY_PARAM]: null, offset: null }, queryParamsHandling: 'merge' });
       void this.run(query, 0);
       return;
     }
@@ -1240,7 +1243,7 @@ export class Search {
       return;
     }
     this.own = text;
-    await this.router.navigate([], { relativeTo: this.route, queryParams: { [QUERY_PARAM]: empty ? null : text, offset: null } });
+    await this.router.navigate([], { relativeTo: this.route, queryParams: { [QUERY_PARAM]: empty ? null : text, offset: null }, queryParamsHandling: 'merge' });
   }
 
   /** A new address: read its query into the form when it differs, and search. */
@@ -1347,19 +1350,6 @@ function groupKeys(group: GroupNode, out = new Set<number>()): Set<number> {
 type ExportFormat = NonNullable<ExportOptions['format']>;
 type ExportSeparator = NonNullable<ExportOptions['separator']>;
 type ExportHeaders = NonNullable<ExportOptions['headers']>;
-
-/** Save a file the browser holds: a link to it with a file name, clicked once. */
-function saveFile(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.hidden = true;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 /** The words of a refused call: the message of the engine (a 422 or a 503 names what to change), or a plain error. */
 function refusal(e: unknown, what: string): string {
