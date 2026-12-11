@@ -1721,7 +1721,7 @@ export type ComponentInstance = {
     organization_name?: string | null;
 };
 
-export type Condition = FieldTest | AndGroup | OrGroup | NotGroup;
+export type Condition = FieldTest | AndGroup | OrGroup | NotGroup | LinkTest | ContactTest;
 
 /**
  * Contact
@@ -1876,6 +1876,32 @@ export type ContactRole = {
      * Label
      */
     label: string;
+};
+
+/**
+ * ContactTest
+ *
+ * True when a person or a team has a role on the item: `{"contact": "owner", "party": "<id>"}`.
+ */
+export type ContactTest = {
+    /**
+     * Contact
+     *
+     * The code of a contact role (`owner`, `support_team`...)
+     */
+    contact: string;
+    /**
+     * Members
+     *
+     * With a team as `party`: a person of the team who has the role matches too
+     */
+    members?: boolean | null;
+    /**
+     * Party
+     *
+     * The person or team; without it, any contact
+     */
+    party?: string | null;
 };
 
 /**
@@ -3075,7 +3101,7 @@ export type FieldTest = {
     /**
      * Field
      *
-     * An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`) or `attr:<code>` (see `GET /classes/{code}/filter-fields`)
+     * An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`), `attr:<code>` or `identifier:<kind>` (see `GET /classes/{code}/filter-fields`)
      */
     field: string;
     /**
@@ -3166,7 +3192,7 @@ export type FilterField = {
     /**
      * Kind
      *
-     * id, class, text, number, date, timestamp, duration, bool, list, criticality, network, ref, org or json
+     * id, class, text, identifier, number, date, timestamp, duration, bool, list, criticality, network, ref, org or json
      */
     kind: string;
     /**
@@ -4236,6 +4262,22 @@ export type LinkChange = {
 };
 
 /**
+ * LinkCount
+ *
+ * How many relationships the item must have: `{"op": "ge", "value": 2}`; `{"op": "eq", "value": 0}` for none.
+ */
+export type LinkCount = {
+    /**
+     * Op
+     */
+    op: 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge';
+    /**
+     * Value
+     */
+    value: number;
+};
+
+/**
  * LinkRefusal
  */
 export type LinkRefusal = {
@@ -4281,6 +4323,40 @@ export type LinkRole = {
      * Label
      */
     label: string;
+};
+
+/**
+ * LinkTest
+ *
+ * True when the item has relationships of a type whose item at the other end matches `where` and whose own
+ * attributes match `link`: `{"rel": "runs_on", "direction": "in", "where": {...}}`. Without `count`: at least one.
+ * Link tests nest 3 levels deep at most.
+ */
+export type LinkTest = {
+    /**
+     * Compare the number of such relationships
+     */
+    count?: LinkCount | null;
+    /**
+     * Direction
+     *
+     * `out`: the item is the source (it `runs_on` something); `in`: the item is the target. Not needed for a symmetric type, which looks at both ends
+     */
+    direction?: 'out' | 'in' | null;
+    /**
+     * A filter on the attributes of the relationship (`attr:<code>` and groups only)
+     */
+    link?: Condition | null;
+    /**
+     * Rel
+     *
+     * The code of a relationship type
+     */
+    rel: string;
+    /**
+     * A filter on the item at the other end
+     */
+    where?: Condition | null;
 };
 
 /**
@@ -8184,7 +8260,7 @@ export type SearchItem = {
     /**
      * Cells
      *
-     * The value of each column, by its name: the stored value of an attribute, `{id, name}` for the organization, the model as in an item for `product_model` and `os_model`
+     * The value of each column, by its name: the stored value of an attribute, `{id, name}` for the organization, the model as in an item for `product_model` and `os_model`, the list of values as written (or null) for `identifier:<kind>`
      */
     cells: {
         [key: string]: JsonValue;
@@ -8585,7 +8661,7 @@ export type SortKey = {
     /**
      * Field
      *
-     * An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`) or `attr:<code>` (see `GET /classes/{code}/filter-fields`)
+     * An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`), `attr:<code>` or `identifier:<kind>` (see `GET /classes/{code}/filter-fields`)
      */
     field: string;
 };
@@ -17839,7 +17915,7 @@ export type CheckQueryErrors = {
      */
     403: unknown;
     /**
-     * The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query
+     * The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, link tests 3 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query
      */
     422: unknown;
     /**
@@ -17874,7 +17950,7 @@ export type SearchCisErrors = {
      */
     403: unknown;
     /**
-     * The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query
+     * The query is not valid: an unknown field, class or key, an operator the field does not take, a value of the wrong type, or a query over the limits (32 kB, 50 conditions, groups 5 levels deep, link tests 3 levels deep, 200 values in a list, 30 columns, 3 sort keys). The message names the place in the query
      */
     422: unknown;
     /**

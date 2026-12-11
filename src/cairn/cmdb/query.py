@@ -6,13 +6,16 @@ refused twice. Nothing here builds SQL: the whole query goes to the database as 
 """
 
 import json
+import uuid
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, StrictInt, model_validator
 
 MAX_BYTES = 32_768
 MAX_CONDITIONS = 50
 MAX_GROUP_DEPTH = 5
+MAX_LINK_DEPTH = 3
+MAX_COUNT = 10_000
 MAX_IN_VALUES = 200
 MAX_COLUMNS = 30
 MAX_SORT_KEYS = 3
@@ -26,8 +29,8 @@ FieldName = Annotated[
         max_length=130,
         pattern=r"^[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?$",
         description="An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, "
-        "`os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`) or "
-        "`attr:<code>` (see `GET /classes/{code}/filter-fields`)",
+        "`os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`), "
+        "`attr:<code>` or `identifier:<kind>` (see `GET /classes/{code}/filter-fields`)",
     ),
 ]
 
@@ -89,7 +92,48 @@ class NotGroup(BaseModel):
     not_: Condition = Field(alias="not")
 
 
-type Condition = FieldTest | AndGroup | OrGroup | NotGroup
+Code = Annotated[str, Field(min_length=1, max_length=100, pattern=r"^[a-z][a-z0-9_]*$")]
+
+
+class LinkCount(BaseModel):
+    """How many relationships the item must have: `{"op": "ge", "value": 2}`; `{"op": "eq", "value": 0}` for none."""
+
+    model_config = ConfigDict(extra="forbid")
+    op: Literal["eq", "ne", "lt", "le", "gt", "ge"]
+    value: StrictInt = Field(ge=0, le=MAX_COUNT)
+
+
+class LinkTest(BaseModel):
+    """True when the item has relationships of a type whose item at the other end matches `where` and whose own
+    attributes match `link`: `{"rel": "runs_on", "direction": "in", "where": {...}}`. Without `count`: at least one.
+    Link tests nest 3 levels deep at most."""
+
+    model_config = ConfigDict(extra="forbid")
+    rel: Code = Field(description="The code of a relationship type")
+    direction: Literal["out", "in"] | None = Field(
+        default=None,
+        description="`out`: the item is the source (it `runs_on` something); `in`: the item is the target. Not "
+        "needed for a symmetric type, which looks at both ends",
+    )
+    where: Condition | None = Field(default=None, description="A filter on the item at the other end")
+    link: Condition | None = Field(
+        default=None, description="A filter on the attributes of the relationship (`attr:<code>` and groups only)"
+    )
+    count: LinkCount | None = Field(default=None, description="Compare the number of such relationships")
+
+
+class ContactTest(BaseModel):
+    """True when a person or a team has a role on the item: `{"contact": "owner", "party": "<id>"}`."""
+
+    model_config = ConfigDict(extra="forbid")
+    contact: Code = Field(description="The code of a contact role (`owner`, `support_team`...)")
+    party: uuid.UUID | None = Field(default=None, description="The person or team; without it, any contact")
+    members: StrictBool | None = Field(
+        default=None, description="With a team as `party`: a person of the team who has the role matches too"
+    )
+
+
+type Condition = FieldTest | AndGroup | OrGroup | NotGroup | LinkTest | ContactTest
 
 
 class SortKey(BaseModel):
@@ -98,18 +142,35 @@ class SortKey(BaseModel):
     dir: Literal["asc", "desc"] = "asc"
 
 
-def _shape(node: Condition, groups: int) -> int:
-    """The number of conditions in `node` (groups count); raises when groups nest too deep or a list is too long."""
+_IN_LINK = "a filter on the link tests attributes of the relationship only (attr:<code>)"
+
+
+def _shape(node: Condition, groups: int, links: int = 0) -> int:
+    """The number of conditions in `node` (groups, link tests and their count count, as the JSON objects the database
+    counts); raises when groups or link tests nest too deep or a list is too long."""
     if isinstance(node, FieldTest):
         if node.op == "in" and isinstance(node.value, list) and len(node.value) > MAX_IN_VALUES:
             raise ValueError(f"the value of in is a list of {MAX_IN_VALUES} values at most")
         return 1
+    if isinstance(node, (LinkTest, ContactTest)) and links > MAX_LINK_DEPTH:
+        raise ValueError(_IN_LINK)
+    if isinstance(node, ContactTest):
+        return 1
+    if isinstance(node, LinkTest):
+        if links >= MAX_LINK_DEPTH:
+            raise ValueError(f"link tests may be nested {MAX_LINK_DEPTH} levels deep at most")
+        inner = 1 + (node.count is not None)
+        if node.where is not None:
+            inner += _shape(node.where, groups, links + 1)
+        if node.link is not None:
+            inner += _shape(node.link, groups, MAX_LINK_DEPTH + 1)  # no link or contact test inside `link`
+        return inner
     if groups >= MAX_GROUP_DEPTH:
         raise ValueError(f"groups may be nested {MAX_GROUP_DEPTH} levels deep at most")
     if isinstance(node, NotGroup):
-        return 1 + _shape(node.not_, groups + 1)
+        return 1 + _shape(node.not_, groups + 1, links)
     children = node.and_ if isinstance(node, AndGroup) else node.or_
-    return 1 + sum(_shape(child, groups + 1) for child in children)
+    return 1 + sum(_shape(child, groups + 1, links) for child in children)
 
 
 TEXT_REFUSED = "a text of the query holds a NUL character or a broken Unicode character"

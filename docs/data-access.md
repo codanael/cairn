@@ -325,6 +325,16 @@ when it is selective), a part of the name (the trigram index), groups with
 explain a query by hand: `prepare q(jsonb, int, int) as <the text of
 cmdb.filter_sql>;` then `explain (analyze) execute q('<query>', 50, 0);`.
 
+Link tests, contact tests and identifier fields (migration 0057, ADR 0053)
+are `exists` subqueries (or a `count(*)` compared with a number) on
+`cmdb.ci_rel`, `party.ci_contact` and `cmdb.ci_identifier`. PostgreSQL turns
+nested link tests into semi-joins from the inside out: a 3-level test
+("servers that run an application owned by a team") starts from the
+contacts (`ci_contact_party`) and walks up through `ci_rel_in`. On the large
+seed a page takes about 1 to 15 milliseconds on PostgreSQL 16, as the owner
+and as a scoped caller; `tests/test_filter_links.py` keeps each page under
+5 seconds and writes its plans to `CAIRN_SEARCH_EXPLAIN` too.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
