@@ -14201,10 +14201,10 @@
             "anyOf": [
               {
                 "items": {
-                  "description": "An item field (`name`, `class`, `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, `end_of_support`, `eol_status`, `created_at`, `updated_at`, `last_seen_at`, `id`), `attr:<code>` or `identifier:<kind>` (see `GET /classes/{code}/filter-fields`)",
-                  "maxLength": 130,
+                  "description": "A field (see `FieldName`), `contact:<role>` (the names of the people and teams with that role, joined by `; `) or `rel:<type>:out` / `rel:<type>:in` (the names of the linked items, at most 20, then `and N more`). The last two are columns only: not fields of a filter or a sort",
+                  "maxLength": 200,
                   "minLength": 1,
-                  "pattern": "^[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?$",
+                  "pattern": "^([a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?|rel:[a-z][a-z0-9_]*:(out|in))$",
                   "type": "string"
                 },
                 "maxItems": 30,
@@ -14215,7 +14215,7 @@
                 "type": "null"
               }
             ],
-            "description": "The fields to show, in order. Default: name, class, lifecycle, organization, criticality, eol_status",
+            "description": "The fields to show, in order (also `contact:<role>` and `rel:<type>:<direction>`). Default: name, class, lifecycle, organization, criticality, eol_status",
             "title": "Columns"
           },
           "include_obsolete": {
@@ -21837,6 +21837,127 @@
         "tags": [
           "cmdb"
         ]
+      }
+    },
+    "/exports/cis": {
+      "post": {
+        "description": "The items that match a query, with its columns and its sort order, as a CSV or an Excel file, among the items\nyou may read (ADR 0054). The same statement as `POST /search/cis`, without paging; at most 100,000 items. Columns\n`organization` (a path from the first organization you see), `product_model` and `os_model`\n(`manufacturer/model[/version]`) and `identifier:<kind>` (values joined by `; `) are written as the CSV import\nreads them. Every role that reads may export; the log of API calls keeps who exported and when (not the content).\nAt most 2 exports run at once in one API process.",
+        "operationId": "export_cis",
+        "parameters": [
+          {
+            "description": "csv (default) or xlsx (Excel)",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "csv",
+              "description": "csv (default) or xlsx (Excel)",
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "description": "CSV only: comma (default) or semicolon (Excel in French); with semicolon, numbers use a decimal comma",
+            "in": "query",
+            "name": "separator",
+            "required": false,
+            "schema": {
+              "default": "comma",
+              "description": "CSV only: comma (default) or semicolon (Excel in French); with semicolon, numbers use a decimal comma",
+              "enum": [
+                "comma",
+                "semicolon"
+              ],
+              "title": "Separator",
+              "type": "string"
+            }
+          },
+          {
+            "description": "codes (default): the column names of the CSV import, so a file can be imported again; labels: the labels people read",
+            "in": "query",
+            "name": "headers",
+            "required": false,
+            "schema": {
+              "default": "codes",
+              "description": "codes (default): the column names of the CSV import, so a file can be imported again; labels: the labels people read",
+              "enum": [
+                "codes",
+                "labels"
+              ],
+              "title": "Headers",
+              "type": "string"
+            }
+          },
+          {
+            "description": "CSV only: true leaves cells that start with =, +, - or @ as they are (for scripts); by default they get a leading ' so a spreadsheet does not run them as formulas",
+            "in": "query",
+            "name": "raw",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "CSV only: true leaves cells that start with =, +, - or @ as they are (for scripts); by default they get a leading ' so a spreadsheet does not run them as formulas",
+              "title": "Raw",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryOnly"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file, written as the rows come (no Content-Length). CSV: UTF-8 with a byte order mark, lines end in CRLF. Excel: one sheet named Items"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "description": "The query is not valid (see `POST /search/cis`), or it finds more than 100,000 items: add a condition"
+          },
+          "429": {
+            "description": "2 exports run already: try again in a moment"
+          },
+          "503": {
+            "description": "The export takes too long: add a class or a condition"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Export Cis",
+        "tags": [
+          "cmdb"
+        ],
+        "x-cairn-logged-read": true
       }
     },
     "/feeds": {

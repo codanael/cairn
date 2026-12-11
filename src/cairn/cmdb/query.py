@@ -45,6 +45,18 @@ FieldName = Annotated[
     ),
 ]
 
+ColumnName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=200,
+        pattern=r"^([a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?|rel:[a-z][a-z0-9_]*:(out|in))$",
+        description="A field (see `FieldName`), `contact:<role>` (the names of the people and teams with that role, "
+        "joined by `; `) or `rel:<type>:out` / `rel:<type>:in` (the names of the linked items, at most 20, then "
+        "`and N more`). The last two are columns only: not fields of a filter or a sort",
+    ),
+]
+
 Operator = Literal[
     "eq",
     "ne",
@@ -225,12 +237,12 @@ class SearchQuery(BaseModel):
         "name, of a text or number value of its attributes, or of one of its identifiers. Case is ignored; `%` and "
         "`_` are plain characters. A blank text finds every item",
     )
-    columns: list[FieldName] | None = Field(
+    columns: list[ColumnName] | None = Field(
         default=None,
         min_length=1,
         max_length=MAX_COLUMNS,
-        description="The fields to show, in order. Default: name, class, lifecycle, organization, criticality, "
-        "eol_status",
+        description="The fields to show, in order (also `contact:<role>` and `rel:<type>:<direction>`). Default: "
+        "name, class, lifecycle, organization, criticality, eol_status",
     )
     sort: list[SortKey] | None = Field(
         default=None, max_length=MAX_SORT_KEYS, description="Up to 3 sort keys; empty values last. Default: name"

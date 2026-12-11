@@ -32,9 +32,11 @@ __all__ = [
     "Authenticator",
     "HttpGet",
     "READ_ONLY_POST",
+    "LOGGED_READ_POST",
     "Identity",
     "authenticate",
     "is_read_only",
+    "reads_only",
     "identity",
     "public_router",
     "router",
@@ -53,10 +55,22 @@ READ_ONLY_POST: dict[str, object] = {_READ_ONLY_KEY: True}
 it, and the log of API calls leaves it out unless it is refused."""
 
 
+_LOGGED_READ_KEY = "x-cairn-logged-read"
+LOGGED_READ_POST: dict[str, object] = {_LOGGED_READ_KEY: True}
+"""The `openapi_extra` of a POST that only reads but stays in the log of API calls (an export, design section 3.1):
+every role that reads may call it, and the log keeps who called it and when."""
+
+
 def is_read_only(route: object) -> bool:
     """True for the route of a POST marked with `READ_ONLY_POST`."""
     extra = getattr(route, "openapi_extra", None)
     return isinstance(extra, dict) and extra.get(_READ_ONLY_KEY) is True
+
+
+def reads_only(route: object) -> bool:
+    """True for the route of a POST that only reads: marked with `READ_ONLY_POST` or `LOGGED_READ_POST`."""
+    extra = getattr(route, "openapi_extra", None)
+    return is_read_only(route) or (isinstance(extra, dict) and extra.get(_LOGGED_READ_KEY) is True)
 
 
 SIGN_IN_RESPONSES: dict[int | str, dict[str, object]] = {
@@ -197,7 +211,7 @@ async def authenticate(request: Request, who: Annotated[Identity, Depends(sign_i
         return who
     if not who.roles:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "you have no role in Cairn")
-    reads = request.method in _READ_METHODS or is_read_only(request.scope.get("route"))
+    reads = request.method in _READ_METHODS or reads_only(request.scope.get("route"))
     if not reads and not who.roles & WRITER_ROLES:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "your roles do not allow changes")
     return who

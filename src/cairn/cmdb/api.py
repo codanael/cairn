@@ -5,18 +5,20 @@ Other modules import only this file. Validation of attributes and of class pairs
 """
 
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
 
-from cairn.auth.api import READ_ONLY_POST, identity
-from cairn.cmdb import csv_rows, store
+from cairn.auth.api import LOGGED_READ_POST, READ_ONLY_POST, identity
+from cairn.cmdb import csv_rows, export, store
 from cairn.cmdb import query as query_format
 
 router = APIRouter(tags=["cmdb"])
@@ -3472,6 +3474,149 @@ def _as_list(value: object) -> list[object]:
     if not isinstance(value, list):
         raise TypeError("expected a JSON array")
     return value
+
+
+# --- Export to CSV and Excel (roadmap 6.2, ADR 0054) -----------------------------------------------------------------
+
+EXPORT_MAX_ROWS = 100_000
+EXPORTS_AT_ONCE = 2  # per API process; a third export is answered 429
+EXPORT_SEND_SECONDS = 15 * 60  # the file must reach the reader within this time, else the download stops
+_EXPORT_TOO_SLOW = "this export takes too long; add a class or a condition"
+_EXPORT_RESPONSES: dict[int | str, dict[str, object]] = {
+    200: {
+        "description": "The file, written as the rows come (no Content-Length). CSV: UTF-8 with a byte order mark, "
+        "lines end in CRLF. Excel: one sheet named Items",
+        "content": {
+            "text/csv": {"schema": {"type": "string"}},
+            export.XLSX_TYPE: {"schema": {"type": "string", "format": "binary"}},
+        },
+    },
+    422: {
+        "description": f"The query is not valid (see `POST /search/cis`), or it finds more than "
+        f"{EXPORT_MAX_ROWS:,} items: add a condition"
+    },
+    429: {"description": f"{EXPORTS_AT_ONCE} exports run already: try again in a moment"},
+    503: {"description": "The export takes too long: add a class or a condition"},
+}
+
+
+def _export_slots(request: Request) -> export.ExportSlots:
+    slots = getattr(request.app.state, "export_slots", None)
+    if not isinstance(slots, export.ExportSlots):
+        slots = export.ExportSlots(EXPORTS_AT_ONCE)
+        request.app.state.export_slots = slots
+    return slots
+
+
+@router.post(
+    "/exports/cis",
+    operation_id="export_cis",
+    responses=_EXPORT_RESPONSES,
+    response_class=StreamingResponse,
+    openapi_extra=dict(LOGGED_READ_POST),
+)
+async def export_cis(
+    body: QueryOnly,
+    request: Request,
+    file_format: Annotated[
+        Literal["csv", "xlsx"], Query(alias="format", description="csv (default) or xlsx (Excel)")
+    ] = "csv",
+    separator: Annotated[
+        Literal["comma", "semicolon"],
+        Query(
+            description="CSV only: comma (default) or semicolon (Excel in French); with semicolon, numbers use a "
+            "decimal comma"
+        ),
+    ] = "comma",
+    headers: Annotated[
+        Literal["codes", "labels"],
+        Query(
+            description="codes (default): the column names of the CSV import, so a file can be imported again; "
+            "labels: the labels people read"
+        ),
+    ] = "codes",
+    raw: Annotated[
+        bool,
+        Query(
+            description="CSV only: true leaves cells that start with =, +, - or @ as they are (for scripts); by "
+            "default they get a leading ' so a spreadsheet does not run them as formulas"
+        ),
+    ] = False,
+) -> StreamingResponse:
+    """The items that match a query, with its columns and its sort order, as a CSV or an Excel file, among the items
+    you may read (ADR 0054). The same statement as `POST /search/cis`, without paging; at most 100,000 items. Columns
+    `organization` (a path from the first organization you see), `product_model` and `os_model`
+    (`manufacturer/model[/version]`) and `identifier:<kind>` (values joined by `; `) are written as the CSV import
+    reads them. Every role that reads may export; the log of API calls keeps who exported and when (not the content).
+    At most 2 exports run at once in one API process."""
+    options = export.Options(file_format, separator == "semicolon", headers == "labels", raw)
+    params = {"query": _query_param(body.query), "max": EXPORT_MAX_ROWS}
+    limit = store.TimeLimit(request.app.state.settings.export_timeout_ms, _EXPORT_TOO_SLOW)
+    slots = _export_slots(request)
+    if not slots.take():
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"{EXPORTS_AT_ONCE} exports run already: try again in a moment",
+            headers={"Retry-After": "10"},
+        )
+    # The transaction stays open while the file is written: it ends with the last row, or when the reader goes away.
+    stack = AsyncExitStack()
+    try:
+        s = await stack.enter_async_context(store.session(request, time_limit=limit))
+        rows = s.stream("export cis", store.SEARCH_ROWS, params)
+        stack.push_async_callback(rows.aclose)
+        first = await anext(rows)  # the whole statement runs here: a bad query, too many items or too slow is an error
+        columns = export.ExportHeader.model_validate(first[0]).columns
+    except BaseException as exc:
+        slots.give()
+        await stack.__aexit__(type(exc), exc, exc.__traceback__)  # rolls back; a database error becomes its answer
+        raise
+    rest = first[1:]
+    finished = False
+
+    async def finish(exc: BaseException | None) -> None:
+        """End the transaction (commit after the last row, else roll back) and give the slot back, once."""
+        nonlocal finished
+        if finished:
+            return
+        finished = True
+        try:
+            if exc is None:
+                await stack.aclose()
+            else:
+                await stack.__aexit__(type(exc), exc, exc.__traceback__)
+        finally:
+            slots.give()
+
+    async def blocks() -> AsyncIterator[list[object]]:
+        if rest:
+            yield rest
+        async for block in rows:
+            yield block
+
+    async def body_chunks() -> AsyncIterator[bytes]:
+        try:
+            async for chunk in export.write(columns, blocks(), options):
+                yield chunk
+        except BaseException as exc:
+            # The response has started: the error stops the file, so the reader sees a broken download.
+            await finish(exc)
+            raise
+        await finish(None)
+
+    extension: Literal["csv", "xlsx"] = file_format
+    name = export.file_name(body.query.class_, extension, datetime.now(UTC).date())
+    return export.FileResponse(
+        body_chunks(),
+        lambda: finish(export.ReaderGone()),
+        media_type=export.XLSX_TYPE if file_format == "xlsx" else export.CSV_TYPE,
+        seconds=EXPORT_SEND_SECONDS,
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 # --- For other modules: the transaction and change set of a request (docs/data-access.md rule 11) --------------------

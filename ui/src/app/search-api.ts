@@ -1,6 +1,15 @@
 import { Injectable } from '@angular/core';
-import { FilterField, Metamodel, QueryCheck, SearchPage, SearchQuery, checkQuery, filterFields, getMetamodel, searchCis } from './api';
+import { ExportCisData, FilterField, Metamodel, QueryCheck, SearchPage, SearchQuery, checkQuery, exportCis, filterFields, getMetamodel, searchCis } from './api';
 import { unwrap } from './api.service';
+
+/** The options of an export: format, separator and headers (see `POST /exports/cis`). */
+export type ExportOptions = NonNullable<ExportCisData['query']>;
+
+/** A file to save, and its name. */
+export interface ExportedFile {
+  blob: Blob;
+  name: string;
+}
 
 /**
  * The calls of the search page (roadmap 6.1, ADR 0052), apart from ApiService so that their code stays in the chunk of
@@ -21,6 +30,21 @@ export class SearchApi {
   /** The fields a query on a class may use, with their operators and values. */
   fields(classCode: string): Promise<FilterField[]> {
     return unwrap(() => filterFields({ path: { code: classCode } }));
+  }
+
+  /**
+   * The items that match a query as a file (CSV or Excel), among those the user may read, with the file name the
+   * server gives. Through the generated `exportCis` (tests/test_ui_checks.py: no raw call of the client), so the same
+   * sign-in handling (the bearer token, a 401) and the same errors through `unwrap`.
+   */
+  async exportFile(query: SearchQuery, options: ExportOptions): Promise<ExportedFile> {
+    let name = '';
+    const blob = await unwrap(async () => {
+      const reply = await exportCis({ body: { query }, query: options, parseAs: 'blob' });
+      name = /filename="([^"]+)"/.exec(reply.response?.headers.get('Content-Disposition') ?? '')?.[1] ?? '';
+      return reply;
+    });
+    return { blob, name: name || `cairn-items.${options.format ?? 'csv'}` };
   }
 
   /** The classes, relationship types and rules: they give the ways an item can be linked. */
