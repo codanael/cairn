@@ -291,3 +291,70 @@ def test_the_reads_of_the_screens_are_fast_on_the_large_seed(postgres: Postgres)
             conn.execute(sql, params).fetchall()
             times[name] = time.perf_counter() - started
     assert all(t < 2.0 for t in times.values()), times
+
+
+# --- The log of API calls keeps what an export asks for, and nothing a client sends -----------------------------------
+
+
+def test_only_the_handler_asks_the_log_of_api_calls_to_keep_a_call_whatever_its_method() -> None:
+    """`keep_in_api_log` is set by the code of a handler (every export calls it through `export_file`): a GET and a
+    POST marked `READ_ONLY_POST` are kept, also when the handler then refuses (404). A client cannot ask for it (a
+    header, a query parameter or a body with the same name) and cannot hide a call that asked for it."""
+    from fastapi import HTTPException, Request
+
+    from cairn.audit.log import ApiCall, ApiLogMiddleware
+    from cairn.auth.api import READ_ONLY_POST, keep_in_api_log
+
+    class Kept:
+        def __init__(self) -> None:
+            self.calls: list[ApiCall] = []
+
+        def record(self, call: ApiCall) -> None:
+            self.calls.append(call)
+
+    app = FastAPI()
+    kept = Kept()
+    app.state.api_log = kept
+    app.state.settings = Settings(database_url="postgresql://unused")
+
+    @app.get("/files/{name}")
+    async def export_by_url(name: str, request: Request) -> dict[str, str]:
+        keep_in_api_log(request)
+        if name == "gone":
+            raise HTTPException(404, "not found")
+        return {"name": name}
+
+    @app.post("/files/export", openapi_extra=dict(READ_ONLY_POST))
+    async def export_by_body(request: Request) -> dict[str, str]:
+        keep_in_api_log(request)
+        return {}
+
+    @app.get("/reads/{name}")
+    async def plain_read(name: str) -> dict[str, str]:
+        return {"name": name}
+
+    @app.post("/reads/search", openapi_extra=dict(READ_ONLY_POST))
+    async def plain_search() -> dict[str, str]:
+        return {}
+
+    app.add_middleware(ApiLogMiddleware)
+
+    async def scenario() -> None:
+        asked = {"keep_in_api_log": "true", "x-keep-in-api-log": "true"}
+        ask = "?keep_in_api_log=true&state.keep_in_api_log=true"
+        assert (await call(app, "GET", f"/reads/a{ask}", headers=asked)).status == 200
+        assert (await call(app, "POST", f"/reads/search{ask}", headers=asked, body=asked)).status == 200
+        assert kept.calls == [], "a client asked the log to keep a read"
+        assert (await call(app, "GET", "/files/a")).status == 200
+        assert (await call(app, "GET", "/files/gone")).status == 404
+        assert (await call(app, "POST", "/files/export", body={})).status == 200
+        hide = {"keep_in_api_log": "false"}
+        assert (await call(app, "GET", "/files/b?keep_in_api_log=false", headers=hide)).status == 200
+
+    asyncio.run(scenario())
+    assert [(c.method, c.route, c.status, c.path_params) for c in kept.calls] == [
+        ("GET", "/files/{name}", 200, {"name": "a"}),
+        ("GET", "/files/{name}", 404, {"name": "gone"}),
+        ("POST", "/files/export", 200, {}),
+        ("GET", "/files/{name}", 200, {"name": "b"}),
+    ]

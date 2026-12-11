@@ -93,9 +93,9 @@ _KEEP_KEY = "keep_in_api_log"
 
 
 def keep_in_api_log(request: Request) -> None:
-    """Ask the log of API calls to keep this call, also when it is a GET that is not marked `LOGGED_GET`: every file
-    export does (ADR 0054: the log keeps who exported what, and when). Its path parameters go to the log, never the
-    content."""
+    """Ask the log of API calls to keep this call, whatever its method, also a GET that is not marked `LOGGED_GET` or
+    a POST marked `READ_ONLY_POST`: every file export does (ADR 0054: the log keeps who exported what, and when). Its
+    path parameters go to the log, never the content. Only server code calls this; the client cannot set it."""
     setattr(request.state, _KEEP_KEY, True)
 
 

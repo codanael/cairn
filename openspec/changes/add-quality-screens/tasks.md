@@ -8,5 +8,4 @@
   the page of a rule, the rule editor, the section of the item page
   (`ui/src/app/quality.spec.ts`)
 - [x] End-to-end tests (`tests/test_e2e_quality.py`)
-- [x] Roadmap, data access, ADR 0056 (step 8), the plan of the end-to-end
-  tests
+- [x] Roadmap, data access, ADR 0056 (step 8)

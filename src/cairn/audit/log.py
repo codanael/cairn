@@ -13,8 +13,9 @@ per `LOSS_LOG_SECONDS`). Calls still in the queue when the process stops are wri
 `STOP_SECONDS` (not when the database was never reached).
 
 A POST that only reads (a search sent as a body, `READ_ONLY_POST` of `cairn.auth.api`) is a read: it is not noted. A
-GET marked `LOGGED_GET` (an export by URL, ADR 0055) is noted like a write, and so is every GET that writes a file
-(an export: the request asks for it with `keep_in_api_log`, such as the error list of a data quality rule).
+GET marked `LOGGED_GET` (an export by URL, ADR 0055) is noted like a write, and so is every call that writes a file,
+whatever its method (an export: the handler asks for it with `keep_in_api_log`, such as the error list of a data
+quality rule). Only the code of the handler can ask: nothing the client sends sets it.
 
 What is kept: time, method, route template, path parameters, status, actor, subject, roles, origin, client id,
 request id, trace id, duration and the change set. Never the body, the token, other headers or the query string.
@@ -270,7 +271,8 @@ class ApiLogMiddleware:
                 and _routed(scope, method, status)
                 and (
                     (method in WRITE_METHODS and not is_read_only(scope.get("route")))
-                    or (method == "GET" and (is_logged_get(scope.get("route")) or kept_in_api_log(state)))
+                    or (method == "GET" and is_logged_get(scope.get("route")))
+                    or kept_in_api_log(state)
                     or status in REFUSED
                 )
             ):
