@@ -15,6 +15,7 @@ import { CiSoftwarePanel } from './ci-software';
 import { CiVulnerabilitiesPanel } from './ci-vulnerabilities';
 import { CiFixesPanel } from './ci-fixes';
 import { AppComponentsPanel } from './app-components';
+import { RecordLinksPanel } from './record-links';
 import { RelAdd } from './rel-add';
 import { RelEdit } from './rel-attributes';
 import { GroupMembers } from './group-members';
@@ -64,7 +65,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, AppComponentsPanel, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, AppComponentsPanel, RecordLinksPanel, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -372,6 +373,13 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         }
       }
 
+      @if (hasRecordLinks(c.class)) {
+        <!-- A chunk of its own: only the pages of applications, components, instances and workloads need it. -->
+        @defer (on immediate) {
+          <app-record-links [ciId]="c.id" [isApplication]="isUnder(c.class, 'application')" />
+        }
+      }
+
       <h2>History</h2>
       @switch (history().state) {
         @case ('loading') {
@@ -491,6 +499,11 @@ export class CiDetail {
 
   protected isUnder(code: string, ancestor: string): boolean {
     return classUnder(this.classParents(), code, ancestor);
+  }
+
+  /** The classes whose page lists the linked records of the delivery tools (ADR 0050). */
+  protected hasRecordLinks(code: string): boolean {
+    return ['application', 'component', 'application_instance', 'openshift_workload'].some((c) => this.isUnder(code, c));
   }
 
   protected classLabel(code: string): string {

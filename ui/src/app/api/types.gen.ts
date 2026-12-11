@@ -3846,6 +3846,108 @@ export type LifecycleTransitionsIn = {
 };
 
 /**
+ * LinkChange
+ */
+export type LinkChange = {
+    /**
+     * Actor
+     */
+    actor: string | null;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Key
+     */
+    key: string | null;
+    /**
+     * Kind
+     */
+    kind: 'link' | 'refusal';
+    /**
+     * Op
+     *
+     * Added, changed or removed
+     */
+    op: 'I' | 'U' | 'D';
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Record Id
+     */
+    record_id: number;
+    /**
+     * Record Type
+     */
+    record_type: string | null;
+    /**
+     * Role Label
+     *
+     * For a link: its role
+     */
+    role_label: string | null;
+    /**
+     * Source Label
+     */
+    source_label: string | null;
+    /**
+     * Ticket
+     */
+    ticket: string | null;
+};
+
+/**
+ * LinkRefusal
+ */
+export type LinkRefusal = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Record Id
+     */
+    record_id: number;
+    /**
+     * Record Type
+     */
+    record_type: string;
+    /**
+     * Refused At
+     */
+    refused_at: string;
+    /**
+     * Refused By
+     */
+    refused_by: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+};
+
+/**
+ * LinkRole
+ */
+export type LinkRole = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
  * LocationNode
  *
  * One place of the location tree (ADR 0019).
@@ -6299,6 +6401,204 @@ export type ReconRulesIn = {
 };
 
 /**
+ * RecordLink
+ */
+export type RecordLink = {
+    /**
+     * Evidence
+     *
+     * For `suggestion`, `rule` and `chain`: what matched
+     */
+    evidence: {
+        [key: string]: JsonValue;
+    } | null;
+    /**
+     * The item the record is linked to
+     */
+    item: ItemRef;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Linked At
+     */
+    linked_at: string;
+    /**
+     * Linked By
+     */
+    linked_by: string;
+    /**
+     * Method
+     *
+     * How the link was made
+     */
+    method: 'manual' | 'suggestion' | 'rule' | 'chain';
+    /**
+     * Own
+     *
+     * The link is on this item; false: on one of its components or instances
+     */
+    own: boolean;
+    /**
+     * Null when you may not read the records of the source
+     */
+    record: RecordSeen | null;
+    /**
+     * Record Id
+     */
+    record_id: number;
+    /**
+     * Record Type
+     */
+    record_type: string;
+    /**
+     * Role
+     *
+     * A code of the list `record_link_role`
+     */
+    role: string;
+    /**
+     * Role Label
+     */
+    role_label: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+};
+
+/**
+ * RecordLinkRef
+ */
+export type RecordLinkRef = {
+    /**
+     * Null when the item is deleted for good
+     */
+    item: ItemRef | null;
+    /**
+     * Method
+     */
+    method: 'manual' | 'suggestion' | 'rule' | 'chain';
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Role Label
+     */
+    role_label: string;
+};
+
+/**
+ * RecordLinks
+ */
+export type RecordLinks = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * History
+     *
+     * The last 50 changes of the links of this item, newest first
+     */
+    history: Array<LinkChange>;
+    /**
+     * Links
+     *
+     * By source; on an application also, read only, the links of its components and instances
+     */
+    links: Array<RecordLink>;
+    /**
+     * May Change
+     *
+     * You may link and unlink records of this item
+     */
+    may_change: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Refusals
+     *
+     * Links a person said are wrong
+     */
+    refusals: Array<LinkRefusal>;
+    /**
+     * Roles
+     *
+     * The roles a new link may take
+     */
+    roles: Array<LinkRole>;
+};
+
+/**
+ * RecordLinksIn
+ */
+export type RecordLinksIn = {
+    /**
+     * Record Ids
+     *
+     * The records
+     */
+    record_ids: Array<number>;
+    /**
+     * Role
+     *
+     * A code of the list `record_link_role`
+     */
+    role: string;
+};
+
+/**
+ * RecordSeen
+ *
+ * A record as its source last gave it. Only for those who may read the records of its source.
+ */
+export type RecordSeen = {
+    /**
+     * Gone
+     *
+     * The source no longer sends it: marked gone, missing in as many full runs as the source allows, or not seen for longer than the source's `stale_after_hours`
+     */
+    gone: boolean;
+    /**
+     * Last Seen At
+     */
+    last_seen_at: string;
+    /**
+     * Name
+     *
+     * The name the mapping gave it, if any
+     */
+    name: string | null;
+    /**
+     * Summary
+     *
+     * Up to 12 text, number and true/false fields of the record, by key; null when you may not read its payload
+     */
+    summary: {
+        [key: string]: JsonValue;
+    } | null;
+    /**
+     * Url
+     *
+     * The address of the record in its tool (http or https); null when it has none, or when you may not read its payload
+     */
+    url: string | null;
+};
+
+/**
  * RelAttributeIn
  *
  * A new attribute of a relationship type (ADR 0025). Its code is final.
@@ -8104,6 +8404,77 @@ export type SourcePatch = {
      * Subject
      */
     subject?: string | null;
+};
+
+/**
+ * SourceRecordItem
+ */
+export type SourceRecordItem = {
+    /**
+     * Decision
+     *
+     * The decision of the review, if any
+     */
+    decision: 'link' | 'create' | 'ignore' | null;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * The item the reconciliation linked it to, when you may read it
+     */
+    item: ItemRef | null;
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Links
+     *
+     * The items it is linked to that you may read
+     */
+    links: Array<RecordLinkRef>;
+    record: RecordSeen | null;
+    /**
+     * Record Type
+     */
+    record_type: string;
+    /**
+     * Source
+     */
+    source: string;
+    /**
+     * Source Label
+     */
+    source_label: string;
+};
+
+/**
+ * SourceRecordPage
+ */
+export type SourceRecordPage = {
+    /**
+     * Items
+     *
+     * By source, type and key
+     */
+    items: Array<SourceRecordItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Source
+     */
+    source: string | null;
 };
 
 /**
@@ -10568,6 +10939,277 @@ export type ImpactResponses = {
 };
 
 export type ImpactResponse = ImpactResponses[keyof ImpactResponses];
+
+export type CiRecordLinksData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/record-links';
+};
+
+export type CiRecordLinksErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such CI
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiRecordLinksError = CiRecordLinksErrors[keyof CiRecordLinksErrors];
+
+export type CiRecordLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecordLinks;
+};
+
+export type CiRecordLinksResponse = CiRecordLinksResponses[keyof CiRecordLinksResponses];
+
+export type AddRecordLinksData = {
+    body: RecordLinksIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/record-links';
+};
+
+export type AddRecordLinksErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write scope do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such item that you may read, or no such link
+     */
+    404: unknown;
+    /**
+     * An unknown record or role, a deleted item, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddRecordLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecordLinks;
+};
+
+export type AddRecordLinksResponse = AddRecordLinksResponses[keyof AddRecordLinksResponses];
+
+export type RemoveRecordLinkData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+        /**
+         * Record Id
+         */
+        record_id: number;
+    };
+    query?: {
+        /**
+         * Wrong
+         *
+         * The link is wrong: also refuse it, so that no suggestion offers it again
+         */
+        wrong?: boolean;
+    };
+    url: '/cis/{ci_id}/record-links/{record_id}';
+};
+
+export type RemoveRecordLinkErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write scope do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such item that you may read, or no such link
+     */
+    404: unknown;
+    /**
+     * An unknown record or role, a deleted item, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveRecordLinkResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecordLinks;
+};
+
+export type RemoveRecordLinkResponse = RemoveRecordLinkResponses[keyof RemoveRecordLinkResponses];
+
+export type RemoveLinkRefusalData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+        /**
+         * Record Id
+         */
+        record_id: number;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/record-refusals/{record_id}';
+};
+
+export type RemoveLinkRefusalErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write scope do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such item that you may read, or no such link
+     */
+    404: unknown;
+    /**
+     * An unknown record or role, a deleted item, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveLinkRefusalResponses = {
+    /**
+     * Successful Response
+     */
+    200: RecordLinks;
+};
+
+export type RemoveLinkRefusalResponse = RemoveLinkRefusalResponses[keyof RemoveLinkRefusalResponses];
 
 export type CiRelationshipsData = {
     body?: never;
@@ -16698,6 +17340,74 @@ export type SoftwareVersionsResponses = {
 };
 
 export type SoftwareVersionsResponse = SoftwareVersionsResponses[keyof SoftwareVersionsResponses];
+
+export type ListSourceRecordsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Source
+         *
+         * Only the records of this source (its code)
+         */
+        source?: string | null;
+        /**
+         * Q
+         *
+         * A part of the key, of the name or of the URL
+         */
+        q?: string | null;
+        /**
+         * Filter
+         *
+         * `to_link`: records with no item and not ignored; `ignored`: records a person ignored
+         */
+        filter?: 'all' | 'to_link' | 'ignored';
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/source-records';
+};
+
+export type ListSourceRecordsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such source, or no such run of it that you may read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListSourceRecordsError = ListSourceRecordsErrors[keyof ListSourceRecordsErrors];
+
+export type ListSourceRecordsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SourceRecordPage;
+};
+
+export type ListSourceRecordsResponse = ListSourceRecordsResponses[keyof ListSourceRecordsResponses];
 
 export type ListSourcesData = {
     body?: never;
