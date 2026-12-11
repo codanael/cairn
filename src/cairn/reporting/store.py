@@ -1,9 +1,11 @@
-"""SQL access of the reporting module (schema `reporting`, migrations 0060 to 0062): one named statement per operation.
+"""SQL access of the reporting module (schema `reporting`, migrations 0060 to 0062 and 0065): one named statement per
+operation.
 
 The logic lives in the database functions. They run as the caller, inside the session of `cairn.cmdb.api.session`, so
 row level security and the rights checks of the triggers apply; they run the engine only through the functions the
-cmdb module publishes (`cmdb.search_json`, `cmdb.search_rows`, `cmdb.filter_check`). `me` is the Keycloak subject of
-the caller (null with sign-in off). Each statement returns one JSON document, but the rows of an export.
+cmdb module publishes (`cmdb.search_json`, `cmdb.search_rows`, `cmdb.filter_check`, `cmdb.search_groups`,
+`cmdb.search_count`). `me` is the Keycloak subject of the caller (null with sign-in off). Each statement returns one
+JSON document, but the rows of an export.
 """
 
 # `{total, limit, offset, items}`: the searches the caller sees, favourites first.
@@ -103,3 +105,14 @@ select r from reporting.quality_finding_rows(%(code)s, {_ORGS}, %(max)s::int) r
 
 # `{ci_id, items}`: the rules an item breaks, among the findings the caller reads; null when they may not read it.
 CI_QUALITY = "select reporting.ci_quality_json(%(ci)s::uuid)"
+
+# --- Dashboards (migration 0065, ADR 0059) ---------------------------------------------------------------------------
+
+# `{total, limit, offset, items}`: the dashboards the caller sees, by name.
+DASHBOARDS = "select reporting.dashboards_json(%(me)s, %(limit)s::int, %(offset)s::int)"
+
+# The definition with its widgets; null when the caller may not open it.
+DASHBOARD = "select reporting.dashboard_get(%(code)s, %(me)s)"
+
+# The numbers of every widget, as the caller; null when they may not open it. A widget that fails gives its message.
+DASHBOARD_DATA = "select reporting.dashboard_data_json(%(code)s, %(me)s)"

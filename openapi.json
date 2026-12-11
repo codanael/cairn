@@ -3612,6 +3612,355 @@
         "title": "ContactVersion",
         "type": "object"
       },
+      "Dashboard": {
+        "properties": {
+          "code": {
+            "description": "Its address: `/dashboards/{code}`. Never changes",
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "may_change": {
+            "description": "You may change and delete it (the owner, or an administrator)",
+            "title": "May Change",
+            "type": "boolean"
+          },
+          "mine": {
+            "description": "You made it",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedWith"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With visibility `organization`: shared with them"
+          },
+          "owner_name": {
+            "description": "Who made it",
+            "title": "Owner Name",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "organization",
+              "everyone"
+            ],
+            "title": "Visibility",
+            "type": "string"
+          },
+          "widget_count": {
+            "title": "Widget Count",
+            "type": "integer"
+          },
+          "widgets": {
+            "description": "In order",
+            "items": {
+              "$ref": "#/components/schemas/Widget"
+            },
+            "title": "Widgets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "description",
+          "owner_name",
+          "mine",
+          "may_change",
+          "visibility",
+          "organization",
+          "widget_count",
+          "row_version",
+          "created_at",
+          "updated_at",
+          "updated_by",
+          "widgets"
+        ],
+        "title": "Dashboard",
+        "type": "object"
+      },
+      "DashboardData": {
+        "properties": {
+          "code": {
+            "description": "Its address: `/dashboards/{code}`. Never changes",
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "may_change": {
+            "description": "You may change and delete it (the owner, or an administrator)",
+            "title": "May Change",
+            "type": "boolean"
+          },
+          "mine": {
+            "description": "You made it",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedWith"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With visibility `organization`: shared with them"
+          },
+          "owner_name": {
+            "description": "Who made it",
+            "title": "Owner Name",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "organization",
+              "everyone"
+            ],
+            "title": "Visibility",
+            "type": "string"
+          },
+          "widget_count": {
+            "title": "Widget Count",
+            "type": "integer"
+          },
+          "widgets": {
+            "description": "In order, each with its numbers or its problem",
+            "items": {
+              "$ref": "#/components/schemas/WidgetResult"
+            },
+            "title": "Widgets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "description",
+          "owner_name",
+          "mine",
+          "may_change",
+          "visibility",
+          "organization",
+          "widget_count",
+          "row_version",
+          "created_at",
+          "updated_at",
+          "updated_by",
+          "widgets"
+        ],
+        "title": "DashboardData",
+        "type": "object"
+      },
+      "DashboardList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "DashboardList",
+        "type": "object"
+      },
+      "DashboardSummary": {
+        "properties": {
+          "code": {
+            "description": "Its address: `/dashboards/{code}`. Never changes",
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "may_change": {
+            "description": "You may change and delete it (the owner, or an administrator)",
+            "title": "May Change",
+            "type": "boolean"
+          },
+          "mine": {
+            "description": "You made it",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needs_fix": {
+            "description": "A widget does not run for you: it names what the data model no longer has",
+            "title": "Needs Fix",
+            "type": "boolean"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedWith"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With visibility `organization`: shared with them"
+          },
+          "owner_name": {
+            "description": "Who made it",
+            "title": "Owner Name",
+            "type": "string"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "organization",
+              "everyone"
+            ],
+            "title": "Visibility",
+            "type": "string"
+          },
+          "widget_count": {
+            "title": "Widget Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "description",
+          "owner_name",
+          "mine",
+          "may_change",
+          "visibility",
+          "organization",
+          "widget_count",
+          "row_version",
+          "created_at",
+          "updated_at",
+          "updated_by",
+          "needs_fix"
+        ],
+        "title": "DashboardSummary",
+        "type": "object"
+      },
       "Decision": {
         "description": "A decision of a person on a vulnerability for an item, and what became of it.",
         "properties": {
@@ -12478,6 +12827,64 @@
         "title": "QualitySummary",
         "type": "object"
       },
+      "QualityWidgetRule": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items checked at the last run, among those you may read",
+            "title": "Checked"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of them, the items in error",
+            "title": "Errors"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "broken"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "category",
+          "state",
+          "checked",
+          "errors"
+        ],
+        "title": "QualityWidgetRule",
+        "type": "object"
+      },
       "QueryCheck": {
         "properties": {
           "errors": {
@@ -19007,6 +19414,350 @@
         "title": "VulnerabilityPage",
         "type": "object"
       },
+      "Widget": {
+        "properties": {
+          "definition": {
+            "$ref": "#/components/schemas/JsonValue",
+            "description": "The widget as stored: `title`, `kind`; `query` (as for `POST /search/cis`) or `saved_query` (the code of a saved search); for groups `group_by`, `top` (1 to 20) and `chart` (bars or line); for a list `rows` (1 to 20); for quality `category`"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "count, groups, list or quality",
+            "title": "Kind"
+          },
+          "needs_fix": {
+            "description": "The widget does not run for you",
+            "title": "Needs Fix",
+            "type": "boolean"
+          },
+          "position": {
+            "description": "Its place on the dashboard, from 0",
+            "title": "Position",
+            "type": "integer"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What needs a fix, in words",
+            "title": "Problem"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "position",
+          "title",
+          "kind",
+          "definition",
+          "needs_fix",
+          "problem"
+        ],
+        "title": "Widget",
+        "type": "object"
+      },
+      "WidgetData": {
+        "description": "The numbers of a widget, among the items you may read. A count: `total`. Groups: `total`, `field`, `label`,\n`by`, `top`, `groups`, `other` and `other_groups`. A list: `total`, `columns` and `items` (as `POST /search/cis`).\nQuality: `day` and `rules`.",
+        "properties": {
+          "by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "value",
+                  "month"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: by value, or by month for a date",
+            "title": "By"
+          },
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "List: the columns of the cells",
+            "title": "Columns"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quality: the day (UTC) of the last run; null before it",
+            "title": "Day"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: the field of the groups",
+            "title": "Field"
+          },
+          "groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WidgetGroup"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: the largest first (for months, the latest ones, oldest first)",
+            "title": "Groups"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SearchItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "List: the first items",
+            "title": "Items"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: the label of that field",
+            "title": "Label"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: the items of the other groups",
+            "title": "Other"
+          },
+          "other_groups": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: how many other groups",
+            "title": "Other Groups"
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QualityWidgetRule"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quality: most errors first",
+            "title": "Rules"
+          },
+          "top": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: at most this many groups",
+            "title": "Top"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The items of the query",
+            "title": "Total"
+          }
+        },
+        "title": "WidgetData",
+        "type": "object"
+      },
+      "WidgetGroup": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value: a code, an id (organization, model), `true` or `false`, or a month (YYYY-MM); null for the items with no value",
+            "title": "Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For people; null for the items with no value, or a name you may not read",
+            "title": "Label"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count"
+        ],
+        "title": "WidgetGroup",
+        "type": "object"
+      },
+      "WidgetResult": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WidgetData"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the widget needs a fix"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/JsonValue",
+            "description": "The widget as stored: `title`, `kind`; `query` (as for `POST /search/cis`) or `saved_query` (the code of a saved search); for groups `group_by`, `top` (1 to 20) and `chart` (bars or line); for a list `rows` (1 to 20); for quality `category`"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "count, groups, list or quality",
+            "title": "Kind"
+          },
+          "needs_fix": {
+            "description": "The widget does not run for you",
+            "title": "Needs Fix",
+            "type": "boolean"
+          },
+          "position": {
+            "description": "Its place on the dashboard, from 0",
+            "title": "Position",
+            "type": "integer"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What needs a fix, in words",
+            "title": "Problem"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "position",
+          "title",
+          "kind",
+          "definition",
+          "needs_fix",
+          "problem",
+          "data"
+        ],
+        "title": "WidgetResult",
+        "type": "object"
+      },
       "WriteScope": {
         "properties": {
           "checked": {
@@ -23426,6 +24177,206 @@
         "summary": "List Contact Roles",
         "tags": [
           "party"
+        ]
+      }
+    },
+    "/dashboards": {
+      "get": {
+        "description": "Your dashboards and those shared with you, by name. A dashboard with a widget that does not run for you is\nmarked `needs_fix`.",
+        "operationId": "list_dashboards",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Dashboards",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/dashboards/{code}": {
+      "get": {
+        "description": "The definition of a dashboard: its widgets in order, each with what needs a fix for you.",
+        "operationId": "get_dashboard",
+        "parameters": [
+          {
+            "description": "The code of the dashboard, e.g. `overview`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the dashboard, e.g. `overview`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such dashboard, or one you may not open"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Dashboard",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/dashboards/{code}/data": {
+      "get": {
+        "description": "The numbers of every widget of a dashboard, computed now as you, in one statement: the counts, the groups and\nthe rows of the items you may read. Two people who open the same shared dashboard see different numbers, each\ntheir own. A widget that does not run gives `needs_fix` and its problem; the others still show.",
+        "operationId": "dashboard_data",
+        "parameters": [
+          {
+            "description": "The code of the dashboard, e.g. `overview`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the dashboard, e.g. `overview`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardData"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such dashboard, or one you may not open"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The dashboard takes too long: its queries need a class or a condition"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dashboard Data",
+        "tags": [
+          "reporting"
         ]
       }
     },

@@ -2121,6 +2121,244 @@ export type ContactVersion = {
 };
 
 /**
+ * Dashboard
+ */
+export type Dashboard = {
+    /**
+     * Code
+     *
+     * Its address: `/dashboards/{code}`. Never changes
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * May Change
+     *
+     * You may change and delete it (the owner, or an administrator)
+     */
+    may_change: boolean;
+    /**
+     * Mine
+     *
+     * You made it
+     */
+    mine: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * With visibility `organization`: shared with them
+     */
+    organization: SharedWith | null;
+    /**
+     * Owner Name
+     *
+     * Who made it
+     */
+    owner_name: string;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Visibility
+     */
+    visibility: 'private' | 'organization' | 'everyone';
+    /**
+     * Widget Count
+     */
+    widget_count: number;
+    /**
+     * Widgets
+     *
+     * In order
+     */
+    widgets: Array<Widget>;
+};
+
+/**
+ * DashboardData
+ */
+export type DashboardData = {
+    /**
+     * Code
+     *
+     * Its address: `/dashboards/{code}`. Never changes
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * May Change
+     *
+     * You may change and delete it (the owner, or an administrator)
+     */
+    may_change: boolean;
+    /**
+     * Mine
+     *
+     * You made it
+     */
+    mine: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * With visibility `organization`: shared with them
+     */
+    organization: SharedWith | null;
+    /**
+     * Owner Name
+     *
+     * Who made it
+     */
+    owner_name: string;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Visibility
+     */
+    visibility: 'private' | 'organization' | 'everyone';
+    /**
+     * Widget Count
+     */
+    widget_count: number;
+    /**
+     * Widgets
+     *
+     * In order, each with its numbers or its problem
+     */
+    widgets: Array<WidgetResult>;
+};
+
+/**
+ * DashboardList
+ */
+export type DashboardList = {
+    /**
+     * Items
+     */
+    items: Array<DashboardSummary>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * DashboardSummary
+ */
+export type DashboardSummary = {
+    /**
+     * Code
+     *
+     * Its address: `/dashboards/{code}`. Never changes
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * May Change
+     *
+     * You may change and delete it (the owner, or an administrator)
+     */
+    may_change: boolean;
+    /**
+     * Mine
+     *
+     * You made it
+     */
+    mine: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Needs Fix
+     *
+     * A widget does not run for you: it names what the data model no longer has
+     */
+    needs_fix: boolean;
+    /**
+     * With visibility `organization`: shared with them
+     */
+    organization: SharedWith | null;
+    /**
+     * Owner Name
+     *
+     * Who made it
+     */
+    owner_name: string;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Visibility
+     */
+    visibility: 'private' | 'organization' | 'everyone';
+    /**
+     * Widget Count
+     */
+    widget_count: number;
+};
+
+/**
  * Decision
  *
  * A decision of a person on a vulnerability for an item, and what became of it.
@@ -7340,6 +7578,40 @@ export type QualitySummary = {
 };
 
 /**
+ * QualityWidgetRule
+ */
+export type QualityWidgetRule = {
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Checked
+     *
+     * Items checked at the last run, among those you may read
+     */
+    checked: number | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Errors
+     *
+     * Of them, the items in error
+     */
+    errors: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * State
+     */
+    state: 'ok' | 'broken';
+};
+
+/**
  * QueryCheck
  */
 export type QueryCheck = {
@@ -10994,6 +11266,190 @@ export type VulnerabilityPage = {
 };
 
 /**
+ * Widget
+ */
+export type Widget = {
+    /**
+     * The widget as stored: `title`, `kind`; `query` (as for `POST /search/cis`) or `saved_query` (the code of a saved search); for groups `group_by`, `top` (1 to 20) and `chart` (bars or line); for a list `rows` (1 to 20); for quality `category`
+     */
+    definition: JsonValue;
+    /**
+     * Kind
+     *
+     * count, groups, list or quality
+     */
+    kind: string | null;
+    /**
+     * Needs Fix
+     *
+     * The widget does not run for you
+     */
+    needs_fix: boolean;
+    /**
+     * Position
+     *
+     * Its place on the dashboard, from 0
+     */
+    position: number;
+    /**
+     * Problem
+     *
+     * What needs a fix, in words
+     */
+    problem: string | null;
+    /**
+     * Title
+     */
+    title: string | null;
+};
+
+/**
+ * WidgetData
+ *
+ * The numbers of a widget, among the items you may read. A count: `total`. Groups: `total`, `field`, `label`,
+ * `by`, `top`, `groups`, `other` and `other_groups`. A list: `total`, `columns` and `items` (as `POST /search/cis`).
+ * Quality: `day` and `rules`.
+ */
+export type WidgetData = {
+    /**
+     * By
+     *
+     * Groups: by value, or by month for a date
+     */
+    by?: 'value' | 'month' | null;
+    /**
+     * Columns
+     *
+     * List: the columns of the cells
+     */
+    columns?: Array<string> | null;
+    /**
+     * Day
+     *
+     * Quality: the day (UTC) of the last run; null before it
+     */
+    day?: string | null;
+    /**
+     * Field
+     *
+     * Groups: the field of the groups
+     */
+    field?: string | null;
+    /**
+     * Groups
+     *
+     * Groups: the largest first (for months, the latest ones, oldest first)
+     */
+    groups?: Array<WidgetGroup> | null;
+    /**
+     * Items
+     *
+     * List: the first items
+     */
+    items?: Array<SearchItem> | null;
+    /**
+     * Label
+     *
+     * Groups: the label of that field
+     */
+    label?: string | null;
+    /**
+     * Other
+     *
+     * Groups: the items of the other groups
+     */
+    other?: number | null;
+    /**
+     * Other Groups
+     *
+     * Groups: how many other groups
+     */
+    other_groups?: number | null;
+    /**
+     * Rules
+     *
+     * Quality: most errors first
+     */
+    rules?: Array<QualityWidgetRule> | null;
+    /**
+     * Top
+     *
+     * Groups: at most this many groups
+     */
+    top?: number | null;
+    /**
+     * Total
+     *
+     * The items of the query
+     */
+    total?: number | null;
+};
+
+/**
+ * WidgetGroup
+ */
+export type WidgetGroup = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Key
+     *
+     * The value: a code, an id (organization, model), `true` or `false`, or a month (YYYY-MM); null for the items with no value
+     */
+    key: string | null;
+    /**
+     * Label
+     *
+     * For people; null for the items with no value, or a name you may not read
+     */
+    label: string | null;
+};
+
+/**
+ * WidgetResult
+ */
+export type WidgetResult = {
+    /**
+     * Null when the widget needs a fix
+     */
+    data: WidgetData | null;
+    /**
+     * The widget as stored: `title`, `kind`; `query` (as for `POST /search/cis`) or `saved_query` (the code of a saved search); for groups `group_by`, `top` (1 to 20) and `chart` (bars or line); for a list `rows` (1 to 20); for quality `category`
+     */
+    definition: JsonValue;
+    /**
+     * Kind
+     *
+     * count, groups, list or quality
+     */
+    kind: string | null;
+    /**
+     * Needs Fix
+     *
+     * The widget does not run for you
+     */
+    needs_fix: boolean;
+    /**
+     * Position
+     *
+     * Its place on the dashboard, from 0
+     */
+    position: number;
+    /**
+     * Problem
+     *
+     * What needs a fix, in words
+     */
+    problem: string | null;
+    /**
+     * Title
+     */
+    title: string | null;
+};
+
+/**
  * WriteScope
  */
 export type WriteScope = {
@@ -13656,6 +14112,148 @@ export type ListContactRolesResponses = {
 };
 
 export type ListContactRolesResponse = ListContactRolesResponses[keyof ListContactRolesResponses];
+
+export type ListDashboardsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/dashboards';
+};
+
+export type ListDashboardsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListDashboardsError = ListDashboardsErrors[keyof ListDashboardsErrors];
+
+export type ListDashboardsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DashboardList;
+};
+
+export type ListDashboardsResponse = ListDashboardsResponses[keyof ListDashboardsResponses];
+
+export type GetDashboardData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the dashboard, e.g. `overview`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/dashboards/{code}';
+};
+
+export type GetDashboardErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such dashboard, or one you may not open
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetDashboardError = GetDashboardErrors[keyof GetDashboardErrors];
+
+export type GetDashboardResponses = {
+    /**
+     * Successful Response
+     */
+    200: Dashboard;
+};
+
+export type GetDashboardResponse = GetDashboardResponses[keyof GetDashboardResponses];
+
+export type DashboardDataData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the dashboard, e.g. `overview`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/dashboards/{code}/data';
+};
+
+export type DashboardDataErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such dashboard, or one you may not open
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The dashboard takes too long: its queries need a class or a condition
+     */
+    503: unknown;
+};
+
+export type DashboardDataError = DashboardDataErrors[keyof DashboardDataErrors];
+
+export type DashboardDataResponses = {
+    /**
+     * Successful Response
+     */
+    200: DashboardData;
+};
+
+export type DashboardDataResponse = DashboardDataResponses[keyof DashboardDataResponses];
 
 export type ListDeletedCisData = {
     body?: never;

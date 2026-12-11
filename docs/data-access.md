@@ -465,6 +465,21 @@ to 400 as a scoped caller (PostgreSQL 16; the limit is 10 seconds).
 `tests/test_search_at_date.py` checks it; set `CAIRN_SEARCH_AT_TIMES` to a
 file name to keep the times and the plans.
 
+The numbers of a dashboard (`GET /dashboards/{code}/data`, migration 0065,
+ADR 0059) are one statement as the caller: `reporting.dashboard_data_json`
+reads the dashboard and runs, for each widget, the statement of the engine
+(`cmdb.search_count`, `cmdb.search_groups`, `cmdb.search_json`) or the
+daily counts of the data quality rules, with a time limit of 15 seconds.
+The counts per group (`cmdb.filter_group_sql`) read the items of the query
+once (mode `hit` of `cmdb.filter_sql`), compute the key of each item, group
+and rank them: one scan of the items the caller reads. On the large seed
+the seeded Overview (8 widgets, 7 of them over all the items) takes about
+50 milliseconds on PostgreSQL 16 as the owner (5,800 items) and as a scoped
+caller (4,200 items), and 85 through the API; the groups by end-of-support
+status, the slowest, about 35.
+`tests/test_dashboards.py` keeps it under 5 seconds; set
+`CAIRN_DASHBOARD_TIMES` to a file name to keep the times and a plan.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
