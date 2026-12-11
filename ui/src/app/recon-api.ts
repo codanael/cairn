@@ -22,33 +22,33 @@ import {
   SourceChange,
   SourceIn,
   SourcePatch,
-  approveSyncRun,
-  cancelSyncRun,
-  ciSources,
-  createSource,
-  decideSyncRecord,
-  getFileRun,
-  getMapping,
-  getOwnerRules,
-  getSource,
-  listIdentificationRules,
-  listReconRules,
-  listSources,
-  listSyncReview,
-  listSyncRunChangeSets,
-  listSyncRunItems,
-  listSyncRuns,
-  planFileRun,
-  setFileRunMapping,
-  setIdentificationRules,
-  setMapping,
-  setOwnerRules,
-  setReconRules,
-  sourceHistory,
-  unlockCiField,
-  updateSource,
-  uploadFile,
 } from './api';
+import { approveSyncRun } from './api/sdk/approveSyncRun.gen';
+import { cancelSyncRun } from './api/sdk/cancelSyncRun.gen';
+import { ciSources } from './api/sdk/ciSources.gen';
+import { createSource } from './api/sdk/createSource.gen';
+import { decideSyncRecord } from './api/sdk/decideSyncRecord.gen';
+import { getFileRun } from './api/sdk/getFileRun.gen';
+import { getMapping } from './api/sdk/getMapping.gen';
+import { getOwnerRules } from './api/sdk/getOwnerRules.gen';
+import { getSource } from './api/sdk/getSource.gen';
+import { listIdentificationRules } from './api/sdk/listIdentificationRules.gen';
+import { listReconRules } from './api/sdk/listReconRules.gen';
+import { listSources } from './api/sdk/listSources.gen';
+import { listSyncReview } from './api/sdk/listSyncReview.gen';
+import { listSyncRunChangeSets } from './api/sdk/listSyncRunChangeSets.gen';
+import { listSyncRunItems } from './api/sdk/listSyncRunItems.gen';
+import { listSyncRuns } from './api/sdk/listSyncRuns.gen';
+import { planFileRun } from './api/sdk/planFileRun.gen';
+import { setFileRunMapping } from './api/sdk/setFileRunMapping.gen';
+import { setIdentificationRules } from './api/sdk/setIdentificationRules.gen';
+import { setMapping } from './api/sdk/setMapping.gen';
+import { setOwnerRules } from './api/sdk/setOwnerRules.gen';
+import { setReconRules } from './api/sdk/setReconRules.gen';
+import { sourceHistory } from './api/sdk/sourceHistory.gen';
+import { unlockCiField } from './api/sdk/unlockCiField.gen';
+import { updateSource } from './api/sdk/updateSource.gen';
+import { uploadFile } from './api/sdk/uploadFile.gen';
 import { Change, changeHeaders, unwrap } from './api.service';
 
 /** A search of runs. */

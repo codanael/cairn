@@ -1,23 +1,14 @@
 import { Injectable } from '@angular/core';
-import {
-  CiPage,
-  RecordLink,
-  RecordLinks,
-  RecordSeen,
-  ReviewRecord,
-  Source,
-  SourceRecordItem,
-  SourceRecordPage,
-  addRecordLinks,
-  ciRecordLinks,
-  decideSyncRecord,
-  listCis,
-  listLookupLists,
-  listSourceRecords,
-  listSources,
-  removeLinkRefusal,
-  removeRecordLink,
-} from './api';
+import { CiPage, RecordLink, RecordLinks, RecordSeen, ReviewRecord, Source, SourceRecordItem, SourceRecordPage } from './api';
+import { addRecordLinks } from './api/sdk/addRecordLinks.gen';
+import { ciRecordLinks } from './api/sdk/ciRecordLinks.gen';
+import { decideSyncRecord } from './api/sdk/decideSyncRecord.gen';
+import { listCis } from './api/sdk/listCis.gen';
+import { listLookupLists } from './api/sdk/listLookupLists.gen';
+import { listSourceRecords } from './api/sdk/listSourceRecords.gen';
+import { listSources } from './api/sdk/listSources.gen';
+import { removeLinkRefusal } from './api/sdk/removeLinkRefusal.gen';
+import { removeRecordLink } from './api/sdk/removeRecordLink.gen';
 import { Change, changeHeaders, unwrap } from './api.service';
 
 // Links from a record of a delivery tool (a Git repository, a Sonar project, a package) to an item (roadmap 8.2,

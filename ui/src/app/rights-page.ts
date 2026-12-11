@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Right, RightChange, RightsMatrix } from './api';
-import { ApiError, ApiService } from './api.service';
+import { ApiError } from './api.service';
+import { AccessApi } from './access-api';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
@@ -150,7 +151,7 @@ export function changeText(change: RightChange): string {
   `,
 })
 export class RightsPage {
-  private readonly api = inject(ApiService);
+  private readonly access = inject(AccessApi);
   private readonly writer = inject(Author);
   protected readonly rights = inject(Rights);
 
@@ -232,7 +233,7 @@ export class RightsPage {
     this.writer.remember(this.author());
     try {
       const version = this.matrix()?.version ?? 0;
-      const matrix = await this.api.setRights(rules, version, { actor: this.author(), reason: this.reason(), ticket: this.ticket() });
+      const matrix = await this.access.setRights(rules, version, { actor: this.author(), reason: this.reason(), ticket: this.ticket() });
       this.show(matrix);
       this.saved.set(true);
       this.reason.set('');
@@ -258,7 +259,7 @@ export class RightsPage {
 
   private async load(): Promise<void> {
     try {
-      this.show(await this.api.rights());
+      this.show(await this.access.rights());
     } catch (e) {
       this.failure.set(errorText(e instanceof ApiError ? e.status : null, 'The rights'));
       return;
@@ -268,7 +269,7 @@ export class RightsPage {
 
   private async loadHistory(): Promise<void> {
     try {
-      this.history.set(await this.api.rightsHistory());
+      this.history.set(await this.access.rightsHistory());
     } catch {
       this.history.set([]);
     }

@@ -317,25 +317,38 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         }
       }
 
+      <!-- Chunks of their own: only the pages of racks, subnets and groups need them. -->
       @if (isUnder(c.class, 'rack')) {
-        <app-rack-units [name]="c.name" [height]="rackHeight(c)" [rels]="currentRels()" />
+        @defer (on immediate) {
+          <app-rack-units [name]="c.name" [height]="rackHeight(c)" [rels]="currentRels()" />
+        }
       }
       @if (isUnder(c.class, 'subnet')) {
-        <app-subnet-addresses [ciId]="c.id" [rels]="currentRels()" />
+        @defer (on immediate) {
+          <app-subnet-addresses [ciId]="c.id" [rels]="currentRels()" />
+        }
       }
       @if (isUnder(c.class, 'ci_group')) {
-        <app-group-members [name]="c.name" [rels]="currentRels()" [labels]="labelMap()" />
+        @defer (on immediate) {
+          <app-group-members [name]="c.name" [rels]="currentRels()" [labels]="labelMap()" />
+        }
       }
 
       @if (!c.deleted_at && rights.can('link') && rights.canWriteOrg(c.organization_id)) {
-        <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
+        <!-- A chunk of its own: only the users who may link items need it. -->
+        @defer (on immediate) {
+          <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
+        }
       }
 
-      <app-ci-contacts
-        [ciId]="c.id"
-        [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
-        (changed)="refresh(c.id)"
-      />
+      <!-- A chunk of its own, like the panels below. -->
+      @defer (on immediate) {
+        <app-ci-contacts
+          [ciId]="c.id"
+          [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
+          (changed)="refresh(c.id)"
+        />
+      }
 
       @if (!c.deleted_at) {
         <!-- A chunk of its own: the graph is only needed on this page. -->

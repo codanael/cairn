@@ -33,9 +33,9 @@ from psycopg.types.json import Jsonb
 
 from cairn import demo, migrate
 from cairn.config import Settings
+from plan_work import blocks
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, oidc, run
 from test_tenancy_rls import assert_no_leak, build, token
-from timing import fastest_ms
 
 ACTOR = {"X-Actor": "ada", "X-Change-Reason": "filter links test"}
 
@@ -840,7 +840,10 @@ def test_an_identifier_value_the_kind_cannot_normalize_is_422_and_git_urls_compa
         )
 
 
-FANOUT_MS = 3_000  # before the count was capped, this query took 9 s as the owner and 20 s as a scoped caller
+# Pages read by the nested count (tests/plan_work.py), measured on 2026-12-11: about 76,000 as the owner and 149,000 as
+# a scoped caller. Without the cap on each count (`limit n + 1`, migration 0057) it reads 25 and 58 million pages, and
+# took 9 s and 20 s.
+FANOUT_BLOCKS = 500_000
 
 
 def test_nested_counts_on_a_large_fan_out_stop_early(postgres: Postgres) -> None:
@@ -867,11 +870,10 @@ def test_nested_counts_on_a_large_fan_out_stop_early(postgres: Postgres) -> None
                     conn.execute(b"select set_config('cairn.read_orgs', %s, true)", (orgs,))
                     conn.execute(b"select set_config('cairn.read_isolated', 'on', true)")
                     conn.execute(b"set local role cairn_scoped")
-                counted, elapsed_ms = fastest_ms(
-                    lambda: conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb(query),)).fetchone(), FANOUT_MS
-                )
+                counted = conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb(query),)).fetchone()
+                work = blocks(conn, b"select cmdb.search_json(%s, 50, 0)", (Jsonb(query),))
                 plain = conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb(exists),)).fetchone()
                 assert counted is not None and plain is not None
-                assert elapsed_ms < FANOUT_MS, (who, elapsed_ms)
+                assert work < FANOUT_BLOCKS, (who, work)
                 # "At least one" with a count and without one are the same items.
                 assert as_dict(counted[0])["total"] == as_dict(plain[0])["total"] > 0, who

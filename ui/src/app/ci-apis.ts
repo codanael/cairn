@@ -1,7 +1,9 @@
 import { Component, Injectable, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { ApiLink, ApiLinks, ApiMap, Graph, apiMap, ciApis } from './api';
+import { ApiLink, ApiLinks, ApiMap, Graph } from './api';
+import { apiMap } from './api/sdk/apiMap.gen';
+import { ciApis } from './api/sdk/ciApis.gen';
 import { ApiError, ApiService, Change, unwrap } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';

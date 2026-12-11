@@ -1,6 +1,7 @@
 import { Component, Injectable, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AppComponent, AppComponents, ComponentIdentifier, ComponentInstance, appComponents } from './api';
+import { AppComponent, AppComponents, ComponentIdentifier, ComponentInstance } from './api';
+import { appComponents } from './api/sdk/appComponents.gen';
 import { ApiError, unwrap } from './api.service';
 import { errorText, words } from './format';
 import { Rights } from './rights';

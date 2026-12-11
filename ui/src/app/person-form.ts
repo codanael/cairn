@@ -3,6 +3,7 @@ import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { PartyRef, PersonDetail, PersonPatch } from './api';
 import { ApiError, ApiService } from './api.service';
+import { PartyApi } from './party-api';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { errorText } from './format';
@@ -96,6 +97,7 @@ export class PersonForm {
   readonly organization = input<string>();
 
   private readonly api = inject(ApiService);
+  private readonly party = inject(PartyApi);
   private readonly router = inject(Router);
   private readonly title = inject(Title);
   private readonly writer = inject(Author);
@@ -141,7 +143,7 @@ export class PersonForm {
       const tree = await this.api.organizationTree(false);
       this.organizations.set(organizationOptions(tree));
       if (id) {
-        const p = await this.api.getPerson(id);
+        const p = await this.party.getPerson(id);
         if (!p.active) {
           this.loadError.set('This person is inactive. Activate them first to change them.');
           return;
@@ -211,9 +213,9 @@ export class PersonForm {
           this.unchanged.set(true);
           return;
         }
-        savedId = (await this.api.updatePerson(original.id, { ...patch, row_version: original.row_version }, change)).id;
+        savedId = (await this.party.updatePerson(original.id, { ...patch, row_version: original.row_version }, change)).id;
       } else {
-        savedId = (await this.api.createPerson(body, change)).id;
+        savedId = (await this.party.createPerson(body, change)).id;
       }
       await this.router.navigate(['/people', savedId]);
     } catch (e) {
