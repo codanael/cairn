@@ -12,6 +12,7 @@
 -- - Database schemas, software licences, end-user devices, groups (a patch wave, a maintenance window).
 -- - Lifecycle: items in every state (planned to disposed), and allowed transitions for the class `server`.
 -- - Identifiers on most items (serial numbers, host names, Git URLs, Maven coordinates, image digests, API ids).
+-- - A dashboard `demo-estate` shared with everyone (ADR 0059).
 --
 -- Safe to run again: what exists is skipped. Run by `python -m cairn.demo --showcase` (cairn/demo_showcase.py), which
 -- then adds the parts that go through the API and the worker (sync runs, SBOMs, CVE feeds, decisions, saved
@@ -398,3 +399,31 @@ from (values
 ) as v(f, t)
 join cmdb.ci_class k on k.code = 'server'
 on conflict do nothing;
+
+-- 7. A dashboard (ADR 0059) -----------------------------------------------------------------------------------------
+-- Shared with everyone, beside the seeded Overview: a count, bars, a line, a list and the data quality errors. Only
+-- queries of its own (the saved searches come later, through the API). Its owner is the actor of the change set.
+
+insert into reporting.dashboard (code, name, description, widgets, visibility, owner, owner_name, updated_by)
+select v.code, v.name, v.description, v.widgets::jsonb, 'everyone', 'demo-data', 'demo-data', 'demo-data'
+from (values
+    ('demo-estate', 'demo-estate',
+     'The demo estate at a glance: servers out of support, VMs by OS family, items by lifecycle state and by '
+     'organization, server models, the most critical applications, items added per month, data quality.',
+     '[{"title": "Servers out of support", "kind": "count",
+        "query": {"v": 1, "class": "server", "where": {"field": "eol_status", "op": "eq", "value": "ended"}}},
+       {"title": "Virtual machines by OS family", "kind": "groups", "query": {"v": 1, "class": "virtual_machine"},
+        "group_by": "attr:os_family"},
+       {"title": "Items by lifecycle state", "kind": "groups", "query": {"v": 1, "include_obsolete": true},
+        "group_by": "lifecycle"},
+       {"title": "Items by organization", "kind": "groups", "query": {"v": 1}, "group_by": "organization", "top": 8},
+       {"title": "Servers by hardware model", "kind": "groups", "query": {"v": 1, "class": "server"},
+        "group_by": "product_model", "top": 5},
+       {"title": "The most critical applications", "kind": "list", "rows": 5,
+        "query": {"v": 1, "class": "application", "columns": ["name", "organization", "criticality", "lifecycle"],
+                  "sort": [{"field": "criticality", "dir": "desc"}, {"field": "name", "dir": "asc"}]}},
+       {"title": "Items added per month", "kind": "groups", "query": {"v": 1, "include_obsolete": true},
+        "group_by": "created_at", "top": 12, "chart": "line"},
+       {"title": "Data quality errors by rule", "kind": "quality"}]')
+) as v(code, name, description, widgets)
+where not exists (select 1 from reporting.dashboard d where d.code = v.code);

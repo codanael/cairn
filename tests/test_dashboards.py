@@ -9,6 +9,7 @@
   still show; nothing answers 500.
 - Hostile stored widgets are safe: refused on save, and harmless when stored past the trigger.
 - The numbers of the Overview stay well under the time limit on the large seed, as the owner and as a scoped caller.
+- The showcase of the demo adds the dashboard `demo-estate`: every widget runs, and a second load adds nothing.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
@@ -30,6 +31,7 @@ if not in_project_image():
 import psycopg
 from psycopg.types.json import Jsonb
 
+import test_demo_showcase
 from cairn import demo
 from cairn.config import Settings
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, oidc, run
@@ -38,6 +40,8 @@ from test_tenancy_rls import _new_database, assert_no_leak, build, scalar, token
 
 ADMIN = {"X-Actor": "olga", "X-Change-Reason": "dashboards test"}
 APPS = {"v": 1, "class": "application"}
+# The showcase of the demo (tests/test_demo_showcase.py), loaded once more in a database of this file.
+showcase = test_demo_showcase.showcase
 LIVE = "c.deleted_at is null and c.lifecycle not in (select code from cmdb.lifecycle_state where is_obsolete)"
 
 
@@ -562,3 +566,26 @@ def test_the_overview_on_the_large_seed_as_the_owner_and_as_a_scoped_caller(post
     out = os.environ.get("CAIRN_DASHBOARD_TIMES")
     if out:
         Path(out).write_text("\n".join(times) + "\n", encoding="utf-8")
+
+
+def test_the_showcase_adds_a_demo_dashboard_whose_widgets_all_run_once(showcase: str) -> None:
+    with psycopg.connect(showcase) as conn:
+        row = conn.execute(b"select reporting.dashboard_data_json('demo-estate', null)").fetchone()
+        assert row is not None and row[0] is not None
+        found = widgets(as_dict(row[0]))
+        assert len(found) == 8
+        assert not any(w["needs_fix"] for w in found), [w["problem"] for w in found]
+        servers_ended = conn.execute(
+            b"select count(*) from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id "
+            b"where k.code = 'server' and cmdb.eol_status(cmdb.ci_end_of_support(c.product_model_id, c.os_model_id)) "
+            b"= 'ended' and " + LIVE.encode()
+        ).fetchone()
+        assert servers_ended is not None and int(servers_ended[0]) > 0
+        assert data(found[0])["total"] == servers_ended[0]
+        assert groups(found[1]), found[1]
+        first = data(found[5])["items"]
+        assert isinstance(first, list) and 0 < len(first) <= 5
+        visibility = conn.execute(b"select visibility, owner from reporting.dashboard where code = 'demo-estate'")
+        assert visibility.fetchone() == ("everyone", "demo-data")
+    demo.load(showcase, showcase=True)
+    assert scalar(showcase, "select count(*) from reporting.dashboard where code like 'demo-%%'") == 1
