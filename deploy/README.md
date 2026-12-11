@@ -36,8 +36,10 @@ pipeline.
      default (`worker.enabled`, `worker.replicas`): without it no schedule
      runs. More replicas are safe, they share the work;
    - with the throwaway PostgreSQL (or `CAIRN_DEMO_DATA=true`), a Job loads a
-     small fictional estate (`demo-...` names) after the migrations. It is
-     off by default in the chart (`demoData.enabled`) and safe to run again;
+     fictional estate (`demo-...` names) after the migrations, with sync
+     runs, CVE feeds, SBOMs and saved searches, so that every screen has
+     data ([what to try](../docs/demo-data.md)). It is off by default in the
+     chart (`demoData.enabled`) and safe to run again;
    - calls `/readyz` through the Route, checks that a token of the
      `cairn-importer` client opens the API, and writes the URLs in the run
      summary.

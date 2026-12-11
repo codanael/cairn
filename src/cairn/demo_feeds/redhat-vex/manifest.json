@@ -1,0 +1,13 @@
+{
+  "cairn_feed_mirror": 1,
+  "feed": "redhat-vex",
+  "data_date": "2026-12-10T06:00:00Z",
+  "files": [
+    {
+      "path": "cve-2023-0286.json",
+      "sha256": "49d107acb23657f9dd6d60d90f07b35cdee46a33daa89054083fbcebbc75b460",
+      "size": 18126
+    }
+  ],
+  "retired": []
+}
