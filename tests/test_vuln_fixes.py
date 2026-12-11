@@ -14,6 +14,7 @@
 import json
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -280,3 +281,95 @@ def test_the_views_run_as_the_caller_and_no_function_is_security_definer(databas
     assert scalar(database, """
         select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'vuln' and p.prosecdef""") == 0  # fmt: skip
+
+
+# --- Review: an upgrade never brings another vulnerability; an accepted risk still misses its advisory ----------------
+
+
+def test_the_recommended_upgrade_is_never_held_by_a_range_of_another_vulnerability(
+    database: str, tmp_path: Path
+) -> None:
+    """`com.example:intro` 1.0: CVE-2099-9011 is fixed in 1.1, but CVE-2099-9012 is introduced in 1.1 and fixed in
+    1.2. Version 1.0 does not have CVE-2099-9012, so 1.1 would bring it: 1.2 is recommended. `com.example:broken`
+    1.0: CVE-2099-9013 is fixed in 2.0, but CVE-2099-9014 holds every version from 2.0 with no fix: no version is
+    recommended, and the answer says why."""
+    docs = [
+        advisory("GHSA-test-0011", "Maven", "com.example:intro", [{"introduced": "0"}, {"fixed": "1.1"}],
+                 "CVE-2099-9011"),
+        advisory("GHSA-test-0012", "Maven", "com.example:intro", [{"introduced": "1.1"}, {"fixed": "1.2"}],
+                 "CVE-2099-9012"),
+        advisory("GHSA-test-0013", "Maven", "com.example:broken", [{"introduced": "0"}, {"fixed": "2.0"}],
+                 "CVE-2099-9013"),
+        advisory("GHSA-test-0014", "Maven", "com.example:broken", [{"introduced": "2.0"}], "CVE-2099-9014"),
+    ]  # fmt: skip
+    mirror = publish(tmp_path / "mirror", "osv-maven", docs)
+    assert do_import(database, feeds.FolderMirror(mirror), "osv-maven")["state"] == "done"
+
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Retail")
+        app = await new_ci(api, "application", "intro-app", org)
+        await upload(api, app, bom([comp("intro", "pkg:maven/com.example/intro@1.0", "1.0"),
+                                    comp("broken", "pkg:maven/com.example/broken@1.0", "1.0")]))  # fmt: skip
+        assert await process(database) >= 1
+        found = by_purl(await fixes(api, app))
+        intro = found["pkg:maven/com.example/intro"]
+        assert set(by_vuln(intro)) == {"CVE-2099-9011"}
+        assert (intro["upgrade_to"], intro["fixes"], intro["no_fix"]) == ("1.2", 1, 0)
+        assert by_vuln(intro)["CVE-2099-9011"]["fixed_version"] == "1.1"
+        broken = found["pkg:maven/com.example/broken"]
+        assert (broken["upgrade_to"], broken["fixes"], broken["no_fix"]) == (None, 0, 0)
+        assert by_vuln(broken)["CVE-2099-9013"]["fixed_by_upgrade"] is False
+
+    run(Settings(database_url=database), scenario)
+
+
+def test_an_accepted_risk_still_misses_its_advisory(database: str) -> None:
+    import_redhat(database)
+    expires = (datetime.now(UTC) + timedelta(days=30)).isoformat()
+
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Retail")
+        host = await new_ci(api, "server", "host-accepted", org)
+        await upload(api, host, bom([rpm("openssl-libs", "3.0.1-43.el9_0", "rhel-9.0")]))
+        assert await process(database) >= 1
+        assert patch_codes(await fixes(api, host)) == {RHSA_9}
+        for status in ("risk_accepted", "mitigated"):
+            body = {"id": OPENSSL, "ci_ids": [host], "status": status, "expires_at": expires,
+                    "note": "patched at the next window"}  # fmt: skip
+            assert (await api("POST", "/vulnerabilities/decisions", body=body, headers=ACTOR)).status == 201
+            found = await fixes(api, host)
+            assert patch_codes(found) == {RHSA_9} and found["open"] == 1
+            assert by_purl(found)["pkg:rpm/redhat/openssl-libs?distro=rhel-9.0"]["fixes"] == 1
+            listed = {str(as_dict(p)["code"]): as_dict(p) for p in ok(await api("GET", "/patches"))["items"]}  # type: ignore[union-attr]
+            assert listed[RHSA_9]["items"] == 1
+            assert ok(await api("GET", f"/patches/items?id={RHSA_9}"))["total"] == 1
+        # False positive: out of every count.
+        body = {"id": OPENSSL, "ci_ids": [host], "status": "false_positive", "note": "not this openssl"}
+        assert (await api("POST", "/vulnerabilities/decisions", body=body, headers=ACTOR)).status == 201
+        found = await fixes(api, host)
+        assert (found["open"], found["packages"], found["patches"]) == (0, [], [])
+        assert ok(await api("GET", "/patches"))["total"] == 0
+        assert ok(await api("GET", f"/patches/items?id={RHSA_9}"))["total"] == 0
+
+    run(Settings(database_url=database), scenario)
+
+
+def test_a_version_that_cannot_be_read_is_to_check(database: str, tmp_path: Path) -> None:
+    """`example-pkg` "abc" has no key in PEP 440: its vulnerability is to check, never safe; the version the feeds say
+    is fixed (2.0, which no range holds) is still the one to reach."""
+    docs = [advisory("GHSA-test-0021", "PyPI", "example-pkg", [{"introduced": "0"}, {"fixed": "2.0"}], "CVE-2099-9021")]
+    mirror = publish(tmp_path / "mirror", "osv-pypi", docs)
+    assert do_import(database, feeds.FolderMirror(mirror), "osv-pypi")["state"] == "done"
+
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Retail")
+        app = await new_ci(api, "application", "odd-app", org)
+        await upload(api, app, bom([comp("example-pkg", "pkg:pypi/example-pkg@abc", "abc")]))
+        assert await process(database) >= 1
+        found = await fixes(api, app)
+        pkg = by_purl(found)["pkg:pypi/example-pkg"]
+        assert (pkg["version"], pkg["to_check"], pkg["upgrade_to"], pkg["fixes"]) == ("abc", 1, "2.0", 1)
+        assert by_vuln(pkg)["CVE-2099-9021"]["to_check"] is True
+        assert found["patches"] == []
+
+    run(Settings(database_url=database), scenario)

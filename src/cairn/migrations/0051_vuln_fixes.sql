@@ -10,8 +10,9 @@
 --   (vuln.patch_fix). A host at the fixed version has no match, so it misses no advisory.
 -- - `vuln.ci_fixes_json`: the fixes of one item (`GET /cis/{ci_id}/fixes`): per package version with open
 --   vulnerabilities, the recommended upgrade, the lowest of the fixed versions the feeds give that fixes the most of
---   them (a fixed version fixes a vulnerability when no range of a statement of the vulnerability holds it), with the
---   vulnerabilities that have no fixed version; and the advisories the item misses.
+--   them (a fixed version fixes a vulnerability when no range of a statement of the vulnerability holds it; a version
+--   that a range of another vulnerability holds is never given), with the vulnerabilities that have no fixed version;
+--   and the advisories the item misses.
 -- - `vuln.patches_json`: the advisories that items the caller reads miss, with how many items miss each
 --   (`GET /patches`); `vuln.patch_items_json`: the items that miss one advisory (`GET /patches/items`).
 --
@@ -73,12 +74,14 @@ grant select on missing_patch to cairn_scoped;
 -- 3. Fixes of an item -------------------------------------------------------------------------------------------------
 
 -- The fixed versions of package version p_version, and which of its vulnerabilities p_vulns each one fixes. The
--- statements are the `affected` statements of p_vulns of the feeds that count for the package
--- (vuln.package_statements; for a vendor package with no distro, those of the stream its release names, as
--- vuln.match_versions does). The candidates are the fixed versions of their ranges, in the scheme of the package, at or
--- above p_floor (the lowest first fixed version above the installed one). A candidate fixes a vulnerability when no
--- range of its statements holds it; a statement with no range (every version), a range that cannot be read, or a range
--- in a scheme where the candidate has no key holds it: the safe side. Rows (fixed_version, fixed_key, vuln_id).
+-- statements are the `affected` statements of the feeds that count for the package (vuln.package_statements; for a
+-- vendor package with no distro, those of the stream its release names, as vuln.match_versions does). The candidates
+-- are the fixed versions of their ranges, of any vulnerability, in the scheme of the package, at or above p_floor (the
+-- lowest first fixed version above the installed one). A candidate fixes a vulnerability of p_vulns when no range of
+-- its statements holds it; a statement with no range (every version), a range that cannot be read, or a range in a
+-- scheme where the candidate has no key holds it: the safe side. A candidate that a readable range of another
+-- vulnerability holds (one the feeds do not name on the installed version: the upgrade would bring it) is never
+-- given. Rows (fixed_version, fixed_key, vuln_id).
 create function fixes_of(p_version bigint, p_vulns bigint[], p_floor bytea)
 returns table (fixed_version text, fixed_key bytea, vuln_id bigint)
 language sql stable set search_path = vuln, public as $$
@@ -91,20 +94,42 @@ language sql stable set search_path = vuln, public as $$
         select a.id, a.vuln_id
         from pkg k
         cross join lateral package_statements(k.package_id) a
-        where a.vuln_id = any (p_vulns) and a.status = 'affected'
+        where a.status = 'affected'
           and (k.distro <> '' or vendor_kind(k.ecosystem, k.namespace) is null
                or rpm_release_stream(k.version) is null or rpm_release_stream(k.version) = a.distro)),
+    -- The vulnerabilities the feeds name on the installed version (decided or not): an upgrade does not bring them.
+    held as materialized (
+        select m.vuln_id from version_match m
+        where m.package_version_id = p_version and m.result in ('affected', 'to_check')),
     candidate as materialized (
         select distinct r.fixed, r.fixed_key
         from statement s
         join affected_range r on r.affected_id = s.id
         cross join pkg k
-        where r.scheme = k.scheme and r.readable and r.fixed_key is not null and r.fixed_key >= p_floor)
+        where r.scheme = k.scheme and r.readable and r.fixed_key is not null and r.fixed_key >= p_floor),
+    -- The candidates that a range of another vulnerability holds. Only the ranges that may reach p_floor.
+    brought as materialized (
+        select distinct c.fixed_key
+        from candidate c
+        cross join pkg k
+        join statement s on s.vuln_id <> all (p_vulns) and s.vuln_id not in (select h.vuln_id from held h)
+        join affected_range r on r.affected_id = s.id and r.readable
+        cross join lateral (
+            select case when r.scheme = k.scheme then c.fixed_key
+                        else vuln.version_key(r.scheme, c.fixed) end as ck) x
+        where (r.scheme <> k.scheme
+               or ((r.fixed_key is null or r.fixed_key > p_floor) and (r.last_key is null or r.last_key >= p_floor)))
+          and x.ck is not null
+          and (r.introduced_key is null or x.ck > r.introduced_key
+               or (x.ck = r.introduced_key and not r.introduced_excluded))
+          and (r.fixed_key is null or x.ck < r.fixed_key)
+          and (r.last_key is null or x.ck <= r.last_key))
     select c.fixed, c.fixed_key, u.vuln_id
     from candidate c
     cross join unnest(p_vulns) u(vuln_id)
     cross join pkg k
-    where not exists (
+    where c.fixed_key not in (select b.fixed_key from brought b)
+      and not exists (
         select 1
         from statement s
         left join affected_range r on r.affected_id = s.id
@@ -260,29 +285,48 @@ create function patches_json(p_orgs uuid[], p_vuln text, p_q text, p_limit int, 
 returns jsonb language sql stable set search_path = vuln, public set jit = off as $$
     with target as (
         select vuln_by_code(p_vuln) as id),
+    -- Two branches, so that each is planned with the estimates of its own filter: with no vulnerability, every open
+    -- exposure (hash joins); with one, the open exposures of that vulnerability only (its index).
     gap as materialized (
-        select g.patch_id, g.ci_id, g.vuln_id, g.package_version_id
+        select g.patch_id, g.ci_id, g.org_id, g.vuln_id, g.package_version_id
         from missing_patch g
+        where p_vuln is null
+        union all
+        select g.patch_id, g.ci_id, g.org_id, g.vuln_id, g.package_version_id
+        from missing_patch g
+        where g.vuln_id = (select t.id from target t)),
+    chosen as materialized (
+        select g.patch_id, g.ci_id, g.vuln_id, g.package_version_id
+        from gap g
         join patch p on p.id = g.patch_id
         where (p_orgs is null or g.org_id = any (p_orgs))
-          and (p_vuln is null or g.vuln_id = (select t.id from target t))
           and (p_q is null or strpos(lower(p.code), lower(p_q)) > 0)),
+    -- The vulnerabilities per advisory first, so that each is read once.
     per_patch as (
-        select g.patch_id, count(distinct g.ci_id) as items, count(distinct g.vuln_id) as vulns,
-               count(distinct g.vuln_id) filter (where u.kev_added is not null) as kev,
-               max(severity_rank(u.severity)) as severity
-        from gap g
-        join vulnerability u on u.id = g.vuln_id
-        group by g.patch_id),
-    page as (
+        select x.patch_id, x.items, y.vulns, y.kev, y.severity
+        from (select g.patch_id, count(distinct g.ci_id) as items from chosen g group by g.patch_id) x
+        join (select v.patch_id, count(*) as vulns, count(*) filter (where u.kev_added is not null) as kev,
+                     max(severity_rank(u.severity)) as severity
+              from (select distinct g.patch_id, g.vuln_id from chosen g) v
+              join vulnerability u on u.id = v.vuln_id
+              group by v.patch_id) y on y.patch_id = x.patch_id),
+    page as materialized (
         select x.*, p.code, p.title, p.url, p.released, p.feed
         from per_patch x
         join patch p on p.id = x.patch_id
         order by x.kev > 0 desc, x.severity desc, x.items desc, p.released desc nulls last, p.code, p.id
-        limit p_limit offset p_offset)
+        limit p_limit offset p_offset),
+    -- The names of the packages of the advisories of the page, read in one pass.
+    page_package as materialized (
+        select distinct x.patch_id, k.name
+        from (select distinct g.patch_id, g.package_version_id
+              from chosen g
+              where g.patch_id in (select p.patch_id from page p)) x
+        join package_version pv on pv.id = x.package_version_id
+        join package k on k.id = pv.package_id)
     select jsonb_build_object(
         'total', (select count(*) from per_patch),
-        'items_missing', (select count(distinct g.ci_id) from gap g),
+        'items_missing', (select count(distinct g.ci_id) from chosen g),
         'limit', p_limit, 'offset', p_offset,
         'feeds', (select coalesce(jsonb_agg(jsonb_build_object('code', f.code, 'label', f.label,
                                                                'data_date', f.data_date)
@@ -295,11 +339,8 @@ returns jsonb language sql stable set search_path = vuln, public set jit = off a
                       'severity', case g.severity when 4 then 'critical' when 3 then 'high' when 2 then 'medium'
                                                   when 1 then 'low' when 0 then 'none' end,
                       'packages', (select coalesce(jsonb_agg(z.name order by z.name), '[]')
-                                   from (select distinct k.name
-                                         from gap x
-                                         join package_version pv on pv.id = x.package_version_id
-                                         join package k on k.id = pv.package_id
-                                         where x.patch_id = g.patch_id
+                                   from (select k.name from page_package k
+                                         where k.patch_id = g.patch_id
                                          order by k.name
                                          limit 10) z))
                       order by g.kev > 0 desc, g.severity desc, g.items desc, g.released desc nulls last, g.code,

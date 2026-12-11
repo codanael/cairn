@@ -280,9 +280,11 @@ ADR 0047) are read from the matches, with nothing stored. The view
 holds, their matches and the advisories of their first fixed version.
 `tests/test_vuln_fixes_scale.py` adds 5,000 advisories to the data of the
 match test (without its filler): the advisories the 2,000 hosts miss
-(`GET /patches`) take about 2.5 seconds as the owner and 3 as a scoped
+(`GET /patches`) take about 1 second as the owner and as a scoped
 caller on PostgreSQL 16 (one hash join of the 200,000 open exposures with
-their versions and matches), the items of one advisory about 0.1 second,
+their versions and matches; the filter on a vulnerability is a branch of
+its own, so that its estimates do not turn that join into nested loops),
+the items of one advisory about 0.1 second,
 and the fixes of one host about 40 milliseconds: the filters on the item
 reach the view, so only its rows are read. Set `CAIRN_VULN_FIXES_EXPLAIN` to
 a file name to keep the times and plans.

@@ -26,15 +26,19 @@ DEFINER function.
   decided `not_affected` or `false_positive` (as in the lists of ADR 0045).
   Accepted risks and mitigations still count: the fix is still wanted.
 - **The recommended upgrade** of a package version on an item is chosen
-  among the fixed versions of the ranges of its open vulnerabilities (in
-  the scheme of the package, at or above the lowest first fixed version):
+  among the fixed versions of the ranges of the statements of the package
+  (in the scheme of the package, at or above the lowest first fixed
+  version of its open vulnerabilities):
   the one that fixes the most of them, the lowest first. A fixed version
   fixes a vulnerability when no range of an `affected` statement of a feed
   that counts for the package holds it. A statement with no range (no fix
   yet), a range that cannot be read, or a range in another scheme where
   the version has no key holds it: the safe side. So a fix that a later
-  range breaks again is not recommended. When no feed gives a fixed
-  version, the answer says so (`upgrade_to` null, `no_fix`).
+  range breaks again is not recommended. A version that a readable range
+  of another vulnerability holds (one the feeds do not name on the
+  installed version) is never recommended: the upgrade would bring it.
+  When no feed gives a fixed version, the answer says so (`upgrade_to`
+  null, `no_fix`).
 - **A missing patch** is an advisory that delivers the first fixed version
   above the installed one, for the statement that decided the match
   (`patch_fix.affected_id = version_match.affected_id` and the same fixed
@@ -50,8 +54,8 @@ DEFINER function.
 
 - On PostgreSQL 16, with 2,000 hosts, 200,000 open exposures and 5,000
   advisories (`tests/test_vuln_fixes_scale.py`): the fixes of one host take
-  about 40 ms, `GET /patches` for the whole estate about 2.5 seconds as the
-  owner and 3 as a scoped caller, the items of one advisory about 0.1
+  about 40 ms, `GET /patches` for the whole estate about 1 second as the
+  owner and as a scoped caller, the items of one advisory about 0.1
   second. If the estate grows past this, a table per advisory and
   organization written by the matcher can replace the group-by without a
   change of the API.

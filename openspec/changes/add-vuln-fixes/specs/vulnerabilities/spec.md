@@ -8,8 +8,10 @@ For each package version of an item with open vulnerabilities (not decided
 not affected or false positive), Cairn SHALL give the version that fixes
 the most of them, among the fixed versions the feeds give, the lowest
 first. A version SHALL count as a fix of a vulnerability only when no range
-of the feeds that count for the package holds it. When the feeds give no
-fixed version, the answer SHALL say so.
+of the feeds that count for the package holds it. Cairn SHALL never give
+a version that a range of another vulnerability holds (one the feeds do
+not name on the installed version). When the feeds give no fixed version,
+the answer SHALL say so.
 
 #### Scenario: AC1 upgrade
 
@@ -28,6 +30,13 @@ fixed version, the answer SHALL say so.
 - **WHEN** a later range of a vulnerability holds the fixed version of
   another one
 - **THEN** that version is not given as the fix of both
+
+#### Scenario: an upgrade that brings another vulnerability
+
+- **WHEN** the first fixed version of a vulnerability is in a range of
+  another vulnerability that the installed version does not have
+- **THEN** that version is never given; the lowest version that no range
+  of them holds is
 
 ### Requirement: Missing patches
 
