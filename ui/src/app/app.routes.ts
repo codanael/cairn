@@ -28,6 +28,9 @@ export const routes: Routes = [
   { path: 'cis/:id', component: CiDetail },
   // The search screen of the filter engine (ADR 0052).
   { path: 'search', loadComponent: () => import('./search').then((m) => m.Search), title: 'Search · Cairn' },
+  // Saved searches (ADR 0055): one download for the list and the page of a search.
+  { path: 'saved-searches', loadComponent: () => import('./saved-searches').then((m) => m.SavedSearches), title: 'Saved searches · Cairn' },
+  { path: 'saved-searches/:code', loadComponent: () => import('./saved-searches').then((m) => m.SavedSearch), title: 'Saved search · Cairn' },
   { path: 'deleted', loadComponent: () => import('./deleted-items').then((m) => m.DeletedItems), title: 'Deleted items · Cairn' },
   { path: 'import', loadComponent: () => import('./csv-import').then((m) => m.CsvImport), canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
   {

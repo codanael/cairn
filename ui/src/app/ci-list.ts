@@ -6,6 +6,7 @@ import { CiClass, CiPage } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
 import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, eolText, errorText, modelText, words } from './format';
+import { MySearches } from './my-searches';
 import { OrganizationChoice, organizationChoices } from './party';
 
 const PAGE_SIZE = 50;
@@ -19,7 +20,7 @@ function searchWords(text: string): number {
 
 @Component({
   selector: 'app-ci-list',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, MySearches, RouterLink],
   template: `
     <h1>Configuration items</h1>
     @if (rights.canWriteOrg() && (rights.can('create') || rights.can('import'))) {
@@ -109,6 +110,10 @@ function searchWords(text: string): number {
         Show retired items
       </label>
     </div>
+    <!-- Loaded after the list, in its own download (ADR 0023). -->
+    @defer (on immediate) {
+      <app-my-searches />
+    }
     @if (productModel()) {
       <p class="actions" id="model-filter">
         <span>Only the items with the product model or operating system {{ modelLabel() }}.</span>

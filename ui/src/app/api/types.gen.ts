@@ -2763,6 +2763,18 @@ export type ExposureReason = {
 };
 
 /**
+ * Favourite
+ */
+export type Favourite = {
+    /**
+     * Favourite
+     *
+     * The search has your star now
+     */
+    favourite: boolean;
+};
+
+/**
  * Feed
  *
  * A vulnerability feed, read from the mirror.
@@ -8142,6 +8154,222 @@ export type RunProgress = {
 };
 
 /**
+ * SavedQuery
+ */
+export type SavedQuery = {
+    /**
+     * Class
+     *
+     * The class of the query; null for every class
+     */
+    class: string | null;
+    /**
+     * Code
+     *
+     * Its address: `/saved-queries/{code}`. Never changes
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Favourite
+     *
+     * It has your star
+     */
+    favourite: boolean;
+    /**
+     * May Change
+     *
+     * You may change and delete it (the owner, or an administrator)
+     */
+    may_change: boolean;
+    /**
+     * Mine
+     *
+     * You saved it
+     */
+    mine: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Needs Fix
+     *
+     * The query names what the data model no longer has: it does not run
+     */
+    needs_fix: boolean;
+    /**
+     * With visibility `organization`: shared with them
+     */
+    organization: SharedWith | null;
+    /**
+     * Owner Name
+     *
+     * Who saved it
+     */
+    owner_name: string;
+    /**
+     * Problem
+     *
+     * What needs a fix, in words
+     */
+    problem: string | null;
+    /**
+     * Query
+     *
+     * The query, as for `POST /search/cis`
+     */
+    query: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Visibility
+     */
+    visibility: 'private' | 'organization' | 'everyone';
+};
+
+/**
+ * SavedQueryIn
+ *
+ * A search to save: its name, the query, and who sees it.
+ */
+export type SavedQueryIn = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * For visibility `organization` only
+     */
+    organization_id?: string | null;
+    query: SearchQuery;
+    /**
+     * Visibility
+     *
+     * private: only you; organization: the people who read `organization_id` (needs a role that may write and write access to it); everyone: every user (needs an administrator)
+     */
+    visibility?: 'private' | 'organization' | 'everyone';
+};
+
+/**
+ * SavedQueryList
+ */
+export type SavedQueryList = {
+    /**
+     * Items
+     */
+    items: Array<SavedQuery>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * SavedQueryPage
+ *
+ * A page of the items of a saved search, as `POST /search/cis` gives it, among the items you may read.
+ */
+export type SavedQueryPage = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Columns
+     *
+     * The columns of the cells, in order
+     */
+    columns: Array<string>;
+    /**
+     * Items
+     */
+    items: Array<SearchItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     *
+     * The number of items that match, among those you may read
+     */
+    total: number;
+};
+
+/**
+ * SavedQueryPatch
+ *
+ * The fields to change; the others stay. `row_version` refuses the change when the search changed since.
+ */
+export type SavedQueryPatch = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Organization Id
+     *
+     * With visibility `organization` (given now, or already)
+     */
+    organization_id?: string | null;
+    query?: SearchQuery | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Visibility
+     */
+    visibility?: 'private' | 'organization' | 'everyone' | null;
+};
+
+/**
  * Schedule
  */
 export type Schedule = {
@@ -8454,6 +8682,22 @@ export type SeverityCounts = {
      * Vulnerabilities with no severity
      */
     unknown: number;
+};
+
+/**
+ * SharedWith
+ */
+export type SharedWith = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when you may not read the organization
+     */
+    name: string | null;
 };
 
 /**
@@ -17973,6 +18217,595 @@ export type RightsHistoryResponses = {
 };
 
 export type RightsHistoryResponse = RightsHistoryResponses[keyof RightsHistoryResponses];
+
+export type ListSavedQueriesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Favourites
+         *
+         * Only the searches with your star, in their order
+         */
+        favourites?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/saved-queries';
+};
+
+export type ListSavedQueriesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListSavedQueriesError = ListSavedQueriesErrors[keyof ListSavedQueriesErrors];
+
+export type ListSavedQueriesResponses = {
+    /**
+     * Successful Response
+     */
+    200: SavedQueryList;
+};
+
+export type ListSavedQueriesResponse = ListSavedQueriesResponses[keyof ListSavedQueriesResponses];
+
+export type SaveQueryData = {
+    body: SavedQueryIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/saved-queries';
+};
+
+export type SaveQueryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the owner or an administrator changes a saved search; sharing with an organization needs a role that may write and write access to it; sharing with everyone needs an administrator
+     */
+    403: unknown;
+    /**
+     * A name, a query or an organization that is not valid (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SaveQueryResponses = {
+    /**
+     * Successful Response
+     */
+    201: SavedQuery;
+};
+
+export type SaveQueryResponse = SaveQueryResponses[keyof SaveQueryResponses];
+
+export type DeleteSavedQueryData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the saved search, e.g. `linux-servers`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/saved-queries/{code}';
+};
+
+export type DeleteSavedQueryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the owner or an administrator changes a saved search; sharing with an organization needs a role that may write and write access to it; sharing with everyone needs an administrator
+     */
+    403: unknown;
+    /**
+     * No such saved search, or one you may not open
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteSavedQueryError = DeleteSavedQueryErrors[keyof DeleteSavedQueryErrors];
+
+export type DeleteSavedQueryResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteSavedQueryResponse = DeleteSavedQueryResponses[keyof DeleteSavedQueryResponses];
+
+export type GetSavedQueryData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the saved search, e.g. `linux-servers`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/saved-queries/{code}';
+};
+
+export type GetSavedQueryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such saved search, or one you may not open
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetSavedQueryError = GetSavedQueryErrors[keyof GetSavedQueryErrors];
+
+export type GetSavedQueryResponses = {
+    /**
+     * Successful Response
+     */
+    200: SavedQuery;
+};
+
+export type GetSavedQueryResponse = GetSavedQueryResponses[keyof GetSavedQueryResponses];
+
+export type UpdateSavedQueryData = {
+    body: SavedQueryPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the saved search, e.g. `linux-servers`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/saved-queries/{code}';
+};
+
+export type UpdateSavedQueryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the owner or an administrator changes a saved search; sharing with an organization needs a role that may write and write access to it; sharing with everyone needs an administrator
+     */
+    403: unknown;
+    /**
+     * No such saved search, or one you may not open
+     */
+    404: unknown;
+    /**
+     * The search changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A name, a query or an organization that is not valid (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateSavedQueryResponses = {
+    /**
+     * Successful Response
+     */
+    200: SavedQuery;
+};
+
+export type UpdateSavedQueryResponse = UpdateSavedQueryResponses[keyof UpdateSavedQueryResponses];
+
+export type ExportSavedQueryData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the saved search, e.g. `linux-servers`
+         */
+        code: string;
+    };
+    query?: {
+        /**
+         * Format
+         *
+         * csv (default) or xlsx (Excel)
+         */
+        format?: 'csv' | 'xlsx';
+        /**
+         * Separator
+         *
+         * CSV only: comma (default) or semicolon (Excel in French)
+         */
+        separator?: 'comma' | 'semicolon';
+        /**
+         * Headers
+         *
+         * codes (default): the column names of the CSV import; labels: the labels people read
+         */
+        headers?: 'codes' | 'labels';
+        /**
+         * Raw
+         *
+         * CSV only: true leaves cells that start with =, +, - or @ as they are (for scripts)
+         */
+        raw?: boolean;
+    };
+    url: '/saved-queries/{code}/export';
+};
+
+export type ExportSavedQueryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such saved search, or one you may not open
+     */
+    404: unknown;
+    /**
+     * The query is not valid (see `POST /search/cis`), or it finds more than 100,000 items: add a condition
+     */
+    422: unknown;
+    /**
+     * 2 exports run already: try again in a moment
+     */
+    429: unknown;
+    /**
+     * The export takes too long: add a class or a condition
+     */
+    503: unknown;
+};
+
+export type ExportSavedQueryResponses = {
+    /**
+     * The file, written as the rows come (no Content-Length). CSV: UTF-8 with a byte order mark, lines end in CRLF. Excel: one sheet named Items
+     */
+    200: Blob | File;
+};
+
+export type ExportSavedQueryResponse = ExportSavedQueryResponses[keyof ExportSavedQueryResponses];
+
+export type RemoveFavouriteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the saved search, e.g. `linux-servers`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/saved-queries/{code}/favourite';
+};
+
+export type RemoveFavouriteErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such saved search, or one you may not open
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveFavouriteError = RemoveFavouriteErrors[keyof RemoveFavouriteErrors];
+
+export type RemoveFavouriteResponses = {
+    /**
+     * Successful Response
+     */
+    200: Favourite;
+};
+
+export type RemoveFavouriteResponse = RemoveFavouriteResponses[keyof RemoveFavouriteResponses];
+
+export type AddFavouriteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the saved search, e.g. `linux-servers`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/saved-queries/{code}/favourite';
+};
+
+export type AddFavouriteErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such saved search, or one you may not open
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddFavouriteError = AddFavouriteErrors[keyof AddFavouriteErrors];
+
+export type AddFavouriteResponses = {
+    /**
+     * Successful Response
+     */
+    200: Favourite;
+};
+
+export type AddFavouriteResponse = AddFavouriteResponses[keyof AddFavouriteResponses];
+
+export type RunSavedQueryData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the saved search, e.g. `linux-servers`
+         */
+        code: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/saved-queries/{code}/items';
+};
+
+export type RunSavedQueryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such saved search, or one you may not open
+     */
+    404: unknown;
+    /**
+     * The search needs a fix: it names what the data model no longer has (the message says what)
+     */
+    422: unknown;
+    /**
+     * The search takes too long: add a class or a condition
+     */
+    503: unknown;
+};
+
+export type RunSavedQueryResponses = {
+    /**
+     * Successful Response
+     */
+    200: SavedQueryPage;
+};
+
+export type RunSavedQueryResponse = RunSavedQueryResponses[keyof RunSavedQueryResponses];
 
 export type CheckQueryData = {
     body: QueryOnly;
