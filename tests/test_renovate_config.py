@@ -79,3 +79,9 @@ def test_the_workflow_uses_an_app_token_on_a_self_hosted_runner() -> None:
     assert "actions/create-github-app-token@" in text and "RENOVATE_TOKEN: ${{ steps.app.outputs.token }}" in text
     assert "self-hosted" in text and "run: ci/renovate" in text
     assert "ghcr.io/renovatebot/renovate:" in (ROOT / "ci" / "renovate").read_text()
+
+
+def test_updates_merge_by_themselves_except_the_ones_that_need_a_plan() -> None:
+    assert CONFIG["automerge"] is True and CONFIG["platformAutomerge"] is True
+    planned = next(r for r in CONFIG["packageRules"] if r.get("dependencyDashboardApproval"))
+    assert planned["automerge"] is False
