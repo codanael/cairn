@@ -291,21 +291,98 @@ export function toAddress(query: SearchQuery): string {
   return JSON.stringify(query);
 }
 
-/** The query of the address parameter, or null when it is missing; throws a plain message when it is not a query. */
+/** The longest address parameter read: twice the largest query of the engine (32 kB). */
+export const MAX_ADDRESS_READ = 65_536;
+/** The most conditions read from an address: the engine takes 50, so a few more still get its own message. */
+const MAX_ADDRESS_NODES = 200;
+/** The deepest nesting read from an address: the engine takes 5 levels of groups and 3 of links. */
+const MAX_ADDRESS_DEPTH = 12;
+
+const NOT_VALID = 'The search in the address of the page is not valid.';
+
+/**
+ * The query of the address parameter, or null when it is missing; throws a plain message when it is not a query. The
+ * address can hold anything (a link from someone else), so the shape the form reads is checked here: the right types
+ * of the keys and a bounded size. The engine checks the rest (fields, operators, values) and says what is wrong.
+ */
 export function fromAddress(text: string | null): SearchQuery | null {
   if (text === null || text === '') {
     return null;
+  }
+  if (text.length > MAX_ADDRESS_READ) {
+    throw new Error(NOT_VALID);
   }
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error('The search in the address of the page is not valid.');
+    throw new Error(NOT_VALID);
   }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('The search in the address of the page is not valid.');
+  if (!isQuery(value)) {
+    throw new Error(NOT_VALID);
   }
-  return value as SearchQuery;
+  return value;
+}
+
+type Json = Record<string, unknown>;
+
+function isObject(v: unknown): v is Json {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function optional(v: unknown, test: (x: unknown) => boolean): boolean {
+  return v === undefined || v === null || test(v);
+}
+
+const isString = (v: unknown): boolean => typeof v === 'string';
+const isBool = (v: unknown): boolean => typeof v === 'boolean';
+const COUNT_OPS = ['eq', 'ne', 'lt', 'le', 'gt', 'ge'];
+
+function isQuery(v: unknown): v is SearchQuery {
+  if (!isObject(v)) {
+    return false;
+  }
+  const sortKey = (s: unknown) => isObject(s) && isString(s['field']) && optional(s['dir'], (d) => d === 'asc' || d === 'desc');
+  const budget = { nodes: MAX_ADDRESS_NODES };
+  return (
+    optional(v['class'], isString) &&
+    optional(v['text'], isString) &&
+    (v['include_obsolete'] === undefined || isBool(v['include_obsolete'])) &&
+    optional(v['columns'], (c) => Array.isArray(c) && c.every(isString)) &&
+    optional(v['sort'], (s) => Array.isArray(s) && s.every(sortKey)) &&
+    optional(v['where'], (w) => isCondition(w, 0, budget))
+  );
+}
+
+/** True when the value has the shape of a condition that the form can show; false past the size limits. */
+function isCondition(c: unknown, depth: number, budget: { nodes: number }): boolean {
+  if (!isObject(c) || depth > MAX_ADDRESS_DEPTH || --budget.nodes < 0) {
+    return false;
+  }
+  const inner = (x: unknown) => isCondition(x, depth + 1, budget);
+  if ('and' in c) {
+    return Array.isArray(c['and']) && c['and'].every(inner);
+  }
+  if ('or' in c) {
+    return Array.isArray(c['or']) && c['or'].every(inner);
+  }
+  if ('not' in c) {
+    return inner(c['not']);
+  }
+  if ('rel' in c) {
+    const count = c['count'];
+    return (
+      isString(c['rel']) &&
+      optional(c['direction'], (d) => d === 'in' || d === 'out') &&
+      optional(c['where'], inner) &&
+      optional(c['link'], inner) &&
+      optional(count, (n) => isObject(n) && COUNT_OPS.includes(n['op'] as string) && typeof n['value'] === 'number')
+    );
+  }
+  if ('contact' in c) {
+    return isString(c['contact']) && optional(c['party'], isString) && optional(c['members'], isBool);
+  }
+  return isString(c['field']) && isString(c['op']) && optional(c['subtree'], isBool);
 }
 
 // --- Checks of the form before the engine sees it --------------------------------------------------------------------

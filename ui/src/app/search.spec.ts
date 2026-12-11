@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Router } from '@angular/router';
 import { FilterField, Metamodel, QueryCheck, SearchPage, SearchQuery } from './api';
 import { ApiError } from './api.service';
 import { SearchApi } from './search-api';
@@ -371,5 +372,208 @@ describe('Search page', () => {
     expect(fake.checks).toEqual([]);
     expect(el.querySelector('.field-error')?.textContent).toBe('Choose a field.');
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Some conditions are not complete');
+  });
+});
+
+/** A promise that the test settles when it wants: for answers that come back out of order. */
+function later<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+function typeText(el: HTMLElement, text: string): void {
+  const input = el.querySelector('#s-text') as HTMLInputElement;
+  input.value = text;
+  input.dispatchEvent(new Event('input'));
+}
+
+function searchUrl(query: SearchQuery): string {
+  return `/search?query=${encodeURIComponent(toAddress(query))}`;
+}
+
+describe('the address of the search screen, whatever it holds', () => {
+  const hostile = [
+    '{"v":1,"where":"x"}',
+    '{"v":1,"where":{"and":5}}',
+    '{"v":1,"where":{"and":[null]}}',
+    '{"v":1,"where":{"or":[{"field":1,"op":"eq"}]}}',
+    '{"v":1,"where":{"nothing":true}}',
+    '{"v":1,"where":{"rel":"runs_on","count":{"op":"eq","value":"1"}}}',
+    '{"v":1,"where":{"rel":"runs_on","direction":"up"}}',
+    '{"v":1,"where":{"contact":"owner","party":{"id":1}}}',
+    '{"v":1,"class":{"code":"server"}}',
+    '{"v":1,"text":5}',
+    '{"v":1,"columns":"name"}',
+    '{"v":1,"sort":5}',
+    '{"v":1,"sort":[{"field":"name","dir":"up"}]}',
+    '{"v":1,"include_obsolete":"yes"}',
+    '[]',
+    '"query"',
+    'null',
+    `{"v":1,"where":${'{"not":'.repeat(5000)}{"field":"name","op":"is_set"}${'}'.repeat(5000)}}`,
+    `{"v":1,"where":{"and":[${Array(1000).fill('{"field":"name","op":"is_set"}').join(',')}]}}`,
+    `{"v":1,"text":"${'a'.repeat(70_000)}"}`,
+  ];
+
+  it('refuses a query of the wrong shape or size with a plain message', () => {
+    for (const text of hostile) {
+      expect(() => fromAddress(text), text.slice(0, 80)).toThrow('The search in the address of the page is not valid.');
+    }
+    expect(fromAddress(toAddress(EXAMPLE))).toEqual(EXAMPLE);
+    // The engine, not the address, says what is wrong with a field or a value of the right shape.
+    expect(fromAddress('{"v":1,"where":{"field":"nope","op":"eq","value":{"a":[1]}}}')).toEqual({ v: 1, where: { field: 'nope', op: 'eq', value: { a: [1] } } });
+  });
+
+  it('shows the message for every hostile address, runs no search, and does not stop', async () => {
+    const { harness, fake, el } = await open('/search');
+    for (const text of hostile) {
+      await harness.navigateByUrl(`/search?query=${encodeURIComponent(text)}`);
+      await settled(harness.fixture);
+      expect(el.querySelector('[role="alert"]')?.textContent, text.slice(0, 80)).toContain('The search in the address of the page is not valid.');
+    }
+    expect(fake.searches.length).toBe(1); // the first one, of the empty address
+    await harness.navigateByUrl(searchUrl({ v: 1, text: 'billing' }));
+    await settled(harness.fixture);
+    expect((el.querySelector('#s-text') as HTMLInputElement).value).toBe('billing');
+    expect(el.querySelector('tbody')?.textContent).toContain('demo-srv-db-01');
+  });
+
+  it('shows a script in the address as text, never as a part of the page', async () => {
+    const script = '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>';
+    const { el } = await open(searchUrl({ v: 1, class: script, text: script, where: { field: script, op: 'eq', value: script } }));
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('script')).toBeNull();
+    expect(el.querySelector('#s-sentence')?.textContent).toContain(script);
+    expect((window as unknown as { hacked?: number }).hacked).toBeUndefined();
+  });
+
+  it('fills the form again on back and forward, and keeps it on another page of the same search', async () => {
+    const a = searchUrl({ v: 1, text: 'alpha' });
+    const { harness, el, fake } = await open(a);
+    typeText(el, 'beta');
+    (el.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    expect(fake.searches.at(-1)?.[0]).toEqual({ v: 1, text: 'beta' });
+    await harness.navigateByUrl(a); // back
+    await settled(harness.fixture);
+    expect((el.querySelector('#s-text') as HTMLInputElement).value).toBe('alpha');
+    await harness.navigateByUrl(searchUrl({ v: 1, text: 'beta' })); // forward
+    await settled(harness.fixture);
+    expect((el.querySelector('#s-text') as HTMLInputElement).value).toBe('beta');
+    expect(el.querySelector('#s-sentence')?.textContent).toContain('beta');
+    // Words typed but not searched stay when the person goes to the next page of the results.
+    typeText(el, 'gamma');
+    await harness.navigateByUrl(`${searchUrl({ v: 1, text: 'beta' })}&offset=50`);
+    await settled(harness.fixture);
+    expect((el.querySelector('#s-text') as HTMLInputElement).value).toBe('gamma');
+    expect(fake.searches.at(-1)).toEqual([{ v: 1, text: 'beta' }, 50, 50]);
+  });
+});
+
+describe('the search screen with answers out of order', () => {
+  it('follows the newer search when the check of an older one comes back last', async () => {
+    const fake = new FakeSearch();
+    const checks: ReturnType<typeof later<QueryCheck>>[] = [];
+    fake.check = (query) => {
+      fake.checks.push(query);
+      const answer = later<QueryCheck>();
+      checks.push(answer);
+      return answer.promise;
+    };
+    const { harness, el } = await open('/search', fake);
+    typeText(el, 'older');
+    (el.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    typeText(el, 'newer');
+    (el.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    expect(checks.length).toBe(2);
+    checks[1].resolve({ valid: true, errors: [] });
+    await settled(harness.fixture);
+    checks[0].resolve({ valid: true, errors: [] });
+    await settled(harness.fixture);
+    expect(fake.searches.at(-1)?.[0]).toEqual({ v: 1, text: 'newer' });
+    expect(fake.searches.some(([q]) => q.text === 'older')).toBe(false);
+    expect(TestBed.inject(Router).url).toContain(encodeURIComponent('"newer"'));
+  });
+
+  it('keeps the message of a bad address when the answer of the search before it comes back late', async () => {
+    const fake = new FakeSearch();
+    const answer = later<SearchPage>();
+    fake.search = (query, limit, offset) => {
+      fake.searches.push([query, limit, offset]);
+      return answer.promise;
+    };
+    const { harness, el } = await open(searchUrl({ v: 1, text: 'slow' }), fake);
+    await harness.navigateByUrl('/search?query=%7Bnope');
+    await settled(harness.fixture);
+    answer.resolve(new FakeSearch().page as SearchPage);
+    await settled(harness.fixture);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('The search in the address of the page is not valid.');
+    expect(el.querySelector('table')).toBeNull();
+  });
+});
+
+describe('the search screen when the class changes', () => {
+  const SERVER_FIELDS = FIELDS;
+  const APP_FIELDS = FIELDS.filter((f) => !f.field.startsWith('attr:'));
+
+  it('clears the conditions, columns and sort keys on fields the new class does not have', async () => {
+    const fake = new FakeSearch();
+    fake.fields = (code?: string) => Promise.resolve(code === 'application' ? APP_FIELDS : SERVER_FIELDS);
+    const query: SearchQuery = {
+      v: 1,
+      class: 'server',
+      where: { and: [{ field: 'attr:cpu_count', op: 'gt', value: 8 }, { field: 'lifecycle', op: 'eq', value: 'active' }] },
+      columns: ['name', 'attr:cpu_count'],
+      sort: [{ field: 'attr:cpu_count', dir: 'desc' }],
+    };
+    const { harness, el } = await open(searchUrl(query), fake);
+    expect(el.querySelector('#s-sentence')?.textContent).toContain('CPU count');
+    const cls = el.querySelector('#s-class') as HTMLSelectElement;
+    cls.value = 'application';
+    cls.dispatchEvent(new Event('change'));
+    await settled(harness.fixture);
+    const fields = [...el.querySelectorAll('select[id$="-first"]')].map((s) => (s as HTMLSelectElement).value);
+    expect(fields).toEqual(['', 'lifecycle']);
+    expect(el.querySelector('#s-sentence')?.textContent).not.toContain('CPU count');
+    (el.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    expect(el.querySelector('.field-error')?.textContent).toBe('Choose a field.');
+    const fieldSelect = el.querySelector('select[id$="-first"]') as HTMLSelectElement;
+    fieldSelect.value = 'name';
+    fieldSelect.dispatchEvent(new Event('change'));
+    await settled(harness.fixture);
+    const value = el.querySelector('input[id$="-value"]') as HTMLInputElement;
+    value.value = 'billing';
+    value.dispatchEvent(new Event('input'));
+    (el.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    expect(fake.searches.at(-1)?.[0]).toEqual({
+      v: 1,
+      class: 'application',
+      where: { and: [{ field: 'name', op: 'eq', value: 'billing' }, { field: 'lifecycle', op: 'eq', value: 'active' }] },
+      columns: ['name'],
+    });
+  });
+
+  it('puts an error about a whole group on the form, where it can be read', async () => {
+    const fake = new FakeSearch();
+    const query: SearchQuery = { v: 1, where: { and: [{ field: 'name', op: 'is_set' }, { or: [{ field: 'name', op: 'is_set' }, { field: 'lifecycle', op: 'is_set' }] }] } };
+    const { harness, el } = await open(searchUrl(query), fake);
+    fake.result = { valid: false, errors: ['where.and[1]: groups may be nested 5 levels deep at most'] };
+    (el.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    expect(el.querySelector('form [role="alert"]')?.textContent).toContain('Groups may be nested 5 levels deep at most.');
+  });
+
+  it('moves the focus to the class when the error is about the class', async () => {
+    const fake = new FakeSearch();
+    const { harness, el } = await open('/search', fake);
+    fake.result = { valid: false, errors: ['class: there is no class nope'] };
+    (el.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    await new Promise((r) => setTimeout(r));
+    expect(el.querySelector('#s-class-err')?.textContent).toBe('There is no class nope.');
+    expect(document.activeElement?.id).toBe('s-class');
   });
 });

@@ -10,7 +10,7 @@ controls of the page, without typing JSON; the query stays in the address, so a 
 
 import json
 import re
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 
@@ -237,3 +237,38 @@ def test_e2e_a_caller_who_reads_everything_finds_servers_by_their_linked_items(p
     expect(page.locator("#s-sentence")).to_have_text(
         "Items of the class Server where the item hosts at least one item (where Name contains “crm”)."
     )
+
+
+def test_e2e_the_search_screen_follows_back_and_forward_and_refuses_a_bad_address(page: Page) -> None:
+    text = page.get_by_label("Find in names, attributes and identifiers")
+    page.goto("/ui/search?query=" + quote(json.dumps({"v": 1, "text": "billing-prod"})))
+    expect(page.get_by_role("table").get_by_role("link", name="demo-app-billing-prod", exact=True)).to_be_visible()
+    text.fill("demo-esx-01")
+    text.press("Enter")
+    expect(page.get_by_role("table").get_by_role("link", name="demo-esx-01", exact=True)).to_be_visible()
+    page.go_back()
+    expect(text).to_have_value("billing-prod")
+    expect(page.get_by_role("table").get_by_role("link", name="demo-app-billing-prod", exact=True)).to_be_visible()
+    page.go_forward()
+    expect(text).to_have_value("demo-esx-01")
+    expect(page.locator("#s-sentence")).to_contain_text("demo-esx-01")
+    expect(page.get_by_role("table").get_by_role("link", name="demo-esx-01", exact=True)).to_be_visible()
+
+    # An address of the wrong shape, or with a script in it: a plain message, nothing runs, and the page still works.
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("dialog", lambda d: (errors.append(d.message), d.dismiss()))
+    page.goto("/ui/search?query=" + quote('{"v":1,"where":{"and":[null]}}'))
+    expect(page.get_by_role("alert")).to_contain_text("The search in the address of the page is not valid.")
+    expect(page.get_by_role("table")).to_have_count(0)
+    script = '<img src=x onerror="alert(1)">'
+    page.goto("/ui/search?query=" + quote(json.dumps({"v": 1, "text": script})))
+    expect(text).to_have_value(script)
+    expect(page.get_by_text("No items match.")).to_be_visible()
+    expect(page.locator("img")).to_have_count(0)
+    page.go_back()
+    expect(page.get_by_role("alert")).to_contain_text("The search in the address of the page is not valid.")
+    page.go_back()
+    expect(text).to_have_value("demo-esx-01")
+    expect(page.get_by_role("table").get_by_role("link", name="demo-esx-01", exact=True)).to_be_visible()
+    assert errors == []

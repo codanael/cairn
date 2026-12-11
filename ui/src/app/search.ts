@@ -104,7 +104,7 @@ interface Choice {
         </div>
         <div class="field">
           <label for="s-text">Find in names, attributes and identifiers</label>
-          <input id="s-text" type="search" #find [value]="form().text" (input)="onText(find.value)" [attr.aria-invalid]="topError('text') ? true : null" aria-describedby="s-text-err" />
+          <input id="s-text" type="search" maxlength="200" #find [value]="form().text" (input)="onText(find.value)" [attr.aria-invalid]="topError('text') ? true : null" aria-describedby="s-text-err" />
           @if (topError('text'); as e) {
             <p class="field-error" id="s-text-err">{{ e }}</p>
           }
@@ -510,7 +510,9 @@ export class Search {
   private readonly topErrors = signal<Record<string, string>>({});
   protected readonly showColumns = signal(false);
   private latest = 0;
-  /** The address this page itself last put the query in: coming back to it keeps the form as it is. */
+  /** The last search asked with the button: the check of an older one is not followed when it comes back late. */
+  private submitted = 0;
+  /** The address this page itself is going to: reaching it keeps the form as it is. Read once, then cleared. */
   private own: string | null = null;
   private focusTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -811,6 +813,49 @@ export class Search {
   protected onClass(value: string): void {
     this.state.cls = value;
     this.changed();
+    void this.dropWhatNoLongerApplies(value);
+  }
+
+  /**
+   * After a change of the class: the conditions on a field or a link the class does not have start again, and the
+   * columns and sort keys it does not have go. The conditions on linked items keep their own fields.
+   */
+  private async dropWhatNoLongerApplies(cls: string): Promise<void> {
+    const code = cls || this.rootClass();
+    let list: FilterField[];
+    try {
+      list = this.fieldLists()[code] ?? (await this.searchApi.fields(code));
+    } catch {
+      return;
+    }
+    if (this.state.cls !== cls) {
+      return; // the class changed again meanwhile
+    }
+    this.fieldLists.update((all) => ({ ...all, [code]: list }));
+    const known = new Set(list.map((f) => f.field));
+    const mm = this.metamodel();
+    const links = mm ? linkOptions(mm, [code]) : null;
+    const clear = (group: GroupNode): void => {
+      for (const node of group.items) {
+        if (node.kind === 'field' && node.field && !known.has(node.field)) {
+          node.field = '';
+          node.op = '';
+          node.value = null;
+          node.subtree = false;
+        } else if (node.kind === 'group') {
+          clear(node);
+        } else if (node.kind === 'link' && node.rel && links && !links.some((o) => o.rel === node.rel && o.direction === node.direction)) {
+          node.rel = '';
+          node.direction = null;
+        }
+      }
+    };
+    clear(this.state.root);
+    const columns = this.state.columns?.filter((c) => known.has(c)) ?? null;
+    this.state.columns = columns && columns.length > 0 ? columns : null;
+    const sort = this.state.sort?.filter((s) => known.has(s.field)) ?? null;
+    this.state.sort = sort && sort.length > 0 ? sort : null;
+    this.changed();
   }
 
   protected onText(value: string): void {
@@ -1016,6 +1061,7 @@ export class Search {
   // --- Search -----------------------------------------------------------------------------------------------------
 
   protected async submit(): Promise<void> {
+    const ticket = ++this.submitted;
     const places: Places = new Map();
     const query = toQuery(this.state, places);
     this.formError.set(null);
@@ -1029,12 +1075,16 @@ export class Search {
     }
     try {
       const check = await this.searchApi.check(query);
+      if (ticket !== this.submitted) {
+        return; // a newer search was asked, or the address changed
+      }
       if (!check.valid) {
         const nodes = new Map<number, string>();
         const top: Record<string, string> = {};
+        const groups = groupKeys(this.state.root);
         for (const e of check.errors) {
           const placed = placeError(e, places);
-          if (placed.key !== null && placed.key !== this.state.root.key) {
+          if (placed.key !== null && !groups.has(placed.key)) {
             nodes.set(placed.key, placed.message);
           } else if (placed.top) {
             top[placed.top] = placed.message;
@@ -1047,11 +1097,18 @@ export class Search {
         if (!this.formError()) {
           this.formError.set('The search cannot run. See the messages on the form.');
         }
-        this.focusError(nodes.keys().next().value);
+        const first = nodes.keys().next().value;
+        if (first !== undefined) {
+          this.focusError(first);
+        } else if (top['class'] || top['text']) {
+          this.focus(top['class'] ? 's-class' : 's-text');
+        }
         return;
       }
     } catch (e) {
-      this.formError.set(refusal(e, 'The search could not be checked'));
+      if (ticket === this.submitted) {
+        this.formError.set(refusal(e, 'The search could not be checked'));
+      }
       return;
     }
     await this.go(query);
@@ -1064,6 +1121,7 @@ export class Search {
   }
 
   protected startAgain(): void {
+    this.submitted++;
     this.state = emptyState();
     this.nodeErrors.set(new Map());
     this.topErrors.set({});
@@ -1084,31 +1142,44 @@ export class Search {
       return;
     }
     this.tooLong.set(false);
-    this.own = text;
     const current = this.route.snapshot.queryParamMap;
-    if ((current.get(QUERY_PARAM) ?? toAddress({ v: 1 })) === text && !current.get('offset')) {
+    if ((current.get(QUERY_PARAM) || toAddress({ v: 1 })) === text && !current.get('offset')) {
+      this.applied.set(query);
       void this.run(query, 0); // the same address: the router does not navigate, so search again here
       return;
     }
+    this.own = text;
     await this.router.navigate([], { relativeTo: this.route, queryParams: { [QUERY_PARAM]: empty ? null : text, offset: null } });
   }
 
   /** A new address: read its query into the form when it differs, and search. */
   private fromAddress(param: string | null, offset: number): void {
+    const own = this.own;
+    this.own = null;
     let query: SearchQuery;
     try {
       query = fromAddress(param) ?? (this.tooLong() ? this.applied() : { v: 1 });
     } catch (e) {
+      this.latest++; // an answer still on its way must not replace this message
+      this.submitted++;
+      this.tooLong.set(false);
       this.page.set(null);
       this.error.set(e instanceof Error ? e.message : 'The search in the address of the page is not valid.');
       return;
     }
-    // A query from outside (a reload, a link, the back button) fills the form. A query this page put in the address
-    // (after a change of the columns or the sort) leaves the conditions being built as they are.
+    if (param) {
+      this.tooLong.set(false);
+    }
+    // A query from outside (a reload, a link, the back and forward buttons) fills the form. The query this page put in
+    // the address (after a search, or a change of the columns or the sort) and another page of the same search leave
+    // the conditions being built as they are.
     const text = toAddress(query);
-    if (text !== this.own && text !== toAddress(toQuery(this.state))) {
+    if (text !== own && text !== toAddress(this.applied()) && text !== toAddress(toQuery(this.state))) {
+      this.submitted++;
       this.state = fromQuery(query);
       this.nodeErrors.set(new Map());
+      this.topErrors.set({});
+      this.formError.set(null);
       this.changed();
     }
     this.applied.set(query);
@@ -1167,6 +1238,19 @@ export class Search {
     }
     return String(value);
   }
+}
+
+/** The keys of the groups of a form, the conditions of linked items included: an error there is about the whole form. */
+function groupKeys(group: GroupNode, out = new Set<number>()): Set<number> {
+  out.add(group.key);
+  for (const node of group.items) {
+    if (node.kind === 'group') {
+      groupKeys(node, out);
+    } else if (node.kind === 'link') {
+      groupKeys(node.inner, out);
+    }
+  }
+  return out;
 }
 
 /** The words of a refused call: the message of the engine (a 422 or a 503 names what to change), or a plain error. */
