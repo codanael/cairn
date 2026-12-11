@@ -202,6 +202,12 @@ Small packs of classes come with Cairn as metamodel data, one migration each
 - **CI groups.** A `ci_group` (an application landscape, a patch group, a
   project) has members: any CI may be `in_group` any number of groups, and a
   group may be in a group. Membership carries no impact.
+- **Software licences.** A `software_licence` item is a licence contract
+  (publisher, kind, metric, quantity, start and end, contract reference,
+  never a key); it `licensed_for` ("covers") the items it covers, with no
+  impact ([ADR 0048](adr/0048-licences-a-class-pack-and-the-licences-of-sbom-components.md)).
+  The licences that SBOMs give for their components are not items: they are
+  kept on the components of each software list.
 
 ## Tenancy
 

@@ -3580,6 +3580,46 @@ export type LastRun = {
 };
 
 /**
+ * LicenceCount
+ */
+export type LicenceCount = {
+    /**
+     * Items
+     *
+     * Items you may read that have such a component
+     */
+    items: number;
+    /**
+     * Licence
+     *
+     * An SPDX id, an SPDX expression or a licence name, as the SBOMs give it
+     */
+    licence: string;
+    /**
+     * Packages
+     *
+     * Packages you see with a component of this licence
+     */
+    packages: number;
+};
+
+/**
+ * LicencePage
+ */
+export type LicencePage = {
+    /**
+     * Items
+     *
+     * Most packages first, at most 500
+     */
+    items: Array<LicenceCount>;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * LifecycleState
  */
 export type LifecycleState = {
@@ -5010,6 +5050,12 @@ export type PackageCount = {
      */
     items: number;
     /**
+     * Licences
+     *
+     * The licences the lists you may read name for it (at most 50)
+     */
+    licences: Array<string>;
+    /**
      * Name
      */
     name: string;
@@ -5157,6 +5203,12 @@ export type PackageVersions = {
      * Items you may read that have the package
      */
     items: number;
+    /**
+     * Licences
+     *
+     * The licences the lists you may read name for the package (at most 50)
+     */
+    licences: Array<string>;
     /**
      * No Version Items
      *
@@ -7436,6 +7488,12 @@ export type SoftwareItem = {
      */
     identified: boolean;
     /**
+     * Licences
+     *
+     * What the SBOM says of its licences: SPDX ids, SPDX expressions or licence names, as given; null when it says nothing
+     */
+    licences: Array<string> | null;
+    /**
      * List Id
      */
     list_id: number;
@@ -8592,6 +8650,12 @@ export type VersionCount = {
      * Items
      */
     items: number;
+    /**
+     * Licences
+     *
+     * The licences the lists you may read name for this version (at most 50)
+     */
+    licences: Array<string>;
     /**
      * To Check
      *
@@ -16255,6 +16319,12 @@ export type ListSoftwareData = {
          */
         ecosystem?: string | null;
         /**
+         * Licence
+         *
+         * Only the packages with a component of this licence (an SPDX id such as `MIT` also finds it inside an expression; case does not count)
+         */
+        licence?: string | null;
+        /**
          * Limit
          */
         limit?: number;
@@ -16355,6 +16425,37 @@ export type SoftwareInstallsResponses = {
 };
 
 export type SoftwareInstallsResponse = SoftwareInstallsResponses[keyof SoftwareInstallsResponses];
+
+export type SoftwareLicencesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/software/licences';
+};
+
+export type SoftwareLicencesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SoftwareLicencesResponses = {
+    /**
+     * Successful Response
+     */
+    200: LicencePage;
+};
+
+export type SoftwareLicencesResponse = SoftwareLicencesResponses[keyof SoftwareLicencesResponses];
 
 export type SoftwareVersionsData = {
     body?: never;

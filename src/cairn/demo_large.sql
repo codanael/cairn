@@ -39,6 +39,7 @@
 --   racks and power    18    a rack per room with a blade enclosure in units 10-19 and 2 PDUs; a UPS per datacenter
 --   end-user devices   34    20 PCs, 10 phones, 4 printers of the business units; software 001 runs on every PC
 --   ci_group            5    4 patch groups of 100 VMs each; a billing landscape with applications 0001-0010
+--   software_licence    4    RHEL, Windows Server, Oracle Database and Microsoft 365 contracts and what they cover
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
@@ -654,6 +655,43 @@ from (
     union all
     select 'demo-big-svc-001', 'demo-big-landscape-billing') v
 join cmdb.rel_type t on t.code = 'in_group'
+join cmdb.ci s on s.name = v.source and s.deleted_at is null
+join cmdb.ci g on g.name = v.target and g.deleted_at is null
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Class pack: software licences (migration 0052, ADR 0048). Four contracts of Demo Infrastructure: RHEL for the
+-- servers 0001-0400, Windows Server for the VMs 0001-0700, Oracle Database for the database instances 0001-0060 and
+-- Microsoft 365 for the 20 PCs.
+insert into cmdb.ci (class_id, name, lifecycle, attrs)
+select k.id, v.name, 'active', v.attrs::jsonb
+from (values
+    ('demo-big-lic-rhel', '{"publisher": "Red Hat", "licence_kind": "subscription", "licence_metric": "server",
+      "licence_quantity": 450, "licence_start": "2026-01-01", "licence_end": "2028-12-31", "contract_ref": "RH-0001"}'),
+    ('demo-big-lic-windows', '{"publisher": "Microsoft", "licence_kind": "enterprise_agreement",
+      "licence_metric": "core", "licence_quantity": 5600, "licence_start": "2025-07-01", "licence_end": "2028-06-30",
+      "contract_ref": "EA-0002"}'),
+    ('demo-big-lic-oracle', '{"publisher": "Oracle", "licence_kind": "perpetual", "licence_metric": "socket",
+      "licence_quantity": 120, "licence_start": "2019-03-01", "contract_ref": "OR-0003"}'),
+    ('demo-big-lic-office', '{"publisher": "Microsoft", "licence_kind": "subscription",
+      "licence_metric": "named_user", "licence_quantity": 25, "licence_start": "2026-01-01",
+      "licence_end": "2026-12-31", "contract_ref": "EA-0004"}')) as v(name, attrs)
+join cmdb.ci_class k on k.code = 'software_licence'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
+select t.id, s.id, g.id
+from (
+    select 'demo-big-lic-rhel' as source, 'demo-big-srv-' || to_char(n, 'FM0000') as target
+    from generate_series(1, 400) as n
+    union all
+    select 'demo-big-lic-windows', 'demo-big-vm-' || to_char(n, 'FM0000') from generate_series(1, 700) as n
+    union all
+    select 'demo-big-lic-oracle', 'demo-big-db-' || to_char(n, 'FM0000') from generate_series(1, 60) as n
+    union all
+    select 'demo-big-lic-office', 'demo-big-pc-' || to_char(n, 'FM00') from generate_series(1, 20) as n) v
+join cmdb.rel_type t on t.code = 'licensed_for'
 join cmdb.ci s on s.name = v.source and s.deleted_at is null
 join cmdb.ci g on g.name = v.target and g.deleted_at is null
 where not exists (

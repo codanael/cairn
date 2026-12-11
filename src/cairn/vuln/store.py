@@ -1,4 +1,4 @@
-"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0051): one named statement per operation.
+"""SQL access of the vuln module (schema `vuln`, migrations 0042 to 0052): one named statement per operation.
 
 The logic lives in the database functions; they run as the caller, inside the session of `cairn.cmdb.api.session`, so
 the rights, the write scope and row level security apply. Each statement returns one JSON document.
@@ -10,7 +10,10 @@ UPLOAD_SBOM = "select vuln.upload_sbom(%(ci)s::uuid, %(doc)s::jsonb)"
 # Null when the caller may not read the item.
 CI_SOFTWARE = "select vuln.ci_software_json(%(ci)s::uuid, %(q)s, %(limit)s::int, %(offset)s::int)"
 
-PACKAGES = "select vuln.packages_json(%(q)s, %(ecosystem)s, %(limit)s::int, %(offset)s::int)"
+PACKAGES = "select vuln.packages_json(%(q)s, %(ecosystem)s, %(licence)s, %(limit)s::int, %(offset)s::int)"
+
+# The licences the lists the caller reads name (step 10, ADR 0048).
+LICENCES = "select vuln.licences_json()"
 
 # Null when the caller sees the package on no item.
 VERSIONS = "select vuln.versions_json(%(purl)s)"

@@ -6124,6 +6124,54 @@
         "title": "LastRun",
         "type": "object"
       },
+      "LicenceCount": {
+        "properties": {
+          "items": {
+            "description": "Items you may read that have such a component",
+            "title": "Items",
+            "type": "integer"
+          },
+          "licence": {
+            "description": "An SPDX id, an SPDX expression or a licence name, as the SBOMs give it",
+            "title": "Licence",
+            "type": "string"
+          },
+          "packages": {
+            "description": "Packages you see with a component of this licence",
+            "title": "Packages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "licence",
+          "packages",
+          "items"
+        ],
+        "title": "LicenceCount",
+        "type": "object"
+      },
+      "LicencePage": {
+        "properties": {
+          "items": {
+            "description": "Most packages first, at most 500",
+            "items": {
+              "$ref": "#/components/schemas/LicenceCount"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "LicencePage",
+        "type": "object"
+      },
       "LifecycleState": {
         "properties": {
           "code": {
@@ -8411,6 +8459,14 @@
             "title": "Items",
             "type": "integer"
           },
+          "licences": {
+            "description": "The licences the lists you may read name for it (at most 50)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Licences",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -8450,7 +8506,8 @@
           "distro",
           "scheme",
           "versions",
-          "items"
+          "items",
+          "licences"
         ],
         "title": "PackageCount",
         "type": "object"
@@ -8599,6 +8656,14 @@
             "title": "Items",
             "type": "integer"
           },
+          "licences": {
+            "description": "The licences the lists you may read name for the package (at most 50)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Licences",
+            "type": "array"
+          },
           "no_version_items": {
             "description": "Of them, items where the source gives no version",
             "title": "No Version Items",
@@ -8620,6 +8685,7 @@
           "package",
           "items",
           "no_version_items",
+          "licences",
           "versions"
         ],
         "title": "PackageVersions",
@@ -12766,6 +12832,21 @@
             "title": "Identified",
             "type": "boolean"
           },
+          "licences": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the SBOM says of its licences: SPDX ids, SPDX expressions or licence names, as given; null when it says nothing",
+            "title": "Licences"
+          },
           "list_id": {
             "title": "List Id",
             "type": "integer"
@@ -12854,7 +12935,8 @@
           "version",
           "direct",
           "scope",
-          "location"
+          "location",
+          "licences"
         ],
         "title": "SoftwareItem",
         "type": "object"
@@ -14928,6 +15010,14 @@
             "title": "Items",
             "type": "integer"
           },
+          "licences": {
+            "description": "The licences the lists you may read name for this version (at most 50)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Licences",
+            "type": "array"
+          },
           "to_check": {
             "description": "The version cannot be read in the scheme of the package: it is never safe",
             "title": "To Check",
@@ -14941,7 +15031,8 @@
         "required": [
           "version",
           "to_check",
-          "items"
+          "items",
+          "licences"
         ],
         "title": "VersionCount",
         "type": "object"
@@ -28295,7 +28386,7 @@
     },
     "/software": {
       "get": {
-        "description": "The packages on the items you may read, with how many versions and items have them.",
+        "description": "The packages on the items you may read, with how many versions and items have them, and their licences.",
         "operationId": "list_software",
         "parameters": [
           {
@@ -28335,6 +28426,26 @@
               ],
               "description": "One package type, e.g. `maven`",
               "title": "Ecosystem"
+            }
+          },
+          {
+            "description": "Only the packages with a component of this licence (an SPDX id such as `MIT` also finds it inside an expression; case does not count)",
+            "in": "query",
+            "name": "licence",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the packages with a component of this licence (an SPDX id such as `MIT` also finds it inside an expression; case does not count)",
+              "title": "Licence"
             }
           },
           {
@@ -28500,6 +28611,42 @@
           }
         ],
         "summary": "Software Installs",
+        "tags": [
+          "software"
+        ]
+      }
+    },
+    "/software/licences": {
+      "get": {
+        "description": "The licences that the SBOMs on the items you may read name, with how many packages and items have each.",
+        "operationId": "software_licences",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicencePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Software Licences",
         "tags": [
           "software"
         ]
