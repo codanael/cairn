@@ -316,6 +316,10 @@ owner organization is a filter and a grouping field.
   Part 3 done in migration 0058: search inside attributes (the key `text`,
   two trigram indexes, `GET /cis?everywhere=true`) and "Search in: Name /
   Everywhere" on the item list.
+  Part 4 done: the search screen (`/search`, in the main navigation): class,
+  words, conditions, groups, linked items, contacts, a sentence that reads
+  the search back, columns, sort and pages; the search stays in the address
+  of the page.
 - 6.2 Export to CSV and Excel, also by URL [Export; Export from a URL].
 - 6.3 Saved queries and favourites [Saved queries; Favourite searches].
 - 6.4 Audit rules with results and error lists [Audit rules].
