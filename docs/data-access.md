@@ -225,9 +225,18 @@ The apply step (ADR 0031) writes one batch of 1,000 records per transaction
 record at a time only when a record of it fails. `tests/test_recon_apply_scale.py`
 sends the 100,000 records of the match test to a source with an approved
 first run: mapping, matching, the plan and the apply of 97,504 new items
-(104 batches) take about 204 seconds on the development container with
+(104 batches) took about 204 seconds on the development container with
 PostgreSQL 16; the limit of the test is 30 minutes. Set `CAIRN_RECON_APPLY_TIMES` to a file name
-to keep the time and the counts.
+to keep the time and the counts. With migration 0062 the same run takes
+about 75 seconds in the check image (PostgreSQL 18) instead of 175 to 230,
+and writes the same rows: `plan_run` analyzes `run_item` once the actions are set (the
+counts taken by `prepare_run` know no action, and the planner then expected
+one record to create instead of 97,504), `apply_items` finds the claims a
+source no longer gives by the items of the batch, `rights.roles_allow` keeps
+one plan instead of planning at every call, and `cmdb.row_diff` flattens each
+row once. What is left is the work of the row triggers of `cmdb.ci` and
+`cmdb.ci_identifier`: about half a millisecond per new item with two
+identifiers.
 
 Version keys (`vuln.version_key`, ADR 0037) are plain PL/pgSQL with no
 `search_path` setting, so a call stays cheap: about 20 to 40 microseconds
