@@ -3658,6 +3658,9 @@ json_param = store.json_param
 SearchQuery = query_format.SearchQuery
 """A query of the filter engine (ADR 0052): the shape checked here, the rest by the database."""
 
+Condition = query_format.Condition
+"""A condition of the filter engine (a field test, a group, a link test or a contact test): the `where` of a query."""
+
 texts_ok = query_format.texts_ok
 """False when a text of a JSON value holds a NUL or a broken Unicode character (PostgreSQL cannot hold them)."""
 

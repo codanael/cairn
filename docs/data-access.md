@@ -388,6 +388,25 @@ about a millisecond each), so it pages at 500 searches. The export by URL
 uses `Session.stream` and the limits of the export above, through
 `cairn.cmdb.api.export_file`.
 
+The data quality rules (job `reporting.quality_run`, migration 0061, ADR
+0056) run in the worker as the owner of the tables, one rule per
+transaction with a time limit of 60 seconds. Each rule is one statement
+(`reporting.quality_run_rule`): the two statements of the engine (mode
+`ids`: the items checked and the items in error), then data-modifying
+parts that insert the new findings with `on conflict do nothing` (a
+finding that stays is not written, so it keeps `since`), move the findings
+of items that changed organization, delete the fixed ones and write the
+counts of the day per organization. On the large seed (5,800 items) the
+six seeded rules take about 5 to 60 milliseconds each on PostgreSQL 16
+(the slowest is "past its end of support", which computes the status of
+every active item), and a whole run about 0.15 second; a second run with
+no change takes the same time and writes only the counts of the day.
+`tests/test_quality_rules.py` counts the statements of the job (one per
+rule, plus its time limit, a start and an end) and keeps each rule under 10
+seconds; set `CAIRN_QUALITY_TIMES` to a file name to keep the times. The
+reads (`GET /quality-rules`, `GET /quality/summary`) read the daily counts
+of one day through their policy: one row per rule and organization.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

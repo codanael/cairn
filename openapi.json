@@ -11340,6 +11340,733 @@
         "title": "ProductModelRef",
         "type": "object"
       },
+      "QualityDay": {
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "day": {
+            "description": "A day (UTC, YYYY-MM-DD) with a run",
+            "title": "Day",
+            "type": "string"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "checked",
+          "errors"
+        ],
+        "title": "QualityDay",
+        "type": "object"
+      },
+      "QualityOrganizationSummary": {
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when you may not read the organization",
+            "title": "Name"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "checked",
+          "errors",
+          "percent"
+        ],
+        "title": "QualityOrganizationSummary",
+        "type": "object"
+      },
+      "QualityRule": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items the rule checked at the last run, among those you may read; null before the first run",
+            "title": "Checked"
+          },
+          "code": {
+            "description": "Its address: `/quality-rules/{code}`. Never changes",
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is wrong and how to fix the item",
+            "title": "Description"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of them, the items in error",
+            "title": "Errors"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "errors / checked in percent, one decimal; null when nothing was checked",
+            "title": "Percent"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the rule is broken, in words",
+            "title": "Problem"
+          },
+          "row_version": {
+            "title": "Row Version",
+            "type": "integer"
+          },
+          "scope": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "The items the rule checks: a query of the filter engine as for `POST /search/cis`, without `columns` and `sort`",
+            "title": "Scope",
+            "type": "object"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "state": {
+            "description": "broken: the last run could not run the rule (see `problem`)",
+            "enum": [
+              "ok",
+              "broken"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "test": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "A filter of the filter engine (a condition), applied to the items of the scope",
+            "title": "Test",
+            "type": "object"
+          },
+          "test_finds": {
+            "description": "errors: the items of the scope that match the test are wrong; valid: the items of the scope that do not match it are wrong (an item without the field does not match)",
+            "enum": [
+              "errors",
+              "valid"
+            ],
+            "title": "Test Finds",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "title": "Updated By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "description",
+          "category",
+          "scope",
+          "test",
+          "test_finds",
+          "severity",
+          "enabled",
+          "state",
+          "problem",
+          "checked",
+          "errors",
+          "percent",
+          "row_version",
+          "created_at",
+          "updated_at",
+          "updated_by"
+        ],
+        "title": "QualityRule",
+        "type": "object"
+      },
+      "QualityRuleIn": {
+        "additionalProperties": false,
+        "description": "A new data quality rule.",
+        "properties": {
+          "category": {
+            "default": "other",
+            "maxLength": 50,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Category",
+            "type": "string"
+          },
+          "code": {
+            "description": "Its address: `/quality-rules/{code}`",
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is wrong and how to fix it",
+            "title": "Description"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SearchQuery",
+            "description": "The items the rule checks: a query of the filter engine as for `POST /search/cis`, without `columns` and `sort`"
+          },
+          "severity": {
+            "default": "medium",
+            "description": "Only for sorting",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "test": {
+            "$ref": "#/components/schemas/Condition",
+            "description": "A filter of the filter engine (a condition), applied to the items of the scope"
+          },
+          "test_finds": {
+            "default": "errors",
+            "description": "errors: the items of the scope that match the test are wrong; valid: the items of the scope that do not match it are wrong (an item without the field does not match)",
+            "enum": [
+              "errors",
+              "valid"
+            ],
+            "title": "Test Finds",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "scope",
+          "test"
+        ],
+        "title": "QualityRuleIn",
+        "type": "object"
+      },
+      "QualityRuleList": {
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day (UTC, YYYY-MM-DD) of the last run, whose counts are shown",
+            "title": "Day"
+          },
+          "items": {
+            "description": "Every rule, by category and name",
+            "items": {
+              "$ref": "#/components/schemas/QualityRule"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "items"
+        ],
+        "title": "QualityRuleList",
+        "type": "object"
+      },
+      "QualityRulePatch": {
+        "additionalProperties": false,
+        "description": "The fields to change; the others stay. `row_version` refuses the change when the rule changed since.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "False: the rule no longer runs, and its findings go",
+            "title": "Enabled"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Version"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchQuery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The items the rule checks: a query of the filter engine as for `POST /search/cis`, without `columns` and `sort`"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A filter of the filter engine (a condition), applied to the items of the scope"
+          },
+          "test_finds": {
+            "anyOf": [
+              {
+                "enum": [
+                  "errors",
+                  "valid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "errors: the items of the scope that match the test are wrong; valid: the items of the scope that do not match it are wrong (an item without the field does not match)",
+            "title": "Test Finds"
+          }
+        },
+        "title": "QualityRulePatch",
+        "type": "object"
+      },
+      "QualityRuleSummary": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "broken"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "trend": {
+            "description": "With `days`: the counts of each day with a run, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/QualityDay"
+            },
+            "title": "Trend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "category",
+          "severity",
+          "enabled",
+          "state",
+          "checked",
+          "errors",
+          "percent",
+          "trend"
+        ],
+        "title": "QualityRuleSummary",
+        "type": "object"
+      },
+      "QualityRunInfo": {
+        "properties": {
+          "broken": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rules that are broken at the end; null while it runs",
+            "title": "Broken"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "rules": {
+            "description": "The rules that were on at the start",
+            "title": "Rules",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "description": "running, done, or stopped (its job ended before the run did)",
+            "enum": [
+              "running",
+              "done",
+              "stopped"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "started_at",
+          "finished_at",
+          "rules",
+          "broken"
+        ],
+        "title": "QualityRunInfo",
+        "type": "object"
+      },
+      "QualityRunQueued": {
+        "properties": {
+          "job_id": {
+            "description": "The job of the run (see `GET /jobs`)",
+            "title": "Job Id",
+            "type": "integer"
+          },
+          "queued_already": {
+            "description": "A run was waiting already: no other job was added",
+            "title": "Queued Already",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job_id",
+          "queued_already"
+        ],
+        "title": "QualityRunQueued",
+        "type": "object"
+      },
+      "QualitySummary": {
+        "properties": {
+          "checked": {
+            "description": "Item checks of that day: an item counts once per rule that checks it",
+            "title": "Checked",
+            "type": "integer"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day (UTC) of the last run, whose counts are shown; null before it",
+            "title": "Day"
+          },
+          "errors": {
+            "description": "Of them, the checks in error",
+            "title": "Errors",
+            "type": "integer"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityRunInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "organizations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QualityOrganizationSummary"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `group=organization`: the counts per organization, most errors first",
+            "title": "Organizations"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/QualityRuleSummary"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "trend": {
+            "description": "With `days`: the counts of each day with a run, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/QualityDay"
+            },
+            "title": "Trend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "last_run",
+          "checked",
+          "errors",
+          "rules",
+          "organizations",
+          "trend"
+        ],
+        "title": "QualitySummary",
+        "type": "object"
+      },
       "QueryCheck": {
         "properties": {
           "errors": {
@@ -30164,6 +30891,880 @@
         "summary": "Update Product Model",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/quality-rules": {
+      "get": {
+        "description": "Every data quality rule, by category and name, with the items it checked and those in error at the last run,\namong the items you may read. Every role reads the rules.",
+        "operationId": "list_quality_rules",
+        "parameters": [
+          {
+            "description": "Only the counts of the items of this organization (among the organizations you may read)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the counts of the items of this organization (among the organizations you may read)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the organizations below it, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the organizations below it, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityRuleList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Quality Rules",
+        "tags": [
+          "reporting"
+        ]
+      },
+      "post": {
+        "description": "Create a data quality rule. Administrators only. The scope and the test must run on the data model of today;\nthe rule runs at the next run (every night, or \"Run now\").",
+        "operationId": "create_quality_rule",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QualityRuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator creates, changes or deletes a data quality rule"
+          },
+          "409": {
+            "description": "A rule with this code exists already"
+          },
+          "422": {
+            "description": "A scope or a test that the filter engine refuses (the message says what and where)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Quality Rule",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/quality-rules/run": {
+      "post": {
+        "description": "Run the data quality rules now: adds a job for the worker (or gives the one that waits already).\nAdministrators only. `GET /quality/runs` shows when it is done.",
+        "operationId": "run_quality_rules",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityRunQueued"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator runs the data quality rules now"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run Quality Rules",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/quality-rules/{code}": {
+      "delete": {
+        "description": "Delete a data quality rule, with its findings and its daily counts. Administrators only. To keep its counts,\nturn it off instead (`enabled: false`).",
+        "operationId": "delete_quality_rule",
+        "parameters": [
+          {
+            "description": "The code of the data quality rule, e.g. `server-without-location`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the data quality rule, e.g. `server-without-location`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator creates, changes or deletes a data quality rule"
+          },
+          "404": {
+            "description": "No such data quality rule"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Quality Rule",
+        "tags": [
+          "reporting"
+        ]
+      },
+      "get": {
+        "description": "One data quality rule, with its counts at the last run among the items you may read.",
+        "operationId": "get_quality_rule",
+        "parameters": [
+          {
+            "description": "The code of the data quality rule, e.g. `server-without-location`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the data quality rule, e.g. `server-without-location`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the counts of the items of this organization (among the organizations you may read)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the counts of the items of this organization (among the organizations you may read)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the organizations below it, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the organizations below it, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such data quality rule"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Quality Rule",
+        "tags": [
+          "reporting"
+        ]
+      },
+      "patch": {
+        "description": "Change a data quality rule. Administrators only. A rule turned off, or whose scope or test changes, loses its\nfindings until the next run.",
+        "operationId": "update_quality_rule",
+        "parameters": [
+          {
+            "description": "The code of the data quality rule, e.g. `server-without-location`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the data quality rule, e.g. `server-without-location`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QualityRulePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityRule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator creates, changes or deletes a data quality rule"
+          },
+          "404": {
+            "description": "No such data quality rule"
+          },
+          "409": {
+            "description": "The rule changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "A scope or a test that the filter engine refuses (the message says what and where)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Quality Rule",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/quality/runs": {
+      "get": {
+        "description": "The last runs of the data quality rules, newest first: when, the rules run and broken. No count of items.",
+        "operationId": "list_quality_runs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QualityRunInfo"
+                  },
+                  "title": "Response List Quality Runs",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Quality Runs",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/quality/summary": {
+      "get": {
+        "description": "The data quality at the last run, among the items you may read: the counts in total and per rule, per\norganization with `group=organization`, and the trend of the last `days` days.",
+        "operationId": "quality_summary",
+        "parameters": [
+          {
+            "description": "Only the counts of the items of this organization (among the organizations you may read)",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the counts of the items of this organization (among the organizations you may read)",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "With `organization`: also the organizations below it, at any depth",
+            "in": "query",
+            "name": "include_sub_organizations",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "With `organization`: also the organizations below it, at any depth",
+              "title": "Include Sub Organizations",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "rule (default): counts per rule; organization: also the counts per organization",
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "default": "rule",
+              "description": "rule (default): counts per rule; organization: also the counts per organization",
+              "enum": [
+                "rule",
+                "organization"
+              ],
+              "title": "Group",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The trend: the counts of each day with a run in the last N days",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "The trend: the counts of each day with a run in the last N days",
+              "maximum": 3650,
+              "minimum": 0,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualitySummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Quality Summary",
+        "tags": [
+          "reporting"
         ]
       }
     },
