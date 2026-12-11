@@ -21,7 +21,7 @@ SECURITY DEFINER function.
 - **The mirror** (folder `redhat-vex`, ADR 0039 layout). The layout of
   `https://security.access.redhat.com/data/csaf/v2/vex/` (checked on
   2026-12-11 against the site and the Red Hat Security Data Changelog,
-  https://access.redhat.com/articles/5554431): `archive_latest.txt` holds
+  <https://access.redhat.com/articles/5554431>): `archive_latest.txt` holds
   one line, the name of the weekly archive of every document
   (`csaf_vex_<day>.tar.zst`, with `.asc` and `.sha256` beside it);
   `changes.csv` and `deletions.csv` have no header and one line per file,
