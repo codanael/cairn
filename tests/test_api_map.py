@@ -208,6 +208,54 @@ def test_ac2_a_down_api_hits_its_consumers_as_their_criticality_says(database: s
     run(open_mode(database), scenario)
 
 
+def test_ac2_calls_in_a_cycle_are_walked_once_and_a_soft_link_hides_no_blocking_one(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Payments")
+        x = await item(api, "api", "x-api v1", org)
+        y = await item(api, "api", "y-api v1", org)
+        a = await item(api, "component", "a-backend", org)
+        b = await item(api, "component", "b-backend", org)
+        c = await item(api, "component", "c-backend", org)
+        # a provides x, b calls x; b provides y, a calls y: a cycle of calls.
+        ok(await link(api, "provides", a, x), 201)
+        ok(await link(api, "consumes", b, x, criticality="blocking"), 201)
+        ok(await link(api, "provides", b, y), 201)
+        ok(await link(api, "consumes", a, y, criticality="blocking"), 201)
+        # c calls x (degraded) and y (optional).
+        ok(await link(api, "consumes", c, x, criticality="degraded"), 201)
+        ok(await link(api, "consumes", c, y, criticality="optional"), 201)
+
+        impacted = dicts(ok(await api("GET", f"/cis/{a}/impact"))["impacted"])
+        names = [str(i["name"]) for i in impacted]
+        assert sorted(names) == ["b-backend", "c-backend", "x-api v1", "y-api v1"], names
+        hit = hits(ok(await api("GET", f"/cis/{a}/impact")))
+        assert hit["b-backend"]["severity"] == "down" and hit["y-api v1"]["severity"] == "down"
+        assert hit["c-backend"]["severity"] == "degraded"
+
+        needs = [str(x["name"]) for x in dicts(ok(await api("GET", f"/cis/{a}/dependencies"))["dependencies"])]
+        assert sorted(needs) == ["b-backend", "x-api v1", "y-api v1"], needs
+        needs = [str(x["name"]) for x in dicts(ok(await api("GET", f"/cis/{c}/dependencies"))["dependencies"])]
+        assert sorted(needs) == ["a-backend", "b-backend", "x-api v1", "y-api v1"], needs
+
+        found = ok(await api("GET", f"/cis/{a}/api-map?depth=10"))
+        nodes = [str(n["name"]) for n in dicts(found["nodes"])]
+        assert sorted(nodes) == ["a-backend", "b-backend", "c-backend", "x-api v1", "y-api v1"], nodes
+        assert found["total"] == 4 and found["truncated"] is False
+        # The optional link is still drawn on the map, with its criticality.
+        edges = {(str(e["from"]), str(e["to"])): e for e in dicts(found["edges"])}
+        assert as_dict(edges[(y, c)]["attrs"])["criticality"] == "optional"
+
+        # The same consumer with a blocking link to the other down API: down, whatever its degraded link says.
+        rel = next(r for r in rows(await api("GET", f"/cis/{c}/relationships"))
+                   if r["rel_type"] == "consumes" and as_dict(r["ci"])["id"] == y)  # fmt: skip
+        ok(await api("PATCH", f"/relationships/{rel['id']}", body={"attrs": {"criticality": "blocking"}},
+                     headers=ACTOR))  # fmt: skip
+        hit = hits(ok(await api("GET", f"/cis/{a}/impact")))
+        assert hit["c-backend"]["severity"] == "down"
+
+    run(open_mode(database), scenario)
+
+
 # --- AC3: the APIs of a component, the providers, consumers and versions of an API ----------------------------------
 
 

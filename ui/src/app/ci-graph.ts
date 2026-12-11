@@ -211,10 +211,10 @@ export class CiGraph {
   readonly ciId = input.required<string>();
   readonly rootName = input('');
   readonly direction = input.required<GraphDirection>();
-  /** The API map (ADR 0051): `fetch` reads it, the edges are `provides`, `consumes` and `contains`. */
+  /** The API map (ADR 0051): `reader` reads it, the edges are `provides`, `consumes` and `contains`. */
   readonly apiMap = input(false);
   /** Reads another graph than the impact or the dependencies; its nodes give their column as `impact_depth`. */
-  readonly fetch = input<GraphFetch | null>(null);
+  readonly reader = input<GraphFetch | null>(null);
 
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
@@ -346,8 +346,8 @@ export class CiGraph {
   }
 
   private read(id: string, direction: GraphDirection, depth: number, maxNodes: number): Promise<Graph> {
-    const fetch = this.fetch();
-    return fetch ? fetch(id, depth, maxNodes) : this.api.graph(id, direction, depth, maxNodes);
+    const reader = this.reader();
+    return reader ? reader(id, depth, maxNodes) : this.api.graph(id, direction, depth, maxNodes);
   }
 
   /** Add what is around one item, on the same side. */

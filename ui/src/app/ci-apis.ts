@@ -1,8 +1,8 @@
 import { Component, Injectable, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { ApiLink, ApiLinks, ApiMap, Graph, apiMap, ciApis, deleteRelationship } from './api';
-import { ApiError, Change, changeHeaders, unwrap } from './api.service';
+import { ApiLink, ApiLinks, ApiMap, Graph, apiMap, ciApis } from './api';
+import { ApiError, ApiService, Change, unwrap } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { CiGraph, GraphFetch } from './ci-graph';
@@ -16,9 +16,11 @@ import { Rights } from './rights';
 // versions; on an application, a component or an API, the API map: the graph of `provides` and `consumes` around it.
 // The item page loads this file on first use (`@defer`), so the first download does not grow.
 
-/** The calls of the section. Only this section uses them. */
+/** The calls of the section. Only this section uses them; writes go through ApiService, as everywhere. */
 @Injectable({ providedIn: 'root' })
 export class ApisApi {
+  private readonly api = inject(ApiService);
+
   links(ciId: string): Promise<ApiLinks> {
     return unwrap(() => ciApis({ path: { ci_id: ciId } }));
   }
@@ -28,7 +30,7 @@ export class ApisApi {
   }
 
   unlink(relId: string, change: Change): Promise<void> {
-    return unwrap(() => deleteRelationship({ path: { rel_id: relId }, headers: changeHeaders(change) })).then(() => undefined);
+    return this.api.deleteRelationship(relId, change);
   }
 }
 
@@ -219,7 +221,7 @@ export function criticalityText(l: ApiLink): string {
         provider, its API, then its consumers. A dashed arrow is an optional consumer.
       </p>
       @if (showMap()) {
-        <app-ci-graph [ciId]="ciId()" [rootName]="ciName()" direction="impact" [apiMap]="true" [fetch]="fetchMap" />
+        <app-ci-graph [ciId]="ciId()" [rootName]="ciName()" direction="impact" [apiMap]="true" [reader]="readMap" />
         <p><button type="button" class="link" (click)="showMap.set(false)">Hide the API map</button></p>
       } @else {
         <p><button type="button" id="api-map-show" (click)="showMap.set(true)">Show the API map</button></p>
@@ -275,7 +277,7 @@ export class CiApisPanel {
   protected readonly ticket = signal('');
   protected readonly name = apiName;
   protected readonly criticality = criticalityText;
-  protected readonly fetchMap: GraphFetch = (id, depth, maxNodes) => this.api.map(id, depth, maxNodes).then(mapAsGraph);
+  protected readonly readMap: GraphFetch = (id, depth, maxNodes) => this.api.map(id, depth, maxNodes).then(mapAsGraph);
   /** The number of the last query asked: an answer for another item is dropped. */
   private asked = 0;
 

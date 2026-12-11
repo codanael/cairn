@@ -519,11 +519,12 @@ export class CiDetail {
     return classUnder(this.classParents(), code, ancestor);
   }
 
-  /** The classes whose page lists the linked records of the delivery tools (ADR 0050). */
+  /** The classes whose page has the "APIs" section and the API map (ADR 0051). */
   protected hasApis(code: string): boolean {
     return ['application', 'component', 'api'].some((c) => this.isUnder(code, c));
   }
 
+  /** The classes whose page lists the linked records of the delivery tools (ADR 0050). */
   protected hasRecordLinks(code: string): boolean {
     return ['application', 'component', 'application_instance', 'openshift_workload'].some((c) => this.isUnder(code, c));
   }
