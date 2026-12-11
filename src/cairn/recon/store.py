@@ -278,3 +278,22 @@ RUN_CHANGE_SETS = "select recon.run_change_sets_json(%(run)s::bigint)"
 
 # Run by the worker: cancel the files sent to the import by hand and not imported within `hours`.
 EXPIRE_UPLOADS = "select recon.expire_uploads(%(hours)s::int)"
+
+# --- Application delivery sources, step 2: links from a record to an item (migration 0054, ADR 0050) ---------------
+
+# The "Linked records" section of an item. Null when the caller may not read the item.
+CI_RECORD_LINKS = "select recon.ci_record_links_json(%(ci)s::uuid)"
+
+# Link records to an item by hand, in one statement (the triggers check the rights). Null for an unknown item.
+ADD_RECORD_LINKS = "select recon.add_record_links(%(ci)s::uuid, %(records)s::bigint[], %(role)s::text)"
+
+# Remove a link, and refuse it when `wrong`. Null for an unknown item or link.
+REMOVE_RECORD_LINK = "select recon.remove_record_link(%(ci)s::uuid, %(record)s::bigint, %(wrong)s::boolean)"
+
+# Remove a refusal. Null for an unknown item or refusal.
+REMOVE_LINK_REFUSAL = "select recon.remove_link_refusal(%(ci)s::uuid, %(record)s::bigint)"
+
+# A page of the records of a source that the caller reads. Null for an unknown source.
+SOURCE_RECORDS = """
+select recon.source_records_json(%(source)s::text, %(q)s::text, %(filter)s::text, %(limit)s::int, %(offset)s::int)
+"""

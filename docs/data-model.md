@@ -220,6 +220,14 @@ Small packs of classes come with Cairn as metamodel data, one migration each
   `sonar_project_key`), an instance or a workload the run-time keys
   (`k8s_workload`, `image_digest`, `file_sha256`)
   ([ADR 0049](adr/0049-components-and-instance-of.md)).
+- **Records linked to items.** A Git repository, a Sonar project or a
+  package is not an item: it stays a record of its source, linked to an
+  item by a person (`recon.record_link`: record, item, role, how and by
+  whom). A record may link to several items (a repository that builds
+  several components). A link a person marked wrong is kept as a refusal.
+  A link is visible with its item; the record itself only to those who
+  read the records of its source
+  ([ADR 0050](adr/0050-record-links-by-hand.md)).
 
 ## Tenancy
 

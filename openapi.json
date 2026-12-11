@@ -6510,6 +6510,192 @@
         "title": "LifecycleTransitionsIn",
         "type": "object"
       },
+      "LinkChange": {
+        "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "kind": {
+            "enum": [
+              "link",
+              "refusal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "op": {
+            "description": "Added, changed or removed",
+            "enum": [
+              "I",
+              "U",
+              "D"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "integer"
+          },
+          "record_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Type"
+          },
+          "role_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a link: its role",
+            "title": "Role Label"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Label"
+          },
+          "ticket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket"
+          }
+        },
+        "required": [
+          "kind",
+          "op",
+          "at",
+          "record_id",
+          "source_label",
+          "record_type",
+          "key",
+          "role_label",
+          "actor",
+          "reason",
+          "ticket"
+        ],
+        "title": "LinkChange",
+        "type": "object"
+      },
+      "LinkRefusal": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "integer"
+          },
+          "record_type": {
+            "title": "Record Type",
+            "type": "string"
+          },
+          "refused_at": {
+            "format": "date-time",
+            "title": "Refused At",
+            "type": "string"
+          },
+          "refused_by": {
+            "title": "Refused By",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "source",
+          "source_label",
+          "record_type",
+          "key",
+          "refused_by",
+          "refused_at"
+        ],
+        "title": "LinkRefusal",
+        "type": "object"
+      },
+      "LinkRole": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "LinkRole",
+        "type": "object"
+      },
       "LocationNode": {
         "description": "One place of the location tree (ADR 0019).",
         "properties": {
@@ -10729,6 +10915,311 @@
         "title": "ReconRulesIn",
         "type": "object"
       },
+      "RecordLink": {
+        "properties": {
+          "evidence": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `suggestion`, `rule` and `chain`: what matched",
+            "title": "Evidence"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ItemRef",
+            "description": "The item the record is linked to"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "linked_at": {
+            "format": "date-time",
+            "title": "Linked At",
+            "type": "string"
+          },
+          "linked_by": {
+            "title": "Linked By",
+            "type": "string"
+          },
+          "method": {
+            "description": "How the link was made",
+            "enum": [
+              "manual",
+              "suggestion",
+              "rule",
+              "chain"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "own": {
+            "description": "The link is on this item; false: on one of its components or instances",
+            "title": "Own",
+            "type": "boolean"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordSeen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when you may not read the records of the source"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "integer"
+          },
+          "record_type": {
+            "title": "Record Type",
+            "type": "string"
+          },
+          "role": {
+            "description": "A code of the list `record_link_role`",
+            "title": "Role",
+            "type": "string"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id",
+          "source",
+          "source_label",
+          "record_type",
+          "key",
+          "role",
+          "role_label",
+          "method",
+          "evidence",
+          "linked_by",
+          "linked_at",
+          "item",
+          "own",
+          "record"
+        ],
+        "title": "RecordLink",
+        "type": "object"
+      },
+      "RecordLinkRef": {
+        "properties": {
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the item is deleted for good"
+          },
+          "method": {
+            "enum": [
+              "manual",
+              "suggestion",
+              "rule",
+              "chain"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "role",
+          "role_label",
+          "method"
+        ],
+        "title": "RecordLinkRef",
+        "type": "object"
+      },
+      "RecordLinks": {
+        "properties": {
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "history": {
+            "description": "The last 50 changes of the links of this item, newest first",
+            "items": {
+              "$ref": "#/components/schemas/LinkChange"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "links": {
+            "description": "By source; on an application also, read only, the links of its components and instances",
+            "items": {
+              "$ref": "#/components/schemas/RecordLink"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "may_change": {
+            "description": "You may link and unlink records of this item",
+            "title": "May Change",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "refusals": {
+            "description": "Links a person said are wrong",
+            "items": {
+              "$ref": "#/components/schemas/LinkRefusal"
+            },
+            "title": "Refusals",
+            "type": "array"
+          },
+          "roles": {
+            "description": "The roles a new link may take",
+            "items": {
+              "$ref": "#/components/schemas/LinkRole"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ci_id",
+          "name",
+          "class",
+          "may_change",
+          "roles",
+          "links",
+          "refusals",
+          "history"
+        ],
+        "title": "RecordLinks",
+        "type": "object"
+      },
+      "RecordLinksIn": {
+        "additionalProperties": false,
+        "properties": {
+          "record_ids": {
+            "description": "The records",
+            "items": {
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Record Ids",
+            "type": "array"
+          },
+          "role": {
+            "description": "A code of the list `record_link_role`",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_ids",
+          "role"
+        ],
+        "title": "RecordLinksIn",
+        "type": "object"
+      },
+      "RecordSeen": {
+        "description": "A record as its source last gave it. Only for those who may read the records of its source.",
+        "properties": {
+          "gone": {
+            "description": "The source no longer sends it: marked gone, missing in as many full runs as the source allows, or not seen for longer than the source's `stale_after_hours`",
+            "title": "Gone",
+            "type": "boolean"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name the mapping gave it, if any",
+            "title": "Name"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Up to 12 text, number and true/false fields of the record, by key; null when you may not read its payload",
+            "title": "Summary"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address of the record in its tool (http or https); null when it has none, or when you may not read its payload",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "name",
+          "last_seen_at",
+          "gone",
+          "summary",
+          "url"
+        ],
+        "title": "RecordSeen",
+        "type": "object"
+      },
       "RelAttributeIn": {
         "additionalProperties": false,
         "description": "A new attribute of a relationship type (ADR 0025). Its code is final.",
@@ -14130,6 +14621,133 @@
           }
         },
         "title": "SourcePatch",
+        "type": "object"
+      },
+      "SourceRecordItem": {
+        "properties": {
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "link",
+                  "create",
+                  "ignore"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The decision of the review, if any",
+            "title": "Decision"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item the reconciliation linked it to, when you may read it"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "links": {
+            "description": "The items it is linked to that you may read",
+            "items": {
+              "$ref": "#/components/schemas/RecordLinkRef"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordSeen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "record_type": {
+            "title": "Record Type",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_label",
+          "record_type",
+          "key",
+          "decision",
+          "record",
+          "item",
+          "links"
+        ],
+        "title": "SourceRecordItem",
+        "type": "object"
+      },
+      "SourceRecordPage": {
+        "properties": {
+          "items": {
+            "description": "By source, type and key",
+            "items": {
+              "$ref": "#/components/schemas/SourceRecordItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "source",
+          "items",
+          "limit",
+          "offset",
+          "more"
+        ],
+        "title": "SourceRecordPage",
         "type": "object"
       },
       "SourceRecordRef": {
@@ -18386,6 +19004,495 @@
         "summary": "Impact",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/record-links": {
+      "get": {
+        "description": "The records of the delivery tools linked to an item (a Git repository, a Sonar project, a package), with how\neach link was made, the refused links and the last changes. On an application, also the links of its components\nand instances, read only.",
+        "operationId": "ci_record_links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordLinks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such CI"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ci Record Links",
+        "tags": [
+          "recon"
+        ]
+      },
+      "post": {
+        "description": "Link records to an item by hand, with a role. A record may be linked to several items. A record linked already\ntakes the new role; a refusal of the same link goes. Returns the links of the item.",
+        "operationId": "add_record_links",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordLinksIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordLinks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles or your write scope do not allow changing this item"
+          },
+          "404": {
+            "description": "No such item that you may read, or no such link"
+          },
+          "422": {
+            "description": "An unknown record or role, a deleted item, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Record Links",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/cis/{ci_id}/record-links/{record_id}": {
+      "delete": {
+        "description": "Remove the link of a record and an item (it stays in the history). A link found from another link is removed\nwith that link, or marked wrong. Returns the links of the item.",
+        "operationId": "remove_record_link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The link is wrong: also refuse it, so that no suggestion offers it again",
+            "in": "query",
+            "name": "wrong",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "The link is wrong: also refuse it, so that no suggestion offers it again",
+              "title": "Wrong",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordLinks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles or your write scope do not allow changing this item"
+          },
+          "404": {
+            "description": "No such item that you may read, or no such link"
+          },
+          "422": {
+            "description": "An unknown record or role, a deleted item, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove Record Link",
+        "tags": [
+          "recon"
+        ]
+      }
+    },
+    "/cis/{ci_id}/record-refusals/{record_id}": {
+      "delete": {
+        "description": "Remove a refusal: the link may be suggested again. Returns the links of the item.",
+        "operationId": "remove_link_refusal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "title": "Record Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordLinks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles or your write scope do not allow changing this item"
+          },
+          "404": {
+            "description": "No such item that you may read, or no such link"
+          },
+          "422": {
+            "description": "An unknown record or role, a deleted item, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove Link Refusal",
+        "tags": [
+          "recon"
         ]
       }
     },
@@ -29015,6 +30122,137 @@
         "summary": "Software Versions",
         "tags": [
           "software"
+        ]
+      }
+    },
+    "/source-records": {
+      "get": {
+        "description": "Records of the sources whose records you may read (administrators, and people with write access to the\norganization of the source), with the items they are linked to: the search of \"Link a source\" and the page\n\"Records to link\". Records of people, teams and software lists are left out.",
+        "operationId": "list_source_records",
+        "parameters": [
+          {
+            "description": "Only the records of this source (its code)",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 63,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the records of this source (its code)",
+              "title": "Source"
+            }
+          },
+          {
+            "description": "A part of the key, of the name or of the URL",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A part of the key, of the name or of the URL",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "`to_link`: records with no item and not ignored; `ignored`: records a person ignored",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "`to_link`: records with no item and not ignored; `ignored`: records a person ignored",
+              "enum": [
+                "all",
+                "to_link",
+                "ignored"
+              ],
+              "title": "Filter",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceRecordPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such source, or no such run of it that you may read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Source Records",
+        "tags": [
+          "recon"
         ]
       }
     },

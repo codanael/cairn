@@ -1482,3 +1482,227 @@ async def load_bundle(
         )
     run = Run.model_validate(_or_404(row, "source"))
     return BundleLoaded(run=run, items=len(found.records), relationships=found.relationships)
+
+
+# --- Application delivery sources, step 2: links from a record to an item (roadmap 8.2, ADR 0050) -------------------
+
+LinkMethod = Literal["manual", "suggestion", "rule", "chain"]
+RecordFilter = Literal["all", "to_link", "ignored"]
+
+
+class RecordSeen(BaseModel):
+    """A record as its source last gave it. Only for those who may read the records of its source."""
+
+    name: str | None = Field(description="The name the mapping gave it, if any")
+    last_seen_at: datetime
+    gone: bool = Field(
+        description="The source no longer sends it: marked gone, missing in as many full runs as the source allows,"
+        " or not seen for longer than the source's `stale_after_hours`"
+    )
+    summary: dict[str, JsonValue] | None = Field(
+        description="Up to 12 text, number and true/false fields of the record, by key; null when you may not read"
+        " its payload"
+    )
+    url: str | None = Field(
+        description="The address of the record in its tool (http or https); null when it has none, or when you may"
+        " not read its payload"
+    )
+
+
+class RecordLink(BaseModel):
+    record_id: int
+    source: str
+    source_label: str
+    record_type: str
+    key: str
+    role: str = Field(description="A code of the list `record_link_role`")
+    role_label: str
+    method: LinkMethod = Field(description="How the link was made")
+    evidence: dict[str, JsonValue] | None = Field(description="For `suggestion`, `rule` and `chain`: what matched")
+    linked_by: str
+    linked_at: datetime
+    item: ItemRef = Field(description="The item the record is linked to")
+    own: bool = Field(description="The link is on this item; false: on one of its components or instances")
+    record: RecordSeen | None = Field(description="Null when you may not read the records of the source")
+
+
+class LinkRefusal(BaseModel):
+    record_id: int
+    source: str
+    source_label: str
+    record_type: str
+    key: str
+    refused_by: str
+    refused_at: datetime
+
+
+class LinkChange(BaseModel):
+    kind: Literal["link", "refusal"]
+    op: Literal["I", "U", "D"] = Field(description="Added, changed or removed")
+    at: datetime
+    record_id: int
+    source_label: str | None
+    record_type: str | None
+    key: str | None
+    role_label: str | None = Field(description="For a link: its role")
+    actor: str | None
+    reason: str | None
+    ticket: str | None
+
+
+class LinkRole(BaseModel):
+    code: str
+    label: str
+
+
+class RecordLinks(BaseModel):
+    ci_id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    may_change: bool = Field(description="You may link and unlink records of this item")
+    roles: list[LinkRole] = Field(description="The roles a new link may take")
+    links: list[RecordLink] = Field(
+        description="By source; on an application also, read only, the links of its components and instances"
+    )
+    refusals: list[LinkRefusal] = Field(description="Links a person said are wrong")
+    history: list[LinkChange] = Field(description="The last 50 changes of the links of this item, newest first")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class RecordLinksIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    record_ids: list[Annotated[int, Field(ge=1)]] = Field(min_length=1, max_length=100, description="The records")
+    role: str = Field(min_length=1, max_length=50, description="A code of the list `record_link_role`")
+
+
+class RecordLinkRef(BaseModel):
+    item: ItemRef | None = Field(description="Null when the item is deleted for good")
+    role: str
+    role_label: str
+    method: LinkMethod
+
+
+class SourceRecordItem(BaseModel):
+    id: int
+    source: str
+    source_label: str
+    record_type: str
+    key: str
+    decision: Literal["link", "create", "ignore"] | None = Field(description="The decision of the review, if any")
+    record: RecordSeen | None
+    item: ItemRef | None = Field(description="The item the reconciliation linked it to, when you may read it")
+    links: list[RecordLinkRef] = Field(description="The items it is linked to that you may read")
+
+
+class SourceRecordPage(BaseModel):
+    source: str | None
+    items: list[SourceRecordItem] = Field(description="By source, type and key")
+    limit: int
+    offset: int
+    more: bool
+
+
+_LINK_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Your roles or your write scope do not allow changing this item"},
+    404: {"description": "No such item that you may read, or no such link"},
+    422: {"description": "An unknown record or role, a deleted item, or invalid request"},
+}
+
+
+@router.get("/cis/{ci_id}/record-links", operation_id="ci_record_links", responses={404: {"description": "No such CI"}})
+async def ci_record_links(ci_id: uuid.UUID, request: Request) -> RecordLinks:
+    """The records of the delivery tools linked to an item (a Git repository, a Sonar project, a package), with how
+    each link was made, the refused links and the last changes. On an application, also the links of its components
+    and instances, read only."""
+    async with session(request) as s:
+        row = await s.fetch("select record links", store.CI_RECORD_LINKS, {"ci": ci_id})
+    return RecordLinks.model_validate(_or_404(row, "CI"))
+
+
+@router.post("/cis/{ci_id}/record-links", operation_id="add_record_links", responses=_LINK_ERRORS)
+async def add_record_links(
+    ci_id: uuid.UUID,
+    body: RecordLinksIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> RecordLinks:
+    """Link records to an item by hand, with a role. A record may be linked to several items. A record linked already
+    takes the new role; a refusal of the same link goes. Returns the links of the item."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "add record links", store.ADD_RECORD_LINKS, {"ci": ci_id, "records": body.record_ids, "role": body.role}
+        )
+    return RecordLinks.model_validate(_or_404(row, "CI"))
+
+
+@router.delete("/cis/{ci_id}/record-links/{record_id}", operation_id="remove_record_link", responses=_LINK_ERRORS)
+async def remove_record_link(
+    ci_id: uuid.UUID,
+    record_id: int,
+    request: Request,
+    wrong: Annotated[
+        bool, Query(description="The link is wrong: also refuse it, so that no suggestion offers it again")
+    ] = False,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> RecordLinks:
+    """Remove the link of a record and an item (it stays in the history). A link found from another link is removed
+    with that link, or marked wrong. Returns the links of the item."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch(
+            "remove record link", store.REMOVE_RECORD_LINK, {"ci": ci_id, "record": record_id, "wrong": wrong}
+        )
+    return RecordLinks.model_validate(_or_404(row, "link"))
+
+
+@router.delete("/cis/{ci_id}/record-refusals/{record_id}", operation_id="remove_link_refusal", responses=_LINK_ERRORS)
+async def remove_link_refusal(
+    ci_id: uuid.UUID,
+    record_id: int,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> RecordLinks:
+    """Remove a refusal: the link may be suggested again. Returns the links of the item."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("remove link refusal", store.REMOVE_LINK_REFUSAL, {"ci": ci_id, "record": record_id})
+    return RecordLinks.model_validate(_or_404(row, "refusal"))
+
+
+@router.get("/source-records", operation_id="list_source_records", responses={404: {"description": _NOT_FOUND}})
+async def list_source_records(
+    request: Request,
+    source: Annotated[
+        str | None, Query(max_length=63, description="Only the records of this source (its code)")
+    ] = None,
+    q: Annotated[
+        str | None, Query(min_length=1, max_length=200, description="A part of the key, of the name or of the URL")
+    ] = None,
+    filter_: Annotated[
+        RecordFilter,
+        Query(
+            alias="filter",
+            description="`to_link`: records with no item and not ignored; `ignored`: records a person ignored",
+        ),
+    ] = "all",
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> SourceRecordPage:
+    """Records of the sources whose records you may read (administrators, and people with write access to the
+    organization of the source), with the items they are linked to: the search of "Link a source" and the page
+    "Records to link". Records of people, teams and software lists are left out."""
+    async with session(request) as s:
+        row = await s.fetch(
+            "list source records",
+            store.SOURCE_RECORDS,
+            {"source": source, "q": q, "filter": filter_, "limit": limit, "offset": offset},
+        )
+    return SourceRecordPage.model_validate(_or_404(row, "source"))

@@ -343,7 +343,10 @@ after phase 7.
   ([ADR 0049](adr/0049-components-and-instance-of.md)), and the
   "Components" section of the application page.
 - 8.2 Record links (`recon.record_link`), refusals, the "Sources" tab, the
-  "Link a source" dialog and the "Records to link" page.
+  "Link a source" dialog and the "Records to link" page. Done in migration
+  0054: links by hand with a role, refusals, their history, the "Linked
+  records" section of the item page and the page "Records to link"
+  ([ADR 0050](adr/0050-record-links-by-hand.md)).
 - 8.3 A generic REST connector, with allowed hosts, "Test" and "Dry run".
 - 8.4 A Git connector that reads `.cairn.yaml` (components only).
 - 8.5 An Artifactory connector and deploy records.

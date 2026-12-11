@@ -295,6 +295,15 @@ the same scan of the items the caller reads, with one more aggregate per
 package; the filter by licence is a hashed sub-plan on that aggregate. The
 list of licences (`vuln.licences_json`) is one scan and one aggregate.
 
+The records of a source (`GET /source-records`, ADR 0050) are read one
+source at a time: the search scans the records of that source (a Git
+source has 500 to 3,000) and pages them by type and key. With 5,000
+records, a search and the first page of records to link take well under a
+second on PostgreSQL 16 (`tests/test_record_links.py` keeps them under 5
+seconds). The links of an item (`recon.ci_record_links_json`) read the
+index `record_link_ci` for the item and, on an application, for the items
+it contains.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
