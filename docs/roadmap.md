@@ -337,7 +337,11 @@ work with hand links only, before any connector. The other items come
 after phase 7.
 
 - 8.1 Class `component`, its identifier kinds, `instance_of` links, and
-  the components on the application page.
+  the components on the application page. Done in migration 0053: the
+  class, `instance_of` with impact to the instance, the keys of the
+  delivery tools and Git addresses in one form
+  ([ADR 0049](adr/0049-components-and-instance-of.md)), and the
+  "Components" section of the application page.
 - 8.2 Record links (`recon.record_link`), refusals, the "Sources" tab, the
   "Link a source" dialog and the "Records to link" page.
 - 8.3 A generic REST connector, with allowed hosts, "Test" and "Dry run".

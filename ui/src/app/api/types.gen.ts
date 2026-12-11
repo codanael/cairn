@@ -179,6 +179,94 @@ export type ApiCallPage = {
 };
 
 /**
+ * AppComponent
+ */
+export type AppComponent = {
+    /**
+     * Build Tool
+     *
+     * The label of the build tool, e.g. `Maven`
+     */
+    build_tool?: string | null;
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Identifiers
+     *
+     * Its identifiers: the keys of the delivery tools, such as `git_url` or `maven_coordinates`
+     */
+    identifiers: Array<ComponentIdentifier>;
+    /**
+     * Instances
+     *
+     * The live items that are an instance of it (`instance_of`), that you may read
+     */
+    instances: Array<ComponentInstance>;
+    /**
+     * Kind
+     *
+     * The label of the kind, e.g. `Back end`
+     */
+    kind?: string | null;
+    /**
+     * Language
+     *
+     * The label of the language, e.g. `Java`
+     */
+    language?: string | null;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Organization Name
+     */
+    organization_name?: string | null;
+    /**
+     * Repository Path
+     *
+     * The folder of the component, when its repository builds several
+     */
+    repository_path?: string | null;
+};
+
+/**
+ * AppComponents
+ */
+export type AppComponents = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Components
+     *
+     * The components the item contains, by name
+     */
+    components: Array<AppComponent>;
+    /**
+     * Other Instances
+     *
+     * The instances the item contains that are an instance of none of its components
+     */
+    other_instances: Array<ComponentInstance>;
+};
+
+/**
  * AttributeDefinition
  */
 export type AttributeDefinition = {
@@ -1307,6 +1395,66 @@ export type ClientConfig = {
      * URL of the OIDC issuer (Keycloak realm); null when sign-in is off
      */
     issuer: string | null;
+};
+
+/**
+ * ComponentIdentifier
+ */
+export type ComponentIdentifier = {
+    /**
+     * Kind
+     *
+     * Code of the identifier kind, e.g. `git_url`
+     */
+    kind: string;
+    /**
+     * Kind Label
+     */
+    kind_label: string;
+    /**
+     * Value
+     *
+     * As written
+     */
+    value: string;
+};
+
+/**
+ * ComponentInstance
+ */
+export type ComponentInstance = {
+    /**
+     * Class
+     *
+     * `application_instance` or `openshift_workload` (or below)
+     */
+    class: string;
+    /**
+     * Environment
+     *
+     * The environment of an application instance
+     */
+    environment?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Organization Name
+     */
+    organization_name?: string | null;
 };
 
 /**
@@ -3156,9 +3304,9 @@ export type IdentifierKind = {
     /**
      * Normalize
      *
-     * How values compare: `upper` and `lower` ignore case, `fqdn` also a trailing dot, `mac` the separators (written `aa:bb:cc:dd:ee:ff`), `exact` only spaces around
+     * How values compare: `upper` and `lower` ignore case, `fqdn` also a trailing dot, `mac` the separators (written `aa:bb:cc:dd:ee:ff`), `exact` only spaces around, `git_url` the scheme, the user, the port, `.git` and the case of the host of a Git address
      */
-    normalize: 'upper' | 'lower' | 'fqdn' | 'mac' | 'exact';
+    normalize: 'upper' | 'lower' | 'fqdn' | 'mac' | 'exact' | 'git_url';
 };
 
 /**
@@ -9545,6 +9693,52 @@ export type UnlockCiFieldResponses = {
 };
 
 export type UnlockCiFieldResponse = UnlockCiFieldResponses[keyof UnlockCiFieldResponses];
+
+export type AppComponentsData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/components';
+};
+
+export type AppComponentsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AppComponentsError = AppComponentsErrors[keyof AppComponentsErrors];
+
+export type AppComponentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AppComponents;
+};
+
+export type AppComponentsResponse = AppComponentsResponses[keyof AppComponentsResponses];
 
 export type CiContactsData = {
     body?: never;

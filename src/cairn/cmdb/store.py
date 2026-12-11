@@ -737,6 +737,74 @@ left join lateral (
 where c.id = %(id)s
 """
 
+# The components of an application (roadmap 8.1, migration 0053, ADR 0049): the live items of class `component` (or
+# below) that the item `contains`, by name, each with its kind, language and build tool (the labels of their lists),
+# its identifiers, and its live instances (application instances and OpenShift workloads that are `instance_of` it).
+# `other_instances`: the live instances the item contains that are an instance of none of these components. As the
+# caller: the items, relationships and identifiers of organizations the caller may not read are left out (a unit sees
+# only its own instances of a shared component). Empty lists for an item that is not an application. Null when the CI
+# does not exist.
+_LOOKUP_LABEL = """coalesce((select v.label from catalog.lookup_value v
+                       join catalog.lookup_list l on l.id = v.list_id and l.code = '{list}'
+                       where v.code = c.attrs ->> '{attr}'), c.attrs ->> '{attr}')"""
+APP_COMPONENTS = f"""
+select jsonb_build_object(
+    'ci_id', a.id,
+    'components', coalesce(cs.list, '[]'::jsonb),
+    'other_instances', coalesce(o.list, '[]'::jsonb))
+from cmdb.ci a
+left join lateral (
+    select jsonb_agg(jsonb_build_object(
+        'id', c.id, 'name', c.name, 'class', k.code, 'lifecycle', c.lifecycle,
+        'organization_id', c.org_id, 'organization_name', party.organization_name(c.org_id),
+        'kind', {_LOOKUP_LABEL.format(list="component_kind", attr="component_kind")},
+        'language', {_LOOKUP_LABEL.format(list="programming_language", attr="language")},
+        'build_tool', {_LOOKUP_LABEL.format(list="build_tool", attr="build_tool")},
+        'repository_path', c.attrs ->> 'repository_path',
+        'identifiers', (select coalesce(jsonb_agg(jsonb_build_object('kind', i.kind, 'kind_label', ik.label,
+                                                                     'value', i.value)
+                                                  order by ik.sort_order, ik.code, i.normalized), '[]'::jsonb)
+                        from cmdb.ci_identifier i join cmdb.identifier_kind ik on ik.code = i.kind
+                        where i.ci_id = c.id),
+        'instances', (select coalesce(jsonb_agg(jsonb_build_object(
+                                'id', n.id, 'name', n.name, 'class', nk.code, 'lifecycle', n.lifecycle,
+                                'environment', n.attrs ->> 'environment', 'organization_id', n.org_id,
+                                'organization_name', party.organization_name(n.org_id))
+                             order by n.name, n.id), '[]'::jsonb)
+                      from cmdb.ci_rel x
+                      join cmdb.rel_type xt on xt.id = x.rel_type_id and xt.code = 'instance_of'
+                      join cmdb.ci n on n.id = x.source_ci_id and n.deleted_at is null
+                      join cmdb.ci_class nk on nk.id = n.class_id
+                      where x.target_ci_id = c.id and x.deleted_at is null))
+        order by c.name, c.id) as list
+    from cmdb.ci_rel r
+    join cmdb.rel_type t on t.id = r.rel_type_id and t.code = 'contains'
+    join cmdb.ci c on c.id = r.target_ci_id and c.deleted_at is null
+    join cmdb.ci_class k on k.id = c.class_id
+    where r.source_ci_id = a.id and r.deleted_at is null and cmdb.class_under(c.class_id, 'component')
+) cs on true
+left join lateral (
+    select jsonb_agg(jsonb_build_object(
+        'id', n.id, 'name', n.name, 'class', nk.code, 'lifecycle', n.lifecycle,
+        'environment', n.attrs ->> 'environment', 'organization_id', n.org_id,
+        'organization_name', party.organization_name(n.org_id))
+        order by n.name, n.id) as list
+    from cmdb.ci_rel r
+    join cmdb.rel_type t on t.id = r.rel_type_id and t.code = 'contains'
+    join cmdb.ci n on n.id = r.target_ci_id and n.deleted_at is null
+    join cmdb.ci_class nk on nk.id = n.class_id
+    where r.source_ci_id = a.id and r.deleted_at is null and cmdb.class_under(n.class_id, 'application_instance')
+      and not exists (
+          select 1 from cmdb.ci_rel x
+          join cmdb.rel_type xt on xt.id = x.rel_type_id and xt.code = 'instance_of'
+          join cmdb.ci_rel y on y.target_ci_id = x.target_ci_id and y.source_ci_id = a.id and y.deleted_at is null
+                            and y.rel_type_id = t.id
+          join cmdb.ci m on m.id = x.target_ci_id and m.deleted_at is null
+          where x.source_ci_id = n.id and x.deleted_at is null)
+) o on true
+where a.id = %(id)s
+"""  # noqa: S608 (constant fragments only, no values)
+
 # Every place (a CI of a class under `location`, migration 0018) as a tree, depth first, places by name under the place
 # they are located in (`located_in`). As the caller: the places, relationships and items the caller may not read are
 # left out (migration 0016), so a place whose parent is hidden is a root. `items` counts the CIs that are not places

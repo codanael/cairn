@@ -14,6 +14,7 @@ import { CiSourcesPanel } from './ci-sources';
 import { CiSoftwarePanel } from './ci-software';
 import { CiVulnerabilitiesPanel } from './ci-vulnerabilities';
 import { CiFixesPanel } from './ci-fixes';
+import { AppComponentsPanel } from './app-components';
 import { RelAdd } from './rel-add';
 import { RelEdit } from './rel-attributes';
 import { GroupMembers } from './group-members';
@@ -63,7 +64,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, AppComponentsPanel, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -362,6 +363,13 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
       <!-- A chunk of its own, like the vulnerabilities. -->
       @defer (on immediate) {
         <app-ci-fixes [ciId]="c.id" />
+      }
+
+      @if (isUnder(c.class, 'application')) {
+        <!-- A chunk of its own: only the page of an application needs it. -->
+        @defer (on immediate) {
+          <app-app-components [ciId]="c.id" [organizationId]="c.organization_id" [labels]="labelMap()" />
+        }
       }
 
       <h2>History</h2>

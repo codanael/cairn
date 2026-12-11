@@ -208,6 +208,18 @@ Small packs of classes come with Cairn as metamodel data, one migration each
   impact ([ADR 0048](adr/0048-licences-a-class-pack-and-the-licences-of-sbom-components.md)).
   The licences that SBOMs give for their components are not items: they are
   kept on the components of each software list.
+- **Components of applications.** A `component` is a part of an
+  application that one repository builds and that is deployed (a back end,
+  a front end, a batch), with a kind, a language and a build tool. An
+  application `contains` its components; an application instance or an
+  OpenShift workload is `instance_of` a component. A bad component impacts
+  its instances, and through them its application, so an SBOM on a component reaches the
+  instances of every unit. A component holds the keys of the delivery tools
+  as identifiers (`git_url`, compared without scheme, user, port and
+  `.git`; `maven_coordinates`, `npm_package`, `image_repository`,
+  `sonar_project_key`), an instance or a workload the run-time keys
+  (`k8s_workload`, `image_digest`, `file_sha256`)
+  ([ADR 0049](adr/0049-components-and-instance-of.md)).
 
 ## Tenancy
 

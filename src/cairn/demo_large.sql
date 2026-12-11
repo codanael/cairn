@@ -40,6 +40,8 @@
 --   end-user devices   34    20 PCs, 10 phones, 4 printers of the business units; software 001 runs on every PC
 --   ci_group            5    4 patch groups of 100 VMs each; a billing landscape with applications 0001-0010
 --   software_licence    4    RHEL, Windows Server, Oracle Database and Microsoft 365 contracts and what they cover
+--   component          40    an API and a UI of applications 0001-0020, each with a Git URL; the prod and test
+--                            instances of the application are instances of both, OpenShift workload n of the API
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
@@ -692,6 +694,55 @@ from (
     union all
     select 'demo-big-lic-office', 'demo-big-pc-' || to_char(n, 'FM00') from generate_series(1, 20) as n) v
 join cmdb.rel_type t on t.code = 'licensed_for'
+join cmdb.ci s on s.name = v.source and s.deleted_at is null
+join cmdb.ci g on g.name = v.target and g.deleted_at is null
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- Components (migration 0053, ADR 0049). Applications 0001-0020 each have an API (Java, Maven) and a UI (TypeScript,
+-- npm), built by Demo Infrastructure; each has a Git URL, the API its Maven coordinates, the UI its npm package. The
+-- prod and test instances of the application are instances of both; OpenShift workload n (01-20) runs the API of
+-- application n.
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, v.name, 'active', v.attrs, o.id
+from (
+    select 'demo-big-comp-' || to_char(n, 'FM0000') || '-' || p.part as name,
+           case p.part when 'api' then '{"component_kind": "backend", "language": "java", "build_tool": "maven"}'
+                else '{"component_kind": "frontend", "language": "typescript", "build_tool": "npm"}' end::jsonb
+               as attrs
+    from generate_series(1, 20) as n, (values ('api'), ('ui')) as p(part)) v
+join cmdb.ci_class k on k.code = 'component'
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c where c.class_id = k.id and c.name = v.name and c.deleted_at is null);
+
+insert into cmdb.ci_identifier (ci_id, kind, value, source)
+select c.id, v.kind, v.value, 'demo'
+from cmdb.ci c
+join cmdb.ci_class k on k.id = c.class_id and k.code = 'component'
+cross join lateral (
+    select 'git_url' as kind, 'https://git.demo.invalid/apps/' || substr(c.name, 10) || '.git' as value
+    union all
+    select case when c.name like '%-api' then 'maven_coordinates' else 'npm_package' end,
+           case when c.name like '%-api' then 'invalid.demo.apps:' || substr(c.name, 10)
+                else '@demo/' || substr(c.name, 10) end) v
+where c.name like 'demo-big-comp-%' and c.deleted_at is null
+  and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = v.kind);
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id)
+select t.id, s.id, g.id
+from (
+    select 'contains' as rel, 'demo-big-app-' || to_char(n, 'FM0000') as source,
+           'demo-big-comp-' || to_char(n, 'FM0000') || '-' || p.part as target
+    from generate_series(1, 20) as n, (values ('api'), ('ui')) as p(part)
+    union all
+    select 'instance_of', 'demo-big-app-' || to_char(n, 'FM0000') || '-' || e.env,
+           'demo-big-comp-' || to_char(n, 'FM0000') || '-' || p.part
+    from generate_series(1, 20) as n, (values ('api'), ('ui')) as p(part), (values ('prod'), ('test')) as e(env)
+    union all
+    select 'instance_of', 'demo-big-ocp-' || to_char(n, 'FM00'), 'demo-big-comp-' || to_char(n, 'FM0000') || '-api'
+    from generate_series(1, 20) as n) v
+join cmdb.rel_type t on t.code = v.rel
 join cmdb.ci s on s.name = v.source and s.deleted_at is null
 join cmdb.ci g on g.name = v.target and g.deleted_at is null
 where not exists (
