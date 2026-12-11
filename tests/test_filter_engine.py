@@ -422,7 +422,6 @@ def test_ac1_wrong_queries_are_422_with_a_plain_message_that_names_the_place(est
             ({"class": "nope"}, "class: there is no class"),
             ({"class": "server", "where": {"field": "attr:t_int", "op": "eq", "value": "x"}}, "must be a number"),
             ({"class": "server", "where": {"field": "name", "op": "between", "value": ["a", "b"]}}, "where.op"),
-            ({"class": "server", "where": {"field": "identifier:serial", "op": "eq", "value": "x"}}, "later"),
             ({"class": "server", "sort": [{"field": "attr:t_json"}]}, "cannot be sorted"),
             ({"class": "server", "columns": ["name", "name"]}, "twice"),
             ({"class": "server", "columns": ["name", "attr:nope"]}, "columns[1]"),
@@ -431,13 +430,10 @@ def test_ac1_wrong_queries_are_422_with_a_plain_message_that_names_the_place(est
             reply = await search(api, query)
             assert reply.status == 422, (query, reply.body)
             assert words in json.dumps(reply.body), (query, reply.body)
-        # The shape is checked before the database: unknown keys, keys of later steps, wrong types.
+        # The shape is checked before the database: unknown keys and wrong types.
         for query in (
-            {"class": "server", "text": "db"},
-            {"at": "2026-01-01"},
             {"nope": 1},
             {"v": 2},
-            {"where": {"rel": "runs_on", "direction": "in"}},
             {"where": {"field": "name", "op": "like", "value": "x"}},
             {"where": {"and": []}},
             {"where": {"field": "name", "op": "eq", "value": "x", "extra": 1}},
