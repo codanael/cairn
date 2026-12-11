@@ -1,15 +1,10 @@
 import { Injectable } from '@angular/core';
-import {
-  DuplicatesReport,
-  UniquenessRule,
-  UniquenessRuleChange,
-  UniquenessRuleIn,
-  createUniquenessRule,
-  deleteUniquenessRule,
-  duplicates,
-  listUniquenessRules,
-  uniquenessRuleHistory,
-} from './api';
+import { DuplicatesReport, UniquenessRule, UniquenessRuleChange, UniquenessRuleIn } from './api';
+import { createUniquenessRule } from './api/sdk/createUniquenessRule.gen';
+import { deleteUniquenessRule } from './api/sdk/deleteUniquenessRule.gen';
+import { duplicates } from './api/sdk/duplicates.gen';
+import { listUniquenessRules } from './api/sdk/listUniquenessRules.gen';
+import { uniquenessRuleHistory } from './api/sdk/uniquenessRuleHistory.gen';
 import { Change, changeHeaders, unwrap } from './api.service';
 
 /**

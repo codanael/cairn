@@ -3,6 +3,7 @@ import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { TeamDetail, TeamPatch } from './api';
 import { ApiError, ApiService } from './api.service';
+import { PartyApi } from './party-api';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { errorText } from './format';
@@ -76,6 +77,7 @@ export class TeamForm {
   readonly organization = input<string>();
 
   private readonly api = inject(ApiService);
+  private readonly party = inject(PartyApi);
   private readonly router = inject(Router);
   private readonly title = inject(Title);
   private readonly writer = inject(Author);
@@ -109,7 +111,7 @@ export class TeamForm {
       const tree = await this.api.organizationTree(false);
       this.organizations.set(organizationOptions(tree));
       if (id) {
-        const team = await this.api.getTeam(id);
+        const team = await this.party.getTeam(id);
         if (!team.active) {
           this.loadError.set('This team is inactive. Activate it first to change it.');
           return;
@@ -166,9 +168,9 @@ export class TeamForm {
           this.unchanged.set(true);
           return;
         }
-        savedId = (await this.api.updateTeam(original.id, { ...patch, row_version: original.row_version }, change)).id;
+        savedId = (await this.party.updateTeam(original.id, { ...patch, row_version: original.row_version }, change)).id;
       } else {
-        savedId = (await this.api.createTeam({ name, organization_id: organization, external_id: externalId }, change)).id;
+        savedId = (await this.party.createTeam({ name, organization_id: organization, external_id: externalId }, change)).id;
       }
       await this.router.navigate(['/teams', savedId]);
     } catch (e) {

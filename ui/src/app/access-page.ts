@@ -3,6 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccessChange, Grant, GrantIn, Grantee, TeamSummary } from './api';
 import { ApiError, ApiService } from './api.service';
+import { AccessApi } from './access-api';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
@@ -303,6 +304,7 @@ export type { Level, Overseer };
 })
 export class AccessPage {
   private readonly api = inject(ApiService);
+  private readonly access = inject(AccessApi);
   private readonly writer = inject(Author);
   protected readonly rights = inject(Rights);
 
@@ -370,7 +372,7 @@ export class AccessPage {
 
   protected async toggle(): Promise<void> {
     const ok = await this.run(this.saveError, async () => {
-      const scope = await this.api.setWriteScope(!this.checked(), this.change());
+      const scope = await this.access.setWriteScope(!this.checked(), this.change());
       this.checked.set(scope.checked);
       this.rights.reload();
     }, 'The check');
@@ -382,7 +384,7 @@ export class AccessPage {
 
   protected async toggleRead(): Promise<void> {
     const ok = await this.run(this.saveError, async () => {
-      const scope = await this.api.setReadScope(!this.readChecked(), this.change());
+      const scope = await this.access.setReadScope(!this.readChecked(), this.change());
       this.readChecked.set(scope.checked);
     }, 'Reading by organization');
     if (ok) {
@@ -423,7 +425,7 @@ export class AccessPage {
     }
     const ok = await this.run(this.saveError, async () => {
       try {
-        await this.api.setGrantLevel(grant.id, pending.level, grant.row_version, this.change(this.levelReason(), this.levelTicket()));
+        await this.access.setGrantLevel(grant.id, pending.level, grant.row_version, this.change(this.levelReason(), this.levelTicket()));
       } finally {
         this.changing.set(null);
       }
@@ -450,7 +452,7 @@ export class AccessPage {
   protected async remove(event: Event, grant: Grant): Promise<void> {
     event.preventDefault();
     const ok = await this.run(this.removeError, async () => {
-      await this.api.removeGrant(grant.id, this.change(this.removeReason(), this.removeTicket()));
+      await this.access.removeGrant(grant.id, this.change(this.removeReason(), this.removeTicket()));
     }, 'The removal');
     if (ok) {
       this.removing.set(null);
@@ -479,7 +481,7 @@ export class AccessPage {
     }
     const body: GrantIn = { ...grantee, organization_id: this.newOrg(), level: this.newLevel() };
     const ok = await this.run(this.addError, async () => {
-      await this.api.createGrant(body, this.change());
+      await this.access.createGrant(body, this.change());
     }, 'The access', 'This person, team or machine client has access to this organization already.');
     if (ok) {
       this.reason.set('');
@@ -522,7 +524,7 @@ export class AccessPage {
 
   private async load(): Promise<void> {
     try {
-      const [grants, scope] = await Promise.all([this.api.grants(), this.api.writeScope()]);
+      const [grants, scope] = await Promise.all([this.access.grants(), this.access.writeScope()]);
       this.grants.set(grants);
       this.checked.set(scope.checked);
     } catch (e) {
@@ -531,7 +533,7 @@ export class AccessPage {
     }
     this.loaded.set(true);
     void Promise.resolve()
-      .then(() => this.api.readScope())
+      .then(() => this.access.readScope())
       .then((scope) => this.readChecked.set(scope.checked))
       .catch(() => this.readChecked.set(null));
     void organizationChoices(this.api).then((choices) => this.orgChoices.set(choices));
@@ -540,7 +542,7 @@ export class AccessPage {
 
   private async refresh(): Promise<void> {
     try {
-      this.grants.set(await this.api.grants());
+      this.grants.set(await this.access.grants());
     } catch {
       // The list stays as it was; the next action reads it again.
     }
@@ -549,7 +551,7 @@ export class AccessPage {
 
   private async loadHistory(): Promise<void> {
     try {
-      this.history.set(await this.api.grantHistory());
+      this.history.set(await this.access.grantHistory());
     } catch {
       this.history.set([]);
     }

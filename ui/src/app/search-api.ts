@@ -1,5 +1,10 @@
 import { Injectable } from '@angular/core';
-import { ExportCisData, FilterField, Metamodel, QueryCheck, SearchPage, SearchQuery, checkQuery, exportCis, filterFields, getMetamodel, searchCis } from './api';
+import { ExportCisData, FilterField, Metamodel, QueryCheck, SearchPage, SearchQuery } from './api';
+import { checkQuery } from './api/sdk/checkQuery.gen';
+import { exportCis } from './api/sdk/exportCis.gen';
+import { filterFields } from './api/sdk/filterFields.gen';
+import { getMetamodel } from './api/sdk/getMetamodel.gen';
+import { searchCis } from './api/sdk/searchCis.gen';
 import { unwrap } from './api.service';
 
 /** The options of an export: format, separator and headers (see `POST /exports/cis`). */
