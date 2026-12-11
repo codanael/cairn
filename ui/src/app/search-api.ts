@@ -35,7 +35,7 @@ export class SearchApi {
   /**
    * The items that match a query as a file (CSV or Excel), among those the user may read, with the file name the
    * server gives. Through the generated `exportCis` (tests/test_ui_checks.py: no raw call of the client), so the same
-   * interceptors (the bearer token, a 401) and the same errors through `unwrap`.
+   * sign-in handling (the bearer token, a 401) and the same errors through `unwrap`.
    */
   async exportFile(query: SearchQuery, options: ExportOptions): Promise<ExportedFile> {
     let name = '';
