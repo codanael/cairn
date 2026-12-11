@@ -13,6 +13,12 @@ set -eu
 user="${POSTGRES_USER:-cairn}"
 db="${POSTGRES_DB:-cairn}"
 
+# A data folder we cannot reach looks empty: stop here, so the error names the cause instead of initdb failing.
+parent="${PGDATA%/*}"
+if [ ! -w "$parent" ] || [ ! -x "$parent" ] || { [ -e "$PGDATA" ] && [ ! -x "$PGDATA" ]; }; then
+	echo "start: error: uid $(id -u) cannot use $PGDATA (check the volume's mount path and owner)" >&2
+	exit 1
+fi
 if [ ! -s "$PGDATA/PG_VERSION" ]; then
 	# initdb needs a passwd entry for the running uid. OpenShift picks an arbitrary uid: add one when we can.
 	if ! id -un >/dev/null 2>&1; then

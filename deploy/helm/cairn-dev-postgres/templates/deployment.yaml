@@ -37,9 +37,11 @@ spec:
             - name: postgres
               containerPort: 5432
           env:
-            # Same path as the volumes made by the former custom image, so existing data is kept.
+            # The folder pgdata of the volume, as with the former custom image, so existing data is kept. The volume is
+            # not under /var/lib/pgsql: in the hardened image that is the home of its postgres user (mode 0700), and
+            # the uid OpenShift gives the pod cannot enter it ("could not access directory ... Permission denied").
             - name: PGDATA
-              value: /var/lib/pgsql/data/pgdata
+              value: /var/lib/cairn-postgres/pgdata
             - name: POSTGRES_USER
               value: {{ .Values.user | quote }}
             - name: POSTGRES_DB
@@ -59,7 +61,7 @@ spec:
             # clean before Kubernetes sends SIGTERM.
             preStop:
               exec:
-                command: [pg_ctl, stop, -D, /var/lib/pgsql/data/pgdata, -m, fast, -w]
+                command: [pg_ctl, stop, -D, /var/lib/cairn-postgres/pgdata, -m, fast, -w]
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -68,7 +70,7 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - name: data
-              mountPath: /var/lib/pgsql/data
+              mountPath: /var/lib/cairn-postgres
             - name: start
               mountPath: /opt/cairn
               readOnly: true
