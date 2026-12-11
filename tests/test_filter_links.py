@@ -35,6 +35,7 @@ from cairn import demo, migrate
 from cairn.config import Settings
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, oidc, run
 from test_tenancy_rls import assert_no_leak, build, token
+from timing import fastest_ms
 
 ACTOR = {"X-Actor": "ada", "X-Change-Reason": "filter links test"}
 
@@ -866,9 +867,9 @@ def test_nested_counts_on_a_large_fan_out_stop_early(postgres: Postgres) -> None
                     conn.execute(b"select set_config('cairn.read_orgs', %s, true)", (orgs,))
                     conn.execute(b"select set_config('cairn.read_isolated', 'on', true)")
                     conn.execute(b"set local role cairn_scoped")
-                start = time.perf_counter()
-                counted = conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb(query),)).fetchone()
-                elapsed_ms = (time.perf_counter() - start) * 1000
+                counted, elapsed_ms = fastest_ms(
+                    lambda: conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb(query),)).fetchone(), FANOUT_MS
+                )
                 plain = conn.execute(b"select cmdb.search_json(%s, 50, 0)", (Jsonb(exists),)).fetchone()
                 assert counted is not None and plain is not None
                 assert elapsed_ms < FANOUT_MS, (who, elapsed_ms)

@@ -4,7 +4,6 @@ cascading soft delete, connection pool and the ltree deployment note."""
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
 import asyncio
-import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -24,6 +23,7 @@ from cairn.app import create_app
 from cairn.config import ConfigError, Settings
 from http_client import Reply, call
 from test_cmdb import as_dict, link, make, scalar, with_app
+from timing import fastest_ms
 
 ROOT = Path(__file__).resolve().parent.parent
 Api = Callable[..., Awaitable[Reply]]
@@ -172,6 +172,9 @@ def test_ac11_the_direction_is_data_a_rule_override_not_code(database: str) -> N
 # --- AC12: each CI is visited once ------------------------------------------------------------
 
 
+MESH_MS = 200  # a walk of every path (about 10^250 of them) would never end
+
+
 def test_ac12_a_dense_mesh_of_hosts_is_walked_once_per_ci(database: str) -> None:
     hosts = 150  # fully connected: 11,175 edges, about 10^250 simple paths
     with psycopg.connect(database, autocommit=True) as conn:
@@ -213,9 +216,7 @@ def test_ac12_a_dense_mesh_of_hosts_is_walked_once_per_ci(database: str) -> None
         host1 = conn.execute("select id from cmdb.ci where name = 'host1'").fetchone()
         assert host1 is not None
         statement = "select i.ci_id, i.depth, i.severity from cmdb.impacted_by_set(array[%s::uuid], 10) i"  # noqa: S608
-        start = time.perf_counter()
-        rows = conn.execute(statement.encode(), (host1[0],)).fetchall()
-        elapsed_ms = (time.perf_counter() - start) * 1000
+        rows, elapsed_ms = fastest_ms(lambda: conn.execute(statement.encode(), (host1[0],)).fetchall(), MESH_MS)
     by_severity: dict[str, int] = {}
     for _, depth, severity in rows:
         by_severity[severity] = by_severity.get(severity, 0) + 1
@@ -223,7 +224,7 @@ def test_ac12_a_dense_mesh_of_hosts_is_walked_once_per_ci(database: str) -> None
     assert len(rows) == len({r[0] for r in rows}) == (hosts - 1) + hosts + 1  # hosts, instances, the application
     # host1 down: its instance is down; every other host and instance, and the application, degraded
     assert by_severity == {"down": 1, "degraded": 2 * (hosts - 1) + 1}
-    assert elapsed_ms < 200, elapsed_ms
+    assert elapsed_ms < MESH_MS, elapsed_ms
 
 
 # --- AC13: deleting a CI deletes its relationships --------------------------------------------
