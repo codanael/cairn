@@ -74,6 +74,7 @@ class Settings:
     oidc_client_id: str | None = None
     api_log_buffer: int = 10_000  # calls waiting to be written to the log of API calls; more are dropped and counted
     search_timeout_ms: int = 10_000  # time limit of the statement of a search (ADR 0052); longer is cancelled: 503
+    export_timeout_ms: int = 60_000  # time limit of the statement of an export (ADR 0054); longer is cancelled: 503
 
     def __post_init__(self) -> None:
         if self.auth_mode not in AUTH_MODES:
@@ -108,6 +109,7 @@ class Settings:
         pool_max = _positive_int(e, "CAIRN_DB_POOL_MAX", 10)
         api_log_buffer = _positive_int(e, "CAIRN_API_LOG_BUFFER", 10_000)
         search_timeout_ms = _positive_int(e, "CAIRN_SEARCH_TIMEOUT_MS", 10_000)
+        export_timeout_ms = _positive_int(e, "CAIRN_EXPORT_TIMEOUT_MS", 60_000)
         if pool_min > pool_max:
             raise ConfigError("CAIRN_DB_POOL_MIN must not exceed CAIRN_DB_POOL_MAX")
         mode = e.get("CAIRN_AUTH_MODE", "").strip().lower()
@@ -131,4 +133,5 @@ class Settings:
             oidc_client_id=e.get("CAIRN_OIDC_CLIENT_ID", "").strip() or None,
             api_log_buffer=api_log_buffer,
             search_timeout_ms=search_timeout_ms,
+            export_timeout_ms=export_timeout_ms,
         )

@@ -7,7 +7,7 @@ runs one statement inside the change set of the request, and maps database error
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import cache
@@ -82,6 +82,36 @@ class Session:
                 self._duration.record(elapsed, {"db.system.name": "postgresql", "db.operation.name": name})
                 log.info("sql executed", extra={"db_operation": name, "duration_s": elapsed})
         return None if row is None else row[0]
+
+    async def stream(
+        self, name: str, sql: str, params: Mapping[str, object] | None = None, *, size: int = 1_000
+    ) -> AsyncGenerator[list[object]]:
+        """Run `sql` through a server-side cursor and give the first column of its rows in blocks of `size` (an
+        export, ADR 0054): the result is never held whole in the process. Same span, metric and log as `fetch`; the
+        span ends when the last block is read or the reader stops. Close the iterator (`aclose`) when you stop early.
+        """
+        start = time.perf_counter()
+        # Not the current span: the blocks are read while the response is written, possibly in another context.
+        span = self._tracer.start_span(
+            f"postgresql {name}", attributes={"db.system.name": "postgresql", "db.operation.name": name}
+        )
+        rows = 0
+        try:
+            async with self._conn.cursor(name="cairn_stream") as cur:
+                await cur.execute(sql.encode(), params)
+                while block := await cur.fetchmany(size):
+                    rows += len(block)
+                    yield [r[0] for r in block]
+        except psycopg.Error as exc:
+            span.set_status(Status(StatusCode.ERROR))
+            span.set_attribute("error.type", type(exc).__name__)
+            raise
+        finally:
+            elapsed = time.perf_counter() - start
+            span.set_attribute("db.response.returned_rows", rows)
+            span.end()
+            self._duration.record(elapsed, {"db.system.name": "postgresql", "db.operation.name": name})
+            log.info("sql streamed", extra={"db_operation": name, "duration_s": elapsed, "db_rows": rows})
 
 
 BEGIN_CHANGE = """
@@ -1655,3 +1685,6 @@ CHECK_QUERY = "select cmdb.filter_check(%(query)s)"
 QUERY_SQL = "select cmdb.filter_sql(%(query)s, 'page')"
 # The fields a query on a class may use; null (404) when the class does not exist.
 FILTER_FIELDS = "select cmdb.filter_fields(%(class)s)"
+# The rows of a query for an export (migration 0059, ADR 0054): the header first, then one JSON array of texts per
+# item. Read through a server-side cursor in blocks by `Session.stream`, so the API never holds the whole result.
+SEARCH_ROWS = "select r from cmdb.search_rows(%(query)s, %(max)s) r"

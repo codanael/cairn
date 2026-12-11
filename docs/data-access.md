@@ -365,6 +365,20 @@ is 30 % plus 1 second. `tests/test_filter_text.py` checks the plans, the
 time of a page and the cost of writes; set `CAIRN_SEARCH_EXPLAIN` and
 `CAIRN_SEARCH_WRITES` to file names to keep the plans and the times.
 
+The export (`POST /exports/cis`, migration 0059, ADR 0054) is the one stated
+exception to rule 4: one statement (`cmdb.search_rows`), many rows, each a
+JSON array of texts, read by `Session.stream` through a server-side cursor
+in blocks of 1,000 and written to the response as they come. The statement
+is the one of the search (`cmdb.filter_sql`, mode `rows`), without paging,
+plus one hash join with the paths of the organizations (a recursive walk of
+the organizations the caller sees, as the CSV import does). The function
+gives its rows when it has them all, so the limit of 100,000 rows and the
+time limit (60 seconds) apply before the first row leaves. On PostgreSQL 16,
+100,000 items with 8 columns take about 2 seconds as CSV (11 MB) and 3 as
+Excel (6 MB), and the peak of Python memory is about 2 MB (CSV) and 5 MB
+(Excel), the same as for 10,000 items. `tests/test_export.py` checks it;
+set `CAIRN_EXPORT_TIMES` to a file name to keep the times and the memory.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

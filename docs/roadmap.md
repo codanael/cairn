@@ -321,6 +321,12 @@ owner organization is a filter and a grouping field.
   the search back, columns, sort and pages; the search stays in the address
   of the page.
 - 6.2 Export to CSV and Excel, also by URL [Export; Export from a URL].
+  Done in migration 0059
+  ([ADR 0054](adr/0054-export-streamed-from-one-statement.md)), except the
+  export of a saved search by URL (with 6.3): `POST /exports/cis` writes
+  the items of a query (up to 100,000) as CSV or Excel, as the rows come;
+  code headers import again; formula protection in CSV; an "Export" panel
+  on the search screen.
 - 6.3 Saved queries and favourites [Saved queries; Favourite searches].
 - 6.4 Audit rules with results and error lists [Audit rules].
 - 6.5 The state of the CMDB at a past date [State at a past date].
