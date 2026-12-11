@@ -8,6 +8,9 @@
     "helpers:pinGitHubActionDigestsToSemver"
   ],
   "timezone": "Europe/Luxembourg",
+  "automerge": true,
+  "platformAutomerge": true,
+  "automergeType": "pr",
   "labels": ["dependencies"],
   "ignorePaths": [
     "**/node_modules/**",
@@ -107,7 +110,8 @@
       "description": "Changes that need a plan: a new PostgreSQL major needs a dump and restore, a new Keycloak major a realm check, kubectl must stay within one minor version of the cluster. Tick the box on the Dependency Dashboard to get the pull request.",
       "matchDepNames": ["registry.access.redhat.com/hi/postgresql", "quay.io/keycloak/keycloak", "kubectl"],
       "matchUpdateTypes": ["major", "minor"],
-      "dependencyDashboardApproval": true
+      "dependencyDashboardApproval": true,
+      "automerge": false
     },
     {
       "description": "The Playwright browser image and the playwright package must have the same major.minor version (tests/test_e2e_ci.py).",
