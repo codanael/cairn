@@ -13,7 +13,7 @@ section "Step 10".
 
 ## What changes
 
-- Migration 0064: the key `at` of a query of the filter engine (it was
+- Migration 0065: the key `at` of a query of the filter engine (it was
   refused with "this key comes in a later version"). With `at`, the whole
   query (class, fields, attributes, link tests, identifiers, text, columns,
   sort, total) runs on the versions valid at that time, read from

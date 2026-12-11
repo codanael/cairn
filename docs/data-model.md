@@ -488,6 +488,6 @@ Contacts, software, exposures, claims, impact, the location path and
 product models are those of today.
 
 A search or an export may be asked as of a past time (the key `at` of a
-query, migration 0064): the engine reads the versions valid then, with
+query, migration 0065): the engine reads the versions valid then, with
 their relationships and identifiers of that time. Contact tests and
 `last_seen_at` are refused at a date.

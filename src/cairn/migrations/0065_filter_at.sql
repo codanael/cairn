@@ -125,7 +125,7 @@ language sql stable as $$
     where v.op <> 'D'
 $$;
 comment on function cmdb.ci_identifiers_at(uuid, timestamptz) is
-    'The identifiers of an item at a past time, read from history as the caller (migration 0064, ADR 0057)';
+    'The identifiers of an item at a past time, read from history as the caller (migration 0065, ADR 0057)';
 
 -- The identifiers of kind p_kind of the item `c`, as the text after `select ...`: the live table, or the identifiers
 -- at the time of the query when p_past. p_kind was read from cmdb.identifier_kind.

@@ -44,7 +44,7 @@ def text_words(text: str | None) -> list[str]:
 
 
 AT_PATTERN = r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)?)?$"
-"""The forms of `at`, the same as `cmdb.filter_at_ok` (migration 0064)."""
+"""The forms of `at`, the same as `cmdb.filter_at_ok` (migration 0065)."""
 AT_REFUSED = (
     "give a date (2026-06-01: the end of that day in UTC) or a date and time in ISO 8601 "
     "(2026-06-01T08:00:00+02:00; UTC without an offset)"

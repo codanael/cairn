@@ -450,7 +450,7 @@ plans, the time and the cost; set `CAIRN_STATE_EXPLAIN` and
 `CAIRN_STATE_WRITES` to file names to keep the plans and the times.
 
 A search or an export as of a date (the key `at` of a query, migration
-0064, ADR 0057) is the statement of the filter engine with the versions of
+0065, ADR 0057) is the statement of the filter engine with the versions of
 `cmdb.ci_history` valid at that time in place of `cmdb.ci`. The owner reads
 them through the GiST index `ci_history_period`; a scoped caller through
 the policy of `ci_history` (the range operator `@>` is not LEAKPROOF, so

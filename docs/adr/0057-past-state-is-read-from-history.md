@@ -106,7 +106,7 @@ time in the future, is the item now (the current version has
 
 ## Step 10: search and export at a past date
 
-Added with migration 0064 (design section 5, step 10).
+Added with migration 0065 (design section 5, step 10).
 
 ### The key `at` of a query runs the whole query on the versions of that time
 
