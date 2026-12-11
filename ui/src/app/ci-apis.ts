@@ -1,0 +1,353 @@
+import { Component, Injectable, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { ApiLink, ApiLinks, ApiMap, Graph, apiMap, ciApis, deleteRelationship } from './api';
+import { ApiError, Change, changeHeaders, unwrap } from './api.service';
+import { Author } from './author';
+import { ChangeFields } from './change-fields';
+import { CiGraph, GraphFetch } from './ci-graph';
+import { saveErrorText } from './edit';
+import { errorText, words } from './format';
+import { RelAdd } from './rel-add';
+import { Rights } from './rights';
+
+// The "APIs" section of the item page (roadmap 8.10, ADR 0051): on a component, the APIs it provides and consumes,
+// with add and remove; on an API, its providers, its consumers (with the attributes of each link) and its other major
+// versions; on an application, a component or an API, the API map: the graph of `provides` and `consumes` around it.
+// The item page loads this file on first use (`@defer`), so the first download does not grow.
+
+/** The calls of the section. Only this section uses them. */
+@Injectable({ providedIn: 'root' })
+export class ApisApi {
+  links(ciId: string): Promise<ApiLinks> {
+    return unwrap(() => ciApis({ path: { ci_id: ciId } }));
+  }
+
+  map(ciId: string, depth: number, maxNodes: number): Promise<ApiMap> {
+    return unwrap(() => apiMap({ path: { ci_id: ciId }, query: { depth, max_nodes: maxNodes } }));
+  }
+
+  unlink(relId: string, change: Change): Promise<void> {
+    return unwrap(() => deleteRelationship({ path: { rel_id: relId }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+}
+
+/** The API map in the shape of the graph the drawing reads: the column of a node is its `impact_depth`. */
+export function mapAsGraph(map: ApiMap): Graph {
+  return {
+    ci_id: map.ci_id,
+    direction: 'impact',
+    max_depth: map.max_depth,
+    max_nodes: map.max_nodes,
+    total: map.total,
+    hidden: 0,
+    truncated: map.truncated,
+    nodes: map.nodes.map((n) => ({ key: n.id, id: n.id, name: n.name, class: n.class, hidden: false, impact_depth: n.layer, dependency_depth: null })),
+    edges: map.edges.map((e) => ({ from: e.from, to: e.to, rel_type: e.rel_type, ...(e.attrs ? { attrs: e.attrs } : {}) })),
+  };
+}
+
+/** "payments-api v2 · version 2", and its lifecycle when it is not active. */
+export function apiName(l: { name: string; version_major?: number | null; lifecycle: string }): string {
+  const version = l.version_major !== null && l.version_major !== undefined ? ` · version ${l.version_major}` : '';
+  const state = l.lifecycle === 'active' ? '' : ` (${words(l.lifecycle).toLowerCase()})`;
+  return `${l.name}${version}${state}`;
+}
+
+/** The criticality of a consumer: its label, or "Blocking (not set)". */
+export function criticalityText(l: ApiLink): string {
+  return l.criticality_label ?? 'Blocking (not set)';
+}
+
+@Component({
+  selector: 'app-ci-apis',
+  imports: [NgTemplateOutlet, RouterLink, CiGraph, RelAdd, ChangeFields],
+  template: `
+    <section aria-labelledby="apis-title">
+      <h2 id="apis-title">APIs</h2>
+      @if (isComponent() || isApi()) {
+        @if (loadError(); as message) {
+          <p class="message error" role="alert">{{ message }}</p>
+        } @else if (data(); as d) {
+          @if (isComponent()) {
+            <h3 id="apis-provides-title">Provides</h3>
+            @if (d.provides.length === 0) {
+              <p class="muted" id="apis-provides-none">This component provides no API.</p>
+            } @else {
+              <table id="apis-provides" aria-labelledby="apis-provides-title">
+                <thead>
+                  <tr>
+                    <th scope="col">API</th>
+                    <th scope="col">Organization</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (l of d.provides; track l.relationship_id) {
+                    <tr>
+                      <th scope="row"><a [routerLink]="['/cis', l.id]">{{ name(l) }}</a></th>
+                      <td>{{ l.organization_name ?? '—' }}</td>
+                      <td>
+                        <ng-container *ngTemplateOutlet="remove; context: { $implicit: l, what: 'provides ' + l.name }" />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            <h3 id="apis-consumes-title">Consumes</h3>
+            @if (d.consumes.length === 0) {
+              <p class="muted" id="apis-consumes-none">This component consumes no API.</p>
+            } @else {
+              <table id="apis-consumes" aria-labelledby="apis-consumes-title">
+                <thead>
+                  <tr>
+                    <th scope="col">API</th>
+                    <th scope="col">Criticality</th>
+                    <th scope="col">Protocol</th>
+                    <th scope="col">Authentication</th>
+                    <th scope="col">Since version</th>
+                    <th scope="col">Notes</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (l of d.consumes; track l.relationship_id) {
+                    <tr>
+                      <th scope="row"><a [routerLink]="['/cis', l.id]">{{ name(l) }}</a></th>
+                      <td>{{ criticality(l) }}</td>
+                      <td>{{ l.protocol ?? '—' }}</td>
+                      <td>{{ l.auth ?? '—' }}</td>
+                      <td>{{ l.since_version ?? '—' }}</td>
+                      <td>{{ l.notes ?? '—' }}</td>
+                      <td>
+                        <ng-container *ngTemplateOutlet="remove; context: { $implicit: l, what: 'consumes ' + l.name }" />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            @if (canLink()) {
+              <app-rel-add
+                [ciId]="ciId()"
+                [classCode]="classCode()"
+                [labels]="labels()"
+                [existing]="existing()"
+                prefix="api"
+                [only]="apiTypes"
+                heading="Add an API it provides or consumes"
+                (added)="afterChange()"
+              />
+            }
+          } @else {
+            <h3 id="apis-providers-title">Providers</h3>
+            @if (d.providers.length === 0) {
+              <p class="muted" id="apis-providers-none">No component is recorded as providing this API.</p>
+            } @else {
+              <ul id="apis-providers" aria-labelledby="apis-providers-title">
+                @for (l of d.providers; track l.relationship_id) {
+                  <li>
+                    <a [routerLink]="['/cis', l.id]">{{ l.name }}</a>
+                    @if (l.organization_id && l.organization_id !== organizationId()) {
+                      <span class="muted"> · {{ l.organization_name ?? 'Another organization' }}</span>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+            <h3 id="apis-consumers-title">Consumers</h3>
+            @if (d.consumers.length === 0) {
+              <p class="muted" id="apis-consumers-none">No component you may see is recorded as consuming this API.</p>
+            } @else {
+              <table id="apis-consumers" aria-labelledby="apis-consumers-title">
+                <thead>
+                  <tr>
+                    <th scope="col">Component</th>
+                    <th scope="col">Criticality</th>
+                    <th scope="col">Protocol</th>
+                    <th scope="col">Authentication</th>
+                    <th scope="col">Since version</th>
+                    <th scope="col">Notes</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (l of d.consumers; track l.relationship_id) {
+                    <tr>
+                      <th scope="row">
+                        <a [routerLink]="['/cis', l.id]">{{ l.name }}</a>
+                        @if (l.organization_id && l.organization_id !== organizationId()) {
+                          <div class="muted">{{ l.organization_name ?? 'Another organization' }}</div>
+                        }
+                      </th>
+                      <td>{{ criticality(l) }}</td>
+                      <td>{{ l.protocol ?? '—' }}</td>
+                      <td>{{ l.auth ?? '—' }}</td>
+                      <td>{{ l.since_version ?? '—' }}</td>
+                      <td>{{ l.notes ?? '—' }}</td>
+                      <td>
+                        <ng-container *ngTemplateOutlet="remove; context: { $implicit: l, what: l.name + ' consumes this API' }" />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            <h3 id="apis-versions-title">Other versions</h3>
+            @if (d.versions.length === 0) {
+              <p class="muted" id="apis-versions-none">No other version of this API is recorded. Versions share an API code.</p>
+            } @else {
+              <ul id="apis-versions" aria-labelledby="apis-versions-title">
+                @for (v of d.versions; track v.id) {
+                  <li><a [routerLink]="['/cis', v.id]">{{ name(v) }}</a></li>
+                }
+              </ul>
+            }
+          }
+          @if (unlinkError(); as message) {
+            <p class="message error" role="alert">{{ message }}</p>
+          }
+        } @else {
+          <p class="message" role="status">Loading…</p>
+        }
+      }
+
+      <h3 id="api-map-title">API map</h3>
+      <p class="muted">
+        The components and APIs linked to this item by "provides" and "consumes", from left to right as a call goes: a
+        provider, its API, then its consumers. A dashed arrow is an optional consumer.
+      </p>
+      @if (showMap()) {
+        <app-ci-graph [ciId]="ciId()" [rootName]="ciName()" direction="impact" [apiMap]="true" [fetch]="fetchMap" />
+        <p><button type="button" class="link" (click)="showMap.set(false)">Hide the API map</button></p>
+      } @else {
+        <p><button type="button" id="api-map-show" (click)="showMap.set(true)">Show the API map</button></p>
+      }
+    </section>
+
+    <ng-template #remove let-l let-what="what">
+      @if (canLink()) {
+        @if (unlinking() === l.relationship_id) {
+          <form class="edit confirm" (submit)="unlink($event, l)" novalidate [attr.aria-labelledby]="'api-unlink-' + l.relationship_id">
+            <h4 [id]="'api-unlink-' + l.relationship_id" tabindex="-1">Remove "{{ what }}"?</h4>
+            <app-change-fields prefix="au" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div class="actions">
+              <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+              <button type="button" (click)="unlinking.set(null)">Cancel</button>
+            </div>
+          </form>
+        } @else {
+          <button type="button" class="link" [attr.aria-label]="'Remove: ' + what" (click)="askUnlink(l.relationship_id)">Remove</button>
+        }
+      }
+    </ng-template>
+  `,
+})
+export class CiApisPanel {
+  private readonly api = inject(ApisApi);
+  private readonly rights = inject(Rights);
+  private readonly writer = inject(Author);
+
+  readonly ciId = input.required<string>();
+  readonly ciName = input('');
+  readonly classCode = input.required<string>();
+  readonly isComponent = input(false);
+  readonly isApi = input(false);
+  /** The owner organization of the item: an item of another organization says whose it is. */
+  readonly organizationId = input<string | null | undefined>(null);
+  /** The labels of the classes, by code. */
+  readonly labels = input<Map<string, string>>(new Map());
+  /** The item is live and the user may link it. */
+  readonly mayLink = input(false);
+  /** Emitted after a link was added or removed, so the page shows its relationships again. */
+  readonly changed = output();
+
+  protected readonly apiTypes = ['provides', 'consumes'];
+  protected readonly data = signal<ApiLinks | null>(null);
+  protected readonly loadError = signal<string | null>(null);
+  protected readonly showMap = signal(false);
+  protected readonly unlinking = signal<string | null>(null);
+  protected readonly unlinkError = signal<string | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly author = signal(this.writer.name());
+  protected readonly reason = signal('');
+  protected readonly ticket = signal('');
+  protected readonly name = apiName;
+  protected readonly criticality = criticalityText;
+  protected readonly fetchMap: GraphFetch = (id, depth, maxNodes) => this.api.map(id, depth, maxNodes).then(mapAsGraph);
+  /** The number of the last query asked: an answer for another item is dropped. */
+  private asked = 0;
+
+  constructor() {
+    effect(() => {
+      const id = this.ciId();
+      const wanted = this.isComponent() || this.isApi();
+      untracked(() => {
+        this.data.set(null);
+        this.loadError.set(null);
+        this.showMap.set(false);
+        this.unlinking.set(null);
+        if (wanted) {
+          void this.load(id);
+        }
+      });
+    });
+  }
+
+  protected canLink(): boolean {
+    return this.mayLink() && this.rights.can('link');
+  }
+
+  /** The links of this item, so the add form does not offer them again. */
+  protected existing(): { rel_type: string; ci: { id: string } }[] {
+    const d = this.data();
+    return d
+      ? [...d.provides.map((l) => ({ rel_type: 'provides', ci: { id: l.id } })), ...d.consumes.map((l) => ({ rel_type: 'consumes', ci: { id: l.id } }))]
+      : [];
+  }
+
+  protected askUnlink(id: string): void {
+    this.unlinking.set(id);
+    this.unlinkError.set(null);
+    setTimeout(() => document.getElementById(`api-unlink-${id}`)?.focus());
+  }
+
+  protected async unlink(event: Event, l: ApiLink): Promise<void> {
+    event.preventDefault();
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.writer.remember(this.author());
+    try {
+      await this.api.unlink(l.relationship_id, { actor: this.author(), reason: this.reason(), ticket: this.ticket() });
+      this.unlinking.set(null);
+      this.reason.set('');
+      this.ticket.set('');
+      this.afterChange();
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : null;
+      this.unlinkError.set(saveErrorText(status, e instanceof ApiError ? e.message : '', 'The removal'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected afterChange(): void {
+    void this.load(this.ciId());
+    this.changed.emit();
+  }
+
+  private async load(id: string): Promise<void> {
+    const asked = ++this.asked;
+    try {
+      const found = await this.api.links(id);
+      if (asked !== this.asked) return;
+      this.data.set(found);
+    } catch (e) {
+      if (asked !== this.asked) return;
+      this.loadError.set(errorText(e instanceof ApiError ? e.status : null, 'The APIs of this item'));
+    }
+  }
+}

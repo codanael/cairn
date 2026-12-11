@@ -16,6 +16,7 @@ import { CiVulnerabilitiesPanel } from './ci-vulnerabilities';
 import { CiFixesPanel } from './ci-fixes';
 import { AppComponentsPanel } from './app-components';
 import { RecordLinksPanel } from './record-links';
+import { CiApisPanel } from './ci-apis';
 import { RelAdd } from './rel-add';
 import { RelEdit } from './rel-attributes';
 import { GroupMembers } from './group-members';
@@ -65,7 +66,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, AppComponentsPanel, RecordLinksPanel, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -373,6 +374,23 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         }
       }
 
+      @if (hasApis(c.class)) {
+        <!-- A chunk of its own: only the pages of applications, components and APIs need it. -->
+        @defer (on immediate) {
+          <app-ci-apis
+            [ciId]="c.id"
+            [ciName]="c.name"
+            [classCode]="c.class"
+            [isComponent]="isUnder(c.class, 'component')"
+            [isApi]="isUnder(c.class, 'api')"
+            [organizationId]="c.organization_id"
+            [labels]="labelMap()"
+            [mayLink]="!c.deleted_at && rights.canWriteOrg(c.organization_id)"
+            (changed)="refresh(c.id)"
+          />
+        }
+      }
+
       @if (hasRecordLinks(c.class)) {
         <!-- A chunk of its own: only the pages of applications, components, instances and workloads need it. -->
         @defer (on immediate) {
@@ -502,6 +520,10 @@ export class CiDetail {
   }
 
   /** The classes whose page lists the linked records of the delivery tools (ADR 0050). */
+  protected hasApis(code: string): boolean {
+    return ['application', 'component', 'api'].some((c) => this.isUnder(code, c));
+  }
+
   protected hasRecordLinks(code: string): boolean {
     return ['application', 'component', 'application_instance', 'openshift_workload'].some((c) => this.isUnder(code, c));
   }

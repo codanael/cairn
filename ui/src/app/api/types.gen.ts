@@ -179,6 +179,258 @@ export type ApiCallPage = {
 };
 
 /**
+ * ApiLink
+ */
+export type ApiLink = {
+    /**
+     * Auth
+     *
+     * `consumes` only: the label of the authentication
+     */
+    auth?: string | null;
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Criticality
+     *
+     * `consumes` only: `blocking`, `degraded` or `optional` (ADR 0051); null means blocking
+     */
+    criticality?: string | null;
+    /**
+     * Criticality Label
+     */
+    criticality_label?: string | null;
+    /**
+     * Id
+     *
+     * The item at the other end: a component, or an API
+     */
+    id: string;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Notes
+     */
+    notes?: string | null;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Organization Name
+     */
+    organization_name?: string | null;
+    /**
+     * Protocol
+     *
+     * `consumes` only: the label of the protocol
+     */
+    protocol?: string | null;
+    /**
+     * Relationship Id
+     *
+     * The `provides` or `consumes` relationship
+     */
+    relationship_id: string;
+    /**
+     * Since Version
+     *
+     * `consumes` only: the consumer version that began
+     */
+    since_version?: string | null;
+    /**
+     * Version Major
+     *
+     * The major version, when the other end is an API
+     */
+    version_major?: number | null;
+};
+
+/**
+ * ApiLinks
+ *
+ * The APIs of a component, or the providers, consumers and other versions of an API (ADR 0051).
+ */
+export type ApiLinks = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Consumers
+     *
+     * An API: the components that consume it, by name
+     */
+    consumers: Array<ApiLink>;
+    /**
+     * Consumes
+     *
+     * A component: the APIs it consumes, by name
+     */
+    consumes: Array<ApiLink>;
+    /**
+     * Providers
+     *
+     * An API: the components that provide it, by name
+     */
+    providers: Array<ApiLink>;
+    /**
+     * Provides
+     *
+     * A component: the APIs it provides, by name
+     */
+    provides: Array<ApiLink>;
+    /**
+     * Versions
+     *
+     * An API: the other APIs with one of its `api_id` identifiers, by major version, then name
+     */
+    versions: Array<ApiVersion>;
+};
+
+/**
+ * ApiMap
+ *
+ * The `provides` and `consumes` links around an item, as a graph to draw (ADR 0051).
+ */
+export type ApiMap = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Edges
+     */
+    edges: Array<ApiMapEdge>;
+    /**
+     * Max Depth
+     */
+    max_depth: number;
+    /**
+     * Max Nodes
+     */
+    max_nodes: number;
+    /**
+     * Nodes
+     *
+     * The item asked about first, then the nearest items
+     */
+    nodes: Array<ApiMapNode>;
+    /**
+     * Total
+     *
+     * Items reached by the walk (the item asked about not counted), kept or not
+     */
+    total: number;
+    /**
+     * Truncated
+     *
+     * True when some items were left out to keep at most `max_nodes` nodes
+     */
+    truncated: boolean;
+};
+
+/**
+ * ApiMapEdge
+ */
+export type ApiMapEdge = {
+    /**
+     * Attrs
+     *
+     * The attributes of the relationship (ADR 0025), such as the criticality of a consumer. Only present when it has some
+     */
+    attrs?: {
+        [key: string]: JsonValue;
+    } | null;
+    /**
+     * From
+     *
+     * The provider, the API called, or the application
+     */
+    from: string;
+    /**
+     * Rel Type
+     *
+     * `provides`, `consumes` or `contains`
+     */
+    rel_type: string;
+    /**
+     * To
+     *
+     * The API provided, the consumer, or the component
+     */
+    to: string;
+};
+
+/**
+ * ApiMapNode
+ */
+export type ApiMapNode = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Depth
+     *
+     * Steps from the item asked about
+     */
+    depth: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Layer
+     *
+     * The column of the drawing: 0 for the item asked about; a provider is one column left of its API, a consumer one column right
+     */
+    layer: number;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * ApiVersion
+ */
+export type ApiVersion = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Organization Name
+     */
+    organization_name?: string | null;
+    /**
+     * Version Major
+     */
+    version_major?: number | null;
+};
+
+/**
  * AppComponent
  */
 export type AppComponent = {
@@ -9990,6 +10242,111 @@ export type SubnetAddressesResponses = {
 };
 
 export type SubnetAddressesResponse = SubnetAddressesResponses[keyof SubnetAddressesResponses];
+
+export type ApiMapData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: {
+        /**
+         * Depth
+         *
+         * How many steps to walk
+         */
+        depth?: number;
+        /**
+         * Max Nodes
+         *
+         * The most nodes to return, this item included
+         */
+        max_nodes?: number;
+    };
+    url: '/cis/{ci_id}/api-map';
+};
+
+export type ApiMapErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ApiMapError = ApiMapErrors[keyof ApiMapErrors];
+
+export type ApiMapResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApiMap;
+};
+
+export type ApiMapResponse = ApiMapResponses[keyof ApiMapResponses];
+
+export type CiApisData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/apis';
+};
+
+export type CiApisErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiApisError = CiApisErrors[keyof CiApisErrors];
+
+export type CiApisResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApiLinks;
+};
+
+export type CiApisResponse = CiApisResponses[keyof CiApisResponses];
 
 export type UnlockCiFieldData = {
     body?: never;
