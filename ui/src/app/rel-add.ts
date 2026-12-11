@@ -17,14 +17,14 @@ const MATCHES = 20;
     @if (rulesError(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (rules().length > 0) {
-      <form class="edit" (submit)="add($event)" novalidate aria-labelledby="rel-add-title">
-        <h3 id="rel-add-title">Add a relationship</h3>
+      <form class="edit" (submit)="add($event)" novalidate [attr.aria-labelledby]="ids('title')">
+        <h3 [id]="ids('title')">{{ heading() }}</h3>
         @if (failure(); as message) {
           <p class="message error" role="alert">{{ message }}</p>
         }
         <div class="field">
-          <label for="r-type">Relationship</label>
-          <select id="r-type" #rt (change)="chooseRule(rt.value)">
+          <label [for]="ids('type')">Relationship</label>
+          <select [id]="ids('type')" #rt (change)="chooseRule(rt.value)">
             <option value="" [selected]="rule() === null">Choose a relationship</option>
             @for (r of rules(); track $index) {
               <option [value]="$index" [selected]="r === rule()">{{ r.label }} · {{ r.other_class_label }}</option>
@@ -33,9 +33,9 @@ const MATCHES = 20;
         </div>
         @if (rule(); as r) {
           <div class="field">
-            <label for="r-search">{{ r.other_class_label }}</label>
+            <label [for]="ids('search')">{{ r.other_class_label }}</label>
             <input
-              id="r-search"
+              [id]="ids('search')"
               type="search"
               #q
               [value]="query()"
@@ -45,7 +45,7 @@ const MATCHES = 20;
             />
           </div>
           <label class="check">
-            <input type="checkbox" id="r-retired" #rr [checked]="showRetired()" (change)="onRetired(rr.checked)" />
+            <input type="checkbox" [id]="ids('retired')" #rr [checked]="showRetired()" (change)="onRetired(rr.checked)" />
             Show retired items
           </label>
           @if (matchError(); as message) {
@@ -58,7 +58,7 @@ const MATCHES = 20;
                 <legend class="visually-hidden">Matching items</legend>
                 @for (m of found; track m.id) {
                   <label>
-                    <input type="radio" name="r-other" [value]="m.id" [checked]="m.id === picked()" (change)="picked.set(m.id)" />
+                    <input type="radio" [name]="ids('other')" [value]="m.id" [checked]="m.id === picked()" (change)="picked.set(m.id)" />
                     {{ m.name }} <span class="muted">· {{ classLabel(m.class) }}@if (showRetired()) { · {{ words(m.lifecycle) }} }</span>
                   </label>
                 }
@@ -69,9 +69,9 @@ const MATCHES = 20;
             }
           }
           @if (r.attributes?.length) {
-            <app-attr-fields prefix="r" [defs]="r.attributes ?? []" [(texts)]="texts" [errors]="errors()" />
+            <app-attr-fields [prefix]="prefix()" [defs]="r.attributes ?? []" [(texts)]="texts" [errors]="errors()" />
           }
-          <app-change-fields prefix="r" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+          <app-change-fields [prefix]="prefix()" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
           <div class="actions">
             <button type="submit" class="primary" [disabled]="!picked() || saving()">Add</button>
           </div>
@@ -88,6 +88,11 @@ export class RelAdd {
   readonly existing = input<{ rel_type: string; ci: { id: string } }[]>([]);
   /** Emitted after a relationship was created. */
   readonly added = output();
+  /** Makes the ids of the fields unique when the page has two of these forms. */
+  readonly prefix = input('r');
+  /** Only offer these relationship types (all the class allows when null). */
+  readonly only = input<readonly string[] | null>(null);
+  readonly heading = input('Add a relationship');
 
   private readonly api = inject(ApiService);
   private readonly writer = inject(Author);
@@ -123,6 +128,12 @@ export class RelAdd {
     });
   }
 
+  /** The id of a field: `r-type` for the form of the item page, `rel-add-title` for its title. */
+  protected ids(part: string): string {
+    const p = this.prefix();
+    return part === 'title' ? (p === 'r' ? 'rel-add-title' : `${p}-add-title`) : `${p}-${part}`;
+  }
+
   protected classLabel(code: string): string {
     return this.labels().get(code) ?? code;
   }
@@ -130,7 +141,9 @@ export class RelAdd {
   private async loadRules(code: string): Promise<void> {
     this.rule.set(null);
     try {
-      this.rules.set(await this.api.relationshipRules(code));
+      const only = this.only();
+      const rules = await this.api.relationshipRules(code);
+      this.rules.set(only ? rules.filter((r) => only.includes(r.rel_type)) : rules);
       this.rulesError.set(null);
     } catch (e) {
       this.rulesError.set(errorText(e instanceof ApiError ? e.status : null, 'The relationships this item can have'));

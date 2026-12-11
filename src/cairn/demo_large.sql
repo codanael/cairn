@@ -42,6 +42,8 @@
 --   software_licence    4    RHEL, Windows Server, Oracle Database and Microsoft 365 contracts and what they cover
 --   component          40    an API and a UI of applications 0001-0020, each with a Git URL; the prod and test
 --                            instances of the application are instances of both, OpenShift workload n of the API
+--   api                20    the API of application n provides API n; its UI consumes it, and the API of
+--                            application n+1 too (optional for an even n)
 --
 -- Product models (ADR 0021): every server has a hardware model, and every server and VM an operating system.
 -- Identifiers (ADR 0024): every server has a serial number, every VM a host name and a MAC address.
@@ -742,6 +744,48 @@ from (
     union all
     select 'instance_of', 'demo-big-ocp-' || to_char(n, 'FM00'), 'demo-big-comp-' || to_char(n, 'FM0000') || '-api'
     from generate_series(1, 20) as n) v
+join cmdb.rel_type t on t.code = v.rel
+join cmdb.ci s on s.name = v.source and s.deleted_at is null
+join cmdb.ci g on g.name = v.target and g.deleted_at is null
+where not exists (
+    select 1 from cmdb.ci_rel r
+    where r.rel_type_id = t.id and r.source_ci_id = s.id and r.target_ci_id = g.id and r.deleted_at is null);
+
+-- APIs (migration 0055, ADR 0051). API n (0001-0020), REST version 1 with its code, built by Demo Infrastructure, is
+-- provided by the API component of application n and consumed by its UI component (blocking) and by the API
+-- component of application n+1 (degraded for an odd n, optional for an even n).
+insert into cmdb.ci (class_id, name, lifecycle, attrs, org_id)
+select k.id, 'demo-big-api-' || to_char(n, 'FM0000'), 'active',
+       jsonb_build_object('style', 'rest', 'version_major', 1, 'base_path', '/app-' || to_char(n, 'FM0000') || '/v1'),
+       o.id
+from generate_series(1, 20) as n
+join cmdb.ci_class k on k.code = 'api'
+join party.party o on o.kind = 'organization' and o.external_id = 'demo-org-infra'
+where not exists (select 1 from cmdb.ci c
+                  where c.class_id = k.id and c.name = 'demo-big-api-' || to_char(n, 'FM0000') and c.deleted_at is null);
+
+insert into cmdb.ci_identifier (ci_id, kind, value, source)
+select c.id, 'api_id', 'app-' || substr(c.name, 14), 'demo'
+from cmdb.ci c
+join cmdb.ci_class k on k.id = c.class_id and k.code = 'api'
+where c.name like 'demo-big-api-%' and c.deleted_at is null
+  and not exists (select 1 from cmdb.ci_identifier i where i.ci_id = c.id and i.kind = 'api_id');
+
+insert into cmdb.ci_rel (rel_type_id, source_ci_id, target_ci_id, attrs)
+select t.id, s.id, g.id, v.attrs
+from (
+    select 'provides' as rel, 'demo-big-comp-' || to_char(n, 'FM0000') || '-api' as source,
+           'demo-big-api-' || to_char(n, 'FM0000') as target, '{}'::jsonb as attrs
+    from generate_series(1, 20) as n
+    union all
+    select 'consumes', 'demo-big-comp-' || to_char(n, 'FM0000') || '-ui', 'demo-big-api-' || to_char(n, 'FM0000'),
+           '{"criticality": "blocking", "protocol": "https"}'
+    from generate_series(1, 20) as n
+    union all
+    select 'consumes', 'demo-big-comp-' || to_char(n + 1, 'FM0000') || '-api', 'demo-big-api-' || to_char(n, 'FM0000'),
+           jsonb_build_object('criticality', case when n % 2 = 0 then 'optional' else 'degraded' end,
+                              'protocol', 'https', 'auth', 'mtls')
+    from generate_series(1, 19) as n) v
 join cmdb.rel_type t on t.code = v.rel
 join cmdb.ci s on s.name = v.source and s.deleted_at is null
 join cmdb.ci g on g.name = v.target and g.deleted_at is null

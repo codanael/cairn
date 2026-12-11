@@ -8,6 +8,9 @@ import { Layout, NODE_HEIGHT, NODE_WIDTH, PlacedNode, edgePath, layoutGraph } fr
 
 export type GraphDirection = 'impact' | 'dependencies';
 
+/** Reads the graph around an item: by default the impact or the dependencies (`GET /cis/{id}/graph`). */
+export type GraphFetch = (id: string, depth: number, maxNodes: number) => Promise<Graph>;
+
 /** A node of the drawing: a node of the answer, in the column of its depth. */
 export interface DrawnNode {
   key: string;
@@ -85,6 +88,20 @@ export function edgeAttributes(attrs: Record<string, unknown> | null | undefined
     .join('');
 }
 
+/** The tooltip of an edge of the API map: "payments-backend provides payments-api v2". */
+export function apiEdgeText(e: DrawnEdge, name: (key: string) => string): string {
+  switch (e.rel_type) {
+    case 'provides':
+      return `${name(e.from)} provides ${name(e.to)}`;
+    case 'consumes':
+      return `${name(e.to)} consumes ${name(e.from)}`;
+    case 'contains':
+      return `${name(e.from)} contains ${name(e.to)}`;
+    default:
+      return `${name(e.from)} to ${name(e.to)} (${words(e.rel_type).toLowerCase()})`;
+  }
+}
+
 /** A name cut to fit in a node. */
 export function shortName(name: string, max = 24): string {
   return name.length <= max ? name : `${name.slice(0, max - 1)}…`;
@@ -111,7 +128,7 @@ const MARGIN = 8;
       } @else if (loading()) {
         <p class="message" role="status">Loading…</p>
       } @else if (nodes().size <= 1) {
-        <p class="muted">{{ direction() === 'impact' ? 'No other item is impacted.' : 'This item depends on no other item.' }}</p>
+        <p class="muted">{{ emptyText() }}</p>
       } @else {
         <div class="graph-controls actions">
           <button type="button" (click)="zoom(1.25)">Zoom in</button>
@@ -145,7 +162,7 @@ const MARGIN = 8;
           </defs>
           <g class="viewport" [attr.transform]="transform()">
             @for (e of drawnEdges(); track e.id) {
-              <path class="edge" [attr.d]="e.d" [attr.marker-end]="arrowRef"><title>{{ e.title }}</title></path>
+              <path class="edge" [class.optional]="e.optional" [attr.d]="e.d" [attr.marker-end]="arrowRef"><title>{{ e.title }}</title></path>
             }
             @for (n of drawnNodes(); track n.key) {
               <g class="node" [class.root]="n.root" [class.hidden]="n.hidden" [attr.data-key]="n.key" [attr.transform]="'translate(' + n.x + ',' + n.y + ')'">
@@ -194,6 +211,10 @@ export class CiGraph {
   readonly ciId = input.required<string>();
   readonly rootName = input('');
   readonly direction = input.required<GraphDirection>();
+  /** The API map (ADR 0051): `reader` reads it, the edges are `provides`, `consumes` and `contains`. */
+  readonly apiMap = input(false);
+  /** Reads another graph than the impact or the dependencies; its nodes give their column as `impact_depth`. */
+  readonly reader = input<GraphFetch | null>(null);
 
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
@@ -223,7 +244,19 @@ export class CiGraph {
   private latest = 0;
 
   protected readonly label = computed(() =>
-    this.direction() === 'impact' ? `Impact of ${this.rootName()}, as a graph` : `What ${this.rootName()} depends on, as a graph`,
+    this.apiMap()
+      ? `API map of ${this.rootName()}, as a graph`
+      : this.direction() === 'impact'
+        ? `Impact of ${this.rootName()}, as a graph`
+        : `What ${this.rootName()} depends on, as a graph`,
+  );
+
+  protected readonly emptyText = computed(() =>
+    this.apiMap()
+      ? 'No API is linked to this item.'
+      : this.direction() === 'impact'
+        ? 'No other item is impacted.'
+        : 'This item depends on no other item.',
   );
 
   readonly layout = computed<Layout>(() =>
@@ -267,7 +300,10 @@ export class CiGraph {
       .map((e) => ({
         id: `${e.from} ${e.to} ${e.rel_type}`,
         d: edgePath(placed.get(e.from) as PlacedNode, placed.get(e.to) as PlacedNode),
-        title: `${name(e.to)} depends on ${name(e.from)} (${words(e.rel_type).toLowerCase()})${edgeAttributes(e.attrs)}`,
+        title: this.apiMap()
+          ? `${apiEdgeText(e, name)}${edgeAttributes(e.attrs)}`
+          : `${name(e.to)} depends on ${name(e.from)} (${words(e.rel_type).toLowerCase()})${edgeAttributes(e.attrs)}`,
+        optional: e.attrs?.['criticality'] === 'optional',
       }));
   });
 
@@ -287,7 +323,7 @@ export class CiGraph {
     this.expanded.set(new Set([id]));
     this.reset();
     try {
-      const answer = await this.api.graph(id, direction, FIRST_DEPTH, FIRST_MAX);
+      const answer = await this.read(id, direction, FIRST_DEPTH, FIRST_MAX);
       if (ticket !== this.latest) {
         return;
       }
@@ -309,6 +345,11 @@ export class CiGraph {
     }
   }
 
+  private read(id: string, direction: GraphDirection, depth: number, maxNodes: number): Promise<Graph> {
+    const reader = this.reader();
+    return reader ? reader(id, depth, maxNodes) : this.api.graph(id, direction, depth, maxNodes);
+  }
+
   /** Add what is around one item, on the same side. */
   async expand(key: string): Promise<void> {
     const node = this.nodes().get(key);
@@ -319,7 +360,7 @@ export class CiGraph {
     this.expanded.update((s) => new Set(s).add(key));
     this.moreError.set(null);
     try {
-      const answer = await this.api.graph(node.id, this.direction(), MORE_DEPTH, MORE_MAX);
+      const answer = await this.read(node.id, this.direction(), MORE_DEPTH, MORE_MAX);
       if (ticket !== this.latest) {
         return;
       }

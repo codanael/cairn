@@ -228,6 +228,15 @@ Small packs of classes come with Cairn as metamodel data, one migration each
   A link is visible with its item; the record itself only to those who
   read the records of its source
   ([ADR 0050](adr/0050-record-links-by-hand.md)).
+- **APIs.** An `api` item is one in-house API, per contract and major
+  version, with a style, a major version, the address of its
+  specification, a base path and a visibility; its major versions share an
+  `api_id` identifier. A component `provides` an API (a bad component takes
+  the API down) or `consumes` it (a down API hits the consumer), with the
+  criticality, protocol, authentication and version of the consumer on the
+  link. The criticality softens impact: `degraded` never makes the consumer
+  down, `optional` carries no impact at all
+  ([ADR 0051](adr/0051-apis-provides-consumes-and-optional-consumers.md)).
 
 ## Tenancy
 

@@ -353,9 +353,9 @@ end
 #   the readable CI behind it, never by its id: the key is only valid within this answer (ADR 0017: shown as "an item
 #   of another organization", never opened). Every other hidden CI is only counted in `hidden`.
 # - Edges say "impact flows from `from` to `to`" (`to` depends on `from`), between kept nodes. Between two CIs the
-#   caller may read: every live relationship along which impact flows (`cmdb.rel_flow`), read as the caller, with its
-#   attributes (ADR 0025) when it has some. With a hidden end: only the step of the walk that reached the CI (its
-#   path), without the relationship and its attributes.
+#   caller may read: every live relationship along which impact flows (`cmdb.rel_flow`; not one whose `criticality`
+#   is `optional`, ADR 0051), read as the caller, with its attributes (ADR 0025) when it has some. With a hidden end:
+#   only the step of the walk that reached the CI (its path), without the relationship and its attributes.
 # - `total` and `hidden` count every CI of the walks, kept or not; `truncated` says that `max_nodes` left out a CI the
 #   caller may read, or a hidden CI on its path.
 # Null (404) when the CI does not exist, is deleted or is hidden.
@@ -441,7 +441,7 @@ rel_edges as (
     join cmdb.rel_flow f on f.rel_type_id = r.rel_type_id and f.source_class_id = s.class_id
                         and f.target_class_id = g.class_id and f.impact_flows <> 'none'
     join cmdb.rel_type t on t.id = r.rel_type_id
-    where r.deleted_at is null),
+    where r.deleted_at is null and (r.attrs ->> 'criticality') is distinct from 'optional'),
 -- the step of the walk that reached each CI: from the one before it on its path
 steps as (
     select w.side, w.path[cardinality(w.path) - 1] as before, w.ci_id, w.via[cardinality(w.via)] as rel_type
@@ -804,6 +804,161 @@ left join lateral (
 ) o on true
 where a.id = %(id)s
 """  # noqa: S608 (constant fragments only, no values)
+
+# The APIs of an item (roadmap 8.10, migration 0055, ADR 0051). For a component: the APIs it `provides` and those it
+# `consumes`; for an API: the components that provide it and those that consume it, and its other major versions (the
+# live items of class `api` that share one of its `api_id` identifiers), by major version then name. A consumer link
+# has its attributes: the criticality (code and label), the labels of the protocol and of the authentication, the
+# version of the consumer and the notes. Each list by name. As the caller: the items and relationships of organizations
+# the caller may not read are left out. Empty lists for an item that is neither. Null when the CI does not exist.
+_REL_LABEL = """coalesce((select v.label from catalog.lookup_value v
+                       join catalog.lookup_list l on l.id = v.list_id and l.code = '{list}'
+                       where v.code = r.attrs ->> '{attr}'), r.attrs ->> '{attr}')"""
+_VERSION_MAJOR = "case when jsonb_typeof(o.attrs -> 'version_major') = 'number' then o.attrs -> 'version_major' end"
+_API_LINKS = """(select coalesce(jsonb_agg(jsonb_build_object(
+        'relationship_id', r.id, 'id', o.id, 'name', o.name, 'class', ok.code, 'lifecycle', o.lifecycle,
+        'organization_id', o.org_id, 'organization_name', party.organization_name(o.org_id),
+        'version_major', {version_major},
+        'criticality', r.attrs ->> 'criticality',
+        'criticality_label', {criticality},
+        'protocol', {protocol},
+        'auth', {auth},
+        'since_version', r.attrs ->> 'since_version',
+        'notes', r.attrs ->> 'notes')
+        order by o.name, o.id), '[]'::jsonb)
+    from cmdb.ci_rel r
+    join cmdb.rel_type t on t.id = r.rel_type_id and t.code = '{rel}'
+    join cmdb.ci o on o.id = r.{other}_ci_id and o.deleted_at is null
+    join cmdb.ci_class ok on ok.id = o.class_id
+    where r.{own}_ci_id = a.id and r.deleted_at is null)"""
+
+
+def _api_links(rel: str, own: str, other: str) -> str:
+    return _API_LINKS.format(
+        rel=rel,
+        own=own,
+        other=other,
+        version_major=_VERSION_MAJOR,
+        criticality=_REL_LABEL.format(list="consumer_criticality", attr="criticality"),
+        protocol=_REL_LABEL.format(list="protocol", attr="protocol"),
+        auth=_REL_LABEL.format(list="api_auth", attr="auth"),
+    )
+
+
+API_LINKS = f"""
+select jsonb_build_object(
+    'ci_id', a.id,
+    'provides', {_api_links("provides", "source", "target")},
+    'consumes', {_api_links("consumes", "source", "target")},
+    'providers', {_api_links("provides", "target", "source")},
+    'consumers', {_api_links("consumes", "target", "source")},
+    'versions', (
+        select coalesce(jsonb_agg(jsonb_build_object(
+            'id', o.id, 'name', o.name, 'lifecycle', o.lifecycle, 'version_major', {_VERSION_MAJOR},
+            'organization_id', o.org_id, 'organization_name', party.organization_name(o.org_id))
+            order by (o.attrs ->> 'version_major') ~ '^[0-9]+$' desc,
+                     case when (o.attrs ->> 'version_major') ~ '^[0-9]+$' then (o.attrs ->> 'version_major')::numeric
+                     end, o.name, o.id), '[]'::jsonb)
+        from cmdb.ci o
+        where o.id <> a.id and o.deleted_at is null and cmdb.class_under(o.class_id, 'api')
+          and o.id in (select y.ci_id
+                       from cmdb.ci_identifier x
+                       join cmdb.ci_identifier y on y.kind = x.kind and y.normalized = x.normalized
+                       where x.ci_id = a.id and x.kind = 'api_id')
+          and cmdb.class_under(a.class_id, 'api')))
+from cmdb.ci a
+where a.id = %(id)s
+"""  # noqa: S608 (constant fragments only, no values)
+
+# The API map of an item (roadmap 8.10, ADR 0051): the graph of `provides` and `consumes` around an application, a
+# component or an API, to draw. A breadth-first walk, a CI visited once, up to `max_depth` steps: from a component to
+# the APIs it provides and consumes, from an API to its providers and consumers; from an application, the first step
+# goes to the components it `contains`. `layer` places each node in a column, so that the drawing reads from left to
+# right as a call goes: a provider one column left of its API, a consumer one column right; the item asked about is
+# in column 0 (an application, its components in column 1). The nearest `max_nodes` nodes (the item included) are
+# kept, by depth then name; `truncated` says some were left out. Edges between kept nodes: `from` provides or is
+# called by `to` (provides: component to API; consumes: API to consumer, with the attributes of the link; contains:
+# the application to its components). Unlike GRAPH, the walk runs as the caller: the items and relationships of
+# organizations the caller may not read are not in the map and not counted (the impact view counts them). Null (404)
+# when the CI does not exist, is deleted or is hidden.
+API_MAP = """
+with recursive
+types as materialized (select t.id, t.code from cmdb.rel_type t where t.code in ('provides', 'consumes', 'contains')),
+root as (
+    select c.id, c.name, k.code as class, cmdb.class_under(c.class_id, 'application') as is_app
+    from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id
+    where c.id = %(id)s and c.deleted_at is null),
+bfs(depth, ids, layers, seen) as (
+    select 0, array[r.id], array[0], array[r.id] from root r
+    union all
+    select b.depth + 1, n.ids, n.layers, b.seen || n.ids
+    from bfs b
+    cross join lateral (
+        select coalesce(array_agg(x.id order by x.id), '{}') as ids,
+               coalesce(array_agg(x.layer order by x.id), '{}') as layers
+        from (
+            select distinct on (e.id) e.id, e.layer
+            from (
+                -- the item is the component: the API it provides one column right, the API it calls one left
+                select r.target_ci_id as id, f.layer + case t.code when 'provides' then 1 else -1 end as layer
+                from unnest(b.ids, b.layers) as f(id, layer)
+                join cmdb.ci_rel r on r.source_ci_id = f.id and r.deleted_at is null
+                join types t on t.id = r.rel_type_id and t.code in ('provides', 'consumes')
+                union all
+                -- the item is the API: its providers one column left, its consumers one right
+                select r.source_ci_id, f.layer + case t.code when 'provides' then -1 else 1 end
+                from unnest(b.ids, b.layers) as f(id, layer)
+                join cmdb.ci_rel r on r.target_ci_id = f.id and r.deleted_at is null
+                join types t on t.id = r.rel_type_id and t.code in ('provides', 'consumes')
+                union all
+                -- from an application, the first step: the components it contains
+                select r.target_ci_id, 1
+                from root a
+                join cmdb.ci_rel r on r.source_ci_id = a.id and r.deleted_at is null
+                join types t on t.id = r.rel_type_id and t.code = 'contains'
+                join cmdb.ci m on m.id = r.target_ci_id and cmdb.class_under(m.class_id, 'component')
+                where b.depth = 0 and a.is_app
+            ) e
+            join cmdb.ci c on c.id = e.id and c.deleted_at is null
+            where not e.id = any (b.seen)
+            order by e.id, e.layer
+        ) x
+    ) n
+    where b.depth < %(max_depth)s and cardinality(b.ids) > 0),
+reached as (
+    select u.id, u.layer, b.depth, c.name, k.code as class
+    from bfs b
+    cross join lateral unnest(b.ids, b.layers) as u(id, layer)
+    join cmdb.ci c on c.id = u.id
+    join cmdb.ci_class k on k.id = c.class_id
+    where b.depth > 0),
+ranked as (select r.*, row_number() over (order by r.depth, lower(r.name), r.id) as n from reached r),
+kept as (
+    select r.id, r.name, r.class, 0 as layer, 0 as depth, 0::bigint as n from root r
+    union all
+    select k.id, k.name, k.class, k.layer, k.depth, k.n from ranked k where k.n < %(max_nodes)s),
+edges as (
+    select case when t.code = 'consumes' then r.target_ci_id else r.source_ci_id end as from_id,
+           case when t.code = 'consumes' then r.source_ci_id else r.target_ci_id end as to_id,
+           t.code as rel_type, nullif(r.attrs, '{}'::jsonb) as attrs
+    from kept a
+    join cmdb.ci_rel r on r.source_ci_id = a.id and r.deleted_at is null
+    join types t on t.id = r.rel_type_id
+    join kept g on g.id = r.target_ci_id
+    where t.code <> 'contains' or a.n = 0)
+select case when exists (select 1 from root) then jsonb_build_object(
+    'ci_id', %(id)s::uuid, 'max_depth', %(max_depth)s::int, 'max_nodes', %(max_nodes)s::int,
+    'total', (select count(*) from reached),
+    'truncated', (select count(*) from reached) >= %(max_nodes)s,
+    'nodes', (select jsonb_agg(jsonb_build_object('id', k.id, 'name', k.name, 'class', k.class, 'layer', k.layer,
+                                                  'depth', k.depth) order by k.n) from kept k),
+    'edges', (select coalesce(jsonb_agg(jsonb_build_object('from', e.from_id, 'to', e.to_id, 'rel_type', e.rel_type)
+                                        || case when e.attrs is not null then jsonb_build_object('attrs', e.attrs)
+                                                else '{}'::jsonb end
+                                        order by e.from_id, e.to_id, e.rel_type), '[]'::jsonb)
+              from edges e))
+end
+"""
 
 # Every place (a CI of a class under `location`, migration 0018) as a tree, depth first, places by name under the place
 # they are located in (`located_in`). As the caller: the places, relationships and items the caller may not read are

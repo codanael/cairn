@@ -355,7 +355,11 @@ after phase 7.
 - 8.8 An RHACS connector (deployments, images, risk).
 - 8.9 Suggestions and rules for links.
 - 8.10 Class `api`, `provides` and `consumes` with attributes, the API page,
-  the API map view and declarations by hand.
+  the API map view and declarations by hand. Done in migration 0055: the
+  class, the two types with the attributes of a consumer, the criticality
+  of a consumer in the impact walk
+  ([ADR 0051](adr/0051-apis-provides-consumes-and-optional-consumers.md)),
+  and the "APIs" section of the item page with the API map.
 - 8.11 API declarations from `.cairn.yaml`, and instance links per
   environment.
 - 8.12 Observed flows and an "API map gaps" report.
