@@ -19,6 +19,7 @@ import csv
 import io
 import json
 import os
+import re
 import time
 import tracemalloc
 import zipfile
@@ -398,7 +399,9 @@ def test_csv_export_headers_formula_protection_and_options(estate: Estate) -> No
         assert plain.headers["content-type"] == "text/csv; charset=utf-8"
         assert plain.headers["content-disposition"] == f'attachment; filename="cairn-server-{TODAY.isoformat()}.csv"'
         assert plain.headers["cache-control"] == "no-store" and "content-length" not in plain.headers
-        assert b"\r\n" in plain.data and plain.data.count(b"\n") == plain.data.count(b"\r\n") + 1, "CRLF; a bare LF in a cell"
+        assert b"\r\n" in plain.data and plain.data.count(b"\n") == plain.data.count(b"\r\n") + 1, (
+            "CRLF; a bare LF in a cell"
+        )
         rows = rows_of(plain)
         assert rows[0] == ["name", "organization", "os", "t_str", "t_dec", "identifier:serial_number"]
         by_name = {row[0]: row for row in rows[1:]}
@@ -700,6 +703,7 @@ def test_only_the_export_post_reads_and_stays_in_the_log() -> None:
     }
     assert marked == {("POST", "/exports/cis")}
     assert "x-cairn-read-only" not in spec["paths"]["/exports/cis"]["post"]
+
     def routes(items: list[object]) -> Iterator[object]:
         for item in items:
             inner = getattr(item, "original_router", None) or item
@@ -827,3 +831,129 @@ def test_100000_rows_export_within_the_time_limit_with_flat_memory(postgres: Pos
     out = os.environ.get("CAIRN_EXPORT_TIMES")
     if out:
         Path(out).write_text("\n".join(times) + "\n", encoding="utf-8")
+
+
+# --- Review: Excel escapes in a row, the reader of uvicorn (ASGI 2.3), a reader that stops reading ------------------
+
+
+def _excel_reads(text: str) -> str:
+    """What Excel shows for the text of a cell: each `_xHHHH_`, from left to right, is one character."""
+    return re.sub(r"_x([0-9A-Fa-f]{4})_", lambda m: chr(int(m.group(1), 16)), text)
+
+
+def test_excel_escapes_one_after_the_other_stay_literal() -> None:
+    for text in ("_x0041_x0042_", "_x0041__x0042_", "a_x005F_b", "__x0041_", "_x004_", "_X0041_", "x0041_"):
+        xml = export.xml_text(text)
+        assert _excel_reads(xml) == text, (text, xml)
+
+
+def _export_scope(app: FastAPI, spec: str, body: bytes, query_string: bytes) -> dict[str, object]:
+    return {"type": "http", "asgi": {"version": "3.0", "spec_version": spec}, "http_version": "1.1",
+            "method": "POST", "path": "/exports/cis", "raw_path": b"/exports/cis", "root_path": "",
+            "scheme": "http", "query_string": query_string, "client": ("127.0.0.1", 1),
+            "server": ("testserver", 80), "app": app,
+            "headers": [(b"content-type", b"application/json"),
+                        (b"content-length", str(len(body)).encode())]}  # fmt: skip
+
+
+def _left_open(url: str) -> list[tuple[object, ...]]:
+    """The connections of the database that are in a transaction or run a statement (none once an export ended)."""
+    with psycopg.connect(url) as conn:
+        return conn.execute(
+            b"select state, query from pg_stat_activity where datname = current_database() "
+            b"and pid <> pg_backend_pid() and backend_type = 'client backend' and state <> 'idle'"
+        ).fetchall()
+
+
+def _reader(
+    body: bytes, gone_after: int | None
+) -> tuple[Callable[[], Awaitable[Message]], Callable[[Message], Awaitable[None]]]:
+    """The receive and send of a reader. With `gone_after`, it says it went away (ASGI 2.3) once that many blocks of
+    the body were sent (0: at the start of the answer). Without, it stops reading at the first block and never says
+    it went away."""
+    gone = asyncio.Event()
+    asked = False
+    bodies = 0
+
+    async def receive() -> Message:
+        nonlocal asked
+        if not asked:
+            asked = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        await gone.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: Message) -> None:
+        nonlocal bodies
+        if message["type"] == "http.response.start" and gone_after == 0:
+            gone.set()
+        if message["type"] == "http.response.body":
+            bodies += 1
+            if gone_after is None:
+                await asyncio.Event().wait()  # the reader reads no more: the first block never leaves
+            elif bodies >= gone_after:
+                gone.set()
+
+    return receive, send
+
+
+def test_a_reader_that_goes_away_under_asgi_2_3_ends_the_export_at_every_stage(estate: Estate) -> None:
+    """uvicorn gives ASGI 2.3: Starlette listens for the disconnect and cancels the task that writes the file, also
+    while it waits for the rows of the database. Each time the slot comes back and no transaction stays open."""
+    raw = json.dumps({"query": {"class": "server"}}).encode()
+    original = psycopg.AsyncServerCursor.fetchmany
+    slow: list[bool] = [False]
+
+    async def fetchmany(self: psycopg.AsyncServerCursor[Any], size: int = 0) -> list[Any]:
+        if slow[0]:
+            await asyncio.sleep(0.05)  # the reader goes away while the next block is read
+        return await original(self, size)
+
+    async def scenario(r: Running) -> None:
+        for wait_in_fetch in (False, True):
+            slow[0] = wait_in_fetch
+            for after in (0, 1, 2):
+                for query_string in (b"", b"format=xlsx"):
+                    receive, send = _reader(raw, after)
+                    await r.app(_export_scope(r.app, "2.3", raw, query_string), receive, send)
+                    case = (wait_in_fetch, after, query_string)
+                    assert r.app.state.export_slots.free == 2, case
+                    # A block cancelled while it is read closes its connection (psycopg), and the pool opens another.
+                    for _ in range(100):
+                        stats = r.app.state.pool.get_stats()
+                        if stats.get("pool_available") == stats.get("pool_size"):
+                            break
+                        await asyncio.sleep(0.05)
+                    assert stats.get("pool_available") == stats.get("pool_size"), (case, stats)
+                    assert _left_open(estate.url) == [], case
+        slow[0] = False
+        assert (await fetch(r.app, {"class": "server"})).status == 200
+
+    psycopg.AsyncServerCursor.fetchmany = fetchmany  # type: ignore[method-assign]
+    try:
+        serve(Settings(database_url=estate.url), scenario)
+    finally:
+        psycopg.AsyncServerCursor.fetchmany = original  # type: ignore[method-assign]
+
+
+def test_a_reader_that_stops_reading_loses_the_file_after_the_time_to_send_it(
+    estate: Estate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reader that keeps the connection open but reads no more does not hold a slot and a transaction for ever."""
+    from cairn.cmdb import api as cmdb_api
+
+    monkeypatch.setattr(cmdb_api, "EXPORT_SEND_SECONDS", 0.5)
+    raw = json.dumps({"query": {"class": "server"}}).encode()
+
+    async def scenario(r: Running) -> None:
+        for spec in ("2.3", "2.4"):
+            receive, send = _reader(raw, None)
+            start = time.perf_counter()
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(r.app(_export_scope(r.app, spec, raw, b""), receive, send), 30)
+            assert time.perf_counter() - start < 10, spec
+            assert r.app.state.export_slots.free == 2, spec
+            assert _left_open(estate.url) == [], spec
+        assert (await fetch(r.app, {"class": "server"})).status == 200
+
+    serve(Settings(database_url=estate.url), scenario)

@@ -11,6 +11,7 @@ per item. This file only turns them into bytes, as they come, so an export of 10
   filter. The sheet is a zip entry written as a stream: its size is not known in advance.
 """
 
+import asyncio
 import csv
 import io
 import re
@@ -70,7 +71,11 @@ class ReaderGone(Exception):
 
 class FileResponse(StreamingResponse):
     """A streamed file that always ends its export: Starlette leaves the body unread, not closed, when the reader goes
-    away, so `on_close` ends the transaction and gives the slot back at once instead of when Python collects it."""
+    away, so `on_close` ends the transaction and gives the slot back at once instead of when Python collects it.
+
+    The file must be sent within `seconds`: a reader that reads very slowly, or stops reading but keeps the connection
+    open, would otherwise hold a slot, a pooled connection and an open transaction for ever. Past the limit the
+    download stops (a broken file for the reader) and the export ends as if the reader had gone away."""
 
     def __init__(
         self,
@@ -79,14 +84,17 @@ class FileResponse(StreamingResponse):
         *,
         media_type: str,
         headers: Mapping[str, str],
+        seconds: float,
     ) -> None:
         super().__init__(content, media_type=media_type, headers=headers)
         self._content = content
         self._on_close = on_close
+        self._seconds = seconds
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
-            await super().__call__(scope, receive, send)
+            async with asyncio.timeout(self._seconds):
+                await super().__call__(scope, receive, send)
         finally:
             close = getattr(self._content, "aclose", None)
             if close is not None:
@@ -237,8 +245,9 @@ _SHEET_START = (
 
 # Characters XML 1.0 does not allow (control characters but tab and line breaks, lone surrogates, U+FFFE, U+FFFF).
 _NOT_XML = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
-# Excel reads `_x0041_` in a text as the character U+0041: its own underscore is written `_x005F_`.
-_EXCEL_ESCAPE = re.compile(r"_(x[0-9A-Fa-f]{4}_)")
+# Excel reads `_x0041_` in a text as the character U+0041: the underscore that starts such a sequence is written
+# `_x005F_`. A lookahead, so the closing `_` of one sequence can start the next (`_x0041_x0042_`).
+_EXCEL_ESCAPE = re.compile(r"_(?=x[0-9A-Fa-f]{4}_)")
 _NUMBER = re.compile(r"-?[0-9]{1,15}(\.[0-9]+)?")
 _EPOCH = date(1899, 12, 30)  # day 0 of Excel's dates (from 1900-03-01 on, past its 1900 leap year mistake)
 _FIRST_DAY = date(1900, 3, 1)
@@ -249,7 +258,7 @@ def xml_text(text: str) -> str:
     text is cut at Excel's limit, `_xHHHH_` is kept literal, `&`, `<` and `>` are escaped and a carriage return
     survives XML's line-end handling."""
     text = _NOT_XML.sub("", text)[:MAX_CELL]
-    text = _EXCEL_ESCAPE.sub(r"_x005F_\1", text)
+    text = _EXCEL_ESCAPE.sub("_x005F_", text)
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", "&#13;")
 
 

@@ -44,7 +44,10 @@ file). So the whole query runs before the first row leaves the database:
   `statement_timeout` of the transaction) answers 503 before the file
   starts;
 - the transaction stays open while the file is sent, and ends with the
-  last row or when the reader goes away.
+  last row or when the reader goes away;
+- the file must reach the reader within 15 minutes: past that the
+  download stops and the export ends, so a reader that stops reading
+  cannot hold a slot, a connection and a transaction for ever.
 
 At most 2 exports run at once in one API process; a third gets 429 with
 `Retry-After`. No export job, no stored file (design, question 6).

@@ -3480,6 +3480,7 @@ def _as_list(value: object) -> list[object]:
 
 EXPORT_MAX_ROWS = 100_000
 EXPORTS_AT_ONCE = 2  # per API process; a third export is answered 429
+EXPORT_SEND_SECONDS = 15 * 60  # the file must reach the reader within this time, else the download stops
 _EXPORT_TOO_SLOW = "this export takes too long; add a class or a condition"
 _EXPORT_RESPONSES: dict[int | str, dict[str, object]] = {
     200: {
@@ -3609,6 +3610,7 @@ async def export_cis(
         body_chunks(),
         lambda: finish(export.ReaderGone()),
         media_type=export.XLSX_TYPE if file_format == "xlsx" else export.CSV_TYPE,
+        seconds=EXPORT_SEND_SECONDS,
         headers={
             "Content-Disposition": f'attachment; filename="{name}"',
             "Cache-Control": "no-store",

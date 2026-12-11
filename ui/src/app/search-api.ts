@@ -1,6 +1,5 @@
 import { Injectable } from '@angular/core';
-import { ExportCisData, FilterField, Metamodel, QueryCheck, SearchPage, SearchQuery, checkQuery, filterFields, getMetamodel, searchCis } from './api';
-import { client } from './api/client.gen';
+import { ExportCisData, FilterField, Metamodel, QueryCheck, SearchPage, SearchQuery, checkQuery, exportCis, filterFields, getMetamodel, searchCis } from './api';
 import { unwrap } from './api.service';
 
 /** The options of an export: format, separator and headers (see `POST /exports/cis`). */
@@ -35,19 +34,13 @@ export class SearchApi {
 
   /**
    * The items that match a query as a file (CSV or Excel), among those the user may read, with the file name the
-   * server gives. The client itself, not the generated `exportCis`: a generated function lands in the first download,
-   * and this is its only user. Same interceptors (the bearer token, a 401) and the same errors through `unwrap`.
+   * server gives. Through the generated `exportCis` (tests/test_ui_checks.py: no raw call of the client), so the same
+   * interceptors (the bearer token, a 401) and the same errors through `unwrap`.
    */
   async exportFile(query: SearchQuery, options: ExportOptions): Promise<ExportedFile> {
     let name = '';
     const blob = await unwrap(async () => {
-      const reply = await client.post<{ 200: Blob }, unknown>({
-        url: '/exports/cis',
-        body: { query },
-        query: options,
-        parseAs: 'blob',
-        headers: { 'Content-Type': 'application/json' },
-      });
+      const reply = await exportCis({ body: { query }, query: options, parseAs: 'blob' });
       name = /filename="([^"]+)"/.exec(reply.response?.headers.get('Content-Disposition') ?? '')?.[1] ?? '';
       return reply;
     });

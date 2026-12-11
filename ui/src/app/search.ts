@@ -1344,7 +1344,6 @@ function groupKeys(group: GroupNode, out = new Set<number>()): Set<number> {
   return out;
 }
 
-/** The words of a refused call: the message of the engine (a 422 or a 503 names what to change), or a plain error. */
 type ExportFormat = NonNullable<ExportOptions['format']>;
 type ExportSeparator = NonNullable<ExportOptions['separator']>;
 type ExportHeaders = NonNullable<ExportOptions['headers']>;
@@ -1362,6 +1361,7 @@ function saveFile(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** The words of a refused call: the message of the engine (a 422 or a 503 names what to change), or a plain error. */
 function refusal(e: unknown, what: string): string {
   if (e instanceof ApiError && (e.status === 422 || e.status === 503)) {
     if (e.message) {
