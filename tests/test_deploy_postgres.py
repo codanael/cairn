@@ -30,9 +30,12 @@ def test_the_pod_runs_the_start_script_and_stops_fast() -> None:
     deployment = (CHART / "templates" / "deployment.yaml").read_text(encoding="utf-8")
     assert "command: [/bin/sh, /opt/cairn/start.sh]" in deployment
     assert "checksum/start:" in deployment  # a new script rolls the pod out
-    assert "command: [pg_ctl, stop, -D, /var/lib/pgsql/data/pgdata, -m, fast, -w]" in deployment
-    # The data path of the volumes made by the former custom image: existing data is kept.
-    assert "value: /var/lib/pgsql/data/pgdata" in deployment
+    assert "command: [pg_ctl, stop, -D, /var/lib/cairn-postgres/pgdata, -m, fast, -w]" in deployment
+    # The folder pgdata of the volume, as with the former custom image: existing data is kept. Never under
+    # /var/lib/pgsql, the home of the image's postgres user (mode 0700): the pod's uid cannot enter it.
+    assert "mountPath: /var/lib/cairn-postgres\n" in deployment
+    assert "value: /var/lib/cairn-postgres/pgdata" in deployment
+    assert "/var/lib/pgsql" not in deployment.replace("not under /var/lib/pgsql", "")
     configmap = (CHART / "templates" / "configmap.yaml").read_text(encoding="utf-8")
     assert '.Files.Get "files/start.sh"' in configmap
 
