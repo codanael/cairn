@@ -8316,7 +8316,7 @@ export type SearchQuery = {
     /**
      * Columns
      *
-     * The fields to show, in order. Default: name, class, lifecycle, organization, criticality, eol_status
+     * The fields to show, in order (also `contact:<role>` and `rel:<type>:<direction>`). Default: name, class, lifecycle, organization, criticality, eol_status
      */
     columns?: Array<string> | null;
     /**
@@ -12689,6 +12689,70 @@ export type ListDeletedCisResponses = {
 };
 
 export type ListDeletedCisResponse = ListDeletedCisResponses[keyof ListDeletedCisResponses];
+
+export type ExportCisData = {
+    body: QueryOnly;
+    path?: never;
+    query?: {
+        /**
+         * Format
+         *
+         * csv (default) or xlsx (Excel)
+         */
+        format?: 'csv' | 'xlsx';
+        /**
+         * Separator
+         *
+         * CSV only: comma (default) or semicolon (Excel in French); with semicolon, numbers use a decimal comma
+         */
+        separator?: 'comma' | 'semicolon';
+        /**
+         * Headers
+         *
+         * codes (default): the column names of the CSV import, so a file can be imported again; labels: the labels people read
+         */
+        headers?: 'codes' | 'labels';
+        /**
+         * Raw
+         *
+         * CSV only: true leaves cells that start with =, +, - or @ as they are (for scripts); by default they get a leading ' so a spreadsheet does not run them as formulas
+         */
+        raw?: boolean;
+    };
+    url: '/exports/cis';
+};
+
+export type ExportCisErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The query is not valid (see `POST /search/cis`), or it finds more than 100,000 items: add a condition
+     */
+    422: unknown;
+    /**
+     * 2 exports run already: try again in a moment
+     */
+    429: unknown;
+    /**
+     * The export takes too long: add a class or a condition
+     */
+    503: unknown;
+};
+
+export type ExportCisResponses = {
+    /**
+     * The file, written as the rows come (no Content-Length). CSV: UTF-8 with a byte order mark, lines end in CRLF. Excel: one sheet named Items
+     */
+    200: Blob | File;
+};
+
+export type ExportCisResponse = ExportCisResponses[keyof ExportCisResponses];
 
 export type ListFeedsData = {
     body?: never;

@@ -7,7 +7,7 @@ import { ApiError, ApiService } from './api.service';
 import { ContactPicker } from './contact-picker';
 import { classOptions, eolStatusText, errorText, modelText, words } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
-import { SearchApi } from './search-api';
+import { ExportOptions, SearchApi } from './search-api';
 import {
   DEFAULT_COLUMNS,
   DEFAULT_SORT,
@@ -85,6 +85,8 @@ interface Choice {
     th button.link { font: inherit; font-weight: 600; padding: 0; }
     .columns ol { margin: 0.25rem 0 0.5rem; padding-left: 1.5rem; }
     .columns li { display: flex; gap: 0.5rem; align-items: center; margin: 0.2rem 0; }
+    .export { margin: 0.5rem 0; }
+    .export form { margin-top: 0.5rem; }
   `,
   template: `
     <h1>Search</h1>
@@ -389,6 +391,48 @@ interface Choice {
           <p class="field-error">{{ e }}</p>
         }
       </div>
+      <div class="export">
+        <button type="button" (click)="showExport.set(!showExport())" [attr.aria-expanded]="showExport()" aria-controls="s-export">Export</button>
+        @if (showExport()) {
+          <form id="s-export" aria-label="Export the items" (submit)="$event.preventDefault(); download()">
+            <p class="muted">The file holds the items of the search you ran, up to 100,000, with its columns and order.</p>
+            <div class="line">
+              <fieldset class="field">
+                <legend>Format</legend>
+                <div class="choices">
+                  @for (f of formats; track f.code) {
+                    <label class="check"><input type="radio" name="s-format" [value]="f.code" [checked]="exportFormat() === f.code" (change)="exportFormat.set(f.code)" />{{ f.label }}</label>
+                  }
+                </div>
+              </fieldset>
+              @if (exportFormat() === 'csv') {
+                <fieldset class="field">
+                  <legend>Separator</legend>
+                  <div class="choices">
+                    @for (x of separators; track x.code) {
+                      <label class="check"><input type="radio" name="s-separator" [value]="x.code" [checked]="exportSeparator() === x.code" (change)="exportSeparator.set(x.code)" />{{ x.label }}</label>
+                    }
+                  </div>
+                </fieldset>
+              }
+              <fieldset class="field">
+                <legend>Column names</legend>
+                <div class="choices">
+                  @for (h of headerChoices; track h.code) {
+                    <label class="check"><input type="radio" name="s-headers" [value]="h.code" [checked]="exportHeaders() === h.code" (change)="exportHeaders.set(h.code)" />{{ h.label }}</label>
+                  }
+                </div>
+              </fieldset>
+              <button type="submit" [disabled]="exporting()">{{ exporting() ? 'Preparing the file…' : 'Download' }}</button>
+            </div>
+            @if (exportError(); as e) {
+              <p class="message error" role="alert">{{ e }}</p>
+            } @else if (exported(); as name) {
+              <p class="message" role="status">Downloaded {{ name }}.</p>
+            }
+          </form>
+        }
+      </div>
       @if (tooLong()) {
         <p class="message" role="status">This search is too long to keep in the address of the page.</p>
       }
@@ -509,6 +553,25 @@ export class Search {
   private readonly nodeErrors = signal<Map<number, string>>(new Map());
   private readonly topErrors = signal<Record<string, string>>({});
   protected readonly showColumns = signal(false);
+  protected readonly showExport = signal(false);
+  protected readonly formats: { code: ExportFormat; label: string }[] = [
+    { code: 'csv', label: 'CSV' },
+    { code: 'xlsx', label: 'Excel' },
+  ];
+  protected readonly separators: { code: ExportSeparator; label: string }[] = [
+    { code: 'comma', label: 'Comma' },
+    { code: 'semicolon', label: 'Semicolon (Excel in French)' },
+  ];
+  protected readonly headerChoices: { code: ExportHeaders; label: string }[] = [
+    { code: 'codes', label: 'Codes, to import the file again' },
+    { code: 'labels', label: 'Labels' },
+  ];
+  protected readonly exportFormat = signal<ExportFormat>('csv');
+  protected readonly exportSeparator = signal<ExportSeparator>('comma');
+  protected readonly exportHeaders = signal<ExportHeaders>('codes');
+  protected readonly exporting = signal(false);
+  protected readonly exportError = signal<string | null>(null);
+  protected readonly exported = signal<string | null>(null);
   private latest = 0;
   /** The last search asked with the button: the check of an older one is not followed when it comes back late. */
   private submitted = 0;
@@ -1058,6 +1121,34 @@ export class Search {
     void this.go(query);
   }
 
+  // --- Export -----------------------------------------------------------------------------------------------------
+
+  /** Download the search that was run (the query of the address), with the options of the panel. */
+  protected async download(): Promise<void> {
+    if (this.exporting()) {
+      return;
+    }
+    this.exporting.set(true);
+    this.exportError.set(null);
+    this.exported.set(null);
+    const format = this.exportFormat();
+    try {
+      const file = await this.searchApi.exportFile(this.applied(), {
+        format,
+        headers: this.exportHeaders(),
+        ...(format === 'csv' ? { separator: this.exportSeparator() } : {}),
+      });
+      saveFile(file.blob, file.name);
+      this.exported.set(file.name);
+    } catch (e) {
+      this.exportError.set(
+        e instanceof ApiError && e.status === 429 ? 'Other exports are running. Try again in a moment.' : refusal(e, 'The file'),
+      );
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
   // --- Search -----------------------------------------------------------------------------------------------------
 
   protected async submit(): Promise<void> {
@@ -1254,6 +1345,23 @@ function groupKeys(group: GroupNode, out = new Set<number>()): Set<number> {
 }
 
 /** The words of a refused call: the message of the engine (a 422 or a 503 names what to change), or a plain error. */
+type ExportFormat = NonNullable<ExportOptions['format']>;
+type ExportSeparator = NonNullable<ExportOptions['separator']>;
+type ExportHeaders = NonNullable<ExportOptions['headers']>;
+
+/** Save a file the browser holds: a link to it with a file name, clicked once. */
+function saveFile(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 function refusal(e: unknown, what: string): string {
   if (e instanceof ApiError && (e.status === 422 || e.status === 503)) {
     if (e.message) {
