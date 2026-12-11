@@ -1,6 +1,8 @@
 """Public interface of the vuln module: the software lists of items and the SBOM upload (step 2, ADR 0038), and the
 vulnerability feeds (step 3, ADR 0039: `GET /feeds`, `GET /feeds/imports`, `PATCH /feeds/{code}`), and the
-vulnerabilities of an item (step 4, ADR 0042: `GET /cis/{ci_id}/vulnerabilities`).
+vulnerabilities of an item (step 4, ADR 0042: `GET /cis/{ci_id}/vulnerabilities`), and the CVE page (step 5, ADR
+0043: `GET /vulnerabilities` ranked by business impact, `GET /vulnerabilities/detail`, `GET /vulnerabilities/exposed`;
+the id of a vulnerability is a query parameter).
 
 An SBOM (CycloneDX JSON, 1.4 to 1.6) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
 document as the payload of one record and loads its components as the software list of the item. Push and connector
@@ -508,3 +510,257 @@ async def ci_vulnerabilities(
     async with session(request) as s:
         row = await s.fetch("item vulnerabilities", store.CI_VULNERABILITIES, params)
     return CiVulnerabilities.model_validate(_or_404(row, "configuration item not found"))
+
+
+# --- The CVE page: vulnerabilities ranked by business impact (step 5, ADR 0043) ---------------------------------------
+
+_NO_VULNERABILITY = "No such vulnerability"
+CveId = Annotated[
+    str,
+    Query(
+        min_length=1,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$",
+        description="The CVE id (`CVE-2021-44228`), or the id of an advisory (`GHSA-jfh8-c2jp-5v3q`)",
+    ),
+]
+Organization = Annotated[
+    uuid.UUID | None,
+    Query(description="Only the exposed items of this organization (the organizations you may read only)"),
+]
+SubOrganizations = Annotated[
+    bool, Query(description="With `organization`: also the items of its sub-organizations, at any depth")
+]
+ItemClass = Annotated[
+    str | None,
+    Query(alias="class", max_length=100, description="Only the exposed items of this class; its subclasses included"),
+]
+ExposureStatus = Annotated[
+    Literal["all", "affected", "to_check"],
+    Query(description="`affected`: only exposures whose version is in a range; `to_check`: only those to check"),
+]
+
+
+class RankedVulnerability(BaseModel):
+    """A vulnerability with open exposures, and what gives it its place in the ranking."""
+
+    code: str
+    summary: str | None
+    severity: Severity | None
+    cvss_score: float | None
+    published: datetime | None
+    withdrawn: bool
+    kev_added: date | None = Field(description="Known exploited (CISA KEV) since this day; ranks first")
+    kev_due: date | None
+    kev_ransomware: bool | None
+    epss_score: float | None
+    epss_percentile: float | None
+    items: int = Field(description="Exposed items you may read")
+    to_check: int = Field(description="Of them, items whose version cannot be compared: to check")
+    reach_criticality: Criticality | None = Field(
+        description="The highest business criticality the exposed items reach (themselves and what their failure"
+        " impacts), among the items you may read; null when none has a criticality"
+    )
+    service_criticality: Criticality | None = Field(
+        description="The highest criticality among the business services they reach; null when none"
+    )
+
+
+class VulnerabilityPage(BaseModel):
+    """The vulnerabilities of the items you may read, ranked: known exploited first, then the business criticality
+    reached, the EPSS score, the CVSS score and the number of items."""
+
+    total: int = Field(description="Vulnerabilities that match the filters")
+    items_exposed: int = Field(description="Items you may read that have at least one of them")
+    limit: int
+    offset: int
+    reach_computed_at: datetime | None = Field(
+        description="When the reach of the exposed items was computed (the oldest); live items are counted anyway"
+    )
+    feeds: list[FeedDate]
+    items: list[RankedVulnerability]
+
+
+class FeedRange(BaseModel):
+    introduced: str | None = Field(description="Null: from the first version")
+    fixed: str | None
+    last_affected: str | None
+
+
+class FeedStatement(BaseModel):
+    """What one feed says the vulnerability affects."""
+
+    feed: str
+    feed_label: str | None
+    data_date: datetime | None = Field(description="The date of the data of the feed")
+    doc_key: str = Field(description="The document of the feed (the advisory id)")
+    ecosystem: str | None
+    namespace: str
+    name: str | None
+    distro: str
+    cpe_vendor: str | None
+    cpe_product: str | None
+    status: Literal["affected", "not_affected"]
+    ranges: list[FeedRange]
+
+
+class OrganizationCount(BaseModel):
+    id: uuid.UUID
+    name: str | None
+    items: int
+
+
+class ServiceAtRisk(BaseModel):
+    id: uuid.UUID
+    name: str
+    criticality: Criticality | None
+    depth: int = Field(description="Steps from the nearest exposed item; 0 when it is exposed itself")
+    organization_id: uuid.UUID
+    organization_name: str | None
+
+
+class VulnerabilityLink(BaseModel):
+    type: str | None = Field(description="What the link is, as the feed says: `ADVISORY`, `FIX`, `WEB`...")
+    url: str
+
+
+class VulnerabilityDetail(BaseModel):
+    """One vulnerability, as the CVE page shows it."""
+
+    code: str
+    summary: str | None
+    severity: Severity | None
+    cvss_score: float | None
+    cvss_vector: str | None
+    published: datetime | None
+    modified: datetime | None
+    withdrawn: bool
+    kev_added: date | None
+    kev_due: date | None
+    kev_ransomware: bool | None
+    epss_score: float | None
+    epss_percentile: float | None
+    epss_as_of: date | None
+    links: list[VulnerabilityLink] = Field(description="References of the advisory (20 at most)")
+    aliases: list[str]
+    statements: list[FeedStatement] = Field(description="What each feed says (at most 100 statements)")
+    feeds: list[FeedDate]
+    exposed_items: int = Field(description="Items you may read with an open exposure")
+    to_check: int
+    organizations: list[OrganizationCount] = Field(description="The organizations of the exposed items")
+    reach_criticality: Criticality | None = Field(
+        description="The highest criticality among the exposed items and the items their failure impacts, that you"
+        " may read"
+    )
+    impacted: int = Field(description="Items you may read that the failure of the exposed items impacts")
+    hidden: int = Field(
+        description="Impacted items of organizations you may not read: counted, never named, not in the criticality"
+    )
+    services: list[ServiceAtRisk] = Field(description="Business services at risk, most critical first (200 at most)")
+    services_total: int
+
+
+class ExposedContact(BaseModel):
+    name: str
+    kind: Literal["person", "team", "organization"]
+    role: str
+    role_label: str
+
+
+class ExposedItem(BaseModel):
+    """An item with an open exposure to the vulnerability."""
+
+    id: int
+    ci: ExposureItem
+    contact: ExposedContact | None = Field(description="The first contact of the item by role: its owner if it has one")
+    opened_at: datetime
+    to_check: bool
+    exact: bool
+    reasons: list[ExposureReason] = Field(description="The versions that make it, with the first fixed version")
+    reach_criticality: Criticality | None = Field(
+        description="The highest criticality its failure reaches among the items you may read (the item included)"
+    )
+    service_criticality: Criticality | None
+
+
+class ExposedPage(BaseModel):
+    code: str
+    total: int
+    limit: int
+    offset: int
+    items: list[ExposedItem]
+
+
+@router.get("/vulnerabilities", operation_id="list_vulnerabilities", tags=["vulnerabilities"])
+async def list_vulnerabilities(
+    request: Request,
+    organization: Organization = None,
+    include_sub_organizations: SubOrganizations = True,
+    severity: Annotated[Severity | None, Query(description="Only the vulnerabilities of this severity")] = None,
+    kev: Annotated[bool, Query(description="Only the known exploited ones (CISA KEV)")] = False,
+    criticality: Annotated[
+        Criticality | None, Query(description="Only those that reach at least this business criticality")
+    ] = None,
+    class_: ItemClass = None,
+    status: ExposureStatus = "all",
+    q: Annotated[
+        str | None, Query(min_length=1, max_length=200, description="A part of the id, of an alias or of the summary")
+    ] = None,
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> VulnerabilityPage:
+    """The vulnerabilities of the items you may read, ranked by business impact: known exploited first, then the
+    highest business criticality the exposed items reach (themselves and what their failure impacts, among the items
+    you may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank."""
+    params = {"organization": organization, "subtree": include_sub_organizations, "severity": severity, "kev": kev,
+              "criticality": criticality, "class": class_, "status": status, "q": q, "limit": limit,
+              "offset": offset}  # fmt: skip
+    async with session(request) as s:
+        row = await s.fetch("list vulnerabilities", store.VULNERABILITIES, params)
+    return VulnerabilityPage.model_validate(row)
+
+
+@router.get(
+    "/vulnerabilities/detail",
+    operation_id="vulnerability_detail",
+    tags=["vulnerabilities"],
+    responses={404: {"description": _NO_VULNERABILITY}},
+)
+async def vulnerability_detail(
+    request: Request,
+    id: CveId,  # noqa: A002 (the name of the query parameter)
+    organization: Organization = None,
+    include_sub_organizations: SubOrganizations = True,
+) -> VulnerabilityDetail:
+    """One vulnerability: its record, what each feed says with the date of its data, the counts of the items you may
+    read that have it, and the business services at risk (what the failure of these items impacts, live). Items of
+    organizations you may not read are only counted."""
+    params = {"code": id, "organization": organization, "subtree": include_sub_organizations}
+    async with session(request) as s:
+        row = await s.fetch("vulnerability detail", store.VULNERABILITY_DETAIL, params)
+    return VulnerabilityDetail.model_validate(_or_404(row, "vulnerability not found"))
+
+
+@router.get(
+    "/vulnerabilities/exposed",
+    operation_id="vulnerability_exposed",
+    tags=["vulnerabilities"],
+    responses={404: {"description": _NO_VULNERABILITY}},
+)
+async def vulnerability_exposed(
+    request: Request,
+    id: CveId,  # noqa: A002 (the name of the query parameter)
+    organization: Organization = None,
+    include_sub_organizations: SubOrganizations = True,
+    class_: ItemClass = None,
+    status: ExposureStatus = "all",
+    limit: Limit = 50,
+    offset: Offset = 0,
+) -> ExposedPage:
+    """The items you may read that have the vulnerability: the item, its owner, the package and version, the fixed
+    version and the business criticality its failure reaches; highest reach first."""
+    params = {"code": id, "organization": organization, "subtree": include_sub_organizations, "class": class_,
+              "status": status, "limit": limit, "offset": offset}  # fmt: skip
+    async with session(request) as s:
+        row = await s.fetch("vulnerability exposed", store.VULNERABILITY_EXPOSED, params)
+    return ExposedPage.model_validate(_or_404(row, "vulnerability not found"))

@@ -35,6 +35,7 @@ import { statusTitle } from './title';
           <a routerLink="/teams" routerLinkActive="current" ariaCurrentWhenActive="page">Teams</a>
           <a routerLink="/people" routerLinkActive="current" ariaCurrentWhenActive="page">People</a>
           <a routerLink="/product-models" routerLinkActive="current" ariaCurrentWhenActive="page">Product models</a>
+          <a routerLink="/vulnerabilities" routerLinkActive="current" ariaCurrentWhenActive="page">Vulnerabilities</a>
           <a routerLink="/software" routerLinkActive="current" ariaCurrentWhenActive="page">Software</a>
           <a routerLink="/feeds" routerLinkActive="current" ariaCurrentWhenActive="page">Feeds</a>
           <a routerLink="/sources" routerLinkActive="current" ariaCurrentWhenActive="page">Sources</a>

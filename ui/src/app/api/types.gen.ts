@@ -1797,6 +1797,99 @@ export type EndOfSupportReport = {
 };
 
 /**
+ * ExposedContact
+ */
+export type ExposedContact = {
+    /**
+     * Kind
+     */
+    kind: 'person' | 'team' | 'organization';
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Role
+     */
+    role: string;
+    /**
+     * Role Label
+     */
+    role_label: string;
+};
+
+/**
+ * ExposedItem
+ *
+ * An item with an open exposure to the vulnerability.
+ */
+export type ExposedItem = {
+    ci: ExposureItem;
+    /**
+     * The first contact of the item by role: its owner if it has one
+     */
+    contact: ExposedContact | null;
+    /**
+     * Exact
+     */
+    exact: boolean;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Opened At
+     */
+    opened_at: string;
+    /**
+     * Reach Criticality
+     *
+     * The highest criticality its failure reaches among the items you may read (the item included)
+     */
+    reach_criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Reasons
+     *
+     * The versions that make it, with the first fixed version
+     */
+    reasons: Array<ExposureReason>;
+    /**
+     * Service Criticality
+     */
+    service_criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * To Check
+     */
+    to_check: boolean;
+};
+
+/**
+ * ExposedPage
+ */
+export type ExposedPage = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Items
+     */
+    items: Array<ExposedItem>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
  * Exposure
  *
  * A period in which an item has a vulnerability.
@@ -2135,6 +2228,86 @@ export type FeedProblem = {
      * Why it could not be read, in words
      */
     problem: string | null;
+};
+
+/**
+ * FeedRange
+ */
+export type FeedRange = {
+    /**
+     * Fixed
+     */
+    fixed: string | null;
+    /**
+     * Introduced
+     *
+     * Null: from the first version
+     */
+    introduced: string | null;
+    /**
+     * Last Affected
+     */
+    last_affected: string | null;
+};
+
+/**
+ * FeedStatement
+ *
+ * What one feed says the vulnerability affects.
+ */
+export type FeedStatement = {
+    /**
+     * Cpe Product
+     */
+    cpe_product: string | null;
+    /**
+     * Cpe Vendor
+     */
+    cpe_vendor: string | null;
+    /**
+     * Data Date
+     *
+     * The date of the data of the feed
+     */
+    data_date: string | null;
+    /**
+     * Distro
+     */
+    distro: string;
+    /**
+     * Doc Key
+     *
+     * The document of the feed (the advisory id)
+     */
+    doc_key: string;
+    /**
+     * Ecosystem
+     */
+    ecosystem: string | null;
+    /**
+     * Feed
+     */
+    feed: string;
+    /**
+     * Feed Label
+     */
+    feed_label: string | null;
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Ranges
+     */
+    ranges: Array<FeedRange>;
+    /**
+     * Status
+     */
+    status: 'affected' | 'not_affected';
 };
 
 /**
@@ -4106,6 +4279,24 @@ export type Organization = {
 };
 
 /**
+ * OrganizationCount
+ */
+export type OrganizationCount = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Items
+     */
+    items: number;
+    /**
+     * Name
+     */
+    name: string | null;
+};
+
+/**
  * OrganizationDetail
  */
 export type OrganizationDetail = {
@@ -5062,6 +5253,84 @@ export type ProductModelRef = {
      * Empty when the model has no version
      */
     version: string;
+};
+
+/**
+ * RankedVulnerability
+ *
+ * A vulnerability with open exposures, and what gives it its place in the ranking.
+ */
+export type RankedVulnerability = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Cvss Score
+     */
+    cvss_score: number | null;
+    /**
+     * Epss Percentile
+     */
+    epss_percentile: number | null;
+    /**
+     * Epss Score
+     */
+    epss_score: number | null;
+    /**
+     * Items
+     *
+     * Exposed items you may read
+     */
+    items: number;
+    /**
+     * Kev Added
+     *
+     * Known exploited (CISA KEV) since this day; ranks first
+     */
+    kev_added: string | null;
+    /**
+     * Kev Due
+     */
+    kev_due: string | null;
+    /**
+     * Kev Ransomware
+     */
+    kev_ransomware: boolean | null;
+    /**
+     * Published
+     */
+    published: string | null;
+    /**
+     * Reach Criticality
+     *
+     * The highest business criticality the exposed items reach (themselves and what their failure impacts), among the items you may read; null when none has a criticality
+     */
+    reach_criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Service Criticality
+     *
+     * The highest criticality among the business services they reach; null when none
+     */
+    service_criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Severity
+     */
+    severity: 'critical' | 'high' | 'medium' | 'low' | 'none' | null;
+    /**
+     * Summary
+     */
+    summary: string | null;
+    /**
+     * To Check
+     *
+     * Of them, items whose version cannot be compared: to check
+     */
+    to_check: number;
+    /**
+     * Withdrawn
+     */
+    withdrawn: boolean;
 };
 
 /**
@@ -6350,6 +6619,38 @@ export type SchedulePatch = {
 };
 
 /**
+ * ServiceAtRisk
+ */
+export type ServiceAtRisk = {
+    /**
+     * Criticality
+     */
+    criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Depth
+     *
+     * Steps from the nearest exposed item; 0 when it is exposed itself
+     */
+    depth: number;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id: string;
+    /**
+     * Organization Name
+     */
+    organization_name: string | null;
+};
+
+/**
  * SetByHand
  */
 export type SetByHand = {
@@ -7539,6 +7840,134 @@ export type VersionCount = {
 };
 
 /**
+ * VulnerabilityDetail
+ *
+ * One vulnerability, as the CVE page shows it.
+ */
+export type VulnerabilityDetail = {
+    /**
+     * Aliases
+     */
+    aliases: Array<string>;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Cvss Score
+     */
+    cvss_score: number | null;
+    /**
+     * Cvss Vector
+     */
+    cvss_vector: string | null;
+    /**
+     * Epss As Of
+     */
+    epss_as_of: string | null;
+    /**
+     * Epss Percentile
+     */
+    epss_percentile: number | null;
+    /**
+     * Epss Score
+     */
+    epss_score: number | null;
+    /**
+     * Exposed Items
+     *
+     * Items you may read with an open exposure
+     */
+    exposed_items: number;
+    /**
+     * Feeds
+     */
+    feeds: Array<FeedDate>;
+    /**
+     * Hidden
+     *
+     * Impacted items of organizations you may not read: counted, never named, not in the criticality
+     */
+    hidden: number;
+    /**
+     * Impacted
+     *
+     * Items you may read that the failure of the exposed items impacts
+     */
+    impacted: number;
+    /**
+     * Kev Added
+     */
+    kev_added: string | null;
+    /**
+     * Kev Due
+     */
+    kev_due: string | null;
+    /**
+     * Kev Ransomware
+     */
+    kev_ransomware: boolean | null;
+    /**
+     * Links
+     *
+     * References of the advisory (20 at most)
+     */
+    links: Array<VulnerabilityLink>;
+    /**
+     * Modified
+     */
+    modified: string | null;
+    /**
+     * Organizations
+     *
+     * The organizations of the exposed items
+     */
+    organizations: Array<OrganizationCount>;
+    /**
+     * Published
+     */
+    published: string | null;
+    /**
+     * Reach Criticality
+     *
+     * The highest criticality among the exposed items and the items their failure impacts, that you may read
+     */
+    reach_criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Services
+     *
+     * Business services at risk, most critical first (200 at most)
+     */
+    services: Array<ServiceAtRisk>;
+    /**
+     * Services Total
+     */
+    services_total: number;
+    /**
+     * Severity
+     */
+    severity: 'critical' | 'high' | 'medium' | 'low' | 'none' | null;
+    /**
+     * Statements
+     *
+     * What each feed says (at most 100 statements)
+     */
+    statements: Array<FeedStatement>;
+    /**
+     * Summary
+     */
+    summary: string | null;
+    /**
+     * To Check
+     */
+    to_check: number;
+    /**
+     * Withdrawn
+     */
+    withdrawn: boolean;
+};
+
+/**
  * VulnerabilityInfo
  */
 export type VulnerabilityInfo = {
@@ -7598,6 +8027,65 @@ export type VulnerabilityInfo = {
      * Withdrawn
      */
     withdrawn: boolean;
+};
+
+/**
+ * VulnerabilityLink
+ */
+export type VulnerabilityLink = {
+    /**
+     * Type
+     *
+     * What the link is, as the feed says: `ADVISORY`, `FIX`, `WEB`...
+     */
+    type: string | null;
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
+ * VulnerabilityPage
+ *
+ * The vulnerabilities of the items you may read, ranked: known exploited first, then the business criticality
+ * reached, the EPSS score, the CVSS score and the number of items.
+ */
+export type VulnerabilityPage = {
+    /**
+     * Feeds
+     */
+    feeds: Array<FeedDate>;
+    /**
+     * Items
+     */
+    items: Array<RankedVulnerability>;
+    /**
+     * Items Exposed
+     *
+     * Items you may read that have at least one of them
+     */
+    items_exposed: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Reach Computed At
+     *
+     * When the reach of the exposed items was computed (the oldest); live items are counted anyway
+     */
+    reach_computed_at: string | null;
+    /**
+     * Total
+     *
+     * Vulnerabilities that match the filters
+     */
+    total: number;
 };
 
 /**
@@ -17352,6 +17840,240 @@ export type DeleteUniquenessRuleResponses = {
 };
 
 export type DeleteUniquenessRuleResponse = DeleteUniquenessRuleResponses[keyof DeleteUniquenessRuleResponses];
+
+export type ListVulnerabilitiesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Organization
+         *
+         * Only the exposed items of this organization (the organizations you may read only)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the items of its sub-organizations, at any depth
+         */
+        include_sub_organizations?: boolean;
+        /**
+         * Severity
+         *
+         * Only the vulnerabilities of this severity
+         */
+        severity?: 'critical' | 'high' | 'medium' | 'low' | 'none' | null;
+        /**
+         * Kev
+         *
+         * Only the known exploited ones (CISA KEV)
+         */
+        kev?: boolean;
+        /**
+         * Criticality
+         *
+         * Only those that reach at least this business criticality
+         */
+        criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
+        /**
+         * Class
+         *
+         * Only the exposed items of this class; its subclasses included
+         */
+        class?: string | null;
+        /**
+         * Status
+         *
+         * `affected`: only exposures whose version is in a range; `to_check`: only those to check
+         */
+        status?: 'all' | 'affected' | 'to_check';
+        /**
+         * Q
+         *
+         * A part of the id, of an alias or of the summary
+         */
+        q?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/vulnerabilities';
+};
+
+export type ListVulnerabilitiesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListVulnerabilitiesError = ListVulnerabilitiesErrors[keyof ListVulnerabilitiesErrors];
+
+export type ListVulnerabilitiesResponses = {
+    /**
+     * Successful Response
+     */
+    200: VulnerabilityPage;
+};
+
+export type ListVulnerabilitiesResponse = ListVulnerabilitiesResponses[keyof ListVulnerabilitiesResponses];
+
+export type VulnerabilityDetailData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Id
+         *
+         * The CVE id (`CVE-2021-44228`), or the id of an advisory (`GHSA-jfh8-c2jp-5v3q`)
+         */
+        id: string;
+        /**
+         * Organization
+         *
+         * Only the exposed items of this organization (the organizations you may read only)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the items of its sub-organizations, at any depth
+         */
+        include_sub_organizations?: boolean;
+    };
+    url: '/vulnerabilities/detail';
+};
+
+export type VulnerabilityDetailErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such vulnerability
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type VulnerabilityDetailError = VulnerabilityDetailErrors[keyof VulnerabilityDetailErrors];
+
+export type VulnerabilityDetailResponses = {
+    /**
+     * Successful Response
+     */
+    200: VulnerabilityDetail;
+};
+
+export type VulnerabilityDetailResponse = VulnerabilityDetailResponses[keyof VulnerabilityDetailResponses];
+
+export type VulnerabilityExposedData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Id
+         *
+         * The CVE id (`CVE-2021-44228`), or the id of an advisory (`GHSA-jfh8-c2jp-5v3q`)
+         */
+        id: string;
+        /**
+         * Organization
+         *
+         * Only the exposed items of this organization (the organizations you may read only)
+         */
+        organization?: string | null;
+        /**
+         * Include Sub Organizations
+         *
+         * With `organization`: also the items of its sub-organizations, at any depth
+         */
+        include_sub_organizations?: boolean;
+        /**
+         * Class
+         *
+         * Only the exposed items of this class; its subclasses included
+         */
+        class?: string | null;
+        /**
+         * Status
+         *
+         * `affected`: only exposures whose version is in a range; `to_check`: only those to check
+         */
+        status?: 'all' | 'affected' | 'to_check';
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/vulnerabilities/exposed';
+};
+
+export type VulnerabilityExposedErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such vulnerability
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type VulnerabilityExposedError = VulnerabilityExposedErrors[keyof VulnerabilityExposedErrors];
+
+export type VulnerabilityExposedResponses = {
+    /**
+     * Successful Response
+     */
+    200: ExposedPage;
+};
+
+export type VulnerabilityExposedResponse = VulnerabilityExposedResponses[keyof VulnerabilityExposedResponses];
 
 export type GetWriteScopeData = {
     body?: never;

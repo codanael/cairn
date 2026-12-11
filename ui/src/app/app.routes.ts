@@ -19,6 +19,7 @@ const catalog = () => import('./catalog-pages');
 const sources = () => import('./sources');
 const reconRules = () => import('./recon-rules');
 const syncRuns = () => import('./sync-runs');
+const vulnerabilities = () => import('./vulnerabilities');
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -79,6 +80,9 @@ export const routes: Routes = [
   { path: 'sync-runs/:id', loadComponent: () => syncRuns().then((m) => m.SyncRun), title: 'Sync run · Cairn' },
   // Packages of the estate, their versions and where they are (ADR 0038).
   { path: 'software', loadComponent: () => import('./software').then((m) => m.Software), title: 'Software · Cairn' },
+  // Vulnerabilities ranked by business impact, and the page of one (ADR 0043): one download for both pages.
+  { path: 'vulnerabilities', loadComponent: () => vulnerabilities().then((m) => m.Vulnerabilities), title: 'Vulnerabilities · Cairn' },
+  { path: 'vulnerabilities/:code', loadComponent: () => vulnerabilities().then((m) => m.CveDetail), title: 'Vulnerability · Cairn' },
   { path: 'feeds', loadComponent: () => import('./feeds').then((m) => m.Feeds), title: 'Feeds · Cairn' },
   { path: 'recon-rules', loadComponent: () => import('./winner-rules').then((m) => m.WinnerRules), title: 'Which source wins · Cairn' },
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },

@@ -260,6 +260,20 @@ the planner assumes for the walk, it compiled this 0.1 second read for 0.5
 second. Set `CAIRN_VULN_MATCH_EXPLAIN` to a file name to keep the times and
 plans.
 
+The ranking of vulnerabilities (`vuln.vulnerabilities_json`, ADR 0043)
+groups the open exposures the caller reads (joined to `cmdb.ci` as the
+caller) with the reach of each exposed item (`vuln.ci_reach`, through its
+policy): one hash join and one aggregate. `tests/test_vuln_page_scale.py`
+builds the data of the match test (about 200,000 open exposures of 20,000
+vulnerabilities on 2,000 hosts) with 500 instances and 100 business
+services on top: the reach of the 2,000 exposed items (the nightly job,
+batches of 200 walks) takes about 3 seconds on PostgreSQL 16, the ranked
+list about 0.3 second as the owner and as a scoped caller, the CVE page
+(one call of `cmdb.impacted_by_set_full` from the exposed items) and its
+exposed items about 30 milliseconds. The read functions turn JIT off, as
+`vuln.ci_vulnerabilities_json` does. Set `CAIRN_VULN_PAGE_EXPLAIN` to a
+file name to keep the times and plans.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
