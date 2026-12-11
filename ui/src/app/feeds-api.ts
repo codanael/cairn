@@ -1,5 +1,8 @@
 import { Injectable } from '@angular/core';
-import { Feed, FeedImport, listFeedImports, listFeeds, updateFeed } from './api';
+import { Feed, FeedImport } from './api';
+import { listFeedImports } from './api/sdk/listFeedImports.gen';
+import { listFeeds } from './api/sdk/listFeeds.gen';
+import { updateFeed } from './api/sdk/updateFeed.gen';
 import { Change, changeHeaders, unwrap } from './api.service';
 
 /** The calls of the Feeds page (ADR 0039). Only that page uses it, so it is not in the first download. */

@@ -4,6 +4,8 @@ import { ApiError, ApiService, Change, ProductModelQuery } from './api.service';
 import { routes } from './app.routes';
 import { CatalogApi } from './catalog-api';
 import { MetamodelApi } from './metamodel-api';
+import { AccessApi } from './access-api';
+import { PartyApi } from './party-api';
 
 /** An ApiService (and CatalogApi) stand-in; each test overrides what it needs. */
 export class FakeApi implements Partial<ApiService>, Partial<CatalogApi> {
@@ -257,7 +259,7 @@ export function productModel(id: string, name: string, kind: ProductModel['kind'
 }
 
 export function providers(api: FakeApi) {
-  return [provideRouter(routes, withComponentInputBinding()), { provide: ApiService, useValue: api }, { provide: CatalogApi, useValue: api }, { provide: MetamodelApi, useValue: api }];
+  return [provideRouter(routes, withComponentInputBinding()), { provide: ApiService, useValue: api }, { provide: CatalogApi, useValue: api }, { provide: MetamodelApi, useValue: api }, { provide: AccessApi, useValue: api }, { provide: PartyApi, useValue: api }];
 }
 
 export async function settled(fixture: { whenStable(): Promise<unknown>; detectChanges(): void }): Promise<void> {

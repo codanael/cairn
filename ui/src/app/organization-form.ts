@@ -3,6 +3,7 @@ import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { OrganizationDetail, OrganizationNode, OrganizationPatch } from './api';
 import { ApiError, ApiService } from './api.service';
+import { PartyApi } from './party-api';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { errorText } from './format';
@@ -94,6 +95,7 @@ export class OrganizationForm {
   readonly parent = input<string>();
 
   private readonly api = inject(ApiService);
+  private readonly party = inject(PartyApi);
   private readonly router = inject(Router);
   private readonly title = inject(Title);
   private readonly writer = inject(Author);
@@ -126,7 +128,7 @@ export class OrganizationForm {
     try {
       const tree = await this.api.organizationTree(false);
       if (id) {
-        const org = await this.api.getOrganization(id);
+        const org = await this.party.getOrganization(id);
         if (!org.active) {
           this.loadError.set('This organization is inactive. Activate it first to change it.');
           return;
@@ -179,9 +181,9 @@ export class OrganizationForm {
           this.unchanged.set(true);
           return;
         }
-        savedId = (await this.api.updateOrganization(original.id, { ...patch, row_version: original.row_version }, change)).id;
+        savedId = (await this.party.updateOrganization(original.id, { ...patch, row_version: original.row_version }, change)).id;
       } else {
-        savedId = (await this.api.createOrganization({ name, parent_id: parent, external_id: externalId }, change)).id;
+        savedId = (await this.party.createOrganization({ name, parent_id: parent, external_id: externalId }, change)).id;
       }
       await this.router.navigate(['/organizations', savedId]);
     } catch (e) {

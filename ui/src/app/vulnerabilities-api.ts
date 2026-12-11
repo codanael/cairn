@@ -8,15 +8,15 @@ import {
   Trend,
   VulnerabilityDetail,
   VulnerabilityPage,
-  ciVulnerabilities,
-  decideVulnerability,
-  listDecisions,
-  listVulnerabilities,
-  revokeDecisions,
-  vulnerabilityDetail,
-  vulnerabilityExposed,
-  vulnerabilityTrend,
 } from './api';
+import { ciVulnerabilities } from './api/sdk/ciVulnerabilities.gen';
+import { decideVulnerability } from './api/sdk/decideVulnerability.gen';
+import { listDecisions } from './api/sdk/listDecisions.gen';
+import { listVulnerabilities } from './api/sdk/listVulnerabilities.gen';
+import { revokeDecisions } from './api/sdk/revokeDecisions.gen';
+import { vulnerabilityDetail } from './api/sdk/vulnerabilityDetail.gen';
+import { vulnerabilityExposed } from './api/sdk/vulnerabilityExposed.gen';
+import { vulnerabilityTrend } from './api/sdk/vulnerabilityTrend.gen';
 import { Change, changeHeaders, unwrap } from './api.service';
 
 /** Which exposures to show. */

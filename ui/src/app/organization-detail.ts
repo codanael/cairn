@@ -3,7 +3,8 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { OrganizationDetail as Detail } from './api';
-import { ApiError, ApiService } from './api.service';
+import { ApiError } from './api.service';
+import { PartyApi } from './party-api';
 import { Auth } from './auth';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
@@ -116,7 +117,7 @@ import { PartyHistory } from './party-history';
 export class OrganizationDetail {
   readonly id = input.required<string>();
 
-  private readonly api = inject(ApiService);
+  private readonly party = inject(PartyApi);
   private readonly title = inject(Title);
   private readonly auth = inject(Auth);
   private readonly writer = inject(Author);
@@ -157,11 +158,11 @@ export class OrganizationDetail {
 
   protected async deactivate(event: Event, o: Detail): Promise<void> {
     event.preventDefault();
-    await this.run(() => this.api.deactivateOrganization(o.id, this.change()), 'The deactivation');
+    await this.run(() => this.party.deactivateOrganization(o.id, this.change()), 'The deactivation');
   }
 
   protected async setActive(o: Detail, active: boolean): Promise<void> {
-    await this.run(() => this.api.updateOrganization(o.id, { active, row_version: o.row_version }, this.change()), 'The organization');
+    await this.run(() => this.party.updateOrganization(o.id, { active, row_version: o.row_version }, this.change()), 'The organization');
   }
 
   private async run(action: () => Promise<unknown>, what: string): Promise<void> {
@@ -187,7 +188,7 @@ export class OrganizationDetail {
     const ticket = ++this.latest;
     this.title.setTitle('Organization · Cairn');
     try {
-      const org = await this.api.getOrganization(id);
+      const org = await this.party.getOrganization(id);
       if (ticket === this.latest) {
         this.org.set(org);
         this.failure.set(null);

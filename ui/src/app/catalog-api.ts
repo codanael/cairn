@@ -15,23 +15,23 @@ import {
   ProductModel,
   ProductModelIn,
   ProductModelPatch,
-  createLookupList,
-  createLookupValue,
-  createManufacturer,
-  createModelRule,
-  createProductModel,
-  deleteLookupList,
-  deleteManufacturer,
-  deleteModelRule,
-  deleteProductModel,
-  endOfSupport,
-  listManufacturers,
-  listModelRules,
-  updateLookupList,
-  updateLookupValue,
-  updateManufacturer,
-  updateProductModel,
 } from './api';
+import { createLookupList } from './api/sdk/createLookupList.gen';
+import { createLookupValue } from './api/sdk/createLookupValue.gen';
+import { createManufacturer } from './api/sdk/createManufacturer.gen';
+import { createModelRule } from './api/sdk/createModelRule.gen';
+import { createProductModel } from './api/sdk/createProductModel.gen';
+import { deleteLookupList } from './api/sdk/deleteLookupList.gen';
+import { deleteManufacturer } from './api/sdk/deleteManufacturer.gen';
+import { deleteModelRule } from './api/sdk/deleteModelRule.gen';
+import { deleteProductModel } from './api/sdk/deleteProductModel.gen';
+import { endOfSupport } from './api/sdk/endOfSupport.gen';
+import { listManufacturers } from './api/sdk/listManufacturers.gen';
+import { listModelRules } from './api/sdk/listModelRules.gen';
+import { updateLookupList } from './api/sdk/updateLookupList.gen';
+import { updateLookupValue } from './api/sdk/updateLookupValue.gen';
+import { updateManufacturer } from './api/sdk/updateManufacturer.gen';
+import { updateProductModel } from './api/sdk/updateProductModel.gen';
 import { Change, changeHeaders, unwrap } from './api.service';
 
 /**

@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { PartyVersion } from './api';
-import { ApiError, ApiService } from './api.service';
+import { ApiError } from './api.service';
+import { PartyApi } from './party-api';
 import { errorText } from './format';
 import { describePartyChange } from './party';
 
@@ -61,7 +62,7 @@ export class PartyHistory {
   readonly version = input(0);
   readonly caption = input('History, newest first');
 
-  private readonly api = inject(ApiService);
+  private readonly party = inject(PartyApi);
   protected readonly versions = signal<PartyVersion[] | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly describe = describePartyChange;
@@ -78,7 +79,7 @@ export class PartyHistory {
   private async load(id: string): Promise<void> {
     const ticket = ++this.latest;
     try {
-      const versions = await this.api.partyHistory(id);
+      const versions = await this.party.partyHistory(id);
       if (ticket === this.latest) {
         this.versions.set([...versions].reverse());
         this.error.set(null);
