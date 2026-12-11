@@ -647,3 +647,139 @@ def test_a_page_as_of_a_date_stays_under_the_time_limit_on_the_large_seed(large:
         out = os.environ.get("CAIRN_SEARCH_AT_TIMES")
         if out:
             Path(out).write_text("\n".join(report), encoding="utf-8")
+
+
+# --- Review: the other end of a link at a date, and the old forms of the engine --------------------------------------
+
+
+def test_a_link_whose_other_end_moved_to_another_unit_shows_nothing_of_it_at_a_later_date(
+    postgres: Postgres, key: TestKey
+) -> None:
+    """The relationship alpha-app contains alpha-inst was written while both ends were in unit A, so its version stays
+    readable to Alma. After alpha-inst moves to unit B (renamed), a link test, a count and the column of linked items
+    as of a later date must not find it through that version: the item at the other end is read through its own
+    version at that time (the check of step 9). Before the move, Alma sees the link."""
+    url = _fresh(postgres, "search_at_date_other_end")
+    e = build(url)
+    with psycopg.connect(url, autocommit=True) as conn:
+        before = _clock(url)
+        with conn.transaction():
+            conn.execute(b"select cmdb.begin_change('setup', 'move to unit B')")
+            conn.execute(
+                b"update cmdb.ci set org_id = %s, name = 'zeta-took-inst' where id = %s", (e.health, e.alpha_inst)
+            )
+        after = _clock(url)
+        # The relationship itself was not written again: its version of unit A is the one valid after the move.
+        row = conn.execute(
+            b"select count(*) from cmdb.ci_rel_history where rel_id = %s and valid_to = 'infinity' "
+            b"and target_org_id = %s",
+            (e.alpha_rels[1], e.retail),
+        ).fetchone()
+        assert row == (1,)
+
+    alma = token(key, "alma", "product-owner")
+    admin = token(key, "root", "admin")
+    linked: dict[str, object] = {"class": "application", "where": {"rel": "contains", "direction": "out"}}
+    counted: dict[str, object] = {
+        "class": "application",
+        "where": {"rel": "contains", "direction": "out", "count": {"op": "ge", "value": 1}},
+    }
+    column: dict[str, object] = {
+        "class": "application",
+        "columns": ["name", "rel:contains:out"],
+        "where": {"field": "id", "op": "eq", "value": e.alpha_app},
+    }
+
+    async def scenario(api: Api) -> None:
+        for query in (linked, counted):
+            assert names(await search(api, query, before.isoformat(), alma)) == ["alpha-app"], query
+            later = await search(api, query, after.isoformat(), alma)
+            assert names(later) == [] and total(later) == 0, (query, later.body)
+            assert_no_leak(e, f"other end: {query}", later)
+            assert "alpha-app" in names(await search(api, query, after.isoformat(), admin)), query
+        cells = [as_dict(i)["cells"] for i in ok(await search(api, column, before.isoformat(), alma))["items"]]  # type: ignore[attr-defined]
+        assert cells == [{"name": "alpha-app", "rel:contains:out": "alpha-inst"}]
+        later = await search(api, column, after.isoformat(), alma)
+        cells = [as_dict(i)["cells"] for i in ok(later)["items"]]  # type: ignore[attr-defined]
+        assert cells == [{"name": "alpha-app", "rel:contains:out": None}], later.body
+        assert_no_leak(e, "other end: column", later)
+        admin_cells = [as_dict(i)["cells"] for i in ok(await search(api, column, after.isoformat(), admin))["items"]]  # type: ignore[attr-defined]
+        assert admin_cells == [{"name": "alpha-app", "rel:contains:out": "zeta-took-inst"}]
+
+    run(oidc(url), scenario, FakeIssuer([key]))
+
+
+def test_the_old_forms_of_the_engine_functions_are_gone_and_the_callers_still_resolve(story: Story) -> None:
+    """Every function dropped and created again with `p_past` exists once, runs as the caller, and a call without
+    `p_past` (the form older functions such as cmdb.filter_fields use) reads the live tables."""
+    with psycopg.connect(story.url) as conn:
+        rows = conn.execute(
+            b"select p.proname, pg_get_function_identity_arguments(p.oid), p.prosecdef "
+            b"from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'cmdb' and p.proname in "
+            b"('filter_field', 'filter_test', 'filter_identifier', 'filter_contact', 'filter_link', 'filter_node', "
+            b"'filter_column')"
+        ).fetchall()
+        assert sorted(r[0] for r in rows) == sorted(
+            ["filter_field", "filter_test", "filter_identifier", "filter_contact", "filter_link", "filter_node",
+             "filter_column"]
+        )  # fmt: skip
+        assert all(r[1].endswith("p_past boolean") and not r[2] for r in rows), rows
+        fields = conn.execute(b"select cmdb.filter_fields('server')").fetchone()
+        assert fields is not None and fields[0], fields
+        live = conn.execute(b"select f_set from cmdb.filter_field('identifier:serial_number', null, '{}')").fetchone()
+        assert live is not None and "cmdb.ci_identifier i" in live[0] and "$1" not in live[0], live
+
+
+def test_an_export_as_of_year_1_ahead_of_utc_is_a_file_not_an_error(story: Story) -> None:
+    """`0001-01-01T00:00+01:00` is a time the database reads (31 December of year 1 BC in UTC); its day in UTC is
+    before the first day a Python date holds. The search answers an empty page, and the export an empty file named
+    with the first day, not an error 500."""
+    at = "0001-01-01T00:00+01:00"
+
+    async def scenario(r: Running) -> None:
+        file = await fetch(r.app, {**SERVERS, "at": at, "columns": ["name"]})
+        assert file.status == 200, file.data
+        assert rows_of(file) == [["name"]]
+        assert "cairn-server-0001-01-01.csv" in file.headers["content-disposition"]
+
+    serve(Settings(database_url=story.url), scenario)
+
+    async def searched(api: Api) -> None:
+        reply = await search(api, SERVERS, at)
+        assert names(reply) == [] and total(reply) == 0
+
+    run(Settings(database_url=story.url), searched)
+
+
+def test_a_filter_on_the_attributes_of_a_link_reads_them_as_they_were_at_the_date(postgres: Postgres) -> None:
+    url = _fresh(postgres, "search_at_date_link_attrs")
+    tier = {"code": "t_tier", "label": "Tier", "data_type": "enum", "enum_values": ["gold", "silver"]}
+
+    async def scenario(api: Api) -> dict[str, datetime]:
+        ok(await api("POST", "/metamodel/rel-types/depends_on/attributes", body=tier, headers=ACTOR), 201)
+        ids = []
+        for name in ("app-x", "app-y"):
+            body = {"class": "application", "name": name, "lifecycle": "active"}
+            ids.append(str(ok(await api("POST", "/cis", body=body, headers=ACTOR), 201)["id"]))
+        link = {"rel_type": "depends_on", "source_id": ids[0], "target_id": ids[1], "attrs": {"t_tier": "gold"}}
+        rel = str(ok(await api("POST", "/relationships", body=link, headers=ACTOR), 201)["id"])
+        times = {"gold": _clock(url)}
+        ok(await api("PATCH", f"/relationships/{rel}", body={"attrs": {"t_tier": "silver"}}, headers=ACTOR))
+        times["silver"] = _clock(url)
+        return times
+
+    times = run(Settings(database_url=url), scenario)
+
+    def tiered(value: str) -> dict[str, object]:
+        test = {"field": "attr:t_tier", "op": "eq", "value": value}
+        return {"class": "application", "where": {"rel": "depends_on", "direction": "out", "link": test}}
+
+    async def check(api: Api) -> None:
+        for when, at in times.items():
+            for value in ("gold", "silver"):
+                found = names(await search(api, tiered(value), at.isoformat()))
+                assert found == (["app-x"] if value == when else []), (when, value, found)
+        assert names(await search(api, tiered("gold"))) == []
+        assert names(await search(api, tiered("silver"))) == ["app-x"]
+
+    run(Settings(database_url=url), check)

@@ -3609,6 +3609,19 @@ def _export_slots(request: Request) -> export.ExportSlots:
     return slots
 
 
+def _export_day(at: str | None) -> date:
+    """The day in the name of an export file: the day of `at` in UTC for a past time, else today. A time in year 1
+    ahead of UTC (`0001-01-01T00:00+01:00`) lies before the first day a date can hold: that first day."""
+    now = datetime.now(UTC)
+    then = query_format.at_time(at) if at is not None else now
+    if then >= now:
+        return now.date()
+    try:
+        return then.astimezone(UTC).date()
+    except OverflowError:
+        return date.min
+
+
 @router.post(
     "/exports/cis",
     operation_id="export_cis",
@@ -3653,10 +3666,7 @@ async def export_cis(
     (ADR 0057); the file name then carries that date."""
     options = export_options(file_format, separator, headers, raw)
     params = {"query": _query_param(body.query), "max": EXPORT_MAX_ROWS}
-    now = datetime.now(UTC)
-    then = query_format.at_time(body.query.at) if body.query.at is not None else now
-    # The file of a past date carries that date (in UTC); a time in the future is now.
-    name = export.file_name(body.query.class_, file_format, (then if then < now else now).astimezone(UTC).date())
+    name = export.file_name(body.query.class_, file_format, _export_day(body.query.at))
     return await export_file(request, "export cis", store.SEARCH_ROWS, params, options, name)
 
 
