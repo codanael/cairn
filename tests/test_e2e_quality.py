@@ -1,4 +1,4 @@
-"""End-to-end UI tests, phase 6 step 8: the data quality screens (design section 3.3, ADR 0056).
+"""End-to-end UI tests, phase 6 step 8: the data quality screens (design section 3.3, ADR 0058).
 
 Plan: docs/e2e-ui-test-plan.md. The harness of tests/test_e2e_sign_in.py (the app in oidc mode, a stub issuer on a
 second origin), as tests/test_e2e_tenancy_rls.py uses it, with two more users: `ada`, an administrator, and `ula`, a

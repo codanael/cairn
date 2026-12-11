@@ -12,7 +12,7 @@ six example rules are seeded, turned on, at severity medium; the daily
 counts are kept for ever; the rules run every night in the worker on the
 whole CMDB, and each finding carries the organization of its item, which
 a policy filters. The choices are in
-[ADR 0056](../../../docs/adr/0056-data-quality-rules-run-on-the-whole-cmdb.md).
+[ADR 0058](../../../docs/adr/0058-data-quality-rules-run-on-the-whole-cmdb.md).
 
 ## What changes
 

@@ -1,4 +1,4 @@
-"""Job kind of the reporting module (ADR 0056): `reporting.quality_run` runs the data quality rules.
+"""Job kind of the reporting module (ADR 0058): `reporting.quality_run` runs the data quality rules.
 
 The worker connects as the Cairn database user, the owner of the tables, and opens no caller (no
 `rights.set_caller`): row level security does not apply to the owner, so a rule sees the whole CMDB and a finding is

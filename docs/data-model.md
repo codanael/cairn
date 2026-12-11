@@ -454,7 +454,7 @@ tables.
 
 ## Data quality rules
 
-([ADR 0056](adr/0056-data-quality-rules-run-on-the-whole-cmdb.md)).
+([ADR 0058](adr/0058-data-quality-rules-run-on-the-whole-cmdb.md)).
 The module `reporting` keeps the data quality rules (`quality_rule`): a
 scope (a query of the filter engine: the items the rule checks) and a test
 (a filter), with `test_finds` (`errors`: the items that match the test are

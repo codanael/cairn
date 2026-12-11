@@ -342,7 +342,7 @@ owner organization is a filter and a grouping field.
 - 6.4 Audit rules with results and error lists [Audit rules]. The
   screens and words say "Data quality" ("audit" is the log of API calls).
   Part 1 done in migration 0061
-  ([ADR 0056](adr/0056-data-quality-rules-run-on-the-whole-cmdb.md)):
+  ([ADR 0058](adr/0058-data-quality-rules-run-on-the-whole-cmdb.md)):
   data quality rules (a scope and a test of the filter engine), six
   example rules turned on, the job `reporting.quality_run` (every night
   and "Run now", in the worker on the whole CMDB, one statement per rule),

@@ -1,4 +1,4 @@
-"""Phase 6, step 7: data quality rules and their run (roadmap 6.4, ADR 0056, migration 0061).
+"""Phase 6, step 7: data quality rules and their run (roadmap 6.4, ADR 0058, migration 0061).
 
 - A run adds findings, removes the fixed ones and keeps `since` for the findings that stay.
 - A second run with no change writes nothing but the counts of the day (and its own run row).

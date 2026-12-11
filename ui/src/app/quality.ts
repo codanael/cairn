@@ -14,7 +14,7 @@ import { Rights } from './rights';
 import { saveFile } from './search-api';
 import { conditionWords, fromQuery, sentence } from './search-query';
 
-// The data quality pages (roadmap 6.4, design section 3.3, ADR 0056): the summary of every rule, and the page of one
+// The data quality pages (roadmap 6.4, design section 3.3, ADR 0058): the summary of every rule, and the page of one
 // rule with its error list. Every count and every list holds only the items the user may read. The editor of a rule
 // is in `quality-editor.ts`, a download of its own: only administrators need it.
 

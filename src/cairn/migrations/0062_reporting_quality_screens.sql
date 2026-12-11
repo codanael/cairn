@@ -1,5 +1,5 @@
 -- Phase 6, step 8: the data quality screens (roadmap 6.4, part 2; design docs/design/phase6-search-quality-reporting.md,
--- section 3.3; ADR 0056). Three read functions of the schema `reporting`, for the API:
+-- section 3.3; ADR 0058). Three read functions of the schema `reporting`, for the API:
 --
 -- - `reporting.quality_items_json`: the error list of a rule (its findings), a page at a time, with the item's name,
 --   class, organization and since when it is wrong.
