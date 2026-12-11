@@ -195,8 +195,10 @@ end $$;
 create trigger record_link_0_rules before insert or update or delete on record_link
     for each row execute function trg_record_link_rules();
 
--- The rights (check_link_change), then a record the caller reads, whose source, type and key are copied; who refused
--- the link and when. A refusal never changes: remove it.
+-- The rights (check_link_change), then a record the caller reads, or the record of a link of the same item (a unit
+-- marks wrong a link someone else made to a record of a source it may not read: it sees the link, so it learns
+-- nothing new), whose source, type and key are copied; who refused the link and when. A refusal never changes:
+-- remove it.
 create function trg_link_refusal_rules() returns trigger
 language plpgsql set search_path = recon, public as $$
 declare
@@ -210,7 +212,11 @@ begin
     if tg_op = 'UPDATE' then
         raise exception 'a refusal cannot change: remove it' using errcode = 'CMD01';
     end if;
-    x := check_link_record(new.record_id);
+    select l.source_id, l.record_type, l.external_key into x.source_id, x.record_type, x.external_key
+    from record_link l where l.record_id = new.record_id and l.ci_id = new.ci_id;
+    if not found then
+        x := check_link_record(new.record_id);
+    end if;
     new.source_id := x.source_id;
     new.record_type := x.record_type;
     new.external_key := x.external_key;
@@ -418,9 +424,9 @@ $$;
 -- 6. Writes ----------------------------------------------------------------------------------------------------------
 
 -- POST /cis/{ci_id}/record-links: link the records p_records to item p_ci with role p_role, by hand. A record linked
--- already keeps its link (its role becomes p_role); a refusal of the same record and item goes. The triggers check
--- the rights, the records and the role. Returns ci_record_links_json; null when the item does not exist or the caller
--- may not read it.
+-- already keeps its link (its role becomes p_role, also when the caller may not read the record: they see the link);
+-- a refusal of the same record and item goes. The triggers check the rights, the records and the role. Returns
+-- ci_record_links_json; null when the item does not exist or the caller may not read it.
 create function add_record_links(p_ci uuid, p_records bigint[], p_role text)
 returns jsonb language plpgsql set search_path = recon, public as $$
 begin
@@ -428,8 +434,11 @@ begin
         return null;
     end if;
     delete from link_refusal where ci_id = p_ci and record_id = any (p_records);
+    update record_link set role = p_role
+    where ci_id = p_ci and record_id = any (p_records) and role is distinct from p_role;
     insert into record_link (record_id, ci_id, role, method, linked_by)
     select distinct r, p_ci, p_role, 'manual', current_actor() from unnest(p_records) r
+    where not exists (select 1 from record_link l where l.ci_id = p_ci and l.record_id = r)
     on conflict (record_id, ci_id) do update set role = excluded.role
         where record_link.role is distinct from excluded.role;
     return ci_record_links_json(p_ci);
@@ -452,11 +461,12 @@ begin
         raise exception 'this link was found from another link: remove that link, or mark this one as wrong'
             using errcode = 'CMD01';
     end if;
-    delete from record_link where ci_id = p_ci and record_id = p_record;
+    -- The refusal first: its trigger takes the record from the link when the caller may not read the record.
     if p_wrong then
         insert into link_refusal (record_id, ci_id, refused_by) values (p_record, p_ci, current_actor())
         on conflict do nothing;
     end if;
+    delete from record_link where ci_id = p_ci and record_id = p_record;
     return ci_record_links_json(p_ci);
 end $$;
 

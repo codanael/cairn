@@ -47,7 +47,9 @@ source, still sees *which* record is linked.
 - To link, unlink or refuse, the caller needs the right to change the item
   (class right `update`, write access to its organization), checked by
   triggers, as for identifiers. To link a record, the caller must also
-  read it.
+  read it. A link someone else made to a record the caller may not read
+  can still get another role, be unlinked or be marked wrong by the
+  caller: they see the link, so the refusal copies the record from it.
 - **No row policy of phase 4 changes.** A record stays readable only by
   those who may write the organization of its source (administrators and
   people with a grant on it, design 9.1). We did not widen the policy of

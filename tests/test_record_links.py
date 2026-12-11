@@ -334,3 +334,137 @@ def test_ac5_the_search_stays_fast_on_a_source_of_many_records(database: str) ->
         assert elapsed < 5, elapsed
 
     run(open_mode(database), scenario)
+
+
+# --- Review fixes ----------------------------------------------------------------------------------------------------
+
+
+def test_review_a_unit_changes_and_marks_wrong_a_link_to_a_record_it_cannot_read(database: str, key: TestKey) -> None:
+    """An administrator links a record of the IT source to an item of a unit. The unit may change that item, but not
+    read the records of the IT source: it still changes the role of the link and marks it wrong (it sees the link),
+    yet it cannot link that record to another item."""
+    e = build(database)
+    new_source(database, "it-git", e.it)
+    it_ids = records(database, "it-git", "repository", "it/core")
+    root = user(key, "root", "admin")
+    alma = user(key, "alma", "product-owner")  # writes Alpha Retail
+
+    async def scenario(api: Api) -> None:
+        ok(await link(api, e.alpha_inst, [it_ids["it/core"]], token=root))
+        found = ok(await api("GET", f"/cis/{e.alpha_inst}/record-links", token=alma))
+        assert found["may_change"] is True and dicts(found["links"])[0]["record"] is None
+
+        # A new role for the link it sees: no "unknown record".
+        found = ok(await link(api, e.alpha_inst, [it_ids["it/core"]], role="quality", token=alma))
+        assert [(x["key"], x["role"]) for x in dicts(found["links"])] == [("it/core", "quality")]
+        # The record itself stays unknown to it for another item.
+        refused(await link(api, e.alpha_app, [it_ids["it/core"]], token=alma), 422, "unknown record")
+
+        # Marked wrong: unlinked, and refused with the identity of the record.
+        path = f"/cis/{e.alpha_inst}/record-links/{it_ids['it/core']}?wrong=true"
+        found = ok(await api("DELETE", path, headers={"X-Change-Reason": "not ours"}, token=alma))
+        assert found["links"] == []
+        assert [(r["source"], r["record_type"], r["key"], r["refused_by"]) for r in dicts(found["refusals"])] == [
+            ("it-git", "repository", "it/core", "alma")
+        ]
+        history = [(h["kind"], h["op"], h["key"]) for h in dicts(found["history"])]
+        assert {("link", "U", "it/core"), ("link", "D", "it/core"), ("refusal", "I", "it/core")} <= set(history)
+        found = ok(await api("DELETE", f"/cis/{e.alpha_inst}/record-refusals/{it_ids['it/core']}", token=alma))
+        assert found["refusals"] == []
+        # Without a link to take it from, a refusal still needs a record the caller reads.
+        refused(await api("DELETE", path, token=alma), 404)
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def test_review_direct_sql_as_the_scoped_role_cannot_bypass_the_rules(database: str, key: TestKey) -> None:
+    """The rules hold for any statement that runs as cairn_scoped, not only for the functions the API calls: no link,
+    unlink or refusal without the right to change the item, no history row by hand, no history of another unit."""
+    e = build(database)
+    new_source(database, "it-git", e.it)
+    new_source(database, "retail-git", e.retail)
+    it_ids = records(database, "it-git", "repository", "it/core")
+    retail_ids = records(database, "retail-git", "repository", "retail/shop")
+    root = user(key, "root", "admin")
+
+    async def scenario(api: Api) -> None:
+        body = {"class": "component", "name": "checkout-core", "organization_id": e.it, "lifecycle": "active"}
+        core = str(ok(await api("POST", "/cis", body=body, token=root), 201)["id"])
+        ok(await link(api, core, [it_ids["it/core"]], token=root))
+        ok(await link(api, e.zeta_inst, [retail_ids["retail/shop"]], token=root))
+        ok(await api("DELETE", f"/cis/{e.zeta_inst}/record-links/{retail_ids['retail/shop']}?wrong=true", token=root))
+        ok(await link(api, e.zeta_inst, [retail_ids["retail/shop"]], token=root))
+
+        with psycopg.connect(database) as conn:
+            conn.execute(b"select cmdb.begin_change('alma', 'direct sql', gen_random_uuid(), null)")
+            conn.execute(b"select rights.set_caller(array['product-owner'], 'sub-alma')")
+            assert scalar_of(conn, b"select current_user") == "cairn_scoped"
+
+            def fails(sql: bytes, params: tuple[object, ...], match: str) -> None:
+                with pytest.raises(psycopg.Error, match=match), conn.transaction():
+                    conn.execute(sql, params)
+
+            # The shared IT component: read, not written.
+            assert scalar_of(conn, b"select count(*) from recon.record_link where ci_id = %s", (core,)) == 1
+            fails(b"delete from recon.record_link where ci_id = %s", (core,), "write access")
+            fails(b"update recon.record_link set role = 'quality' where ci_id = %s", (core,), "write access")
+            fails(b"insert into recon.link_refusal (record_id, ci_id, refused_by) values (%s, %s, 'x')",
+                  (it_ids["it/core"], core), "write access")  # fmt: skip
+            # An item of another unit is unknown; so are its links, refusals and history.
+            insert = (
+                b"insert into recon.record_link (record_id, ci_id, role, linked_by) values (%s, %s, 'quality', 'x')"
+            )
+            fails(insert, (retail_ids["retail/shop"], e.zeta_inst), "unknown configuration item")
+            for table in (b"record_link", b"link_refusal", b"record_link_history"):
+                count = b"select count(*) from recon." + table + b" where ci_id = %s"
+                assert scalar_of(conn, count, (e.zeta_inst,)) == 0
+            assert scalar_of(conn, b"select count(*) from recon.record_link_history") == 1  # the IT link: shared
+            # A history row only from the triggers.
+            forged = (
+                b"insert into recon.record_link_history (kind, op, record_id, ci_id, change_set_id, org_id, snapshot) "
+                b"values ('link', 'D', %s, %s, nullif(current_setting('cmdb.change_set_id', true), '')::bigint, %s, "
+                b"'{}')"
+            )
+            fails(forged, (it_ids["it/core"], core, e.it), "row-level security")
+
+    run(oidc(database), scenario, FakeIssuer([key]))
+
+
+def scalar_of(conn: psycopg.Connection[tuple[object, ...]], sql: bytes, params: tuple[object, ...] = ()) -> object:
+    row = conn.execute(sql, params).fetchone()
+    assert row is not None
+    return row[0]
+
+
+def test_review_a_record_is_gone_when_marked_gone_or_not_seen_for_too_long(database: str) -> None:
+    """The three ways a linked record is "gone" (ADR 0050, point 6): marked gone by the missing step, missing in as
+    many full runs as the grace of its source (AC1), or not seen for longer than `stale_after_hours`. A record seen
+    within those limits is not gone; the links stay."""
+
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Payments")
+        await add_source(api, "git-corp", org)
+        ids = records(database, "git-corp", "repository", "pay/fresh", "pay/marked", "pay/stale", "pay/grace")
+        comp = await new_ci(api, "component", "payments-api", org)
+        ok(await link(api, comp, list(ids.values())))
+
+        def gone(found: dict[str, object]) -> dict[str, object]:
+            return {str(x["key"]): as_dict(x["record"])["gone"] for x in dicts(found["links"])}
+
+        with psycopg.connect(database) as conn:
+            conn.execute(b"update recon.source_record set status = 'gone' where id = %s", (ids["pay/marked"],))
+            conn.execute(b"update recon.source_record set last_seen_at = now() - interval '3 hours' where id = %s",
+                         (ids["pay/stale"],))  # fmt: skip
+            # One full run missing, under the grace of 2 runs.
+            conn.execute(b"update recon.source_record set missing_runs = 1 where id = %s", (ids["pay/grace"],))
+        found = ok(await api("GET", f"/cis/{comp}/record-links"))
+        # No stale_after_hours yet: a record not seen for 3 hours is not gone.
+        assert gone(found) == {"pay/fresh": False, "pay/marked": True, "pay/stale": False, "pay/grace": False}
+
+        with psycopg.connect(database) as conn:
+            conn.execute(b"update recon.source set stale_after_hours = 2 where code = 'git-corp'")
+        found = ok(await api("GET", f"/cis/{comp}/record-links"))
+        assert gone(found) == {"pay/fresh": False, "pay/marked": True, "pay/stale": True, "pay/grace": False}
+        assert len(dicts(found["links"])) == 4
+
+    run(open_mode(database), scenario)
