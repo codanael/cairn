@@ -50,7 +50,9 @@ def _wait_ready(bin_dir: Path, sockets: Path, port: int, server: subprocess.Pope
 
 
 def _start(bin_dir: Path, data: Path, sockets: Path, port: int) -> subprocess.Popen[str]:
+    # Keep the rest of the environment: the check image finds the PostgreSQL libraries through LD_LIBRARY_PATH.
     env = {
+        **os.environ,
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "PGDATA": str(data),
         "POSTGRES_PASSWORD": "pw-for-test",
