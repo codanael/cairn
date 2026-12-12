@@ -498,6 +498,16 @@ the 2,000 updates of the claims test. `tests/test_bulk_delete.py` keeps
 each under 20 seconds; set `CAIRN_BULK_TIMES` to a file name to keep the
 times.
 
+The bulk modify (`POST /bulk/cis/update`, migration 0069) works the same
+way. The preview (`cmdb.update_preview`) reads the items by their primary
+key, computes the changed fields of each item in SQL, the rights once per
+class and organization, and the claims of the sources once for the whole
+set (`recon.source_claims`, through the primary key of
+`recon.ci_attr_claim`). The change is one `update` of the items whose
+values change. On the large seed, the preview of 2,000 items takes about
+0.5 second and their change about 3.2 seconds as the owner on PostgreSQL
+16. `tests/test_bulk_update.py` keeps each under 20 seconds.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

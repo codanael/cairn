@@ -4,34 +4,14 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DeletePreview, SearchQuery } from './api';
 import { ApiError } from './api.service';
 import { Author } from './author';
-import { BULK_MAX, BULK_STATE, BulkApi, BulkTarget } from './bulk-api';
+import { BULK_MAX, BulkApi, BulkTarget } from './bulk-api';
+import { chosenOf, idsOf } from './bulk-target';
 import { ChangeFields } from './change-fields';
 import { DeleteSummary, itemCount } from './delete-preview';
 import { QUERY_PARAM, fromAddress, toAddress } from './search-query';
 
-/** The ids of a text: every UUID in it, each once, in their order. */
-export function idsOf(text: string): string[] {
-  const found = text.toLowerCase().match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g) ?? [];
-  return [...new Set(found)];
-}
-
-/** The items chosen on the search page, from the history state of the page, or null. */
-export function chosenOf(state: unknown): BulkTarget | null {
-  if (typeof state !== 'object' || state === null || !(BULK_STATE in state)) {
-    return null;
-  }
-  const value: unknown = (state as Record<string, unknown>)[BULK_STATE];
-  if (typeof value !== 'object' || value === null) {
-    return null;
-  }
-  if ('ids' in value && Array.isArray(value.ids) && value.ids.every((x) => typeof x === 'string') && value.ids.length > 0) {
-    return { ids: value.ids as string[] };
-  }
-  if ('query' in value && typeof value.query === 'object' && value.query !== null) {
-    return { query: value.query as SearchQuery };
-  }
-  return null;
-}
+// The ids pasted and the items chosen on the search page are read the same way by "Change items".
+export { chosenOf, idsOf } from './bulk-target';
 
 /** The words of an error of the preview or of the delete. */
 export function bulkErrorText(status: number | null, detail: string, what: 'preview' | 'delete'): string {

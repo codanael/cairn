@@ -1284,6 +1284,100 @@
         "title": "BatchResult",
         "type": "object"
       },
+      "BulkChanges": {
+        "additionalProperties": false,
+        "description": "The fields to change on every item. A key given is a change; a key left out does not change.",
+        "properties": {
+          "attrs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "maxProperties": 100,
+                "minProperties": 1,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A merge patch of attributes: a key set to null empties the attribute. An item whose class does not define an attribute set here is refused",
+            "title": "Attrs"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The business criticality; null removes it",
+            "title": "Criticality"
+          },
+          "lifecycle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new lifecycle state; the rules of the class apply",
+            "title": "Lifecycle"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Move the items to this active organization",
+            "title": "Organization Id"
+          },
+          "os_model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The operating system model; null removes it",
+            "title": "Os Model Id"
+          },
+          "product_model_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The product model; null removes it",
+            "title": "Product Model Id"
+          }
+        },
+        "title": "BulkChanges",
+        "type": "object"
+      },
       "BulkDeleteRequest": {
         "additionalProperties": false,
         "description": "The items to delete: a list of ids, or every result of a query. With `apply`, the count (and the token) of the\npreview.",
@@ -1365,6 +1459,253 @@
           "change_set_id"
         ],
         "title": "BulkDeleted",
+        "type": "object"
+      },
+      "BulkFieldCount": {
+        "properties": {
+          "count": {
+            "description": "The items whose value of this field changes",
+            "title": "Count",
+            "type": "integer"
+          },
+          "field": {
+            "description": "`lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, or `attr:<code>`",
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "count"
+        ],
+        "title": "BulkFieldCount",
+        "type": "object"
+      },
+      "BulkItemChange": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/BulkValueChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "changes"
+        ],
+        "title": "BulkItemChange",
+        "type": "object"
+      },
+      "BulkLocks": {
+        "properties": {
+          "items": {
+            "description": "Items that get the lock: a change by hand wins over the sources, so the next sync no longer changes these fields (ADR 0030)",
+            "title": "Items",
+            "type": "integer"
+          },
+          "sourced": {
+            "description": "Of them, the items where a source gives one of these fields today",
+            "title": "Sourced",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "sourced"
+        ],
+        "title": "BulkLocks",
+        "type": "object"
+      },
+      "BulkRefusal": {
+        "description": "An item of the set that you may not change so: the whole call would be refused.",
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Every reason, separated by `; `",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "reason"
+        ],
+        "title": "BulkRefusal",
+        "type": "object"
+      },
+      "BulkUpdateRequest": {
+        "additionalProperties": false,
+        "description": "The items to change (a list of ids, or every result of a query) and the change. With `apply`, the count (and\nthe token) of the preview.",
+        "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/BulkChanges"
+          },
+          "expected_count": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `apply`: the `count` of the preview (required)",
+            "title": "Expected Count"
+          },
+          "expected_token": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `apply`: the `token` of the preview (optional)",
+            "title": "Expected Token"
+          },
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchQuery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every live result of this query (without `at`), 2,000 at most"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "title": "BulkUpdateRequest",
+        "type": "object"
+      },
+      "BulkUpdated": {
+        "properties": {
+          "change_set_id": {
+            "description": "The change set: its reason is in the history of every item",
+            "title": "Change Set Id",
+            "type": "integer"
+          },
+          "unchanged": {
+            "description": "The items that had these values already",
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "updated": {
+            "description": "The items changed, in one change set",
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated",
+          "unchanged",
+          "change_set_id"
+        ],
+        "title": "BulkUpdated",
+        "type": "object"
+      },
+      "BulkValueChange": {
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value now, as people read it; null: empty",
+            "title": "From"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new value; null: empty",
+            "title": "To"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "from",
+          "to"
+        ],
+        "title": "BulkValueChange",
         "type": "object"
       },
       "BundleLoaded": {
@@ -19125,6 +19466,100 @@
         "title": "UniquenessRuleIn",
         "type": "object"
       },
+      "UpdatePreview": {
+        "description": "What changing a set of items will do. Nothing is written.",
+        "properties": {
+          "changed_count": {
+            "description": "The items whose values change",
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/DeleteClassCount"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "count": {
+            "description": "The items of the set: live items you may read",
+            "title": "Count",
+            "type": "integer"
+          },
+          "fields": {
+            "description": "The fields that change, with the number of items",
+            "items": {
+              "$ref": "#/components/schemas/BulkFieldCount"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "items": {
+            "description": "The first 50 items that change, by name, from what to what",
+            "items": {
+              "$ref": "#/components/schemas/BulkItemChange"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "locks": {
+            "$ref": "#/components/schemas/BulkLocks"
+          },
+          "missing": {
+            "description": "The first 50 of them",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "missing_count": {
+            "description": "Ids asked that are not live items you may read (deleted, unknown)",
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "refused": {
+            "description": "The first 50 of them, by name, with the reasons",
+            "items": {
+              "$ref": "#/components/schemas/BulkRefusal"
+            },
+            "title": "Refused",
+            "type": "array"
+          },
+          "refused_count": {
+            "description": "Items you may not change so: while there is one, the change is refused",
+            "title": "Refused Count",
+            "type": "integer"
+          },
+          "token": {
+            "description": "Names this set of items: send it back with `apply` to change this very set",
+            "title": "Token",
+            "type": "string"
+          },
+          "unchanged_count": {
+            "description": "The items that have these values already: they are not written",
+            "title": "Unchanged Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "token",
+          "missing_count",
+          "missing",
+          "classes",
+          "changed_count",
+          "unchanged_count",
+          "fields",
+          "items",
+          "refused_count",
+          "refused",
+          "locks"
+        ],
+        "title": "UpdatePreview",
+        "type": "object"
+      },
       "UploadedList": {
         "properties": {
           "changed": {
@@ -20835,6 +21270,156 @@
           }
         ],
         "summary": "Bulk Delete Cis",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/bulk/cis/update": {
+      "post": {
+        "description": "Change the lifecycle, organization, business criticality, product models or attributes of many items at once.\n\nWithout `apply`: which items change, from what to what, which would be refused and why (no right, outside your\nwrite scope, a lifecycle change the rules do not allow, a field managed by a source...), and how many items get\nthe lock against the sources (a change by hand wins over them, ADR 0030). Nothing is written. With `apply`: every\nitem is changed in one change set, with the reason (`X-Change-Reason`, required), or none: one item you may not\nchange refuses the whole call. Send the `count` of the preview as `expected_count` (and its `token` as\n`expected_token`): when the set changed in the meantime, nothing is changed (409). Every call is kept in the log\nof API calls.",
+        "operationId": "bulk_update_cis",
+        "parameters": [
+          {
+            "description": "Change the items. Without it, only say what would happen",
+            "in": "query",
+            "name": "apply",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Change the items. Without it, only say what would happen",
+              "title": "Apply",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/UpdatePreview"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BulkUpdated"
+                    }
+                  ],
+                  "title": "Response Bulk Update Cis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "With `apply`: you may not change one of the items (the preview names them); nothing is changed"
+          },
+          "409": {
+            "description": "With `apply`: the set changed since the preview (another count or token): preview again. Or: An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it"
+          },
+          "422": {
+            "description": "Not one of `ids` or `query`, a query that is not valid or finds more than 2,000 items, a value no item can take, or (with `apply`) no reason, no `expected_count`, or an item that cannot take a value (the preview names them)"
+          },
+          "503": {
+            "description": "The preview takes too long: add a class or a condition"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bulk Update Cis",
         "tags": [
           "cmdb"
         ]

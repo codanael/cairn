@@ -210,13 +210,19 @@ const MAX_OFFSET = 10_000;
             Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
           }
         </p>
-        @if (mayDelete() && p.total > 0) {
+        @if ((mayDelete() || mayChange()) && p.total > 0) {
           <p class="actions bulk">
             @if (p.items.length > 0) {
               <label class="check"><input type="checkbox" id="s-tick-page" [checked]="allTicked(p)" (change)="tickPage(p, $any($event.target).checked)" />Tick every item of this page</label>
             }
-            <button type="button" id="s-delete-ticked" [disabled]="ticked().size === 0 || ticked().size > bulkMax" (click)="deleteTicked()">Delete the ticked items ({{ ticked().size }})</button>
-            <button type="button" id="s-delete-all" [disabled]="p.total > bulkMax" (click)="deleteAll()">Delete all {{ p.total }} results</button>
+            @if (mayChange()) {
+              <button type="button" id="s-change-ticked" [disabled]="ticked().size === 0 || ticked().size > bulkMax" (click)="bulkTicked('update')">Change the ticked items ({{ ticked().size }})</button>
+              <button type="button" id="s-change-all" [disabled]="p.total > bulkMax" (click)="bulkAll('update')">Change all {{ p.total }} results</button>
+            }
+            @if (mayDelete()) {
+              <button type="button" id="s-delete-ticked" [disabled]="ticked().size === 0 || ticked().size > bulkMax" (click)="deleteTicked()">Delete the ticked items ({{ ticked().size }})</button>
+              <button type="button" id="s-delete-all" [disabled]="p.total > bulkMax" (click)="deleteAll()">Delete all {{ p.total }} results</button>
+            }
             @if (p.total > bulkMax || ticked().size > bulkMax) {
               <span class="muted">At most {{ bulkMax.toLocaleString('en') }} items at a time{{ p.total > bulkMax ? ': add a condition' : '' }}.</span>
             }
@@ -246,7 +252,7 @@ const MAX_OFFSET = 10_000;
                   @for (c of p.columns; track c; let first = $first) {
                     @if (first) {
                       <th scope="row">
-                        @if (mayDelete()) {
+                        @if (mayDelete() || mayChange()) {
                           <input type="checkbox" class="tick" [attr.aria-label]="'Tick ' + (cell(c, item.cells[c]) || 'this item')" [checked]="ticked().has(item.id)" (change)="tick(item.id, $any($event.target).checked)" />
                         }
                         <a [routerLink]="applied().at ? ['/cis', item.id, 'at'] : ['/cis', item.id]" [queryParams]="applied().at ? { at: applied().at } : null">{{ cell(c, item.cells[c]) || 'Open the item' }}</a>
@@ -289,10 +295,12 @@ export class Search {
   private readonly rights = inject(Rights);
 
   protected readonly bulkMax = BULK_MAX;
-  /** The items ticked for a bulk delete, kept over the pages of one search. */
+  /** The items ticked for a bulk change or delete, kept over the pages of one search. */
   protected readonly ticked = signal<ReadonlySet<string>>(new Set());
   /** Tick boxes and the delete actions: for those who may delete items, on the items of today. */
   protected readonly mayDelete = computed(() => this.rights.can('delete') && !this.applied().at);
+  /** The change actions: for those who may change items, on the items of today (ADR 0060). */
+  protected readonly mayChange = computed(() => this.rights.can('update') && !this.applied().at);
 
   protected readonly maxOffset = MAX_OFFSET;
 
@@ -748,12 +756,22 @@ export class Search {
 
   /** The page "Delete items" with the ticked items. */
   protected deleteTicked(): void {
-    void this.router.navigate(['/bulk/delete'], { state: { [BULK_STATE]: { ids: [...this.ticked()] } } });
+    this.bulkTicked('delete');
   }
 
   /** The page "Delete items" with every result of the search. */
   protected deleteAll(): void {
-    void this.router.navigate(['/bulk/delete'], { state: { [BULK_STATE]: { query: this.applied() } } });
+    this.bulkAll('delete');
+  }
+
+  /** The page "Delete items" or "Change items" with the ticked items. */
+  protected bulkTicked(page: 'delete' | 'update'): void {
+    void this.router.navigate([`/bulk/${page}`], { state: { [BULK_STATE]: { ids: [...this.ticked()] } } });
+  }
+
+  /** The page "Delete items" or "Change items" with every result of the search. */
+  protected bulkAll(page: 'delete' | 'update'): void {
+    void this.router.navigate([`/bulk/${page}`], { state: { [BULK_STATE]: { query: this.applied() } } });
   }
 
   protected previous(p: SearchPage): number {

@@ -314,6 +314,13 @@ BULK_DELETE_PREVIEW = "select cmdb.delete_preview(%(ids)s::uuid[], %(query)s::js
 BULK_DELETE = (
     "select cmdb.bulk_delete(%(ids)s::uuid[], %(query)s::jsonb, %(expected_count)s::int, %(expected_token)s::text)"
 )
+# What changing a set of CIs will do, and the change itself: one statement, all or nothing, in the change set of the
+# request (migration 0069, ADR 0060).
+BULK_UPDATE_PREVIEW = "select cmdb.update_preview(%(ids)s::uuid[], %(query)s::jsonb, %(changes)s::jsonb)"
+BULK_UPDATE = (
+    "select cmdb.bulk_update(%(ids)s::uuid[], %(query)s::jsonb, %(changes)s::jsonb, %(expected_count)s::int, "
+    "%(expected_token)s::text)"
+)
 
 REL_COLUMNS = """
     jsonb_build_object('id', r.id, 'rel_type', t.code, 'source_id', r.source_ci_id, 'target_id', r.target_ci_id,

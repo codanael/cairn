@@ -48,6 +48,8 @@ export const routes: Routes = [
   { path: 'quality/rules/:code/edit', loadComponent: qualityEditor, canActivate: [qualityAdmins], title: 'Edit a data quality rule · Cairn' },
   // Delete many items at once, after a preview (roadmap 6.7, ADR 0060).
   { path: 'bulk/delete', loadComponent: () => import('./bulk-delete').then((m) => m.BulkDelete), canActivate: [writersOnly], title: 'Delete items · Cairn' },
+  // Change many items at once, after a preview (roadmap 6.7, ADR 0060).
+  { path: 'bulk/update', loadComponent: () => import('./bulk-update').then((m) => m.BulkUpdate), canActivate: [writersOnly], title: 'Change items · Cairn' },
   { path: 'deleted', loadComponent: () => import('./deleted-items').then((m) => m.DeletedItems), title: 'Deleted items · Cairn' },
   { path: 'import', loadComponent: () => import('./csv-import').then((m) => m.CsvImport), canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
   {

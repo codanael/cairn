@@ -719,6 +719,52 @@ export type BatchResult = {
 };
 
 /**
+ * BulkChanges
+ *
+ * The fields to change on every item. A key given is a change; a key left out does not change.
+ */
+export type BulkChanges = {
+    /**
+     * Attrs
+     *
+     * A merge patch of attributes: a key set to null empties the attribute. An item whose class does not define an attribute set here is refused
+     */
+    attrs?: {
+        [key: string]: JsonValue;
+    } | null;
+    /**
+     * Criticality
+     *
+     * The business criticality; null removes it
+     */
+    criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Lifecycle
+     *
+     * The new lifecycle state; the rules of the class apply
+     */
+    lifecycle?: string | null;
+    /**
+     * Organization Id
+     *
+     * Move the items to this active organization
+     */
+    organization_id?: string | null;
+    /**
+     * Os Model Id
+     *
+     * The operating system model; null removes it
+     */
+    os_model_id?: string | null;
+    /**
+     * Product Model Id
+     *
+     * The product model; null removes it
+     */
+    product_model_id?: string | null;
+};
+
+/**
  * BulkDeleteRequest
  *
  * The items to delete: a list of ids, or every result of a query. With `apply`, the count (and the token) of the
@@ -763,6 +809,174 @@ export type BulkDeleted = {
      * The items deleted, in one change set
      */
     deleted: number;
+};
+
+/**
+ * BulkFieldCount
+ */
+export type BulkFieldCount = {
+    /**
+     * Count
+     *
+     * The items whose value of this field changes
+     */
+    count: number;
+    /**
+     * Field
+     *
+     * `lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, or `attr:<code>`
+     */
+    field: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * BulkItemChange
+ */
+export type BulkItemChange = {
+    /**
+     * Changes
+     */
+    changes: Array<BulkValueChange>;
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * BulkLocks
+ */
+export type BulkLocks = {
+    /**
+     * Items
+     *
+     * Items that get the lock: a change by hand wins over the sources, so the next sync no longer changes these fields (ADR 0030)
+     */
+    items: number;
+    /**
+     * Sourced
+     *
+     * Of them, the items where a source gives one of these fields today
+     */
+    sourced: number;
+};
+
+/**
+ * BulkRefusal
+ *
+ * An item of the set that you may not change so: the whole call would be refused.
+ */
+export type BulkRefusal = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Reason
+     *
+     * Every reason, separated by `; `
+     */
+    reason: string;
+};
+
+/**
+ * BulkUpdateRequest
+ *
+ * The items to change (a list of ids, or every result of a query) and the change. With `apply`, the count (and
+ * the token) of the preview.
+ */
+export type BulkUpdateRequest = {
+    changes: BulkChanges;
+    /**
+     * Expected Count
+     *
+     * With `apply`: the `count` of the preview (required)
+     */
+    expected_count?: number | null;
+    /**
+     * Expected Token
+     *
+     * With `apply`: the `token` of the preview (optional)
+     */
+    expected_token?: string | null;
+    /**
+     * Ids
+     */
+    ids?: Array<string> | null;
+    /**
+     * Every live result of this query (without `at`), 2,000 at most
+     */
+    query?: SearchQuery | null;
+};
+
+/**
+ * BulkUpdated
+ */
+export type BulkUpdated = {
+    /**
+     * Change Set Id
+     *
+     * The change set: its reason is in the history of every item
+     */
+    change_set_id: number;
+    /**
+     * Unchanged
+     *
+     * The items that had these values already
+     */
+    unchanged: number;
+    /**
+     * Updated
+     *
+     * The items changed, in one change set
+     */
+    updated: number;
+};
+
+/**
+ * BulkValueChange
+ */
+export type BulkValueChange = {
+    /**
+     * Field
+     */
+    field: string;
+    /**
+     * From
+     *
+     * The value now, as people read it; null: empty
+     */
+    from: string | null;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * To
+     *
+     * The new value; null: empty
+     */
+    to: string | null;
 };
 
 /**
@@ -11164,6 +11378,79 @@ export type UniquenessRuleIn = {
 };
 
 /**
+ * UpdatePreview
+ *
+ * What changing a set of items will do. Nothing is written.
+ */
+export type UpdatePreview = {
+    /**
+     * Changed Count
+     *
+     * The items whose values change
+     */
+    changed_count: number;
+    /**
+     * Classes
+     */
+    classes: Array<DeleteClassCount>;
+    /**
+     * Count
+     *
+     * The items of the set: live items you may read
+     */
+    count: number;
+    /**
+     * Fields
+     *
+     * The fields that change, with the number of items
+     */
+    fields: Array<BulkFieldCount>;
+    /**
+     * Items
+     *
+     * The first 50 items that change, by name, from what to what
+     */
+    items: Array<BulkItemChange>;
+    locks: BulkLocks;
+    /**
+     * Missing
+     *
+     * The first 50 of them
+     */
+    missing: Array<string>;
+    /**
+     * Missing Count
+     *
+     * Ids asked that are not live items you may read (deleted, unknown)
+     */
+    missing_count: number;
+    /**
+     * Refused
+     *
+     * The first 50 of them, by name, with the reasons
+     */
+    refused: Array<BulkRefusal>;
+    /**
+     * Refused Count
+     *
+     * Items you may not change so: while there is one, the change is refused
+     */
+    refused_count: number;
+    /**
+     * Token
+     *
+     * Names this set of items: send it back with `apply` to change this very set
+     */
+    token: string;
+    /**
+     * Unchanged Count
+     *
+     * The items that have these values already: they are not written
+     */
+    unchanged_count: number;
+};
+
+/**
  * UploadedList
  */
 export type UploadedList = {
@@ -12063,6 +12350,80 @@ export type BulkDeleteCisResponses = {
 };
 
 export type BulkDeleteCisResponse = BulkDeleteCisResponses[keyof BulkDeleteCisResponses];
+
+export type BulkUpdateCisData = {
+    body: BulkUpdateRequest;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Apply
+         *
+         * Change the items. Without it, only say what would happen
+         */
+        apply?: boolean;
+    };
+    url: '/bulk/cis/update';
+};
+
+export type BulkUpdateCisErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * With `apply`: you may not change one of the items (the preview names them); nothing is changed
+     */
+    403: unknown;
+    /**
+     * With `apply`: the set changed since the preview (another count or token): preview again. Or: An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it
+     */
+    409: unknown;
+    /**
+     * Not one of `ids` or `query`, a query that is not valid or finds more than 2,000 items, a value no item can take, or (with `apply`) no reason, no `expected_count`, or an item that cannot take a value (the preview names them)
+     */
+    422: unknown;
+    /**
+     * The preview takes too long: add a class or a condition
+     */
+    503: unknown;
+};
+
+export type BulkUpdateCisResponses = {
+    /**
+     * Response Bulk Update Cis
+     *
+     * Successful Response
+     */
+    200: UpdatePreview | BulkUpdated;
+};
+
+export type BulkUpdateCisResponse = BulkUpdateCisResponses[keyof BulkUpdateCisResponses];
 
 export type CatalogHistoryData = {
     body?: never;

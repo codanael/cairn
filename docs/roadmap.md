@@ -399,6 +399,13 @@ owner organization is a filter and a grouping field.
   preview). Screens: tick boxes and "Delete" actions on the search page,
   the page "Delete items" in three steps, and the preview in the delete
   of the item page.
+  Part 2 done in migration 0069 (same ADR): the bulk modify
+  (`POST /bulk/cis/update`: lifecycle, organization, criticality, product
+  models and attributes; a preview with the old and new values, the items
+  refused and why, and the number of items that get the lock against the
+  sources; then one change set with a required reason, all or nothing,
+  409 when the items changed). Screens: "Change" actions on the search
+  page and the page "Change items" in three steps.
 
 ### Phase 7: collaboration and notifications
 
