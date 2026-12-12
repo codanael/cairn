@@ -13,7 +13,8 @@ import type { ExportCisData, ExportCisErrors, ExportCisResponses } from '../type
  * `organization` (a path from the first organization you see), `product_model` and `os_model`
  * (`manufacturer/model[/version]`) and `identifier:<kind>` (values joined by `; `) are written as the CSV import
  * reads them. Every role that reads may export; the log of API calls keeps who exported and when (not the content).
- * At most 2 exports run at once in one API process.
+ * At most 2 exports run at once in one API process. With `at` in the query, the items as they were at that time
+ * (ADR 0057); the file name then carries that date.
  */
 export const exportCis = <ThrowOnError extends boolean = false>(options: Options<ExportCisData, ThrowOnError>): RequestResult<ExportCisResponses, ExportCisErrors, ThrowOnError> => (options.client ?? client).post<ExportCisResponses, ExportCisErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

@@ -1,4 +1,5 @@
 import { Condition, FieldTest, FilterField, LinkCount, LinkTest, Metamodel, SearchQuery, SortKey } from './api';
+import { atDate } from './at-time';
 
 // The search screen (roadmap 6.1, design section 2.9): the form as a tree of nodes, the query JSON of the filter engine
 // (design section 2.1) built from it and read back, the query in the address of the page, and the sentence that reads
@@ -56,6 +57,8 @@ export interface SearchState {
   cls: string;
   text: string;
   includeObsolete: boolean;
+  /** The `at` of the query (ADR 0057): the CMDB as it was at that time; empty for now. */
+  at: string;
   root: GroupNode;
   columns: string[] | null;
   sort: SortKey[] | null;
@@ -96,7 +99,7 @@ export function newContact(role = ''): ContactNode {
 }
 
 export function emptyState(): SearchState {
-  return { cls: '', text: '', includeObsolete: false, root: newGroup(), columns: null, sort: null };
+  return { cls: '', text: '', includeObsolete: false, at: '', root: newGroup(), columns: null, sort: null };
 }
 
 // --- From the form to the query --------------------------------------------------------------------------------------
@@ -126,6 +129,9 @@ export function toQuery(state: SearchState, places?: Places): SearchQuery {
   }
   if (state.includeObsolete) {
     query.include_obsolete = true;
+  }
+  if (state.at) {
+    query.at = state.at;
   }
   return query;
 }
@@ -229,6 +235,7 @@ export function fromQuery(query: SearchQuery): SearchState {
     cls: query.class ?? '',
     text: query.text ?? '',
     includeObsolete: query.include_obsolete === true,
+    at: query.at ?? '',
     root: topGroup(query.where ?? null),
     columns: query.columns ? [...query.columns] : null,
     sort: query.sort ? query.sort.map((s) => ({ field: s.field, dir: s.dir ?? 'asc' })) : null,
@@ -348,6 +355,7 @@ function isQuery(v: unknown): v is SearchQuery {
     optional(v['class'], isString) &&
     optional(v['text'], isString) &&
     (v['include_obsolete'] === undefined || isBool(v['include_obsolete'])) &&
+    optional(v['at'], (a) => isString(a) && (a as string).length <= 40) &&
     optional(v['columns'], (c) => Array.isArray(c) && c.every(isString)) &&
     optional(v['sort'], (s) => Array.isArray(s) && s.every(sortKey)) &&
     optional(v['where'], (w) => isCondition(w, 0, budget))
@@ -448,8 +456,8 @@ function filled(v: unknown): boolean {
 export interface PlacedError {
   /** The key of the node it is about, or null for the whole query. */
   key: number | null;
-  /** `class`, `text`, `columns` or `sort` for an error on these keys of the query; else null. */
-  top: 'class' | 'text' | 'columns' | 'sort' | null;
+  /** `class`, `text`, `at`, `columns` or `sort` for an error on these keys of the query; else null. */
+  top: 'class' | 'text' | 'at' | 'columns' | 'sort' | null;
   message: string;
 }
 
@@ -474,7 +482,7 @@ export function placeError(error: string, places: Places): PlacedError {
     return { key: places.get(best) ?? null, top: null, message: sentenceCase(text) };
   }
   const head = /^[a-z_]+/.exec(place)?.[0] ?? '';
-  const top = head === 'class' || head === 'text' || head === 'columns' || head === 'sort' ? head : null;
+  const top = head === 'class' || head === 'text' || head === 'at' || head === 'columns' || head === 'sort' ? head : null;
   return { key: null, top, message: sentenceCase(top ? text : error) };
 }
 
@@ -656,7 +664,20 @@ export function sentence(state: SearchState, names: Names): string {
   if (state.includeObsolete) {
     out += ', retired and disposed items included';
   }
+  if (state.at) {
+    out += `, as they were on ${asOfWords(state.at)}`;
+  }
   return `${out}.`;
+}
+
+/** The time of an `at` in words, in local time: "2026-06-01 08:00"; the text itself when it cannot be read. */
+export function asOfWords(at: string): string {
+  const t = atDate(at);
+  if (t === null) {
+    return at;
+  }
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())} ${two(t.getHours())}:${two(t.getMinutes())}`;
 }
 
 /** The conditions of a group in plain words, without the class: "Lifecycle is Active and someone has the role Owner". */

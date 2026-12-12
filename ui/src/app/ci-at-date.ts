@@ -4,27 +4,11 @@ import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { CiState } from './api';
 import { ApiError, ApiService } from './api.service';
+import { atOfInput, localInput } from './at-time';
 import { CiStateApi } from './ci-state-api';
 import { AttributeRow, RelationshipGroup, attributeRows, criticalityText, errorText, groupRelationships, modelText, words } from './format';
 
-/** The value of a `datetime-local` field (local time, to the second) for a time; empty for an unreadable one. */
-export function localInput(iso: string): string {
-  const t = new Date(iso);
-  if (Number.isNaN(t.getTime())) {
-    return '';
-  }
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}T${two(t.getHours())}:${two(t.getMinutes())}:${two(t.getSeconds())}`;
-}
-
-/** The `at` of the address for the value of a `datetime-local` field (local time): ISO 8601 in UTC; null for now. */
-export function atOfInput(value: string): string | null {
-  if (!value) {
-    return null;
-  }
-  const t = new Date(value);
-  return Number.isNaN(t.getTime()) ? null : t.toISOString();
-}
+export { atOfInput, localInput };
 
 /** Why the item cannot be shown at that date, in words. */
 export function stateErrorText(status: number | null): string {

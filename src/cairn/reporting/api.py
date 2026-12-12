@@ -442,6 +442,8 @@ _TEST_FINDS_DESCRIPTION = (
 def _scope_document(scope: SearchQuery) -> dict[str, JsonValue]:
     if scope.columns is not None or scope.sort is not None:
         raise ValueError("the scope of a rule has no columns and no sort order")
+    if scope.at is not None:
+        raise ValueError("the scope of a rule checks the items of today: it has no date (at)")
     return scope.document()
 
 

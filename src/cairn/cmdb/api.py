@@ -3514,7 +3514,9 @@ def _search_limit(request: Request) -> store.TimeLimit:
 @router.post("/search/cis", operation_id="search_cis", responses=_SEARCH_ERRORS, openapi_extra=dict(READ_ONLY_POST))
 async def search_cis(body: SearchRequest, request: Request) -> SearchPage:
     """A page of the live items that match a query, with the columns it names and the total, among the items you may
-    read (ADR 0052). A read: every role may call it, and it is not in the log of API calls."""
+    read (ADR 0052). With `at` in the query, the items as they were at that time, read from history (ADR 0057): you
+    see an item at that time only when it belonged then to an organization you may read. A read: every role may call
+    it, and it is not in the log of API calls."""
     params = {"query": _query_param(body.query), "limit": body.limit, "offset": body.offset}
     async with store.session(request, time_limit=_search_limit(request)) as s:
         row = await s.fetch("search cis", store.SEARCH_CIS, params)
@@ -3607,6 +3609,19 @@ def _export_slots(request: Request) -> export.ExportSlots:
     return slots
 
 
+def _export_day(at: str | None) -> date:
+    """The day in the name of an export file: the day of `at` in UTC for a past time, else today. A time in year 1
+    ahead of UTC (`0001-01-01T00:00+01:00`) lies before the first day a date can hold: that first day."""
+    now = datetime.now(UTC)
+    then = query_format.at_time(at) if at is not None else now
+    if then >= now:
+        return now.date()
+    try:
+        return then.astimezone(UTC).date()
+    except OverflowError:
+        return date.min
+
+
 @router.post(
     "/exports/cis",
     operation_id="export_cis",
@@ -3647,10 +3662,11 @@ async def export_cis(
     `organization` (a path from the first organization you see), `product_model` and `os_model`
     (`manufacturer/model[/version]`) and `identifier:<kind>` (values joined by `; `) are written as the CSV import
     reads them. Every role that reads may export; the log of API calls keeps who exported and when (not the content).
-    At most 2 exports run at once in one API process."""
+    At most 2 exports run at once in one API process. With `at` in the query, the items as they were at that time
+    (ADR 0057); the file name then carries that date."""
     options = export_options(file_format, separator, headers, raw)
     params = {"query": _query_param(body.query), "max": EXPORT_MAX_ROWS}
-    name = export.file_name(body.query.class_, file_format, datetime.now(UTC).date())
+    name = export.file_name(body.query.class_, file_format, _export_day(body.query.at))
     return await export_file(request, "export cis", store.SEARCH_ROWS, params, options, name)
 
 

@@ -486,3 +486,8 @@ the periods when the item belonged to one of their organizations.
 Contacts, software, exposures, claims, impact, the location path and
 `last_seen_at` are not kept by date. Names of classes, organizations and
 product models are those of today.
+
+A search or an export may be asked as of a past time (the key `at` of a
+query, migration 0065): the engine reads the versions valid then, with
+their relationships and identifiers of that time. Contact tests and
+`last_seen_at` are refused at a date.
