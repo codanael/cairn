@@ -47,10 +47,13 @@ NEW_USERS = {
     "hm-imo": User("sub-hm-imo", "hm-imo", "Imo Home", ("importer",)),
     "hm-ada": User("sub-hm-ada", "hm-ada", "Ada Home", ("admin",)),
 }
-# The blocks of each profile (UX plan section 5.1, the part of step U5), in their order.
+# The blocks of each profile (UX plan section 5.1; the Security blocks come from step U6), in their order.
 BLOCKS = {
     "hm-pia": ["My items", "Starred searches", "Starred dashboards"],
-    "hm-ros": ["Starred dashboards", "My items", "Starred searches"],
+    "hm-ros": [
+        *("Vulnerabilities", "Business services at risk", "Open exposures over time"),
+        *("Starred dashboards", "My items", "Starred searches"),
+    ],
     "hm-ivo": ["Starred dashboards", "My items", "Data quality by organization", "Starred searches"],
     "hm-imo": ["Data quality by organization", "My items", "Starred searches", "Starred dashboards"],
     "hm-ada": ["Data quality by organization", "My items", "Starred searches", "Starred dashboards"],
