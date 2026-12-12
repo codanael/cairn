@@ -206,3 +206,37 @@ def test_e2e_open_mode_keeps_the_full_navigation_and_has_no_switch(browser: Brow
     finally:
         context.close()
     assert outside == [], f"the UI tried to reach other hosts: {outside}"
+
+
+def test_e2e_the_switch_works_from_the_keyboard_and_in_the_narrow_overlay(page: Page, base_url: str) -> None:
+    _signed_in(page, base_url, "nb-pia")
+    switch = _switch(page)
+    # The switch comes after the last link and before the top bar, and Space turns it on and off.
+    _nav(page).get_by_role("link", name="Import", exact=True).focus()  # the last link of the navigation for nb-pia
+    page.keyboard.press("Tab")
+    expect(switch).to_be_focused()
+    box = switch.bounding_box()
+    assert box is not None and box["width"] >= 24 and box["height"] >= 24, box  # WCAG 2.5.8
+    page.keyboard.press("Space")
+    expect(switch).to_have_attribute("aria-checked", "true")
+    expect(_nav(page).get_by_role("link", name="Jobs", exact=True)).to_be_visible()
+    expect(switch).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(switch).to_have_attribute("aria-checked", "false")
+    expect(_nav(page).get_by_role("link", name="Jobs", exact=True)).to_have_count(0)
+    expect(switch).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("banner").get_by_role("button", name="Navigation")).to_be_focused()
+    # In the overlay of a narrow window the switch is there too; Tab after it closes the overlay.
+    page.set_viewport_size({"width": 900, "height": 800})
+    button = page.get_by_role("banner").get_by_role("button", name="Navigation")
+    expect(_nav(page)).to_be_hidden()
+    button.click()
+    expect(switch).to_be_visible()
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "true")
+    expect(_nav(page)).to_be_visible()
+    switch.focus()
+    page.keyboard.press("Tab")
+    expect(_nav(page)).to_be_hidden()
+    expect(button).to_be_focused()

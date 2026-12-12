@@ -73,7 +73,7 @@ interface Shown {
     .c-sidenav__mark { width: 22px; height: 22px; fill: var(--accent); }
     .c-sidenav__body { flex: 1; overflow-y: auto; padding: var(--space-2) var(--space-2) var(--space-4); }
     .c-sidenav__foot { flex: none; padding: var(--space-2) var(--space-4); border-top: var(--stroke-1) solid var(--border); }
-    .c-switch-row, .c-switch-row:hover { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0; background: none; border: 0; color: var(--text); }
+    .c-switch-row, .c-switch-row:hover { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-sm); padding: 0; background: none; border: 0; color: var(--text); }
     .c-switch { position: relative; flex: none; width: 32px; height: 18px; border: var(--stroke-1) solid var(--border-control); border-radius: var(--radius-full); background: var(--bg-hover); }
     .c-switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: var(--radius-full); background: var(--border-control-hover); transition: transform var(--duration-base) var(--ease-standard); }
     [aria-checked='true'] > .c-switch { background: var(--accent); border-color: var(--accent); }
