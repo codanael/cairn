@@ -220,8 +220,8 @@ begin
 end $$;
 
 -- Change a dashboard: p_changes holds the keys to change (name, description, widgets, visibility, organization_id).
--- Null when the caller may not open it; `{"stale": true}` when p_row_version is given and the dashboard changed since;
--- CMD03 when the caller is not its owner or an administrator (the trigger checks it again, and the rest).
+-- Null when the caller may not open it; `{"stale": true}` when p_row_version is given and the dashboard changed since
+-- (also by a change that commits while this one runs: the update itself checks the row_version again); CMD03 when the caller is not its owner or an administrator (the trigger checks it again, and the rest).
 create function reporting.update_dashboard(p_code text, p_me text, p_changes jsonb, p_row_version int)
 returns jsonb language plpgsql as $$
 declare
@@ -251,7 +251,11 @@ begin
         widgets = case when p_changes ? 'widgets' then p_changes -> 'widgets' else x.widgets end,
         visibility = v_visibility,
         org_id = v_org
-    where x.id = d.id;
+    where x.id = d.id and (p_row_version is null or x.row_version = p_row_version);
+    -- A change that committed after the check above (the update waits for it, then reads the row again): stale.
+    if not found and p_row_version is not null then
+        return jsonb_build_object('stale', true);
+    end if;
     return reporting.dashboard_get(p_code, p_me);
 end $$;
 

@@ -15,6 +15,8 @@
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
 import json
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -28,6 +30,7 @@ if not in_project_image():
 
 import psycopg
 
+from cairn import migrate
 from cairn.app import create_app
 from cairn.config import Settings
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, oidc, run
@@ -413,3 +416,97 @@ def test_only_the_calls_of_the_editor_carry_the_mark_own_dashboard() -> None:
     }
     assert in_spec == expected
     assert not is_own_dashboard(None) and not is_own_dashboard(object())
+
+
+# --- Review of step 12: the migration on stars that exist, and two changes at the same time --------------------------
+
+
+@pytest.fixture
+def before_0067(postgres: Postgres, tmp_path: Path) -> str:
+    """A database migrated up to 0066 only: the stars of saved searches before this step."""
+    name = f"dashedit_old_{time.monotonic_ns()}"
+    base = f"postgresql://?host={postgres.socket_dir}"
+    with psycopg.connect(f"{base}&dbname=postgres", autocommit=True) as conn:
+        conn.execute(f'create database "{name}"'.encode())
+    for version, path in migrate.discover():
+        if version < "0067":
+            (tmp_path / path.name).symlink_to(path)
+    url = f"{base}&dbname={name}"
+    assert migrate.migrate(url, tmp_path)[-1] == "0066"
+    return url
+
+
+def test_the_migration_keeps_the_stars_of_saved_searches_and_they_still_work(before_0067: str) -> None:
+    """Migration 0067 replaces the primary key of `reporting.favourite` on a table that has rows: the stars stay, each
+    gets an id, and reporting.set_favourite (unchanged) still adds a star once and puts a new one last."""
+    with psycopg.connect(before_0067) as conn:  # sign-in off: the stars of everybody (owner '')
+        conn.execute(b"select cmdb.begin_change('admin', 'before 0067')")
+        for name in ("Apps one", "Apps two", "Apps three"):
+            conn.execute(b"select reporting.save_query(%s, null, '{\"v\": 1}'::jsonb, 'private', null)", (name,))
+        conn.execute(b"select reporting.set_favourite('apps-two', null, true)")
+        conn.execute(b"select reporting.set_favourite('apps-one', null, true)")
+    assert "0067" in migrate.migrate(before_0067)
+    with psycopg.connect(before_0067) as conn:
+        rows = conn.execute(
+            b"select q.code, f.kind, f.position, f.id is not null, f.dashboard_id from reporting.favourite f "
+            b"join reporting.saved_query q on q.id = f.query_id order by f.position"
+        ).fetchall()
+        assert rows == [("apps-two", "query", 1, True, None), ("apps-one", "query", 2, True, None)]
+        conn.execute(b"select cmdb.begin_change('admin', 'after 0067')")
+        assert conn.execute(b"select reporting.set_favourite('apps-one', null, true)").fetchone() == (True,)
+        assert conn.execute(b"select reporting.set_favourite('apps-three', null, true)").fetchone() == (True,)
+        assert conn.execute(b"select reporting.set_dashboard_favourite('overview', null, true)").fetchone() == (True,)
+        assert conn.execute(b"select reporting.set_dashboard_favourite('overview', null, true)").fetchone() == (True,)
+        listed = conn.execute(b"select reporting.saved_queries_json(null, true, 10, 0)").fetchone()
+        assert listed is not None
+        assert [x["code"] for x in listed[0]["items"]] == ["apps-two", "apps-one", "apps-three"]
+        assert conn.execute(
+            b"select kind, count(*) from reporting.favourite group by kind order by kind"
+        ).fetchall() == [
+            ("dashboard", 1),
+            ("query", 3),
+        ]
+
+
+def _wait_until_blocked(url: str, pid: int) -> bool:
+    """True when backend `pid` waits for a lock (within 5 s)."""
+    with psycopg.connect(url, autocommit=True) as watch:
+        for _ in range(100):
+            row = watch.execute(b"select wait_event_type from pg_stat_activity where pid = %s", (pid,)).fetchone()
+            if row is not None and row[0] == "Lock":
+                return True
+            time.sleep(0.05)
+    return False
+
+
+def test_two_changes_from_the_same_row_version_at_the_same_time_give_one_stale(database: str) -> None:
+    """Two editors read row_version 1 and save at the same time: the second waits for the first, then is refused as
+    stale (409), and the first change stays. Without the check in the update itself, the second would overwrite it."""
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('admin', 'made')")
+        conn.execute(b"select reporting.save_dashboard('Board', null, '[]'::jsonb, 'private', null, null)")
+    answers: list[object] = []
+    with psycopg.connect(database) as one, psycopg.connect(database) as two:
+        one.execute(b"select cmdb.begin_change('admin', 'first')")
+        first = one.execute(b"select reporting.update_dashboard('board', null, '{\"name\": \"One\"}'::jsonb, 1)")
+        assert as_dict((first.fetchone() or [None])[0])["row_version"] == 2
+        two.execute(b"select cmdb.begin_change('admin', 'second')")
+        pid = two.info.backend_pid
+
+        def second() -> None:
+            row = two.execute(
+                b"select reporting.update_dashboard('board', null, '{\"name\": \"Two\"}'::jsonb, 1)"
+            ).fetchone()
+            answers.append(None if row is None else row[0])
+            two.commit()
+
+        worker = threading.Thread(target=second)
+        worker.start()
+        blocked = _wait_until_blocked(database, pid)
+        one.commit()
+        worker.join(10)
+        assert not worker.is_alive()
+        assert blocked, "the second change did not wait for the first"
+    assert answers == [{"stale": True}]
+    assert scalar(database, "select name from reporting.dashboard where code = 'board'") == "One"
+    assert count(database, "select row_version from reporting.dashboard where code = 'board'") == 2
