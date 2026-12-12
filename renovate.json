@@ -11,6 +11,7 @@
   "automerge": true,
   "platformAutomerge": true,
   "automergeType": "pr",
+  "rebaseWhen": "conflicted",
   "labels": ["dependencies"],
   "ignorePaths": [
     "**/node_modules/**",

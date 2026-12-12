@@ -1,44 +1,110 @@
 # The CVE check (ADR 0056). Thin wrapper: all logic is in ci/cve-scan, so the same check runs anywhere.
-# It runs on every change, and every day on main: a new CVE in a dependency turns main red without any change.
+# It runs when what it scans changes (the paths below), and every day on main: a new CVE in a dependency turns main
+# red without any change. A pull request that changes none of these paths still gets the required `cve` check, but
+# the scan steps are skipped: the check passes in a few seconds.
 name: cve
 
 on:
   pull_request:
   push:
     branches: [main]
+    # Keep this list and CVE_PATHS below the same (tests/test_ci_workflows.py).
+    paths:
+      - uv.lock
+      - pyproject.toml
+      - "**/requirements*.txt"
+      - ui/package.json
+      - ui/package-lock.json
+      - deploy/Dockerfile
+      - deploy/targets/**
+      - ci/cve-scan
+      - ci/cve_gate.py
+      - ci/cve-exceptions.toml
+      - .github/workflows/cve.yml
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
+
+# A new push to a pull request cancels the scan of the older commit. On main, a waiting run is replaced by a newer one.
+concurrency:
+  group: cve-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   cve:
     runs-on: [self-hosted, linux, x64, docker]
     timeout-minutes: 30
+    env:
+      CVE_PATHS: |
+        uv.lock
+        pyproject.toml
+        **/requirements*.txt
+        ui/package.json
+        ui/package-lock.json
+        deploy/Dockerfile
+        deploy/targets/**
+        ci/cve-scan
+        ci/cve_gate.py
+        ci/cve-exceptions.toml
+        .github/workflows/cve.yml
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # Pull request only: scan when it changes one of CVE_PATHS. Else the next steps are skipped and the check passes.
+      - id: changes
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        with:
+          script: |
+            if (context.eventName !== 'pull_request') {
+              core.setOutput('scan', 'true')
+              return
+            }
+            const toRegExp = (glob) => new RegExp('^' + glob
+              .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+              .replace(/\*\*\//g, '\u0000')
+              .replace(/\*\*/g, '\u0001')
+              .replace(/\*/g, '[^/]*')
+              .replace(/\u0000/g, '(?:.*/)?')
+              .replace(/\u0001/g, '.*') + '$')
+            const patterns = process.env.CVE_PATHS.split('\n').map((p) => p.trim()).filter(Boolean).map(toRegExp)
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...context.repo,
+              pull_number: context.payload.pull_request.number,
+              per_page: 100,
+            })
+            const hits = files
+              .flatMap((f) => [f.filename, f.previous_filename])
+              .filter((name) => name && patterns.some((re) => re.test(name)))
+            core.info(hits.length ? `Scan: ${hits.join(', ')}` : 'No scanned file changed: the scan is skipped.')
+            core.setOutput('scan', hits.length ? 'true' : 'false')
+      - if: steps.changes.outputs.scan == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
-      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+      - if: steps.changes.outputs.scan == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
           script: |
             for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL', 'ACTIONS_CACHE_SERVICE_V2']) {
               if (process.env[name]) core.exportVariable(name, process.env[name])
             }
       # The Trivy databases (~5 min to download): one cache a day, and Trivy still updates them when they are stale.
-      - id: day
+      - if: steps.changes.outputs.scan == 'true'
+        id: day
         run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - if: steps.changes.outputs.scan == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
             ~/.cache/cairn-trivy/db
             ~/.cache/cairn-trivy/java-db
           key: trivy-db-${{ steps.day.outputs.day }}
           restore-keys: trivy-db-
-      - run: ci/cve-scan
+      - if: steps.changes.outputs.scan == 'true'
+        run: ci/cve-scan
         env:
           # Internal mirrors (repository variables), when the runner cannot reach the public ones.
           CAIRN_TRIVY_IMAGE: ${{ vars.CAIRN_TRIVY_IMAGE }}

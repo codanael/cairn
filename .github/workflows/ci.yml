@@ -9,6 +9,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the older commit: only the newest commit counts.
+# On main, runs are not cancelled once started, but a waiting run is replaced by a newer one (the newer commit
+# holds the older one): a burst of merges is checked once, at its last commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: [self-hosted, linux, x64, docker]
