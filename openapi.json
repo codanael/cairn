@@ -4184,7 +4184,7 @@
       },
       "ContactTest": {
         "additionalProperties": false,
-        "description": "True when a person or a team has a role on the item: `{\"contact\": \"owner\", \"party\": \"<id>\"}`.",
+        "description": "True when a person or a team has a role on the item: `{\"contact\": \"owner\", \"party\": \"<id>\"}`. With `\"party\":\n\"me\"`: the signed-in person or one of their teams (nothing for a caller who is no person of Cairn).",
         "properties": {
           "contact": {
             "description": "The code of a contact role (`owner`, `support_team`...)",
@@ -4213,10 +4213,14 @@
                 "type": "string"
               },
               {
+                "const": "me",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "The person or team; without it, any contact",
+            "description": "The person or team; `me`: the signed-in person and their teams; without it, any contact",
             "title": "Party"
           }
         },
@@ -9942,7 +9946,7 @@
         "type": "object"
       },
       "Me": {
-        "description": "The caller, as the token says.",
+        "description": "The caller, as the token says, and the person of Cairn they are.",
         "properties": {
           "auth_mode": {
             "description": "`oidc`: signed in with a token; `open`: sign-in is off",
@@ -9963,6 +9967,19 @@
               }
             ],
             "title": "Name"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The active person whose Keycloak subject is the caller's (the person `me` names in a contact test of a search). Null with sign-in off, for a machine client, for a caller with no role, when no person has this subject, or when the database does not answer in time",
+            "title": "Person Id"
           },
           "preferred_username": {
             "anyOf": [
@@ -31146,7 +31163,7 @@
     },
     "/me": {
       "get": {
-        "description": "Who the caller is and their roles. Needs no role: `roles` is empty for a user without access.",
+        "description": "Who the caller is, their roles, and the person of Cairn they are. Needs no role: `roles` is empty for a user\nwithout access.",
         "operationId": "me",
         "responses": {
           "200": {

@@ -179,11 +179,15 @@ class LinkTest(BaseModel):
 
 
 class ContactTest(BaseModel):
-    """True when a person or a team has a role on the item: `{"contact": "owner", "party": "<id>"}`."""
+    """True when a person or a team has a role on the item: `{"contact": "owner", "party": "<id>"}`. With `"party":
+    "me"`: the signed-in person or one of their teams (nothing for a caller who is no person of Cairn)."""
 
     model_config = ConfigDict(extra="forbid")
     contact: Code = Field(description="The code of a contact role (`owner`, `support_team`...)")
-    party: uuid.UUID | None = Field(default=None, description="The person or team; without it, any contact")
+    party: uuid.UUID | Literal["me"] | None = Field(
+        default=None,
+        description="The person or team; `me`: the signed-in person and their teams; without it, any contact",
+    )
     members: StrictBool | None = Field(
         default=None, description="With a team as `party`: a person of the team who has the role matches too"
     )

@@ -8,7 +8,8 @@ import type { MeData, MeErrors, MeResponses } from '../types.gen';
 /**
  * Me
  *
- * Who the caller is and their roles. Needs no role: `roles` is empty for a user without access.
+ * Who the caller is, their roles, and the person of Cairn they are. Needs no role: `roles` is empty for a user
+ * without access.
  */
 export const me = <ThrowOnError extends boolean = false>(options?: Options<MeData, ThrowOnError>): RequestResult<MeResponses, MeErrors, ThrowOnError> => (options?.client ?? client).get<MeResponses, MeErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

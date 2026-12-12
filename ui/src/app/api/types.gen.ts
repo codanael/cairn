@@ -2486,7 +2486,8 @@ export type ContactRole = {
 /**
  * ContactTest
  *
- * True when a person or a team has a role on the item: `{"contact": "owner", "party": "<id>"}`.
+ * True when a person or a team has a role on the item: `{"contact": "owner", "party": "<id>"}`. With `"party":
+ * "me"`: the signed-in person or one of their teams (nothing for a caller who is no person of Cairn).
  */
 export type ContactTest = {
     /**
@@ -2504,9 +2505,9 @@ export type ContactTest = {
     /**
      * Party
      *
-     * The person or team; without it, any contact
+     * The person or team; `me`: the signed-in person and their teams; without it, any contact
      */
-    party?: string | null;
+    party?: string | 'me' | null;
 };
 
 /**
@@ -6012,7 +6013,7 @@ export type MappingRow = {
 /**
  * Me
  *
- * The caller, as the token says.
+ * The caller, as the token says, and the person of Cairn they are.
  */
 export type Me = {
     /**
@@ -6025,6 +6026,12 @@ export type Me = {
      * Name
      */
     name: string | null;
+    /**
+     * Person Id
+     *
+     * The active person whose Keycloak subject is the caller's (the person `me` names in a contact test of a search). Null with sign-in off, for a machine client, for a caller with no role, when no person has this subject, or when the database does not answer in time
+     */
+    person_id?: string | null;
     /**
      * Preferred Username
      */

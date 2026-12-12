@@ -1,4 +1,4 @@
-import { Auth } from './auth';
+import { Auth, HOME_PAGE } from './auth';
 import { AREA_ROUTE, hasArea, isSetUpRoute } from './admin-items';
 import { mayReadApiLog } from './api-log-access';
 import { Profile } from './profile';
@@ -109,10 +109,11 @@ export function workLinks(
 }
 
 /**
- * Routes that no link of the work navigation stands for: the sign-in pages, "Page not found", and the index page of
- * the Administration area (the link "Administration" at the bottom of the navigation opens it).
+ * Routes that no link of the work navigation stands for: the sign-in pages, "Page not found", the index page of the
+ * Administration area (the link "Administration" at the bottom of the navigation opens it), and Home (its own link at
+ * the top of the navigation, for a person who signed in: `ui/side-nav.ts`).
  */
-export const NOT_IN_NAV: readonly string[] = ['signed-in', 'signed-out', '**', AREA_ROUTE];
+export const NOT_IN_NAV: readonly string[] = ['signed-in', 'signed-out', '**', AREA_ROUTE, HOME_PAGE];
 
 function under(path: string, route: string): boolean {
   return path === route || path.startsWith(route + '/');

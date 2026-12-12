@@ -1,0 +1,51 @@
+# "Me" as a person, and Home
+
+## Why
+
+Steps U4 and U5 of the UX plan. Every person lands on the full item list,
+"all 4,812 items", and Cairn cannot name "my items": it does not know which
+person of the party module the signed-in user is. The owner decided
+(UX plan, question 4) that the role decides Home in this version; a person
+adds to it by starring dashboards and saved searches; there is no page
+editor ([ADR 0064](../../../docs/adr/0064-views-by-role.md)).
+
+## What changes
+
+- `GET /me` gives `person_id`: the active person whose Keycloak subject is
+  the caller's (the rule of the grants). Null with sign-in off, for a
+  machine client, for a user with no role, when no person has this
+  subject, or when the database does not answer within 1 second (`/me`
+  must still answer, so the UI can finish the sign-in). The route moves
+  from the auth module to the party module (`me_router`), because it reads
+  party data; its address, operation id and dependency (`sign_in`, no
+  role) stay.
+- Migration 0072: `rights.set_caller` sets the caller's person and teams
+  (`cairn.parties`) for every signed-in caller, not only with read
+  isolation on. The value `me` in a contact test of the filter engine:
+  `{"contact": "owner", "party": "me"}` is true when the caller's person
+  or one of their teams has the role. A caller with no person finds
+  nothing (an empty answer). `members` with `me` is refused (422).
+- Migration 0073: the shared search "My items" (owner, business owner,
+  technical owner or support team is `me`), shared with everyone and
+  owned by Cairn, as the dashboard "Overview". Its own file, so it can be
+  left out.
+- UI: the page `/home`, loaded on first use (its own chunk of 9.8 kB). A
+  person with a role who signs in on the start page lands on Home; a
+  sign-in that started on another page goes back there. Sign-in off: the
+  item list stays the start page. A link "Home" at the top of the work
+  navigation for a person who signed in.
+- Home has the blocks of the profile (`ui/src/app/home-blocks.ts`):
+  starred dashboards ("Overview" when none is starred), starred searches
+  ("My items" first for a person who signed in, and why it finds nothing when the sign-in is linked
+  to no person), data quality by organization (5 rows). Each block is its
+  own request in a `@defer` block, shows its own error, and says the next
+  step when it is empty. The blocks of Security, Editor and Data care come
+  with steps U6, U7 and U15; `home-blocks.ts` names their place.
+- The condition builder and the sentence of a search name `me` "you or
+  one of your teams".
+- First download ("Initial total"): 494.12 kB before, 494.80 kB after.
+
+## Not in this change
+
+- "Me" in the contact picker of the condition builder.
+- The blocks of steps U6, U7, U15 and U17; the "last week" comparisons.

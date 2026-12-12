@@ -1,0 +1,303 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { DashboardSummary, QualityOrganizationSummary, QualitySummary, SavedQuery } from './api';
+import { ApiError } from './api.service';
+import { Auth } from './auth';
+import { DashboardsApi } from './dashboards-api';
+import { errorText } from './format';
+import { HomeBlock, MY_ITEMS, OVERVIEW, QUALITY_ROWS, homeBlocks } from './home-blocks';
+import { profilesOf } from './profile';
+import { QualityApi } from './quality-api';
+import { countText, percentText } from './quality-rule';
+import { SavedQueriesApi } from './saved-queries-api';
+import { Empty } from './ui/empty';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Table, TableScroll } from './ui/table';
+
+/** The starred dashboards and searches shown on Home: the first ones, in the person's order. */
+const SHOWN = 10;
+
+function failure(e: unknown, what: string): string {
+  return errorText(e instanceof ApiError ? e.status : null, what);
+}
+
+const LIST_STYLE = `
+  .c-home-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-width: 72ch; }
+  .c-home-list a { font-weight: 600; }
+  .c-home-list p { margin: 2px 0 0; color: var(--text-muted); }
+  .c-home-more { margin: var(--space-3) 0 0; }
+`;
+
+/**
+ * "Starred dashboards": the dashboards the person starred, as links; the seeded "Overview" when none is starred, with
+ * the next step (star one). Its own request: an error shows here, the other blocks still show.
+ */
+@Component({
+  selector: 'app-home-dashboards',
+  imports: [RouterLink, Empty, Loading, Message],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: LIST_STYLE,
+  template: `
+    @if (error(); as message) {
+      <p appMessage kind="error" role="alert">{{ message }}</p>
+    } @else if (items(); as list) {
+      @if (list.length > 0) {
+        <ul class="c-home-list" aria-labelledby="home-dashboards">
+          @for (d of list; track d.code) {
+            <li>
+              <a [routerLink]="['/dashboards', d.code]">{{ d.name }}</a>
+              @if (d.description) {
+                <p>{{ d.description }}</p>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (starred()) {
+        <p class="c-home-more"><a routerLink="/dashboards">All dashboards</a></p>
+      } @else {
+        <div appEmpty>
+          <p class="c-empty__text">No dashboard is starred yet. Star a dashboard on its page to see it here.</p>
+          <a routerLink="/dashboards">Open the dashboards</a>
+        </div>
+      }
+    } @else {
+      <p appLoading>Loading the dashboards…</p>
+    }
+  `,
+})
+export class HomeDashboards {
+  private readonly dashboards = inject(DashboardsApi);
+  protected readonly items = signal<Pick<DashboardSummary, 'code' | 'name' | 'description'>[] | null>(null);
+  protected readonly starred = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  constructor() {
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const list = await this.dashboards.favourites(SHOWN);
+      if (list.items.length > 0) {
+        this.starred.set(true);
+        this.items.set(list.items);
+        return;
+      }
+    } catch (e) {
+      this.error.set(failure(e, 'The starred dashboards'));
+      return;
+    }
+    // None starred: the seeded "Overview", if it is still there.
+    try {
+      const overview = await this.dashboards.get(OVERVIEW);
+      this.items.set([{ code: overview.code, name: overview.name, description: overview.description }]);
+    } catch {
+      this.items.set([]);
+    }
+  }
+}
+
+/**
+ * "Starred searches": the shared search "My items" first, for a person who signed in (the items they or one of their
+ * teams own or support), then the searches the person starred. When the sign-in of the person is linked to no person of Cairn,
+ * "My items" finds nothing, and the block says why and who can fix it.
+ */
+@Component({
+  selector: 'app-home-searches',
+  imports: [RouterLink, Empty, Loading, Message],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: LIST_STYLE,
+  template: `
+    @if (error(); as message) {
+      <p appMessage kind="error" role="alert">{{ message }}</p>
+    } @else if (items(); as list) {
+      @if (list.length > 0) {
+        <ul class="c-home-list" aria-labelledby="home-searches">
+          @for (q of list; track q.code) {
+            <li>
+              <a [routerLink]="['/saved-searches', q.code]">{{ q.name }}</a>
+              @if (q.code === myItems && noPerson()) {
+                <p id="home-no-person">It finds nothing for you yet: your sign-in is not linked to a person in Cairn. Ask a Cairn administrator to add your sign-in to your person.</p>
+              } @else if (q.description) {
+                <p>{{ q.description }}</p>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (starred()) {
+        <p class="c-home-more"><a routerLink="/saved-searches">All saved searches</a></p>
+      } @else {
+        <div appEmpty>
+          <p class="c-empty__text">No saved search is starred yet. Star a search on its page to see it here.</p>
+          <a routerLink="/saved-searches">Open the saved searches</a>
+        </div>
+      }
+    } @else {
+      <p appLoading>Loading the saved searches…</p>
+    }
+  `,
+})
+export class HomeSearches {
+  private readonly searches = inject(SavedQueriesApi);
+  private readonly auth = inject(Auth);
+  protected readonly myItems = MY_ITEMS;
+  protected readonly items = signal<SavedQuery[] | null>(null);
+  protected readonly starred = signal(false);
+  protected readonly error = signal<string | null>(null);
+  /** Signed in, but no person of Cairn has this sign-in: `me` finds nothing. */
+  protected readonly noPerson = computed(() => this.auth.mode() === 'oidc' && !this.auth.user()?.person_id);
+
+  constructor() {
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    // "My items" names the person who signed in: not with sign-in off. An administrator may have deleted it: then it
+    // is not shown.
+    const mine = (this.auth.mode() === 'oidc' ? this.searches.get(MY_ITEMS) : Promise.reject(new Error('sign-in off'))).then(
+      (q) => q,
+      () => null,
+    );
+    try {
+      const [list, my] = await Promise.all([this.searches.list(true, SHOWN), mine]);
+      this.starred.set(list.items.length > 0);
+      this.items.set([...(my ? [my] : []), ...list.items.filter((q) => q.code !== MY_ITEMS)]);
+    } catch (e) {
+      this.error.set(failure(e, 'The starred searches'));
+    }
+  }
+}
+
+/**
+ * "Data quality by organization": the organizations with the most errors at the last run, each a link to the data
+ * quality of that organization, and a link to the full page.
+ */
+@Component({
+  selector: 'app-home-quality',
+  imports: [RouterLink, Empty, Loading, Message, Table, TableScroll],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `.c-home-more { margin: var(--space-3) 0 0; }`,
+  template: `
+    @if (error(); as message) {
+      <p appMessage kind="error" role="alert">{{ message }}</p>
+    } @else if (summary(); as s) {
+      @if (!s.day) {
+        <div appEmpty>
+          <p class="c-empty__text">No data quality check has run yet.</p>
+          <a routerLink="/quality">Open data quality</a>
+        </div>
+      } @else if (rows().length === 0) {
+        <div appEmpty>
+          <p class="c-empty__text">No item you can see was checked at the last run.</p>
+          <a routerLink="/quality">Open data quality</a>
+        </div>
+      } @else {
+        <div appTableScroll label="Data quality by organization">
+          <table appTable id="home-quality">
+            <caption class="visually-hidden">The organizations with the most errors at the last data quality run</caption>
+            <thead>
+              <tr>
+                <th scope="col">Organization</th>
+                <th scope="col" class="number">Item checks</th>
+                <th scope="col" class="number">Errors</th>
+                <th scope="col" class="number">Percent</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (o of rows(); track o.id) {
+                <tr>
+                  <th scope="row">
+                    @if (o.name) {
+                      <a [routerLink]="['/quality']" [queryParams]="{ organization: o.id }">{{ o.name }}</a>
+                    } @else {
+                      An organization you cannot see
+                    }
+                  </th>
+                  <td class="number">{{ count(o.checked) }}</td>
+                  <td class="number">{{ count(o.errors) }}</td>
+                  <td class="number">{{ percent(o.percent) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="c-home-more"><a routerLink="/quality">All of data quality</a></p>
+      }
+    } @else {
+      <p appLoading>Loading data quality…</p>
+    }
+  `,
+})
+export class HomeQuality {
+  private readonly quality = inject(QualityApi);
+  protected readonly count = countText;
+  protected readonly percent = percentText;
+  protected readonly summary = signal<QualitySummary | null>(null);
+  protected readonly error = signal<string | null>(null);
+  protected readonly rows = computed<QualityOrganizationSummary[]>(() => (this.summary()?.organizations ?? []).slice(0, QUALITY_ROWS));
+
+  constructor() {
+    this.quality.summary(null, 0).then(
+      (s) => this.summary.set(s),
+      (e: unknown) => this.error.set(failure(e, 'Data quality')),
+    );
+  }
+}
+
+/**
+ * Home (UX plan step U5, section 5.1): what needs the person, as a short stack of blocks that the profile of their
+ * roles chooses (`home-blocks.ts`). Each block is one question, its own request in a `@defer` block, and a link to
+ * the full page; a block that fails shows its own error. Loaded on first use, like every page but the item list.
+ */
+@Component({
+  selector: 'app-home',
+  imports: [PageHeader, Section, HomeDashboards, HomeSearches, HomeQuality, Loading],
+  host: { class: 'c-page--detail' },
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <header appPageHeader heading="Home"></header>
+    @for (block of blocks(); track block) {
+      @switch (block) {
+        @case ('dashboards') {
+          <section appSection id="home-dashboards-section">
+            <h2 id="home-dashboards">Starred dashboards</h2>
+            @defer (on immediate) {
+              <app-home-dashboards />
+            } @placeholder {
+              <p appLoading>Loading the dashboards…</p>
+            }
+          </section>
+        }
+        @case ('searches') {
+          <section appSection id="home-searches-section">
+            <h2 id="home-searches">Starred searches</h2>
+            @defer (on immediate) {
+              <app-home-searches />
+            } @placeholder {
+              <p appLoading>Loading the saved searches…</p>
+            }
+          </section>
+        }
+        @case ('quality') {
+          <section appSection id="home-quality-section">
+            <h2>Data quality by organization</h2>
+            @defer (on immediate) {
+              <app-home-quality />
+            } @placeholder {
+              <p appLoading>Loading data quality…</p>
+            }
+          </section>
+        }
+      }
+    }
+  `,
+})
+export class Home {
+  private readonly auth = inject(Auth);
+  protected readonly blocks = computed<readonly HomeBlock[]>(() => homeBlocks(profilesOf(this.auth.mode(), this.auth.user()?.roles)));
+}

@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { apiLogReaders } from './api-log-access';
-import { CALLBACK_PAGE, SIGNED_OUT_PAGE, writersOnly } from './auth';
+import { CALLBACK_PAGE, HOME_PAGE, SIGNED_OUT_PAGE, writersOnly } from './auth';
 import { catalogWriters } from './catalog';
 import { CiDetail } from './ci-detail';
 import { CiList } from './ci-list';
@@ -30,6 +30,8 @@ const templates = () => import('./templates');
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
+  // Home (UX plan step U5): where a person with a role lands after sign-in. The item list stays at '' (sign-in off).
+  { path: HOME_PAGE, loadComponent: () => import('./home').then((m) => m.Home), title: 'Home · Cairn' },
   { path: 'cis/new', loadComponent: ciForm, canActivate: [writersOnly], title: 'New configuration item · Cairn' },
   { path: 'cis/:id', component: CiDetail },
   // The search screen of the filter engine (ADR 0052).

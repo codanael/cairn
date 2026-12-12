@@ -1,11 +1,12 @@
 """Public interface of sign-in (ADR 0007, ADR 0011): the dependency that authenticates requests, the caller's
-identity, and the `/me` and `/config` endpoints.
+identity, and the `/config` endpoint.
 
-Every data router of the app is included with `dependencies=[Depends(authenticate)]`; the router of `GET /me` with
-`Depends(sign_in)`. The probes, `/config` and the web UI files are public. In `oidc` mode `sign_in` checks the
-bearer token itself against the realm's keys (no call to Keycloak per request); `authenticate` also checks the
-roles: reads need one of Cairn's `ROLES`, writes one of `WRITER_ROLES`. `GET /me` needs no role, so the web UI can
-tell a signed-in user without a role that they have no access. In `open` mode nobody signs in, everyone may do
+Every data router of the app is included with `dependencies=[Depends(authenticate)]`; the router of `GET /me` (in the
+party module, `cairn.party.api.me_router`, because it also names the caller's person) with `Depends(sign_in)`. The
+probes, `/config` and the web UI files are public. In `oidc` mode `sign_in` checks the bearer token itself against the
+realm's keys (no call to Keycloak per request); `authenticate` also checks the roles: reads need one of Cairn's
+`ROLES`, writes one of `WRITER_ROLES`. `GET /me` needs no role, so the web UI can tell a signed-in user without a role
+that they have no access. In `open` mode nobody signs in, everyone may do
 everything, and the caller declares a name (`X-Actor`). Other modules read the caller with `identity(request)`.
 """
 
@@ -47,7 +48,6 @@ __all__ = [
     "reads_only",
     "identity",
     "public_router",
-    "router",
     "sign_in",
 ]
 
@@ -290,16 +290,6 @@ def identity(request: Request) -> Identity:
     return who
 
 
-class Me(BaseModel):
-    """The caller, as the token says."""
-
-    auth_mode: AuthMode = Field(description="`oidc`: signed in with a token; `open`: sign-in is off")
-    subject: str | None = Field(description="Stable id of the user or machine in Keycloak; null when sign-in is off")
-    preferred_username: str | None
-    name: str | None
-    roles: list[str] = Field(description="Cairn's roles of the caller, sorted; empty when sign-in is off")
-
-
 class ClientConfig(BaseModel):
     """What the web UI needs to sign in. Public: the UI reads it before anyone signs in."""
 
@@ -308,20 +298,7 @@ class ClientConfig(BaseModel):
     client_id: str | None = Field(description="OIDC client of the web UI; null when sign-in is off")
 
 
-router = APIRouter(tags=["auth"])
 public_router = APIRouter(tags=["auth"])
-
-
-@router.get("/me", operation_id="me")
-async def me(who: Annotated[Identity, Depends(sign_in)]) -> Me:
-    """Who the caller is and their roles. Needs no role: `roles` is empty for a user without access."""
-    return Me(
-        auth_mode=who.mode,
-        subject=who.subject,
-        preferred_username=who.username,
-        name=who.name,
-        roles=sorted(who.roles),
-    )
 
 
 @public_router.get("/config", operation_id="client_config")

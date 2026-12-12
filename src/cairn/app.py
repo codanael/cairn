@@ -21,12 +21,12 @@ from cairn.auth.api import (
     public_router,
     sign_in,
 )
-from cairn.auth.api import router as auth_router
 from cairn.auth.keys import urllib_get
 from cairn.cmdb.api import router as cmdb_router
 from cairn.config import Settings
 from cairn.jobs.api import router as jobs_router
 from cairn.observability import ObservabilityMiddleware
+from cairn.party.api import me_router
 from cairn.party.api import router as party_router
 from cairn.recon.api import router as recon_router
 from cairn.reporting.api import router as reporting_router
@@ -113,7 +113,7 @@ def create_app(
         audit_router,
     ):
         app.include_router(protected, dependencies=[Depends(authenticate)], responses=AUTH_RESPONSES)
-    app.include_router(auth_router, dependencies=[Depends(sign_in)], responses=SIGN_IN_RESPONSES)
+    app.include_router(me_router, dependencies=[Depends(sign_in)], responses=SIGN_IN_RESPONSES)
     app.include_router(public_router)
     app.include_router(ui_router)
 

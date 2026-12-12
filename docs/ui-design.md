@@ -76,6 +76,15 @@ Do not change its words here. To change a rule for Cairn, add it to
   navigation opened from the link "Administration" at the bottom of the
   work navigation (`ui/src/app/admin-items.ts`,
   `docs/design-system/layout.md`).
+- Home (`/home`, UX plan step U5): a person with a role who signs in on
+  the start page lands there; with sign-in off the item list stays the
+  start page. A person who signed in has the link "Home" at the top of
+  the work navigation. Home is a short stack of blocks chosen by the
+  profile (`ui/src/app/home-blocks.ts`); the person adds to it by
+  starring dashboards and saved searches, and there is no page editor.
+  Each block is one question, its own request in a `@defer` block, its
+  own error, and one link to the full page; an empty block says the next
+  step (`div[appEmpty]`, one action).
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never
   finds two of them. No shell label or `aria-label` contains: Name, Class,

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AREA_GROUPS, AREA_ROUTE, AreaGroup, AreaItem, areaItemAt, areaLinks, hasArea, pathOf } from '../admin-items';
-import { Auth } from '../auth';
+import { Auth, HOME_PAGE } from '../auth';
 import { NAV_GROUPS, NavGroup, NavItem, currentItem, isCurrent, workLinks } from '../nav-items';
 import { profilesOf } from '../profile';
 import { Icon } from './icon';
@@ -36,6 +36,8 @@ interface AreaShown {
  * navigation shows on its index page; on a set-up page when the work navigation has no link for it (the short
  * navigation of an administrator or of Data care); and on any page of the area reached from the area. Elsewhere,
  * the work navigation shows, as before.
+ *
+ * A person who signed in has the link "Home" at the top of the work navigation (UX plan step U5).
  *
  * `<nav appSideNav class="c-sidenav" aria-label="Main" [url]="url()"></nav>`
  */
@@ -78,6 +80,11 @@ interface AreaShown {
       </div>
     } @else {
     <div class="c-sidenav__body">
+      @if (homeLink()) {
+        <ul class="c-nav__list c-nav__home-list">
+          <li><a class="c-nav__home" routerLink="/home" [attr.aria-current]="path() === home ? 'page' : null">Home</a></li>
+        </ul>
+      }
       @for (g of shown(); track g.group; let i = $index) {
         <div class="c-nav__group">
           @if (g.group; as name) {
@@ -132,9 +139,10 @@ interface AreaShown {
     .c-nav__group-toggle[aria-expanded='false'] .c-icon { transform: rotate(-90deg); }
     .c-nav__list { list-style: none; padding: 0; margin: 2px 0 0; }
     .c-nav__group-toggle[aria-expanded='false'] + .c-nav__list { display: none; }
-    .c-nav__link { display: flex; align-items: center; min-height: var(--control-md); padding: 6px var(--space-2) 6px var(--space-3); border-radius: var(--radius-md); color: var(--text); text-decoration: none; }
-    .c-nav__link:hover { background: var(--bg-hover); color: var(--text-strong); text-decoration: none; }
-    .c-nav__link[aria-current='page'] { background: var(--accent-soft); color: var(--text-strong); font-weight: 600; }
+    .c-nav__home-list { margin-bottom: var(--space-3); }
+    .c-nav__link, .c-nav__home { display: flex; align-items: center; min-height: var(--control-md); padding: 6px var(--space-2) 6px var(--space-3); border-radius: var(--radius-md); color: var(--text); text-decoration: none; }
+    .c-nav__link:hover, .c-nav__home:hover { background: var(--bg-hover); color: var(--text-strong); text-decoration: none; }
+    .c-nav__link[aria-current='page'], .c-nav__home[aria-current='page'] { background: var(--accent-soft); color: var(--text-strong); font-weight: 600; }
     @media (max-width: 1023px) {
       .c-sidenav { position: fixed; inset: 0 auto 0 0; width: var(--sidenav-width); height: auto; transform: translateX(-100%); visibility: hidden; box-shadow: var(--shadow-2); z-index: var(--z-drawer); transition: transform var(--duration-slow) var(--ease-standard), visibility 0s linear var(--duration-slow); }
       .c-shell[data-nav='open'] .c-sidenav { transform: none; visibility: visible; transition: transform var(--duration-slow) var(--ease-standard); }
@@ -157,6 +165,12 @@ export class SideNav {
   protected readonly current = computed(() => currentItem(this.url()));
 
   private readonly profiles = computed(() => profilesOf(this.auth.mode(), this.auth.user()?.roles));
+  /**
+   * "Home" (UX plan step U5) at the top of the work navigation, for a person who signed in. It is not one of
+   * `NAV_ITEMS`: it has no group and no profile, and with sign-in off the navigation stays the one of before.
+   */
+  protected readonly homeLink = computed(() => this.auth.mode() === 'oidc');
+  protected readonly home = HOME_PAGE;
   /** The navigation follows a profile, so the switch "All pages" is there. */
   protected readonly tailored = computed(() => !this.profiles().includes('everything'));
 
@@ -164,7 +178,7 @@ export class SideNav {
   protected readonly areaLink = computed(() => hasArea(this.profiles()) || this.prefs.allPages());
 
   private readonly areaItems = computed(() => areaLinks(this.auth, this.profiles(), this.prefs.allPages()));
-  private readonly path = computed(() => pathOf(this.url()));
+  protected readonly path = computed(() => pathOf(this.url()));
   protected readonly onIndex = computed(() => this.path() === AREA_ROUTE);
   protected readonly areaCurrent = computed(() => areaItemAt(this.path(), this.areaItems()));
 

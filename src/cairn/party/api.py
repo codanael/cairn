@@ -11,9 +11,10 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from cairn.auth.api import Identity, sign_in
 from cairn.cmdb.api import (
     Actor,
     Change,
@@ -26,9 +27,13 @@ from cairn.cmdb.api import (
     json_param,
     session,
 )
+from cairn.config import AuthMode
 from cairn.party import store
 
 router = APIRouter(tags=["party"])
+# `GET /me` needs a sign-in but no role (the app includes it with `Depends(sign_in)`, not `authenticate`), so it has
+# its own router. It is here, not in the auth module, because it names the caller's person.
+me_router = APIRouter(tags=["auth"])
 
 _WRITERS = "Only administrators and importers change organizations, teams and people"
 _ERRORS: dict[int | str, dict[str, object]] = {
@@ -862,3 +867,57 @@ async def team_contacts(team_id: uuid.UUID, request: Request, role: ContactRoleF
     params: dict[str, object] = {"id": team_id, "kind": "team", "teams": False, "role": role or None}
     row = await _read(request, "team contacts", store.PARTY_CONTACTS, params)
     return [PartyContact.model_validate(v) for v in _as_list(_or_404(row, "team"))]
+
+
+# --- The caller ------------------------------------------------------------------------------------------------------
+
+# How long `GET /me` waits for the database. It must answer even when the database does not (the web UI reads it to
+# finish the sign-in): then `person_id` is null.
+_ME_WAIT_SECONDS = 1.0
+
+
+class Me(BaseModel):
+    """The caller, as the token says, and the person of Cairn they are."""
+
+    auth_mode: AuthMode = Field(description="`oidc`: signed in with a token; `open`: sign-in is off")
+    subject: str | None = Field(description="Stable id of the user or machine in Keycloak; null when sign-in is off")
+    preferred_username: str | None
+    name: str | None
+    roles: list[str] = Field(description="Cairn's roles of the caller, sorted; empty when sign-in is off")
+    person_id: uuid.UUID | None = Field(
+        default=None,
+        description="The active person whose Keycloak subject is the caller's (the person `me` names in a contact "
+        "test of a search). Null with sign-in off, for a machine client, for a caller with no role, when no person "
+        "has this subject, or when the database does not answer in time",
+    )
+
+
+class _MyPerson(BaseModel):
+    person_id: uuid.UUID | None
+
+
+async def _my_person(request: Request, who: Identity) -> uuid.UUID | None:
+    if who.mode == "open" or who.machine or not who.roles or who.subject is None:
+        return None
+    try:
+        async with session(request, wait=_ME_WAIT_SECONDS) as s:
+            row = await s.fetch("my person", store.MY_PERSON, {"subject": who.subject})
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
+            return None
+        raise
+    return _MyPerson.model_validate(row).person_id
+
+
+@me_router.get("/me", operation_id="me")
+async def me(request: Request, who: Annotated[Identity, Depends(sign_in)]) -> Me:
+    """Who the caller is, their roles, and the person of Cairn they are. Needs no role: `roles` is empty for a user
+    without access."""
+    return Me(
+        auth_mode=who.mode,
+        subject=who.subject,
+        preferred_username=who.username,
+        name=who.name,
+        roles=sorted(who.roles),
+        person_id=await _my_person(request, who),
+    )
