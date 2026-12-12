@@ -962,6 +962,79 @@ async def delete_ci(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+RelTypeCode = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", min_length=1, max_length=100)]
+
+
+class CICopyIn(BaseModel):
+    """How to copy an item: the name of the copy and what to take with it."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=500, description="The name of the copy")
+    organization_id: uuid.UUID | None = Field(
+        default=None, description="The active organization that owns the copy; left out: the one of the item"
+    )
+    contacts: bool = Field(
+        default=False, description="Also copy the contacts (not those whose person, team or role is inactive)"
+    )
+    relationship_types: list[RelTypeCode] = Field(
+        default_factory=list,
+        max_length=100,
+        description="Also copy the relationships of these types in which the item is the source (both directions "
+        "for a symmetric type); the copy is their source. Empty: none",
+    )
+
+
+class CICopy(BaseModel):
+    """The new item, and what was copied with it."""
+
+    id: uuid.UUID = Field(description="The id of the copy")
+    name: str
+    organization_id: uuid.UUID
+    relationships: int = Field(description="The number of relationships copied")
+    contacts: int = Field(description="The number of contacts copied")
+    left_out_attributes: list[str] = Field(
+        description="The attributes not copied because a uniqueness rule covers them (ADR 0024)"
+    )
+
+
+@router.post(
+    "/cis/{ci_id}/copy",
+    operation_id="copy_ci",
+    status_code=201,
+    responses={403: _ERRORS[403], 404: _ERRORS[404], 409: {"description": _DUPLICATE}, 422: _ERRORS[422]},
+)
+async def copy_ci(
+    ci_id: uuid.UUID,
+    body: CICopyIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> CICopy:
+    """Make a new item from an item: same class, attributes, criticality and product models, lifecycle `planned`,
+    and, on request, its contacts and the relationships of the chosen types. Not copied: identifiers, attributes a
+    uniqueness rule covers, claims of the sources, software lists, exposures, linked records and history. The rights
+    are checked as for a normal create; one refusal cancels the whole copy. Without `X-Change-Reason`, the reason is
+    "Copy of item <ci_id>". A deleted item is 422."""
+    change = _change(request, x_actor, x_reason, x_ticket, x_origin)
+    if not change.reason:
+        change = replace(change, reason=f"Copy of item {ci_id}")
+    async with store.session(request, change) as s:
+        row = await s.fetch(
+            "copy ci",
+            store.COPY_CI,
+            {
+                "id": ci_id,
+                "name": body.name,
+                "organization": body.organization_id,
+                "rel_types": list(dict.fromkeys(body.relationship_types)),
+                "contacts": body.contacts,
+            },
+        )
+    return CICopy.model_validate(_or_404(row, "CI"))
+
+
 @router.post(
     "/relationships",
     operation_id="create_relationship",

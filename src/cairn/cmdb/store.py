@@ -322,6 +322,12 @@ BULK_UPDATE = (
     "%(expected_token)s::text)"
 )
 
+# A copy of an item (migration 0070): what is copied and what is not is the rule of cmdb.copy_ci. Null when the item
+# does not exist or the caller may not read it.
+COPY_CI = """
+select cmdb.copy_ci(%(id)s, %(name)s, %(organization)s::uuid, %(rel_types)s::text[], %(contacts)s)
+"""
+
 REL_COLUMNS = """
     jsonb_build_object('id', r.id, 'rel_type', t.code, 'source_id', r.source_ci_id, 'target_id', r.target_ci_id,
                        'attrs', r.attrs, 'row_version', r.row_version, 'created_at', r.created_at,
