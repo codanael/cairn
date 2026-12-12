@@ -85,3 +85,14 @@ def test_updates_merge_by_themselves_except_the_ones_that_need_a_plan() -> None:
     assert CONFIG["automerge"] is True and CONFIG["platformAutomerge"] is True
     planned = next(r for r in CONFIG["packageRules"] if r.get("dependencyDashboardApproval"))
     assert planned["automerge"] is False
+
+
+def test_the_workflow_does_not_start_itself_and_does_not_rely_on_the_schedule_alone() -> None:
+    text = (ROOT / ".github" / "workflows" / "renovate.yml").read_text()
+    assert "github.event.sender.type != 'Bot'" in text  # Renovate's own edits of the dashboard
+    assert "workflow_run:" in text and "workflows: [ci]" in text
+
+
+def test_the_post_upgrade_step_installs_python_before_uv() -> None:
+    rule = next(r for r in CONFIG["packageRules"] if "postUpgradeTasks" in r)
+    assert list(rule["postUpgradeTasks"]["installTools"]) == ["python", "uv"]  # uv is a pip tool: python first
