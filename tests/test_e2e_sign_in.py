@@ -352,7 +352,10 @@ def page(browser: Browser, base_url: str, issuer: StubIssuer, request: pytest.Fi
 
 
 def sign_in_as(page: Page, base_url: str, user: str, ttl: int = 300) -> None:
-    """Choose the user the stub issuer approves (a cookie of the issuer), then open the home page, which signs in."""
+    """Choose the user the stub issuer approves (a cookie of the issuer), then open the home page, which signs in.
+
+    It returns once the sign-in is over: "Sign out" shows (also for a user with no role), or an error. Without this wait, a
+    `page.goto` right after it raced the sign-in redirects and was cancelled (ERR_ABORTED), a flaky failure."""
     at = _ISSUERS[base_url].issuer + "/"
     page.context.add_cookies(
         [
@@ -361,6 +364,8 @@ def sign_in_as(page: Page, base_url: str, user: str, ttl: int = 300) -> None:
         ]
     )
     page.goto("/ui/")
+    done = page.get_by_role("button", name="Sign out").or_(page.get_by_role("alert"))
+    expect(done.first).to_be_visible(timeout=15_000)
 
 
 def _scalar(url: str, sql: str, *params: object) -> object:
