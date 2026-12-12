@@ -83,7 +83,9 @@ SHORT = {
         "Import",
     ],
 }
-SHORT["nb-ada"] = SHORT["nb-imo"] + SET_UP
+# (UX plan U3: set-up pages in the Administration area) an administrator has the links of Data care, then the link
+# "Administration" at the bottom of the navigation, which opens the set-up pages.
+SHORT["nb-ada"] = SHORT["nb-imo"]
 SHORT["nb-mix"] = list(set(SHORT["nb-ros"]) | set(SHORT["nb-imo"]))
 
 
@@ -132,9 +134,10 @@ def test_e2e_each_role_sees_the_links_of_its_profile(page: Page, base_url: str, 
         expected = [label for label in expected if label != "API log"]
     expect(_nav(page).locator("a.c-nav__link")).to_have_count(len(expected))
     assert _links(page) == expected
-    if "admin" not in USERS[user].roles:
-        for label in SET_UP:
-            expect(_nav(page).get_by_role("link", name=label, exact=True)).to_have_count(0)
+    if "admin" in USERS[user].roles:  # (UX plan U3: set-up pages in the Administration area)
+        expect(_nav(page).get_by_role("link", name="Administration", exact=True)).to_be_visible()
+    for label in SET_UP:
+        expect(_nav(page).get_by_role("link", name=label, exact=True)).to_have_count(0)
 
 
 def test_e2e_all_pages_gives_every_link_and_is_kept(page: Page, base_url: str) -> None:
