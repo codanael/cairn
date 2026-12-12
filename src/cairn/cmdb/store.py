@@ -328,6 +328,18 @@ COPY_CI = """
 select cmdb.copy_ci(%(id)s, %(name)s, %(organization)s::uuid, %(rel_types)s::text[], %(contacts)s, %(attrs)s)
 """
 
+# Templates of items (migration 0071, ADR 0063): one function each, as the caller. Row level security hides the
+# templates of organizations a scoped caller may not read; the triggers check the rights and the values of every
+# write.
+LIST_TEMPLATES = "select catalog.templates_json(%(class)s::text, %(limit)s::int, %(offset)s::int)"
+GET_TEMPLATE = "select catalog.template_get(%(code)s::text)"
+CREATE_TEMPLATE = """
+select catalog.save_template(%(name)s::text, %(description)s::text, %(class)s::text, %(organization)s::uuid,
+                             %(values)s::jsonb)
+"""
+UPDATE_TEMPLATE = "select catalog.update_template(%(code)s::text, %(changes)s::jsonb, %(row_version)s::int)"
+DELETE_TEMPLATE = "select catalog.delete_template(%(code)s::text)"
+
 REL_COLUMNS = """
     jsonb_build_object('id', r.id, 'rel_type', t.code, 'source_id', r.source_ci_id, 'target_id', r.target_ci_id,
                        'attrs', r.attrs, 'row_version', r.row_version, 'created_at', r.created_at,

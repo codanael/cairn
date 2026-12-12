@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, time
 from typing import Annotated, Literal
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
@@ -4172,6 +4172,252 @@ async def bulk_update_cis(
     if isinstance(row, dict) and row.get("conflict") is True:
         raise HTTPException(status.HTTP_409_CONFLICT, "the items changed since the preview: preview again")
     return BulkUpdated.model_validate(row)
+
+
+# --- Templates of items (migration 0071, ADR 0063) -------------------------------------------------------------------
+
+TemplateCode = Annotated[
+    str,
+    Path(max_length=80, pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", description="The code of the template, e.g. `linux-vm`"),
+]
+_TEMPLATE_TEXT = r"^[^\x00-\x1f\x7f]*$"
+
+
+class TemplateValues(BaseModel):
+    """The values a new item starts with. Each one is optional; required attributes may be missing (the form asks for
+    them)."""
+
+    model_config = ConfigDict(extra="forbid")
+    lifecycle: str | None = Field(default=None, max_length=50, description="A lifecycle state code")
+    criticality: Criticality | None = Field(default=None, description="Business criticality (ADR 0018)")
+    product_model_id: uuid.UUID | None = Field(default=None, description="A product model of a kind the class takes")
+    os_model_id: uuid.UUID | None = Field(default=None, description="The product model of the operating system")
+    attrs: dict[str, JsonValue] = Field(
+        default_factory=dict, max_length=500, description="Attributes the class defines, with their types"
+    )
+
+    def document(self) -> dict[str, object]:
+        """The values as stored: without the ones not set, and without attributes set to null."""
+        out: dict[str, object] = {k: str(v) for k, v in self.model_dump(exclude={"attrs"}, exclude_none=True).items()}
+        attrs = {k: v for k, v in self.attrs.items() if v is not None}
+        if attrs:
+            out["attrs"] = attrs
+        return out
+
+
+def _template_texts(value: str | None) -> str | None:
+    if value is not None and not query_format.texts_ok(value):
+        raise ValueError("a text holds a NUL character or a broken Unicode character")
+    return value
+
+
+class TemplateIn(BaseModel):
+    """A template to save: its name, the class, the organization it belongs to, and the values."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=200, pattern=_TEMPLATE_TEXT)
+    description: str | None = Field(default=None, max_length=2000)
+    class_: str = Field(alias="class", min_length=1, max_length=50, description="Code of a concrete class")
+    organization_id: uuid.UUID | None = Field(
+        default=None,
+        description="The organization it belongs to: its readers use it, its writers manage it. Null: for every "
+        "organization (administrators only)",
+    )
+    values: TemplateValues = Field(default_factory=TemplateValues)
+
+    _check_texts = field_validator("name", "description")(_template_texts)
+
+    @model_validator(mode="after")
+    def named(self) -> TemplateIn:
+        if not self.name.strip():
+            raise ValueError("the name is blank")
+        return self
+
+
+class TemplatePatch(BaseModel):
+    """The fields to change; the others stay. `values` replaces the values as a whole. `organization_id` sent as null
+    makes it a template for every organization. `row_version` refuses the change when the template changed since."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=200, pattern=_TEMPLATE_TEXT)
+    description: str | None = Field(default=None, max_length=2000)
+    organization_id: uuid.UUID | None = None
+    values: TemplateValues | None = None
+    row_version: int | None = Field(default=None, ge=1)
+
+    _check_texts = field_validator("name", "description")(_template_texts)
+
+    @model_validator(mode="after")
+    def consistent(self) -> TemplatePatch:
+        for name in ("name", "values"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        if self.name is not None and not self.name.strip():
+            raise ValueError("the name is blank")
+        return self
+
+    def changes(self) -> dict[str, object]:
+        out: dict[str, object] = {}
+        for name in ("name", "description", "organization_id"):
+            if name in self.model_fields_set:
+                value = getattr(self, name)
+                out[name] = None if value is None else str(value).strip() if name == "name" else str(value)
+        if self.values is not None:
+            out["values"] = self.values.document()
+        return out
+
+
+class TemplateOrganization(BaseModel):
+    id: uuid.UUID
+    name: str | None = Field(description="Null when you may not read the organization")
+
+
+class Template(BaseModel):
+    """A template of items: the values a new item of its class starts with. Not an item."""
+
+    code: str = Field(description="Its address: `/templates/{code}`. Never changes")
+    name: str
+    description: str | None
+    class_: str = Field(alias="class", description="The class of the items made from it. Never changes")
+    class_label: str
+    organization: TemplateOrganization | None = Field(description="The organization it belongs to; null: for every one")
+    values: TemplateValues
+    product_model: ProductModelRef | None = Field(description="The product model of the values")
+    os_model: ProductModelRef | None = Field(description="The operating system of the values")
+    may_change: bool = Field(description="You may change and delete it")
+    needs_fix: bool = Field(description="The values no longer fit the data model (an attribute or a model is gone)")
+    problem: str | None = Field(description="What needs a fix, in words")
+    row_version: int
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class TemplateList(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[Template]
+
+
+_TEMPLATE_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {
+        "description": "Only an administrator manages the templates for every organization; a template of an "
+        "organization needs a role that may write, the right to create items of its class, and write access to it"
+    },
+    404: {"description": "No such template, or one of an organization you may not read"},
+    422: {"description": "A name, a class, an organization or values that are not valid (the message says why)"},
+}
+
+
+def _template_found(row: object | None) -> object:
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "template not found")
+    return row
+
+
+@router.get("/templates", operation_id="list_templates")
+async def list_templates(
+    request: Request,
+    class_: Annotated[
+        str | None, Query(alias="class", max_length=50, description="Only the templates of this class")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+) -> TemplateList:
+    """The templates you may use: those for every organization and those of the organizations you may read, by class
+    and name. A template whose values no longer fit the data model is marked `needs_fix`."""
+    params = {"class": class_, "limit": limit, "offset": offset}
+    async with store.session(request) as s:
+        row = await s.fetch("list templates", store.LIST_TEMPLATES, params)
+    return TemplateList.model_validate(row)
+
+
+@router.post(
+    "/templates",
+    operation_id="create_template",
+    status_code=201,
+    responses={k: v for k, v in _TEMPLATE_ERRORS.items() if k != 404},
+)
+async def create_template(
+    body: TemplateIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Template:
+    """Save a template. The server makes its code from the name (`linux-vm`, then `linux-vm-2`). The values must fit
+    the data model of today; required attributes may be missing."""
+    values = body.values.document()
+    if not query_format.texts_ok(values):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a value holds a NUL character")
+    params = {
+        "name": body.name.strip(),
+        "description": body.description,
+        "class": body.class_,
+        "organization": body.organization_id,
+        "values": store.json_param(values),
+    }
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create template", store.CREATE_TEMPLATE, params)
+    return Template.model_validate(row)
+
+
+@router.get("/templates/{code}", operation_id="get_template", responses={404: _TEMPLATE_ERRORS[404]})
+async def get_template(code: TemplateCode, request: Request) -> Template:
+    """One template, to fill the form of a new item."""
+    async with store.session(request) as s:
+        row = await s.fetch("get template", store.GET_TEMPLATE, {"code": code})
+    return Template.model_validate(_template_found(row))
+
+
+@router.patch(
+    "/templates/{code}",
+    operation_id="update_template",
+    responses={**_TEMPLATE_ERRORS, 409: {"description": "The template changed since `row_version`: read it again"}},
+)
+async def update_template(
+    code: TemplateCode,
+    body: TemplatePatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Template:
+    """Change the name, the description, the organization or the values of a template. Its code and class stay."""
+    changes = body.changes()
+    if not query_format.texts_ok(changes):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a value holds a NUL character")
+    params = {"code": code, "changes": store.json_param(changes), "row_version": body.row_version}
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update template", store.UPDATE_TEMPLATE, params)
+    if isinstance(row, dict) and row.get("stale") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the template changed since you read it: read it again")
+    return Template.model_validate(_template_found(row))
+
+
+@router.delete(
+    "/templates/{code}",
+    operation_id="delete_template",
+    status_code=204,
+    responses={k: v for k, v in _TEMPLATE_ERRORS.items() if k != 422},
+)
+async def delete_template(
+    code: TemplateCode,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Delete a template. Its versions stay in the history; the items made from it do not change."""
+    async with store.session(request, _change(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _template_found(await s.fetch("delete template", store.DELETE_TEMPLATE, {"code": code}))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # --- For other modules: the transaction and change set of a request (docs/data-access.md rule 11) --------------------
