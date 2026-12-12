@@ -4,6 +4,7 @@ import { CiClass, FileRun, MappingRow, Run, RunItem, Source } from './api';
 import { ApiError, ApiService, Change } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
+import { Field } from './ui/field';
 import { Form } from './ui/form';
 import { FormActions } from './ui/form-actions';
 import { Message } from './ui/message';
@@ -86,12 +87,13 @@ export function lineOf(item: RunItem, byHand: boolean): string {
  */
 @Component({
   selector: 'app-file-import',
-  imports: [RouterLink, ChangeFields, Form, FormActions, Message, PageHeader, Steps, Table, TableScroll],
+  imports: [RouterLink, ChangeFields, Field, Form, FormActions, Message, PageHeader, Steps, Table, TableScroll],
   host: { class: 'c-page--form' },
   styles: `
     .c-file-import__state { margin: 0 0 var(--space-4); }
     .c-file-import__state:focus { outline: none; }
     .c-file-import__map .c-table input { box-sizing: border-box; width: 100%; min-width: 10rem; }
+    .c-file-import__map .c-table tbody th { white-space: normal; overflow-wrap: anywhere; min-width: 12ch; }
   `,
   template: `
     <p class="c-back"><a routerLink="/">← All configuration items</a></p>
@@ -109,7 +111,7 @@ export function lineOf(item: RunItem, byHand: boolean): string {
           with the columns <code>class</code>, <code>name</code> and attribute codes needs no mapping.
         </p>
         @if (sources().length > 1) {
-          <div class="field c-field">
+          <div appField>
             <label class="c-field__label" for="f-source">Source of the file</label>
             <select id="f-source" #src (change)="source.set(src.value)">
               @for (s of sources(); track s.code) {
@@ -118,12 +120,12 @@ export function lineOf(item: RunItem, byHand: boolean): string {
             </select>
           </div>
         }
-        <div class="field c-field">
+        <div appField>
           <label class="c-field__label" for="f-file">File</label>
           <input id="f-file" type="file" accept=".csv,text/csv" #fl (change)="choose(fl.files)" />
         </div>
         @if (source() !== byHand) {
-          <div class="field c-field">
+          <div appField>
             <label class="c-field__label" for="f-key">Key column (optional)</label>
             <input id="f-key" aria-describedby="f-key-help" #ky [value]="key()" (input)="key.set(ky.value)" />
             <p class="c-field__hint" id="f-key-help">The column that names each row the same way in every file, for example a serial number.</p>
@@ -145,32 +147,34 @@ export function lineOf(item: RunItem, byHand: boolean): string {
       @if (f.run.state === 'open' || editing()) {
         <form appForm class="c-file-import__map" (submit)="check($event)" novalidate aria-labelledby="f-map">
           <h2 id="f-map">Columns of the file</h2>
-          <table appTable>
-            <thead>
-              <tr>
-                <th scope="col">Column</th>
-                <th scope="col">First values</th>
-                <th scope="col">Field of the item</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (c of columns(); track c.name; let i = $index) {
+          <div appTableScroll label="Columns of the file">
+            <table appTable>
+              <thead>
                 <tr>
-                  <th scope="row">{{ c.name }}</th>
-                  <td class="is-wrap">{{ samples(c.name) }}</td>
-                  <td>
-                    <input
-                      [attr.aria-label]="'Field of column ' + c.name"
-                      list="f-fields"
-                      [value]="c.field"
-                      #fd
-                      (input)="setField(i, fd.value)"
-                    />
-                  </td>
+                  <th scope="col">Column</th>
+                  <th scope="col">First values</th>
+                  <th scope="col">Field of the item</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (c of columns(); track c.name; let i = $index) {
+                  <tr>
+                    <th scope="row">{{ c.name }}</th>
+                    <td class="is-wrap">{{ samples(c.name) }}</td>
+                    <td>
+                      <input
+                        [attr.aria-label]="'Field of column ' + c.name"
+                        list="f-fields"
+                        [value]="c.field"
+                        #fd
+                        (input)="setField(i, fd.value)"
+                      />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
           <datalist id="f-fields">
             @for (o of fieldOptions(); track o) {
               <option [value]="o"></option>
@@ -181,7 +185,7 @@ export function lineOf(item: RunItem, byHand: boolean): string {
             <code>organization</code>, <code>identifier:</code> and a kind, or the code of an attribute.
           </p>
           @if (!hasClassColumn()) {
-            <div class="field c-field">
+            <div appField>
               <label class="c-field__label" for="f-class">Class of every row</label>
               <select id="f-class" #cl (change)="fixedClass.set(cl.value)">
                 <option value="">Choose a class</option>
@@ -191,15 +195,19 @@ export function lineOf(item: RunItem, byHand: boolean): string {
               </select>
             </div>
           }
-          <label class="check c-check">
-            <input type="checkbox" #cm [checked]="createMissing()" (change)="createMissing.set(cm.checked)" />
-            Create the items that are not found
-          </label>
-          @if (mayKeep()) {
+          <div appField>
             <label class="check c-check">
-              <input type="checkbox" #kp [checked]="keep()" (change)="keep.set(kp.checked)" />
-              Keep this mapping for the next files of this source
+              <input type="checkbox" #cm [checked]="createMissing()" (change)="createMissing.set(cm.checked)" />
+              Create the items that are not found
             </label>
+          </div>
+          @if (mayKeep()) {
+            <div appField>
+              <label class="check c-check">
+                <input type="checkbox" #kp [checked]="keep()" (change)="keep.set(kp.checked)" />
+                Keep this mapping for the next files of this source
+              </label>
+            </div>
           }
           <div appFormActions [sticky]="true">
             <button type="submit" class="primary" [disabled]="busy()">Check the file</button>
@@ -339,11 +347,13 @@ export class FileImport {
     return !!r && (r.state === 'done' || (r.state === 'failed' && !!r.approved_at));
   });
   protected readonly steps = ['Send the file', 'Choose the fields', 'Import the rows'];
-  /** The step the person is at: send, map, then import; all done once the run is finished. */
+  /** The step the person is at: send, map, then import; all done once the rows are imported. */
   protected readonly step = computed(() => {
     const f = this.file();
     if (!f) return 0;
-    if (FINAL.has(f.run.state)) return 3;
+    if (f.run.state === 'done') return 3;
+    // A file given up, refused or held stops at its step (the mapping, or the import once approved), not done.
+    if (FINAL.has(f.run.state)) return f.run.approved_at ? 2 : 1;
     return f.run.state === 'open' || this.editing() ? 1 : 2;
   });
   protected readonly finished = computed(() => FINAL.has(this.file()?.run.state ?? 'open'));

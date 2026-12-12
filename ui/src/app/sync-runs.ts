@@ -307,7 +307,7 @@ export class SyncRuns {
       <header appPageHeader [heading]="'Run ' + r.id + ' of ' + r.source_label">
         <ng-container ngProjectAs="[pageMeta]">
           @if (r.state === 'failed') {
-            <span appPill>Run failed</span>
+            <span appPill>Failed</span>
           }
           @if (r.stop_reason && (r.state === 'planned' || r.state === 'held')) {
             <span appPill kind="warning">Safety stop</span>

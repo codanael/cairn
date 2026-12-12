@@ -441,9 +441,13 @@ export class Vulnerabilities {
     .c-cve__show { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
     .c-cve__more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-2) 0; }
     .c-cve .c-table td.c-cve__versions { white-space: normal; min-width: 20ch; }
+    .c-cve .c-table td.c-cve__wrap { white-space: normal; min-width: 12ch; }
+    .c-cve__choose input { min-width: 0; }
+    .c-cve > .c-detail + .c-section { margin-top: var(--space-8); }
     @media print {
       .c-cve__choose, .c-cve__show, .c-cve__more, .c-cve__filter a { display: none !important; }
       .c-cve__why { margin-bottom: var(--space-4); }
+      .c-cve > .c-detail + .c-section { margin-top: var(--space-6); }
     }
   `,
   template: `
@@ -562,157 +566,157 @@ export class Vulnerabilities {
                 </p>
               }
             </section>
-
-            <section appSection id="exposed">
-              <h2>Exposed items</h2>
-              <form class="c-cve__show" aria-label="Which exposed items" (submit)="$event.preventDefault()">
-                <label for="exposed-decision">Show</label>
-                <select id="exposed-decision" #ed (change)="setDecision(ed.value)">
-                  <option value="open" [selected]="decision() === 'open'">Without not affected and false positives</option>
-                  <option value="dismissed" [selected]="decision() === 'dismissed'">Only not affected and false positives</option>
-                  <option value="all" [selected]="decision() === 'all'">All</option>
-                </select>
-              </form>
-              @if (decision() === 'open' && dismissed(d.dismissed); as text) {
-                <p class="muted" id="dismissed-items">{{ text }}</p>
-              }
-              @if (exposedError(); as message) {
-                <p appMessage kind="error" role="alert">{{ message }}</p>
-              } @else if (items().length === 0) {
-                <p class="muted">No item you may read has this vulnerability.</p>
-              } @else {
-                <div appTableScroll label="Exposed items">
-                  <table appTable id="exposed-items">
-                    <caption class="visually-hidden">Items that have {{ d.code }}, highest business reach first</caption>
-                    <thead>
-                      <tr>
-                        @if (anyDecidable()) {
-                          <th scope="col" class="c-cve__choose"><span class="visually-hidden">Choose</span></th>
-                        }
-                        <th scope="col">Item</th>
-                        <th scope="col">Class</th>
-                        <th scope="col">Organization</th>
-                        <th scope="col">Owner</th>
-                        <th scope="col">Versions</th>
-                        <th scope="col">Reaches</th>
-                        <th scope="col">Since</th>
-                        @if (anyDecision()) {
-                          <th scope="col">Decision</th>
-                        }
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (e of items(); track e.id) {
-                        <tr>
-                          @if (anyDecidable()) {
-                            <td class="c-cve__choose">
-                              @if (e.may_decide) {
-                                <input
-                                  type="checkbox"
-                                  [attr.aria-label]="'Choose ' + e.ci.name"
-                                  [checked]="chosen().has(e.ci.id)"
-                                  (change)="choose(e.ci.id, $any($event.target).checked)"
-                                />
-                              }
-                            </td>
-                          }
-                          <th scope="row"><a [routerLink]="['/cis', e.ci.id]">{{ e.ci.name }}</a></th>
-                          <td>{{ e.ci.class_label }}</td>
-                          <td>{{ e.ci.organization_name ?? '—' }}</td>
-                          <td>{{ contact(e) }}</td>
-                          <td class="c-cve__versions">
-                            @for (line of versions(e); track $index) {
-                              <div>{{ line }}</div>
-                            }
-                          </td>
-                          <td>{{ reachOf(e) }}</td>
-                          <td>{{ e.opened_at | date: 'yyyy-MM-dd' : 'UTC' }}</td>
-                          @if (anyDecision()) {
-                            <td>
-                              {{ decisionOf(e) }}
-                              @if (e.decision) {
-                                <br /><span class="muted">by {{ e.decision.decided_by }}</span>
-                              }
-                            </td>
-                          }
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-                @if (items().length < exposedTotal()) {
-                  <p class="c-cve__more">
-                    <button type="button" [disabled]="busy()" (click)="more()">Show more items</button>
-                    <span class="muted">{{ items().length }} of {{ exposedTotal() }}</span>
-                  </p>
-                }
-                @if (chosen().size > 0) {
-                  <app-decision-form
-                    prefix="cve-decide"
-                    [code]="d.code"
-                    [ciIds]="chosenIds()"
-                    (decided)="onDecided($event)"
-                    (cancelled)="chosen.set(emptySet())"
-                  />
-                }
-              }
-              @if (decidedText(); as message) {
-                <p appMessage kind="success" role="status">{{ message }}</p>
-              }
-            </section>
-
-            <section appSection id="patches">
-              <app-cve-patches [code]="d.code" [filter]="filter()" />
-            </section>
-
-            <section appSection id="decisions">
-              <h2>Decisions</h2>
-              <app-decision-history [code]="d.code" [version]="historyVersion()" (revoked)="reload()" />
-            </section>
-
-            <section appSection id="feeds">
-              <h2>What the feeds say</h2>
-              @if (d.statements.length === 0) {
-                <p class="muted">No feed names a package for it.</p>
-              } @else {
-                <div appTableScroll label="What the feeds say">
-                  <table appTable id="feed-statements">
-                    <caption class="visually-hidden">What each feed says this vulnerability affects</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Feed</th>
-                        <th scope="col">Package</th>
-                        <th scope="col">Versions</th>
-                        <th scope="col">Data of</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (s of d.statements; track $index) {
-                        <tr>
-                          <td>{{ s.feed_label ?? s.feed }}<br /><span class="muted u-mono">{{ s.doc_key }}</span></td>
-                          <td class="is-wrap">{{ statementPackage(s) }}</td>
-                          <td class="is-wrap">{{ statementVersions(s) }}</td>
-                          <td>{{ s.data_date ? s.data_date.slice(0, 10) : 'Not known' }}</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              }
-              <p class="muted">{{ feeds(d.feeds) }}.</p>
-            </section>
-            @if (d.links.length > 0) {
-              <section appSection id="references">
-                <h2>References</h2>
-                <ul>
-                  @for (l of d.links; track $index) {
-                    <li><a [href]="l.url" rel="noopener noreferrer" target="_blank">{{ l.url }}</a></li>
-                  }
-                </ul>
-              </section>
-            }
           </div>
         </div>
+
+        <section appSection id="exposed">
+          <h2>Exposed items</h2>
+          <form class="c-cve__show" aria-label="Which exposed items" (submit)="$event.preventDefault()">
+            <label for="exposed-decision">Show</label>
+            <select id="exposed-decision" #ed (change)="setDecision(ed.value)">
+              <option value="open" [selected]="decision() === 'open'">Without not affected and false positives</option>
+              <option value="dismissed" [selected]="decision() === 'dismissed'">Only not affected and false positives</option>
+              <option value="all" [selected]="decision() === 'all'">All</option>
+            </select>
+          </form>
+          @if (decision() === 'open' && dismissed(d.dismissed); as text) {
+            <p class="muted" id="dismissed-items">{{ text }}</p>
+          }
+          @if (exposedError(); as message) {
+            <p appMessage kind="error" role="alert">{{ message }}</p>
+          } @else if (items().length === 0) {
+            <p class="muted">No item you may read has this vulnerability.</p>
+          } @else {
+            <div appTableScroll label="Exposed items">
+              <table appTable id="exposed-items">
+                <caption class="visually-hidden">Items that have {{ d.code }}, highest business reach first</caption>
+                <thead>
+                  <tr>
+                    @if (anyDecidable()) {
+                      <th scope="col" class="c-cve__choose"><span class="visually-hidden">Choose</span></th>
+                    }
+                    <th scope="col">Item</th>
+                    <th scope="col">Class</th>
+                    <th scope="col">Organization</th>
+                    <th scope="col">Owner</th>
+                    <th scope="col">Versions</th>
+                    <th scope="col">Reaches</th>
+                    <th scope="col">Since</th>
+                    @if (anyDecision()) {
+                      <th scope="col">Decision</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (e of items(); track e.id) {
+                    <tr>
+                      @if (anyDecidable()) {
+                        <td class="c-cve__choose">
+                          @if (e.may_decide) {
+                            <input
+                              type="checkbox"
+                              [attr.aria-label]="'Choose ' + e.ci.name"
+                              [checked]="chosen().has(e.ci.id)"
+                              (change)="choose(e.ci.id, $any($event.target).checked)"
+                            />
+                          }
+                        </td>
+                      }
+                      <th scope="row"><a [routerLink]="['/cis', e.ci.id]">{{ e.ci.name }}</a></th>
+                      <td>{{ e.ci.class_label }}</td>
+                      <td class="c-cve__wrap">{{ e.ci.organization_name ?? '—' }}</td>
+                      <td class="c-cve__wrap">{{ contact(e) }}</td>
+                      <td class="c-cve__versions">
+                        @for (line of versions(e); track $index) {
+                          <div>{{ line }}</div>
+                        }
+                      </td>
+                      <td class="c-cve__wrap">{{ reachOf(e) }}</td>
+                      <td>{{ e.opened_at | date: 'yyyy-MM-dd' : 'UTC' }}</td>
+                      @if (anyDecision()) {
+                        <td>
+                          {{ decisionOf(e) }}
+                          @if (e.decision) {
+                            <br /><span class="muted">by {{ e.decision.decided_by }}</span>
+                          }
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (items().length < exposedTotal()) {
+              <p class="c-cve__more">
+                <button type="button" [disabled]="busy()" (click)="more()">Show more items</button>
+                <span class="muted">{{ items().length }} of {{ exposedTotal() }}</span>
+              </p>
+            }
+            @if (chosen().size > 0) {
+              <app-decision-form
+                prefix="cve-decide"
+                [code]="d.code"
+                [ciIds]="chosenIds()"
+                (decided)="onDecided($event)"
+                (cancelled)="chosen.set(emptySet())"
+              />
+            }
+          }
+          @if (decidedText(); as message) {
+            <p appMessage kind="success" role="status">{{ message }}</p>
+          }
+        </section>
+
+        <section appSection id="patches">
+          <app-cve-patches [code]="d.code" [filter]="filter()" />
+        </section>
+
+        <section appSection id="decisions">
+          <h2>Decisions</h2>
+          <app-decision-history [code]="d.code" [version]="historyVersion()" (revoked)="reload()" />
+        </section>
+
+        <section appSection id="feeds">
+          <h2>What the feeds say</h2>
+          @if (d.statements.length === 0) {
+            <p class="muted">No feed names a package for it.</p>
+          } @else {
+            <div appTableScroll label="What the feeds say">
+              <table appTable id="feed-statements">
+                <caption class="visually-hidden">What each feed says this vulnerability affects</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Feed</th>
+                    <th scope="col">Package</th>
+                    <th scope="col">Versions</th>
+                    <th scope="col">Data of</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of d.statements; track $index) {
+                    <tr>
+                      <td>{{ s.feed_label ?? s.feed }}<br /><span class="muted u-mono">{{ s.doc_key }}</span></td>
+                      <td class="is-wrap">{{ statementPackage(s) }}</td>
+                      <td class="is-wrap">{{ statementVersions(s) }}</td>
+                      <td>{{ s.data_date ? s.data_date.slice(0, 10) : 'Not known' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          <p class="muted">{{ feeds(d.feeds) }}.</p>
+        </section>
+        @if (d.links.length > 0) {
+          <section appSection id="references">
+            <h2>References</h2>
+            <ul>
+              @for (l of d.links; track $index) {
+                <li><a [href]="l.url" rel="noopener noreferrer" target="_blank">{{ l.url }}</a></li>
+              }
+            </ul>
+          </section>
+        }
       </div>
     } @else {
       <header appPageHeader [heading]="code()"></header>

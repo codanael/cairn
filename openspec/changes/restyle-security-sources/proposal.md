@@ -25,8 +25,9 @@ pages, messages, loading, sections, facts and fields.
   that says why it ranks where it does. The side column holds the facts
   (severity, CVSS vector, known exploited, EPSS, published, other ids) and
   the owners of the exposed items. The main column: the business services
-  at risk, ranked, with the criticality meter; the exposed items with
-  their owner; patches; decisions; what the feeds say; references. A
+  at risk, ranked, with the criticality meter. Below the two columns, at
+  the full width of the page: the exposed items with their owner;
+  patches; decisions; what the feeds say; references. A
   "Print" button prints the page with the line "Printed from Cairn on …"
   and without the controls (buttons, check boxes, the choice of the items
   shown, the back link).
@@ -40,8 +41,8 @@ pages, messages, loading, sections, facts and fields.
 - Pills only for states that need action: a failed sync run ("Failed"), a
   run stopped by the safety stop ("Safety stop"), a feed in error ("Import
   failed", "Data out of date") and a CVE match ("N items affected").
-- On paper, the cells of a data table wrap, so a wide table fits the page
-  (`ui/table.ts`, print only).
+- On paper, the cells of a data table wrap between words, so a wide table
+  fits the page (`ui/table.ts`, print only).
 - Labels, names of tables, forms and buttons, ids and texts that people and
   tests use stay the same.
 - First download ("Initial total" of `npm run build`): 466.31 kB before,
@@ -56,6 +57,11 @@ No back end, no migration, no API change.
   of each exposed item only). The page shows the owners of the exposed
   items, in the side column and in the table of exposed items, and does
   not add an API field.
+- On the page of a vulnerability, the exposed items and the sections after
+  them are below the two columns, not in the main column: the table of
+  exposed items has eight columns and did not fit in the main column at
+  1280 px (it scrolled sideways, so the owner, the versions and the reach
+  were out of view).
 - `licences.ts` has no screen (it holds the words of licences for the
   Software pages): nothing to move.
 - The page of a vulnerability has no section navigation: its sections fit
