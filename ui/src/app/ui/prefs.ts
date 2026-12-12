@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 
 /** Light, dark, or the one of the operating system. */
 export type Theme = 'light' | 'dark' | 'system';
@@ -24,12 +24,15 @@ interface Saved {
   /** The "/" key puts the focus on "Find an item". Off by default: a key of one character must not move the focus
    * unless the person asked for it (WCAG 2.1.4). Written only once the person turned it on. */
   slashKey?: boolean;
+  /** "All pages" in the navigation: absent until the person uses the switch once. */
+  allPages?: boolean;
 }
 
 const DEFAULTS: Saved = { theme: 'light', density: 'compact', closedGroups: [] };
 
 /**
- * The display choices of the person in this browser: theme, table density and the navigation groups they closed.
+ * The display choices of the person in this browser: theme, table density, the navigation groups they closed and
+ * the "All pages" switch of the navigation.
  * They are read once from localStorage. They are written only when the person changes a value, never on reading
  * or on a default: Cairn keeps nothing in the browser by itself (docs/ui-design.md, "Cairn rules").
  */
@@ -40,6 +43,7 @@ export class Prefs {
   private readonly densityValue = signal<Density>(this.saved.density);
   private readonly closedValue = signal<readonly string[]>(this.saved.closedGroups);
   private readonly slashValue = signal(this.saved.slashKey === true);
+  private readonly allPagesValue = signal<boolean | undefined>(this.saved.allPages);
 
   readonly theme = this.themeValue.asReadonly();
   readonly density = this.densityValue.asReadonly();
@@ -47,6 +51,8 @@ export class Prefs {
   readonly closedGroups = this.closedValue.asReadonly();
   /** The "/" key goes to "Find an item" (a choice of the Display menu). */
   readonly slashKey = this.slashValue.asReadonly();
+  /** The navigation shows all pages, not only the pages of the person's profile (off by default, ADR 0064). */
+  readonly allPages = computed(() => this.allPagesValue() ?? false);
 
   setTheme(theme: Theme): void {
     if (theme !== this.themeValue()) {
@@ -82,10 +88,21 @@ export class Prefs {
     this.write();
   }
 
+  setAllPages(on: boolean): void {
+    if (on !== this.allPages()) {
+      this.allPagesValue.set(on);
+      this.write();
+    }
+  }
+
   private write(): void {
     const value: Saved = { theme: this.themeValue(), density: this.densityValue(), closedGroups: this.closedValue() };
     if (this.slashValue()) {
       value.slashKey = true;
+    }
+    const allPages = this.allPagesValue();
+    if (allPages !== undefined) {
+      value.allPages = allPages;
     }
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(value));
@@ -122,9 +139,10 @@ function read(): Saved {
   if (typeof data !== 'object' || data === null) {
     return DEFAULTS;
   }
-  const { theme, density, closedGroups, slashKey } = data as Record<string, unknown>;
+  const { theme, density, closedGroups, slashKey, allPages } = data as Record<string, unknown>;
   return {
     slashKey: slashKey === true,
+    ...(typeof allPages === 'boolean' ? { allPages } : {}),
     theme: THEMES.includes(theme as Theme) ? (theme as Theme) : DEFAULTS.theme,
     density: DENSITIES.includes(density as Density) ? (density as Density) : DEFAULTS.density,
     closedGroups: Array.isArray(closedGroups) ? closedGroups.filter((g): g is string => typeof g === 'string') : [],

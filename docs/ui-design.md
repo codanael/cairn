@@ -50,7 +50,8 @@ Do not change its words here. To change a rule for Cairn, add it to
   buttons the design system lists (they have an `aria-label`).
 - The shell writes nothing to the browser storage by itself. Only a choice
   the person makes (theme, row height, the "/" key, a closed navigation
-  group) is kept, by `ui/src/app/ui/prefs.ts`, and only when they change it.
+  group, "All pages") is kept, by `ui/src/app/ui/prefs.ts`, and only when
+  they change it.
 - The top bar has, from left to right: "Navigation", "Find an item", then
   a toolbar with "Past date" (a calendar icon), "Display", the person's
   name and roles, and "Sign out". The toolbar is one stop of the Tab key
@@ -64,6 +65,14 @@ Do not change its words here. To change a rule for Cairn, add it to
   The "/" key puts the focus on "Find an item" only when the person turns
   it on in "Display" (off by default, WCAG 2.1.4): a key of one character
   must not move the focus by surprise.
+- Views by role ([ADR 0064](adr/0064-views-by-role.md)): the UI takes a
+  profile from the roles of the person (`ui/src/app/profile.ts`). A profile
+  only sets defaults, such as the links of the navigation. It gives no
+  right and removes no right: the API decides. With sign-in off the profile
+  is "Everything" (all links, as before). A person with several roles gets
+  the links of each. Every navigation link says which profiles see it; the
+  switch "All pages" shows all links, and the link of the page shown is
+  always there.
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never
   finds two of them. No shell label or `aria-label` contains: Name, Class,

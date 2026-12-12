@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Auth } from '../auth';
-import { NAV_GROUPS, NAV_ITEMS, NavGroup, NavItem, currentItem } from '../nav-items';
+import { NAV_GROUPS, NavGroup, NavItem, currentItem, navLinks } from '../nav-items';
+import { profilesOf } from '../profile';
 import { Icon } from './icon';
 import { chevronDown } from './icons/chevron-down';
 import { Prefs } from './prefs';
@@ -15,6 +16,10 @@ interface Shown {
  * The side navigation of the shell (docs/design-system/layout.md): the brand, then the links in groups. All groups
  * are open by default; the person may close one (kept by Prefs, only then), and the group of the current page is
  * open whatever they chose. No counts, no pills, no icons on the links.
+ *
+ * The links are those of the person's profile (ADR 0064); the switch "All pages" at the bottom shows all of them
+ * (kept by Prefs, only when the person uses it). The link of the page shown is always there. With sign-in off the
+ * profile is "Everything": all links and no switch, as before.
  *
  * `<nav appSideNav class="c-sidenav" aria-label="Main" [url]="url()"></nav>`
  */
@@ -52,6 +57,13 @@ interface Shown {
         </div>
       }
     </div>
+    @if (tailored()) {
+      <div class="c-sidenav__foot">
+        <button type="button" role="switch" class="c-switch-row" [attr.aria-checked]="prefs.allPages()" (click)="prefs.setAllPages(!prefs.allPages())">
+          <span class="c-switch" aria-hidden="true"></span>All pages<span class="c-switch__state" aria-hidden="true">{{ prefs.allPages() ? 'On' : 'Off' }}</span>
+        </button>
+      </div>
+    }
   `,
   styles: `
     .c-sidenav { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg-app); border-right: var(--stroke-1) solid var(--border); overflow: hidden; z-index: var(--z-shell); }
@@ -60,6 +72,13 @@ interface Shown {
     .c-sidenav__brand:focus-visible { outline-offset: calc(-2 * var(--stroke-2)); }
     .c-sidenav__mark { width: 22px; height: 22px; fill: var(--accent); }
     .c-sidenav__body { flex: 1; overflow-y: auto; padding: var(--space-2) var(--space-2) var(--space-4); }
+    .c-sidenav__foot { flex: none; padding: var(--space-2) var(--space-4); border-top: var(--stroke-1) solid var(--border); }
+    .c-switch-row, .c-switch-row:hover { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0; background: none; border: 0; color: var(--text); }
+    .c-switch { position: relative; flex: none; width: 32px; height: 18px; border: var(--stroke-1) solid var(--border-control); border-radius: var(--radius-full); background: var(--bg-hover); }
+    .c-switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: var(--radius-full); background: var(--border-control-hover); transition: transform var(--duration-base) var(--ease-standard); }
+    [aria-checked='true'] > .c-switch { background: var(--accent); border-color: var(--accent); }
+    [aria-checked='true'] > .c-switch::before { transform: translateX(14px); background: var(--text-on-accent); }
+    .c-switch__state { font-size: 13px; color: var(--text-muted); min-width: 3ch; }
     .c-nav__group + .c-nav__group { margin-top: var(--space-3); }
     .c-nav__group-toggle, .c-nav__group-toggle:hover { display: flex; align-items: center; gap: var(--space-1); width: 100%; height: 28px; padding: 0 var(--space-2); background: none; border: 0; border-radius: var(--radius-md); color: var(--text-muted); font-size: 12px; font-weight: 600; text-align: left; }
     .c-nav__group-toggle:hover { color: var(--text-strong); }
@@ -81,15 +100,19 @@ export class SideNav {
   readonly url = input('/');
 
   private readonly auth = inject(Auth);
-  private readonly prefs = inject(Prefs);
+  protected readonly prefs = inject(Prefs);
   protected readonly chevron = chevronDown;
   /** A group the person closed while it held the current page: closed until the next page. */
   private readonly shutHere = signal<{ group: NavGroup; url: string } | null>(null);
 
   protected readonly current = computed(() => currentItem(this.url()));
 
+  private readonly profiles = computed(() => profilesOf(this.auth.mode(), this.auth.user()?.roles));
+  /** The navigation follows a profile, so the switch "All pages" is there. */
+  protected readonly tailored = computed(() => !this.profiles().includes('everything'));
+
   protected readonly shown = computed<readonly Shown[]>(() => {
-    const visible = NAV_ITEMS.filter((i) => !i.maySee || i.maySee(this.auth));
+    const visible = navLinks(this.auth, this.profiles(), this.prefs.allPages(), this.current());
     return [null, ...NAV_GROUPS]
       .map((group) => ({ group, items: visible.filter((i) => i.group === group) }))
       .filter((g) => g.items.length > 0);
