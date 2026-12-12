@@ -12,16 +12,8 @@ export function findUrl(text: string): string | null {
   return words ? `/?in=everywhere&q=${encodeURIComponent(words)}` : null;
 }
 
-/** Keys typed in these elements are text, not the "/" shortcut. */
-function typesText(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-}
-
 /**
- * The top bar of the shell: the navigation button, "Find an item" (key "/"), and the person who is signed in with
+ * The top bar of the shell: the navigation button, "Find an item", and the person who is signed in with
  * "Sign out", as visible text (docs/design-system/layout.md). Names here avoid the words pages use (docs/ui-design.md).
  *
  * `<header appTopBar class="top c-topbar" [nav]="true" [navExpanded]="open" (navToggle)="..."></header>`
@@ -32,7 +24,6 @@ function typesText(target: EventTarget | null): boolean {
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  host: { '(document:keydown)': 'shortcut($event)' },
   template: `
     @if (nav()) {
       <button #toggle type="button" class="c-topbar__icon-btn" [attr.aria-expanded]="navExpanded()" aria-controls="c-sidenav" (click)="navToggle.emit()">
@@ -42,7 +33,6 @@ function typesText(target: EventTarget | null): boolean {
         <app-icon [icon]="searchIcon" />
         <label class="u-sr-only" for="c-find">Find an item</label>
         <input #find id="c-find" type="search" class="c-topbar__input" autocomplete="off" placeholder="Find an item" (keydown.enter)="go(find)" />
-        <kbd class="c-topbar__kbd" aria-hidden="true">/</kbd>
       </div>
     } @else {
       <span class="c-topbar__brand">
@@ -74,14 +64,12 @@ function typesText(target: EventTarget | null): boolean {
     .c-topbar__search { position: relative; flex: 1; max-width: 560px; display: flex; align-items: center; }
     .c-topbar__search > app-icon { position: absolute; left: var(--space-2); display: flex; color: var(--text-muted); pointer-events: none; }
     .c-topbar__input { box-sizing: border-box; width: 100%; min-width: 0; padding-left: var(--space-8); padding-right: var(--space-8); }
-    .c-topbar__kbd { position: absolute; right: var(--space-2); padding: 0 var(--space-1); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-sm); color: var(--text-muted); font-size: 12px; line-height: 16px; pointer-events: none; }
     .c-topbar__end { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; white-space: nowrap; }
     .c-topbar__roles { color: var(--text-muted); font-size: 13px; }
     @media (max-width: 1023px) {
       .c-topbar__roles { display: none; }
       .c-topbar__end { min-width: 0; }
       .c-topbar__person { overflow: hidden; text-overflow: ellipsis; }
-      .c-topbar__kbd { display: none; }
       .c-topbar__input { padding-right: var(--space-2); }
     }
   `,
@@ -116,13 +104,4 @@ export class TopBar {
     }
   }
 
-  /** "/" anywhere but in a field focuses "Find an item". */
-  protected shortcut(e: KeyboardEvent): void {
-    const find = this.find()?.nativeElement;
-    if (!find || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || typesText(e.target)) {
-      return;
-    }
-    e.preventDefault();
-    find.focus();
-  }
 }

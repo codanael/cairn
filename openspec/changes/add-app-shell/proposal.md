@@ -18,8 +18,7 @@ the shell gets a side navigation in groups and a top bar, as drawn in
   is kept by `prefs.ts`, only when the person closes or opens one); the
   group of the current page is always open; `aria-current="page"` also on
   the pages under a link.
-- `ui/src/app/ui/top-bar.ts`: the button "Navigation", "Find an item" (key
-  `/`; Enter opens `/?in=everywhere&q=<words>`), name, roles and "Sign out".
+- `ui/src/app/ui/top-bar.ts`: the button "Navigation", "Find an item" (Enter opens `/?in=everywhere&q=<words>`), name, roles and "Sign out".
 - Below 1024 px the navigation is an overlay; Escape closes it.
 - Links that the navigation now has leave the pages: the "See also" lines of
   Sources, Sync runs, Records to link and Which source wins.
@@ -36,12 +35,12 @@ finds it on the item list, and `tests/test_e2e_lifecycle.py` clicks it
 without a scope, so it cannot be on both. It stays on the list, and the
 list is the current link on `/deleted`.
 
-## Open point for the owner
+## No key shortcut yet
 
-The key `/` is a shortcut of one character. WCAG 2.2 (2.1.4, level A) asks
-for a way to turn such a shortcut off or change it. Step 9 adds it to the
-"Display" menu ("Keyboard shortcut /", kept by `prefs.ts`, on by default);
-until then the shortcut cannot be turned off.
+The plan had the key `/` to focus "Find an item". A shortcut of one
+character needs a way to turn it off (WCAG 2.2, 2.1.4, level A), and the
+"Display" menu that can hold that switch comes in step 9. So step 9 adds the
+shortcut together with its switch.
 
 ## Out of scope
 

@@ -176,8 +176,7 @@ describe('the shell', () => {
     expect(el.querySelector('label[for=c-find]')?.textContent).toBe('Find an item');
     document.body.appendChild(el);
     try {
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
-      expect(document.activeElement).toBe(input);
+      input.focus();
       input.value = 'billing';
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       await settled(fixture);

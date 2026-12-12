@@ -151,26 +151,21 @@ def test_e2e_groups_close_and_stay_closed_and_the_group_of_the_page_stays_open(p
     expect(nav.get_by_role("link", name="Dashboards", exact=True)).to_have_attribute("aria-current", "page")
 
 
-def test_e2e_slash_focuses_find_an_item_and_enter_opens_the_list(page: Page, base_url: str) -> None:
+def test_e2e_find_an_item_opens_the_list_searched_everywhere(page: Page, base_url: str) -> None:
     _signed_in(page, base_url, "ana", "Ana Example")
     page.get_by_role("link", name="Jobs").click()
     expect(page.get_by_role("heading", level=1, name="Jobs")).to_be_visible()
     find = page.get_by_role("searchbox", name="Find an item")
-    page.locator("body").press("/")
-    expect(find).to_be_focused()
-    find.press_sequentially("billing")
-    expect(find).to_have_value("billing")  # "/" itself is not typed
+    find.fill("billing")
     find.press("Enter")
     expect(page).to_have_url(f"{base_url}/ui/?in=everywhere&q=billing")
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
     expect(page.get_by_label("Name, attributes or identifiers")).to_have_value("billing")
     expect(page.get_by_role("link", name="demo-app-billing", exact=True)).to_be_visible()
-    # In a field, "/" is a character.
-    field = page.get_by_label("Name, attributes or identifiers")
-    field.press("End")
-    field.press("/")
-    expect(field).to_be_focused()
-    expect(field).to_have_value("billing/")
+    # No key of one character moves the focus (WCAG 2.1.4): "/" on the page does nothing.
+    page.get_by_role("main").focus()
+    page.keyboard.press("/")
+    expect(page.get_by_role("main")).to_be_focused()
 
 
 def test_e2e_the_keyboard_goes_skip_link_navigation_top_bar_page(page: Page, base_url: str) -> None:

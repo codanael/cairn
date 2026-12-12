@@ -33,8 +33,7 @@ browser storage until the person closes or opens a group.
 
 #### Scenario: AC4 find an item
 
-- **WHEN** a person presses `/` outside a field, types words and presses
-  Enter
+- **WHEN** a person types words in "Find an item" and presses Enter
 - **THEN** the item list opens at `/?in=everywhere&q=<words>`
 
 #### Scenario: AC5 keyboard order
