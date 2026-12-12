@@ -109,5 +109,5 @@ def test_every_helm_step_of_the_deploy_prints_diagnostics_when_it_fails() -> Non
     assert script.count("cd_helm_failed ") + script.count("cd_diagnose ") == steps
     # Cairn is not atomic: the diagnostics come before the rollback, while the failing pods still exist.
     cairn = script.split('helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn"')[1]
-    assert "--atomic" not in cairn.split("}\n")[0]
+    assert "--rollback-on-failure" not in cairn.split("}\n")[0]
     assert cairn.index('cd_diagnose "$release" "$ns"') < cairn.index('helm rollback "$release"')

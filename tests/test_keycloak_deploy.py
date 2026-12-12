@@ -173,7 +173,7 @@ def test_probes_use_the_management_port_and_the_pod_fits_the_restricted_scc() ->
         r"startupProbe:\n(?:\s+.*\n)*?\s+periodSeconds: (\d+)\n\s+failureThreshold: (\d+)\n", deployment
     )
     assert startup and int(startup.group(1)) * int(startup.group(2)) == 600
-    assert "--wait --timeout 10m --atomic" in text(DEPLOY)
+    assert "--wait --timeout 10m --rollback-on-failure" in text(DEPLOY)
 
 
 def test_keycloak_has_memory_for_its_heap_and_start() -> None:
@@ -204,7 +204,7 @@ def test_the_deploy_installs_keycloak_before_cairn_and_cairn_signs_in_with_it() 
     database = script.index('helm upgrade --install "$kc_release-db" "$CD_ROOT/deploy/helm/cairn-dev-postgres"')
     cairn = script.index('helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn"')
     assert database < keycloak < cairn
-    assert "--wait --timeout 10m --atomic" in script[keycloak:cairn]
+    assert "--wait --timeout 10m --rollback-on-failure" in script[keycloak:cairn]
     assert '.well-known/openid-configuration")' in script[keycloak:cairn]  # waits for the realm before Cairn
     assert 'issuer="https://$kc_host/realms/cairn"' in script
     for setting in (

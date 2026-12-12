@@ -14,11 +14,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from opentelemetry import trace
-from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogRecordExporter
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import BatchLogRecordProcessor, LogRecordExporter
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import MetricReader, PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
@@ -26,6 +26,10 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter
 
 from cairn.config import Settings
+
+with warnings.catch_warnings():  # the handler still imports opentelemetry._logs, deprecated since 1.46
+    warnings.simplefilter("ignore", DeprecationWarning)
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler
 
 LOGGER_NAME = "cairn"
 _STD_ATTRS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
@@ -88,9 +92,7 @@ class Telemetry:
 
         stderr = logging.StreamHandler(sys.stderr)
         stderr.setFormatter(JsonFormatter())
-        with warnings.catch_warnings():  # the SDK handler is flagged deprecated; its replacement is another dependency
-            warnings.simplefilter("ignore", DeprecationWarning)
-            otel = LoggingHandler(logger_provider=logger_provider)
+        otel = LoggingHandler(logger_provider=logger_provider)
         telemetry = cls(tracer_provider, meter_provider, logger_provider, [stderr, otel])
         logger = logging.getLogger(LOGGER_NAME)
         logger.setLevel(settings.log_level)

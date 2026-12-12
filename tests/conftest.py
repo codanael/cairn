@@ -93,13 +93,16 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Postgres]:
         )
 
 
-# How long a pool of a test waits for its first connection to the throwaway server (see below).
+# How long a pool of a test waits for its connections to the throwaway server (see below).
 FIRST_CONNECTION_SECONDS = 30.0
+# How many connections such a pool opens before the test goes on (at most its max_size): one for a request, one for
+# the writer of the API log, one more.
+READY_CONNECTIONS = 3
 
 
 @pytest.fixture(scope="session", autouse=True)
 def pools_wait_for_their_first_connection(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
-    """A pool on the throwaway server opens with its first connection ready, so the first request does not race it.
+    """A pool on the throwaway server opens with its connections ready, so no request waits for a new one.
 
     The API opens its pool without waiting (`/healthz` must answer while PostgreSQL is down), and a request waits
     5 seconds for a connection. On the shared CI host, opening a new connection sometimes takes longer: the host
@@ -108,6 +111,10 @@ def pools_wait_for_their_first_connection(tmp_path_factory: pytest.TempPathFacto
     temporary folder) waits up to FIRST_CONNECTION_SECONDS for its first connection before the test goes on. Pools
     that point elsewhere (the dead and hung servers of some tests) are not touched, and if the connection never
     comes, the test goes on as before and sees what the API does. Product code and its timeouts do not change.
+
+    One connection was not enough: a test's second request found it taken by the writer of the API log, the pool
+    opened another, that took more than 5 seconds in a stall, and the request got 503 (tests/test_copy_ci.py, on
+    2026-12-12). So the pool opens READY_CONNECTIONS (at most its max_size) and waits for them.
     """
     from psycopg_pool import AsyncConnectionPool
 
@@ -118,9 +125,12 @@ def pools_wait_for_their_first_connection(tmp_path_factory: pytest.TempPathFacto
         await original(self, wait=wait, timeout=timeout)
         if wait or base not in self.conninfo or self.min_size < 1:
             return
+        ready = min(READY_CONNECTIONS, self.max_size)
+        if self.min_size < ready:
+            await self.resize(ready, self.max_size)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + FIRST_CONNECTION_SECONDS
-        while self.get_stats().get("pool_available", 0) < 1 and loop.time() < deadline and not self.closed:
+        while self.get_stats().get("pool_available", 0) < ready and loop.time() < deadline and not self.closed:
             await asyncio.sleep(0.01)
 
     with pytest.MonkeyPatch.context() as patch:
