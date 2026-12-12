@@ -100,7 +100,8 @@ def test_e2e_each_navigation_link_opens_its_page_and_is_marked_current(page: Pag
         for label, title in links:
             link = nav.get_by_role("link", name=label, exact=True)
             link.click()
-            expect(page).to_have_title(f"{title} · Cairn")
+            # A page may put what it shows first (the data model: "<class> · Data model · Cairn").
+            expect(page).to_have_title(re.compile(rf"(^|· ){re.escape(title)} · Cairn$"))
             expect(link).to_have_attribute("aria-current", "page")
             expect(nav.locator("[aria-current]")).to_have_count(1)
     expect(page.get_by_role("alert")).to_have_count(0)
@@ -209,13 +210,26 @@ def test_e2e_a_narrow_window_has_the_navigation_behind_a_button(page: Page, base
     page.keyboard.press("Escape")
     expect(nav).to_be_hidden()
     expect(button).to_be_focused()
+    # Tab after the last link closes it too: the focus never goes under the overlay.
+    button.click()
+    expect(nav.get_by_role("link", name="Cairn")).to_be_focused()
+    nav.get_by_role("link", name="Jobs", exact=True).focus()  # the last link of the navigation for ana
+    page.keyboard.press("Tab")
+    expect(nav).to_be_hidden()
+    expect(button).to_be_focused()
     # A link closes it and opens its page.
     button.click()
     nav.get_by_role("link", name="Locations").click()
     expect(page.get_by_role("heading", level=1, name="Locations")).to_be_visible()
     expect(nav).to_be_hidden()
+    expect(page.get_by_role("main")).to_be_focused()  # not on the hidden link
     # The page has no sideways scroll.
     assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
+    # At 320 px (WCAG 1.4.10) the top bar still fits, with "Sign out" in it.
+    page.set_viewport_size({"width": 320, "height": 640})
+    banner = page.get_by_role("banner")
+    expect(banner.get_by_role("button", name="Sign out")).to_be_in_viewport()
+    assert banner.evaluate("(header) => header.scrollWidth <= header.clientWidth")
 
 
 def test_e2e_a_wide_window_can_hide_the_navigation(page: Page, base_url: str) -> None:

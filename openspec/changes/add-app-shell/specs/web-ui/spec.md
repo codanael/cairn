@@ -47,7 +47,9 @@ browser storage until the person closes or opens a group.
 
 - **WHEN** the window is narrower than 1024 px
 - **THEN** the navigation is hidden; the button "Navigation" opens it, and
-  Escape closes it and puts the focus back on the button
+  Escape closes it and puts the focus back on the button; Tab after its
+  last link closes it too; a link closes it, opens its page and puts the
+  focus on the page
 
 #### Scenario: AC7 print
 

@@ -28,6 +28,8 @@ code, kbd, samp { font-family: var(--font-mono); font-size: 13px; }
 .u-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* App shell (docs/design-system/layout.md): side navigation, top bar, page. The navigation and the top bar have
    their own styles (app/ui/side-nav.ts, app/ui/top-bar.ts). */
+/* A focused element or a #fragment never hides under the sticky top bar (WCAG 2.4.11). */
+html { scroll-padding-top: var(--topbar-height); }
 .c-skip-link { position: fixed; top: var(--space-2); left: var(--space-2); z-index: var(--z-skip); padding: var(--space-2) var(--space-4); background: var(--bg-raised); border-radius: var(--radius-md); box-shadow: var(--shadow-1); transform: translateY(-200%); }
 .c-skip-link:focus { transform: none; }
 .c-shell { display: grid; grid-template-columns: var(--sidenav-width) minmax(0, 1fr); grid-template-rows: var(--topbar-height) minmax(0, 1fr); min-height: 100vh; }

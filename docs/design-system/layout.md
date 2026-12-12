@@ -24,7 +24,7 @@ Group names are nouns people use; pages inside are sorted by how often they are 
 
 "Import" shows only to people who may write items; "API log" only to people who may read it. A link that moves into the navigation leaves the page that had it, so a page never shows the same link twice. "Deleted items" stays a link of the item list (its tests find it there), so it is not in the navigation: the list is the current page there. The app shell keeps this list in one file, `ui/src/app/nav-items.ts`.
 
-Below 1024 px the navigation is an overlay: the same button "Navigation" (`menu`) opens it, and Escape, a click beside it or a link closes it.
+Below 1024 px the navigation is an overlay: the same button "Navigation" (`menu`) opens it, and Escape, a click beside it, a link (the focus then goes to the page) or Tab out of it closes it.
 
 New pages join an existing group; a new group needs at least three pages.
 

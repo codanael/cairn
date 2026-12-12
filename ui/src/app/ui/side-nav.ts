@@ -20,7 +20,6 @@ interface Shown {
  */
 @Component({
   // On the native element, so it keeps its landmark role (docs/ui-design.md, shared components).
-  // eslint-disable-next-line @angular-eslint/component-selector
   selector: 'nav[appSideNav]',
   imports: [RouterLink, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,6 +57,7 @@ interface Shown {
     .c-sidenav { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg-app); border-right: var(--stroke-1) solid var(--border); overflow: hidden; z-index: var(--z-shell); }
     .c-sidenav__brand { display: flex; align-items: center; gap: var(--space-2); height: var(--topbar-height); padding: 0 var(--space-4); flex: none; color: var(--text-strong); font-weight: 600; font-size: 15px; text-decoration: none; }
     .c-sidenav__brand:hover { color: var(--text-strong); text-decoration: none; }
+    .c-sidenav__brand:focus-visible { outline-offset: calc(-2 * var(--stroke-2)); }
     .c-sidenav__mark { width: 22px; height: 22px; fill: var(--accent); }
     .c-sidenav__body { flex: 1; overflow-y: auto; padding: var(--space-2) var(--space-2) var(--space-4); }
     .c-nav__group + .c-nav__group { margin-top: var(--space-3); }

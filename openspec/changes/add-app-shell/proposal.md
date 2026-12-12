@@ -36,6 +36,13 @@ finds it on the item list, and `tests/test_e2e_lifecycle.py` clicks it
 without a scope, so it cannot be on both. It stays on the list, and the
 list is the current link on `/deleted`.
 
+## Open point for the owner
+
+The key `/` is a shortcut of one character. WCAG 2.2 (2.1.4, level A) asks
+for a way to turn such a shortcut off or change it. Step 9 adds it to the
+"Display" menu ("Keyboard shortcut /", kept by `prefs.ts`, on by default);
+until then the shortcut cannot be turned off.
+
 ## Out of scope
 
 Search suggestions, the "Display" menu, the past-date control (step 9);

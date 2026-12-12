@@ -28,7 +28,6 @@ function typesText(target: EventTarget | null): boolean {
  */
 @Component({
   // On the native element, so it keeps its landmark role (docs/ui-design.md, shared components).
-  // eslint-disable-next-line @angular-eslint/component-selector
   selector: 'header[appTopBar]',
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,13 +72,17 @@ function typesText(target: EventTarget | null): boolean {
     .c-topbar__icon-btn, .c-topbar__icon-btn:hover { display: inline-flex; align-items: center; justify-content: center; width: var(--control-md); height: var(--control-md); padding: 0; border-color: transparent; background: none; color: var(--text); }
     .c-topbar__icon-btn:hover { background: var(--bg-hover); }
     .c-topbar__search { position: relative; flex: 1; max-width: 560px; display: flex; align-items: center; }
-    .c-topbar__search > .c-icon { position: absolute; left: var(--space-2); color: var(--text-muted); pointer-events: none; }
-    .c-topbar__input { width: 100%; min-width: 0; padding-left: var(--space-8); padding-right: var(--space-8); }
+    .c-topbar__search > app-icon { position: absolute; left: var(--space-2); display: flex; color: var(--text-muted); pointer-events: none; }
+    .c-topbar__input { box-sizing: border-box; width: 100%; min-width: 0; padding-left: var(--space-8); padding-right: var(--space-8); }
     .c-topbar__kbd { position: absolute; right: var(--space-2); padding: 0 var(--space-1); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-sm); color: var(--text-muted); font-size: 12px; line-height: 16px; pointer-events: none; }
     .c-topbar__end { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; white-space: nowrap; }
     .c-topbar__roles { color: var(--text-muted); font-size: 13px; }
     @media (max-width: 1023px) {
       .c-topbar__roles { display: none; }
+      .c-topbar__end { min-width: 0; }
+      .c-topbar__person { overflow: hidden; text-overflow: ellipsis; }
+      .c-topbar__kbd { display: none; }
+      .c-topbar__input { padding-right: var(--space-2); }
     }
   `,
 })

@@ -20,14 +20,14 @@ import { TopBar } from './ui/top-bar';
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet, SideNav, TopBar],
-  host: { '(document:keydown.escape)': 'closeOverlay(true)' },
+  host: { '(document:keydown.escape)': 'closeOverlay()' },
   template: `
     <a class="c-skip-link" href="#content" (click)="skip($event)">Skip to the content</a>
     <div class="c-shell" [class.c-shell--bare]="!hasNav()" [attr.data-nav]="navState()">
       @if (hasNav()) {
-        <nav appSideNav id="c-sidenav" class="c-sidenav" aria-label="Main" [url]="url()"></nav>
+        <nav appSideNav id="c-sidenav" class="c-sidenav" aria-label="Main" [url]="url()" (focusout)="leaveOverlay($event)"></nav>
         @if (narrow() && overlayOpen()) {
-          <div class="c-shell__backdrop" aria-hidden="true" (click)="closeOverlay(false)"></div>
+          <div class="c-shell__backdrop" aria-hidden="true" (click)="closeOverlay()"></div>
         }
       }
       <header appTopBar class="top c-topbar" [nav]="hasNav()" [narrow]="narrow()" [navExpanded]="navExpanded()" (navToggle)="toggleNav()"></header>
@@ -133,18 +133,45 @@ export class App {
     this.overlayOpen.set(open);
     if (open) {
       // Into the overlay, once it is drawn: its first link.
-      setTimeout(() => this.sideNav()?.nativeElement.querySelector<HTMLElement>('a, button')?.focus());
+      setTimeout(() => {
+        if (this.overlayOpen()) {
+          this.sideNav()?.nativeElement.querySelector<HTMLElement>('a, button')?.focus();
+        }
+      });
     }
   }
 
-  /** Escape or a click beside it closes the overlay; Escape puts the focus back on the button. */
-  protected closeOverlay(refocus: boolean): void {
+  /** Escape or a click beside it closes the overlay and puts the focus back on the button. */
+  protected closeOverlay(): void {
     if (!this.narrow() || !this.overlayOpen()) {
       return;
     }
     this.overlayOpen.set(false);
-    if (refocus) {
-      this.topBar()?.focusToggle();
+    this.topBar()?.focusToggle();
+  }
+
+  /**
+   * The focus left the overlay for another element of the page (Tab after its last link): close it, so the focus
+   * is never on an element that the overlay covers (WCAG 2.4.11). The focus stays where it went.
+   */
+  protected leaveOverlay(e: FocusEvent): void {
+    const to = e.relatedTarget;
+    if (this.narrow() && this.overlayOpen() && to instanceof Node && !this.sideNav()?.nativeElement.contains(to)) {
+      this.overlayOpen.set(false);
+    }
+  }
+
+  /**
+   * A link of the overlay opened its page (or the page shown, which the router skips): close the overlay. The focus
+   * was on that link, which is now hidden: put it on the page, so the keyboard and a screen reader go on from there.
+   */
+  private closeAfterLink(): void {
+    if (!this.overlayOpen()) {
+      return;
+    }
+    this.overlayOpen.set(false);
+    if (this.sideNav()?.nativeElement.contains(document.activeElement)) {
+      this.host.nativeElement.querySelector<HTMLElement>('#content')?.focus();
     }
   }
 
@@ -162,7 +189,9 @@ export class App {
   private follow(e: Event): void {
     if (e instanceof NavigationEnd) {
       this.url.set(e.urlAfterRedirects);
-      this.overlayOpen.set(false);
+    }
+    if (e instanceof NavigationEnd || e instanceof NavigationSkipped) {
+      this.closeAfterLink();
     }
     if (e instanceof RouteConfigLoadStart) {
       this.setLoading(true);

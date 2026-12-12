@@ -209,6 +209,33 @@ describe('the shell', () => {
     }
   });
 
+  it('closes the overlay when one of its links is followed, also the link of the page shown, and focuses the page', async () => {
+    const saved = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
+    const { el, fixture } = await open(null, '/jobs');
+    document.body.appendChild(el);
+    try {
+      const shell = el.querySelector('.c-shell') as HTMLElement;
+      const button = Array.from(el.querySelectorAll('header button')).find((b) => text(b) === 'Navigation') as HTMLButtonElement;
+      const link = (name: string) => Array.from(nav(el).querySelectorAll('a')).find((a) => text(a) === name) as HTMLAnchorElement;
+      for (const name of ['Jobs', 'Lists']) {
+        button.click();
+        await settled(fixture);
+        expect(shell.getAttribute('data-nav')).toBe('open');
+        await new Promise((done) => setTimeout(done)); // the focus goes into the overlay
+        expect(document.activeElement).toBe(nav(el).querySelector('a'));
+        link(name).focus();
+        link(name).click();
+        await settled(fixture);
+        expect(shell.getAttribute('data-nav'), `after "${name}"`).toBeNull();
+        expect(document.activeElement).toBe(el.querySelector('main'));
+      }
+    } finally {
+      el.remove();
+      window.matchMedia = saved;
+    }
+  });
+
   it('hides the navigation of a wide window with the same button', async () => {
     const { el, fixture } = await open(null);
     const button = Array.from(el.querySelectorAll('header button')).find((b) => text(b) === 'Navigation') as HTMLButtonElement;
@@ -217,6 +244,15 @@ describe('the shell', () => {
     await settled(fixture);
     expect(el.querySelector('.c-shell')?.getAttribute('data-nav')).toBe('hidden');
     expect(localStorage.length).toBe(0);
+  });
+
+  it('says which address has no page, also after going to another one', async () => {
+    const { el, router, fixture } = await open(null, '/nothing/here');
+    expect(text(el.querySelector('main h1'))).toBe('Page not found');
+    expect(text(el.querySelector('main'))).toContain('/nothing/here');
+    await router.navigateByUrl('/nothing/else');
+    await settled(fixture);
+    expect(text(el.querySelector('main'))).toContain('/nothing/else');
   });
 
   it('shows no navigation and no "Find an item" before the person may see the pages', async () => {
