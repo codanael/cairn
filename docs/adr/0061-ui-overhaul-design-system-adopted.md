@@ -64,3 +64,12 @@ an existing test.
   script, never an edit of `tokens.css`.
 - The dark theme cannot follow the operating system without JavaScript.
   Cairn needs JavaScript anyway.
+
+## Update, step 9 (2026-12-12)
+
+- Every page was checked in the dark theme, so `index.html` no longer
+  forces light. The app sets `data-theme` from the Display menu of the
+  top bar (Light by default), and light while the page prints.
+- No page uses the old names any more. The bridge stays in `styles.css`
+  only because the step 1 test (`tests/test_ui_design_system.py`, ac2)
+  asks for it, and tests are not edited; it can go with the owner's OK.

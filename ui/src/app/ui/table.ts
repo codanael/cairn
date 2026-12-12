@@ -25,7 +25,9 @@ export type SortDirection = 'ascending' | 'descending';
   host: { class: 'c-table', '[attr.data-density]': 'prefs.density()' },
   template: '<ng-content />',
   styles: `
-    .c-table-scroll { border-top: var(--stroke-1) solid var(--border); border-bottom: var(--stroke-1) solid var(--border); }
+    /* clip, not hidden: no scroll box, so the header row still sticks under the top bar. It keeps a wide table inside
+       the region until the ResizeObserver below has made the region scroll (a frame or more later). */
+    .c-table-scroll { overflow-x: clip; border-top: var(--stroke-1) solid var(--border); border-bottom: var(--stroke-1) solid var(--border); }
     .c-table-scroll--x { overflow: auto; max-height: var(--table-max-height, none); }
     .c-table-scroll:focus-visible { outline-offset: calc(-1 * var(--stroke-2)); }
     .c-table { width: 100%; border-collapse: separate; border-spacing: 0; }

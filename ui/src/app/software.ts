@@ -241,7 +241,7 @@ export function installsErrorText(status: number | null, below: string): string 
           </p>
         </div>
         @if (page.items.length > 0) {
-          <div appTableScroll label="Packages" [top]="page.offset">
+          <div appTableScroll label="Software on your items" [top]="page.offset">
             <table appTable id="packages">
               <caption class="visually-hidden">Packages on the items you may read</caption>
               <thead>

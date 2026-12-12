@@ -1,10 +1,18 @@
-import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, inject, input, output, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Auth } from '../auth';
+import { Combobox } from './combobox';
 import { Icon } from './icon';
+import { calendar } from './icons/calendar';
+import { chevronDown } from './icons/chevron-down';
 import { menu } from './icons/menu';
 import { panelLeft } from './icons/panel-left';
 import { search } from './icons/search';
+import { Prefs } from './prefs';
+import { DisplayPanel, PastDatePanel } from './top-bar-panels';
+
+/** The controls of the toolbar of the top bar, in order. */
+type Tool = 'past' | 'display' | 'sign-out';
 
 /** The words of "Find an item" go to the item list, searched everywhere (name, attributes, identifiers). */
 export function findUrl(text: string): string | null {
@@ -13,17 +21,23 @@ export function findUrl(text: string): string | null {
 }
 
 /**
- * The top bar of the shell: the navigation button, "Find an item", and the person who is signed in with
- * "Sign out", as visible text (docs/design-system/layout.md). Names here avoid the words pages use (docs/ui-design.md).
+ * The top bar of the shell (docs/design-system/layout.md): the navigation button, "Find an item" (with suggestions,
+ * loaded on its first use), then a toolbar with the past-date control, the Display menu and the person who is signed
+ * in with "Sign out", as visible text. Names here avoid the words pages use (docs/ui-design.md).
+ *
+ * The toolbar is one stop of the Tab key (WAI-ARIA APG toolbar): Left and Right move between its buttons, Home and
+ * End jump. Tab reaches "Sign out" first, so the order of the Tab key stays navigation, "Find an item", "Sign out",
+ * page.
  *
  * `<header appTopBar class="top c-topbar" [nav]="true" [navExpanded]="open" (navToggle)="..."></header>`
  */
 @Component({
   // On the native element, so it keeps its landmark role (docs/ui-design.md, shared components).
   selector: 'header[appTopBar]',
-  imports: [Icon],
+  imports: [Combobox, DisplayPanel, Icon, PastDatePanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
+  host: { '(keydown)': 'toolKey($event)', '(document:keydown)': 'slash($event)', '(document:click)': 'outside($event)' },
   template: `
     @if (nav()) {
       <button #toggle type="button" class="c-topbar__icon-btn" [attr.aria-expanded]="navExpanded()" aria-controls="c-sidenav" (click)="navToggle.emit()">
@@ -32,7 +46,10 @@ export function findUrl(text: string): string | null {
       <div class="c-topbar__search" role="search" aria-label="Find an item">
         <app-icon [icon]="searchIcon" />
         <label class="u-sr-only" for="c-find">Find an item</label>
-        <input #find id="c-find" type="search" class="c-topbar__input" autocomplete="off" placeholder="Find an item" (keydown.enter)="go(find)" />
+        <input #find id="c-find" type="search" class="c-topbar__input" autocomplete="off" placeholder="Find an item" (keydown.enter)="go($event, find)" />
+        @defer (on interaction(find); prefetch on idle) {
+          <app-combobox [input]="find" />
+        }
       </div>
     } @else {
       <span class="c-topbar__brand">
@@ -45,34 +62,69 @@ export function findUrl(text: string): string | null {
         Cairn
       </span>
     }
-    @if (auth.user(); as me) {
-      <div class="c-topbar__end">
+    <div class="c-topbar__end" [attr.role]="nav() ? 'toolbar' : null" [attr.aria-label]="nav() ? 'Date, display and account' : null">
+      @if (nav()) {
+        <div class="c-topbar__pop" (focusout)="leave($event)">
+          <button type="button" class="c-topbar__icon-btn c-topbar__tool" data-tool="past" [attr.tabindex]="tab('past')" aria-controls="c-past" [attr.aria-expanded]="panel() === 'past'" (click)="togglePanel('past')" (focus)="current.set('past')">
+            <app-icon [icon]="calendarIcon" /><span class="u-sr-only">Past date</span>
+          </button>
+          @if (panel() === 'past') {
+            <div id="c-past" class="c-topbar__panel" role="group" aria-label="Past date">
+              @defer (on immediate) {
+                <app-past-date-panel (done)="panel.set(null)" />
+              }
+            </div>
+          }
+        </div>
+        <div class="c-topbar__pop" (focusout)="leave($event)">
+          <button type="button" class="c-topbar__display c-topbar__tool" data-tool="display" [attr.tabindex]="tab('display')" aria-controls="c-display" [attr.aria-expanded]="panel() === 'display'" (click)="togglePanel('display')" (focus)="current.set('display')">
+            Display <app-icon [icon]="chevronIcon" size="sm" />
+          </button>
+          @if (panel() === 'display') {
+            <div id="c-display" class="c-topbar__panel" role="group" aria-label="Display">
+              @defer (on immediate) {
+                <app-display-panel />
+              }
+            </div>
+          }
+        </div>
+      }
+      @if (auth.user(); as me) {
         <span class="c-topbar__person">{{ auth.displayName() }}</span>
         @if (me.roles.length > 0) {
           <span class="c-topbar__roles">{{ me.roles.join(', ') }}</span>
         }
-        <button type="button" class="c-topbar__sign-out" (click)="auth.signOut()">Sign out</button>
-      </div>
-    }
+        <button type="button" class="c-topbar__sign-out c-topbar__tool" data-tool="sign-out" [attr.tabindex]="nav() ? tab('sign-out') : null" (focus)="current.set('sign-out')" (click)="auth.signOut()">Sign out</button>
+      }
+    </div>
   `,
-  styles: `
+  styles: [
+    `
     .c-topbar { position: sticky; top: 0; z-index: var(--z-shell); display: flex; align-items: center; gap: var(--space-3); height: var(--topbar-height); padding: 0 var(--space-4) 0 var(--space-3); background: var(--bg-surface); border-bottom: var(--stroke-1) solid var(--border); }
     .c-topbar__brand { display: flex; align-items: center; gap: var(--space-2); padding-left: var(--space-1); color: var(--text-strong); font-weight: 600; font-size: 15px; }
     .c-topbar__brand .c-sidenav__mark { width: 22px; height: 22px; fill: var(--accent); }
     .c-topbar__icon-btn, .c-topbar__icon-btn:hover { display: inline-flex; align-items: center; justify-content: center; width: var(--control-md); height: var(--control-md); padding: 0; border-color: transparent; background: none; color: var(--text); }
-    .c-topbar__icon-btn:hover { background: var(--bg-hover); }
+    .c-topbar__icon-btn:hover, .c-topbar__icon-btn[aria-expanded='true'] { background: var(--bg-hover); }
     .c-topbar__search { position: relative; flex: 1; max-width: 560px; display: flex; align-items: center; }
     .c-topbar__search > app-icon { position: absolute; left: var(--space-2); display: flex; color: var(--text-muted); pointer-events: none; }
     .c-topbar__input { box-sizing: border-box; width: 100%; min-width: 0; padding-left: var(--space-8); padding-right: var(--space-8); }
     .c-topbar__end { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; white-space: nowrap; }
     .c-topbar__roles { color: var(--text-muted); font-size: 13px; }
     @media (max-width: 1023px) {
-      .c-topbar__roles { display: none; }
-      .c-topbar__end { min-width: 0; }
-      .c-topbar__person { overflow: hidden; text-overflow: ellipsis; }
+      .c-topbar { gap: var(--space-2); padding-right: var(--space-2); }
+      .c-topbar__roles, .c-topbar__display .c-icon { display: none; }
+      .c-topbar__end { min-width: 0; gap: var(--space-2); }
+      .c-topbar__person { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .c-topbar__input { padding-right: var(--space-2); }
+      .c-topbar__display, .c-topbar__sign-out { padding: 5px var(--space-2); }
     }
-  `,
+    `,
+    `
+    .c-topbar__pop { position: relative; display: flex; flex: none; }
+    .c-topbar__display { display: inline-flex; align-items: center; gap: var(--space-1); }
+    .c-topbar__panel { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: var(--z-dropdown); box-sizing: border-box; width: 288px; max-width: calc(100vw - 2 * var(--space-2)); padding: var(--space-3); background: var(--bg-raised); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); white-space: normal; }
+    `,
+  ],
 })
 export class TopBar {
   /** The navigation is there (the person may see Cairn's pages). */
@@ -84,19 +136,35 @@ export class TopBar {
   readonly navToggle = output();
 
   protected readonly auth = inject(Auth);
+  protected readonly prefs = inject(Prefs);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly find = viewChild<ElementRef<HTMLInputElement>>('find');
   private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
   protected readonly menuIcon = menu;
   protected readonly panelIcon = panelLeft;
   protected readonly searchIcon = search;
+  protected readonly calendarIcon = calendar;
+  protected readonly chevronIcon = chevronDown;
+  /** The panel open under a button of the toolbar. */
+  protected readonly panel = signal<'past' | 'display' | null>(null);
+  /** The button of the toolbar that the Tab key reaches (the last one used; "Sign out" at first). */
+  protected readonly current = signal<Tool | null>(null);
+  private readonly stop = computed<Tool>(() => this.current() ?? (this.auth.user() ? 'sign-out' : 'past'));
 
   /** Puts the focus back on the navigation button (after the overlay closes). */
   focusToggle(): void {
     this.toggle()?.nativeElement.focus();
   }
 
-  protected go(input: HTMLInputElement): void {
+  protected tab(tool: Tool): number {
+    return this.stop() === tool ? 0 : -1;
+  }
+
+  protected go(event: Event, input: HTMLInputElement): void {
+    if (event.defaultPrevented) {
+      return; // the suggestions opened the chosen item
+    }
     const url = findUrl(input.value);
     if (url) {
       input.value = '';
@@ -104,4 +172,66 @@ export class TopBar {
     }
   }
 
+  protected togglePanel(which: 'past' | 'display'): void {
+    const open = this.panel() !== which;
+    this.panel.set(open ? which : null);
+  }
+
+  /** Left, Right, Home and End move between the buttons of the toolbar; Escape closes an open panel. */
+  protected toolKey(e: KeyboardEvent): void {
+    if (e.key === 'Escape' && this.panel()) {
+      e.preventDefault();
+      this.closePanel();
+      return;
+    }
+    const target = e.target as HTMLElement;
+    if (!target.classList.contains('c-topbar__tool')) {
+      return; // a field of a panel keeps its keys
+    }
+    const tools = Array.from(this.host.querySelectorAll<HTMLElement>('.c-topbar__tool'));
+    const at = tools.indexOf(target);
+    const to: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tools.length - 1 };
+    if (e.key in to) {
+      e.preventDefault();
+      tools[(to[e.key] + tools.length) % tools.length].focus();
+    }
+  }
+
+  /** The focus left a panel and its button for another part of the page: the panel closes. */
+  protected leave(e: FocusEvent): void {
+    const to = e.relatedTarget;
+    if (this.panel() && to instanceof Node && !(e.currentTarget as HTMLElement).contains(to)) {
+      this.panel.set(null);
+    }
+  }
+
+  protected outside(e: Event): void {
+    const target = e.target as Element | null;
+    if (this.panel() && !(target instanceof Element && target.closest('.c-topbar__pop'))) {
+      this.panel.set(null);
+    }
+  }
+
+  /** "/" puts the focus on "Find an item", when the person turned the key on in the Display menu (WCAG 2.1.4). */
+  protected slash(e: KeyboardEvent): void {
+    if (e.key !== '/' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !this.nav() || !this.prefs.slashKey()) {
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
+      return; // the key types a "/"
+    }
+    const find = this.find()?.nativeElement;
+    if (find) {
+      e.preventDefault();
+      find.focus();
+      find.select();
+    }
+  }
+
+  private closePanel(): void {
+    const which = this.panel();
+    this.panel.set(null);
+    this.host.querySelector<HTMLElement>(`[data-tool="${which}"]`)?.focus();
+  }
 }

@@ -15,6 +15,7 @@ import {
 import { Auth } from './auth';
 import { statusTitle } from './title';
 import { SideNav } from './ui/side-nav';
+import { Prefs, THEME_CHOICE, themeAttribute } from './ui/prefs';
 import { TopBar } from './ui/top-bar';
 
 @Component({
@@ -112,6 +113,7 @@ export class App {
     const router = inject(Router);
     this.url.set(router.url);
     router.events.pipe(takeUntilDestroyed()).subscribe((e) => this.follow(e));
+    this.followTheme();
     if (typeof matchMedia === 'function') {
       const query = matchMedia('(max-width: 1023px)');
       this.narrow.set(query.matches);
@@ -122,6 +124,45 @@ export class App {
       query.addEventListener('change', change);
       inject(DestroyRef).onDestroy(() => query.removeEventListener('change', change));
     }
+  }
+
+  /**
+   * The theme of the Display menu sets `data-theme` on `<html>`; "System" follows the operating system, also when it
+   * changes. A printed page is always light (dark text on white paper). Nothing is written to the browser's storage
+   * here: Prefs keeps only a choice of the person.
+   */
+  private followTheme(): void {
+    const prefs = inject(Prefs);
+    const systemDark = signal(false);
+    const printing = signal(false);
+    if (typeof matchMedia === 'function') {
+      const destroy = inject(DestroyRef);
+      const follow = (media: string, into: (on: boolean) => void) => {
+        const query = matchMedia(media);
+        into(query.matches === true);
+        const change = (e: MediaQueryListEvent) => into(e.matches);
+        query.addEventListener('change', change);
+        destroy.onDestroy(() => query.removeEventListener('change', change));
+      };
+      follow('(prefers-color-scheme: dark)', (on) => systemDark.set(on));
+      follow('print', (on) => printing.set(on));
+      // Some browsers print without a change of the print query: set light before the page is laid out.
+      const before = () => {
+        printing.set(true);
+        document.documentElement.setAttribute('data-theme', 'light');
+      };
+      const after = () => printing.set(false);
+      window.addEventListener('beforeprint', before);
+      window.addEventListener('afterprint', after);
+      destroy.onDestroy(() => {
+        window.removeEventListener('beforeprint', before);
+        window.removeEventListener('afterprint', after);
+      });
+    }
+    effect(() => {
+      const theme = THEME_CHOICE && !printing() ? themeAttribute(prefs.theme(), systemDark()) : 'light';
+      document.documentElement.setAttribute('data-theme', theme);
+    });
   }
 
   protected toggleNav(): void {

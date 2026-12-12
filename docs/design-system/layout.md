@@ -5,7 +5,7 @@ Desktop first, designed for 1280 to 1920 px, fully usable at 1024 px, simplified
 ## App shell
 
 - **Side navigation** (`c-sidenav`, `sidenav-width` 248 px, `bg-app`): the mark and "Cairn" at the top, aligned with the top bar; groups below; nothing at the bottom but rare links (Help, About). The button "Navigation" (`panel-left`) in the top bar hides it until the page is reloaded.
-- **Top bar** (`c-topbar`, `topbar-height` 48 px, sticky, keeps the class `top`): the button "Navigation", "Find an item" (Enter opens the item list searched everywhere, `/?in=everywhere&q=<words>`; suggestions come later), then on the right the person's name, roles and "Sign out" as visible text. The organization scope and the past-date control come later.
+- **Top bar** (`c-topbar`, `topbar-height` 48 px, sticky, keeps the class `top`): the button "Navigation", "Find an item" (suggestions by name; Enter without a chosen suggestion opens the item list searched everywhere, `/?in=everywhere&q=<words>`), then on the right a toolbar (one stop of the Tab key, arrow keys inside): "Past date" (`calendar`, opens Search at the end of a day), "Display" (theme Light, Dark or System; row height; the "/" key), the person's name and roles, and "Sign out" as visible text. The organization scope comes later.
 - **Page** (`c-main`): an optional banner, then `c-page` with the page header and content.
 
 ### Navigation groups
