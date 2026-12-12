@@ -11,8 +11,9 @@
   --error: var(--error-text);
   --soft: var(--bg-sunken);
 }
-/* Values a page may change for one part: the label column of a fact list, the width of a cut value in a table. */
-:root { --facts-label: 36%; --truncate: 32ch; --section-nav-height: 32px; --section-nav-offset: 0px; }
+/* Values a page may change for one part: the label column of a fact list, the width of a cut value in a table, the
+   level of a tree row. */
+:root { --facts-label: 36%; --truncate: 32ch; --section-nav-height: 32px; --section-nav-offset: 0px; --level: 0; }
 
 /* Base: type scale, links, focus ring. */
 body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--text); background: var(--bg-surface); }
@@ -128,25 +129,9 @@ button.link, button.link:hover { border: none; background: none; padding: 0 0.25
 .choices input { min-width: 0; }
 .edit .choices .label, .edit legend.label { font-weight: 600; margin-bottom: 0.25rem; }
 .error-text { overflow-wrap: anywhere; max-width: 30rem; }
-/* The rights matrix: one compact choice per cell. */
-.rights td { padding: 0.25rem 0.4rem; }
-.rights select { min-width: 0; padding: 0.2rem 0.3rem; }
-/* The organization tree: one row per organization, indented by level; the triangle opens or closes a branch. */
-.tree { list-style: none; margin: 0; padding: 0; }
-.tree [role=treeitem] { padding: 0.25rem 0.4rem; border-bottom: var(--stroke-1) solid var(--border-subtle); }
-.tree [role=treeitem]:focus-visible { outline-offset: calc(-1 * var(--stroke-2)); }
-.tree .twisty { display: inline-block; width: 1.25rem; cursor: pointer; color: var(--muted); }
-.crumbs { color: var(--text-muted); font-size: 13px; margin-bottom: -0.5rem; }
 .filters label.check { flex-direction: row; align-items: center; align-self: flex-end; font-weight: 400; }
 .filters label.check input { min-width: 0; }
 
-/* Data model page: the class tree beside the class. */
-.data-model { display: grid; grid-template-columns: minmax(12rem, 18rem) 1fr; gap: 2rem; align-items: start; }
-.class-tree ul { list-style: none; margin: 0; padding: 0; }
-.class-tree li { padding: 0.15rem 0; }
-.class-tree a[aria-current] { font-weight: 600; color: var(--text-strong); text-decoration: none; }
-.edit .field.check { flex-direction: row; align-items: center; gap: 0.5rem; }
-.edit .field.check input { width: auto; min-width: 0; }
 .hint { margin: 0; font-size: 13px; color: var(--text-muted); }
 /* Markdown values: quiet, in the flow of the facts. */
 .markdown { display: block; }

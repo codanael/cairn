@@ -3,7 +3,13 @@ import { RouterLink } from '@angular/router';
 import { EndOfSupportReport } from './api';
 import { ApiError } from './api.service';
 import { CatalogApi } from './catalog-api';
-import { criticalityText, eolText, errorText, modelText } from './format';
+import { criticalityText, errorText, modelText } from './format';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Eos, OrgTag } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 const PAGE_SIZE = 200;
 
@@ -16,11 +22,15 @@ const WINDOWS = [30, 90, 180, 365];
  */
 @Component({
   selector: 'app-end-of-support',
-  imports: [RouterLink],
+  imports: [RouterLink, Eos, Loading, Message, OrgTag, PageHeader, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
   template: `
-    <p><a routerLink="/product-models">← Product models</a></p>
-    <h1>Items past or near the end of support</h1>
-    <p class="muted">Items in use whose product model or operating system has no support any more, or loses it soon. Retired and disposed items are not listed.</p>
+    <p class="c-back"><a routerLink="/product-models">← Product models</a></p>
+    <header appPageHeader heading="Items past or near the end of support">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>Items in use whose product model or operating system has no support any more, or loses it soon. Retired and disposed items are not listed.</span>
+      </ng-container>
+    </header>
     <div class="filters">
       <label>
         Support ends within
@@ -32,17 +42,20 @@ const WINDOWS = [30, 90, 180, 365];
       </label>
     </div>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (report(); as r) {
-      <p class="count" aria-live="polite">
-        @if (r.total === 0) {
-          No item is past or near the end of support.
-        } @else {
-          Showing {{ r.offset + 1 }}–{{ r.offset + r.items.length }} of {{ r.total }}
-        }
-      </p>
+      <div appTableToolbar [density]="r.items.length > 0">
+        <p class="c-table-toolbar__count" aria-live="polite">
+          @if (r.total === 0) {
+            No item is past or near the end of support.
+          } @else {
+            Showing {{ r.offset + 1 }}–{{ r.offset + r.items.length }} of {{ r.total }}
+          }
+        </p>
+      </div>
       @if (r.items.length > 0) {
-        <table>
+        <div appTableScroll label="Items past or near the end of support" [top]="r.offset">
+        <table appTable>
           <caption class="visually-hidden">Items past or near the end of support</caption>
           <thead>
             <tr>
@@ -57,16 +70,23 @@ const WINDOWS = [30, 90, 180, 365];
           <tbody>
             @for (i of r.items; track i.ci.id) {
               <tr>
-                <th scope="row"><a [routerLink]="['/cis', i.ci.id]">{{ i.ci.name }}</a></th>
-                <td [class.eol-ended]="i.eol_status === 'ended'">{{ eolText(i.eol_status, i.end_of_support) }}</td>
+                <th scope="row"><a class="c-truncate c-table__primary" [routerLink]="['/cis', i.ci.id]">{{ i.ci.name }}</a></th>
+                <td [class.eol-ended]="i.eol_status === 'ended'"><span [appEos]="i.eol_status" [date]="i.end_of_support"></span></td>
                 <td>{{ i.product_model ? modelText(i.product_model) : '—' }}</td>
                 <td>{{ i.os_model ? modelText(i.os_model) : '—' }}</td>
                 <td>{{ criticalityText(i.criticality) }}</td>
-                <td>{{ i.organization_name ?? '—' }}</td>
+                <td>
+                  @if (i.organization_name; as org) {
+                    <span [appOrg]="org"></span>
+                  } @else {
+                    —
+                  }
+                </td>
               </tr>
             }
           </tbody>
         </table>
+        </div>
       }
       <nav class="paging" aria-label="Pages">
         @if (r.offset > 0) {
@@ -81,7 +101,7 @@ const WINDOWS = [30, 90, 180, 365];
         }
       </nav>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -92,7 +112,6 @@ export class EndOfSupport {
   protected readonly within = signal(180);
   protected readonly report = signal<EndOfSupportReport | null>(null);
   protected readonly error = signal<string | null>(null);
-  protected readonly eolText = eolText;
   protected readonly modelText = modelText;
   protected readonly criticalityText = criticalityText;
   private latest = 0;

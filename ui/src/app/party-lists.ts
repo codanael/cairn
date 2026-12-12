@@ -6,6 +6,12 @@ import { ApiError, ApiService, PartyQuery } from './api.service';
 import { Auth } from './auth';
 import { errorText } from './format';
 import { mayChangeParties } from './party';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pagination } from './ui/pagination';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 const PAGE_SIZE = 50;
 
@@ -55,10 +61,6 @@ abstract class PartyList {
     });
   }
 
-  protected previous(p: Page): number {
-    return Math.max(0, p.offset - p.limit);
-  }
-
   protected onSearch(value: string): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.go({ q: value.trim() || null, offset: null }), 250);
@@ -101,10 +103,13 @@ abstract class PartyList {
 }
 
 const TEMPLATE = `
-  <h1>{{ what.title }}</h1>
-  @if (canWrite()) {
-    <p class="actions"><a [routerLink]="what.link + '/new'" [queryParams]="organization() ? { organization: organization() } : {}">{{ what.newLabel }}</a></p>
-  }
+  <header appPageHeader [heading]="what.title">
+    <ng-container ngProjectAs="[pageActions]">
+      @if (canWrite()) {
+        <a class="c-btn c-btn--primary" [routerLink]="what.link + '/new'" [queryParams]="organization() ? { organization: organization() } : {}">{{ what.newLabel }}</a>
+      }
+    </ng-container>
+  </header>
   <div class="filters" role="search">
     <label>
       Name
@@ -116,69 +121,66 @@ const TEMPLATE = `
     </label>
   </div>
   @if (organization()) {
-    <p>Only one organization is shown. <button type="button" class="link" (click)="allOrganizations()">Show all organizations</button></p>
+    <p appMessage>Only one organization is shown. <button type="button" class="link" (click)="allOrganizations()">Show all organizations</button></p>
   }
   @if (error(); as message) {
-    <p class="message error" role="alert">{{ message }}</p>
+    <p appMessage kind="error" role="alert">{{ message }}</p>
   } @else if (page(); as p) {
-    <p class="count" aria-live="polite">
-      @if (p.total === 0) {
-        {{ what.none }}
-      } @else {
-        Showing {{ p.offset + 1 }}–{{ p.offset + p.rows.length }} of {{ p.total }}
-      }
-    </p>
+    <div appTableToolbar [density]="p.rows.length > 0">
+      <p class="c-table-toolbar__count" aria-live="polite">
+        @if (p.total === 0) {
+          {{ what.none }}
+        } @else {
+          Showing {{ p.offset + 1 }}–{{ p.offset + p.rows.length }} of {{ p.total }}
+        }
+      </p>
+    </div>
     @if (p.rows.length > 0) {
-      <table>
-        <caption class="visually-hidden">{{ what.title }}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Organization</th>
-            <th scope="col">{{ what.extra }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of p.rows; track r.id) {
+      <div appTableScroll [label]="what.title" [top]="p.offset">
+        <table appTable>
+          <caption class="visually-hidden">{{ what.title }}</caption>
+          <thead>
             <tr>
-              <th scope="row">
-                <a [routerLink]="[what.link, r.id]">{{ r.name }}</a>
-                @if (!r.active) {
-                  <span class="muted"> (inactive)</span>
-                }
-              </th>
-              <td>
-                @if (r.organization; as o) {
-                  <a [routerLink]="['/organizations', o.id]">{{ o.name }}</a>
-                } @else {
-                  —
-                }
-              </td>
-              <td>{{ r.extra }}</td>
+              <th scope="col">Name</th>
+              <th scope="col">Organization</th>
+              <th scope="col" [class.is-num]="what.extra === 'Members'">{{ what.extra }}</th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (r of p.rows; track r.id) {
+              <tr>
+                <th scope="row">
+                  <a class="c-table__primary" [routerLink]="[what.link, r.id]">{{ r.name }}</a>
+                  @if (!r.active) {
+                    <span class="muted"> (inactive)</span>
+                  }
+                </th>
+                <td>
+                  @if (r.organization; as o) {
+                    <a [routerLink]="['/organizations', o.id]">{{ o.name }}</a>
+                  } @else {
+                    —
+                  }
+                </td>
+                <td [class.is-num]="what.extra === 'Members'">{{ r.extra }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     }
-    <nav class="paging" aria-label="Pages">
-      @if (p.offset > 0) {
-        <a [routerLink]="[]" [queryParams]="{ offset: previous(p) }" queryParamsHandling="merge" rel="prev">Previous</a>
-      } @else {
-        <span class="disabled">Previous</span>
-      }
-      @if (p.offset + p.rows.length < p.total) {
-        <a [routerLink]="[]" [queryParams]="{ offset: p.offset + p.limit }" queryParamsHandling="merge" rel="next">Next</a>
-      } @else {
-        <span class="disabled">Next</span>
-      }
-    </nav>
+    @if (p.total > 0) {
+      <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.rows.length" [total]="p.total"></nav>
+    }
   } @else {
-    <p class="message" role="status">Loading…</p>
+    <p appLoading>Loading…</p>
   }
 `;
 
+const IMPORTS = [RouterLink, Loading, Message, PageHeader, Pagination, Table, TableScroll, TableToolbar];
+
 /** Teams, searched by name, optionally of one organization (`?organization=`). */
-@Component({ selector: 'app-team-list', imports: [RouterLink], template: TEMPLATE })
+@Component({ selector: 'app-team-list', imports: IMPORTS, host: { class: 'c-page--list' }, template: TEMPLATE })
 export class TeamList extends PartyList {
   protected get what() {
     return { title: 'Teams', none: 'No teams match.', extra: 'Members', link: '/teams', newLabel: 'New team' };
@@ -191,7 +193,7 @@ export class TeamList extends PartyList {
 }
 
 /** People, searched by name, optionally of one organization (`?organization=`). */
-@Component({ selector: 'app-people-list', imports: [RouterLink], template: TEMPLATE })
+@Component({ selector: 'app-people-list', imports: IMPORTS, host: { class: 'c-page--list' }, template: TEMPLATE })
 export class PeopleList extends PartyList {
   protected get what() {
     return { title: 'People', none: 'Nobody matches.', extra: 'Email', link: '/people', newLabel: 'New person' };

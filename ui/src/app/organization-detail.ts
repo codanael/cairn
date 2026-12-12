@@ -12,38 +12,50 @@ import { saveErrorText } from './edit';
 import { errorText } from './format';
 import { mayChangeParties } from './party';
 import { PartyHistory } from './party-history';
+import { Breadcrumb, Crumb } from './ui/breadcrumb';
+import { DetailLayout } from './ui/detail-layout';
+import { Facts } from './ui/facts';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { SectionNav } from './ui/section-nav';
 
 /** An organization: where it sits in the tree, its sub-organizations, teams and people, and its history. */
 @Component({
   selector: 'app-organization-detail',
-  imports: [DatePipe, RouterLink, ChangeFields, PartyHistory],
+  imports: [DatePipe, RouterLink, Breadcrumb, ChangeFields, DetailLayout, Facts, Loading, Message, PageHeader, PartyHistory, Section, SectionNav],
+  host: { class: 'c-page--detail' },
   template: `
-    <p><a routerLink="/organizations">← All organizations</a></p>
+    <p class="c-back"><a routerLink="/organizations">← All organizations</a></p>
     @if (failure(); as message) {
-      <h1>Organization</h1>
-      <p class="message error" role="alert">{{ message }}</p>
+      <header appPageHeader heading="Organization"></header>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (org(); as o) {
-      @if (o.ancestors.length > 0) {
-        <nav aria-label="Belongs to" class="crumbs">
-          @for (a of o.ancestors; track a.id) {
-            <a [routerLink]="['/organizations', a.id]">{{ a.name }}</a>
-            <span aria-hidden="true"> › </span>
-          }
-        </nav>
-      }
-      <h1>{{ o.name }}</h1>
-      @if (canWrite()) {
-        <div class="actions">
-          <a [routerLink]="['/organizations', o.id, 'edit']">Edit</a>
-          <a routerLink="/organizations/new" [queryParams]="{ parent: o.id }">New sub-organization</a>
-          <a routerLink="/teams/new" [queryParams]="{ organization: o.id }">New team</a>
-          @if (o.active && !confirming()) {
-            <button type="button" id="deactivate" (click)="ask()">Deactivate</button>
-          }
+      <header appPageHeader [heading]="o.name">
+        @if (o.ancestors.length > 0) {
+          <nav appBreadcrumb class="crumbs" label="Belongs to" [crumbs]="crumbs()"></nav>
+        }
+        <ng-container ngProjectAs="[pageMeta]">
           @if (!o.active) {
-            <button type="button" (click)="setActive(o, true)" [disabled]="busy()">Activate</button>
+            <span>Inactive</span>
           }
-        </div>
+        </ng-container>
+        <ng-container ngProjectAs="[pageActions]">
+          @if (canWrite()) {
+            <a routerLink="/organizations/new" [queryParams]="{ parent: o.id }">New sub-organization</a>
+            <a routerLink="/teams/new" [queryParams]="{ organization: o.id }">New team</a>
+            @if (o.active && !confirming()) {
+              <button type="button" id="deactivate" (click)="ask()">Deactivate</button>
+            }
+            @if (!o.active) {
+              <button type="button" (click)="setActive(o, true)" [disabled]="busy()">Activate</button>
+            }
+            <a class="c-btn c-btn--primary" [routerLink]="['/organizations', o.id, 'edit']">Edit</a>
+          }
+        </ng-container>
+      </header>
+      @if (canWrite()) {
         @if (confirming()) {
           <form class="edit confirm" (submit)="deactivate($event, o)" novalidate aria-labelledby="deact-title">
             <h2 id="deact-title" tabindex="-1">Deactivate {{ o.name }}?</h2>
@@ -56,61 +68,73 @@ import { PartyHistory } from './party-history';
           </form>
         }
         @if (actionError(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
       }
-      <dl class="facts">
-        @if (!o.active) {
-          <dt>Status</dt>
-          <dd>Inactive</dd>
-        }
-        <dt>People</dt>
-        <dd>
-          <a routerLink="/people" [queryParams]="{ organization: o.id }">{{ o.people_count }} {{ o.people_count === 1 ? 'person' : 'people' }}</a>
-        </dd>
-        @if (o.external_id) {
-          <dt>Directory id</dt>
-          <dd>{{ o.external_id }}</dd>
-        }
-        <dt>Last update</dt>
-        <dd>{{ o.updated_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
-      </dl>
+      <nav appSectionNav [root]="main"></nav>
+      <div appDetailLayout>
+        <aside class="c-detail__side" aria-label="Key facts">
+          <dl appFacts [stack]="true">
+            @if (!o.active) {
+              <dt>Status</dt>
+              <dd>Inactive</dd>
+            }
+            <dt>People</dt>
+            <dd>
+              <a routerLink="/people" [queryParams]="{ organization: o.id }">{{ o.people_count }} {{ o.people_count === 1 ? 'person' : 'people' }}</a>
+            </dd>
+            @if (o.external_id) {
+              <dt>Directory id</dt>
+              <dd>{{ o.external_id }}</dd>
+            }
+            <dt>Last update</dt>
+            <dd>{{ o.updated_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
+          </dl>
+        </aside>
+        <div class="c-detail__main" #main>
+          <section appSection id="sub-organizations">
+            <h2>Sub-organizations</h2>
+            @if (o.children.length === 0) {
+              <p class="muted">None.</p>
+            } @else {
+              <ul>
+                @for (c of o.children; track c.id) {
+                  <li>
+                    <a [routerLink]="['/organizations', c.id]">{{ c.name }}</a>
+                    @if (!c.active) {
+                      <span class="muted"> (inactive)</span>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </section>
 
-      <h2>Sub-organizations</h2>
-      @if (o.children.length === 0) {
-        <p class="muted">None.</p>
-      } @else {
-        <ul>
-          @for (c of o.children; track c.id) {
-            <li>
-              <a [routerLink]="['/organizations', c.id]">{{ c.name }}</a>
-              @if (!c.active) {
-                <span class="muted"> (inactive)</span>
-              }
-            </li>
-          }
-        </ul>
-      }
+          <section appSection id="teams">
+            <h2>Teams</h2>
+            @if (o.teams.length === 0) {
+              <p class="muted">None.</p>
+            } @else {
+              <ul>
+                @for (t of o.teams; track t.id) {
+                  <li>
+                    <a [routerLink]="['/teams', t.id]">{{ t.name }}</a>
+                    @if (!t.active) {
+                      <span class="muted"> (inactive)</span>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </section>
 
-      <h2>Teams</h2>
-      @if (o.teams.length === 0) {
-        <p class="muted">None.</p>
-      } @else {
-        <ul>
-          @for (t of o.teams; track t.id) {
-            <li>
-              <a [routerLink]="['/teams', t.id]">{{ t.name }}</a>
-              @if (!t.active) {
-                <span class="muted"> (inactive)</span>
-              }
-            </li>
-          }
-        </ul>
-      }
-
-      <app-party-history [partyId]="o.id" [version]="o.row_version" caption="History of this organization, newest first" />
+          <section appSection id="history">
+            <app-party-history [partyId]="o.id" [version]="o.row_version" caption="History of this organization, newest first" />
+          </section>
+        </div>
+      </div>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -125,6 +149,11 @@ export class OrganizationDetail {
 
   protected readonly org = signal<Detail | null>(null);
   protected readonly failure = signal<string | null>(null);
+  /** The organizations above this one, then this one: where it sits in the tree. */
+  protected readonly crumbs = computed<Crumb[]>(() => {
+    const o = this.org();
+    return o ? [...o.ancestors.map((a) => ({ label: a.name, link: ['/organizations', a.id] })), { label: o.name }] : [];
+  });
   protected readonly confirming = signal(false);
   protected readonly actionError = signal<string | null>(null);
   protected readonly busy = signal(false);

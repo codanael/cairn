@@ -7,6 +7,10 @@ import { ChangeFields } from './change-fields';
 import { ancestors } from './data-model-logic';
 import { saveErrorText } from './edit';
 import { MetamodelApi } from './metamodel-api';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Message } from './ui/message';
+import { Table } from './ui/table';
 
 /** One line of the rules: a state and the states an item may go to from it. */
 export interface RuleLine {
@@ -43,17 +47,22 @@ export function ruleLines(states: LifecycleState[], transitions: LifecycleTransi
  */
 @Component({
   selector: 'app-lifecycle-rules',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Form, FormActions, Message, Table],
+  styles: `
+    .c-lifecycle__states { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); min-width: 0; margin: 0; padding: 0; border: 0; }
+    .c-lifecycle__states > legend { width: 100%; padding: 0; margin-bottom: var(--space-2); font-weight: 600; color: var(--text-strong); }
+    .c-lifecycle__table { width: auto; min-width: 360px; }
+  `,
   template: `
     <h2 id="lifecycle-title">Lifecycle</h2>
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else {
       @if (rules(); as r) {
         @if (r.class !== classCode()) {
           <p>This class follows the rules of <a [routerLink]="[]" [queryParams]="{ class: r.class }">{{ r.class_label }}</a>.</p>
         }
-        <table id="lifecycle-rules">
+        <table appTable id="lifecycle-rules" class="c-lifecycle__table">
           <caption class="visually-hidden">Changes of lifecycle allowed for {{ classLabel() }}</caption>
           <thead>
             <tr>
@@ -83,33 +92,33 @@ export function ruleLines(states: LifecycleState[], transitions: LifecycleTransi
         </div>
       }
       @if (editing()) {
-        <form class="edit" (submit)="save($event)" novalidate aria-label="Lifecycle rules">
+        <form appForm (submit)="save($event)" novalidate aria-label="Lifecycle rules">
           @if (failure(); as message) {
-            <p class="message error" role="alert">{{ message }}</p>
+            <p appMessage kind="error" role="alert">{{ message }}</p>
           }
           <p>For each state, choose the states an item of {{ classLabel() }} may go to. The classes under it follow these rules unless they have their own.</p>
           @for (from of states(); track from.code) {
-            <fieldset>
+            <fieldset class="c-lifecycle__states">
               <legend>From {{ from.label }}</legend>
               @for (to of states(); track to.code) {
                 @if (to.code !== from.code) {
-                  <label class="check">
+                  <label class="c-check">
                     <input type="checkbox" [checked]="chosen().has(key(from.code, to.code))" (change)="toggle(from.code, to.code)" />
-                    {{ to.label }}
+                    <span>{{ to.label }}</span>
                   </label>
                 }
               }
             </fieldset>
           }
-          <app-change-fields prefix="lt" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-          <div class="actions">
+          <app-change-fields prefix="lt" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+          <div appFormActions>
             <button type="submit" class="primary" [disabled]="saving()">Save the rules</button>
             <button type="button" (click)="close()">Cancel</button>
           </div>
         </form>
       }
       @if (!editing() && failure(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       }
     }
   `,

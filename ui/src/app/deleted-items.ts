@@ -5,6 +5,13 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, DeletedCiPage } from './api';
 import { ApiError, ApiService } from './api.service';
 import { classOptions, errorText, words } from './format';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pagination } from './ui/pagination';
+import { OrgTag } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 const PAGE_SIZE = 50;
 
@@ -14,10 +21,11 @@ const PAGE_SIZE = 50;
  */
 @Component({
   selector: 'app-deleted-items',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, Loading, Message, OrgTag, PageHeader, Pagination, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
   template: `
-    <p><a routerLink="/">← All configuration items</a></p>
-    <h1>Deleted items</h1>
+    <p class="c-back"><a routerLink="/">← All configuration items</a></p>
+    <header appPageHeader heading="Deleted items"></header>
     <div class="filters" role="search">
       <label>
         Name
@@ -35,17 +43,20 @@ const PAGE_SIZE = 50;
     </div>
 
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (page(); as p) {
-      <p class="count" aria-live="polite">
-        @if (p.total === 0) {
-          No deleted items match.
-        } @else {
-          Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
-        }
-      </p>
+      <div appTableToolbar [density]="p.items.length > 0">
+        <p class="c-table-toolbar__count" aria-live="polite">
+          @if (p.total === 0) {
+            No deleted items match.
+          } @else {
+            Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
+          }
+        </p>
+      </div>
       @if (p.items.length > 0) {
-        <table id="deleted-items">
+        <div appTableScroll label="Deleted items" [top]="p.offset">
+        <table appTable id="deleted-items">
           <caption class="visually-hidden">Deleted items, the latest deleted first</caption>
           <thead>
             <tr>
@@ -61,32 +72,30 @@ const PAGE_SIZE = 50;
             @for (ci of p.items; track ci.id) {
               <tr>
                 <th scope="row">
-                  <a [routerLink]="['/cis', ci.id]">{{ ci.name }}</a>
+                  <a class="c-truncate c-table__primary" [routerLink]="['/cis', ci.id]">{{ ci.name }}</a>
                 </th>
                 <td>{{ label(ci.class) }}</td>
-                <td>{{ ci.organization_name ?? '—' }}</td>
+                <td>
+                  @if (ci.organization_name; as org) {
+                    <span [appOrg]="org"></span>
+                  } @else {
+                    —
+                  }
+                </td>
                 <td>{{ ci.deleted_at | date: 'yyyy-MM-dd HH:mm' }}</td>
                 <td>{{ ci.deleted_by ?? '—' }}</td>
-                <td>{{ ci.reason ?? '—' }}</td>
+                <td class="is-wrap">{{ ci.reason ?? '—' }}</td>
               </tr>
             }
           </tbody>
         </table>
+        </div>
       }
-      <nav class="paging" aria-label="Pages">
-        @if (p.offset > 0) {
-          <a [routerLink]="[]" [queryParams]="{ offset: previous(p) }" queryParamsHandling="merge" rel="prev">Previous</a>
-        } @else {
-          <span class="disabled">Previous</span>
-        }
-        @if (p.offset + p.items.length < p.total) {
-          <a [routerLink]="[]" [queryParams]="{ offset: p.offset + p.limit }" queryParamsHandling="merge" rel="next">Next</a>
-        } @else {
-          <span class="disabled">Next</span>
-        }
-      </nav>
+      @if (p.total > 0) {
+        <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="p.total"></nav>
+      }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -123,10 +132,6 @@ export class DeletedItems {
 
   protected label(code: string): string {
     return this.labels.get(code) ?? words(code);
-  }
-
-  protected previous(p: DeletedCiPage): number {
-    return Math.max(0, p.offset - p.limit);
   }
 
   protected onSearch(value: string): void {

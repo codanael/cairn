@@ -6,6 +6,13 @@ import { ApiError } from './api.service';
 import { errorText } from './format';
 import { anyLicence, licencesText } from './licences';
 import { SoftwareApi } from './software-api';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pagination } from './ui/pagination';
+import { OrgTag } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 const PAGE_SIZE = 50;
 
@@ -49,20 +56,26 @@ export function installsErrorText(status: number | null, below: string): string 
  */
 @Component({
   selector: 'app-software',
-  imports: [RouterLink],
+  imports: [RouterLink, Loading, Message, OrgTag, PageHeader, Pagination, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
   template: `
     @if (purl(); as p) {
-      <p><a routerLink="/software">← All packages</a></p>
-      <h1>{{ p }}</h1>
-      @if (versionsError(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
-      } @else if (versions(); as v) {
-        <p>
-          On {{ v.items }} item{{ v.items === 1 ? '' : 's' }} you may read.
-          @if (v.no_version_items > 0) {
-            {{ v.no_version_items }} of them give no version.
+      <p class="c-back"><a routerLink="/software">← All packages</a></p>
+      <header appPageHeader [heading]="p">
+        <ng-container ngProjectAs="[pageMeta]">
+          @if (versions(); as v) {
+            <span>
+              On {{ v.items }} item{{ v.items === 1 ? '' : 's' }} you may read.
+              @if (v.no_version_items > 0) {
+                {{ v.no_version_items }} of them give no version.
+              }
+            </span>
           }
-        </p>
+        </ng-container>
+      </header>
+      @if (versionsError(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
+      } @else if (versions(); as v) {
         <p id="package-licences">
           @if (v.licences?.length) {
             Licences, as the SBOMs say: {{ licences(v.licences) }}.
@@ -70,36 +83,38 @@ export function installsErrorText(status: number | null, below: string): string 
             <span class="muted">No SBOM you may read gives a licence for this package.</span>
           }
         </p>
-        <table id="versions">
-          <caption>Versions, lowest first; versions that cannot be compared last</caption>
-          <thead>
-            <tr>
-              <th scope="col">Version</th>
-              <th scope="col">Items</th>
-              @if (withLicences(v.versions)) {
-                <th scope="col">Licences</th>
-              }
-            </tr>
-          </thead>
-          <tbody>
-            @for (x of v.versions; track x.version) {
+        <div appTableScroll label="Versions">
+          <table appTable id="versions">
+            <caption class="c-sw-caption">Versions, lowest first; versions that cannot be compared last</caption>
+            <thead>
               <tr>
-                <td>
-                  <a [routerLink]="[]" [queryParams]="{ purl: p, below: null, version: x.version, offset: null }">{{ x.version }}</a>
-                  @if (x.to_check) {
-                    <span class="muted">(to check)</span>
-                  }
-                </td>
-                <td>{{ x.items }}</td>
+                <th scope="col">Version</th>
+                <th scope="col" class="is-num">Items</th>
                 @if (withLicences(v.versions)) {
-                  <td>{{ licences(x.licences) }}</td>
+                  <th scope="col">Licences</th>
                 }
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (x of v.versions; track x.version) {
+                <tr>
+                  <td>
+                    <a class="u-mono" [routerLink]="[]" [queryParams]="{ purl: p, below: null, version: x.version, offset: null }">{{ x.version }}</a>
+                    @if (x.to_check) {
+                      <span class="muted">(to check)</span>
+                    }
+                  </td>
+                  <td class="is-num">{{ x.items }}</td>
+                  @if (withLicences(v.versions)) {
+                    <td>{{ licences(x.licences) }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       } @else {
-        <p class="message" role="status">Loading…</p>
+        <p appLoading>Loading…</p>
       }
 
       <h2>Where it is</h2>
@@ -108,78 +123,82 @@ export function installsErrorText(status: number | null, below: string): string 
           <label for="sw-below">Below version</label>
           <input id="sw-below" #bl [value]="below()" placeholder="e.g. 2.15.0" />
         </div>
-        <button type="submit">Show</button>
+        <button type="submit" class="c-sw-show">Show</button>
         @if (below() || version()) {
-          <a [routerLink]="[]" [queryParams]="{ purl: p, below: null, version: null, offset: null }">All versions</a>
+          <a class="c-sw-show" [routerLink]="[]" [queryParams]="{ purl: p, below: null, version: null, offset: null }">All versions</a>
         }
       </form>
       @if (version()) {
         <p class="muted">Only the version {{ version() }}.</p>
       }
       @if (installsError(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       } @else if (installs(); as page) {
-        <p class="count" aria-live="polite">
-          @if (page.total === 0) {
-            @if (page.below) {
-              No item you may read has a version below {{ page.below }}.
+        <div appTableToolbar [density]="page.items.length > 0">
+          <p class="c-table-toolbar__count" aria-live="polite">
+            @if (page.total === 0) {
+              @if (page.below) {
+                No item you may read has a version below {{ page.below }}.
+              } @else {
+                No item matches.
+              }
             } @else {
-              No item matches.
+              Showing {{ page.offset + 1 }}–{{ page.offset + page.items.length }} of {{ page.total }}
             }
-          } @else {
-            Showing {{ page.offset + 1 }}–{{ page.offset + page.items.length }} of {{ page.total }}
-          }
-        </p>
+          </p>
+        </div>
         @if (page.below && page.items.length > 0) {
           <p class="muted">A version "to check" cannot be compared with {{ page.below }}: it is never counted as safe.</p>
         }
         @if (page.items.length > 0) {
-          <table id="installs">
-            <caption class="visually-hidden">Items that have {{ p }}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Item</th>
-                <th scope="col">Class</th>
-                <th scope="col">Organization</th>
-                <th scope="col">Criticality</th>
-                <th scope="col">Version</th>
-                <th scope="col">Source</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (i of page.items; track $index) {
+          <div appTableScroll [label]="'Items that have ' + p" [top]="page.offset">
+            <table appTable id="installs">
+              <caption class="visually-hidden">Items that have {{ p }}</caption>
+              <thead>
                 <tr>
-                  <th scope="row">
-                    <a [routerLink]="['/cis', i.ci.id]">{{ i.ci.name }}</a>
-                  </th>
-                  <td>{{ i.ci.class_label }}</td>
-                  <td>{{ i.ci.organization_name ?? '—' }}</td>
-                  <td>{{ criticality(i.ci.criticality) }}</td>
-                  <td>{{ versionText(i) }}</td>
-                  <td>{{ i.source_label }}</td>
+                  <th scope="col">Item</th>
+                  <th scope="col">Class</th>
+                  <th scope="col">Organization</th>
+                  <th scope="col">Criticality</th>
+                  <th scope="col">Version</th>
+                  <th scope="col">Source</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (i of page.items; track $index) {
+                  <tr>
+                    <th scope="row">
+                      <a class="c-truncate c-table__primary" [routerLink]="['/cis', i.ci.id]">{{ i.ci.name }}</a>
+                    </th>
+                    <td>{{ i.ci.class_label }}</td>
+                    <td>
+                      @if (i.ci.organization_name; as org) {
+                        <span [appOrg]="org"></span>
+                      } @else {
+                        —
+                      }
+                    </td>
+                    <td>{{ criticality(i.ci.criticality) }}</td>
+                    <td><span class="u-mono">{{ versionText(i) }}</span></td>
+                    <td>{{ i.source_label }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         }
-        <nav class="paging" aria-label="Pages">
-          @if (page.offset > 0) {
-            <a [routerLink]="[]" [queryParams]="{ offset: previous(page) }" queryParamsHandling="merge" rel="prev">Previous</a>
-          } @else {
-            <span class="disabled">Previous</span>
-          }
-          @if (page.offset + page.items.length < page.total) {
-            <a [routerLink]="[]" [queryParams]="{ offset: page.offset + page.limit }" queryParamsHandling="merge" rel="next">Next</a>
-          } @else {
-            <span class="disabled">Next</span>
-          }
-        </nav>
+        @if (page.total > 0) {
+          <nav appPagination class="paging" [offset]="page.offset" [limit]="page.limit" [shown]="page.items.length" [total]="page.total"></nav>
+        }
       } @else {
-        <p class="message" role="status">Loading…</p>
+        <p appLoading>Loading…</p>
       }
     } @else {
-      <h1>Software</h1>
-      <p class="muted">The packages on the items you may read, from their software lists (SBOM uploads and sources).</p>
+      <header appPageHeader heading="Software">
+        <ng-container ngProjectAs="[pageMeta]">
+          <span>The packages on the items you may read, from their software lists (SBOM uploads and sources).</span>
+        </ng-container>
+      </header>
       <div class="filters" role="search">
         <label>
           Package
@@ -210,62 +229,61 @@ export function installsErrorText(status: number | null, below: string): string 
         </p>
       }
       @if (packagesError(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       } @else if (packages(); as page) {
-        <p class="count" aria-live="polite">
-          @if (page.total === 0) {
-            No package matches.
-          } @else {
-            Showing {{ page.offset + 1 }}–{{ page.offset + page.items.length }} of {{ page.total }}
-          }
-        </p>
+        <div appTableToolbar [density]="page.items.length > 0">
+          <p class="c-table-toolbar__count" aria-live="polite">
+            @if (page.total === 0) {
+              No package matches.
+            } @else {
+              Showing {{ page.offset + 1 }}–{{ page.offset + page.items.length }} of {{ page.total }}
+            }
+          </p>
+        </div>
         @if (page.items.length > 0) {
-          <table id="packages">
-            <caption class="visually-hidden">Packages on the items you may read</caption>
-            <thead>
-              <tr>
-                <th scope="col">Package</th>
-                <th scope="col">Type</th>
-                <th scope="col">Versions</th>
-                <th scope="col">Items</th>
-                @if (withLicences(page.items)) {
-                  <th scope="col">Licences</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (x of page.items; track x.purl) {
+          <div appTableScroll label="Packages" [top]="page.offset">
+            <table appTable id="packages">
+              <caption class="visually-hidden">Packages on the items you may read</caption>
+              <thead>
                 <tr>
-                  <th scope="row">
-                    <a [routerLink]="[]" [queryParams]="{ purl: x.purl, q: null, offset: null }">{{ x.purl }}</a>
-                  </th>
-                  <td>{{ x.ecosystem }}</td>
-                  <td>{{ x.versions }}</td>
-                  <td>{{ x.items }}</td>
+                  <th scope="col">Package</th>
+                  <th scope="col">Type</th>
+                  <th scope="col" class="is-num">Versions</th>
+                  <th scope="col" class="is-num">Items</th>
                   @if (withLicences(page.items)) {
-                    <td>{{ licences(x.licences) }}</td>
+                    <th scope="col">Licences</th>
                   }
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (x of page.items; track x.purl) {
+                  <tr>
+                    <th scope="row">
+                      <a class="c-truncate c-table__primary u-mono" [routerLink]="[]" [queryParams]="{ purl: x.purl, q: null, offset: null }">{{ x.purl }}</a>
+                    </th>
+                    <td>{{ x.ecosystem }}</td>
+                    <td class="is-num">{{ x.versions }}</td>
+                    <td class="is-num">{{ x.items }}</td>
+                    @if (withLicences(page.items)) {
+                      <td>{{ licences(x.licences) }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         }
-        <nav class="paging" aria-label="Pages">
-          @if (page.offset > 0) {
-            <a [routerLink]="[]" [queryParams]="{ offset: previous(page) }" queryParamsHandling="merge" rel="prev">Previous</a>
-          } @else {
-            <span class="disabled">Previous</span>
-          }
-          @if (page.offset + page.items.length < page.total) {
-            <a [routerLink]="[]" [queryParams]="{ offset: page.offset + page.limit }" queryParamsHandling="merge" rel="next">Next</a>
-          } @else {
-            <span class="disabled">Next</span>
-          }
-        </nav>
+        @if (page.total > 0) {
+          <nav appPagination class="paging" [offset]="page.offset" [limit]="page.limit" [shown]="page.items.length" [total]="page.total"></nav>
+        }
       } @else {
-        <p class="message" role="status">Loading…</p>
+        <p appLoading>Loading…</p>
       }
     }
+  `,
+  styles: `
+    .c-sw-caption { caption-side: top; text-align: left; padding: var(--space-2) 0; font-weight: 600; color: var(--text-strong); }
+    .c-sw-show { align-self: flex-end; }
   `,
 })
 export class Software {
@@ -306,10 +324,6 @@ export class Software {
       const offset = Number.isInteger(raw) && raw > 0 ? raw : 0;
       void (this.purl() ? this.loadPackage(offset) : this.loadPackages(offset));
     });
-  }
-
-  protected previous(p: { offset: number; limit: number }): number {
-    return Math.max(0, p.offset - p.limit);
   }
 
   protected onSearch(value: string): void {

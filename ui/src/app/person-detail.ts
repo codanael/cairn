@@ -13,103 +13,137 @@ import { mayChangeParties, partySaveError } from './party';
 import { PartyContacts } from './party-contacts';
 import { PartyHistory } from './party-history';
 import { overseers } from './access';
+import { DetailLayout } from './ui/detail-layout';
+import { Facts } from './ui/facts';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { SectionNav } from './ui/section-nav';
 
 /** A person: organization, manager, teams, the people they manage, and their history. */
 @Component({
   selector: 'app-person-detail',
-  imports: [DatePipe, RouterLink, PartyHistory, PartyContacts],
+  imports: [DatePipe, RouterLink, DetailLayout, Facts, Loading, Message, PageHeader, PartyHistory, PartyContacts, Section, SectionNav],
+  host: { class: 'c-page--detail' },
   template: `
-    <p><a routerLink="/people">← All people</a></p>
+    <p class="c-back"><a routerLink="/people">← All people</a></p>
     @if (failure(); as message) {
-      <h1>Person</h1>
-      <p class="message error" role="alert">{{ message }}</p>
+      <header appPageHeader heading="Person"></header>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (person(); as p) {
-      <h1>{{ p.name }}</h1>
-      @if (canWrite()) {
-        <div class="actions">
-          @if (p.active) {
-            <a [routerLink]="['/people', p.id, 'edit']">Edit</a>
-            <button type="button" (click)="setActive(p, false)" [disabled]="busy()">Deactivate</button>
-          } @else {
-            <button type="button" (click)="setActive(p, true)" [disabled]="busy()">Activate</button>
+      <header appPageHeader [heading]="p.name">
+        <ng-container ngProjectAs="[pageMeta]">
+          @if (!p.active) {
+            <span>Inactive</span>
           }
-        </div>
-      }
-      @if (actionError(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
-      }
-      <dl class="facts">
-        @if (!p.active) {
-          <dt>Status</dt>
-          <dd>Inactive</dd>
-        }
-        <dt>Email</dt>
-        <dd>{{ p.email ?? '—' }}</dd>
-        <dt>Organization</dt>
-        <dd>
-          @if (p.organization; as o) {
-            <a [routerLink]="['/organizations', o.id]">{{ o.name }}</a>
-          } @else {
-            —
-          }
-        </dd>
-        <dt>Manager</dt>
-        <dd>
-          @if (p.manager; as m) {
-            <a [routerLink]="['/people', m.id]">{{ m.name }}</a>
-            @if (!m.active) {
-              <span class="muted"> (inactive)</span>
+        </ng-container>
+        <ng-container ngProjectAs="[pageActions]">
+          @if (canWrite()) {
+            @if (p.active) {
+              <button type="button" (click)="setActive(p, false)" [disabled]="busy()">Deactivate</button>
+              <a class="c-btn c-btn--primary" [routerLink]="['/people', p.id, 'edit']">Edit</a>
+            } @else {
+              <button type="button" (click)="setActive(p, true)" [disabled]="busy()">Activate</button>
             }
-          } @else {
-            —
           }
-        </dd>
-        @if (p.username) {
-          <dt>Account</dt>
-          <dd>{{ p.username }}</dd>
-        }
-        @if (p.external_id) {
-          <dt>Directory id</dt>
-          <dd>{{ p.external_id }}</dd>
-        }
-        @if (overseerOf().length > 0) {
-          <dt>Overseer of</dt>
-          <dd>{{ overseerOf().join(', ') }}</dd>
-        }
-        <dt>Last update</dt>
-        <dd>{{ p.updated_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
-      </dl>
-
-      <h2>Teams</h2>
-      @if (p.teams.length === 0) {
-        <p class="muted">Not in a team.</p>
-      } @else {
-        <ul>
-          @for (t of p.teams; track t.team.id) {
-            <li>
-              <a [routerLink]="['/teams', t.team.id]">{{ t.team.name }}</a>
-              <span class="muted"> · {{ t.organization.name }}{{ t.role === 'lead' ? ' · lead' : '' }}</span>
-            </li>
-          }
-        </ul>
+        </ng-container>
+      </header>
+      @if (actionError(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       }
+      <nav appSectionNav [root]="main"></nav>
+      <div appDetailLayout>
+        <aside class="c-detail__side" aria-label="Key facts">
+          <dl appFacts [stack]="true">
+            @if (!p.active) {
+              <dt>Status</dt>
+              <dd>Inactive</dd>
+            }
+            <dt>Email</dt>
+            <dd>
+              @if (p.email) {
+                {{ p.email }}
+              } @else {
+                <span class="c-facts__empty">Not set</span>
+              }
+            </dd>
+            <dt>Organization</dt>
+            <dd>
+              @if (p.organization; as o) {
+                <a [routerLink]="['/organizations', o.id]">{{ o.name }}</a>
+              } @else {
+                <span class="c-facts__empty">Not set</span>
+              }
+            </dd>
+            <dt>Manager</dt>
+            <dd>
+              @if (p.manager; as m) {
+                <a [routerLink]="['/people', m.id]">{{ m.name }}</a>
+                @if (!m.active) {
+                  <span class="muted"> (inactive)</span>
+                }
+              } @else {
+                <span class="c-facts__empty">Not set</span>
+              }
+            </dd>
+            @if (p.username) {
+              <dt>Account</dt>
+              <dd>{{ p.username }}</dd>
+            }
+            @if (p.external_id) {
+              <dt>Directory id</dt>
+              <dd>{{ p.external_id }}</dd>
+            }
+            @if (overseerOf().length > 0) {
+              <dt>Overseer of</dt>
+              <dd>{{ overseerOf().join(', ') }}</dd>
+            }
+            <dt>Last update</dt>
+            <dd>{{ p.updated_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
+          </dl>
+        </aside>
+        <div class="c-detail__main" #main>
+          <section appSection id="teams">
+            <h2>Teams</h2>
+            @if (p.teams.length === 0) {
+              <p class="muted">Not in a team.</p>
+            } @else {
+              <ul>
+                @for (t of p.teams; track t.team.id) {
+                  <li>
+                    <a [routerLink]="['/teams', t.team.id]">{{ t.team.name }}</a>
+                    <span class="muted"> · {{ t.organization.name }}{{ t.role === 'lead' ? ' · lead' : '' }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
 
-      <h2>Manages</h2>
-      @if (p.reports.length === 0) {
-        <p class="muted">Nobody.</p>
-      } @else {
-        <ul>
-          @for (r of p.reports; track r.id) {
-            <li><a [routerLink]="['/people', r.id]">{{ r.name }}</a></li>
-          }
-        </ul>
-      }
+          <section appSection id="manages">
+            <h2>Manages</h2>
+            @if (p.reports.length === 0) {
+              <p class="muted">Nobody.</p>
+            } @else {
+              <ul>
+                @for (r of p.reports; track r.id) {
+                  <li><a [routerLink]="['/people', r.id]">{{ r.name }}</a></li>
+                }
+              </ul>
+            }
+          </section>
 
-      <app-party-contacts kind="person" [partyId]="p.id" />
+          <section appSection id="owned-items">
+            <app-party-contacts kind="person" [partyId]="p.id" />
+          </section>
 
-      <app-party-history [partyId]="p.id" [version]="historyVersion()" caption="History of this person, newest first" />
+          <section appSection id="history">
+            <app-party-history [partyId]="p.id" [version]="historyVersion()" caption="History of this person, newest first" />
+          </section>
+        </div>
+      </div>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

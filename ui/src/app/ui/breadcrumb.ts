@@ -20,7 +20,7 @@ export interface Crumb {
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  host: { class: 'c-breadcrumb', 'aria-label': 'Breadcrumb' },
+  host: { class: 'c-breadcrumb', '[attr.aria-label]': 'label()' },
   template: `
     <ol>
       @for (c of crumbs(); track $index; let last = $last) {
@@ -45,4 +45,6 @@ export interface Crumb {
 })
 export class Breadcrumb {
   readonly crumbs = input.required<readonly Crumb[]>();
+  /** The name of the navigation, when "Breadcrumb" does not say what the steps are (e.g. "Belongs to"). */
+  readonly label = input('Breadcrumb');
 }
