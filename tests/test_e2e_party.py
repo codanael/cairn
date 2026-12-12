@@ -156,7 +156,8 @@ def test_e2e_a_product_owner_reads_people_but_changes_nothing(page: Page, base_u
     expect(teams.get_by_role("link", name="Demo Linux team")).to_be_visible()
     expect(page.get_by_role("link", name="Ada Sample")).to_be_visible()
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
-    expect(page.get_by_role("button")).to_have_count(1)  # only "Sign out"
+    # The page itself has no button for a reader (the shell has its own: "Sign out", the navigation groups).
+    expect(page.get_by_role("main").get_by_role("button")).to_have_count(0)
     teams.get_by_role("link", name="Demo Linux team").click()
     expect(page.get_by_role("heading", level=1, name="Demo Linux team")).to_be_visible()
     expect(page.get_by_text("Add a member")).to_have_count(0)
