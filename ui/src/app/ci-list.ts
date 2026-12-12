@@ -5,10 +5,18 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, CiPage } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
-import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, eolText, errorText, modelText, words } from './format';
+import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, errorText, modelText, words } from './format';
 import { MyDashboards } from './my-dashboards';
 import { MySearches } from './my-searches';
 import { OrganizationChoice, organizationChoices } from './party';
+import { Empty } from './ui/empty';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pagination } from './ui/pagination';
+import { Crit, Eos, OrgTag } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 const PAGE_SIZE = 50;
 /** The words of a search everywhere, at most (the API refuses more). */
@@ -21,27 +29,24 @@ function searchWords(text: string): number {
 
 @Component({
   selector: 'app-ci-list',
-  imports: [DatePipe, MyDashboards, MySearches, RouterLink],
+  imports: [Crit, DatePipe, Empty, Eos, Loading, Message, MyDashboards, MySearches, OrgTag, PageHeader, Pagination, RouterLink, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
   template: `
-    <h1>Configuration items</h1>
-    @if (rights.canWriteOrg() && (rights.can('create') || rights.can('import'))) {
-      <p class="actions">
-        @if (rights.can('create')) {
-          <a routerLink="/cis/new" [queryParams]="cls() ? { class: cls() } : {}">New configuration item</a>
+    <header appPageHeader heading="Configuration items">
+      <ng-container ngProjectAs="[pageActions]">
+        <!-- "New configuration item" stays the first action: the keyboard reaches it first after the top bar. -->
+        @if (rights.canWriteOrg() && rights.can('create')) {
+          <a class="c-btn c-btn--primary" routerLink="/cis/new" [queryParams]="cls() ? { class: cls() } : {}">New configuration item</a>
         }
-        @if (rights.can('import')) {
+        @if (rights.canWriteOrg() && rights.can('import')) {
           <a routerLink="/import">Import from a CSV file</a>
           <a routerLink="/import/file">Import with a column mapping</a>
         }
         @if (rights.can('delete')) {
           <a routerLink="/deleted">Deleted items</a>
         }
-      </p>
-    } @else if (rights.can('delete')) {
-      <p class="actions">
-        <a routerLink="/deleted">Deleted items</a>
-      </p>
-    }
+      </ng-container>
+    </header>
     <div class="filters" role="search">
       <label>
         {{ everywhere() ? 'Name, attributes or identifiers' : 'Name' }}
@@ -124,74 +129,92 @@ function searchWords(text: string): number {
     }
 
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (page(); as p) {
-      <p class="count" aria-live="polite">
-        @if (p.total === 0) {
-          No configuration items match.
-        } @else {
-          Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
-        }
-      </p>
+      <div appTableToolbar [density]="p.items.length > 0">
+        <p class="c-table-toolbar__count" aria-live="polite">
+          @if (p.total === 0) {
+            No configuration items match.
+          } @else {
+            Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
+          }
+        </p>
+      </div>
       @if (p.items.length > 0) {
-        <table>
-          <caption class="visually-hidden">
-            Configuration items
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Class</th>
-              <th scope="col">Lifecycle</th>
-              @if (showCriticality()) {
-                <th scope="col">Criticality</th>
-              }
-              @if (orgChoices().length > 1) {
-                <th scope="col">Organization</th>
-              }
-              @if (showEol()) {
-                <th scope="col">End of support</th>
-              }
-              <th scope="col">Last update</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (ci of p.items; track ci.id) {
+        <div appTableScroll label="Configuration items" [top]="p.offset">
+          <table appTable>
+            <caption class="visually-hidden">
+              Configuration items
+            </caption>
+            <thead>
               <tr>
-                <th scope="row">
-                  <a [routerLink]="['/cis', ci.id]">{{ ci.name }}</a>
-                </th>
-                <td>{{ label(ci.class) }}</td>
-                <td>{{ words(ci.lifecycle) }}</td>
+                <th scope="col">Name</th>
+                <th scope="col">Class</th>
+                <th scope="col">Lifecycle</th>
                 @if (showCriticality()) {
-                  <td>{{ ci.criticality ? words(ci.criticality) : '—' }}</td>
+                  <th scope="col">Criticality</th>
                 }
                 @if (orgChoices().length > 1) {
-                  <td>{{ ci.organization_name ?? '—' }}</td>
+                  <th scope="col">Organization</th>
                 }
                 @if (showEol()) {
-                  <td [class.eol-ended]="ci.eol_status === 'ended'">{{ ci.eol_status && ci.eol_status !== 'unknown' ? eolText(ci.eol_status, ci.end_of_support) : '—' }}</td>
+                  <th scope="col">End of support</th>
                 }
-                <td>{{ ci.updated_at | date: 'yyyy-MM-dd HH:mm' }}</td>
+                <th scope="col">Last update</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (ci of p.items; track ci.id) {
+                <tr>
+                  <th scope="row">
+                    <a class="c-truncate c-table__primary" [routerLink]="['/cis', ci.id]">{{ ci.name }}</a>
+                  </th>
+                  <td>{{ label(ci.class) }}</td>
+                  <td>{{ words(ci.lifecycle) }}</td>
+                  @if (showCriticality()) {
+                    <td>
+                      @if (ci.criticality) {
+                        <span [appCrit]="ci.criticality"></span>
+                      } @else {
+                        —
+                      }
+                    </td>
+                  }
+                  @if (orgChoices().length > 1) {
+                    <td>
+                      @if (ci.organization_name; as org) {
+                        <span [appOrg]="org"></span>
+                      } @else {
+                        —
+                      }
+                    </td>
+                  }
+                  @if (showEol()) {
+                    <td [class.eol-ended]="ci.eol_status === 'ended'">
+                      @if (ci.eol_status && ci.eol_status !== 'unknown') {
+                        <span [appEos]="ci.eol_status" [date]="ci.end_of_support"></span>
+                      } @else {
+                        —
+                      }
+                    </td>
+                  }
+                  <td class="u-num">{{ ci.updated_at | date: 'yyyy-MM-dd HH:mm' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (filtered()) {
+        <div appEmpty>
+          <p class="c-empty__text">Change the words of the search, or the filters.</p>
+          <a routerLink="/">Clear the search and the filters</a>
+        </div>
       }
-      <nav class="paging" aria-label="Pages">
-        @if (p.offset > 0) {
-          <a [routerLink]="[]" [queryParams]="{ offset: previous(p) }" queryParamsHandling="merge" rel="prev">Previous</a>
-        } @else {
-          <span class="disabled">Previous</span>
-        }
-        @if (p.offset + p.items.length < p.total) {
-          <a [routerLink]="[]" [queryParams]="{ offset: p.offset + p.limit }" queryParamsHandling="merge" rel="next">Next</a>
-        } @else {
-          <span class="disabled">Next</span>
-        }
-      </nav>
+      @if (p.total > 0) {
+        <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="p.total"></nav>
+      }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -214,7 +237,6 @@ export class CiList {
   protected readonly eolStatus = signal<string>('');
   protected readonly eolStatuses = EOL_STATUSES;
   protected readonly eolStatusText = eolStatusText;
-  protected readonly eolText = eolText;
   /** `?product_model=`: only the items with this model (a link of the product models page or of an item). */
   protected readonly productModel = signal('');
   /** The name of that model, once known; until then (or when it is not known) a plain phrase. */
@@ -239,6 +261,17 @@ export class CiList {
     }
     return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
   });
+  /** A search or a filter narrows the list: when nothing matches, the page offers to clear them. */
+  protected readonly filtered = computed(
+    () =>
+      !!this.q() ||
+      !!this.cls() ||
+      !!this.organization() ||
+      !!this.criticality() ||
+      !!this.eolStatus() ||
+      !!this.productModel() ||
+      this.showRetired(),
+  );
   protected readonly page = signal<CiPage | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly options = signal<{ code: string; label: string; depth: number }[]>([]);
@@ -275,10 +308,6 @@ export class CiList {
 
   protected label(code: string): string {
     return this.labels.get(code) ?? words(code);
-  }
-
-  protected previous(p: CiPage): number {
-    return Math.max(0, p.offset - p.limit);
   }
 
   protected onSearch(value: string): void {

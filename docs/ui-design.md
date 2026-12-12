@@ -53,6 +53,13 @@ Do not change its words here. To change a rule for Cairn, add it to
   Previous, other than the navigation links. The shell adds no form,
   table, img, select, section with an h2, `role="status"` or
   `role="alert"` that stays on the page.
+- A list page has, in this order: the page header (`ui/page-header.ts`),
+  the filters, the table toolbar with the count and the row height
+  (`ui/table-toolbar.ts`), the table in its scroll region (`ui/table.ts`)
+  and the pages (`ui/pagination.ts`). The header row of the table stays in
+  view. The item list (`ci-list.ts`) is the example. The shared
+  components sit on the native element of the page (`table[appTable]`,
+  `dl[appFacts]`), so the page keeps its roles, names and classes.
 - A finished action keeps its inline `role="status"` message. Toasts are
   only for new flows.
 - The item page shows all its sections, with a section navigation that
