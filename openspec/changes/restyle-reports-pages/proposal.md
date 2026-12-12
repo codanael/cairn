@@ -26,7 +26,8 @@ Change items and Copy an item.
   region, the table toolbar with the count, and the pages
   (`ui/pagination.ts`). The search engine pages up to an offset of
   10,000 (the data quality list up to 100,000): there is still no "Next"
-  past it.
+  past it (`maxOffset` of `ui/pagination.ts`), and "Page X of Y" counts
+  the pages of the whole list.
 - Messages (`ui/message.ts`), "Loading…" (`ui/loading.ts`), facts
   (`ui/facts.ts`) and sections (`ui/section.ts`) with the same words. "Needs
   a fix" on the lists of saved searches and dashboards is a status pill: it
@@ -38,8 +39,10 @@ Change items and Copy an item.
   banner under the page header (new `ui/banner.ts`), with "Back to today".
   It keeps its id `s-as-of`.
 - Delete items and Change items keep their three steps, now shown as a
-  numbered step line (new `ui/steps.ts`, `ol[appSteps]`), the current
-  step marked with `aria-current="step"`.
+  numbered step line (`ui/steps.ts`, `ol[appSteps]`, the same component
+  as the imports of the other part of step 7), the current step marked
+  with `aria-current="step"` and the steps before it "(done)" for screen
+  readers.
 - Charts (new `ui/chart.ts`): the bars and the line of the dashboards and
   the trend of each data quality rule take their colours from the data
   tokens (`--data-1`, `--data-2`, `--data-grid`) through the classes
@@ -56,7 +59,7 @@ Change items and Copy an item.
 - `styles.css` does not change: the old rules these pages used are still
   used by pages that are not moved yet.
 - First download ("Initial total" of `npm run build`): 466.31 kB before,
-  466.60 kB after (these pages load on first use; the arrow icons of a
+  466.76 kB after (these pages load on first use; the arrow icons of a
   sorted column are now in the first download, as the table of the item
   list imports them).
 

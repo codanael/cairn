@@ -79,6 +79,7 @@ const MAX_OFFSET = 10_000;
     .s-sort app-icon { display: flex; opacity: 0; }
     .s-sort:hover app-icon, .s-sort:focus-visible app-icon, [aria-sort] > .s-sort app-icon { opacity: 1; }
     [aria-sort] > .s-sort { color: var(--text-strong); }
+    @media print { .s-sort app-icon { display: none; } }
   `,
   template: `
     <header appPageHeader heading="Search"></header>
@@ -297,7 +298,7 @@ const MAX_OFFSET = 10_000;
         }
         @if (p.total > 0) {
           <!-- The engine pages up to an offset of 10,000: no Next past it. -->
-          <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="pagedTotal(p)"></nav>
+          <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="p.total" [maxOffset]="maxOffset"></nav>
         }
         @if (p.offset + p.items.length < p.total && p.offset + p.limit > maxOffset) {
           <p class="hint">Add a condition to see the other items.</p>
@@ -798,11 +799,6 @@ export class Search {
   /** The page "Delete items" or "Change items" with every result of the search. */
   protected bulkAll(page: 'delete' | 'update'): void {
     void this.router.navigate([`/bulk/${page}`], { state: { [BULK_STATE]: { query: this.applied() } } });
-  }
-
-  /** The total the pages count with: the engine pages up to an offset of 10,000, so there is no Next past it. */
-  protected pagedTotal(p: SearchPage): number {
-    return Math.min(p.total, MAX_OFFSET + p.limit);
   }
 
   /** A cell as text: names for codes, the name of an organization or a model, lists joined. */

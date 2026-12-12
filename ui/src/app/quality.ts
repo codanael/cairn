@@ -392,7 +392,7 @@ export class DataQuality {
         }
         @if (p.total > 0 || p.offset > 0) {
           <!-- The list pages up to an offset of 100,000: no Next past it. -->
-          <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="pagedTotal(p)"></nav>
+          <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="p.total" [maxOffset]="maxOffset"></nav>
         }
       } @else {
         <p appLoading>Loading…</p>
@@ -426,11 +426,6 @@ export class DataQuality {
   `,
 })
 export class QualityRulePage {
-  /** The total the pages count with: the list pages up to an offset of 100,000. */
-  protected pagedTotal(p: QualityFindingPage): number {
-    return Math.min(p.total, MAX_OFFSET + p.limit);
-  }
-
   private readonly quality = inject(QualityApi);
   private readonly data = inject(FilterData);
   private readonly author = inject(Author);

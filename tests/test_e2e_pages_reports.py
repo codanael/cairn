@@ -144,16 +144,16 @@ def test_e2e_the_bulk_pages_show_their_steps_as_a_numbered_line(page: Page) -> N
     for path, words in steps_of.items():
         page.goto(path)
         steps = page.get_by_role("list", name="Steps").get_by_role("listitem")
-        expect(steps).to_have_text(words)
+        expect(steps.locator(".c-steps__label")).to_have_text(words)
         expect(steps.first).to_have_attribute("aria-current", "step")
+        expect(page.locator("[aria-current=step]")).to_have_count(1)
         # One line: the steps sit side by side.
         tops = {round(b["y"]) for b in (steps.nth(i).bounding_box() for i in range(3)) if b}
         assert len(tops) == 1, path
         # Each step shows its number, in a circle before its words.
-        mark = steps.nth(1).evaluate(
-            "el => { const s = getComputedStyle(el, '::before'); return [s.content, s.width]; }"
-        )
-        assert mark == ["counter(c-step)", "24px"], path
+        expect(steps.locator(".c-steps__number")).to_have_text(["1", "2", "3"])
+        radius = steps.nth(1).locator(".c-steps__number").evaluate("el => getComputedStyle(el).borderRadius")
+        assert radius != "0px", path
 
 
 def test_e2e_the_dashboard_charts_draw_with_the_data_colours(page: Page) -> None:

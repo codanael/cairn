@@ -290,7 +290,7 @@ export class SavedSearches {
         }
         @if (p.total > 0) {
           <!-- The engine pages up to an offset of 10,000: no Next past it. -->
-          <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="pagedTotal(p)"></nav>
+          <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="p.total" [maxOffset]="maxOffset"></nav>
         }
       } @else {
         <p appLoading>Loading…</p>
@@ -303,10 +303,8 @@ export class SavedSearches {
   `,
 })
 export class SavedSearch {
-  /** The total the pages count with: the engine pages up to an offset of 10,000. */
-  protected pagedTotal(p: SavedQueryPage): number {
-    return Math.min(p.total, 10_000 + p.limit);
-  }
+  /** The search engine pages up to an offset of 10,000: no Next past it. */
+  protected readonly maxOffset = 10_000;
 
   private readonly savedApi = inject(SavedQueriesApi);
   private readonly author = inject(Author);

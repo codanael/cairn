@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DeletePreview, SearchQuery } from './api';
@@ -38,6 +38,7 @@ export function bulkErrorText(status: number | null, detail: string, what: 'prev
 }
 
 type Step = 'choose' | 'preview' | 'confirm' | 'done';
+const STEP_INDEX: Record<Step, number> = { choose: 0, preview: 1, confirm: 2, done: 3 };
 
 /**
  * Delete many items at once (`/bulk/delete`, roadmap 6.7, ADR 0060), in three steps: the items (the ticked rows or every
@@ -56,11 +57,7 @@ type Step = 'choose' | 'preview' | 'confirm' | 'done';
   template: `
     <p class="c-back"><a routerLink="/search">← Search</a></p>
     <header appPageHeader heading="Delete items"></header>
-    <ol appSteps class="steps" aria-label="Steps">
-      <li [attr.aria-current]="step() === 'choose' ? 'step' : null" [class.c-steps__done]="step() !== 'choose'">Items</li>
-      <li [attr.aria-current]="step() === 'preview' ? 'step' : null" [class.c-steps__done]="step() === 'confirm' || step() === 'done'">Preview</li>
-      <li [attr.aria-current]="step() === 'confirm' || step() === 'done' ? 'step' : null">Delete</li>
-    </ol>
+    <ol appSteps class="steps" [steps]="stepWords" [current]="stepIndex()"></ol>
 
     @switch (step()) {
       @case ('choose') {
@@ -157,6 +154,10 @@ export class BulkDelete {
   protected readonly max = BULK_MAX.toLocaleString('en');
   protected readonly itemCount = itemCount;
   protected readonly step = signal<Step>('choose');
+  /** The words of the steps, in order. */
+  protected readonly stepWords = ['Items', 'Preview', 'Delete'];
+  /** The step the person is at, from 0; all three are done once the change is made. */
+  protected readonly stepIndex = computed(() => STEP_INDEX[this.step()]);
   /** The items chosen on the search page; null: the ids pasted here. */
   protected readonly chosen = signal<BulkTarget | null>(null);
   protected readonly pasted = signal('');
