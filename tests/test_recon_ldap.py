@@ -37,7 +37,7 @@ if not in_project_image():
 
 import ldap3  # type: ignore[import-untyped]
 import psycopg
-from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
+from opentelemetry.sdk.logs.export import InMemoryLogRecordExporter
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from psycopg_pool import AsyncConnectionPool
 
