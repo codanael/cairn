@@ -23,6 +23,12 @@ import {
   sentence,
   toQuery,
 } from './search-query';
+import { Field, FieldControl } from './ui/field';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
 
 // The editor of a data quality rule (roadmap 6.4, design section 3.3): the items the rule checks and when an item is
 // wrong, built with the condition builder of the search screen, with a live count of the items that would be errors
@@ -75,62 +81,46 @@ function nodeKeys(group: GroupNode, out = new Set<number>()): Set<number> {
 
 @Component({
   selector: 'app-quality-rule-editor',
-  imports: [RouterLink, ConditionBuilder],
+  imports: [RouterLink, ConditionBuilder, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader],
+  host: { class: 'c-page--form' },
   providers: [FilterData],
   styles: `
-    form.rule { display: flex; flex-direction: column; gap: 0.75rem; max-width: 60rem; }
-    .field { display: flex; flex-direction: column; gap: 0.25rem; max-width: 36rem; }
-    .field label { font-weight: 600; }
     fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
-    fieldset.part > legend { font-size: 1.15rem; font-weight: 600; padding: 0; margin-bottom: 0.5rem; }
-    fieldset.part { border-top: 1px solid var(--line); padding-top: 0.75rem; }
-    legend { font-weight: 600; padding: 0; }
-    label.check { display: flex; gap: 0.4rem; align-items: center; }
-    .choices { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.5rem; }
-    .sentence { margin: 0.5rem 0; }
+    legend { font-weight: 600; padding: 0; color: var(--text-strong); }
+    label.check { display: flex; gap: var(--space-2); align-items: center; }
+    label.check input { min-width: 0; }
+    .choices { display: grid; gap: var(--space-1); margin: 0; }
+    .sentence { margin: 0; padding: var(--space-2) var(--space-3); border-left: var(--stroke-2) solid var(--border-control); background: var(--bg-sunken); }
+    #q-count { margin: 0; font-weight: 600; color: var(--text-strong); }
   `,
   template: `
-    <h1>{{ code() ? 'Edit the data quality rule' : 'New data quality rule' }}</h1>
+    <p class="c-back"><a [routerLink]="code() ? ['/quality/rules', code()] : ['/quality']">{{ code() ? '← Back to the rule' : '← All data quality rules' }}</a></p>
+    <header appPageHeader [heading]="code() ? 'Edit the data quality rule' : 'New data quality rule'"></header>
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      <form class="rule" aria-label="The data quality rule" (submit)="$event.preventDefault(); save()">
-        <div class="field">
-          <label for="q-name">Name</label>
-          <input id="q-name" maxlength="200" #nameBox [value]="name()" (input)="onName(nameBox.value)" [attr.aria-invalid]="fieldErrors()['name'] ? true : null" aria-describedby="q-name-err" />
-          @if (fieldErrors()['name']; as e) {
-            <p class="field-error" id="q-name-err">{{ e }}</p>
-          }
+      <form appForm class="rule" aria-label="The data quality rule" (submit)="$event.preventDefault(); save()">
+        <div appField label="Name" for="q-name" [error]="fieldErrors()['name']" errorId="q-name-err">
+          <input id="q-name" appControl maxlength="200" #nameBox [value]="name()" (input)="onName(nameBox.value)" />
         </div>
         @if (!code()) {
-          <div class="field">
-            <label for="q-code">Code</label>
-            <input id="q-code" maxlength="80" #codeBox [value]="newCode()" (input)="onCode(codeBox.value)" [attr.aria-invalid]="fieldErrors()['code'] ? true : null" aria-describedby="q-code-hint q-code-err" />
-            <p class="muted" id="q-code-hint">Lower case letters, digits and dashes. It is part of the address of the rule and never changes.</p>
-            @if (fieldErrors()['code']; as e) {
-              <p class="field-error" id="q-code-err">{{ e }}</p>
-            }
+          <div appField label="Code" for="q-code" hint="Lower case letters, digits and dashes. It is part of the address of the rule and never changes." hintId="q-code-hint" [error]="fieldErrors()['code']" errorId="q-code-err">
+            <input id="q-code" appControl maxlength="80" #codeBox [value]="newCode()" (input)="onCode(codeBox.value)" />
           </div>
         }
-        <div class="field">
-          <label for="q-description">How to fix an item</label>
-          <textarea id="q-description" maxlength="2000" rows="3" #descBox [value]="description()" (input)="description.set(descBox.value)"></textarea>
+        <div appField label="How to fix an item" for="q-description">
+          <textarea id="q-description" appControl maxlength="2000" rows="3" #descBox [value]="description()" (input)="description.set(descBox.value)"></textarea>
         </div>
-        <div class="field">
-          <label for="q-category">Category</label>
-          <input id="q-category" maxlength="50" list="q-categories" #catBox [value]="category()" (input)="category.set(catBox.value)" [attr.aria-invalid]="fieldErrors()['category'] ? true : null" aria-describedby="q-category-err" />
+        <div appField label="Category" for="q-category" [error]="fieldErrors()['category']" errorId="q-category-err">
+          <input id="q-category" appControl maxlength="50" list="q-categories" #catBox [value]="category()" (input)="category.set(catBox.value)" />
           <datalist id="q-categories">
             @for (c of categories(); track c) {
               <option [value]="c"></option>
             }
           </datalist>
-          @if (fieldErrors()['category']; as e) {
-            <p class="field-error" id="q-category-err">{{ e }}</p>
-          }
         </div>
-        <div class="field">
-          <label for="q-severity">Severity</label>
-          <select id="q-severity" #sev (change)="severity.set(severityOf(sev.value))">
+        <div appField label="Severity" for="q-severity">
+          <select id="q-severity" appControl #sev (change)="severity.set(severityOf(sev.value))">
             <option value="low" [selected]="severity() === 'low'">Low</option>
             <option value="medium" [selected]="severity() === 'medium'">Medium</option>
             <option value="high" [selected]="severity() === 'high'">High</option>
@@ -141,19 +131,15 @@ function nodeKeys(group: GroupNode, out = new Set<number>()): Set<number> {
           The rule runs every night
         </label>
 
-        <fieldset class="part">
+        <fieldset class="c-form__section">
           <legend>Items checked</legend>
-          <div class="field">
-            <label for="qs-class">Class</label>
-            <select id="qs-class" #cls (change)="onClass(cls.value)" [attr.aria-invalid]="classError() ? true : null" aria-describedby="qs-class-err">
+          <div appField label="Class" for="qs-class" [error]="classError()" errorId="qs-class-err">
+            <select id="qs-class" appControl #cls (change)="onClass(cls.value)">
               <option value="" [selected]="!form().cls">All classes</option>
               @for (c of data.classChoices(); track c.code) {
                 <option [value]="c.code" [selected]="c.code === form().cls" [style.padding-left.em]="c.depth * 1.5">{{ c.label }}</option>
               }
             </select>
-            @if (classError(); as e) {
-              <p class="field-error" id="qs-class-err">{{ e }}</p>
-            }
           </div>
           <label class="check">
             <input type="checkbox" #obsolete [checked]="form().includeObsolete" (change)="onObsolete(obsolete.checked)" />
@@ -166,7 +152,7 @@ function nodeKeys(group: GroupNode, out = new Set<number>()): Set<number> {
           <p class="sentence" id="q-scope-words">{{ scopeWords() }}</p>
         </fieldset>
 
-        <fieldset class="part">
+        <fieldset class="c-form__section">
           <legend>Wrong when</legend>
           <div class="choices" role="radiogroup" aria-label="When is an item wrong">
             <label class="check"><input type="radio" name="q-finds" value="errors" [checked]="finds() === 'errors'" (change)="setFinds('errors')" />The item matches the conditions below</label>
@@ -181,29 +167,29 @@ function nodeKeys(group: GroupNode, out = new Set<number>()): Set<number> {
 
         <p id="q-count" aria-live="polite">{{ countLine() }}</p>
         @if (formError(); as e) {
-          <p class="message error" role="alert">{{ e }}</p>
+          <p appMessage kind="error" role="alert">{{ e }}</p>
         }
-        <p class="actions">
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
           <a [routerLink]="code() ? ['/quality/rules', code()] : ['/quality']">Cancel</a>
-        </p>
+        </div>
       </form>
 
       @if (code()) {
         <h2>Delete the rule</h2>
-        <p>Its errors and its counts of every day go too. To keep the counts, turn the rule off instead.</p>
+        <p class="hint">Its errors and its counts of every day go too. To keep the counts, turn the rule off instead.</p>
         @if (!confirmDelete()) {
-          <p><button type="button" (click)="confirmDelete.set(true)">Delete this rule</button></p>
+          <p><button type="button" class="danger" (click)="confirmDelete.set(true)">Delete this rule</button></p>
         } @else {
-          <p role="alert">
+          <p role="alert" class="confirm">
             Delete "{{ name() }}"?
-            <button type="button" (click)="remove()">Delete</button>
+            <button type="button" class="danger" (click)="remove()">Delete</button>
             <button type="button" (click)="confirmDelete.set(false)">Keep it</button>
           </p>
         }
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

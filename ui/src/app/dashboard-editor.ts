@@ -27,6 +27,12 @@ import { QualityApi } from './quality-api';
 import { ShareFields, Visibility } from './save-search';
 import { SavedQueriesApi } from './saved-queries-api';
 import { linkOptions } from './search-query';
+import { Field, FieldControl, FieldError } from './ui/field';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
 
 // The editor of a dashboard (roadmap 6.6, design section 3.4): its name, who sees it, and its widgets: add, change,
 // move and remove them. A widget counts the items of a saved search or of conditions defined here (the condition builder
@@ -44,50 +50,44 @@ function refusal(e: unknown, what: string): string {
 
 @Component({
   selector: 'app-dashboard-editor',
-  imports: [RouterLink, ConditionBuilder, ShareFields, WidgetBody],
+  imports: [RouterLink, ConditionBuilder, Field, FieldControl, FieldError, Form, FormActions, Loading, Message, PageHeader, ShareFields, WidgetBody],
+  host: { class: 'c-page--form' },
   providers: [FilterData],
   styles: `
-    form.dashboard { display: flex; flex-direction: column; gap: 0.75rem; max-width: 60rem; }
-    .field { display: flex; flex-direction: column; gap: 0.25rem; max-width: 36rem; }
-    .field label { font-weight: 600; }
-    .field input[type='number'] { max-width: 8rem; }
+    .c-field input[type='number'] { max-width: 8rem; }
     fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
-    fieldset.part { border-top: 1px solid var(--line); padding-top: 0.75rem; }
-    fieldset.part > legend { font-size: 1.15rem; font-weight: 600; padding: 0; margin-bottom: 0.5rem; }
-    legend { font-weight: 600; padding: 0; }
-    label.check { display: flex; gap: 0.4rem; align-items: center; }
-    ol.widgets { padding-left: 1.5rem; margin: 0 0 0.75rem; }
-    ol.widgets > li { padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
-    .row { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: baseline; }
-    .row .name { font-weight: 600; }
-    .widget-form { display: flex; flex-direction: column; gap: 0.75rem; margin: 0.75rem 0 0.5rem; }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; }
+    legend { font-weight: 600; padding: 0; color: var(--text-strong); }
+    label.check { display: flex; gap: var(--space-2); align-items: center; }
+    label.check input { min-width: 0; }
+    ol.widgets { padding-left: var(--space-6); margin: 0; border-top: var(--stroke-1) solid var(--border-subtle); }
+    ol.widgets > li { padding: var(--space-2) 0; border-bottom: var(--stroke-1) solid var(--border-subtle); }
+    .row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: baseline; }
+    .row .name { font-weight: 600; color: var(--text-strong); }
+    .widget-form { display: grid; gap: var(--space-4); margin: var(--space-3) 0 var(--space-2); padding: var(--space-4); border-left: var(--stroke-2) solid var(--border); background: var(--bg-sunken); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6) var(--space-8); }
     @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
     .grid section { min-width: 0; }
+    .grid h3 { margin: 0 0 var(--space-2); }
   `,
   template: `
-    <h1>{{ code() ? 'Edit the dashboard' : 'New dashboard' }}</h1>
+    <p class="c-back"><a [routerLink]="code() ? ['/dashboards', code()] : ['/dashboards']">{{ code() ? '← Back to the dashboard' : '← All dashboards' }}</a></p>
+    <header appPageHeader [heading]="code() ? 'Edit the dashboard' : 'New dashboard'"></header>
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      <form class="dashboard" aria-label="The dashboard" (submit)="$event.preventDefault(); save()">
-        <div class="field">
-          <label for="d-name">Name</label>
-          <input id="d-name" maxlength="200" #nameBox [value]="name()" (input)="name.set(nameBox.value)" [attr.aria-invalid]="nameError() ? true : null" aria-describedby="d-name-err" />
-          @if (nameError(); as e) {
-            <p class="field-error" id="d-name-err">{{ e }}</p>
-          }
+      <form appForm class="dashboard" aria-label="The dashboard" (submit)="$event.preventDefault(); save()">
+        <div appField label="Name" for="d-name" [error]="nameError()" errorId="d-name-err">
+          <input id="d-name" appControl maxlength="200" #nameBox [value]="name()" (input)="name.set(nameBox.value)" />
         </div>
-        <div class="field">
-          <label for="d-description">Description</label>
-          <textarea id="d-description" maxlength="2000" rows="2" #descBox [value]="description()" (input)="description.set(descBox.value)"></textarea>
+        <div appField label="Description" for="d-description">
+          <textarea id="d-description" appControl maxlength="2000" rows="2" #descBox [value]="description()" (input)="description.set(descBox.value)"></textarea>
         </div>
         <app-share-fields prefix="d-share" [(visibility)]="visibility" [(organization)]="organization" />
 
-        <fieldset class="part">
+        <fieldset class="c-form__section">
           <legend>Widgets</legend>
           @if (list().length === 0) {
-            <p>No widgets yet.</p>
+            <p class="c-empty__text">No widgets yet.</p>
           }
           <ol class="widgets">
             @for (d of list(); track d.key; let i = $index, first = $first, last = $last) {
@@ -101,26 +101,23 @@ function refusal(e: unknown, what: string): string {
                   <button type="button" class="link" (click)="removeWidget(i)" [attr.aria-label]="'Remove widget ' + (i + 1)">Remove</button>
                 </div>
                 @if (widgetErrors().get(d.key); as e) {
-                  <p class="field-error">{{ e }}</p>
+                  <p appFieldError>{{ e }}</p>
                 }
                 @if (open() === d.key) {
                   <div class="widget-form" role="group" [attr.aria-label]="'Widget ' + (i + 1)">
-                    <div class="field">
-                      <label for="w-title">Title</label>
-                      <input id="w-title" maxlength="200" #titleBox [value]="d.title" (input)="d.title = titleBox.value; changed()" />
+                    <div appField label="Title" for="w-title">
+                      <input id="w-title" appControl maxlength="200" #titleBox [value]="d.title" (input)="d.title = titleBox.value; changed()" />
                     </div>
-                    <div class="field">
-                      <label for="w-kind">Shows</label>
-                      <select id="w-kind" #kindBox (change)="setKind(d, kindBox.value)">
+                    <div appField label="Shows" for="w-kind">
+                      <select id="w-kind" appControl #kindBox (change)="setKind(d, kindBox.value)">
                         @for (k of kinds; track k.code) {
                           <option [value]="k.code" [selected]="k.code === d.kind">{{ k.label }}</option>
                         }
                       </select>
                     </div>
                     @if (d.kind === 'quality') {
-                      <div class="field">
-                        <label for="w-category">Rules</label>
-                        <select id="w-category" #catBox (change)="d.category = catBox.value; changed()">
+                      <div appField label="Rules" for="w-category">
+                        <select id="w-category" appControl #catBox (change)="d.category = catBox.value; changed()">
                           <option value="" [selected]="!d.category">Every rule that is on</option>
                           @for (c of categories(); track c) {
                             <option [value]="c" [selected]="c === d.category">Category {{ c }}</option>
@@ -134,9 +131,8 @@ function refusal(e: unknown, what: string): string {
                         <label class="check"><input type="radio" name="w-source" value="saved" [checked]="d.source === 'saved'" (change)="setSource(d, 'saved')" />The items of a saved search</label>
                       </fieldset>
                       @if (d.source === 'saved') {
-                        <div class="field">
-                          <label for="w-saved">Saved search</label>
-                          <select id="w-saved" #savedBox (change)="setSaved(d, savedBox.value)">
+                        <div appField label="Saved search" for="w-saved">
+                          <select id="w-saved" appControl #savedBox (change)="setSaved(d, savedBox.value)">
                             <option value="" [selected]="!d.savedQuery">Choose a saved search</option>
                             @for (q of savedSearches(); track q.code) {
                               <option [value]="q.code" [selected]="q.code === d.savedQuery">{{ q.name }}</option>
@@ -147,9 +143,8 @@ function refusal(e: unknown, what: string): string {
                           </select>
                         </div>
                       } @else {
-                        <div class="field">
-                          <label for="w-class">Class</label>
-                          <select id="w-class" #clsBox (change)="setClass(d, clsBox.value)">
+                        <div appField label="Class" for="w-class">
+                          <select id="w-class" appControl #clsBox (change)="setClass(d, clsBox.value)">
                             <option value="" [selected]="!d.state.cls">All classes</option>
                             @for (c of data.classChoices(); track c.code) {
                               <option [value]="c.code" [selected]="c.code === d.state.cls" [style.padding-left.em]="c.depth * 1.5">{{ c.label }}</option>
@@ -166,9 +161,8 @@ function refusal(e: unknown, what: string): string {
                         </fieldset>
                       }
                       @if (d.kind === 'groups') {
-                        <div class="field">
-                          <label for="w-group">Group by</label>
-                          <select id="w-group" #groupBox (change)="setGroup(d, groupBox.value)">
+                        <div appField label="Group by" for="w-group">
+                          <select id="w-group" appControl #groupBox (change)="setGroup(d, groupBox.value)">
                             <option value="" [selected]="!d.groupBy">Choose a field</option>
                             @for (f of groupChoices(d); track f.field) {
                               <option [value]="f.field" [selected]="f.field === d.groupBy">{{ f.label }}</option>
@@ -179,25 +173,22 @@ function refusal(e: unknown, what: string): string {
                           </select>
                         </div>
                         @if (dateField(d)) {
-                          <div class="field">
-                            <label for="w-chart">Draw as</label>
-                            <select id="w-chart" #chartBox (change)="setChart(d, chartBox.value)">
+                          <div appField label="Draw as" for="w-chart">
+                            <select id="w-chart" appControl #chartBox (change)="setChart(d, chartBox.value)">
                               <option value="bars" [selected]="d.chart === 'bars'">Bars, one per month</option>
                               <option value="line" [selected]="d.chart === 'line'">A line of months</option>
                             </select>
                           </div>
                         }
-                        <div class="field">
-                          <label for="w-top">{{ dateField(d) ? 'Months shown' : 'Groups shown' }}</label>
-                          <input id="w-top" type="number" min="1" [max]="maxGroups" placeholder="10" #topBox [value]="d.top ?? ''" (input)="d.top = numberOf(topBox.value); changed()" aria-describedby="w-top-hint" />
-                          <p class="muted" id="w-top-hint">1 to {{ maxGroups }}. The others are counted as "Other".</p>
+                        <div appField [label]="dateField(d) ? 'Months shown' : 'Groups shown'" for="w-top">
+                          <input id="w-top" [appControl]="'w-top-hint'" type="number" min="1" [max]="maxGroups" placeholder="10" #topBox [value]="d.top ?? ''" (input)="d.top = numberOf(topBox.value); changed()" />
+                          <p class="hint" id="w-top-hint">1 to {{ maxGroups }}. The others are counted as "Other".</p>
                         </div>
                       }
                       @if (d.kind === 'list') {
-                        <div class="field">
-                          <label for="w-rows">Items shown</label>
-                          <input id="w-rows" type="number" min="1" [max]="maxGroups" placeholder="10" #rowsBox [value]="d.rows ?? ''" (input)="d.rows = numberOf(rowsBox.value); changed()" aria-describedby="w-rows-hint" />
-                          <p class="muted" id="w-rows-hint">1 to {{ maxGroups }}.</p>
+                        <div appField label="Items shown" for="w-rows">
+                          <input id="w-rows" [appControl]="'w-rows-hint'" type="number" min="1" [max]="maxGroups" placeholder="10" #rowsBox [value]="d.rows ?? ''" (input)="d.rows = numberOf(rowsBox.value); changed()" />
+                          <p class="hint" id="w-rows-hint">1 to {{ maxGroups }}.</p>
                         </div>
                       }
                     }
@@ -210,23 +201,23 @@ function refusal(e: unknown, what: string): string {
           @if (list().length < maxWidgets) {
             <p><button type="button" (click)="add()">Add a widget</button></p>
           } @else {
-            <p class="muted">A dashboard has {{ maxWidgets }} widgets at most.</p>
+            <p class="hint">A dashboard has {{ maxWidgets }} widgets at most.</p>
           }
         </fieldset>
 
         @if (formError(); as e) {
-          <p class="message error" role="alert">{{ e }}</p>
+          <p appMessage kind="error" role="alert">{{ e }}</p>
         }
-        <p class="actions">
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
           <button type="button" (click)="showNumbers()" [disabled]="previewing() || list().length === 0">{{ previewing() ? 'Counting…' : 'Show the numbers' }}</button>
           <a [routerLink]="code() ? ['/dashboards', code()] : ['/dashboards']">Cancel</a>
-        </p>
+        </div>
       </form>
 
       @if (preview(); as widgets) {
         <h2 id="preview" tabindex="-1">The numbers now</h2>
-        <p class="muted">Not saved yet. Counted among the items you may read.</p>
+        <p class="hint">Not saved yet. Counted among the items you may read.</p>
         <div class="grid">
           @for (w of widgets; track w.position) {
             <section [attr.aria-labelledby]="'preview-' + w.position">
@@ -240,17 +231,17 @@ function refusal(e: unknown, what: string): string {
       @if (code()) {
         <h2>Delete the dashboard</h2>
         @if (!confirmDelete()) {
-          <p><button type="button" (click)="confirmDelete.set(true)">Delete this dashboard</button></p>
+          <p><button type="button" class="danger" (click)="confirmDelete.set(true)">Delete this dashboard</button></p>
         } @else {
-          <p role="alert">
+          <p role="alert" class="confirm">
             Delete "{{ name() }}"?
-            <button type="button" (click)="remove()">Delete</button>
+            <button type="button" class="danger" (click)="remove()">Delete</button>
             <button type="button" (click)="confirmDelete.set(false)">Keep it</button>
           </p>
         }
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

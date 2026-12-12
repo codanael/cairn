@@ -9,6 +9,10 @@ import { chosenOf, idsOf } from './bulk-target';
 import { ChangeFields } from './change-fields';
 import { DeleteSummary, itemCount } from './delete-preview';
 import { QUERY_PARAM, fromAddress, toAddress } from './search-query';
+import { Field, FieldControl } from './ui/field';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Steps } from './ui/steps';
 
 // The ids pasted and the items chosen on the search page are read the same way by "Change items".
 export { chosenOf, idsOf } from './bulk-target';
@@ -42,20 +46,20 @@ type Step = 'choose' | 'preview' | 'confirm' | 'done';
  */
 @Component({
   selector: 'app-bulk-delete',
-  imports: [RouterLink, ChangeFields, DeleteSummary],
+  imports: [RouterLink, ChangeFields, DeleteSummary, Field, FieldControl, Message, PageHeader, Steps],
+  host: { class: 'c-page--form' },
   styles: `
-    textarea { width: 100%; max-width: 40rem; font-family: inherit; }
-    ol.steps { display: flex; gap: 1.5rem; list-style: none; padding: 0; margin: 0 0 1rem; }
-    ol.steps li[aria-current='step'] { font-weight: 600; }
-    ul.compact { margin: 0.25rem 0 0.5rem; }
+    textarea { font-family: inherit; }
+    ul.compact { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-6); }
+    h2 { margin-top: 0; }
   `,
   template: `
-    <p><a routerLink="/search">← Search</a></p>
-    <h1>Delete items</h1>
-    <ol class="steps" aria-label="Steps">
-      <li [attr.aria-current]="step() === 'choose' ? 'step' : null">1. Items</li>
-      <li [attr.aria-current]="step() === 'preview' ? 'step' : null">2. Preview</li>
-      <li [attr.aria-current]="step() === 'confirm' || step() === 'done' ? 'step' : null">3. Delete</li>
+    <p class="c-back"><a routerLink="/search">← Search</a></p>
+    <header appPageHeader heading="Delete items"></header>
+    <ol appSteps class="steps" aria-label="Steps">
+      <li [attr.aria-current]="step() === 'choose' ? 'step' : null" [class.c-steps__done]="step() !== 'choose'">Items</li>
+      <li [attr.aria-current]="step() === 'preview' ? 'step' : null" [class.c-steps__done]="step() === 'confirm' || step() === 'done'">Preview</li>
+      <li [attr.aria-current]="step() === 'confirm' || step() === 'done' ? 'step' : null">Delete</li>
     </ol>
 
     @switch (step()) {
@@ -70,14 +74,13 @@ type Step = 'choose' | 'preview' | 'confirm' | 'done';
             }
             <p><button type="button" class="link" (click)="chosen.set(null)">Paste ids instead</button></p>
           } @else {
-            <div class="field">
-              <label for="bulk-ids">Ids of the items, one per line</label>
-              <textarea id="bulk-ids" rows="8" #ids [value]="pasted()" (input)="pasted.set(ids.value)" aria-describedby="bulk-ids-hint"></textarea>
-              <p class="muted" id="bulk-ids-hint">To delete the results of a search, tick them on the <a routerLink="/search">search page</a>. {{ max }} items at most.</p>
+            <div appField label="Ids of the items, one per line" for="bulk-ids">
+              <textarea id="bulk-ids" [appControl]="'bulk-ids-hint'" rows="8" #ids [value]="pasted()" (input)="pasted.set(ids.value)"></textarea>
+              <p class="hint" id="bulk-ids-hint">To delete the results of a search, tick them on the <a routerLink="/search">search page</a>. {{ max }} items at most.</p>
             </div>
           }
           @if (error(); as e) {
-            <p class="message error" role="alert">{{ e }}</p>
+            <p appMessage kind="error" role="alert">{{ e }}</p>
           }
           <p class="actions"><button type="submit" class="primary" [disabled]="busy()">Preview</button></p>
         </form>
@@ -87,11 +90,11 @@ type Step = 'choose' | 'preview' | 'confirm' | 'done';
           <section aria-labelledby="bulk-preview">
             <h2 id="bulk-preview" tabindex="-1">What the delete does</h2>
             @if (error(); as e) {
-              <p class="message error" role="alert">{{ e }}</p>
+              <p appMessage kind="error" role="alert">{{ e }}</p>
             }
             <p id="bulk-count">{{ p.count === 0 ? 'No item to delete.' : itemCount(p.count) + ' will be deleted.' }}</p>
             @if (p.missing_count > 0) {
-              <p class="muted" id="bulk-missing">{{ itemCount(p.missing_count) }} of the list {{ p.missing_count === 1 ? 'is' : 'are' }} already deleted, or not found.</p>
+              <p class="hint" id="bulk-missing">{{ itemCount(p.missing_count) }} of the list {{ p.missing_count === 1 ? 'is' : 'are' }} already deleted, or not found.</p>
             }
             @if (p.classes.length > 0) {
               <ul class="compact" aria-label="By class">
@@ -108,7 +111,7 @@ type Step = 'choose' | 'preview' | 'confirm' | 'done';
                 }
               </ul>
               @if (p.count > p.items.length) {
-                <p class="muted">And {{ p.count - p.items.length }} more.</p>
+                <p class="hint">And {{ p.count - p.items.length }} more.</p>
               }
             }
             @if (p.count > 0) {
@@ -127,7 +130,7 @@ type Step = 'choose' | 'preview' | 'confirm' | 'done';
             <h2 id="bulk-confirm" tabindex="-1">Delete {{ itemCount(p.count) }}?</h2>
             <p>The items and their relationships are no longer shown. Their history is kept, and each can be restored from Deleted items.</p>
             @if (error(); as e) {
-              <p class="message error" role="alert">{{ e }}</p>
+              <p appMessage kind="error" role="alert">{{ e }}</p>
             }
             <app-change-fields prefix="bulk" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" [reasonRequired]="true" [reasonError]="reasonError()" />
             <div class="actions">
@@ -138,10 +141,10 @@ type Step = 'choose' | 'preview' | 'confirm' | 'done';
         }
       }
       @case ('done') {
-        <div class="message" role="status" id="bulk-done">
+        <div appMessage kind="success" role="status" id="bulk-done">
           <p>{{ itemCount(deleted()) }} deleted.</p>
         </div>
-        <p><a routerLink="/deleted">Deleted items</a> · <a routerLink="/search">Search</a></p>
+        <p class="actions"><a routerLink="/deleted">Deleted items</a><a routerLink="/search">Search</a></p>
       }
     }
   `,

@@ -12,6 +12,12 @@ import { errorText } from './format';
 import { IdentifierApi } from './identifier-api';
 import { OrganizationChoice, organizationChoices } from './party';
 import { Rights } from './rights';
+import { Field, FieldControl } from './ui/field';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
 
 /** A relationship type the copy may take, with the number of relationships of the item of that type. */
 export interface RelChoice {
@@ -54,110 +60,85 @@ export function uniqueRequired(c: Ci, defs: AttributeDefinition[], rules: Unique
 /** Copy an item (`/cis/:id/copy`): the copy is made at once, then its edit form opens. */
 @Component({
   selector: 'app-ci-copy',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader],
+  host: { class: 'c-page--form' },
   template: `
-    <p><a [routerLink]="['/cis', id()]">← Back to the item</a></p>
-    <h1>Copy {{ original()?.name ?? 'configuration item' }}</h1>
+    <p class="c-back"><a [routerLink]="['/cis', id()]">← Back to the item</a></p>
+    <header appPageHeader [heading]="'Copy ' + (original()?.name ?? 'configuration item')"></header>
 
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (original(); as c) {
-      <p id="copy-rule">
+      <p id="copy-rule" class="c-form__note">
         The copy is a new item in the lifecycle Planned, with the class, attributes, criticality and product models of
         {{ c.name }}. Identifiers, attributes that must be unique, what the sources say, software, vulnerabilities,
         linked records and history are not copied.
       </p>
-      <form class="edit" (submit)="save($event)" novalidate>
+      <form appForm (submit)="save($event)" novalidate>
         @if (failure(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
-        <div class="field">
-          <label for="copy-name">Name</label>
-          <input
-            id="copy-name"
-            #nm
-            aria-required="true"
-            [value]="name()"
-            (input)="name.set(nm.value)"
-            [attr.aria-invalid]="!!errors()['name']"
-            [attr.aria-describedby]="errors()['name'] ? 'e-copy-name' : null"
-          />
-          @if (errors()['name']; as e) {
-            <p class="field-error" id="e-copy-name">{{ e }}</p>
+        <div class="c-form__section">
+          <div appField label="Name" for="copy-name" [required]="true" [error]="errors()['name']" errorId="e-copy-name">
+            <input id="copy-name" appControl #nm [value]="name()" (input)="name.set(nm.value)" />
+          </div>
+
+          @if (orgChoices().length > 0) {
+            <div appField label="Organization" for="copy-organization" [error]="errors()['organization']" errorId="e-copy-organization">
+              <select id="copy-organization" appControl #og (change)="organization.set(og.value)">
+                @if (!organization()) {
+                  <option value="" disabled selected>Choose an organization</option>
+                }
+                @for (o of orgChoices(); track o.id) {
+                  <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
+                }
+              </select>
+            </div>
+          }
+
+          @for (d of uniqueFields(); track d.code) {
+            <div
+              appField
+              [label]="d.label"
+              [for]="'copy-attr-' + d.code"
+              [required]="true"
+              [hint]="'Must be unique: the value of ' + c.name + ' is not copied.'"
+              [hintId]="'h-copy-attr-' + d.code"
+              [error]="errors()['attr:' + d.code]"
+              [errorId]="'e-copy-attr-' + d.code"
+            >
+              <input [id]="'copy-attr-' + d.code" appControl #av [type]="inputType(d)" [value]="attrTexts()[d.code] ?? ''" (input)="setAttr(d.code, av.value)" />
+            </div>
           }
         </div>
 
-        @if (orgChoices().length > 0) {
-          <div class="field">
-            <label for="copy-organization">Organization</label>
-            <select
-              id="copy-organization"
-              #og
-              (change)="organization.set(og.value)"
-              [attr.aria-invalid]="!!errors()['organization']"
-              [attr.aria-describedby]="errors()['organization'] ? 'e-copy-organization' : null"
-            >
-              @if (!organization()) {
-                <option value="" disabled selected>Choose an organization</option>
-              }
-              @for (o of orgChoices(); track o.id) {
-                <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
-              }
-            </select>
-            @if (errors()['organization']; as e) {
-              <p class="field-error" id="e-copy-organization">{{ e }}</p>
-            }
-          </div>
-        }
-
-        @for (d of uniqueFields(); track d.code) {
-          <div class="field">
-            <label [for]="'copy-attr-' + d.code">{{ d.label }}</label>
-            <input
-              [id]="'copy-attr-' + d.code"
-              #av
-              [type]="inputType(d)"
-              aria-required="true"
-              [value]="attrTexts()[d.code] ?? ''"
-              (input)="setAttr(d.code, av.value)"
-              [attr.aria-invalid]="!!errors()['attr:' + d.code]"
-              [attr.aria-describedby]="'h-copy-attr-' + d.code + (errors()['attr:' + d.code] ? ' e-copy-attr-' + d.code : '')"
-            />
-            <p class="muted hint" [id]="'h-copy-attr-' + d.code">Must be unique: the value of {{ c.name }} is not copied.</p>
-            @if (errors()['attr:' + d.code]; as e) {
-              <p class="field-error" [id]="'e-copy-attr-' + d.code">{{ e }}</p>
-            }
-          </div>
-        }
-
         @if (mayAddContacts() || relChoices().length > 0) {
-          <fieldset class="choices" id="copy-also">
+          <fieldset class="c-form__section c-choices" id="copy-also">
             <legend class="label">Also copy</legend>
             @if (mayAddContacts()) {
-              <label>
+              <label class="c-check">
                 <input type="checkbox" id="copy-contacts" #ct [checked]="contacts()" (change)="contacts.set(ct.checked)" />
-                The contacts ({{ contactCount() }})
+                <span>The contacts ({{ contactCount() }})</span>
               </label>
             }
             @for (r of relChoices(); track r.type) {
-              <label>
+              <label class="c-check">
                 <input type="checkbox" [id]="'copy-rel-' + r.type" #rc [checked]="types().has(r.type)" (change)="setType(r.type, rc.checked)" />
-                The relationships "{{ r.label }}" ({{ r.count }})
+                <span>The relationships "{{ r.label }}" ({{ r.count }})</span>
               </label>
             }
           </fieldset>
         }
 
-        <h2>About this change</h2>
-        <app-change-fields prefix="copy" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <app-change-fields prefix="copy" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
 
-        <div class="actions">
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">Copy</button>
           <a [routerLink]="['/cis', c.id]">Cancel</a>
         </div>
       </form>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

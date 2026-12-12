@@ -1,4 +1,6 @@
 import { Component, computed, input } from '@angular/core';
+import { Chart } from './ui/chart';
+import { Table } from './ui/table';
 
 // The charts of the dashboards (ADR 0059), drawn as plain SVG with no chart library, like the vulnerability trend:
 // horizontal bars in one colour with the number at the end of each bar, and a line for counts per month. Each chart
@@ -101,20 +103,19 @@ export function rowText(r: ChartRow): string {
 /** Horizontal bars, one colour, the number at the end of each bar; the same numbers in a table for screen readers. */
 @Component({
   selector: 'app-bar-chart',
-  styles: `
-    svg { max-width: 100%; height: auto; display: block; }
-  `,
+  imports: [Chart],
   template: `
     @if (rows().length === 0) {
       <p class="muted">No items.</p>
     } @else {
+      <div appChart>
       <svg [attr.viewBox]="'0 0 ' + width + ' ' + geometry().height" [attr.width]="width" [attr.height]="geometry().height" aria-hidden="true">
         @for (b of geometry().bars; track $index) {
           <g>
             <title>{{ text(b) }}</title>
-            <text [attr.x]="labelW - 8" [attr.y]="b.y + 16" text-anchor="end" font-size="12" fill="var(--ink)">{{ b.short }}</text>
-            <rect [attr.x]="labelW" [attr.y]="b.y + 5" [attr.width]="b.width" [attr.height]="barH" fill="var(--link)" />
-            <text [attr.x]="labelW + b.width + 6" [attr.y]="b.y + 16" font-size="12" fill="var(--ink)">{{ b.count }}</text>
+            <text class="c-chart__label" [attr.x]="labelW - 8" [attr.y]="b.y + 16" text-anchor="end">{{ b.short }}</text>
+            <rect class="c-chart__bar" [attr.x]="labelW" [attr.y]="b.y + 5" [attr.width]="b.width" [attr.height]="barH" rx="2" />
+            <text class="c-chart__label" [attr.x]="labelW + b.width + 6" [attr.y]="b.y + 16">{{ b.count }}</text>
           </g>
         }
       </svg>
@@ -135,6 +136,7 @@ export function rowText(r: ChartRow): string {
           }
         </tbody>
       </table>
+      </div>
     }
   `,
 })
@@ -153,33 +155,32 @@ export class BarChart {
 /** A line of counts per month, oldest first, with the numbers of each month in a table under it. */
 @Component({
   selector: 'app-line-chart',
-  styles: `
-    svg { max-width: 100%; height: auto; display: block; }
-  `,
+  imports: [Chart, Table],
   template: `
     @if (rows().length === 0) {
       <p class="muted">No items.</p>
     } @else {
+      <div appChart>
       <svg [attr.viewBox]="'0 0 ' + width + ' ' + height" [attr.width]="width" [attr.height]="height" aria-hidden="true">
         @for (g of geometry().grid; track $index) {
-          <line [attr.x1]="left" [attr.x2]="width - 12" [attr.y1]="g.y" [attr.y2]="g.y" stroke="var(--line)" stroke-width="1" />
-          <text [attr.x]="left - 6" [attr.y]="g.y + 4" text-anchor="end" font-size="11" fill="var(--muted)">{{ g.value }}</text>
+          <line class="c-chart__grid" [attr.x1]="left" [attr.x2]="width - 12" [attr.y1]="g.y" [attr.y2]="g.y" />
+          <text class="c-chart__tick" [attr.x]="left - 6" [attr.y]="g.y + 4" text-anchor="end">{{ g.value }}</text>
         }
-        <path [attr.d]="geometry().path" fill="none" stroke="var(--link)" stroke-width="2" stroke-linejoin="round" />
+        <path class="c-chart__line" [attr.d]="geometry().path" />
         @for (p of geometry().points; track $index) {
-          <circle [attr.cx]="p.x" [attr.cy]="p.y" r="3" fill="var(--link)" />
-          <circle [attr.cx]="p.x" [attr.cy]="p.y" r="8" fill="transparent">
+          <circle class="c-chart__dot" [attr.cx]="p.x" [attr.cy]="p.y" r="3" />
+          <circle class="c-chart__hit" [attr.cx]="p.x" [attr.cy]="p.y" r="8">
             <title>{{ text(p) }}</title>
           </circle>
         }
-        <text [attr.x]="left" [attr.y]="height - 6" font-size="11" fill="var(--muted)">{{ rows()[0].label }}</text>
-        <text [attr.x]="width - 12" [attr.y]="height - 6" text-anchor="end" font-size="11" fill="var(--muted)">
+        <text class="c-chart__tick" [attr.x]="left" [attr.y]="height - 6">{{ rows()[0].label }}</text>
+        <text class="c-chart__tick" [attr.x]="width - 12" [attr.y]="height - 6" text-anchor="end">
           {{ rows()[rows().length - 1].label }}
         </text>
       </svg>
-      <details>
+      <details class="c-chart-table">
         <summary>The numbers of each month</summary>
-        <table>
+        <table appTable>
           <caption class="visually-hidden">{{ caption() }}</caption>
           <thead>
             <tr>
@@ -197,6 +198,7 @@ export class BarChart {
           </tbody>
         </table>
       </details>
+      </div>
     }
   `,
 })

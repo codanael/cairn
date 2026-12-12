@@ -10,6 +10,13 @@ import { Author } from './author';
 import { errorText } from './format';
 import { cellText, columnLabel } from './result-cells';
 import { QUERY_PARAM, toAddress } from './search-query';
+import { Chart } from './ui/chart';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pill } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 // The dashboards (roadmap 6.6, ADR 0059): the list, and one dashboard as a grid of two columns. Every number is
 // computed when the page opens, among the items the user may read. The editor is a page of its own
@@ -106,20 +113,22 @@ export function itemsText(n: number | null | undefined): string {
  * a fix. Under the title the page gives it. Also the preview of the editor. */
 @Component({
   selector: 'app-widget-body',
-  imports: [BarChart, LineChart, RouterLink],
+  imports: [BarChart, Chart, LineChart, Message, RouterLink, Table, TableScroll],
   styles: `
-    .number { font-size: 2rem; margin: 0.5rem 0 0; }
-    .needs-fix { color: var(--error); }
+    p.muted { margin: var(--space-1) 0 0; font-size: 13px; }
+    .see { margin: var(--space-3) 0 0; }
   `,
   template: `
     @let w = widget();
     @if (w.needs_fix || !w.data) {
-      <p class="needs-fix">Needs a fix: {{ w.problem }}</p>
+      <p appMessage kind="error">Needs a fix: {{ w.problem }}</p>
     } @else {
       @switch (w.kind) {
         @case ('count') {
-          <p class="number">{{ w.data.total }}</p>
-          <p class="muted">{{ w.data.total === 1 ? 'item' : 'items' }}</p>
+          <div appChart>
+            <p class="number c-tile__value">{{ w.data.total }}</p>
+            <p class="c-tile__trend">{{ w.data.total === 1 ? 'item' : 'items' }}</p>
+          </div>
         }
         @case ('groups') {
           @if (line(w)) {
@@ -133,7 +142,8 @@ export function itemsText(n: number | null | undefined): string {
           <p class="muted">{{ items(w.data.total) }} in all.</p>
         }
         @case ('list') {
-          <table>
+          <div appTableScroll [label]="(w.title || 'Widget') + ', the first items'">
+          <table appTable>
             <caption class="visually-hidden">{{ w.title }}</caption>
             <thead>
               <tr>
@@ -147,7 +157,7 @@ export function itemsText(n: number | null | undefined): string {
                 <tr>
                   @for (c of w.data.columns ?? []; track c; let first = $first) {
                     @if (first) {
-                      <th scope="row"><a [routerLink]="['/cis', item.id]">{{ cell(c, item.cells[c]) }}</a></th>
+                      <th scope="row"><a class="c-table__primary" [routerLink]="['/cis', item.id]">{{ cell(c, item.cells[c]) }}</a></th>
                     } @else {
                       <td>{{ cell(c, item.cells[c]) }}</td>
                     }
@@ -156,6 +166,7 @@ export function itemsText(n: number | null | undefined): string {
               }
             </tbody>
           </table>
+          </div>
           <p class="muted">{{ (w.data.items ?? []).length }} of {{ items(w.data.total) }}.</p>
         }
         @case ('quality') {
@@ -169,7 +180,7 @@ export function itemsText(n: number | null | undefined): string {
       }
     }
     @if (link(w); as l) {
-      <p><a [routerLink]="l.path" [queryParams]="l.params">{{ w.kind === 'quality' ? 'See data quality' : 'See the items' }}</a></p>
+      <p class="see"><a [routerLink]="l.path" [queryParams]="l.params">{{ w.kind === 'quality' ? 'See data quality' : 'See the items' }}</a></p>
     }
   `,
 })
@@ -189,20 +200,24 @@ export class WidgetBody {
 /** The page "Dashboards": the user's dashboards and those shared with them, the starred ones first. */
 @Component({
   selector: 'app-dashboards',
-  imports: [RouterLink],
-  styles: `
-    .needs-fix { color: var(--error); margin-left: 0.5rem; }
-  `,
+  imports: [Loading, Message, PageHeader, Pill, RouterLink, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
   template: `
-    <h1>Dashboards</h1>
-    <p class="actions"><a routerLink="/dashboards/new">New dashboard</a></p>
+    <header appPageHeader heading="Dashboards">
+      <ng-container ngProjectAs="[pageMeta]"><span>Your dashboards and the dashboards shared with you. A star puts a dashboard in "My dashboards" on the list of items.</span></ng-container>
+      <ng-container ngProjectAs="[pageActions]"><a class="c-btn c-btn--primary" routerLink="/dashboards/new">New dashboard</a></ng-container>
+    </header>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (list(); as l) {
       @if (l.length === 0) {
-        <p>No dashboards yet.</p>
+        <p class="c-empty__text">No dashboards yet.</p>
       } @else {
-        <table>
+        <div appTableToolbar>
+          <p class="c-table-toolbar__count">{{ l.length === 1 ? '1 dashboard' : l.length + ' dashboards' }}</p>
+        </div>
+        <div appTableScroll label="Dashboards">
+        <table appTable>
           <caption class="visually-hidden">
             Dashboards
           </caption>
@@ -211,7 +226,7 @@ export class WidgetBody {
               <th scope="col">Name</th>
               <th scope="col">Owner</th>
               <th scope="col">Shared with</th>
-              <th scope="col">Widgets</th>
+              <th scope="col" class="is-num">Widgets</th>
               <th scope="col">Star</th>
             </tr>
           </thead>
@@ -219,14 +234,14 @@ export class WidgetBody {
             @for (d of l; track d.code) {
               <tr>
                 <th scope="row">
-                  <a [routerLink]="['/dashboards', d.code]">{{ d.name }}</a>
+                  <a class="c-table__primary" [routerLink]="['/dashboards', d.code]">{{ d.name }}</a>
                   @if (d.needs_fix) {
-                    <span class="needs-fix">Needs a fix</span>
+                    {{ ' ' }}<span appPill>Needs a fix</span>
                   }
                 </th>
                 <td>{{ d.mine ? 'You' : d.owner_name }}</td>
                 <td>{{ shared(d) }}</td>
-                <td>{{ d.widget_count }}</td>
+                <td class="is-num">{{ d.widget_count }}</td>
                 <td>
                   <button type="button" class="link" [attr.aria-pressed]="!!d.favourite" (click)="star(d)" [attr.aria-label]="(d.favourite ? 'Remove the star of ' : 'Star ') + d.name">
                     {{ d.favourite ? 'Starred' : 'Star' }}
@@ -236,12 +251,13 @@ export class WidgetBody {
             }
           </tbody>
         </table>
+        </div>
       }
       @if (starError(); as e) {
-        <p class="message error" role="alert">{{ e }}</p>
+        <p appMessage kind="error" role="alert">{{ e }}</p>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -274,37 +290,41 @@ export class Dashboards {
 /** One dashboard: its widgets in a grid of two columns, each with its number, bars, line or rows. */
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterLink, WidgetBody],
+  imports: [Loading, Message, PageHeader, RouterLink, WidgetBody],
+  host: { class: 'c-page--list' },
   styles: `
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; }
-    @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
-    .grid section { min-width: 0; }
-    .about { color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8) var(--space-10); margin-top: var(--space-6); }
+    @media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+    .grid > section { min-width: 0; }
+    .grid > section > h2 { margin-top: 0; }
+    @media print { .grid > section { break-inside: avoid; } }
   `,
   template: `
     @if (loadError(); as message) {
-      <h1>Dashboard</h1>
-      <p class="message error" role="alert">{{ message }}</p>
+      <header appPageHeader heading="Dashboard"></header>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (dashboard(); as d) {
-      <h1>{{ d.name }}</h1>
-      @if (d.description) {
-        <p>{{ d.description }}</p>
-      }
-      <p class="about">
-        Owner: {{ d.mine ? 'you' : d.owner_name }}. Shared with: {{ shared(d) }}. Counted now, among the items you may read.
-      </p>
-      <p class="actions">
-        @if (d.may_change) {
-          <a [routerLink]="['/dashboards', d.code, 'edit']">Edit</a>
-        }
-        <a routerLink="/dashboards/new" [queryParams]="{ from: d.code }">Save a copy</a>
-        <button type="button" class="link" [attr.aria-pressed]="!!d.favourite" (click)="star(d)">{{ d.favourite ? 'Remove the star' : 'Star' }}</button>
-      </p>
+      <p class="c-back"><a routerLink="/dashboards">← All dashboards</a></p>
+      <header appPageHeader [heading]="d.name">
+        <ng-container ngProjectAs="[pageMeta]">
+          @if (d.description) {
+            <span>{{ d.description }}</span>
+          }
+          <span class="about">Owner: {{ d.mine ? 'you' : d.owner_name }}. Shared with: {{ shared(d) }}. Counted now, among the items you may read.</span>
+        </ng-container>
+        <ng-container ngProjectAs="[pageActions]">
+          <button type="button" class="link" [attr.aria-pressed]="!!d.favourite" (click)="star(d)">{{ d.favourite ? 'Remove the star' : 'Star' }}</button>
+          <a routerLink="/dashboards/new" [queryParams]="{ from: d.code }">Save a copy</a>
+          @if (d.may_change) {
+            <a class="c-btn c-btn--primary" [routerLink]="['/dashboards', d.code, 'edit']">Edit</a>
+          }
+        </ng-container>
+      </header>
       @if (starError(); as e) {
-        <p class="message error" role="alert">{{ e }}</p>
+        <p appMessage kind="error" role="alert">{{ e }}</p>
       }
       @if (d.widgets.length === 0) {
-        <p>This dashboard has no widgets.</p>
+        <p class="c-empty__text">This dashboard has no widgets.</p>
       }
       <div class="grid">
         @for (w of d.widgets; track w.position) {
@@ -315,7 +335,8 @@ export class Dashboards {
         }
       </div>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <header appPageHeader heading="Dashboard"></header>
+      <p appLoading>Loading…</p>
     }
   `,
 })

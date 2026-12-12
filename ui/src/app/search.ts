@@ -12,6 +12,18 @@ import { SaveSearch } from './save-search';
 import { ExportOptions, SearchApi, saveFile } from './search-api';
 import { BULK_MAX, BULK_STATE } from './bulk-api';
 import { Rights } from './rights';
+import { Banner } from './ui/banner';
+import { FieldError } from './ui/field';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pagination } from './ui/pagination';
+import { Icon, IconNode } from './ui/icon';
+import { arrowDown } from './ui/icons/arrow-down';
+import { arrowUp } from './ui/icons/arrow-up';
+import { arrowUpDown } from './ui/icons/arrow-up-down';
+import { SortDirection, Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 import {
   DEFAULT_COLUMNS,
   DEFAULT_SORT,
@@ -38,30 +50,45 @@ const MAX_OFFSET = 10_000;
 
 @Component({
   selector: 'app-search',
-  imports: [DatePipe, RouterLink, ConditionBuilder, SaveSearch],
+  imports: [DatePipe, RouterLink, Banner, ConditionBuilder, FieldError, Icon, Loading, Message, PageHeader, Pagination, SaveSearch, Table, TableScroll, TableToolbar],
   providers: [FilterData],
+  host: { class: 'c-page--list' },
   styles: `
-    fieldset { border: none; padding: 0; margin: 0 0 0.75rem; min-width: 0; }
-    legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
-    .line { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
-    .line .field { display: flex; flex-direction: column; gap: 0.25rem; }
-    .line .field label, .line .field legend { font-weight: 600; font-size: 0.9rem; }
+    fieldset { border: none; padding: 0; margin: 0 0 var(--space-3); min-width: 0; }
+    legend { font-weight: 600; padding: 0; margin-bottom: var(--space-1); }
+    .line { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+    .line .field { display: flex; flex-direction: column; gap: var(--space-1); }
+    .line .field label, .line .field legend { font-weight: 600; font-size: 13px; color: var(--text-muted); }
     .line input, .line select, .line textarea { min-width: 10rem; }
-    .line .choices { flex-direction: row; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; }
-    .line label.check { display: flex; gap: 0.4rem; align-items: center; font-weight: 400; }
+    .line .choices { flex-direction: row; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; }
+    .line label.check { display: flex; gap: var(--space-2); align-items: center; font-weight: 400; color: var(--text); }
     .line label.check input { min-width: 0; }
-    .sentence { margin: 0.75rem 0; }
-    th button.link { font: inherit; font-weight: 600; padding: 0; }
-    .columns ol { margin: 0.25rem 0 0.5rem; padding-left: 1.5rem; }
-    .columns li { display: flex; gap: 0.5rem; align-items: center; margin: 0.2rem 0; }
-    .export { margin: 0.5rem 0; }
-    .export form { margin-top: 0.5rem; }
-    .bulk { margin: 0.5rem 0; }
-    .bulk label.check { display: inline-flex; gap: 0.4rem; align-items: center; }
-    input.tick { margin-right: 0.5rem; }
+    .sentence { margin: var(--space-3) 0; padding: var(--space-2) var(--space-3); border-left: var(--stroke-2) solid var(--border-control); background: var(--bg-sunken); }
+    .s-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+    .s-tools > .columns, .s-tools > .export, .s-tools > app-save-search { display: contents; }
+    #s-columns, #s-export, .columns > .field-error { flex: 1 0 100%; order: 1; min-width: 0; }
+    #s-columns, #s-export { box-sizing: border-box; margin: 0; padding: var(--space-3) var(--space-4); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-md); }
+    .columns ol { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-6); }
+    .columns li { display: flex; gap: var(--space-2); align-items: center; margin: var(--space-1) 0; }
+    .bulk { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin: var(--space-2) 0; }
+    .bulk label.check { display: inline-flex; gap: var(--space-2); align-items: center; }
+    .bulk label.check input, input.tick { min-width: 0; }
+    input.tick { margin: 0 var(--space-2) 0 0; vertical-align: -2px; }
+    .s-sort { display: inline-flex; align-items: center; gap: var(--space-1); margin: 0 -4px; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
+    .s-sort:hover { background: none; color: var(--text-strong); }
+    .s-sort app-icon { display: flex; opacity: 0; }
+    .s-sort:hover app-icon, .s-sort:focus-visible app-icon, [aria-sort] > .s-sort app-icon { opacity: 1; }
+    [aria-sort] > .s-sort { color: var(--text-strong); }
   `,
   template: `
-    <h1>Search</h1>
+    <header appPageHeader heading="Search"></header>
+    @if (applied().at; as at) {
+      <!-- The state of the whole page: the results are the items as they were then (docs/design-system/components/Banner). -->
+      <div appBanner kind="past" id="s-as-of">
+        <strong>The CMDB as it was on {{ asOf(at) | date: 'd MMMM y' }} at {{ asOf(at) | date: 'HH:mm:ss' }} ({{ asOf(at) | date: 'ZZZZ' }}).</strong>
+        <button bannerAction type="button" (click)="backToToday()">Back to today</button>
+      </div>
+    }
     <form role="search" aria-label="Search configuration items" (submit)="$event.preventDefault(); submit()">
       <div class="filters">
         <div class="field">
@@ -73,14 +100,14 @@ const MAX_OFFSET = 10_000;
             }
           </select>
           @if (topError('class'); as e) {
-            <p class="field-error" id="s-class-err">{{ e }}</p>
+            <p appFieldError id="s-class-err">{{ e }}</p>
           }
         </div>
         <div class="field">
           <label for="s-text">Find in names, attributes and identifiers</label>
           <input id="s-text" type="search" maxlength="200" #find [value]="form().text" (input)="onText(find.value)" [attr.aria-invalid]="topError('text') ? true : null" aria-describedby="s-text-err" />
           @if (topError('text'); as e) {
-            <p class="field-error" id="s-text-err">{{ e }}</p>
+            <p appFieldError id="s-text-err">{{ e }}</p>
           }
         </div>
         <label class="check">
@@ -98,16 +125,16 @@ const MAX_OFFSET = 10_000;
         <div class="field">
           <label for="s-at">As of</label>
           <input id="s-at" type="datetime-local" step="1" #asOfField [value]="atInput()" (change)="onAt(asOfField.value)" [attr.aria-invalid]="topError('at') ? true : null" aria-describedby="s-at-hint s-at-err" />
-          <p class="muted" id="s-at-hint">Empty: now. Contacts and “last seen” are not kept by date.</p>
+          <p class="hint" id="s-at-hint">Empty: now. Contacts and “last seen” are not kept by date.</p>
           @if (topError('at'); as e) {
-            <p class="field-error" id="s-at-err">{{ e }}</p>
+            <p appFieldError id="s-at-err">{{ e }}</p>
           }
         </div>
       </div>
 
       <p class="sentence" aria-live="polite" id="s-sentence">{{ readBack() }}</p>
       @if (formError(); as e) {
-        <p class="message error" role="alert">{{ e }}</p>
+        <p appMessage kind="error" role="alert">{{ e }}</p>
       }
       <p class="actions">
         <button type="submit" class="primary">Search</button>
@@ -117,12 +144,8 @@ const MAX_OFFSET = 10_000;
 
     <section aria-labelledby="s-results">
       <h2 id="s-results">Results</h2>
-      @if (applied().at; as at) {
-        <p class="message" id="s-as-of">
-          The CMDB as it was on {{ asOf(at) | date: 'd MMMM y' }} at {{ asOf(at) | date: 'HH:mm:ss' }} ({{ asOf(at) | date: 'ZZZZ' }}).
-          <button type="button" class="link" (click)="backToToday()">Back to today</button>
-        </p>
-      }
+      <!-- The tools of the results on one line; a panel opens under the line, across the page. -->
+      <div class="s-tools">
       <div class="columns">
         <button type="button" (click)="showColumns.set(!showColumns())" [attr.aria-expanded]="showColumns()" aria-controls="s-columns">Choose columns</button>
         @if (showColumns()) {
@@ -151,7 +174,7 @@ const MAX_OFFSET = 10_000;
           </div>
         }
         @if (topError('columns') || topError('sort'); as e) {
-          <p class="field-error">{{ e }}</p>
+          <p appFieldError>{{ e }}</p>
         }
       </div>
       <div class="export">
@@ -189,27 +212,30 @@ const MAX_OFFSET = 10_000;
               <button type="submit" [disabled]="exporting()">{{ exporting() ? 'Preparing the file…' : 'Download' }}</button>
             </div>
             @if (exportError(); as e) {
-              <p class="message error" role="alert">{{ e }}</p>
+              <p appMessage kind="error" role="alert">{{ e }}</p>
             } @else if (exported(); as name) {
-              <p class="message" role="status">Downloaded {{ name }}.</p>
+              <p appMessage kind="success" role="status">Downloaded {{ name }}.</p>
             }
           </form>
         }
       </div>
       <app-save-search [query]="applied()" />
+      </div>
       @if (tooLong()) {
-        <p class="message" role="status">This search is too long to keep in the address of the page. Save this search to share it.</p>
+        <p appMessage role="status">This search is too long to keep in the address of the page. Save this search to share it.</p>
       }
       @if (error(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       } @else if (page(); as p) {
-        <p class="count" aria-live="polite">
-          @if (p.total === 0) {
-            No items match.
-          } @else {
-            Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
-          }
-        </p>
+        <div appTableToolbar [density]="p.items.length > 0">
+          <p class="c-table-toolbar__count" aria-live="polite">
+            @if (p.total === 0) {
+              No items match.
+            } @else {
+              Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
+            }
+          </p>
+        </div>
         @if ((mayDelete() || mayChange()) && p.total > 0) {
           <p class="actions bulk">
             @if (p.items.length > 0) {
@@ -229,7 +255,8 @@ const MAX_OFFSET = 10_000;
           </p>
         }
         @if (p.items.length > 0) {
-          <table>
+          <div appTableScroll label="Items that match" [top]="p.offset">
+          <table appTable>
             <caption class="visually-hidden">
               Items that match
             </caption>
@@ -238,7 +265,8 @@ const MAX_OFFSET = 10_000;
                 @for (c of p.columns; track c) {
                   <th scope="col" [attr.aria-sort]="ariaSort(c)">
                     @if (sortable(c)) {
-                      <button type="button" class="link" (click)="sortBy(c)">{{ columnLabel(c) }}</button>
+                      <!-- Not ui/table.ts SortHeader: it would put its code in the first download (docs/ui-design.md). -->
+                      <button type="button" class="s-sort" (click)="sortBy(c)">{{ columnLabel(c) }}<app-icon [icon]="sortIcon(c)" size="sm" /></button>
                     } @else {
                       {{ columnLabel(c) }}
                     }
@@ -255,7 +283,7 @@ const MAX_OFFSET = 10_000;
                         @if (mayDelete() || mayChange()) {
                           <input type="checkbox" class="tick" [attr.aria-label]="'Tick ' + (cell(c, item.cells[c]) || 'this item')" [checked]="ticked().has(item.id)" (change)="tick(item.id, $any($event.target).checked)" />
                         }
-                        <a [routerLink]="applied().at ? ['/cis', item.id, 'at'] : ['/cis', item.id]" [queryParams]="applied().at ? { at: applied().at } : null">{{ cell(c, item.cells[c]) || 'Open the item' }}</a>
+                        <a class="c-table__primary" [routerLink]="applied().at ? ['/cis', item.id, 'at'] : ['/cis', item.id]" [queryParams]="applied().at ? { at: applied().at } : null">{{ cell(c, item.cells[c]) || 'Open the item' }}</a>
                       </th>
                     } @else {
                       <td [class.eol-ended]="c === 'eol_status' && item.cells[c] === 'ended'">{{ cell(c, item.cells[c]) || '—' }}</td>
@@ -265,24 +293,17 @@ const MAX_OFFSET = 10_000;
               }
             </tbody>
           </table>
+          </div>
         }
-        <nav class="paging" aria-label="Pages">
-          @if (p.offset > 0) {
-            <a [routerLink]="[]" [queryParams]="{ offset: previous(p) }" queryParamsHandling="merge" rel="prev">Previous</a>
-          } @else {
-            <span class="disabled">Previous</span>
-          }
-          @if (p.offset + p.items.length < p.total && p.offset + p.limit <= maxOffset) {
-            <a [routerLink]="[]" [queryParams]="{ offset: p.offset + p.limit }" queryParamsHandling="merge" rel="next">Next</a>
-          } @else {
-            <span class="disabled">Next</span>
-          }
-        </nav>
+        @if (p.total > 0) {
+          <!-- The engine pages up to an offset of 10,000: no Next past it. -->
+          <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="pagedTotal(p)"></nav>
+        }
         @if (p.offset + p.items.length < p.total && p.offset + p.limit > maxOffset) {
-          <p class="muted">Add a condition to see the other items.</p>
+          <p class="hint">Add a condition to see the other items.</p>
         }
       } @else {
-        <p class="message" role="status">Loading…</p>
+        <p appLoading>Loading…</p>
       }
     </section>
   `,
@@ -498,12 +519,17 @@ export class Search {
     return this.fields(this.state.cls || this.rootClass()).find((f) => f.field === code)?.sortable ?? false;
   }
 
-  protected ariaSort(code: string): string | null {
+  protected ariaSort(code: string): SortDirection | null {
     const first = (this.applied().sort ?? DEFAULT_SORT)[0];
     if (first?.field !== code) {
       return null;
     }
     return (first.dir ?? 'asc') === 'asc' ? 'ascending' : 'descending';
+  }
+
+  protected sortIcon(code: string): IconNode {
+    const sorted = this.ariaSort(code);
+    return sorted === 'ascending' ? arrowUp : sorted === 'descending' ? arrowDown : arrowUpDown;
   }
 
   protected sortBy(code: string): void {
@@ -774,8 +800,9 @@ export class Search {
     void this.router.navigate([`/bulk/${page}`], { state: { [BULK_STATE]: { query: this.applied() } } });
   }
 
-  protected previous(p: SearchPage): number {
-    return Math.max(0, p.offset - p.limit);
+  /** The total the pages count with: the engine pages up to an offset of 10,000, so there is no Next past it. */
+  protected pagedTotal(p: SearchPage): number {
+    return Math.min(p.total, MAX_OFFSET + p.limit);
   }
 
   /** A cell as text: names for codes, the name of an organization or a model, lists joined. */
