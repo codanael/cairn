@@ -7,7 +7,8 @@ import { DashboardsApi } from './dashboards-api';
 import { errorText } from './format';
 import { HomeApi } from './home-api';
 import { HomeExposure, HomeFeeds, HomeServices, HomeTrend } from './home-security';
-import { HomeBlock, MY_ITEMS_QUERY, OVERVIEW, QUALITY_ROWS, homeBlocks } from './home-blocks';
+import { HomeBlock, MY_ITEMS_QUERY, OVERVIEW, PERSON_BLOCKS, QUALITY_ROWS, homeBlocks } from './home-blocks';
+import { HomeAttentionBlock, HomeChangesBlock } from './home-editor';
 import { profilesOf } from './profile';
 import { QualityApi } from './quality-api';
 import { countText, percentText } from './quality-rule';
@@ -311,7 +312,7 @@ export class HomeQuality {
  */
 @Component({
   selector: 'app-home',
-  imports: [PageHeader, PrintLine, Section, HomeMine, HomeDashboards, HomeSearches, HomeQuality, HomeFeeds, HomeExposure, HomeServices, HomeTrend, Loading],
+  imports: [PageHeader, PrintLine, Section, HomeMine, HomeDashboards, HomeSearches, HomeQuality, HomeFeeds, HomeExposure, HomeServices, HomeTrend, HomeAttentionBlock, HomeChangesBlock, Loading],
   host: { class: 'c-page--detail' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -364,6 +365,26 @@ export class HomeQuality {
             }
           </section>
         }
+        @case ('attention') {
+          <section appSection id="home-attention-section">
+            <h2 id="home-attention">Needs your action</h2>
+            @defer (on immediate) {
+              <app-home-attention />
+            } @placeholder {
+              <p appLoading>Loading what needs your action…</p>
+            }
+          </section>
+        }
+        @case ('changes') {
+          <section appSection id="home-changes-section">
+            <h2 id="home-changes">Recent changes to your items</h2>
+            @defer (on immediate) {
+              <app-home-changes />
+            } @placeholder {
+              <p appLoading>Loading the recent changes…</p>
+            }
+          </section>
+        }
         @case ('mine') {
           <section appSection id="home-mine-section">
             <h2 id="home-mine">My items</h2>
@@ -410,9 +431,9 @@ export class HomeQuality {
 })
 export class Home {
   private readonly auth = inject(Auth);
-  /** The blocks of the profile; "My items" only for a person who signed in (with sign-in off nobody is "me"). */
+  /** The blocks of the profile; those of "me" only for a person who signed in (with sign-in off nobody is "me"). */
   protected readonly blocks = computed<readonly HomeBlock[]>(() =>
-    homeBlocks(profilesOf(this.auth.mode(), this.auth.user()?.roles)).filter((b) => b !== 'mine' || this.auth.mode() === 'oidc'),
+    homeBlocks(profilesOf(this.auth.mode(), this.auth.user()?.roles)).filter((b) => !PERSON_BLOCKS.includes(b) || this.auth.mode() === 'oidc'),
   );
   /** "Print" for the Security blocks: a report of the exposure on paper (the line on top says who printed it, when). */
   protected readonly printable = computed(() => this.blocks().includes('exposure'));

@@ -162,7 +162,7 @@ describe('the Security blocks of Home: logic', () => {
     for (const profile of ['editor', 'reader', 'data-care', 'administrator', 'everything'] as const) {
       expect(HOME_BLOCKS[profile].some((b) => SECURITY_BLOCKS.includes(b)), profile).toBe(false);
     }
-    expect(homeBlocks(['editor', 'security'])).toEqual(['mine', 'searches', 'dashboards', ...SECURITY_BLOCKS]);
+    expect(homeBlocks(['editor', 'security'])).toEqual(['attention', 'changes', 'mine', 'searches', 'dashboards', ...SECURITY_BLOCKS]);
   });
 
   it('finds the feeds that are late or in error, never one that is off', () => {

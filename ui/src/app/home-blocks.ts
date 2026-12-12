@@ -12,12 +12,21 @@ import { Profile } from './profile';
  * `exposure` (the counts of the Vulnerabilities page as tiles), `services` ("Business services at risk") and `trend`
  * ("Open exposures over time"). Home has "Print" when it shows `exposure`.
  *
+ * Editor (U7, `home-editor.ts`): `attention` (the tiles of the person's items and "Needs your action", from
+ * `GET /home/attention`) and `changes` ("Recent changes to your items", from `GET /home/changes`). Like `mine`, they
+ * are only for a person who signed in.
+ *
  * Later steps of the UX plan add their blocks here, and to the template of `home.ts`:
- * - Editor (U7): the tiles of "Your items", "Needs your action", "Recent changes to your items";
  * - Data care (U15): the "To do" counts, "Runs that need you", "Sources with no recent successful run";
  * - Administrator (U15, U17): the Data care blocks, then "Platform".
  */
-export type HomeBlock = 'mine' | 'dashboards' | 'searches' | 'quality' | 'feeds' | 'exposure' | 'services' | 'trend';
+export type HomeBlock = 'mine' | 'dashboards' | 'searches' | 'quality' | 'feeds' | 'exposure' | 'services' | 'trend' | 'attention' | 'changes';
+
+/** The Editor blocks, in their order (UX plan section 5.1). */
+export const EDITOR_BLOCKS: readonly HomeBlock[] = ['attention', 'changes'];
+
+/** The blocks that need a person who signed in (with sign-in off nobody is "me"). */
+export const PERSON_BLOCKS: readonly HomeBlock[] = ['mine', 'attention', 'changes'];
 
 /** The Security blocks, in their order (UX plan section 5.1). */
 export const SECURITY_BLOCKS: readonly HomeBlock[] = ['feeds', 'exposure', 'services', 'trend'];
@@ -27,7 +36,7 @@ export const SECURITY_BLOCKS: readonly HomeBlock[] = ['feeds', 'exposure', 'serv
  * (sign-in off) gets the other blocks of a reader: nobody signed in, so nobody is "me".
  */
 export const HOME_BLOCKS: Readonly<Record<Profile, readonly HomeBlock[]>> = {
-  editor: ['mine', 'searches', 'dashboards'],
+  editor: [...EDITOR_BLOCKS, 'mine', 'searches', 'dashboards'],
   security: [...SECURITY_BLOCKS, 'dashboards', 'mine', 'searches'],
   reader: ['dashboards', 'mine', 'quality', 'searches'],
   'data-care': ['quality', 'mine', 'searches', 'dashboards'],

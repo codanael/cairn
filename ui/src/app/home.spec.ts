@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Dashboard, DashboardList, DashboardSummary, Me, QualitySummary, SavedQuery, SavedQueryList, SearchPage, SearchQuery } from './api';
+import { Dashboard, DashboardList, DashboardSummary, HomeAttention, HomeChanges, Me, QualitySummary, SavedQuery, SavedQueryList, SearchPage, SearchQuery } from './api';
 import { ApiError } from './api.service';
 import { App } from './app';
 import { Auth, WRITER_ROLES } from './auth';
@@ -144,6 +144,13 @@ class FakeHome implements Partial<HomeApi> {
     this.asked++;
     return this.person instanceof ApiError ? Promise.reject(this.person) : Promise.resolve(this.person);
   }
+  // The Editor blocks (step U7, home-editor.spec.ts), with nothing to show.
+  attention(limit: number): Promise<HomeAttention> {
+    return Promise.resolve({ person: true, items: 0, vulnerable: 0, ended: 0, data_errors: 0, total: 0, limit, rows: [] });
+  }
+  changes(limit: number): Promise<HomeChanges> {
+    return Promise.resolve({ person: true, limit, items: [] });
+  }
 }
 
 interface Fakes {
@@ -157,6 +164,9 @@ interface Fakes {
 function fakes(): Fakes {
   return { home: new FakeHome(), dashboards: new FakeDashboards(), searches: new FakeSearches(), quality: new FakeQuality(), search: new FakeSearch() };
 }
+
+/** The headings of the blocks of an editor: the Editor blocks of step U7 first. */
+const EDITOR_HEADINGS = ['Needs your action', 'Recent changes to your items', 'My items', 'Starred searches', 'Starred dashboards'];
 
 const NO_VULNERABILITY = {
   ranked: () => Promise.resolve({ total: 0, items_exposed: 0, limit: 1, offset: 0, decision: 'open', reach_computed_at: null, feeds: [], items: [] }),
@@ -196,19 +206,20 @@ function headings(el: HTMLElement): string[] {
 describe('the blocks of Home per profile', () => {
   it('gives each profile the blocks of section 5.1 that step U5 owns', () => {
     expect(HOME_BLOCKS.reader).toEqual(['dashboards', 'mine', 'quality', 'searches']);
-    expect(HOME_BLOCKS.editor).toEqual(['mine', 'searches', 'dashboards']);
+    expect(HOME_BLOCKS.editor).toEqual(['attention', 'changes', 'mine', 'searches', 'dashboards']);
     expect(HOME_BLOCKS['data-care']).toContain('quality');
     // Sign-in off: the blocks of a reader but "My items" (nobody is "me").
     expect(HOME_BLOCKS.everything).toEqual(HOME_BLOCKS.reader.filter((b) => b !== 'mine'));
     for (const profile of Object.keys(HOME_BLOCKS) as Profile[]) {
       expect(HOME_BLOCKS[profile].length, profile).toBeGreaterThan(0);
       expect(HOME_BLOCKS[profile].includes('mine'), profile).toBe(profile !== 'everything');
+      expect(HOME_BLOCKS[profile].includes('attention'), profile).toBe(profile === 'editor');
     }
   });
 
   it('gives a person with several profiles each block once, in the order of the first profile', () => {
     expect(homeBlocks(['security', 'reader'])).toEqual(['feeds', 'exposure', 'services', 'trend', 'dashboards', 'mine', 'searches', 'quality']);
-    expect(homeBlocks(['editor', 'editor'])).toEqual(['mine', 'searches', 'dashboards']);
+    expect(homeBlocks(['editor', 'editor'])).toEqual(['attention', 'changes', 'mine', 'searches', 'dashboards']);
   });
 
   it('is a route of its own, loaded on first use, with its own link outside the work links', async () => {
@@ -340,7 +351,7 @@ describe('the Home page', () => {
     expect(text(el.querySelector('#home-mine-section [role=alert]'))).toBe(
       'Your items could not be loaded: the server answered with an error (500).',
     );
-    expect(headings(el)).toEqual(['My items', 'Starred searches', 'Starred dashboards']);
+    expect(headings(el)).toEqual(EDITOR_HEADINGS);
   });
 
   it('says why "My items" finds nothing when the sign-in is linked to no person, and asks nothing', async () => {
@@ -369,7 +380,7 @@ describe('the Home page', () => {
     );
     expect(el.querySelector('#home-no-person')).toBeNull();
     expect(f.search.asked).toEqual([]);
-    expect(headings(el)).toEqual(['My items', 'Starred searches', 'Starred dashboards']);
+    expect(headings(el)).toEqual(EDITOR_HEADINGS);
   });
 
   it('shows the error of one block and still the others', async () => {
@@ -385,9 +396,9 @@ describe('the Home page', () => {
     expect(text(el)).toContain('billing-app');
   });
 
-  it('gives an editor the searches first, and no data quality block (U7 adds the Editor blocks)', async () => {
+  it('gives an editor the Editor blocks first (step U7), then the searches, and no data quality block', async () => {
     const el = await openHome(['product-owner']);
-    expect(headings(el)).toEqual(['My items', 'Starred searches', 'Starred dashboards']);
+    expect(headings(el)).toEqual(EDITOR_HEADINGS);
   });
 
   it('gives security, data care and an administrator their blocks', async () => {

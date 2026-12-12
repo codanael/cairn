@@ -1019,6 +1019,120 @@
         "title": "AppComponents",
         "type": "object"
       },
+      "AttentionItem": {
+        "properties": {
+          "class": {
+            "description": "The class code of the item",
+            "title": "Class",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "The most urgent first; at least one",
+            "items": {
+              "$ref": "#/components/schemas/AttentionReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "since": {
+            "description": "The `since` of its first reason",
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "class_label",
+          "criticality",
+          "since",
+          "reasons"
+        ],
+        "title": "AttentionItem",
+        "type": "object"
+      },
+      "AttentionReason": {
+        "description": "Why an item needs its owner.",
+        "properties": {
+          "count": {
+            "description": "How many: CVEs of this kind, or rules broken; 1 for the others",
+            "title": "Count",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst CVE, the product model whose support ended, or the most severe rule broken; null for a missing contact or criticality",
+            "title": "Detail"
+          },
+          "kind": {
+            "description": "exploited_vulnerability: an open CVE of the CISA KEV list; critical_vulnerability: an open CVE of critical severity (both with no decision in force); end_of_support: its support has ended; no_owner, no_support_team: no contact with that role; no_criticality: an application or a business service with no criticality; data_error: it breaks a data quality rule",
+            "enum": [
+              "exploited_vulnerability",
+              "critical_vulnerability",
+              "end_of_support",
+              "no_owner",
+              "no_support_team",
+              "no_criticality",
+              "data_error"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "since": {
+            "description": "Since when (UTC day): the CVE was found on the item, the support ended, the rule first found it wrong; for a missing contact or criticality, the day the item was created",
+            "format": "date",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "detail",
+          "count",
+          "since"
+        ],
+        "title": "AttentionReason",
+        "type": "object"
+      },
       "AttributeDefinition": {
         "properties": {
           "code": {
@@ -3151,6 +3265,26 @@
           "origin"
         ],
         "title": "ChangeSetRef",
+        "type": "object"
+      },
+      "ChangedField": {
+        "properties": {
+          "code": {
+            "description": "`name`, `lifecycle`, `attrs.<code>`...",
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "description": "For people",
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "ChangedField",
         "type": "object"
       },
       "CiFinding": {
@@ -7886,6 +8020,186 @@
           "status"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "HomeAttention": {
+        "description": "What needs you on your items: the items where your person or one of your teams is the owner, the business\nowner, the technical owner or the support team (as the search \"My items\" of Home), among those you may read.",
+        "properties": {
+          "data_errors": {
+            "description": "Of them, the items that break a data quality rule at the last run",
+            "title": "Data Errors",
+            "type": "integer"
+          },
+          "ended": {
+            "description": "Of them, the items past their end of support",
+            "title": "Ended",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Your items (not retired or disposed)",
+            "title": "Items",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "person": {
+            "description": "False when your sign-in is no person of Cairn (then nothing is yours)",
+            "title": "Person",
+            "type": "boolean"
+          },
+          "rows": {
+            "description": "The first of them: the most critical first, then the most urgent",
+            "items": {
+              "$ref": "#/components/schemas/AttentionItem"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "description": "Your items that need an action",
+            "title": "Total",
+            "type": "integer"
+          },
+          "vulnerable": {
+            "description": "Of them, the items with an open vulnerability (not decided not affected)",
+            "title": "Vulnerable",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person",
+          "items",
+          "vulnerable",
+          "ended",
+          "data_errors",
+          "total",
+          "limit",
+          "rows"
+        ],
+        "title": "HomeAttention",
+        "type": "object"
+      },
+      "HomeChange": {
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "ci_id": {
+            "format": "uuid",
+            "title": "Ci Id",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "fields": {
+            "description": "For a change (U): the fields it changed; empty otherwise",
+            "items": {
+              "$ref": "#/components/schemas/ChangedField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "name": {
+            "description": "The name of the item now",
+            "title": "Name",
+            "type": "string"
+          },
+          "op": {
+            "description": "I: created; U: changed; D: deleted",
+            "enum": [
+              "I",
+              "U",
+              "D"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ui",
+                  "api",
+                  "csv",
+                  "sync",
+                  "job"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ui, api, csv, sync or job; null for very old changes",
+            "title": "Origin"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ci_id",
+          "name",
+          "class_label",
+          "version",
+          "op",
+          "at",
+          "actor",
+          "origin",
+          "reason",
+          "fields"
+        ],
+        "title": "HomeChange",
+        "type": "object"
+      },
+      "HomeChanges": {
+        "description": "The newest changes to your items (as \"My items\" of Home, retired ones too), newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HomeChange"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "person": {
+            "description": "False when your sign-in is no person of Cairn (then nothing is yours)",
+            "title": "Person",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "person",
+          "limit",
+          "items"
+        ],
+        "title": "HomeChanges",
         "type": "object"
       },
       "IdentRule": {
@@ -28506,6 +28820,132 @@
           }
         },
         "summary": "Liveness"
+      }
+    },
+    "/home/attention": {
+      "get": {
+        "description": "\"Needs your action\" of Home: on your items, the counts (your items, with an open vulnerability, past end of\nsupport, with a data error) and the items that need you, with why. One statement, as you: an item of another\nunit never shows, even when one of your teams is its contact. Empty with sign-in off.",
+        "operationId": "home_attention",
+        "parameters": [
+          {
+            "description": "The rows to give",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "description": "The rows to give",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeAttention"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Home Attention",
+        "tags": [
+          "reporting",
+          "home"
+        ]
+      }
+    },
+    "/home/changes": {
+      "get": {
+        "description": "\"Recent changes to your items\" of Home: the newest versions of your items, with who, from where, why and the\nfields changed (no value: the history of the item has them). One statement, as you: only the versions written\nwhile the item was in an organization you read. Empty with sign-in off.",
+        "operationId": "home_changes",
+        "parameters": [
+          {
+            "description": "The changes to give",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "description": "The changes to give",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeChanges"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Home Changes",
+        "tags": [
+          "reporting",
+          "home"
+        ]
       }
     },
     "/identification-rules": {

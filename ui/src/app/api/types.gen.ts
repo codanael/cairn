@@ -620,6 +620,78 @@ export type AppComponents = {
 };
 
 /**
+ * AttentionItem
+ */
+export type AttentionItem = {
+    /**
+     * Class
+     *
+     * The class code of the item
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Criticality
+     */
+    criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Reasons
+     *
+     * The most urgent first; at least one
+     */
+    reasons: Array<AttentionReason>;
+    /**
+     * Since
+     *
+     * The `since` of its first reason
+     */
+    since: string;
+};
+
+/**
+ * AttentionReason
+ *
+ * Why an item needs its owner.
+ */
+export type AttentionReason = {
+    /**
+     * Count
+     *
+     * How many: CVEs of this kind, or rules broken; 1 for the others
+     */
+    count: number;
+    /**
+     * Detail
+     *
+     * The worst CVE, the product model whose support ended, or the most severe rule broken; null for a missing contact or criticality
+     */
+    detail: string | null;
+    /**
+     * Kind
+     *
+     * exploited_vulnerability: an open CVE of the CISA KEV list; critical_vulnerability: an open CVE of critical severity (both with no decision in force); end_of_support: its support has ended; no_owner, no_support_team: no contact with that role; no_criticality: an application or a business service with no criticality; data_error: it breaks a data quality rule
+     */
+    kind: 'exploited_vulnerability' | 'critical_vulnerability' | 'end_of_support' | 'no_owner' | 'no_support_team' | 'no_criticality' | 'data_error';
+    /**
+     * Since
+     *
+     * Since when (UTC day): the CVE was found on the item, the support ended, the rule first found it wrong; for a missing contact or criticality, the day the item was created
+     */
+    since: string;
+};
+
+/**
  * AttributeDefinition
  */
 export type AttributeDefinition = {
@@ -1825,6 +1897,24 @@ export type ChangeSetRef = {
      * Ticket
      */
     ticket: string | null;
+};
+
+/**
+ * ChangedField
+ */
+export type ChangedField = {
+    /**
+     * Code
+     *
+     * `name`, `lifecycle`, `attrs.<code>`...
+     */
+    code: string;
+    /**
+     * Label
+     *
+     * For people
+     */
+    label: string;
 };
 
 /**
@@ -4730,6 +4820,137 @@ export type Health = {
      * Status
      */
     status: 'ok' | 'unavailable';
+};
+
+/**
+ * HomeAttention
+ *
+ * What needs you on your items: the items where your person or one of your teams is the owner, the business
+ * owner, the technical owner or the support team (as the search "My items" of Home), among those you may read.
+ */
+export type HomeAttention = {
+    /**
+     * Data Errors
+     *
+     * Of them, the items that break a data quality rule at the last run
+     */
+    data_errors: number;
+    /**
+     * Ended
+     *
+     * Of them, the items past their end of support
+     */
+    ended: number;
+    /**
+     * Items
+     *
+     * Your items (not retired or disposed)
+     */
+    items: number;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Person
+     *
+     * False when your sign-in is no person of Cairn (then nothing is yours)
+     */
+    person: boolean;
+    /**
+     * Rows
+     *
+     * The first of them: the most critical first, then the most urgent
+     */
+    rows: Array<AttentionItem>;
+    /**
+     * Total
+     *
+     * Your items that need an action
+     */
+    total: number;
+    /**
+     * Vulnerable
+     *
+     * Of them, the items with an open vulnerability (not decided not affected)
+     */
+    vulnerable: number;
+};
+
+/**
+ * HomeChange
+ */
+export type HomeChange = {
+    /**
+     * Actor
+     */
+    actor: string;
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Fields
+     *
+     * For a change (U): the fields it changed; empty otherwise
+     */
+    fields: Array<ChangedField>;
+    /**
+     * Name
+     *
+     * The name of the item now
+     */
+    name: string;
+    /**
+     * Op
+     *
+     * I: created; U: changed; D: deleted
+     */
+    op: 'I' | 'U' | 'D';
+    /**
+     * Origin
+     *
+     * ui, api, csv, sync or job; null for very old changes
+     */
+    origin: 'ui' | 'api' | 'csv' | 'sync' | 'job' | null;
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * Version
+     */
+    version: number;
+};
+
+/**
+ * HomeChanges
+ *
+ * The newest changes to your items (as "My items" of Home, retired ones too), newest first.
+ */
+export type HomeChanges = {
+    /**
+     * Items
+     */
+    items: Array<HomeChange>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Person
+     *
+     * False when your sign-in is no person of Cairn (then nothing is yours)
+     */
+    person: boolean;
 };
 
 /**
@@ -16647,6 +16868,94 @@ export type HealthzResponses = {
 };
 
 export type HealthzResponse = HealthzResponses[keyof HealthzResponses];
+
+export type HomeAttentionData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * The rows to give
+         */
+        limit?: number;
+    };
+    url: '/home/attention';
+};
+
+export type HomeAttentionErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type HomeAttentionError = HomeAttentionErrors[keyof HomeAttentionErrors];
+
+export type HomeAttentionResponses = {
+    /**
+     * Successful Response
+     */
+    200: HomeAttention;
+};
+
+export type HomeAttentionResponse = HomeAttentionResponses[keyof HomeAttentionResponses];
+
+export type HomeChangesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         *
+         * The changes to give
+         */
+        limit?: number;
+    };
+    url: '/home/changes';
+};
+
+export type HomeChangesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type HomeChangesError = HomeChangesErrors[keyof HomeChangesErrors];
+
+export type HomeChangesResponses = {
+    /**
+     * Successful Response
+     */
+    200: HomeChanges;
+};
+
+export type HomeChangesResponse = HomeChangesResponses[keyof HomeChangesResponses];
 
 export type ListIdentificationRulesData = {
     body?: never;
