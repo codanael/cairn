@@ -169,8 +169,8 @@ _NOT_OBSOLETE = """
 # - exploited_vulnerability / critical_vulnerability: an open exposure to a CVE in the CISA KEV list, or of critical
 #   severity, with no decision in force (a risk accepted or mitigated until a date needs no action until then);
 # - end_of_support: the earliest end of support of its product model and operating system is past;
-# - no_owner, no_support_team: no contact with that role; no_criticality: an application or a business service with
-#   no business criticality;
+# - no_owner, no_support_team, no_criticality: an application or a business service with no contact of that role,
+#   or no business criticality (only these classes: on every server or disk these reasons would fill the list);
 # - data_error: it breaks a data quality rule (the most severe one is named).
 # One statement, as the caller: the exposures, decisions and findings follow their policies too.
 HOME_ATTENTION = f"""
@@ -198,13 +198,16 @@ findings as (
     join reporting.quality_finding f on f.ci_id = m.id
     join reporting.quality_rule r on r.id = f.rule_id
     order by f.ci_id, case r.severity when 'high' then 0 when 'medium' then 1 else 2 end, lower(r.name), r.code),
+apps as (
+    select k.id from cmdb.ci_class k
+    where cmdb.class_under(k.id, 'application') or cmdb.class_under(k.id, 'business_service')),
 contacts as (
     select m.id,
            exists (select 1 from party.ci_contact ct where ct.ci_id = m.id and ct.role = 'owner'
                    and ct.deleted_at is null) as has_owner,
            exists (select 1 from party.ci_contact ct where ct.ci_id = m.id and ct.role = 'support_team'
                    and ct.deleted_at is null) as has_support
-    from mine m),
+    from mine m where m.class_id in (select a.id from apps a)),
 reasons as (
     select u.ci_id, case when u.exploited then 1 else 2 end as prio,
            case when u.exploited then 'exploited_vulnerability' else 'critical_vulnerability' end as kind,
@@ -227,9 +230,7 @@ reasons as (
     union all
     select m.id, 6, 'no_criticality', null, 1, (m.created_at at time zone 'UTC')::date
     from mine m
-    where m.criticality is null
-      and m.class_id in (select k.id from cmdb.ci_class k
-                         where cmdb.class_under(k.id, 'application') or cmdb.class_under(k.id, 'business_service'))
+    where m.criticality is null and m.class_id in (select a.id from apps a)
     union all
     select f.ci_id, 7, 'data_error', f.name, f.n::int, (f.since at time zone 'UTC')::date
     from findings f),

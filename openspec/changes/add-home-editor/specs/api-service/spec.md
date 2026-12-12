@@ -19,7 +19,7 @@ answer with `person: false`, not an error.
 - **THEN** the answer gives the number of their items, of those with an
   open vulnerability, past end of support and with a data error, and the
   items with at least one reason (exploited or critical CVE with no
-  decision in force, ended support, no owner, no support team, no
+  decision in force, ended support, no owner, no support team or no
   criticality for an application or business service, data error), the
   most critical first, each reason with a detail and since when
 

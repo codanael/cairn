@@ -368,3 +368,25 @@ def test_a_decision_in_force_and_a_retired_item_need_no_action(estate: Setup, ke
         assert {"code": "lifecycle", "label": "Lifecycle"} in rows(newest, "fields")
 
     run(oidc(estate.url), scenario, FakeIssuer([key]))
+
+
+def test_a_server_with_no_support_team_needs_no_action(estate: Setup, key: TestKey) -> None:
+    """ "No owner", "no support team" and "no criticality" are reasons only for applications and business services:
+    on every server or disk they would fill the list (review of U7). A server with only an owner is one of the
+    caller's items, and needs no action."""
+    e = estate.e
+    alma = token(key, "alma", "product-owner")
+
+    async def scenario(api: Api) -> None:
+        srv = {"class": "server", "name": "alpha-srv2", "organization_id": e.retail, "lifecycle": "active", "attrs": {}}
+        reply = await api("POST", "/cis", body=srv, token=alma)
+        assert reply.status == 201, reply.body
+        ci = str(as_dict(reply.body)["id"])
+        reply = await api("POST", f"/cis/{ci}/contacts", body={"party_id": e.alma, "role": "owner"}, token=alma)
+        assert reply.status in (200, 201), reply.body
+        body = ok(await api("GET", "/home/attention", token=alma))
+        assert "alpha-srv2" not in by_name(body)
+        mine = ok(await api("GET", "/home/changes", token=alma))
+        assert "alpha-srv2" in {r["name"] for r in rows(mine, "items")}
+
+    run(oidc(estate.url), scenario, FakeIssuer([key]))

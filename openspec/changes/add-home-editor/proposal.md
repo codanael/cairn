@@ -25,8 +25,9 @@ their stars.
     - an open CVE of the CISA KEV list (exploited) or of critical
       severity, with no decision in force;
     - the support of its product model or operating system has ended;
-    - no owner; no support team;
-    - an application or a business service with no criticality;
+    - an application or a business service with no owner, no support
+      team or no criticality (only these classes, so the list stays
+      short);
     - it breaks a data quality rule (the most severe one is named).
   - `GET /home/changes?limit=10`: the newest versions of the caller's
     items (retired ones too), with who, from where (origin), why, and
