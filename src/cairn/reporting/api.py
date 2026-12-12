@@ -21,6 +21,12 @@ Data quality screens (phase 6 step 8): `GET /quality-rules/{code}/items` (the er
 `GET /quality-rules/{code}/export` (the same list as a CSV or an Excel file, with the limits of every export and in the
 log of API calls) and `GET /cis/{ci_id}/quality` (the rules an item breaks). All three read as the caller: a unit sees
 only its own findings.
+
+Dashboards (phase 6 step 11, ADR 0059): `GET /dashboards` (mine and those shared with me), `GET /dashboards/{code}` (the
+definition) and `GET /dashboards/{code}/data` (the numbers of every widget). A dashboard is a list of widgets over
+queries of the filter engine: one statement computes every widget as the caller, so two people who open the same shared
+dashboard see different numbers, each those of the items they may read. A widget that does not run (it names what the
+data model no longer has) gives its message and `needs_fix`; the others still show.
 """
 
 import uuid
@@ -39,9 +45,11 @@ from cairn.cmdb.api import (
     Condition,
     Origin,
     Reason,
+    SearchItem,
     SearchPage,
     SearchQuery,
     Ticket,
+    TimeLimit,
     change_of,
     export_file,
     export_options,
@@ -869,3 +877,149 @@ async def ci_quality(ci_id: uuid.UUID, request: Request) -> CiQuality:
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "configuration item not found")
     return CiQuality.model_validate(row)
+
+
+# --- Dashboards: data and view (phase 6 step 11, ADR 0059) ----------------------------------------------------------
+
+DashboardCode = Annotated[
+    str, Path(max_length=80, pattern=CODE_PATTERN, description="The code of the dashboard, e.g. `overview`")
+]
+_DASHBOARD_NOT_FOUND = "No such dashboard, or one you may not open"
+_DASHBOARD_TOO_SLOW = "this dashboard takes too long; ask its owner to narrow the queries of its widgets"
+
+
+class DashboardInfo(BaseModel):
+    code: str = Field(description="Its address: `/dashboards/{code}`. Never changes")
+    name: str
+    description: str | None
+    owner_name: str = Field(description="Who made it")
+    mine: bool = Field(description="You made it")
+    may_change: bool = Field(description="You may change and delete it (the owner, or an administrator)")
+    visibility: Visibility
+    organization: SharedWith | None = Field(description="With visibility `organization`: shared with them")
+    widget_count: int
+    row_version: int
+    created_at: datetime
+    updated_at: datetime
+    updated_by: str
+
+
+class DashboardSummary(DashboardInfo):
+    needs_fix: bool = Field(description="A widget does not run for you: it names what the data model no longer has")
+
+
+class DashboardList(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: list[DashboardSummary]
+
+
+class Widget(BaseModel):
+    position: int = Field(description="Its place on the dashboard, from 0")
+    title: str | None
+    kind: str | None = Field(description="count, groups, list or quality")
+    definition: JsonValue = Field(
+        description="The widget as stored: `title`, `kind`; `query` (as for `POST /search/cis`) or `saved_query` (the "
+        "code of a saved search); for groups `group_by`, `top` (1 to 20) and `chart` (bars or line); for a list `rows` "
+        "(1 to 20); for quality `category`"
+    )
+    needs_fix: bool = Field(description="The widget does not run for you")
+    problem: str | None = Field(description="What needs a fix, in words")
+
+
+class Dashboard(DashboardInfo):
+    widgets: list[Widget] = Field(description="In order")
+
+
+class WidgetGroup(BaseModel):
+    key: str | None = Field(
+        description="The value: a code, an id (organization, model), `true` or `false`, or a month (YYYY-MM); null for "
+        "the items with no value"
+    )
+    label: str | None = Field(description="For people; null for the items with no value, or a name you may not read")
+    count: int
+
+
+class QualityWidgetRule(BaseModel):
+    code: str
+    name: str
+    category: str
+    state: Literal["ok", "broken"]
+    checked: int | None = Field(description="Items checked at the last run, among those you may read")
+    errors: int | None = Field(description="Of them, the items in error")
+
+
+class WidgetData(BaseModel):
+    """The numbers of a widget, among the items you may read. A count: `total`. Groups: `total`, `field`, `label`,
+    `by`, `top`, `groups`, `other` and `other_groups`. A list: `total`, `columns` and `items` (as `POST /search/cis`).
+    Quality: `day` and `rules`."""
+
+    total: int | None = Field(default=None, description="The items of the query")
+    field: str | None = Field(default=None, description="Groups: the field of the groups")
+    label: str | None = Field(default=None, description="Groups: the label of that field")
+    by: Literal["value", "month"] | None = Field(default=None, description="Groups: by value, or by month for a date")
+    top: int | None = Field(default=None, description="Groups: at most this many groups")
+    groups: list[WidgetGroup] | None = Field(
+        default=None, description="Groups: the largest first (for months, the latest ones, oldest first)"
+    )
+    other: int | None = Field(default=None, description="Groups: the items of the other groups")
+    other_groups: int | None = Field(default=None, description="Groups: how many other groups")
+    columns: list[str] | None = Field(default=None, description="List: the columns of the cells")
+    items: list[SearchItem] | None = Field(default=None, description="List: the first items")
+    day: str | None = Field(default=None, description="Quality: the day (UTC) of the last run; null before it")
+    rules: list[QualityWidgetRule] | None = Field(default=None, description="Quality: most errors first")
+
+
+class WidgetResult(Widget):
+    data: WidgetData | None = Field(description="Null when the widget needs a fix")
+
+
+class DashboardData(DashboardInfo):
+    widgets: list[WidgetResult] = Field(description="In order, each with its numbers or its problem")
+
+
+def _dashboard_found(row: object | None) -> object:
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "dashboard not found")
+    return row
+
+
+@router.get("/dashboards", operation_id="list_dashboards")
+async def list_dashboards(
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+) -> DashboardList:
+    """Your dashboards and those shared with you, by name. A dashboard with a widget that does not run for you is
+    marked `needs_fix`."""
+    params = {"me": _me(request), "limit": limit, "offset": offset}
+    async with session(request) as s:
+        row = await s.fetch("list dashboards", store.DASHBOARDS, params)
+    return DashboardList.model_validate(row)
+
+
+@router.get("/dashboards/{code}", operation_id="get_dashboard", responses={404: {"description": _DASHBOARD_NOT_FOUND}})
+async def get_dashboard(code: DashboardCode, request: Request) -> Dashboard:
+    """The definition of a dashboard: its widgets in order, each with what needs a fix for you."""
+    async with session(request) as s:
+        row = await s.fetch("get dashboard", store.DASHBOARD, {"code": code, "me": _me(request)})
+    return Dashboard.model_validate(_dashboard_found(row))
+
+
+@router.get(
+    "/dashboards/{code}/data",
+    operation_id="dashboard_data",
+    responses={
+        404: {"description": _DASHBOARD_NOT_FOUND},
+        503: {"description": "The dashboard takes too long: its queries need a class or a condition"},
+    },
+)
+async def dashboard_data(code: DashboardCode, request: Request) -> DashboardData:
+    """The numbers of every widget of a dashboard, computed now as you, in one statement: the counts, the groups and
+    the rows of the items you may read. Two people who open the same shared dashboard see different numbers, each
+    their own. A widget that does not run gives `needs_fix` and its problem; the others still show."""
+    limit = TimeLimit(request.app.state.settings.dashboard_timeout_ms, _DASHBOARD_TOO_SLOW)
+    async with session(request, time_limit=limit) as s:
+        row = await s.fetch("dashboard data", store.DASHBOARD_DATA, {"code": code, "me": _me(request)})
+    return DashboardData.model_validate(_dashboard_found(row))

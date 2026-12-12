@@ -369,6 +369,17 @@ owner organization is a filter and a grouping field.
   the same history and with the same rules. Contact tests and
   `last_seen_at` are refused at a date.
 - 6.6 Dashboards with counts and charts [Dashboards].
+  Part 1 done in migration 0066
+  ([ADR 0059](adr/0059-dashboards-are-widgets-computed-as-the-caller.md)):
+  dashboards of widgets over queries of the filter engine (a count, counts
+  per value of a field as bars or a line of months, the first rows, the
+  data quality errors per rule), computed in one statement as the reader,
+  so a shared dashboard gives each unit its own numbers; the seeded
+  "Overview" shared with everyone; sharing as for saved searches, checked
+  by the database; `GET /dashboards`, `GET /dashboards/{code}` and
+  `GET /dashboards/{code}/data`; the pages "Dashboards" and one dashboard
+  with plain SVG charts and their numbers in tables. A widget that no
+  longer runs shows "Needs a fix". The editor comes in part 2.
 - 6.7 Bulk modify and delete, copy an object, templates, and a preview before
   delete [Bulk modify and delete; Copy an object; Create from templates;
   Delete preview].

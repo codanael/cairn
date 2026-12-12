@@ -5,11 +5,15 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SavedQuery, SavedQueryPage } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
-import { classOptions, eolStatusText, errorText, modelText, words } from './format';
+import { classOptions, errorText } from './format';
+import { cellText, columnLabel } from './result-cells';
 import { ShareFields, Visibility, saveRefusal } from './save-search';
 import { SavedExportOptions, SavedQueriesApi, sharedWith } from './saved-queries-api';
 import { saveFile } from './search-api';
 import { QUERY_PARAM, toAddress } from './search-query';
+
+// Given here too for the tests of this page; other pages import them from ./result-cells, not from this page.
+export { cellText, columnLabel };
 
 const PAGE_SIZE = 50;
 
@@ -19,55 +23,6 @@ function classLabels(api: ApiService, into: (labels: Map<string, string>) => voi
     (list) => into(new Map(classOptions(list).map((c) => [c.code, c.label.trim()]))),
     () => undefined,
   );
-}
-
-const LABELS: Record<string, string> = {
-  name: 'Name',
-  class: 'Class',
-  lifecycle: 'Lifecycle',
-  organization: 'Organization',
-  criticality: 'Criticality',
-  product_model: 'Product model',
-  os_model: 'Operating system',
-  end_of_support: 'End of support',
-  eol_status: 'End of support status',
-  created_at: 'Created',
-  updated_at: 'Updated',
-  last_seen_at: 'Last seen',
-};
-
-/** The header of a column of a result. */
-export function columnLabel(column: string): string {
-  const known = LABELS[column];
-  if (known) {
-    return known;
-  }
-  const parts = column.split(':');
-  return words(parts.length > 1 ? parts.slice(1).join(' ') : column);
-}
-
-/** A cell of a result, as text. */
-export function cellText(column: string, value: unknown): string {
-  if (value === null || value === undefined) {
-    return '';
-  }
-  if (column === 'eol_status' && typeof value === 'string') {
-    return eolStatusText(value);
-  }
-  if (Array.isArray(value)) {
-    return value.map((v) => cellText('', v)).join(', ');
-  }
-  if (typeof value === 'boolean') {
-    return value ? 'Yes' : 'No';
-  }
-  if (typeof value === 'object') {
-    const o = value as Record<string, unknown>;
-    if (typeof o['manufacturer'] === 'string' && typeof o['name'] === 'string' && typeof o['version'] === 'string') {
-      return modelText({ manufacturer: o['manufacturer'], name: o['name'], version: o['version'] });
-    }
-    return typeof o['name'] === 'string' ? o['name'] : JSON.stringify(value);
-  }
-  return String(value);
 }
 
 /** The page "Saved searches": the user's searches and those shared with them, with their stars. */

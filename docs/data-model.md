@@ -471,6 +471,20 @@ number of rules run and broken, and no count of items. Findings and daily
 counts belong to the organization of their item: row level security
 filters them as the items.
 
+## Dashboards
+
+([ADR 0059](adr/0059-dashboards-are-widgets-computed-as-the-caller.md)).
+The module `reporting` keeps dashboards (`dashboard`): a name, an owner,
+who sees it (as a saved search) and a list of at most 12 widgets. A widget
+is a definition: a count, the counts per value of a field (`group_by`: the
+class, the organization, a list value, yes or no, a model, or a date by
+month), the first rows of a query, or the data quality errors per rule. It
+holds a query of the filter engine or the code of a saved search. No number
+is stored: the numbers are computed each time as the reader, so each reader
+gets the counts of the items they may read. A widget that names a field the
+model no longer has is marked "needs a fix". Row level security filters
+the table as the saved searches.
+
 ## Past state
 
 ([ADR 0057](adr/0057-past-state-is-read-from-history.md)).

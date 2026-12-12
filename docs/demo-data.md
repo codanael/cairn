@@ -37,6 +37,7 @@ It has two parts:
 | Patches | Patches | A Red Hat advisory for OpenSSL on the RHEL VMs |
 | Feeds | Feeds | OSV, NVD, Red Hat VEX, KEV and EPSS, imported from the sample mirror |
 | Search and saved searches | Search; Saved searches | 6 searches shared with everyone, named `Demo: ...` |
+| Dashboards | Dashboards; `demo-estate` | Beside the Overview: a count, bars, a line of months, a list and the data quality errors, shared with everyone |
 
 ## Notes
 
