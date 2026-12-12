@@ -19,6 +19,7 @@ import { AppComponentsPanel } from './app-components';
 import { RecordLinksPanel } from './record-links';
 import { CiApisPanel } from './ci-apis';
 import { RelAdd } from './rel-add';
+import { CiDeletePreview } from './delete-preview';
 import { RelEdit } from './rel-attributes';
 import { GroupMembers } from './group-members';
 import { RackUnits } from './rack-units';
@@ -67,7 +68,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p><a routerLink="/">← All configuration items</a></p>
 
@@ -122,6 +123,10 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           <form class="edit confirm" (submit)="remove($event, c)" novalidate aria-labelledby="del-title">
             <h2 id="del-title" tabindex="-1">Delete {{ c.name }}?</h2>
             <p>The item and its relationships are no longer shown. Their history is kept.</p>
+            <!-- A chunk of its own: what the delete does, read when the user asks to delete. -->
+            @defer (on immediate) {
+              <app-ci-delete-preview [ciId]="c.id" />
+            }
             @if (deleteError(); as message) {
               <p class="message error" role="alert">{{ message }}</p>
             }

@@ -1284,6 +1284,89 @@
         "title": "BatchResult",
         "type": "object"
       },
+      "BulkDeleteRequest": {
+        "additionalProperties": false,
+        "description": "The items to delete: a list of ids, or every result of a query. With `apply`, the count (and the token) of the\npreview.",
+        "properties": {
+          "expected_count": {
+            "anyOf": [
+              {
+                "maximum": 2000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `apply`: the `count` of the preview (required)",
+            "title": "Expected Count"
+          },
+          "expected_token": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `apply`: the `token` of the preview (optional)",
+            "title": "Expected Token"
+          },
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchQuery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every live result of this query (without `at`), 2,000 at most"
+          }
+        },
+        "title": "BulkDeleteRequest",
+        "type": "object"
+      },
+      "BulkDeleted": {
+        "properties": {
+          "change_set_id": {
+            "description": "The change set: its reason is in the history of every item",
+            "title": "Change Set Id",
+            "type": "integer"
+          },
+          "deleted": {
+            "description": "The items deleted, in one change set",
+            "title": "Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted",
+          "change_set_id"
+        ],
+        "title": "BulkDeleted",
+        "type": "object"
+      },
       "BundleLoaded": {
         "properties": {
           "items": {
@@ -4533,6 +4616,287 @@
           "ids"
         ],
         "title": "DecisionRevoke",
+        "type": "object"
+      },
+      "DeleteClassCount": {
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class",
+          "label",
+          "count"
+        ],
+        "title": "DeleteClassCount",
+        "type": "object"
+      },
+      "DeleteEffect": {
+        "properties": {
+          "code": {
+            "description": "contacts, identifiers, software_lists, open_vulnerabilities, record_links...",
+            "title": "Code",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "count"
+        ],
+        "title": "DeleteEffect",
+        "type": "object"
+      },
+      "DeleteImpact": {
+        "properties": {
+          "hidden": {
+            "description": "Other items that depend on them, of organizations you may not read",
+            "title": "Hidden",
+            "type": "integer"
+          },
+          "highest_criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest business criticality of those you read",
+            "title": "Highest Criticality"
+          },
+          "items": {
+            "description": "Items you may read whose service depends on the items of the set",
+            "title": "Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "hidden",
+          "highest_criticality"
+        ],
+        "title": "DeleteImpact",
+        "type": "object"
+      },
+      "DeletePreview": {
+        "description": "What deleting a set of items will do. Nothing is written.",
+        "properties": {
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/DeleteClassCount"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "count": {
+            "description": "The items that would be deleted: live items you may read",
+            "title": "Count",
+            "type": "integer"
+          },
+          "effects": {
+            "description": "What else goes away with the items, a count per kind",
+            "items": {
+              "$ref": "#/components/schemas/DeleteEffect"
+            },
+            "title": "Effects",
+            "type": "array"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/DeleteImpact"
+          },
+          "items": {
+            "description": "The first 50 items, by name",
+            "items": {
+              "$ref": "#/components/schemas/CIRef"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing": {
+            "description": "The first 50 of them",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "missing_count": {
+            "description": "Ids asked that are not live items you may read (deleted, unknown)",
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "read_isolated": {
+            "description": "True when you read only some organizations: relationships to items you may not read are deleted too, and not counted",
+            "title": "Read Isolated",
+            "type": "boolean"
+          },
+          "refused": {
+            "description": "The first 50 of them, by name, with the reason",
+            "items": {
+              "$ref": "#/components/schemas/DeleteRefusal"
+            },
+            "title": "Refused",
+            "type": "array"
+          },
+          "refused_count": {
+            "description": "Items you may not delete: while there is one, the delete is refused",
+            "title": "Refused Count",
+            "type": "integer"
+          },
+          "relationships": {
+            "$ref": "#/components/schemas/DeleteRelationships"
+          },
+          "token": {
+            "description": "Names this set of items: send it back with `apply` to delete this very set",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "token",
+          "missing_count",
+          "missing",
+          "classes",
+          "items",
+          "refused_count",
+          "refused",
+          "relationships",
+          "impact",
+          "effects",
+          "read_isolated"
+        ],
+        "title": "DeletePreview",
+        "type": "object"
+      },
+      "DeleteRefusal": {
+        "description": "An item of the set that you may not delete: the whole call would be refused.",
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "description": "No right to delete items of its class, or no write access to its organization",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "reason"
+        ],
+        "title": "DeleteRefusal",
+        "type": "object"
+      },
+      "DeleteRelationshipGroup": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "direction": {
+            "description": "Seen from the item of the set",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "items": {
+            "description": "The first 10 items at the other end, by name",
+            "items": {
+              "$ref": "#/components/schemas/CIRef"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "label": {
+            "description": "The words of the relationship type in that direction (`runs on`, `hosts`)",
+            "title": "Label",
+            "type": "string"
+          },
+          "rel_type": {
+            "title": "Rel Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rel_type",
+          "direction",
+          "label",
+          "count",
+          "items"
+        ],
+        "title": "DeleteRelationshipGroup",
+        "type": "object"
+      },
+      "DeleteRelationships": {
+        "properties": {
+          "groups": {
+            "description": "The others, by type and direction, the largest first",
+            "items": {
+              "$ref": "#/components/schemas/DeleteRelationshipGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "total": {
+            "description": "The relationships you may read that are deleted with the items",
+            "title": "Total",
+            "type": "integer"
+          },
+          "within": {
+            "description": "Of them, those between two items of the set",
+            "title": "Within",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "within",
+          "groups"
+        ],
+        "title": "DeleteRelationships",
         "type": "object"
       },
       "DeletedCI": {
@@ -20326,6 +20690,156 @@
         ]
       }
     },
+    "/bulk/cis/delete": {
+      "post": {
+        "description": "Delete many items at once (soft delete: each can be restored from \"Deleted items\").\n\nWithout `apply`: the preview, as `GET /cis/{ci_id}/delete-preview` for the whole set, with the items you may not\ndelete. Nothing is written. With `apply`: every item is deleted in one change set, with the reason\n(`X-Change-Reason`, required), or none: one item you may not delete refuses the whole call (403). Send the `count`\nof the preview as `expected_count` (and its `token` as `expected_token`): when the set changed in the meantime,\nnothing is deleted (409). Every call is kept in the log of API calls.",
+        "operationId": "bulk_delete_cis",
+        "parameters": [
+          {
+            "description": "Delete the items. Without it, only say what would happen",
+            "in": "query",
+            "name": "apply",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Delete the items. Without it, only say what would happen",
+              "title": "Apply",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DeletePreview"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BulkDeleted"
+                    }
+                  ],
+                  "title": "Response Bulk Delete Cis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "With `apply`: you may not delete one of the items (the preview names them); nothing is deleted"
+          },
+          "409": {
+            "description": "With `apply`: the set changed since the preview (another count or token): preview again"
+          },
+          "422": {
+            "description": "Not one of `ids` or `query`, a query that is not valid or finds more than 2,000 items, or (with `apply`) no reason or no `expected_count`"
+          },
+          "503": {
+            "description": "The preview takes too long: add a class or a condition"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bulk Delete Cis",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
     "/catalog/history": {
       "get": {
         "description": "The latest changes of lists, values, manufacturers, product models and rules, newest first.",
@@ -22102,6 +22616,67 @@
           }
         ],
         "summary": "Ci Criticality",
+        "tags": [
+          "cmdb"
+        ]
+      }
+    },
+    "/cis/{ci_id}/delete-preview": {
+      "get": {
+        "description": "What deleting this item will do: its relationships deleted with it, the items whose service depends on it,\nwhat else goes away with it (contacts, identifiers, software lists, open vulnerabilities, linked records), and\nwhether you may delete it. Nothing is written. A deleted item can be restored from \"Deleted items\".",
+        "operationId": "delete_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Preview",
         "tags": [
           "cmdb"
         ]

@@ -719,6 +719,53 @@ export type BatchResult = {
 };
 
 /**
+ * BulkDeleteRequest
+ *
+ * The items to delete: a list of ids, or every result of a query. With `apply`, the count (and the token) of the
+ * preview.
+ */
+export type BulkDeleteRequest = {
+    /**
+     * Expected Count
+     *
+     * With `apply`: the `count` of the preview (required)
+     */
+    expected_count?: number | null;
+    /**
+     * Expected Token
+     *
+     * With `apply`: the `token` of the preview (optional)
+     */
+    expected_token?: string | null;
+    /**
+     * Ids
+     */
+    ids?: Array<string> | null;
+    /**
+     * Every live result of this query (without `at`), 2,000 at most
+     */
+    query?: SearchQuery | null;
+};
+
+/**
+ * BulkDeleted
+ */
+export type BulkDeleted = {
+    /**
+     * Change Set Id
+     *
+     * The change set: its reason is in the history of every item
+     */
+    change_set_id: number;
+    /**
+     * Deleted
+     *
+     * The items deleted, in one change set
+     */
+    deleted: number;
+};
+
+/**
  * BundleLoaded
  */
 export type BundleLoaded = {
@@ -2677,6 +2724,218 @@ export type DecisionRevoke = {
      * The decisions to revoke
      */
     ids: Array<number>;
+};
+
+/**
+ * DeleteClassCount
+ */
+export type DeleteClassCount = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * DeleteEffect
+ */
+export type DeleteEffect = {
+    /**
+     * Code
+     *
+     * contacts, identifiers, software_lists, open_vulnerabilities, record_links...
+     */
+    code: string;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * DeleteImpact
+ */
+export type DeleteImpact = {
+    /**
+     * Hidden
+     *
+     * Other items that depend on them, of organizations you may not read
+     */
+    hidden: number;
+    /**
+     * Highest Criticality
+     *
+     * The highest business criticality of those you read
+     */
+    highest_criticality: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Items
+     *
+     * Items you may read whose service depends on the items of the set
+     */
+    items: number;
+};
+
+/**
+ * DeletePreview
+ *
+ * What deleting a set of items will do. Nothing is written.
+ */
+export type DeletePreview = {
+    /**
+     * Classes
+     */
+    classes: Array<DeleteClassCount>;
+    /**
+     * Count
+     *
+     * The items that would be deleted: live items you may read
+     */
+    count: number;
+    /**
+     * Effects
+     *
+     * What else goes away with the items, a count per kind
+     */
+    effects: Array<DeleteEffect>;
+    impact: DeleteImpact;
+    /**
+     * Items
+     *
+     * The first 50 items, by name
+     */
+    items: Array<CiRef>;
+    /**
+     * Missing
+     *
+     * The first 50 of them
+     */
+    missing: Array<string>;
+    /**
+     * Missing Count
+     *
+     * Ids asked that are not live items you may read (deleted, unknown)
+     */
+    missing_count: number;
+    /**
+     * Read Isolated
+     *
+     * True when you read only some organizations: relationships to items you may not read are deleted too, and not counted
+     */
+    read_isolated: boolean;
+    /**
+     * Refused
+     *
+     * The first 50 of them, by name, with the reason
+     */
+    refused: Array<DeleteRefusal>;
+    /**
+     * Refused Count
+     *
+     * Items you may not delete: while there is one, the delete is refused
+     */
+    refused_count: number;
+    relationships: DeleteRelationships;
+    /**
+     * Token
+     *
+     * Names this set of items: send it back with `apply` to delete this very set
+     */
+    token: string;
+};
+
+/**
+ * DeleteRefusal
+ *
+ * An item of the set that you may not delete: the whole call would be refused.
+ */
+export type DeleteRefusal = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Reason
+     *
+     * No right to delete items of its class, or no write access to its organization
+     */
+    reason: string;
+};
+
+/**
+ * DeleteRelationshipGroup
+ */
+export type DeleteRelationshipGroup = {
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Direction
+     *
+     * Seen from the item of the set
+     */
+    direction: 'outgoing' | 'incoming';
+    /**
+     * Items
+     *
+     * The first 10 items at the other end, by name
+     */
+    items: Array<CiRef>;
+    /**
+     * Label
+     *
+     * The words of the relationship type in that direction (`runs on`, `hosts`)
+     */
+    label: string;
+    /**
+     * Rel Type
+     */
+    rel_type: string;
+};
+
+/**
+ * DeleteRelationships
+ */
+export type DeleteRelationships = {
+    /**
+     * Groups
+     *
+     * The others, by type and direction, the largest first
+     */
+    groups: Array<DeleteRelationshipGroup>;
+    /**
+     * Total
+     *
+     * The relationships you may read that are deleted with the items
+     */
+    total: number;
+    /**
+     * Within
+     *
+     * Of them, those between two items of the set
+     */
+    within: number;
 };
 
 /**
@@ -11731,6 +11990,80 @@ export type ListApiCallsResponses = {
 
 export type ListApiCallsResponse = ListApiCallsResponses[keyof ListApiCallsResponses];
 
+export type BulkDeleteCisData = {
+    body: BulkDeleteRequest;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Apply
+         *
+         * Delete the items. Without it, only say what would happen
+         */
+        apply?: boolean;
+    };
+    url: '/bulk/cis/delete';
+};
+
+export type BulkDeleteCisErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * With `apply`: you may not delete one of the items (the preview names them); nothing is deleted
+     */
+    403: unknown;
+    /**
+     * With `apply`: the set changed since the preview (another count or token): preview again
+     */
+    409: unknown;
+    /**
+     * Not one of `ids` or `query`, a query that is not valid or finds more than 2,000 items, or (with `apply`) no reason or no `expected_count`
+     */
+    422: unknown;
+    /**
+     * The preview takes too long: add a class or a condition
+     */
+    503: unknown;
+};
+
+export type BulkDeleteCisResponses = {
+    /**
+     * Response Bulk Delete Cis
+     *
+     * Successful Response
+     */
+    200: DeletePreview | BulkDeleted;
+};
+
+export type BulkDeleteCisResponse = BulkDeleteCisResponses[keyof BulkDeleteCisResponses];
+
 export type CatalogHistoryData = {
     body?: never;
     path?: never;
@@ -12768,6 +13101,52 @@ export type CiCriticalityResponses = {
 };
 
 export type CiCriticalityResponse = CiCriticalityResponses[keyof CiCriticalityResponses];
+
+export type DeletePreviewData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/delete-preview';
+};
+
+export type DeletePreviewErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeletePreviewError = DeletePreviewErrors[keyof DeletePreviewErrors];
+
+export type DeletePreviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeletePreview;
+};
+
+export type DeletePreviewResponse = DeletePreviewResponses[keyof DeletePreviewResponses];
 
 export type DependenciesData = {
     body?: never;

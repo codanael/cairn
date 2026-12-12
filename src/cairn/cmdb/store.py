@@ -302,6 +302,18 @@ select coalesce(
 """  # noqa: S608
 
 DELETE_CI = "update cmdb.ci set deleted_at = now() where id = %(id)s and deleted_at is null returning id"
+# What deleting a CI will do (migration 0068, ADR 0060), as the caller; null (404) when the CI does not exist, is
+# deleted or is hidden.
+DELETE_PREVIEW = """
+select case when exists (select 1 from cmdb.ci where id = %(id)s and deleted_at is null)
+            then cmdb.delete_preview(array[%(id)s::uuid], null) end
+"""
+# What deleting a set of CIs (a list of ids or a query of the filter engine) will do, and the delete itself: one
+# statement, all or nothing, in the change set of the request (migration 0068, ADR 0060).
+BULK_DELETE_PREVIEW = "select cmdb.delete_preview(%(ids)s::uuid[], %(query)s::jsonb)"
+BULK_DELETE = (
+    "select cmdb.bulk_delete(%(ids)s::uuid[], %(query)s::jsonb, %(expected_count)s::int, %(expected_token)s::text)"
+)
 
 REL_COLUMNS = """
     jsonb_build_object('id', r.id, 'rel_type', t.code, 'source_id', r.source_ci_id, 'target_id', r.target_ci_id,

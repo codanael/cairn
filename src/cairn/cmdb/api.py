@@ -3761,6 +3761,166 @@ async def export_file(
     )
 
 
+# --- Delete preview and bulk delete (migration 0068, ADR 0060) -------------------------------------------------------
+
+BULK_MAX = 2_000
+"""The most items one bulk call changes."""
+
+
+class DeleteClassCount(BaseModel):
+    class_: str = Field(alias="class")
+    label: str
+    count: int
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class DeleteRefusal(BaseModel):
+    """An item of the set that you may not delete: the whole call would be refused."""
+
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    reason: str = Field(description="No right to delete items of its class, or no write access to its organization")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class DeleteRelationshipGroup(BaseModel):
+    rel_type: str
+    direction: Literal["outgoing", "incoming"] = Field(description="Seen from the item of the set")
+    label: str = Field(description="The words of the relationship type in that direction (`runs on`, `hosts`)")
+    count: int
+    items: list[CIRef] = Field(description="The first 10 items at the other end, by name")
+
+
+class DeleteRelationships(BaseModel):
+    total: int = Field(description="The relationships you may read that are deleted with the items")
+    within: int = Field(description="Of them, those between two items of the set")
+    groups: list[DeleteRelationshipGroup] = Field(description="The others, by type and direction, the largest first")
+
+
+class DeleteImpact(BaseModel):
+    items: int = Field(description="Items you may read whose service depends on the items of the set")
+    hidden: int = Field(description="Other items that depend on them, of organizations you may not read")
+    highest_criticality: Criticality | None = Field(description="The highest business criticality of those you read")
+
+
+class DeleteEffect(BaseModel):
+    code: str = Field(description="contacts, identifiers, software_lists, open_vulnerabilities, record_links...")
+    label: str
+    count: int
+
+
+class DeletePreview(BaseModel):
+    """What deleting a set of items will do. Nothing is written."""
+
+    count: int = Field(description="The items that would be deleted: live items you may read")
+    token: str = Field(description="Names this set of items: send it back with `apply` to delete this very set")
+    missing_count: int = Field(description="Ids asked that are not live items you may read (deleted, unknown)")
+    missing: list[uuid.UUID] = Field(description="The first 50 of them")
+    classes: list[DeleteClassCount]
+    items: list[CIRef] = Field(description="The first 50 items, by name")
+    refused_count: int = Field(description="Items you may not delete: while there is one, the delete is refused")
+    refused: list[DeleteRefusal] = Field(description="The first 50 of them, by name, with the reason")
+    relationships: DeleteRelationships
+    impact: DeleteImpact
+    effects: list[DeleteEffect] = Field(description="What else goes away with the items, a count per kind")
+    read_isolated: bool = Field(
+        description="True when you read only some organizations: relationships to items you may not read are "
+        "deleted too, and not counted"
+    )
+
+
+class BulkDeleteRequest(BaseModel):
+    """The items to delete: a list of ids, or every result of a query. With `apply`, the count (and the token) of the
+    preview."""
+
+    model_config = ConfigDict(extra="forbid")
+    ids: list[uuid.UUID] | None = Field(default=None, min_length=1, max_length=BULK_MAX)
+    query: query_format.SearchQuery | None = Field(
+        default=None, description=f"Every live result of this query (without `at`), {BULK_MAX:,} at most"
+    )
+    expected_count: int | None = Field(
+        default=None, ge=0, le=BULK_MAX, description="With `apply`: the `count` of the preview (required)"
+    )
+    expected_token: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{32}$", description="With `apply`: the `token` of the preview (optional)"
+    )
+
+    @model_validator(mode="after")
+    def one_way(self) -> BulkDeleteRequest:
+        if (self.ids is None) == (self.query is None):
+            raise ValueError("name the items: `ids` or `query`, not both")
+        return self
+
+
+class BulkDeleted(BaseModel):
+    deleted: int = Field(description="The items deleted, in one change set")
+    change_set_id: int = Field(description="The change set: its reason is in the history of every item")
+
+
+_BULK_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {
+        "description": "With `apply`: you may not delete one of the items (the preview names them); nothing is deleted"
+    },
+    409: {"description": "With `apply`: the set changed since the preview (another count or token): preview again"},
+    422: {
+        "description": "Not one of `ids` or `query`, a query that is not valid or finds more than "
+        f"{BULK_MAX:,} items, or (with `apply`) no reason or no `expected_count`"
+    },
+    503: {"description": "The preview takes too long: add a class or a condition"},
+}
+
+
+@router.get("/cis/{ci_id}/delete-preview", operation_id="delete_preview", responses={404: _ERRORS[404]})
+async def delete_preview(ci_id: uuid.UUID, request: Request) -> DeletePreview:
+    """What deleting this item will do: its relationships deleted with it, the items whose service depends on it,
+    what else goes away with it (contacts, identifiers, software lists, open vulnerabilities, linked records), and
+    whether you may delete it. Nothing is written. A deleted item can be restored from "Deleted items"."""
+    async with store.session(request, time_limit=_search_limit(request)) as s:
+        row = await s.fetch("delete preview", store.DELETE_PREVIEW, {"id": ci_id})
+    return DeletePreview.model_validate(_or_404(row, "CI"))
+
+
+@router.post("/bulk/cis/delete", operation_id="bulk_delete_cis", responses=_BULK_ERRORS)
+async def bulk_delete_cis(
+    body: BulkDeleteRequest,
+    request: Request,
+    apply: Annotated[bool, Query(description="Delete the items. Without it, only say what would happen")] = False,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> DeletePreview | BulkDeleted:
+    """Delete many items at once (soft delete: each can be restored from "Deleted items").
+
+    Without `apply`: the preview, as `GET /cis/{ci_id}/delete-preview` for the whole set, with the items you may not
+    delete. Nothing is written. With `apply`: every item is deleted in one change set, with the reason
+    (`X-Change-Reason`, required), or none: one item you may not delete refuses the whole call (403). Send the `count`
+    of the preview as `expected_count` (and its `token` as `expected_token`): when the set changed in the meantime,
+    nothing is deleted (409). Every call is kept in the log of API calls."""
+    params: dict[str, object] = {
+        "ids": None if body.ids is None else list(body.ids),
+        "query": None if body.query is None else _query_param(body.query),
+    }
+    if not apply:
+        async with store.session(request, time_limit=_search_limit(request)) as s:
+            row = await s.fetch("bulk delete preview", store.BULK_DELETE_PREVIEW, params)
+        return DeletePreview.model_validate(row)
+    change = _change(request, x_actor, x_reason, x_ticket, x_origin)
+    if not change.reason:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a bulk delete needs a reason (X-Change-Reason)")
+    if body.expected_count is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "send the count of the preview (expected_count)")
+    params |= {"expected_count": body.expected_count, "expected_token": body.expected_token}
+    async with store.session(request, change) as s:
+        row = await s.fetch("bulk delete", store.BULK_DELETE, params)
+    if isinstance(row, dict) and row.get("conflict") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the items changed since the preview: preview again")
+    return BulkDeleted.model_validate(row)
+
+
 # --- For other modules: the transaction and change set of a request (docs/data-access.md rule 11) --------------------
 
 Change = store.Change

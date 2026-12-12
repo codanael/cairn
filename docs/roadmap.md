@@ -388,6 +388,17 @@ owner organization is a filter and a grouping field.
 - 6.7 Bulk modify and delete, copy an object, templates, and a preview before
   delete [Bulk modify and delete; Copy an object; Create from templates;
   Delete preview].
+  Part 1 done in migration 0068
+  ([ADR 0060](adr/0060-bulk-delete-after-a-preview-all-or-nothing.md)):
+  the preview of a delete (`GET /cis/{ci_id}/delete-preview`: the
+  relationships deleted with the item, what depends on it, and what else
+  goes away, counted by each module) and the bulk delete
+  (`POST /bulk/cis/delete`: a list of ids or the results of a query, at
+  most 2,000; a preview without `apply`; with it, one change set with a
+  required reason, all or nothing, 409 when the items changed since the
+  preview). Screens: tick boxes and "Delete" actions on the search page,
+  the page "Delete items" in three steps, and the preview in the delete
+  of the item page.
 
 ### Phase 7: collaboration and notifications
 
