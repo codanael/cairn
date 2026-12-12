@@ -78,7 +78,7 @@
       "matchManagers": ["pep621", "npm"],
       "postUpgradeTasks": {
         "commands": ["bash ci/sync-generated"],
-        "installTools": { "uv": {} },
+        "installTools": { "python": {}, "uv": {} },
         "fileFilters": [
           "ci/requirements.txt",
           "deploy/requirements.txt",
