@@ -9,6 +9,7 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { Auth, WRITER_ROLES } from './auth';
 import { FakeApi, settled } from './testing';
+import { PREFS_KEY } from './ui/prefs';
 
 /** An Auth stand-in: `null` roles means sign-in off. */
 function fakeAuth(roles: string[] | null) {
@@ -157,11 +158,14 @@ describe('API log navigation', () => {
     [['risk-manager', 'it-manager', 'importer'], false],
   ] as [string[] | null, boolean][]) {
     it(`${shown ? 'shows' : 'hides'} the link for ${roles === null ? 'sign-in off' : roles.join(', ')}`, async () => {
+      // "All pages" on: the full navigation, so only the rights hide the link (UX plan U2: short navigation per role).
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ allPages: true }));
       setUp(roles);
       const fixture = TestBed.createComponent(App);
       await settled(fixture);
       expect(navLinks(fixture.nativeElement as HTMLElement).includes('API log')).toBe(shown);
       expect(navLinks(fixture.nativeElement as HTMLElement)).toContain('Jobs');
+      localStorage.clear();
     });
   }
 });

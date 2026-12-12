@@ -101,6 +101,8 @@ def test_e2e_a_risk_manager_sees_no_edit_buttons(page: Page, base_url: str) -> N
     expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Delete")).to_have_count(0)
+    # "All pages" first: a link outside the profile (UX plan U2: short navigation per role).
+    page.get_by_role("navigation", name="Main").get_by_role("switch", name="All pages").click()
     page.get_by_role("link", name="Rights").click()
     expect(page.get_by_role("heading", level=1, name="Rights")).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="Product owner")).to_be_visible()

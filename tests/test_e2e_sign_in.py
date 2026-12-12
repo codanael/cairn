@@ -413,6 +413,8 @@ def test_e2e_a_reader_does_not_see_the_write_actions(page: Page, base_url: str) 
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Delete")).to_have_count(0)
     expect(page.get_by_role("button", name=re.compile(r"^Remove "))).to_have_count(0)
+    # "All pages" first: a link outside the profile (UX plan U2: short navigation per role).
+    page.get_by_role("navigation", name="Main").get_by_role("switch", name="All pages").click()
     page.get_by_role("link", name="Jobs").click()
     expect(page.get_by_role("heading", level=1, name="Jobs")).to_be_visible()
     expect(page.get_by_role("cell").first).to_be_visible()
@@ -449,6 +451,8 @@ def test_e2e_the_token_is_refreshed_before_it_expires(page: Page, base_url: str,
     while issuer.count("token:refresh_token") <= before:
         assert time.monotonic() < deadline, "the UI did not refresh its token"
         page.wait_for_timeout(250)
+    # "All pages" first: a link outside the profile (UX plan U2: short navigation per role).
+    page.get_by_role("navigation", name="Main").get_by_role("switch", name="All pages").click()
     with page.expect_request(lambda r: urlsplit(r.url).path == "/jobs/schedules") as sent:
         page.get_by_role("link", name="Jobs").click()
     authorization = sent.value.headers.get("authorization", "")
@@ -494,6 +498,8 @@ def test_e2e_a_401_from_the_api_starts_the_sign_in_again(page: Page, base_url: s
         ),
         times=1,
     )
+    # "All pages" first: a link outside the profile (UX plan U2: short navigation per role).
+    page.get_by_role("navigation", name="Main").get_by_role("switch", name="All pages").click()
     page.get_by_role("link", name="Jobs").click()
     expect(page.get_by_role("button", name=re.compile(r"now$")).first).to_be_visible()
     expect(page).to_have_url(f"{base_url}/ui/jobs")
@@ -513,6 +519,8 @@ def test_e2e_a_second_401_right_after_signing_in_again_shows_an_error(
             status=401, json={"detail": "token expired"}, headers={"WWW-Authenticate": 'Bearer realm="cairn"'}
         ),
     )
+    # "All pages" first: a link outside the profile (UX plan U2: short navigation per role).
+    page.get_by_role("navigation", name="Main").get_by_role("switch", name="All pages").click()
     page.get_by_role("link", name="Jobs").click()
     expect(page.get_by_role("alert")).to_contain_text("Cairn did not accept your sign-in")
     expect(page.get_by_role("button", name="Sign in again")).to_be_visible()

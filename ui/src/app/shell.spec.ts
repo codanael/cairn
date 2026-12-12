@@ -134,6 +134,8 @@ describe('the shell', () => {
   });
 
   it('shows Import to writers only, and the API log to its readers only', async () => {
+    // "All pages" on: the full navigation, so only the rights hide a link (UX plan U2: short navigation per role).
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ allPages: true }));
     const reader = await open(['risk-manager']);
     const links = (el: HTMLElement) => Array.from(nav(el).querySelectorAll('a')).map((a) => text(a));
     expect(links(reader.el)).not.toContain('Import');

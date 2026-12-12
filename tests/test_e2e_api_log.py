@@ -75,6 +75,8 @@ def test_e2e_a_product_owner_has_no_api_log(page: Page, base_url: str) -> None:
     sign_in_as(page, base_url, "ana")
     expect(page.get_by_role("banner")).to_contain_text("Ana Example")
     nav = page.get_by_role("navigation", name="Main")
+    # Only the rights hide a link now (UX plan U2: short navigation per role).
+    nav.get_by_role("switch", name="All pages").click()
     expect(nav.get_by_role("link", name="Jobs")).to_be_visible()
     expect(nav.get_by_role("link", name="API log")).to_have_count(0)
     page.goto("/ui/api-log")
@@ -129,6 +131,8 @@ def _label(url: str) -> str:
 def test_e2e_the_rssi_reads_the_log(page: Page, base_url: str) -> None:
     sign_in_as(page, base_url, "rosa")
     expect(page.get_by_role("banner")).to_contain_text("Rosa Security")
+    # "All pages" first: a link outside the profile (UX plan U2: short navigation per role).
+    page.get_by_role("navigation", name="Main").get_by_role("switch", name="All pages").click()
     page.get_by_role("navigation", name="Main").get_by_role("link", name="API log").click()
     expect(page.get_by_role("heading", level=1, name="API log")).to_be_visible()
     expect(page.get_by_label("From (UTC)")).to_be_visible()
