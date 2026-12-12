@@ -38,8 +38,9 @@ API log use the shared parts of `ui/src/app/ui/`:
   level, the current class marked) beside the class, and it stays in view
   while the class scrolls. Relationship types and recent changes take the
   full width below.
-- Rights: one table per role; Save the rights stays in view at the bottom
-  of the window (sticky action bar), with the reason above it.
+- Rights: one table per role, each in a named scroll region (a window of
+  1024 px is narrower than the table); Save the rights stays in view at the
+  bottom of the window (sticky action bar), with the reason above it.
 - Access: sections Check, Reading by organization, Overseers, Access, Give
   access and Recent changes.
 - Labels, names of tables, forms and buttons, ids and texts that people

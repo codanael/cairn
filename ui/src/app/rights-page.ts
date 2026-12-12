@@ -75,47 +75,49 @@ export function changeText(change: RightChange): string {
         @for (role of writers(); track role.code) {
           <section appSection [id]="'role-section-' + role.code">
             <h2 [id]="'role-' + role.code">{{ role.label }}</h2>
-            <table appTable class="c-rights">
-              <caption class="visually-hidden">
-                Rights of the role {{ role.label }}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Class</th>
-                  @for (a of m.actions; track a.code) {
-                    <th scope="col">{{ a.label }}</th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (c of m.classes; track c.code) {
+            <div appTableScroll [label]="'Rights of the role ' + role.label">
+              <table appTable class="c-rights">
+                <caption class="visually-hidden">
+                  Rights of the role {{ role.label }}
+                </caption>
+                <thead>
                   <tr>
-                    <th scope="row" [style.padding-left.px]="12 + c.depth * 16">{{ c.label }}</th>
+                    <th scope="col">Class</th>
                     @for (a of m.actions; track a.code) {
-                      <td>
-                        @if (rights.isAdmin()) {
-                          <select
-                            #cell
-                            [attr.aria-label]="role.label + ', ' + c.label + ', ' + a.label"
-                            (change)="setCell(role.code, c.code, a.code, cell.value)"
-                          >
-                            <option value="" [selected]="own(role.code, c.code, a.code) === undefined">
-                              Inherited: {{ inherited(role.code, c.code, a.code) ? 'yes' : 'no' }}
-                            </option>
-                            <option value="yes" [selected]="own(role.code, c.code, a.code) === true">Yes</option>
-                            <option value="no" [selected]="own(role.code, c.code, a.code) === false">No</option>
-                          </select>
-                        } @else {
-                          <span [class.muted]="own(role.code, c.code, a.code) === undefined">
-                            {{ allowed(role.code, c.code, a.code) ? 'Yes' : 'No' }}
-                          </span>
-                        }
-                      </td>
+                      <th scope="col">{{ a.label }}</th>
                     }
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (c of m.classes; track c.code) {
+                    <tr>
+                      <th scope="row" [style.padding-left.px]="12 + c.depth * 16">{{ c.label }}</th>
+                      @for (a of m.actions; track a.code) {
+                        <td>
+                          @if (rights.isAdmin()) {
+                            <select
+                              #cell
+                              [attr.aria-label]="role.label + ', ' + c.label + ', ' + a.label"
+                              (change)="setCell(role.code, c.code, a.code, cell.value)"
+                            >
+                              <option value="" [selected]="own(role.code, c.code, a.code) === undefined">
+                                Inherited: {{ inherited(role.code, c.code, a.code) ? 'yes' : 'no' }}
+                              </option>
+                              <option value="yes" [selected]="own(role.code, c.code, a.code) === true">Yes</option>
+                              <option value="no" [selected]="own(role.code, c.code, a.code) === false">No</option>
+                            </select>
+                          } @else {
+                            <span [class.muted]="own(role.code, c.code, a.code) === undefined">
+                              {{ allowed(role.code, c.code, a.code) ? 'Yes' : 'No' }}
+                            </span>
+                          }
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           </section>
         }
         @if (rights.isAdmin()) {

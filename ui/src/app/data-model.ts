@@ -50,7 +50,7 @@ type Editing =
     .c-model__class > .c-section { margin-top: var(--space-8); }
     .c-model + .c-section { margin-top: var(--space-10); }
     /* No scroll region: the table follows its heading (#rel-types + table). Its cells wrap, so it fits the page. */
-    .c-model__types th, .c-model__types td { white-space: normal; vertical-align: top; padding-top: 6px; padding-bottom: 6px; }
+    .c-model__types th, .c-model__types td, .c-model__rules td { white-space: normal; vertical-align: top; padding-top: 6px; padding-bottom: 6px; }
     .c-model__sub { margin: var(--space-6) 0 var(--space-2); }
     .c-class-tree { list-style: none; margin: 0; padding: 0; }
     .c-class-tree li { display: flex; align-items: center; }
@@ -239,7 +239,7 @@ type Editing =
                 <p class="muted">No relationship is allowed for this class.</p>
               } @else {
                 <div appTableScroll [label]="'Relationships allowed for ' + c.label">
-                  <table appTable>
+                  <table appTable class="c-model__rules">
                     <caption class="visually-hidden">Relationships allowed for {{ c.label }}</caption>
                     <thead>
                       <tr>

@@ -59,6 +59,8 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
     .c-jobs__actions button { padding: 1px var(--space-2); }
     .c-jobs__name { display: block; }
     .c-jobs .filters { margin-bottom: 0; }
+    /* The name and its description wrap, so the actions stay in view at 1280 px. */
+    .c-table th.is-wrap { white-space: normal; min-width: 24ch; }
   `,
   template: `
     <header appPageHeader heading="Jobs"></header>

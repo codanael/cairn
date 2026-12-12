@@ -75,3 +75,70 @@ def test_e2e_an_administration_page_follows_the_design_system(page: Page, path: 
     assert ring["visible"], title
     assert ring["style"] != "none", title
     assert ring["width"] >= 2, title
+
+
+@pytest.mark.parametrize(("path", "title", "loaded"), PAGES, ids=[p[1] for p in PAGES])
+def test_e2e_an_administration_page_fits_a_window_of_1024_px(page: Page, path: str, title: str, loaded: str) -> None:
+    # A table wider than the page scrolls in its own named region; the page itself never scrolls sideways.
+    page.set_viewport_size({"width": 1024, "height": 768})
+    page.goto(path)
+    expect(page.locator("main#content").locator(loaded).first).to_be_visible()
+    assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"), title
+
+
+def _in_view(page: Page, selector: str) -> bool:
+    """The element is inside the window and not cut by the right edge of its scroll region."""
+    return bool(
+        page.locator(selector).first.evaluate(
+            "el => { const r = el.getBoundingClientRect(); const s = el.closest('.c-table-scroll');"
+            " const right = s ? Math.min(s.getBoundingClientRect().right, innerWidth) : innerWidth;"
+            " return r.width > 0 && r.right <= right + 1; }"
+        )
+    )
+
+
+def test_e2e_the_row_actions_are_in_view_at_1280_px(page: Page) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto("/ui/jobs")
+    expect(page.get_by_role("table", name="Schedules")).to_be_visible()
+    assert _in_view(page, "button[aria-label='Run cleanup_old_jobs now']")
+    page.goto("/ui/data-model?class=server")
+    expect(page.get_by_role("table", name="Relationships allowed for Server")).to_be_visible()
+    assert _in_view(page, "button[aria-label^='Delete the rule']")
+
+
+def test_e2e_the_class_tree_is_beside_the_class_and_indented_by_level(page: Page) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto("/ui/data-model?class=server")
+    tree = page.get_by_role("navigation", name="Classes")
+    current = tree.locator("a[aria-current=page]")
+    expect(current).to_have_text("Server")
+    root = tree.get_by_role("link", name="Configuration item", exact=True)
+    pad = "el => parseFloat(getComputedStyle(el).paddingLeft)"
+    assert current.evaluate(pad) > tree.get_by_role("link", name="Host", exact=True).evaluate(pad) > root.evaluate(pad)
+    tree_box = tree.bounding_box()
+    class_box = page.locator("section[aria-labelledby=class-title]").bounding_box()
+    assert tree_box and class_box
+    assert tree_box["x"] + tree_box["width"] <= class_box["x"]
+    assert abs(tree_box["y"] - class_box["y"]) < 40
+
+
+def test_e2e_the_sticky_save_bar_never_hides_the_focused_right(page: Page) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto("/ui/rights")
+    expect(page.get_by_role("table").first).to_be_visible()
+    bar = page.locator(".c-form__actions--sticky")
+    expect(bar.get_by_role("button", name="Save the rights")).to_be_in_viewport()
+    page.locator("main form select").first.focus()
+    covered = (
+        "() => { const a = document.activeElement, b = document.querySelector('.c-form__actions--sticky');"
+        " if (a.tagName !== 'SELECT') return null; const r = a.getBoundingClientRect(), s = b.getBoundingClientRect();"
+        " return r.bottom > s.top + 1 && r.top < s.bottom ? a.getAttribute('aria-label') : null; }"
+    )
+    hidden = []
+    # With the keyboard, well past the bottom of the window: the page scrolls the focus above the bar.
+    for _ in range(250):
+        page.keyboard.press("Tab")
+        if label := page.evaluate(covered):
+            hidden.append(label)
+    assert hidden == []

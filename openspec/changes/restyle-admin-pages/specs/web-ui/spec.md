@@ -20,6 +20,10 @@ fit a window of 1280 px without scrolling sideways.
 
 - **WHEN** a person opens one of these pages in a window 1280 px wide
 - **THEN** nothing goes past the right edge of the window
+- **AND** in a window 1024 px wide the page does not scroll sideways either:
+  a wider table scrolls in its own named region
+- **AND** the actions of a row (Run now, Delete the rule) are in view at
+  1280 px
 
 #### Scenario: AC3 a visible focus
 
@@ -39,3 +43,9 @@ fit a window of 1280 px without scrolling sideways.
   access
 - **THEN** the message says "The value is saved.", "The rights are
   saved." or "The access is given." as before
+
+#### Scenario: AC6 the sticky Save bar never hides the focus
+
+- **WHEN** an administrator moves through the rights with the keyboard
+- **THEN** "Save the rights" stays in view at the bottom of the window
+- **AND** the bar never covers the focused choice
