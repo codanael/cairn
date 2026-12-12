@@ -1,4 +1,4 @@
-"""UX plan step U4: "me" as a person (migrations 0072 and 0073).
+"""UX plan step U4: "me" as a person (migration 0072).
 
 - `GET /me` gives `person_id`: the active person whose Keycloak subject is the caller's. Null for a signed-in user
   with no person, a machine client, a user with no role, and with sign-in off.
@@ -6,7 +6,9 @@
   it never finds an item of another unit; an administrator (who keeps the owner role) finds their own items too; a
   caller with no person, and sign-in off, get an empty answer, not an error. `members` with `me`, and any other word,
   are refused (422).
-- The shared search "My items" gives each person their own items.
+- The search of the block "My items" of Home (owner, business owner, technical owner or support team is `me`) gives
+  each person their own items. It is no saved search: Home runs it through the search API.
+- `GET /me` still answers when the database does not (no person).
 
 The estate of tests/test_tenancy_rls.py: Alma (unit A, Alpha Retail, in Alpha Team), Zelda (unit B, Zeta Health, in
 Alpha Team and Zeta Team), Olga (an overseer of both).
@@ -14,6 +16,7 @@ Alpha Team and Zeta Team), Olga (an overseer of both).
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -28,7 +31,7 @@ if not in_project_image():
 import psycopg
 
 from cairn.config import Settings
-from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, claims, mint, oidc, run
+from test_auth import DEAD_URL, Answer, Api, FakeIssuer, TestKey, as_dict, claims, mint, oidc, run
 from test_tenancy_rls import ACTOR, Estate, _new_database, assert_no_leak, build, token
 
 MINE_OWNER = {"contact": "owner", "party": "me"}
@@ -214,31 +217,58 @@ def test_me_with_members_or_another_word_is_refused(estate: Setup, key: TestKey)
         assert caught.value.sqlstate == "CMD01" and "members is not used with me" in str(caught.value)
 
 
-# --- The shared search "My items" -------------------------------------------------------------------------------------
+# --- The search of the block "My items" of Home -----------------------------------------------------------------------
+
+# The query of the block "My items" (ui/src/app/home-blocks.ts, MY_ITEMS_QUERY): no saved search, Home runs it.
+MY_ITEMS = {
+    "v": 1,
+    "where": {"or": [{"contact": role, "party": "me"} for role in
+                     ("owner", "business_owner", "technical_owner", "support_team")]},
+    "sort": [{"field": "name", "dir": "asc"}],
+}  # fmt: skip
 
 
-def test_the_shared_search_my_items_gives_each_person_their_own_items(estate: Setup, key: TestKey) -> None:
+def test_the_search_of_my_items_gives_each_person_their_own_items(estate: Setup, key: TestKey) -> None:
     e = estate.e
     alma = token(key, "alma", "product-owner")
     zelda = token(key, "zelda", "rssi")
 
-    def names(reply: Answer) -> set[str]:
-        items = ok(reply)["items"]
-        assert isinstance(items, list)
-        return {str(as_dict(as_dict(i)["cells"])["name"]) for i in items}
-
     async def scenario(api: Api) -> None:
-        mine = ok(await api("GET", "/saved-queries/my-items", token=alma))
-        assert mine["name"] == "My items" and mine["visibility"] == "everyone" and mine["needs_fix"] is False
-        assert mine["mine"] is False and mine["may_change"] is False
-        assert names(await api("GET", "/saved-queries/my-items/items", token=alma)) == {"alpha-app", "alpha-app2"}
-        assert_no_leak(e, "my items of alma", await api("GET", "/saved-queries/my-items/items", token=alma))
-        assert names(await api("GET", "/saved-queries/my-items/items", token=zelda)) == {"zeta-app", "zeta-inst"}
-        assert names(await api("GET", "/saved-queries/my-items/items", token=token(key, "nobody", "rssi"))) == set()
-        # Every role reads and stars it; only an administrator changes it.
-        assert (await api("PUT", "/saved-queries/my-items/favourite", token=zelda)).status == 200
-        assert (await api("PATCH", "/saved-queries/my-items", token=alma, body={"name": "x"})).status == 403
-        admin = ok(await api("GET", "/saved-queries/my-items", token=token(key, "olga", "admin")))
-        assert admin["may_change"] is True
+        # Alma is the business owner of alpha-inst; Zeta Team (Zelda's) the technical owner of zeta-app.
+        for ci, party, role in ((e.alpha_inst, e.alma, "business_owner"), (e.zeta_app, e.zeta_team, "technical_owner")):
+            body = {"party_id": party, "role": role}
+            reply = await api("POST", f"/cis/{ci}/contacts", body=body, token=token(key, "olga", "admin"))
+            assert reply.status == 201, reply.body
+        where = MY_ITEMS["where"]
+        assert isinstance(where, dict)
+        assert await found(api, where, alma) == {"alpha-app", "alpha-app2", "alpha-inst"}
+        assert await found(api, where, zelda) == {"zeta-app", "zeta-inst"}
+        assert await found(api, where, token(key, "nobody", "rssi")) == set()
+        reply = await api("POST", "/search/cis", body={"query": MY_ITEMS, "limit": 10}, token=alma)
+        assert_no_leak(e, "my items of alma", reply)
+        page = ok(reply)
+        assert page["total"] == 3 and page["limit"] == 10
+        items = page["items"]
+        assert isinstance(items, list)
+        # Sorted by name, as the block lists them.
+        assert [as_dict(as_dict(i)["cells"])["name"] for i in items] == ["alpha-app", "alpha-app2", "alpha-inst"]
 
     run(oidc(estate.url), scenario, FakeIssuer([key]))
+
+
+# --- GET /me with a database that does not answer ---------------------------------------------------------------------
+
+
+def test_me_still_answers_when_the_database_does_not(key: TestKey) -> None:
+    """The web UI reads `/me` to finish the sign-in: with the database down, `/me` answers 200 within about a second
+    of waiting, with the token's facts and no person."""
+
+    async def scenario(api: Api) -> None:
+        started = time.monotonic()
+        reply = await api("GET", "/me", token=token(key, "alma", "product-owner"))
+        waited = time.monotonic() - started
+        me = ok(reply)
+        assert me["person_id"] is None and me["roles"] == ["product-owner"] and me["preferred_username"] == "alma"
+        assert waited < 3, waited
+
+    run(oidc(DEAD_URL), scenario, FakeIssuer([key]))

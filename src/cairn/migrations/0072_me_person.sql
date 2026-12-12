@@ -11,13 +11,14 @@
 --   parties with `rights.caller_parties()`, a fixed text: no value goes into the text. A caller with no person finds
 --   nothing (an empty answer, not an error). `members` is refused with `me` (it already counts the caller's teams).
 --   A quality rule that holds `me` finds nothing: the job that runs the rules has no caller.
--- - The shared search "My items" is seeded by migration 0073.
+-- - No search is seeded: the block "My items" of Home (UX plan step U5) runs its query with `me` through the search API.
 --
 -- Replaces rights.set_caller of migration 0016 (same signature) and cmdb.filter_contact of migration 0065 (same
 -- signature). No table, no index, no policy, no SECURITY DEFINER function, no new extension.
 --
 -- Undo: create or replace rights.set_caller of migration 0016 and cmdb.filter_contact of migration 0065 again. No data
--- is changed. A saved search that holds `me` is then refused (its problem says so).
+-- is changed. A saved search that holds `me` is then refused (its problem says so), and so is the search of the block
+-- "My items" of Home (it shows its error).
 
 -- 1. The caller's parties, for every signed-in caller ------------------------------------------------------------------
 

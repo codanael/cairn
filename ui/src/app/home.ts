@@ -1,15 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { DashboardSummary, QualityOrganizationSummary, QualitySummary, SavedQuery } from './api';
+import { DashboardSummary, QualityOrganizationSummary, QualitySummary, SavedQuery, SearchItem, SearchPage } from './api';
 import { ApiError } from './api.service';
 import { Auth } from './auth';
 import { DashboardsApi } from './dashboards-api';
 import { errorText } from './format';
-import { HomeBlock, MY_ITEMS, OVERVIEW, QUALITY_ROWS, homeBlocks } from './home-blocks';
+import { HomeBlock, MY_ITEMS_QUERY, OVERVIEW, QUALITY_ROWS, homeBlocks } from './home-blocks';
 import { profilesOf } from './profile';
 import { QualityApi } from './quality-api';
 import { countText, percentText } from './quality-rule';
 import { SavedQueriesApi } from './saved-queries-api';
+import { SearchApi } from './search-api';
+import { QUERY_PARAM, toAddress } from './search-query';
 import { Empty } from './ui/empty';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
@@ -17,7 +19,7 @@ import { PageHeader } from './ui/page-header';
 import { Section } from './ui/section';
 import { Table, TableScroll } from './ui/table';
 
-/** The starred dashboards and searches shown on Home: the first ones, in the person's order. */
+/** The starred dashboards and searches, and the items of "My items", shown on Home: the first ones. */
 const SHOWN = 10;
 
 function failure(e: unknown, what: string): string {
@@ -102,10 +104,74 @@ export class HomeDashboards {
 }
 
 /**
- * "Starred searches": the shared search "My items" first, for a person who signed in (the items they or one of their
- * teams own or support), then the searches the person starred. When the sign-in of the person is linked to no person of Cairn,
- * "My items" finds nothing, and the block says why and who can fix it.
+ * "My items": the items where the person who signed in, or one of their teams, is the owner, the business owner, the
+ * technical owner or the support team (`MY_ITEMS_QUERY`, run through the search API), as links, with their number and
+ * a link to the search screen with that search. When the sign-in is linked to no person of Cairn, `me` finds nothing:
+ * the block says why and who can fix it, and asks nothing.
  */
+@Component({
+  selector: 'app-home-mine',
+  imports: [RouterLink, Empty, Loading, Message],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: LIST_STYLE,
+  template: `
+    @if (noPerson()) {
+      <div appEmpty>
+        <p class="c-empty__text" id="home-no-person">Your sign-in is not linked to a person in Cairn, so no item is yours yet. Ask a Cairn administrator to add your sign-in to your person.</p>
+      </div>
+    } @else if (error(); as message) {
+      <p appMessage kind="error" role="alert">{{ message }}</p>
+    } @else if (page(); as p) {
+      @if (p.total === 0) {
+        <div appEmpty>
+          <p class="c-empty__text">No item has you or one of your teams as owner, business owner, technical owner or support team.</p>
+          <a routerLink="/">Open the configuration items</a>
+        </div>
+      } @else {
+        <p>{{ totalText(p.total) }} where you or one of your teams is owner, business owner, technical owner or support team.</p>
+        <ul class="c-home-list" aria-labelledby="home-mine">
+          @for (item of p.items; track item.id) {
+            <li>
+              <a [routerLink]="['/cis', item.id]">{{ nameOf(item) }}</a>
+            </li>
+          }
+        </ul>
+        <p class="c-home-more"><a routerLink="/search" [queryParams]="address">All my items in the search</a></p>
+      }
+    } @else {
+      <p appLoading>Loading your items…</p>
+    }
+  `,
+})
+export class HomeMine {
+  private readonly search = inject(SearchApi);
+  private readonly auth = inject(Auth);
+  protected readonly page = signal<SearchPage | null>(null);
+  protected readonly error = signal<string | null>(null);
+  /** Signed in, but no person of Cairn has this sign-in: `me` finds nothing, so nothing is asked. */
+  protected readonly noPerson = computed(() => !this.auth.user()?.person_id);
+  protected readonly address = { [QUERY_PARAM]: toAddress(MY_ITEMS_QUERY) };
+
+  constructor() {
+    if (!this.noPerson()) {
+      this.search.search({ ...MY_ITEMS_QUERY, columns: ['name'] }, SHOWN, 0).then(
+        (p) => this.page.set(p),
+        (e: unknown) => this.error.set(failure(e, 'Your items')),
+      );
+    }
+  }
+
+  protected totalText(total: number): string {
+    return total === 1 ? '1 item' : `${countText(total)} items`;
+  }
+
+  protected nameOf(item: SearchItem): string {
+    const name = item.cells['name'];
+    return typeof name === 'string' && name ? name : 'An item with no name';
+  }
+}
+
+/** "Starred searches": the searches the person starred, as links, and the next step (star one) when there is none. */
 @Component({
   selector: 'app-home-searches',
   imports: [RouterLink, Empty, Loading, Message],
@@ -120,16 +186,12 @@ export class HomeDashboards {
           @for (q of list; track q.code) {
             <li>
               <a [routerLink]="['/saved-searches', q.code]">{{ q.name }}</a>
-              @if (q.code === myItems && noPerson()) {
-                <p id="home-no-person">It finds nothing for you yet: your sign-in is not linked to a person in Cairn. Ask a Cairn administrator to add your sign-in to your person.</p>
-              } @else if (q.description) {
+              @if (q.description) {
                 <p>{{ q.description }}</p>
               }
             </li>
           }
         </ul>
-      }
-      @if (starred()) {
         <p class="c-home-more"><a routerLink="/saved-searches">All saved searches</a></p>
       } @else {
         <div appEmpty>
@@ -144,32 +206,14 @@ export class HomeDashboards {
 })
 export class HomeSearches {
   private readonly searches = inject(SavedQueriesApi);
-  private readonly auth = inject(Auth);
-  protected readonly myItems = MY_ITEMS;
   protected readonly items = signal<SavedQuery[] | null>(null);
-  protected readonly starred = signal(false);
   protected readonly error = signal<string | null>(null);
-  /** Signed in, but no person of Cairn has this sign-in: `me` finds nothing. */
-  protected readonly noPerson = computed(() => this.auth.mode() === 'oidc' && !this.auth.user()?.person_id);
 
   constructor() {
-    void this.load();
-  }
-
-  private async load(): Promise<void> {
-    // "My items" names the person who signed in: not with sign-in off. An administrator may have deleted it: then it
-    // is not shown.
-    const mine = (this.auth.mode() === 'oidc' ? this.searches.get(MY_ITEMS) : Promise.reject(new Error('sign-in off'))).then(
-      (q) => q,
-      () => null,
+    this.searches.list(true, SHOWN).then(
+      (list) => this.items.set(list.items),
+      (e: unknown) => this.error.set(failure(e, 'The starred searches')),
     );
-    try {
-      const [list, my] = await Promise.all([this.searches.list(true, SHOWN), mine]);
-      this.starred.set(list.items.length > 0);
-      this.items.set([...(my ? [my] : []), ...list.items.filter((q) => q.code !== MY_ITEMS)]);
-    } catch (e) {
-      this.error.set(failure(e, 'The starred searches'));
-    }
   }
 }
 
@@ -256,13 +300,23 @@ export class HomeQuality {
  */
 @Component({
   selector: 'app-home',
-  imports: [PageHeader, Section, HomeDashboards, HomeSearches, HomeQuality, Loading],
+  imports: [PageHeader, Section, HomeMine, HomeDashboards, HomeSearches, HomeQuality, Loading],
   host: { class: 'c-page--detail' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header appPageHeader heading="Home"></header>
     @for (block of blocks(); track block) {
       @switch (block) {
+        @case ('mine') {
+          <section appSection id="home-mine-section">
+            <h2 id="home-mine">My items</h2>
+            @defer (on immediate) {
+              <app-home-mine />
+            } @placeholder {
+              <p appLoading>Loading your items…</p>
+            }
+          </section>
+        }
         @case ('dashboards') {
           <section appSection id="home-dashboards-section">
             <h2 id="home-dashboards">Starred dashboards</h2>
@@ -299,5 +353,8 @@ export class HomeQuality {
 })
 export class Home {
   private readonly auth = inject(Auth);
-  protected readonly blocks = computed<readonly HomeBlock[]>(() => homeBlocks(profilesOf(this.auth.mode(), this.auth.user()?.roles)));
+  /** The blocks of the profile; "My items" only for a person who signed in (with sign-in off nobody is "me"). */
+  protected readonly blocks = computed<readonly HomeBlock[]>(() =>
+    homeBlocks(profilesOf(this.auth.mode(), this.auth.user()?.roles)).filter((b) => b !== 'mine' || this.auth.mode() === 'oidc'),
+  );
 }

@@ -1,7 +1,7 @@
 # Tasks
 
-- [x] Migration 0072 (`rights.set_caller`, `cmdb.filter_contact`) and
-  0073 (the search "My items")
+- [x] Migration 0072 (`rights.set_caller`, `cmdb.filter_contact`); no
+  seeded search (the block "My items" of Home runs its query)
 - [x] `GET /me` with `person_id` (`cairn.party.api.me_router`),
   `ContactTest.party` takes `me`; `openapi.json` and the UI client
 - [x] `tests/test_me_person.py`

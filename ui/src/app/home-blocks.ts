@@ -1,3 +1,4 @@
+import { SearchQuery } from './api';
 import { Profile } from './profile';
 
 // The blocks of the Home page per profile (UX plan section 5.1, ADR 0064). The role decides Home in this version; a
@@ -13,15 +14,18 @@ import { Profile } from './profile';
  * - Data care (U15): the "To do" counts, "Runs that need you", "Sources with no recent successful run";
  * - Administrator (U15, U17): the Data care blocks, then "Platform".
  */
-export type HomeBlock = 'dashboards' | 'searches' | 'quality';
+export type HomeBlock = 'mine' | 'dashboards' | 'searches' | 'quality';
 
-/** The blocks of each profile, in their order. "Everything" (sign-in off) gets the blocks of a reader. */
+/**
+ * The blocks of each profile, in their order. "My items" is in every profile of a person who signed in. "Everything"
+ * (sign-in off) gets the other blocks of a reader: nobody signed in, so nobody is "me".
+ */
 export const HOME_BLOCKS: Readonly<Record<Profile, readonly HomeBlock[]>> = {
-  editor: ['searches', 'dashboards'],
-  security: ['dashboards', 'searches'],
-  reader: ['dashboards', 'quality', 'searches'],
-  'data-care': ['quality', 'searches', 'dashboards'],
-  administrator: ['quality', 'searches', 'dashboards'],
+  editor: ['mine', 'searches', 'dashboards'],
+  security: ['dashboards', 'mine', 'searches'],
+  reader: ['dashboards', 'mine', 'quality', 'searches'],
+  'data-care': ['quality', 'mine', 'searches', 'dashboards'],
+  administrator: ['quality', 'mine', 'searches', 'dashboards'],
   everything: ['dashboards', 'quality', 'searches'],
 };
 
@@ -41,8 +45,23 @@ export function homeBlocks(profiles: readonly Profile[]): readonly HomeBlock[] {
 /** The rows of "Data quality by organization" on Home: the organizations with the most errors first. */
 export const QUALITY_ROWS = 5;
 
-/** The code of the shared search "My items" (migration 0073). */
-export const MY_ITEMS = 'my-items';
+/**
+ * The search of the block "My items" (UX plan step U4): the items where the person who signed in, or one of their
+ * teams, is the owner, the business owner, the technical owner or the support team (`me` in a contact test, migration
+ * 0072). The block runs it through the search API and links to the search screen with it; it is no saved search.
+ */
+export const MY_ITEMS_QUERY: SearchQuery = {
+  v: 1,
+  where: {
+    or: [
+      { contact: 'owner', party: 'me' },
+      { contact: 'business_owner', party: 'me' },
+      { contact: 'technical_owner', party: 'me' },
+      { contact: 'support_team', party: 'me' },
+    ],
+  },
+  sort: [{ field: 'name', dir: 'asc' }],
+};
 
 /** The code of the seeded dashboard "Overview" (migration 0066), shown when no dashboard is starred. */
 export const OVERVIEW = 'overview';

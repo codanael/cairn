@@ -2,17 +2,18 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Dashboard, DashboardList, DashboardSummary, Me, QualitySummary, SavedQuery, SavedQueryList } from './api';
+import { Dashboard, DashboardList, DashboardSummary, Me, QualitySummary, SavedQuery, SavedQueryList, SearchPage, SearchQuery } from './api';
 import { ApiError } from './api.service';
 import { App } from './app';
 import { Auth, WRITER_ROLES } from './auth';
 import { DashboardsApi } from './dashboards-api';
-import { HOME_BLOCKS, homeBlocks } from './home-blocks';
+import { HOME_BLOCKS, MY_ITEMS_QUERY, homeBlocks } from './home-blocks';
 import { NOT_IN_NAV } from './nav-items';
 import { Profile } from './profile';
 import { QualityApi } from './quality-api';
 import { SavedQueriesApi } from './saved-queries-api';
-import { ME, ME_WORDS, fromQuery, toQuery } from './search-query';
+import { SearchApi } from './search-api';
+import { ME, ME_WORDS, fromAddress, fromQuery, toQuery } from './search-query';
 import { FakeApi, providers, settled } from './testing';
 
 // UX plan steps U4 and U5: Home, its blocks per profile and their empty states; the link "Home"; `me` in a search.
@@ -90,13 +91,25 @@ class FakeDashboards implements Partial<DashboardsApi> {
 
 class FakeSearches implements Partial<SavedQueriesApi> {
   starred: SavedQuery[] = [];
-  myItems: SavedQuery | null = search('my-items', 'My items');
   list(favourites = false, limit = 200): Promise<SavedQueryList> {
     expect(favourites).toBe(true);
     return Promise.resolve({ total: this.starred.length, limit, offset: 0, items: this.starred });
   }
-  get(): Promise<SavedQuery> {
-    return this.myItems ? Promise.resolve(this.myItems) : Promise.reject(new ApiError(404, 'x'));
+}
+
+/** The search API of the block "My items": the items it gives, and the queries it was asked. */
+class FakeSearch implements Partial<SearchApi> {
+  mine: { id: string; name: string }[] = [{ id: 'ci-1', name: 'billing-app' }];
+  total: number | null = null;
+  fail = false;
+  asked: [SearchQuery, number, number][] = [];
+  search(query: SearchQuery, limit: number, offset: number): Promise<SearchPage> {
+    this.asked.push([query, limit, offset]);
+    if (this.fail) {
+      return Promise.reject(new ApiError(500, 'x'));
+    }
+    const items = this.mine.map((m) => ({ id: m.id, cells: { name: m.name } }));
+    return Promise.resolve({ columns: ['name'], items, limit, offset, total: this.total ?? items.length });
   }
 }
 
@@ -124,10 +137,11 @@ interface Fakes {
   dashboards: FakeDashboards;
   searches: FakeSearches;
   quality: FakeQuality;
+  search: FakeSearch;
 }
 
 function fakes(): Fakes {
-  return { dashboards: new FakeDashboards(), searches: new FakeSearches(), quality: new FakeQuality() };
+  return { dashboards: new FakeDashboards(), searches: new FakeSearches(), quality: new FakeQuality(), search: new FakeSearch() };
 }
 
 async function openHome(roles: string[] | null, f: Fakes = fakes(), personId: string | null = 'p-1') {
@@ -138,6 +152,7 @@ async function openHome(roles: string[] | null, f: Fakes = fakes(), personId: st
       { provide: DashboardsApi, useValue: f.dashboards },
       { provide: SavedQueriesApi, useValue: f.searches },
       { provide: QualityApi, useValue: f.quality },
+      { provide: SearchApi, useValue: f.search },
     ],
   });
   const harness = await RouterTestingHarness.create('/home');
@@ -157,18 +172,20 @@ function headings(el: HTMLElement): string[] {
 
 describe('the blocks of Home per profile', () => {
   it('gives each profile the blocks of section 5.1 that step U5 owns', () => {
-    expect(HOME_BLOCKS.reader).toEqual(['dashboards', 'quality', 'searches']);
-    expect(HOME_BLOCKS.editor).toContain('searches');
+    expect(HOME_BLOCKS.reader).toEqual(['dashboards', 'mine', 'quality', 'searches']);
+    expect(HOME_BLOCKS.editor).toEqual(['mine', 'searches', 'dashboards']);
     expect(HOME_BLOCKS['data-care']).toContain('quality');
-    expect(HOME_BLOCKS.everything).toEqual(HOME_BLOCKS.reader);
+    // Sign-in off: the blocks of a reader but "My items" (nobody is "me").
+    expect(HOME_BLOCKS.everything).toEqual(HOME_BLOCKS.reader.filter((b) => b !== 'mine'));
     for (const profile of Object.keys(HOME_BLOCKS) as Profile[]) {
       expect(HOME_BLOCKS[profile].length, profile).toBeGreaterThan(0);
+      expect(HOME_BLOCKS[profile].includes('mine'), profile).toBe(profile !== 'everything');
     }
   });
 
   it('gives a person with several profiles each block once, in the order of the first profile', () => {
-    expect(homeBlocks(['security', 'reader'])).toEqual(['dashboards', 'searches', 'quality']);
-    expect(homeBlocks(['editor', 'editor'])).toEqual(['searches', 'dashboards']);
+    expect(homeBlocks(['security', 'reader'])).toEqual(['dashboards', 'mine', 'searches', 'quality']);
+    expect(homeBlocks(['editor', 'editor'])).toEqual(['mine', 'searches', 'dashboards']);
   });
 
   it('is a route of its own, loaded on first use, with its own link outside the work links', async () => {
@@ -181,18 +198,18 @@ describe('the blocks of Home per profile', () => {
 });
 
 describe('the Home page', () => {
-  it('shows the blocks of a reader in their order: dashboards, data quality, searches', async () => {
+  it('shows the blocks of a reader in their order: dashboards, my items, data quality, searches', async () => {
     const f = fakes();
     f.dashboards.starred = [dashboard('ops', 'Operations')];
     f.searches.starred = [search('linux', 'Linux servers')];
     const el = await openHome(['it-manager'], f);
     expect(text(el.querySelector('h1'))).toBe('Home');
-    expect(headings(el)).toEqual(['Starred dashboards', 'Data quality by organization', 'Starred searches']);
+    expect(headings(el)).toEqual(['Starred dashboards', 'My items', 'Data quality by organization', 'Starred searches']);
     expect(el.querySelector('a[href="/dashboards/ops"]')?.textContent).toBe('Operations');
     expect(el.querySelector('a[href="/saved-searches/linux"]')?.textContent).toBe('Linux servers');
-    // "My items" first, then the starred searches.
+    // No saved search "My items": only the starred searches.
     const searches = Array.from(el.querySelectorAll('ul[aria-labelledby=home-searches] a')).map((a) => text(a));
-    expect(searches).toEqual(['My items', 'Linux servers']);
+    expect(searches).toEqual(['Linux servers']);
     expect(text(el)).toContain('All saved searches');
     expect(text(el)).toContain('All dashboards');
   });
@@ -236,7 +253,6 @@ describe('the Home page', () => {
   it('says so when Overview is gone and no search is there at all', async () => {
     const f = fakes();
     f.dashboards.overview = null;
-    f.searches.myItems = null;
     const el = await openHome(['it-manager'], f);
     expect(el.querySelector('ul[aria-labelledby=home-dashboards]')).toBeNull();
     expect(el.querySelector('ul[aria-labelledby=home-searches]')).toBeNull();
@@ -257,15 +273,64 @@ describe('the Home page', () => {
     expect(text(el)).toContain('No item you can see was checked at the last run.');
   });
 
-  it('says why "My items" finds nothing when the sign-in is linked to no person', async () => {
-    const el = await openHome(['product-owner'], fakes(), null);
-    expect(text(el.querySelector('#home-no-person'))).toBe(
-      'It finds nothing for you yet: your sign-in is not linked to a person in Cairn. Ask a Cairn administrator to add your sign-in to your person.',
+  it('runs the "me" search of "My items" and shows the items, their number and the link to the search', async () => {
+    const f = fakes();
+    f.search.mine = [
+      { id: 'ci-1', name: 'billing-app' },
+      { id: 'ci-2', name: '' },
+    ];
+    f.search.total = 14;
+    const el = await openHome(['product-owner'], f, 'p-1');
+    // One request: the search of the block, with the name only, the first 10.
+    expect(f.search.asked).toEqual([[{ ...MY_ITEMS_QUERY, columns: ['name'] }, 10, 0]]);
+    const where = MY_ITEMS_QUERY.where as { or: { contact: string; party: string }[] };
+    expect(where.or.map((c) => [c.contact, c.party])).toEqual([
+      ['owner', 'me'],
+      ['business_owner', 'me'],
+      ['technical_owner', 'me'],
+      ['support_team', 'me'],
+    ]);
+    const section = el.querySelector('#home-mine-section') as HTMLElement;
+    expect(text(section)).toContain('14 items where you or one of your teams is owner, business owner, technical owner or support team.');
+    const links = Array.from(section.querySelectorAll('ul[aria-labelledby=home-mine] a')).map((a) => [text(a), a.getAttribute('href')]);
+    expect(links).toEqual([
+      ['billing-app', '/cis/ci-1'],
+      ['An item with no name', '/cis/ci-2'],
+    ]);
+    const all = Array.from(section.querySelectorAll('a')).find((a) => text(a) === 'All my items in the search') as HTMLAnchorElement;
+    const url = new URL(all.href, 'http://x');
+    expect(url.pathname).toBe('/search');
+    expect(fromAddress(url.searchParams.get('query'))).toEqual(MY_ITEMS_QUERY);
+  });
+
+  it('says the next step when "My items" finds nothing, and shows its error alone', async () => {
+    const f = fakes();
+    f.search.mine = [];
+    let el = await openHome(['product-owner'], f, 'p-1');
+    const section = el.querySelector('#home-mine-section') as HTMLElement;
+    expect(text(section)).toContain('No item has you or one of your teams as owner, business owner, technical owner or support team.');
+    expect(section.querySelector('.c-empty a')?.getAttribute('href')).toBe('/');
+    TestBed.resetTestingModule();
+    const g = fakes();
+    g.search.fail = true;
+    el = await openHome(['product-owner'], g, 'p-1');
+    expect(text(el.querySelector('#home-mine-section [role=alert]'))).toBe(
+      'Your items could not be loaded: the server answered with an error (500).',
     );
+    expect(headings(el)).toEqual(['My items', 'Starred searches', 'Starred dashboards']);
+  });
+
+  it('says why "My items" finds nothing when the sign-in is linked to no person, and asks nothing', async () => {
+    const f = fakes();
+    const el = await openHome(['product-owner'], f, null);
+    expect(text(el.querySelector('#home-no-person'))).toBe(
+      'Your sign-in is not linked to a person in Cairn, so no item is yours yet. Ask a Cairn administrator to add your sign-in to your person.',
+    );
+    expect(f.search.asked).toEqual([]);
     TestBed.resetTestingModule();
     const linked = await openHome(['product-owner'], fakes(), 'p-1');
     expect(linked.querySelector('#home-no-person')).toBeNull();
-    expect(text(linked)).toContain('About My items');
+    expect(text(linked)).toContain('billing-app');
   });
 
   it('shows the error of one block and still the others', async () => {
@@ -278,27 +343,28 @@ describe('the Home page', () => {
       'The starred dashboards could not be loaded: the server answered with an error (500).',
       'Data quality could not be loaded: the server answered with an error (503).',
     ]);
-    expect(text(el)).toContain('My items');
+    expect(text(el)).toContain('billing-app');
   });
 
   it('gives an editor the searches first, and no data quality block (U7 adds the Editor blocks)', async () => {
     const el = await openHome(['product-owner']);
-    expect(headings(el)).toEqual(['Starred searches', 'Starred dashboards']);
+    expect(headings(el)).toEqual(['My items', 'Starred searches', 'Starred dashboards']);
   });
 
   it('gives security, data care and an administrator their blocks', async () => {
-    expect(headings(await openHome(['rssi']))).toEqual(['Starred dashboards', 'Starred searches']);
+    expect(headings(await openHome(['rssi']))).toEqual(['Starred dashboards', 'My items', 'Starred searches']);
     TestBed.resetTestingModule();
-    expect(headings(await openHome(['importer']))).toEqual(['Data quality by organization', 'Starred searches', 'Starred dashboards']);
+    expect(headings(await openHome(['importer']))).toEqual(['Data quality by organization', 'My items', 'Starred searches', 'Starred dashboards']);
     TestBed.resetTestingModule();
-    expect(headings(await openHome(['admin']))).toEqual(['Data quality by organization', 'Starred searches', 'Starred dashboards']);
+    expect(headings(await openHome(['admin']))).toEqual(['Data quality by organization', 'My items', 'Starred searches', 'Starred dashboards']);
   });
 
   it('opens with sign-in off too, with the blocks of a reader and no "My items" (nobody signed in)', async () => {
-    const el = await openHome(null, fakes(), null);
+    const f = fakes();
+    const el = await openHome(null, f, null);
     expect(headings(el)).toEqual(['Starred dashboards', 'Data quality by organization', 'Starred searches']);
     expect(el.querySelector('#home-no-person')).toBeNull();
-    expect(el.querySelector('a[href="/saved-searches/my-items"]')).toBeNull();
+    expect(f.search.asked).toEqual([]);
   });
 });
 
@@ -313,6 +379,7 @@ describe('the link "Home"', () => {
         { provide: DashboardsApi, useValue: f.dashboards },
         { provide: SavedQueriesApi, useValue: f.searches },
         { provide: QualityApi, useValue: f.quality },
+        { provide: SearchApi, useValue: f.search },
       ],
     });
     const fixture = TestBed.createComponent(App);

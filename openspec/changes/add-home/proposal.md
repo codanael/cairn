@@ -25,19 +25,20 @@ editor ([ADR 0064](../../../docs/adr/0064-views-by-role.md)).
   `{"contact": "owner", "party": "me"}` is true when the caller's person
   or one of their teams has the role. A caller with no person finds
   nothing (an empty answer). `members` with `me` is refused (422).
-- Migration 0073: the shared search "My items" (owner, business owner,
-  technical owner or support team is `me`), shared with everyone and
-  owned by Cairn, as the dashboard "Overview". Its own file, so it can be
-  left out.
-- UI: the page `/home`, loaded on first use (its own chunk of 9.8 kB). A
+- UI: the page `/home`, loaded on first use (its own chunk of 12.0 kB). A
   person with a role who signs in on the start page lands on Home; a
   sign-in that started on another page goes back there. Sign-in off: the
   item list stays the start page. A link "Home" at the top of the work
   navigation for a person who signed in.
 - Home has the blocks of the profile (`ui/src/app/home-blocks.ts`):
-  starred dashboards ("Overview" when none is starred), starred searches
-  ("My items" first for a person who signed in, and why it finds nothing when the sign-in is linked
-  to no person), data quality by organization (5 rows). Each block is its
+  "My items" for a person who signed in (the search where they or one of
+  their teams is owner, business owner, technical owner or support team,
+  run through the search API: the first 10 items, their number, and a
+  link to the search screen with that query; why it is empty when the
+  sign-in is linked to no person, without a request), starred dashboards
+  ("Overview" when none is starred), starred searches, data quality by
+  organization (5 rows). No saved search is seeded, so the saved searches
+  of each person stay theirs. Each block is its
   own request in a `@defer` block, shows its own error, and says the next
   step when it is empty. The blocks of Security, Editor and Data care come
   with steps U6, U7 and U15; `home-blocks.ts` names their place.

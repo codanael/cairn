@@ -7,6 +7,7 @@ change set of the request, as the cmdb module does (`cairn.cmdb.api.session`). N
 they never go into logs, spans or error messages.
 """
 
+import logging
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
@@ -29,6 +30,7 @@ from cairn.cmdb.api import (
 )
 from cairn.config import AuthMode
 from cairn.party import store
+from cairn.telemetry import LOGGER_NAME
 
 router = APIRouter(tags=["party"])
 # `GET /me` needs a sign-in but no role (the app includes it with `Depends(sign_in)`, not `authenticate`), so it has
@@ -874,6 +876,7 @@ async def team_contacts(team_id: uuid.UUID, request: Request, role: ContactRoleF
 # How long `GET /me` waits for the database. It must answer even when the database does not (the web UI reads it to
 # finish the sign-in): then `person_id` is null.
 _ME_WAIT_SECONDS = 1.0
+_log = logging.getLogger(f"{LOGGER_NAME}.party")
 
 
 class Me(BaseModel):
@@ -904,6 +907,8 @@ async def _my_person(request: Request, who: Identity) -> uuid.UUID | None:
             row = await s.fetch("my person", store.MY_PERSON, {"subject": who.subject})
     except HTTPException as exc:
         if exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
+            # `/me` still answers (the sign-in finishes); the log says why the person is missing.
+            _log.warning("GET /me gives no person: the database did not answer in time")
             return None
         raise
     return _MyPerson.model_validate(row).person_id
