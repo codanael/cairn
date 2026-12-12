@@ -275,10 +275,12 @@ A copy of an item (`cmdb.copy_ci`, migration 0070) is a new item with the
 class, attributes, criticality and product models of the item, a new name
 and the lifecycle Planned. It never takes what must be unique or what
 belongs to the item's own past: identifiers, attributes a uniqueness rule
-covers, claims, software lists, exposures, linked records and history. On
-request it takes the contacts (`party.copy_ci_contacts`) and the
-relationships of chosen types in which the item is the source (both
-directions for a symmetric type), without a place in a rack.
+covers (the caller may give new values), claims, software lists, exposures,
+linked records and history. On request it takes the contacts
+(`party.copy_ci_contacts`, which needs the right to change the copy) and
+the relationships of chosen types in which the item is the source (both
+directions for a symmetric type, each in its own direction), without a
+place in a rack.
 
 ## Sources and runs
 

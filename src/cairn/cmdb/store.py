@@ -325,7 +325,7 @@ BULK_UPDATE = (
 # A copy of an item (migration 0070): what is copied and what is not is the rule of cmdb.copy_ci. Null when the item
 # does not exist or the caller may not read it.
 COPY_CI = """
-select cmdb.copy_ci(%(id)s, %(name)s, %(organization)s::uuid, %(rel_types)s::text[], %(contacts)s)
+select cmdb.copy_ci(%(id)s, %(name)s, %(organization)s::uuid, %(rel_types)s::text[], %(contacts)s, %(attrs)s)
 """
 
 REL_COLUMNS = """

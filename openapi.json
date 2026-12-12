@@ -1964,7 +1964,7 @@
             "type": "string"
           },
           "left_out_attributes": {
-            "description": "The attributes not copied because a uniqueness rule covers them (ADR 0024)",
+            "description": "The attributes not copied because a uniqueness rule covers them (ADR 0024) and no value was given",
             "items": {
               "type": "string"
             },
@@ -2001,6 +2001,14 @@
         "additionalProperties": false,
         "description": "How to copy an item: the name of the copy and what to take with it.",
         "properties": {
+          "attrs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Attribute values for the copy: they replace or add to the copied ones, for example the new value of a required attribute that a uniqueness rule covers; null leaves an attribute out",
+            "title": "Attrs",
+            "type": "object"
+          },
           "contacts": {
             "default": false,
             "description": "Also copy the contacts (not those whose person, team or role is inactive)",
@@ -2028,7 +2036,7 @@
             "title": "Organization Id"
           },
           "relationship_types": {
-            "description": "Also copy the relationships of these types in which the item is the source (both directions for a symmetric type); the copy is their source. Empty: none",
+            "description": "Also copy the relationships of these types in which the item is the source (both directions for a symmetric type); the copy takes the place of the item in each. Empty: none",
             "items": {
               "maxLength": 100,
               "minLength": 1,
@@ -23244,7 +23252,7 @@
     },
     "/cis/{ci_id}/copy": {
       "post": {
-        "description": "Make a new item from an item: same class, attributes, criticality and product models, lifecycle `planned`,\nand, on request, its contacts and the relationships of the chosen types. Not copied: identifiers, attributes a\nuniqueness rule covers, claims of the sources, software lists, exposures, linked records and history. The rights\nare checked as for a normal create; one refusal cancels the whole copy. Without `X-Change-Reason`, the reason is\n\"Copy of item <ci_id>\". A deleted item is 422.",
+        "description": "Make a new item from an item: same class, attributes, criticality and product models, lifecycle `planned`,\nand, on request, its contacts and the relationships of the chosen types. Not copied: identifiers, attributes a\nuniqueness rule covers (unless `attrs` gives them a new value), claims of the sources, software lists, exposures,\nlinked records and history. The rights are checked as for a normal create; one refusal cancels the whole copy.\nWithout `X-Change-Reason`, the reason is \"Copy of item <ci_id>\". A deleted item is 422.",
         "operationId": "copy_ci",
         "parameters": [
           {

@@ -1148,7 +1148,7 @@ export type CiCopy = {
     /**
      * Left Out Attributes
      *
-     * The attributes not copied because a uniqueness rule covers them (ADR 0024)
+     * The attributes not copied because a uniqueness rule covers them (ADR 0024) and no value was given
      */
     left_out_attributes: Array<string>;
     /**
@@ -1174,6 +1174,14 @@ export type CiCopy = {
  */
 export type CiCopyIn = {
     /**
+     * Attrs
+     *
+     * Attribute values for the copy: they replace or add to the copied ones, for example the new value of a required attribute that a uniqueness rule covers; null leaves an attribute out
+     */
+    attrs?: {
+        [key: string]: JsonValue;
+    };
+    /**
      * Contacts
      *
      * Also copy the contacts (not those whose person, team or role is inactive)
@@ -1194,7 +1202,7 @@ export type CiCopyIn = {
     /**
      * Relationship Types
      *
-     * Also copy the relationships of these types in which the item is the source (both directions for a symmetric type); the copy is their source. Empty: none
+     * Also copy the relationships of these types in which the item is the source (both directions for a symmetric type); the copy takes the place of the item in each. Empty: none
      */
     relationship_types?: Array<string>;
 };

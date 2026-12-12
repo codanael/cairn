@@ -151,10 +151,11 @@ def test_ac1_a_copy_takes_the_fields_and_the_chosen_links_not_the_identifiers(es
         assert copy["attrs"] == {"cpu_count": 8}, "the attribute a uniqueness rule covers is left out"
         assert copy["identifiers"] == []
         assert copy["row_version"] == 1
-        # Its own links: where it is, and the symmetric link stored the other way; not what runs on the item.
+        # Its own links: where it is, and the symmetric link, stored in the same direction as the one of the item; not
+        # what runs on the item.
         assert _rels(await api("GET", f"/cis/{answer['id']}/relationships")) == {
             ("located_in", "outgoing", "dc-copy"),
-            ("connected_to", "outgoing", "srv-peer"),
+            ("connected_to", "incoming", "srv-peer"),
         }
         contacts = {(str(as_dict(c["party"])["name"]), str(c["role"]))
                     for c in rows(await api("GET", f"/cis/{answer['id']}/contacts"))}  # fmt: skip
@@ -258,3 +259,81 @@ def test_ac3_a_scoped_caller_copies_only_what_they_may_read_into_what_they_may_w
     assert scalar(url, "select reason from cmdb.change_set cs join cmdb.ci c on true "
                        "join cmdb.ci_history h on h.ci_id = c.id and h.change_set_id = cs.id "
                        "where c.name = 'alpha-app2-copy'") == f"Copy of item {e.alpha_app2}"  # fmt: skip
+
+
+def test_ac1_a_symmetric_link_stored_the_other_way_keeps_its_direction(estate: Estate) -> None:
+    """The rule of a symmetric type may allow one direction only: the copy takes the place of the item, so the rule
+    that allowed the relationship of the item allows the new one."""
+
+    async def scenario(api: Api) -> None:
+        rel_type = {"code": "copy_paired", "forward_label": "is paired with", "reverse_label": "is paired with",
+                    "is_symmetric": True}  # fmt: skip
+        ok(await api("POST", "/metamodel/rel-types", body=rel_type, headers=ACTOR), 201)
+        rule = {"rel_type": "copy_paired", "source_class": "datacenter", "target_class": "server"}
+        ok(await api("POST", "/metamodel/rel-rules", body=rule, headers=ACTOR), 201)
+        srv = await _post(api, "/cis", {"class": "server", "name": "srv-paired", "lifecycle": "active"})
+        await _post(api, "/relationships", {"rel_type": "copy_paired", "source_id": estate.dc, "target_id": srv})
+        body = {"name": "srv-paired-copy", "relationship_types": ["copy_paired"]}
+        answer = ok(await api("POST", f"/cis/{srv}/copy", body=body, headers=ACTOR), 201)
+        assert answer["relationships"] == 1, answer
+        assert _rels(await api("GET", f"/cis/{answer['id']}/relationships")) == {("copy_paired", "incoming", "dc-copy")}
+
+    run(Settings(database_url=estate.url), scenario)
+
+
+def test_ac1_a_required_attribute_that_must_be_unique_takes_the_value_given(estate: Estate) -> None:
+    """Without a value, a copy of an item whose required attribute a uniqueness rule covers is refused as a create
+    without it; with `attrs`, the copy takes the value given, and a taken value is refused."""
+
+    async def scenario(api: Api) -> None:
+        box = {"code": "copy_box", "label": "Copy box", "parent": "ci"}
+        ok(await api("POST", "/metamodel/classes", body=box, headers=ACTOR), 201)
+        tag = {"code": "tag", "label": "Tag", "data_type": "string", "is_required": True}
+        ok(await api("POST", "/metamodel/classes/copy_box/attributes", body=tag, headers=ACTOR), 201)
+        ok(await api("POST", "/uniqueness-rules", body={"class": "copy_box", "attribute": "tag"}, headers=ACTOR), 201)
+        item = await _post(api, "/cis", {"class": "copy_box", "name": "box-1", "lifecycle": "active",
+                                         "attrs": {"tag": "T-1"}})  # fmt: skip
+        reply = await api("POST", f"/cis/{item}/copy", body={"name": "box-none"}, headers=ACTOR)
+        assert reply.status == 422 and "tag" in str(as_dict(reply.body)["detail"]), reply.body
+        taken = {"name": "box-taken", "attrs": {"tag": "t-1 "}}
+        assert (await api("POST", f"/cis/{item}/copy", body=taken, headers=ACTOR)).status == 409
+        body = {"name": "box-2", "attrs": {"tag": "T-2"}}
+        answer = ok(await api("POST", f"/cis/{item}/copy", body=body, headers=ACTOR), 201)
+        assert answer["left_out_attributes"] == []
+        assert ok(await api("GET", f"/cis/{answer['id']}"))["attrs"] == {"tag": "T-2"}
+
+    run(Settings(database_url=estate.url), scenario)
+    for name in ("box-none", "box-taken"):
+        assert _copies(estate.url, name) == 0, name
+
+
+def test_ac3_the_contacts_of_a_copy_need_the_right_to_change_the_copy(postgres: Postgres) -> None:
+    """Adding contacts to the copy is a change of the copy (right `update`): a role that may only create gets a 403,
+    and nothing is written; without the contacts the copy is made."""
+    url = _fresh(postgres, "copy_ci_update")
+    e = build(url)
+
+    async def contacts(api: Api) -> None:
+        await _post(api, f"/cis/{e.alpha_app}/contacts", {"party_id": e.alpha_team, "role": "support_team"})
+
+    run(Settings(database_url=url), contacts)
+    key = TestKey.make("copy-ci-key-2")
+    alma = token(key, "alma", "product-owner")
+    admin = token(key, "ada", "admin")
+
+    async def scenario(api: Api) -> None:
+        matrix = as_dict((await api("GET", "/rights", token=admin)).body)
+        assert isinstance(matrix["rules"], list)
+        rules = [as_dict(r) for r in matrix["rules"]]
+        rules = [r for r in rules if not (r["role"] == "product-owner" and r["action"] == "update")]
+        body = {"rules": rules, "version": matrix["version"]}
+        assert (await api("PUT", "/rights", token=admin, body=body)).status == 200
+        body = {"name": "alpha-with-contacts", "contacts": True}
+        reply = await api("POST", f"/cis/{e.alpha_app}/copy", token=alma, body=body)
+        assert reply.status == 403 and "changing" in str(as_dict(reply.body)["detail"]), reply.body
+        body = {"name": "alpha-without-contacts", "contacts": False}
+        assert ok(await api("POST", f"/cis/{e.alpha_app}/copy", token=alma, body=body), 201)["contacts"] == 0
+
+    run(oidc(url), scenario, FakeIssuer([key]))
+    assert _copies(url, "alpha-with-contacts") == 0
+    assert _copies(url, "alpha-without-contacts") == 1

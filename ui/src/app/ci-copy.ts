@@ -1,13 +1,15 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { Ci, CiRelationship } from './api';
+import { AttributeDefinition, Ci, CiClass, CiRelationship, JsonValue, UniquenessRule } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { CiCopyApi } from './ci-copy-api';
-import { saveErrorText } from './edit';
+import { classUnder } from './ci-detail';
+import { inputTypeFor, parseField, saveErrorText } from './edit';
 import { errorText } from './format';
+import { IdentifierApi } from './identifier-api';
 import { OrganizationChoice, organizationChoices } from './party';
 import { Rights } from './rights';
 
@@ -36,6 +38,17 @@ export function relationshipChoices(rels: CiRelationship[], symmetric: ReadonlyS
     byType.set(r.rel_type, choice);
   }
   return [...byType.values()].sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * The required attributes of item `c` that a uniqueness rule of its class (or of a class above it) covers: the copy
+ * does not take their value, so it needs a new one. In the order of the definitions.
+ */
+export function uniqueRequired(c: Ci, defs: AttributeDefinition[], rules: UniquenessRule[], classes: CiClass[]): AttributeDefinition[] {
+  const parents = new Map(classes.map((k) => [k.code, k.parent]));
+  return defs.filter(
+    (d) => d.is_required && d.code in c.attrs && rules.some((r) => r.attribute === d.code && classUnder(parents, c.class, r.class)),
+  );
 }
 
 /** Copy an item (`/cis/:id/copy`): the copy is made at once, then its edit form opens. */
@@ -97,10 +110,30 @@ export function relationshipChoices(rels: CiRelationship[], symmetric: ReadonlyS
           </div>
         }
 
-        @if (contactCount() > 0 || relChoices().length > 0) {
+        @for (d of uniqueFields(); track d.code) {
+          <div class="field">
+            <label [for]="'copy-attr-' + d.code">{{ d.label }}</label>
+            <input
+              [id]="'copy-attr-' + d.code"
+              #av
+              [type]="inputType(d)"
+              aria-required="true"
+              [value]="attrTexts()[d.code] ?? ''"
+              (input)="setAttr(d.code, av.value)"
+              [attr.aria-invalid]="!!errors()['attr:' + d.code]"
+              [attr.aria-describedby]="'h-copy-attr-' + d.code + (errors()['attr:' + d.code] ? ' e-copy-attr-' + d.code : '')"
+            />
+            <p class="muted hint" [id]="'h-copy-attr-' + d.code">Must be unique: the value of {{ c.name }} is not copied.</p>
+            @if (errors()['attr:' + d.code]; as e) {
+              <p class="field-error" [id]="'e-copy-attr-' + d.code">{{ e }}</p>
+            }
+          </div>
+        }
+
+        @if (mayAddContacts() || relChoices().length > 0) {
           <fieldset class="choices" id="copy-also">
             <legend class="label">Also copy</legend>
-            @if (contactCount() > 0) {
+            @if (mayAddContacts()) {
               <label>
                 <input type="checkbox" id="copy-contacts" #ct [checked]="contacts()" (change)="contacts.set(ct.checked)" />
                 The contacts ({{ contactCount() }})
@@ -138,6 +171,7 @@ export class CiCopy {
   private readonly writer = inject(Author);
   private readonly title = inject(Title);
   private readonly rights = inject(Rights);
+  private readonly identifiers = inject(IdentifierApi);
 
   protected readonly original = signal<Ci | null>(null);
   protected readonly loadError = signal<string | null>(null);
@@ -145,6 +179,16 @@ export class CiCopy {
   protected readonly organization = signal('');
   protected readonly contacts = signal(false);
   protected readonly contactCount = signal(0);
+  /** Adding contacts changes the copy: only with the right to change items of its class. */
+  protected readonly mayAddContacts = computed(() => {
+    const c = this.original();
+    return this.contactCount() > 0 && !!c && this.rights.can('update', c.class);
+  });
+  /** The required attributes that must be unique: the copy needs a new value of each. */
+  protected readonly uniqueFields = signal<AttributeDefinition[]>([]);
+  /** The text of each of those fields, by attribute code. */
+  protected readonly attrTexts = signal<Record<string, string>>({});
+  protected inputType = inputTypeFor;
   protected readonly relChoices = signal<RelChoice[]>([]);
   /** The chosen relationship types. */
   protected readonly types = signal(new Set<string>());
@@ -197,6 +241,10 @@ export class CiCopy {
     });
   }
 
+  protected setAttr(code: string, text: string): void {
+    this.attrTexts.update((t) => ({ ...t, [code]: text }));
+  }
+
   private async load(id: string): Promise<void> {
     this.title.setTitle('Copy a configuration item · Cairn');
     void organizationChoices(this.api).then((choices) => this.allOrgChoices.set(choices));
@@ -223,6 +271,14 @@ export class CiCopy {
       ([rels, symmetric]) => this.relChoices.set(relationshipChoices(rels, symmetric)),
       () => this.relChoices.set([]),
     );
+    // Without them, the copy is refused by the server with a message that names the attribute.
+    const c = this.original();
+    if (c) {
+      Promise.all([this.api.attributes(c.class), this.identifiers.uniquenessRules(), this.api.classes()]).then(
+        ([defs, rules, classes]) => this.uniqueFields.set(uniqueRequired(c, defs, rules, classes)),
+        () => this.uniqueFields.set([]),
+      );
+    }
   }
 
   protected async save(event: Event): Promise<void> {
@@ -240,6 +296,15 @@ export class CiCopy {
     if (this.orgChoices().length > 0 && !this.organization()) {
       errors['organization'] = 'Choose an organization.';
     }
+    const attrs: Record<string, JsonValue> = {};
+    for (const d of this.uniqueFields()) {
+      const parsed = parseField(d, this.attrTexts()[d.code] ?? '');
+      if (!parsed.ok) {
+        errors['attr:' + d.code] = parsed.error;
+      } else if (parsed.value !== null) {
+        attrs[d.code] = parsed.value;
+      }
+    }
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before copying.');
@@ -249,13 +314,15 @@ export class CiCopy {
     const body = {
       name,
       ...(this.organization() ? { organization_id: this.organization() } : {}),
-      contacts: this.contactCount() > 0 && this.contacts(),
+      contacts: this.mayAddContacts() && this.contacts(),
       relationship_types: [...this.types()].filter((t) => offered.has(t)).sort(),
+      ...(Object.keys(attrs).length > 0 ? { attrs } : {}),
     };
     this.writer.remember(this.author());
     this.saving.set(true);
     try {
       const copy = await this.copies.copy(c.id, body, { actor: this.author(), reason: this.reason(), ticket: this.ticket() });
+      // Without the right to change the copy, the guard of the edit form opens the page of the copy.
       await this.router.navigate(['/cis', copy.id, 'edit']);
     } catch (e) {
       const status = e instanceof ApiError ? e.status : null;

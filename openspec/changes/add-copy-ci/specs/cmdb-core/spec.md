@@ -7,12 +7,14 @@
 `POST /cis/{ci_id}/copy` SHALL make, in one statement, a new item with the
 class, attributes, business criticality, product model and operating
 system model of the item, the name given, the lifecycle `planned`, and the
-organization given or else the one of the item. It SHALL NOT copy the
-identifiers, the attributes that a uniqueness rule of the class or of a
-parent class covers, the claims of the sources, the software lists, the
+organization given or else the one of the item, and the attribute values
+given (`attrs`), which replace or add to the copied ones. It SHALL NOT copy
+the identifiers, the attributes that a uniqueness rule of the class or of a
+parent class covers (unless `attrs` gives them a value), the claims of the sources, the software lists, the
 exposures, the linked records, `last_seen_at` or the history. The answer
 SHALL give the id of the copy, the number of contacts and relationships
-copied, and the attributes left out. Every write SHALL be checked by the
+copied, and the attributes left out. In a copied relationship the copy
+SHALL take the place of the item, in the same direction. Every write SHALL be checked by the
 triggers as a normal create; one refusal SHALL cancel the whole copy. The
 reason of the change set SHALL be the one given, else
 `Copy of item <id>`.
@@ -27,7 +29,8 @@ reason of the change set SHALL be the one given, else
   `runs_on`
 - **THEN** the copy has the class, criticality, product model and the
   other attributes, the lifecycle `planned`, no identifier and no FQDN
-  (named in `left_out_attributes`), its own place and symmetric link but
+  (named in `left_out_attributes`), its own place and symmetric link (in
+  the direction of the one of the server) but
   not the virtual machine, the two contacts of active people, and one
   version whose reason is `Copy of item <id>`; the server does not change
 
@@ -38,6 +41,21 @@ reason of the change set SHALL be the one given, else
   `located_in`
 - **THEN** the first copy has no contact and no relationship and the
   reason given; the enclosure copy is in the rack, without a position
+
+#### Scenario: AC1 a required attribute that must be unique
+
+- **WHEN** an item whose required attribute a uniqueness rule covers is
+  copied without a value for it, with the value of the item, and with a
+  new value
+- **THEN** the answers are 422, 409 and 201; the third copy has the new
+  value and nothing is left out
+
+#### Scenario: AC1 a symmetric type allowed in one direction
+
+- **WHEN** a server is the target of a symmetric relationship whose rule
+  allows only a datacenter as the source, and is copied with that type
+- **THEN** the copy is the target of a new relationship from the
+  datacenter
 
 #### Scenario: AC2 errors cancel the whole copy
 
@@ -62,3 +80,9 @@ may write.
   read-only user copies an item
 - **THEN** the answers are 404, 201 with no relationship copied, 403, 422
   and 403, and only the second copy exists
+
+#### Scenario: AC3 contacts need the right to change the copy
+
+- **WHEN** a user who may create but not change items of the class copies
+  an item with its contacts, then without them
+- **THEN** the answers are 403 and 201, and only the second copy exists

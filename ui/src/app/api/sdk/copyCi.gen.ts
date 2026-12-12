@@ -10,9 +10,9 @@ import type { CopyCiData, CopyCiErrors, CopyCiResponses } from '../types.gen';
  *
  * Make a new item from an item: same class, attributes, criticality and product models, lifecycle `planned`,
  * and, on request, its contacts and the relationships of the chosen types. Not copied: identifiers, attributes a
- * uniqueness rule covers, claims of the sources, software lists, exposures, linked records and history. The rights
- * are checked as for a normal create; one refusal cancels the whole copy. Without `X-Change-Reason`, the reason is
- * "Copy of item <ci_id>". A deleted item is 422.
+ * uniqueness rule covers (unless `attrs` gives them a new value), claims of the sources, software lists, exposures,
+ * linked records and history. The rights are checked as for a normal create; one refusal cancels the whole copy.
+ * Without `X-Change-Reason`, the reason is "Copy of item <ci_id>". A deleted item is 422.
  */
 export const copyCi = <ThrowOnError extends boolean = false>(options: Options<CopyCiData, ThrowOnError>): RequestResult<CopyCiResponses, CopyCiErrors, ThrowOnError> => (options.client ?? client).post<CopyCiResponses, CopyCiErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

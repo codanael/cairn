@@ -980,7 +980,12 @@ class CICopyIn(BaseModel):
         default_factory=list,
         max_length=100,
         description="Also copy the relationships of these types in which the item is the source (both directions "
-        "for a symmetric type); the copy is their source. Empty: none",
+        "for a symmetric type); the copy takes the place of the item in each. Empty: none",
+    )
+    attrs: dict[str, JsonValue] = Field(
+        default_factory=dict,
+        description="Attribute values for the copy: they replace or add to the copied ones, for example the new value "
+        "of a required attribute that a uniqueness rule covers; null leaves an attribute out",
     )
 
 
@@ -993,7 +998,7 @@ class CICopy(BaseModel):
     relationships: int = Field(description="The number of relationships copied")
     contacts: int = Field(description="The number of contacts copied")
     left_out_attributes: list[str] = Field(
-        description="The attributes not copied because a uniqueness rule covers them (ADR 0024)"
+        description="The attributes not copied because a uniqueness rule covers them (ADR 0024) and no value was given"
     )
 
 
@@ -1014,9 +1019,9 @@ async def copy_ci(
 ) -> CICopy:
     """Make a new item from an item: same class, attributes, criticality and product models, lifecycle `planned`,
     and, on request, its contacts and the relationships of the chosen types. Not copied: identifiers, attributes a
-    uniqueness rule covers, claims of the sources, software lists, exposures, linked records and history. The rights
-    are checked as for a normal create; one refusal cancels the whole copy. Without `X-Change-Reason`, the reason is
-    "Copy of item <ci_id>". A deleted item is 422."""
+    uniqueness rule covers (unless `attrs` gives them a new value), claims of the sources, software lists, exposures,
+    linked records and history. The rights are checked as for a normal create; one refusal cancels the whole copy.
+    Without `X-Change-Reason`, the reason is "Copy of item <ci_id>". A deleted item is 422."""
     change = _change(request, x_actor, x_reason, x_ticket, x_origin)
     if not change.reason:
         change = replace(change, reason=f"Copy of item {ci_id}")
@@ -1030,6 +1035,7 @@ async def copy_ci(
                 "organization": body.organization_id,
                 "rel_types": list(dict.fromkeys(body.relationship_types)),
                 "contacts": body.contacts,
+                "attrs": store.json_param(body.attrs),
             },
         )
     return CICopy.model_validate(_or_404(row, "CI"))

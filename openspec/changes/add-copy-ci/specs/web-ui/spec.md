@@ -7,9 +7,12 @@
 The item page SHALL show "Copy" to a user who may create items of its
 class, unless the item is deleted. It SHALL open the page "Copy"
 (`/cis/{id}/copy`), loaded on first use, with: what is copied and what is
-not, the name (the name of the item with " (copy)"), the organization,
-"Also copy" with the contacts and each relationship type the copy can take
-(with their numbers, not checked), and the reason (`Copy of <name>`). The
+not, the name (the name of the item with " (copy)"), the organization, a
+field for each required attribute of the item that a uniqueness rule
+covers (empty, required), "Also copy" with the contacts (only for a user
+who may change items of the class) and each relationship type the copy
+can take (with their numbers, not checked), and the reason
+(`Copy of <name>`). The
 button "Copy" SHALL make the copy and open the edit form of the copy. A
 refusal SHALL be shown in words, and the page SHALL stay.
 

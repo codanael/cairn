@@ -1,12 +1,45 @@
+import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { CiCopy as CiCopyResult, CiCopyIn, CiRelationship, Contact } from './api';
+import { AttributeDefinition, CiCopy as CiCopyResult, CiCopyIn, CiRelationship, ClassRights, Contact, Me, UniquenessRule } from './api';
 import { ApiError, Change } from './api.service';
-import { relationshipChoices } from './ci-copy';
+import { Auth, WRITER_ROLES } from './auth';
+import { relationshipChoices, uniqueRequired } from './ci-copy';
 import { CiCopyApi } from './ci-copy-api';
 import { CiDetail } from './ci-detail';
+import { IdentifierApi } from './identifier-api';
 import { FakeApi, ci, providers, settled } from './testing';
+
+/** A signed-in user with the roles given (the rights come from `myRights` of the API). */
+function signedIn(roles: string[]) {
+  const user = signal<Me | null>({ auth_mode: 'oidc', subject: 's-1', preferred_username: 'ana', name: 'Ana', roles });
+  return {
+    mode: signal('oidc'),
+    status: signal('ready'),
+    user,
+    error: signal<string | null>(null),
+    canWrite: computed(() => roles.some((r) => WRITER_ROLES.includes(r))),
+    displayName: computed(() => user()?.name ?? ''),
+    signOut: vi.fn(),
+    signInAgain: vi.fn(),
+  };
+}
+
+/** A user who may create and link servers, but not change them. */
+class CreatorApi extends FakeApi {
+  myRights(): Promise<ClassRights[]> {
+    return Promise.resolve([{ class: 'server', actions: ['create', 'link'] }]);
+  }
+}
+
+function rule(cls: string, attribute: string): UniquenessRule {
+  return { id: 1, class: cls, class_label: cls, attribute, field_label: attribute, scope: 'global' } as UniquenessRule;
+}
+
+function def(code: string, required: boolean): AttributeDefinition {
+  return { code, label: code.toUpperCase(), data_type: 'string', enum_values: null, is_required: required, ref_class: null };
+}
 
 class FakeCopies implements Partial<CiCopyApi> {
   calls: [string, CiCopyIn, Change][] = [];
@@ -42,9 +75,16 @@ function contact(id: string): Contact {
   } as Contact;
 }
 
-async function open(api: FakeApi, copies: FakeCopies, url = '/cis/1/copy') {
+async function open(api: FakeApi, copies: FakeCopies, url = '/cis/1/copy', rules: UniquenessRule[] = [], roles?: string[]) {
   localStorage.clear();
-  TestBed.configureTestingModule({ providers: [...providers(api), { provide: CiCopyApi, useValue: copies }] });
+  TestBed.configureTestingModule({
+    providers: [
+      ...providers(api),
+      { provide: CiCopyApi, useValue: copies },
+      { provide: IdentifierApi, useValue: { uniquenessRules: () => Promise.resolve(rules) } },
+      ...(roles ? [{ provide: Auth, useValue: signedIn(roles) }] : []),
+    ],
+  });
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url);
   await settled(harness.fixture);
@@ -136,5 +176,40 @@ describe('Copy an item', () => {
     await settled(harness.fixture);
     const page = harness.routeNativeElement as HTMLElement;
     expect(page.querySelector('#copy-ci')?.getAttribute('href')).toBe('/cis/1/copy');
+  });
+
+  it('asks for a new value of each required attribute that must be unique', async () => {
+    const api = new FakeApi();
+    api.ci = { ...ci('1', 'web01', 'server', { fqdn: 'web01.example', cpu: '4', tag: 'T-1' }), organization_id: 'o1' };
+    api.attrDefs = [def('fqdn', true), def('cpu', true), def('tag', false)];
+    expect(uniqueRequired(api.ci, api.attrDefs, [rule('host', 'fqdn'), rule('server', 'tag'), rule('application', 'cpu')], api.classList))
+      .toEqual([def('fqdn', true)]);
+    const copies = new FakeCopies();
+    const { harness, el } = await open(api, copies, '/cis/1/copy', [rule('host', 'fqdn'), rule('server', 'tag')]);
+    const field = el.querySelector('#copy-attr-fqdn') as HTMLInputElement;
+    expect(field.value).toBe('');
+    expect(el.querySelector('#copy-attr-tag')).toBeNull();
+    await submit(harness, el);
+    expect(copies.calls.length).toBe(0);
+    expect(el.querySelector('#e-copy-attr-fqdn')?.textContent).toContain('FQDN is required.');
+    field.value = 'web02.example';
+    field.dispatchEvent(new Event('input'));
+    await submit(harness, el);
+    expect(copies.calls[0][1]).toEqual({
+      name: 'web01 (copy)', contacts: false, relationship_types: [], attrs: { fqdn: 'web02.example' },
+    });
+  });
+
+  it('offers the contacts only to who may change the copy, and opens its page when they may not edit it', async () => {
+    const api = new CreatorApi();
+    api.ci = { ...ci('1', 'web01', 'server'), organization_id: 'o1' };
+    api.ciContacts = [contact('k1')];
+    const copies = new FakeCopies();
+    const { harness, el } = await open(api, copies, '/cis/1/copy', [], ['product-owner']);
+    expect(el.querySelector('h1')?.textContent).toBe('Copy web01');
+    expect(el.querySelector('#copy-contacts')).toBeNull();
+    await submit(harness, el);
+    expect(copies.calls[0][1].contacts).toBe(false);
+    expect(TestBed.inject(Router).url).toBe('/cis/copy-1');
   });
 });
