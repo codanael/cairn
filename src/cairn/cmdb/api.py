@@ -3771,6 +3771,9 @@ session = store.session
 
 json_param = store.json_param
 
+json_array_param = store.json_array_param
+"""A JSON array of objects as a query parameter (the widgets of a dashboard)."""
+
 SearchQuery = query_format.SearchQuery
 """A query of the filter engine (ADR 0052): the shape checked here, the rest by the database."""
 

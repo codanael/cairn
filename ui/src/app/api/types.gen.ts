@@ -2139,6 +2139,12 @@ export type Dashboard = {
      */
     description: string | null;
     /**
+     * Favourite
+     *
+     * It has your star
+     */
+    favourite: boolean;
+    /**
      * May Change
      *
      * You may change and delete it (the owner, or an administrator)
@@ -2211,6 +2217,12 @@ export type DashboardData = {
      */
     description: string | null;
     /**
+     * Favourite
+     *
+     * It has your star
+     */
+    favourite: boolean;
+    /**
      * May Change
      *
      * You may change and delete it (the owner, or an administrator)
@@ -2265,6 +2277,52 @@ export type DashboardData = {
 };
 
 /**
+ * DashboardFavourite
+ */
+export type DashboardFavourite = {
+    /**
+     * Favourite
+     *
+     * The dashboard has your star now
+     */
+    favourite: boolean;
+};
+
+/**
+ * DashboardIn
+ *
+ * A new dashboard: its name, its widgets, and who sees it.
+ */
+export type DashboardIn = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * For visibility `organization` only
+     */
+    organization_id?: string | null;
+    /**
+     * Visibility
+     *
+     * private: only you; organization: the people who read `organization_id` (needs a role that may write and write access to it); everyone: every user (needs an administrator)
+     */
+    visibility?: 'private' | 'organization' | 'everyone';
+    /**
+     * Widgets
+     *
+     * At most 12 widgets, in order. Each must run on the data model of today, for you
+     */
+    widgets?: Array<WidgetIn>;
+};
+
+/**
  * DashboardList
  */
 export type DashboardList = {
@@ -2287,6 +2345,69 @@ export type DashboardList = {
 };
 
 /**
+ * DashboardPatch
+ *
+ * The fields to change; the others stay. `widgets` replaces the whole list. `row_version` refuses the change when
+ * the dashboard changed since.
+ */
+export type DashboardPatch = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Organization Id
+     *
+     * With visibility `organization` (given now, or already)
+     */
+    organization_id?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Visibility
+     */
+    visibility?: 'private' | 'organization' | 'everyone' | null;
+    /**
+     * Widgets
+     *
+     * At most 12 widgets, in order. Each must run on the data model of today, for you
+     */
+    widgets?: Array<WidgetIn> | null;
+};
+
+/**
+ * DashboardPreview
+ */
+export type DashboardPreview = {
+    /**
+     * Widgets
+     *
+     * In order, each with its numbers or its problem
+     */
+    widgets: Array<WidgetResult>;
+};
+
+/**
+ * DashboardPreviewIn
+ *
+ * Widgets to compute without saving them.
+ */
+export type DashboardPreviewIn = {
+    /**
+     * Widgets
+     *
+     * At most 12 widgets, in order
+     */
+    widgets: Array<WidgetIn>;
+};
+
+/**
  * DashboardSummary
  */
 export type DashboardSummary = {
@@ -2304,6 +2425,12 @@ export type DashboardSummary = {
      * Description
      */
     description: string | null;
+    /**
+     * Favourite
+     *
+     * It has your star
+     */
+    favourite: boolean;
     /**
      * May Change
      *
@@ -11408,6 +11535,63 @@ export type WidgetGroup = {
 };
 
 /**
+ * WidgetIn
+ *
+ * A widget of a dashboard. `count`: `query` or `saved_query`. `groups`: the same, `group_by`, `top` and `chart`.
+ * `list`: the same and `rows`. `quality`: `category` only. The database checks that it runs, for you.
+ */
+export type WidgetIn = {
+    /**
+     * Category
+     *
+     * Quality: only the rules of it
+     */
+    category?: string | null;
+    /**
+     * Chart
+     *
+     * Groups: bars (default), or a line for a date by month
+     */
+    chart?: 'bars' | 'line' | null;
+    /**
+     * Group By
+     *
+     * Groups: the field of the groups: the class, the organization, a list value, the criticality, a yes or no, the product model or the operating system, or a date (by month)
+     */
+    group_by?: string | null;
+    /**
+     * Kind
+     */
+    kind: 'count' | 'groups' | 'list' | 'quality';
+    /**
+     * A query, as for `POST /search/cis`
+     */
+    query?: SearchQuery | null;
+    /**
+     * Rows
+     *
+     * List: the first rows (default 10)
+     */
+    rows?: number | null;
+    /**
+     * Saved Query
+     *
+     * The code of a saved search you may open
+     */
+    saved_query?: string | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Top
+     *
+     * Groups: at most this many groups (default 10)
+     */
+    top?: number | null;
+};
+
+/**
  * WidgetResult
  */
 export type WidgetResult = {
@@ -14118,6 +14302,12 @@ export type ListDashboardsData = {
     path?: never;
     query?: {
         /**
+         * Favourites
+         *
+         * Only the dashboards with your star, in their order
+         */
+        favourites?: boolean;
+        /**
          * Limit
          */
         limit?: number;
@@ -14158,6 +14348,176 @@ export type ListDashboardsResponses = {
 };
 
 export type ListDashboardsResponse = ListDashboardsResponses[keyof ListDashboardsResponses];
+
+export type CreateDashboardData = {
+    body: DashboardIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/dashboards';
+};
+
+export type CreateDashboardErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the owner or an administrator changes a dashboard; sharing with an organization needs a role that may write and write access to it; sharing with everyone needs an administrator
+     */
+    403: unknown;
+    /**
+     * A name, a widget or an organization that is not valid (the message says which and why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateDashboardResponses = {
+    /**
+     * Successful Response
+     */
+    201: Dashboard;
+};
+
+export type CreateDashboardResponse = CreateDashboardResponses[keyof CreateDashboardResponses];
+
+export type PreviewDashboardData = {
+    body: DashboardPreviewIn;
+    path?: never;
+    query?: never;
+    url: '/dashboards/preview';
+};
+
+export type PreviewDashboardErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Widgets of a shape that is not valid
+     */
+    422: unknown;
+    /**
+     * The widgets take too long: their queries need a class or a condition
+     */
+    503: unknown;
+};
+
+export type PreviewDashboardResponses = {
+    /**
+     * Successful Response
+     */
+    200: DashboardPreview;
+};
+
+export type PreviewDashboardResponse = PreviewDashboardResponses[keyof PreviewDashboardResponses];
+
+export type DeleteDashboardData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the dashboard, e.g. `overview`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/dashboards/{code}';
+};
+
+export type DeleteDashboardErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the owner or an administrator changes a dashboard; sharing with an organization needs a role that may write and write access to it; sharing with everyone needs an administrator
+     */
+    403: unknown;
+    /**
+     * No such dashboard, or one you may not open
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteDashboardError = DeleteDashboardErrors[keyof DeleteDashboardErrors];
+
+export type DeleteDashboardResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteDashboardResponse = DeleteDashboardResponses[keyof DeleteDashboardResponses];
 
 export type GetDashboardData = {
     body?: never;
@@ -14207,6 +14567,82 @@ export type GetDashboardResponses = {
 
 export type GetDashboardResponse = GetDashboardResponses[keyof GetDashboardResponses];
 
+export type UpdateDashboardData = {
+    body: DashboardPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the dashboard, e.g. `overview`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/dashboards/{code}';
+};
+
+export type UpdateDashboardErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the owner or an administrator changes a dashboard; sharing with an organization needs a role that may write and write access to it; sharing with everyone needs an administrator
+     */
+    403: unknown;
+    /**
+     * No such dashboard, or one you may not open
+     */
+    404: unknown;
+    /**
+     * The dashboard changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A name, a widget or an organization that is not valid (the message says which and why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateDashboardResponses = {
+    /**
+     * Successful Response
+     */
+    200: Dashboard;
+};
+
+export type UpdateDashboardResponse = UpdateDashboardResponses[keyof UpdateDashboardResponses];
+
 export type DashboardDataData = {
     body?: never;
     path: {
@@ -14254,6 +14690,154 @@ export type DashboardDataResponses = {
 };
 
 export type DashboardDataResponse = DashboardDataResponses[keyof DashboardDataResponses];
+
+export type RemoveDashboardFavouriteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the dashboard, e.g. `overview`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/dashboards/{code}/favourite';
+};
+
+export type RemoveDashboardFavouriteErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such dashboard, or one you may not open
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveDashboardFavouriteError = RemoveDashboardFavouriteErrors[keyof RemoveDashboardFavouriteErrors];
+
+export type RemoveDashboardFavouriteResponses = {
+    /**
+     * Successful Response
+     */
+    200: DashboardFavourite;
+};
+
+export type RemoveDashboardFavouriteResponse = RemoveDashboardFavouriteResponses[keyof RemoveDashboardFavouriteResponses];
+
+export type AddDashboardFavouriteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the dashboard, e.g. `overview`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/dashboards/{code}/favourite';
+};
+
+export type AddDashboardFavouriteErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such dashboard, or one you may not open
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddDashboardFavouriteError = AddDashboardFavouriteErrors[keyof AddDashboardFavouriteErrors];
+
+export type AddDashboardFavouriteResponses = {
+    /**
+     * Successful Response
+     */
+    200: DashboardFavourite;
+};
+
+export type AddDashboardFavouriteResponse = AddDashboardFavouriteResponses[keyof AddDashboardFavouriteResponses];
 
 export type ListDeletedCisData = {
     body?: never;

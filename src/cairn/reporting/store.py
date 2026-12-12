@@ -1,5 +1,5 @@
-"""SQL access of the reporting module (schema `reporting`, migrations 0060 to 0062 and 0066): one named statement per
-operation.
+"""SQL access of the reporting module (schema `reporting`, migrations 0060 to 0062, 0066 and 0067): one named statement
+per operation.
 
 The logic lives in the database functions. They run as the caller, inside the session of `cairn.cmdb.api.session`, so
 row level security and the rights checks of the triggers apply; they run the engine only through the functions the
@@ -108,11 +108,33 @@ CI_QUALITY = "select reporting.ci_quality_json(%(ci)s::uuid)"
 
 # --- Dashboards (migration 0066, ADR 0059) ---------------------------------------------------------------------------
 
-# `{total, limit, offset, items}`: the dashboards the caller sees, by name.
-DASHBOARDS = "select reporting.dashboards_json(%(me)s, %(limit)s::int, %(offset)s::int)"
+# `{total, limit, offset, items}`: the dashboards the caller sees, the starred ones first, then by name; with
+# `favourites`, the starred ones only (migration 0067).
+DASHBOARDS = "select reporting.dashboards_json(%(me)s, %(favourites)s::boolean, %(limit)s::int, %(offset)s::int)"
 
 # The definition with its widgets; null when the caller may not open it.
 DASHBOARD = "select reporting.dashboard_get(%(code)s, %(me)s)"
 
 # The numbers of every widget, as the caller; null when they may not open it. A widget that fails gives its message.
 DASHBOARD_DATA = "select reporting.dashboard_data_json(%(code)s, %(me)s)"
+
+# --- The dashboard editor (migration 0067) ---------------------------------------------------------------------------
+
+# The new dashboard (its definition); CMD03 for a sharing the caller may not do, CMD01 for a widget that does not run.
+SAVE_DASHBOARD = """
+select reporting.save_dashboard(%(name)s, %(description)s, %(widgets)s::jsonb, %(visibility)s, %(organization)s::uuid,
+                                %(me)s)
+"""
+
+# Null when the caller may not open it; `{"stale": true}` for an old row_version; CMD03 when not the owner or an
+# administrator; CMD01 for a widget that does not run.
+UPDATE_DASHBOARD = "select reporting.update_dashboard(%(code)s, %(me)s, %(changes)s::jsonb, %(row_version)s::int)"
+
+# Null when the caller may not open it; CMD03 when not the owner or an administrator.
+DELETE_DASHBOARD = "select reporting.delete_dashboard(%(code)s, %(me)s)"
+
+# `{widgets}`: the numbers of widgets that are not saved, as the caller. Writes nothing.
+PREVIEW_DASHBOARD = "select reporting.dashboard_preview_json(%(widgets)s::jsonb, %(me)s)"
+
+# Whether the dashboard has the caller's star now; null when they may not open it.
+SET_DASHBOARD_FAVOURITE = "select reporting.set_dashboard_favourite(%(code)s, %(me)s, %(on)s::boolean)"

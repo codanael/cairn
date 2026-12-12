@@ -35,11 +35,13 @@ __all__ = [
     "LOGGED_READ_POST",
     "LOGGED_GET",
     "OWN_SETTINGS",
+    "OWN_DASHBOARDS",
     "Identity",
     "authenticate",
     "is_read_only",
     "is_logged_get",
     "is_own_settings",
+    "is_own_dashboard",
     "keep_in_api_log",
     "kept_in_api_log",
     "reads_only",
@@ -78,6 +80,13 @@ OWN_SETTINGS: dict[str, object] = {_OWN_SETTINGS_KEY: True}
 reads may call it, also the read-only roles. The database checks the owner and the rights of sharing; the log of API
 calls keeps it as any write."""
 
+_OWN_DASHBOARDS_KEY = "x-cairn-own-dashboard"
+OWN_DASHBOARDS: dict[str, object] = {_OWN_DASHBOARDS_KEY: True}
+"""The `openapi_extra` of a call of the dashboard editor (ADR 0059: create, change, delete, star, preview): every role
+that reads may call it, also the read-only roles, as for `OWN_SETTINGS`. A mark of its own, so that each list of
+routes that readers may write stays pinned by its own test. The database checks the owner and the rights of sharing;
+the log of API calls keeps the call as any POST, PUT, PATCH or DELETE."""
+
 
 def _marked(route: object, key: str) -> bool:
     extra = getattr(route, "openapi_extra", None)
@@ -107,6 +116,11 @@ def kept_in_api_log(state: object) -> bool:
 def is_own_settings(route: object) -> bool:
     """True for the route of a write marked with `OWN_SETTINGS`."""
     return _marked(route, _OWN_SETTINGS_KEY)
+
+
+def is_own_dashboard(route: object) -> bool:
+    """True for the route of a call marked with `OWN_DASHBOARDS`."""
+    return _marked(route, _OWN_DASHBOARDS_KEY)
 
 
 def is_read_only(route: object) -> bool:
@@ -260,7 +274,9 @@ async def authenticate(request: Request, who: Annotated[Identity, Depends(sign_i
     if not who.roles:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "you have no role in Cairn")
     route = request.scope.get("route")
-    readers_too = request.method in _READ_METHODS or reads_only(route) or is_own_settings(route)
+    readers_too = (
+        request.method in _READ_METHODS or reads_only(route) or is_own_settings(route) or is_own_dashboard(route)
+    )
     if not readers_too and not who.roles & WRITER_ROLES:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "your roles do not allow changes")
     return who

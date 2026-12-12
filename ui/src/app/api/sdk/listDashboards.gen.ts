@@ -8,8 +8,8 @@ import type { ListDashboardsData, ListDashboardsErrors, ListDashboardsResponses 
 /**
  * List Dashboards
  *
- * Your dashboards and those shared with you, by name. A dashboard with a widget that does not run for you is
- * marked `needs_fix`.
+ * Your dashboards and those shared with you: those with your star first, then by name. A dashboard with a widget
+ * that does not run for you is marked `needs_fix`.
  */
 export const listDashboards = <ThrowOnError extends boolean = false>(options?: Options<ListDashboardsData, ThrowOnError>): RequestResult<ListDashboardsResponses, ListDashboardsErrors, ThrowOnError> => (options?.client ?? client).get<ListDashboardsResponses, ListDashboardsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

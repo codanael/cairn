@@ -27,6 +27,12 @@ definition) and `GET /dashboards/{code}/data` (the numbers of every widget). A d
 queries of the filter engine: one statement computes every widget as the caller, so two people who open the same shared
 dashboard see different numbers, each those of the items they may read. A widget that does not run (it names what the
 data model no longer has) gives its message and `needs_fix`; the others still show.
+
+The dashboard editor (phase 6 step 12): `POST /dashboards`, `PATCH` and `DELETE /dashboards/{code}`, `POST
+/dashboards/preview` (the numbers of widgets that are not saved yet, as the caller; it writes nothing) and `PUT`,
+`DELETE /dashboards/{code}/favourite`. Every role may make private dashboards and stars; the triggers of the database
+check the owner and the rights of sharing (CMD03, 403) and that each widget runs (CMD01, 422). These calls carry the
+mark `OWN_DASHBOARDS`, so the read-only roles pass the role check; they stay in the log of API calls.
 """
 
 import uuid
@@ -37,7 +43,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request, Response, st
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
-from cairn.auth.api import LOGGED_GET, OWN_SETTINGS, identity
+from cairn.auth.api import LOGGED_GET, OWN_DASHBOARDS, OWN_SETTINGS, identity
 from cairn.cmdb.api import (
     EXPORT_MAX_ROWS,
     EXPORT_RESPONSES,
@@ -53,6 +59,7 @@ from cairn.cmdb.api import (
     change_of,
     export_file,
     export_options,
+    json_array_param,
     json_param,
     search_time_limit,
     session,
@@ -897,6 +904,7 @@ class DashboardInfo(BaseModel):
     may_change: bool = Field(description="You may change and delete it (the owner, or an administrator)")
     visibility: Visibility
     organization: SharedWith | None = Field(description="With visibility `organization`: shared with them")
+    favourite: bool = Field(description="It has your star")
     widget_count: int
     row_version: int
     created_at: datetime
@@ -988,12 +996,13 @@ def _dashboard_found(row: object | None) -> object:
 @router.get("/dashboards", operation_id="list_dashboards")
 async def list_dashboards(
     request: Request,
+    favourites: Annotated[bool, Query(description="Only the dashboards with your star, in their order")] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> DashboardList:
-    """Your dashboards and those shared with you, by name. A dashboard with a widget that does not run for you is
-    marked `needs_fix`."""
-    params = {"me": _me(request), "limit": limit, "offset": offset}
+    """Your dashboards and those shared with you: those with your star first, then by name. A dashboard with a widget
+    that does not run for you is marked `needs_fix`."""
+    params = {"me": _me(request), "favourites": favourites, "limit": limit, "offset": offset}
     async with session(request) as s:
         row = await s.fetch("list dashboards", store.DASHBOARDS, params)
     return DashboardList.model_validate(row)
@@ -1023,3 +1032,291 @@ async def dashboard_data(code: DashboardCode, request: Request) -> DashboardData
     async with session(request, time_limit=limit) as s:
         row = await s.fetch("dashboard data", store.DASHBOARD_DATA, {"code": code, "me": _me(request)})
     return DashboardData.model_validate(_dashboard_found(row))
+
+
+# --- Dashboards: the editor (phase 6 step 12, ADR 0059) -------------------------------------------------------------
+
+WidgetKind = Literal["count", "groups", "list", "quality"]
+_DASHBOARD_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {
+        "description": "Only the owner or an administrator changes a dashboard; sharing with an organization needs a "
+        "role that may write and write access to it; sharing with everyone needs an administrator"
+    },
+    404: {"description": _DASHBOARD_NOT_FOUND},
+    422: {"description": "A name, a widget or an organization that is not valid (the message says which and why)"},
+}
+_WIDGETS_DESCRIPTION = "At most 12 widgets, in order. Each must run on the data model of today, for you"
+
+
+class WidgetIn(BaseModel):
+    """A widget of a dashboard. `count`: `query` or `saved_query`. `groups`: the same, `group_by`, `top` and `chart`.
+    `list`: the same and `rows`. `quality`: `category` only. The database checks that it runs, for you."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=200, pattern=_PLAIN_TEXT)
+    kind: WidgetKind
+    query: SearchQuery | None = Field(default=None, description="A query, as for `POST /search/cis`")
+    saved_query: str | None = Field(
+        default=None, max_length=80, pattern=CODE_PATTERN, description="The code of a saved search you may open"
+    )
+    group_by: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description="Groups: the field of the groups: the class, the organization, a list value, the criticality, a "
+        "yes or no, the product model or the operating system, or a date (by month)",
+    )
+    top: int | None = Field(default=None, ge=1, le=20, description="Groups: at most this many groups (default 10)")
+    chart: Literal["bars", "line"] | None = Field(
+        default=None, description="Groups: bars (default), or a line for a date by month"
+    )
+    rows: int | None = Field(default=None, ge=1, le=20, description="List: the first rows (default 10)")
+    category: str | None = Field(
+        default=None, min_length=1, max_length=50, pattern=_PLAIN_TEXT, description="Quality: only the rules of it"
+    )
+
+    _check_texts = field_validator("title", "category")(_texts)
+
+    @model_validator(mode="after")
+    def not_blank(self) -> WidgetIn:
+        if not self.title.strip():
+            raise ValueError("the title of a widget is blank")
+        return self
+
+    def document(self) -> dict[str, object]:
+        out: dict[str, object] = self.model_dump(mode="json", exclude_none=True)
+        out["title"] = self.title.strip()
+        if self.query is not None:
+            out["query"] = self.query.document()
+        return out
+
+
+def _widgets_document(widgets: list[WidgetIn]) -> list[dict[str, object]]:
+    document = [w.document() for w in widgets]
+    if not texts_ok(document):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a text of a widget holds a NUL character")
+    return document
+
+
+class DashboardIn(BaseModel):
+    """A new dashboard: its name, its widgets, and who sees it."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=200, pattern=_PLAIN_TEXT)
+    description: str | None = Field(default=None, max_length=2000)
+    widgets: list[WidgetIn] = Field(default_factory=list, max_length=12, description=_WIDGETS_DESCRIPTION)
+    visibility: Visibility = Field(
+        default="private",
+        description="private: only you; organization: the people who read `organization_id` (needs a role that may "
+        "write and write access to it); everyone: every user (needs an administrator)",
+    )
+    organization_id: uuid.UUID | None = Field(default=None, description="For visibility `organization` only")
+
+    _check_texts = field_validator("name", "description")(_texts)
+
+    @model_validator(mode="after")
+    def organization(self) -> DashboardIn:
+        if (self.visibility == "organization") != (self.organization_id is not None):
+            raise ValueError("give organization_id with visibility organization, and only then")
+        if not self.name.strip():
+            raise ValueError("the name is blank")
+        return self
+
+
+class DashboardPatch(BaseModel):
+    """The fields to change; the others stay. `widgets` replaces the whole list. `row_version` refuses the change when
+    the dashboard changed since."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=200, pattern=_PLAIN_TEXT)
+    description: str | None = Field(default=None, max_length=2000)
+    widgets: list[WidgetIn] | None = Field(default=None, max_length=12, description=_WIDGETS_DESCRIPTION)
+    visibility: Visibility | None = None
+    organization_id: uuid.UUID | None = Field(
+        default=None, description="With visibility `organization` (given now, or already)"
+    )
+    row_version: int | None = Field(default=None, ge=1)
+
+    _check_texts = field_validator("name", "description")(_texts)
+
+    @model_validator(mode="after")
+    def consistent(self) -> DashboardPatch:
+        if self.organization_id is not None and self.visibility not in (None, "organization"):
+            raise ValueError("organization_id goes with visibility organization only")
+        for name in ("name", "widgets", "visibility"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        if self.name is not None and not self.name.strip():
+            raise ValueError("the name is blank")
+        return self
+
+    def changes(self) -> dict[str, object]:
+        out: dict[str, object] = {}
+        for name in ("description", "visibility", "organization_id"):
+            if name in self.model_fields_set:
+                value = getattr(self, name)
+                out[name] = None if value is None else str(value)
+        if self.name is not None:
+            out["name"] = self.name.strip()
+        if self.widgets is not None:
+            out["widgets"] = _widgets_document(self.widgets)
+        return out
+
+
+class DashboardPreviewIn(BaseModel):
+    """Widgets to compute without saving them."""
+
+    model_config = ConfigDict(extra="forbid")
+    widgets: list[WidgetIn] = Field(min_length=1, max_length=12, description="At most 12 widgets, in order")
+
+
+class DashboardPreview(BaseModel):
+    widgets: list[WidgetResult] = Field(description="In order, each with its numbers or its problem")
+
+
+class DashboardFavourite(BaseModel):
+    favourite: bool = Field(description="The dashboard has your star now")
+
+
+@router.post(
+    "/dashboards",
+    operation_id="create_dashboard",
+    status_code=201,
+    responses={k: v for k, v in _DASHBOARD_ERRORS.items() if k != 404},
+    openapi_extra=dict(OWN_DASHBOARDS),
+)
+async def create_dashboard(
+    body: DashboardIn,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Dashboard:
+    """Make a dashboard. The server makes its code from the name (`servers`, then `servers-2`). Every role may make a
+    private dashboard; each widget must run on the data model of today, for you."""
+    params = {
+        "name": body.name.strip(),
+        "description": body.description,
+        "widgets": json_array_param(_widgets_document(body.widgets)),
+        "visibility": body.visibility,
+        "organization": body.organization_id,
+        "me": _me(request),
+    }
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("create dashboard", store.SAVE_DASHBOARD, params)
+    return Dashboard.model_validate(row)
+
+
+@router.post(
+    "/dashboards/preview",
+    operation_id="preview_dashboard",
+    responses={
+        422: {"description": "Widgets of a shape that is not valid"},
+        503: {"description": "The widgets take too long: their queries need a class or a condition"},
+    },
+    openapi_extra=dict(OWN_DASHBOARDS),
+)
+async def preview_dashboard(body: DashboardPreviewIn, request: Request) -> DashboardPreview:
+    """The numbers of widgets that are not saved yet, computed now as you, as `GET /dashboards/{code}/data` gives them:
+    for the editor, before a save. A widget that does not run gives `needs_fix` and its problem. Writes nothing."""
+    params = {"widgets": json_array_param(_widgets_document(body.widgets)), "me": _me(request)}
+    limit = TimeLimit(request.app.state.settings.dashboard_timeout_ms, _DASHBOARD_TOO_SLOW)
+    async with session(request, time_limit=limit) as s:
+        row = await s.fetch("preview dashboard", store.PREVIEW_DASHBOARD, params)
+    return DashboardPreview.model_validate(row)
+
+
+@router.patch(
+    "/dashboards/{code}",
+    operation_id="update_dashboard",
+    responses={**_DASHBOARD_ERRORS, 409: {"description": "The dashboard changed since `row_version`: read it again"}},
+    openapi_extra=dict(OWN_DASHBOARDS),
+)
+async def update_dashboard(
+    code: DashboardCode,
+    body: DashboardPatch,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Dashboard:
+    """Change the name, the description, the widgets or who sees a dashboard. Only its owner or an administrator."""
+    changes = body.changes()
+    if not texts_ok(changes):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a text holds a NUL character")
+    params = {"code": code, "me": _me(request), "changes": json_param(changes), "row_version": body.row_version}
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("update dashboard", store.UPDATE_DASHBOARD, params)
+    if isinstance(row, dict) and row.get("stale") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the dashboard changed since you read it: read it again")
+    return Dashboard.model_validate(_dashboard_found(row))
+
+
+@router.delete(
+    "/dashboards/{code}",
+    operation_id="delete_dashboard",
+    status_code=204,
+    responses={k: v for k, v in _DASHBOARD_ERRORS.items() if k != 422},
+    openapi_extra=dict(OWN_DASHBOARDS),
+)
+async def delete_dashboard(
+    code: DashboardCode,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Delete a dashboard, and the stars people gave it. Only its owner or an administrator."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _dashboard_found(await s.fetch("delete dashboard", store.DELETE_DASHBOARD, {"code": code, "me": _me(request)}))
+    return Response(status_code=204)
+
+
+async def _dashboard_star(
+    request: Request, code: str, on: bool, change_headers: tuple[str | None, ...]
+) -> DashboardFavourite:
+    actor, reason, ticket, origin = change_headers
+    params = {"code": code, "me": _me(request), "on": on}
+    async with session(request, change_of(request, actor, reason, ticket, origin)) as s:
+        row = await s.fetch("set dashboard favourite", store.SET_DASHBOARD_FAVOURITE, params)
+    return DashboardFavourite(favourite=bool(_dashboard_found(row)))
+
+
+@router.put(
+    "/dashboards/{code}/favourite",
+    operation_id="add_dashboard_favourite",
+    responses={404: {"description": _DASHBOARD_NOT_FOUND}},
+    openapi_extra=dict(OWN_DASHBOARDS),
+)
+async def add_dashboard_favourite(
+    code: DashboardCode,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> DashboardFavourite:
+    """Star a dashboard (yours or one shared with you): it shows first in the list, and under "My dashboards" on the
+    list of items."""
+    return await _dashboard_star(request, code, True, (x_actor, x_reason, x_ticket, x_origin))
+
+
+@router.delete(
+    "/dashboards/{code}/favourite",
+    operation_id="remove_dashboard_favourite",
+    responses={404: {"description": _DASHBOARD_NOT_FOUND}},
+    openapi_extra=dict(OWN_DASHBOARDS),
+)
+async def remove_dashboard_favourite(
+    code: DashboardCode,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> DashboardFavourite:
+    """Remove your star from a dashboard."""
+    return await _dashboard_star(request, code, False, (x_actor, x_reason, x_ticket, x_origin))
