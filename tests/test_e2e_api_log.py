@@ -99,6 +99,8 @@ def test_e2e_an_admin_sees_their_change_and_a_refused_call(page: Page, base_url:
     assert _post_without_token(base_url, "/relationships") == 401
     _wait_for_log(demo_database, "route = '/relationships' and status = 401")
 
+    # (UX plan U3: set-up pages in the Administration area)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Administration", exact=True).click()
     page.get_by_role("navigation", name="Main").get_by_role("link", name="API log").click()
     expect(page.get_by_role("heading", level=1, name="API log")).to_be_visible()
     calls = page.get_by_role("table", name="Calls, newest first")

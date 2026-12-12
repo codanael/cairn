@@ -1,15 +1,23 @@
-import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AREA_GROUPS, AREA_ROUTE, AreaGroup, AreaItem, areaItemAt, areaLinks, hasArea, pathOf } from '../admin-items';
 import { Auth } from '../auth';
-import { NAV_GROUPS, NavGroup, NavItem, currentItem, navLinks } from '../nav-items';
+import { NAV_GROUPS, NavGroup, NavItem, currentItem, isCurrent, workLinks } from '../nav-items';
 import { profilesOf } from '../profile';
 import { Icon } from './icon';
 import { chevronDown } from './icons/chevron-down';
+import { chevronLeft } from './icons/chevron-left';
+import { chevronRight } from './icons/chevron-right';
 import { Prefs } from './prefs';
 
 interface Shown {
   readonly group: NavGroup | null;
   readonly items: readonly NavItem[];
+}
+
+interface AreaShown {
+  readonly group: AreaGroup;
+  readonly items: readonly AreaItem[];
 }
 
 /**
@@ -20,6 +28,13 @@ interface Shown {
  * The links are those of the person's profile (ADR 0064); the switch "All pages" at the bottom shows all of them
  * (kept by Prefs, only when the person uses it). The link of the page shown is always there. With sign-in off the
  * profile is "Everything": all links and no switch, as before.
+ *
+ * The Administration area (UX plan step U3, `admin-items.ts`) is a second navigation: "Back to Cairn", the link of
+ * its index page, then the set-up pages in groups. The link "Administration" at the bottom of the work navigation
+ * opens it, for the profiles that have it (Administrator, Data care, Everything) and with "All pages". The area
+ * navigation shows on its index page; on a set-up page when the work navigation has no link for it (the short
+ * navigation of an administrator or of Data care); and on any page of the area reached from the area. Elsewhere,
+ * the work navigation shows, as before.
  *
  * `<nav appSideNav class="c-sidenav" aria-label="Main" [url]="url()"></nav>`
  */
@@ -39,6 +54,28 @@ interface Shown {
       </svg>
       Cairn
     </a>
+    @if (inArea()) {
+      <div class="c-sidenav__body">
+        <a class="c-sidenav__back" routerLink="/" (click)="switching()"><app-icon [icon]="back" size="sm" />Back to Cairn</a>
+        <ul class="c-nav__list">
+          <li>
+            <a class="c-nav__link" routerLink="/administration" [attr.aria-current]="onIndex() ? 'page' : null">Administration</a>
+          </li>
+        </ul>
+        @for (g of areaShown(); track g.group; let i = $index) {
+          <div class="c-nav__group">
+            <span class="c-nav__group-label" [id]="'c-area-' + i">{{ g.group }}</span>
+            <ul class="c-nav__list" [attr.aria-labelledby]="'c-area-' + i">
+              @for (item of g.items; track item.route) {
+                <li>
+                  <a class="c-nav__link" [routerLink]="'/' + item.route" [attr.aria-current]="item === areaCurrent() ? 'page' : null">{{ item.label }}</a>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+    } @else {
     <div class="c-sidenav__body">
       @for (g of shown(); track g.group; let i = $index) {
         <div class="c-nav__group">
@@ -57,12 +94,18 @@ interface Shown {
         </div>
       }
     </div>
-    @if (tailored()) {
+    @if (areaLink() || tailored()) {
       <div class="c-sidenav__foot">
+        @if (areaLink()) {
+          <a class="c-sidenav__admin" routerLink="/administration" (click)="switching()">Administration<app-icon [icon]="forward" size="sm" /></a>
+        }
+        @if (tailored()) {
         <button type="button" role="switch" class="c-switch-row" [attr.aria-checked]="prefs.allPages()" (click)="prefs.setAllPages(!prefs.allPages())">
           <span class="c-switch" aria-hidden="true"></span>All pages<span class="c-switch__state" aria-hidden="true">{{ prefs.allPages() ? 'On' : 'Off' }}</span>
         </button>
+        }
       </div>
+    }
     }
   `,
   styles: `
@@ -72,7 +115,9 @@ interface Shown {
     .c-sidenav__brand:focus-visible { outline-offset: calc(-2 * var(--stroke-2)); }
     .c-sidenav__mark { width: 22px; height: 22px; fill: var(--accent); }
     .c-sidenav__body { flex: 1; overflow-y: auto; padding: var(--space-2) var(--space-2) var(--space-4); }
-    .c-sidenav__foot { flex: none; padding: var(--space-2) var(--space-4); border-top: var(--stroke-1) solid var(--border); }
+    .c-sidenav__foot { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-2) var(--space-4); border-top: var(--stroke-1) solid var(--border); }
+    .c-sidenav__admin, .c-sidenav__back { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--control-sm); color: var(--text); }
+    .c-sidenav__back { margin: 0 var(--space-2) var(--space-2); }
     .c-switch-row, .c-switch-row:hover { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-sm); padding: 0; background: none; border: 0; color: var(--text); }
     .c-switch { position: relative; flex: none; width: 32px; height: 18px; border: var(--stroke-1) solid var(--border-control); border-radius: var(--radius-full); background: var(--bg-hover); }
     .c-switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: var(--radius-full); background: var(--border-control-hover); transition: transform var(--duration-base) var(--ease-standard); }
@@ -80,7 +125,7 @@ interface Shown {
     [aria-checked='true'] > .c-switch::before { transform: translateX(14px); background: var(--text-on-accent); }
     .c-switch__state { font-size: 13px; color: var(--text-muted); min-width: 3ch; }
     .c-nav__group + .c-nav__group { margin-top: var(--space-3); }
-    .c-nav__group-toggle, .c-nav__group-toggle:hover { display: flex; align-items: center; gap: var(--space-1); width: 100%; height: 28px; padding: 0 var(--space-2); background: none; border: 0; border-radius: var(--radius-md); color: var(--text-muted); font-size: 12px; font-weight: 600; text-align: left; }
+    .c-nav__group-toggle, .c-nav__group-toggle:hover, .c-nav__group-label { display: flex; align-items: center; gap: var(--space-1); width: 100%; height: 28px; padding: 0 var(--space-2); background: none; border: 0; border-radius: var(--radius-md); color: var(--text-muted); font-size: 12px; font-weight: 600; text-align: left; }
     .c-nav__group-toggle:hover { color: var(--text-strong); }
     .c-nav__group-toggle .c-icon { transition: transform var(--duration-base) var(--ease-standard); }
     .c-nav__group-toggle[aria-expanded='false'] .c-icon { transform: rotate(-90deg); }
@@ -100,8 +145,11 @@ export class SideNav {
   readonly url = input('/');
 
   private readonly auth = inject(Auth);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly prefs = inject(Prefs);
   protected readonly chevron = chevronDown;
+  protected readonly back = chevronLeft;
+  protected readonly forward = chevronRight;
   /** A group the person closed while it held the current page: closed until the next page. */
   private readonly shutHere = signal<{ group: NavGroup; url: string } | null>(null);
 
@@ -111,12 +159,64 @@ export class SideNav {
   /** The navigation follows a profile, so the switch "All pages" is there. */
   protected readonly tailored = computed(() => !this.profiles().includes('everything'));
 
+  /** The link "Administration" is at the bottom of the work navigation. */
+  protected readonly areaLink = computed(() => hasArea(this.profiles()) || this.prefs.allPages());
+
+  private readonly areaItems = computed(() => areaLinks(this.auth, this.profiles(), this.prefs.allPages()));
+  private readonly path = computed(() => pathOf(this.url()));
+  protected readonly onIndex = computed(() => this.path() === AREA_ROUTE);
+  protected readonly areaCurrent = computed(() => areaItemAt(this.path(), this.areaItems()));
+
+  /** The area navigation shows (see the class comment). It stays while the person goes from page to page of the area. */
+  protected readonly inArea = linkedSignal<{ path: string; item: AreaItem | undefined; work: boolean }, boolean>({
+    source: () => {
+      const path = this.path();
+      const profiles = this.profiles();
+      // The work navigation of this person has a link for this page (without counting the page shown).
+      const work = !hasArea(profiles) || workLinks(this.auth, profiles, this.prefs.allPages()).some((i) => isCurrent(i, path));
+      return { path, item: this.areaCurrent(), work };
+    },
+    computation: ({ path, item, work }, previous) => path === AREA_ROUTE || (item !== undefined && (previous?.value === true || !work)),
+  });
+
+  protected readonly areaShown = computed<readonly AreaShown[]>(() =>
+    AREA_GROUPS.map((group) => ({ group, items: this.areaItems().filter((i) => i.group === group) })).filter((g) => g.items.length > 0),
+  );
+
   protected readonly shown = computed<readonly Shown[]>(() => {
-    const visible = navLinks(this.auth, this.profiles(), this.prefs.allPages(), this.current());
+    const visible = workLinks(this.auth, this.profiles(), this.prefs.allPages(), this.current());
     return [null, ...NAV_GROUPS]
       .map((group) => ({ group, items: visible.filter((i) => i.group === group) }))
       .filter((g) => g.items.length > 0);
   });
+
+  /** "Administration" or "Back to Cairn" was followed: the link that had the focus goes away with its navigation. */
+  private refocus = false;
+
+  constructor() {
+    // The other navigation replaced the one whose link had the focus, so the focus fell to the body: put it on the
+    // current link of the new navigation, so the keyboard and a screen reader go on from there (WCAG 2.4.3).
+    effect(() => {
+      this.inArea();
+      if (!this.refocus) {
+        return;
+      }
+      this.refocus = false;
+      // Once the new navigation is drawn.
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected) {
+          return;
+        }
+        const nav = this.host.nativeElement;
+        (nav.querySelector<HTMLElement>('.c-sidenav__body a[aria-current=page]') ?? nav.querySelector<HTMLElement>('.c-sidenav__body a'))?.focus();
+      });
+    });
+  }
+
+  protected switching(): void {
+    this.refocus = true;
+  }
 
   protected isOpen(group: NavGroup): boolean {
     if (group === this.current()?.group) {

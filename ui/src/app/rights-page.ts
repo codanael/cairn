@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Right, RightChange, RightsMatrix } from './api';
 import { ApiError } from './api.service';
 import { AccessApi } from './access-api';
@@ -46,7 +47,7 @@ export function changeText(change: RightChange): string {
 /** The rights of every role on every class (`/rights`). Administrators change them here; others read them. */
 @Component({
   selector: 'app-rights-page',
-  imports: [DatePipe, ChangeFields, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
+  imports: [DatePipe, ChangeFields, FormActions, Loading, Message, PageHeader, RouterLink, Section, Table, TableScroll],
   host: { class: 'c-page--detail' },
   styles: `
     .c-rights { width: auto; min-width: min(100%, 640px); }
@@ -62,7 +63,10 @@ export function changeText(change: RightChange): string {
   template: `
     <header appPageHeader heading="Rights">
       <ng-container ngProjectAs="[pageMeta]">
-        <span>What each role may do on the items of each class. A right set on a class also counts for the classes under it, unless they have their own.</span>
+        <span>
+          What each role may do on the items of each class. A right set on a class also counts for the classes under it, unless they have their own.
+          Who may change the items of which organization is set on the <a routerLink="/access">Access by organization</a> page.
+        </span>
       </ng-container>
     </header>
     @if (failure(); as message) {

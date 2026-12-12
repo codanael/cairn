@@ -1,4 +1,5 @@
 import { Auth } from './auth';
+import { AREA_ROUTE, hasArea, isSetUpRoute } from './admin-items';
 import { mayReadApiLog } from './api-log-access';
 import { Profile } from './profile';
 
@@ -36,7 +37,7 @@ const AD: Profile = 'administrator';
 
 // Until later steps of the UX plan: "Search" goes with "Configuration items" (one Items page later, U9); "Records to
 // review", "Records to link" and "Duplicates" stand for the "To do" page of Data care (U15). Set-up pages (the
-// Administration area of U3) are only in the short navigation of an administrator.
+// Administration area of U3) are in the profile of an administrator, who finds them in that area (`workLinks`).
 export const NAV_ITEMS: readonly NavItem[] = [
   // The item page, the bulk pages and the deleted items are reached from the list: the list is current there.
   // "Deleted items" stays a link of the list (its tests find it there), so it is not a navigation link.
@@ -89,8 +90,29 @@ export function navLinks(
   );
 }
 
-/** Routes that no navigation link stands for: the sign-in pages and "Page not found". */
-export const NOT_IN_NAV: readonly string[] = ['signed-in', 'signed-out', '**'];
+/**
+ * The links of the work navigation: those of `navLinks`, but a person who has the Administration area (UX plan
+ * step U3, `admin-items.ts`) finds the set-up pages there, not here, as long as the navigation follows their profile.
+ * With "Everything" or "All pages" the work navigation is the full one of today.
+ */
+export function workLinks(
+  auth: Pick<Auth, 'mode' | 'user' | 'canWrite'>,
+  profiles: readonly Profile[],
+  allPages: boolean,
+  current?: NavItem,
+): readonly NavItem[] {
+  const links = navLinks(auth, profiles, allPages, current);
+  if (allPages || profiles.includes('everything') || !hasArea(profiles)) {
+    return links;
+  }
+  return links.filter((i) => i === current || !isSetUpRoute(i.route));
+}
+
+/**
+ * Routes that no link of the work navigation stands for: the sign-in pages, "Page not found", and the index page of
+ * the Administration area (the link "Administration" at the bottom of the navigation opens it).
+ */
+export const NOT_IN_NAV: readonly string[] = ['signed-in', 'signed-out', '**', AREA_ROUTE];
 
 function under(path: string, route: string): boolean {
   return path === route || path.startsWith(route + '/');

@@ -131,7 +131,9 @@ def test_e2e_an_overseer_chooses_among_the_units_they_oversee(page: Page, base_u
 def test_e2e_an_admin_sees_the_overseers_and_changes_a_grant(page: Page, base_url: str, demo_database: str) -> None:
     sign_in_as(page, base_url, "ada")
     expect(page.get_by_role("banner")).to_contain_text("Ada Admin")
-    page.get_by_role("link", name="Access", exact=True).click()
+    # (UX plan U3: set-up pages in the Administration area)
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Administration", exact=True).click()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Access by organization").click()
     expect(page.get_by_role("heading", level=1, name="Access by organization")).to_be_visible()
     expect(page.get_by_text(re.compile(r"^On: people change only the items"))).to_be_visible()
     overseers = page.get_by_role("table", name="Overseers")

@@ -49,7 +49,7 @@ export type { Level, Overseer };
         <span>
           Who may change the items of which organization. Access to an organization also counts for the organizations under it. Read access lets
           people link their items to the items of that organization. What each role may do on each class is set on the
-          <a routerLink="/rights">Rights</a> page; a change needs both.
+          <a routerLink="/rights">Rights by role</a> page; a change needs both.
         </span>
       </ng-container>
     </header>

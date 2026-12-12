@@ -72,7 +72,10 @@ Do not change its words here. To change a rule for Cairn, add it to
   is "Everything" (all links, as before). A person with several roles gets
   the links of each. Every navigation link says which profiles see it; the
   switch "All pages" shows all links, and the link of the page shown is
-  always there.
+  always there. Set-up pages live in the Administration area, a second
+  navigation opened from the link "Administration" at the bottom of the
+  work navigation (`ui/src/app/admin-items.ts`,
+  `docs/design-system/layout.md`).
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never
   finds two of them. No shell label or `aria-label` contains: Name, Class,
