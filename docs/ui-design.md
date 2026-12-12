@@ -23,10 +23,19 @@ Do not change its words here. To change a rule for Cairn, add it to
   (`ui/src/tokens.css`, built from `docs/design-system/tokens.json` by
   `docs/design-system/handoff/build-tokens-css.py`; never edit it by hand).
   No literal colour in `ui/src/app/ui/`: use `var(--…)`.
-- The dark theme is only `data-theme="dark"` on `<html>`. "System" sets
-  the attribute from the operating system (matchMedia); `tokens.css` has no
-  `prefers-color-scheme` copy. Until every page is moved to the design
-  system, `index.html` forces `data-theme="light"`.
+- The dark theme is only `data-theme="dark"` on `<html>`. The shell
+  (`app.ts`) sets the attribute from the theme of the Display menu: Light
+  (the default), Dark, or System, which follows the operating system
+  (matchMedia); `tokens.css` has no `prefers-color-scheme` copy. A printed
+  page is always light. Every page was checked in dark (step 9 of the UI
+  rework), so `index.html` no longer forces light. A new page must read
+  well in both themes: colours only from tokens, no literal colour
+  anywhere in `ui/src/app/` (`tests/test_ui_design_system_final.py`).
+- The old variable names (`--ink`, `--muted`, `--line`, `--link`,
+  `--error`, `--soft`) are not used any more: use the tokens
+  (`--text`, `--text-muted`, `--border`, `--text-link`, `--error-text`,
+  `--bg-sunken`). `styles.css` still defines them only because an older
+  test asks for them.
 - Class names: blocks `c-<block>`, parts `c-<block>__<part>`, variants
   `c-<block>--<variant>`, utilities `u-*`. States are native attributes or
   ARIA (`disabled`, `aria-current`, `aria-expanded`…), not classes.
@@ -40,8 +49,20 @@ Do not change its words here. To change a rule for Cairn, add it to
   column headers. An icon never replaces a word, except in the icon
   buttons the design system lists (they have an `aria-label`).
 - The shell writes nothing to the browser storage by itself. Only a choice
-  the person makes (theme, density, a closed navigation group) is kept, by
-  `ui/src/app/ui/prefs.ts`, and only when they change it.
+  the person makes (theme, row height, the "/" key, a closed navigation
+  group) is kept, by `ui/src/app/ui/prefs.ts`, and only when they change it.
+- The top bar has, from left to right: "Navigation", "Find an item", then
+  a toolbar with "Past date" (a calendar icon), "Display", the person's
+  name and roles, and "Sign out". The toolbar is one stop of the Tab key
+  (it reaches "Sign out" first); Left, Right, Home and End move between its
+  buttons. "Find an item" suggests items by name (`ui/combobox.ts`, a
+  combobox with a listbox, loaded on the first click or key in the field);
+  Enter without a chosen suggestion opens the item list searched
+  everywhere. "Past date" opens Search at the end of the chosen day.
+  "Display" holds the theme, the row height of tables and the "/" key.
+  The "/" key puts the focus on "Find an item" only when the person turns
+  it on in "Display" (off by default, WCAG 2.1.4): a key of one character
+  must not move the focus by surprise.
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never
   finds two of them. No shell label or `aria-label` contains: Name, Class,
@@ -135,8 +156,9 @@ Do not change its words here. To change a rule for Cairn, add it to
   share one entry file (like `party-pages.ts`). Keep the first download
   under 500 kB (`npm run build` shows "Initial total"; the owner raised the
   aim from 450 kB on 2026-12-12 for the UI rework), and
-  `ui/src/styles.css` under 24 kB once the old rules are gone (under
-  32 kB until then). While a page
+  `ui/src/styles.css` under 24 kB. Parts of the shell that are not needed
+  at once (the suggestions, the panels of the top bar) load in `@defer`
+  blocks. While a page
   downloads, the shell (`app.ts`) hides the page being left and shows
   "Loading the page…", so no click or typing goes to a page that is closing.
 - Keep the first download small. The build does not split a file between

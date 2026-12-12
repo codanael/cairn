@@ -2,7 +2,8 @@
    only: nothing is loaded from outside. */
 @import './tokens.css';
 
-/* The old names, kept until the last page moves to the design system (ADR 0061). */
+/* The old names. No page or style uses them any more (tests/test_ui_design_system_final.py); they stay defined only
+   because the step 1 check tests/test_ui_design_system.py (ac2) asks for them, and tests are never edited. */
 :root {
   --ink: var(--text);
   --muted: var(--text-muted);
@@ -87,14 +88,14 @@ table.rack td[rowspan] { vertical-align: middle; }
 th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: var(--stroke-1) solid var(--border-subtle); vertical-align: top; }
 thead th { background: var(--bg-sunken); color: var(--text-muted); font-size: 13px; font-weight: 600; border-bottom-color: var(--border); }
 tbody th { font-weight: 600; }
-.muted { color: var(--muted); }
-.count { color: var(--muted); margin: 0.5rem 0; }
+.muted { color: var(--text-muted); }
+.count { color: var(--text-muted); margin: 0.5rem 0; }
 .message { padding: var(--space-2) var(--space-3); background: var(--info-bg); border: var(--stroke-1) solid var(--info-border); border-radius: var(--radius-md); }
 .message.error { background: var(--error-bg); border-color: var(--error-border); color: var(--error-text); }
 .paging { display: flex; gap: 1.5rem; margin-top: 1rem; }
-.paging .disabled { color: var(--muted); }
+.paging .disabled { color: var(--text-muted); }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1.25rem; margin: 0.5rem 0; }
-.facts dt { font-weight: 600; color: var(--muted); }
+.facts dt { font-weight: 600; color: var(--text-muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .group { margin: 0.75rem 0; }
 .group ul { margin: 0; padding-left: 1.25rem; }
@@ -123,7 +124,7 @@ button.link, button.link:hover { border: none; background: none; padding: 0 0.25
 .field-error { color: var(--error-text); margin: 0; font-size: 13px; }
 /* Also on hover: the error stays visible. */
 [aria-invalid='true'], [aria-invalid='true']:hover { border-color: var(--error-fill); }
-.confirm { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 0.5rem 0 0.75rem; margin-bottom: 1rem; }
+.confirm { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 0.5rem 0 0.75rem; margin-bottom: 1rem; }
 .confirm h2 { border: none; margin-top: 0.5rem; }
 .choices { border: none; padding: 0; margin: 0 0 0.9rem; display: flex; flex-direction: column; gap: 0.3rem; }
 .choices input { min-width: 0; }
@@ -136,8 +137,8 @@ button.link, button.link:hover { border: none; background: none; padding: 0 0.25
 /* Markdown values: quiet, in the flow of the facts. */
 .markdown { display: block; }
 .markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown blockquote { margin: 0 0 0.4rem; }
-.markdown blockquote { padding-left: 0.75rem; border-left: 3px solid var(--line); color: var(--muted); }
-.markdown pre { background: var(--soft); padding: 0.4rem 0.6rem; overflow-x: auto; }
+.markdown blockquote { padding-left: 0.75rem; border-left: 3px solid var(--border); color: var(--text-muted); }
+.markdown pre { background: var(--bg-sunken); padding: 0.4rem 0.6rem; overflow-x: auto; }
 
 /* Impact and dependencies: the choice of view, the list, and the graph. */
 .views { display: flex; gap: 1.25rem; margin: 0.25rem 0 0.75rem; }
@@ -145,7 +146,7 @@ button.link, button.link:hover { border: none; background: none; padding: 0 0.25
 button.sort, button.sort:hover { font-size: inherit; font-weight: inherit; padding: 0; border: none; background: none; color: inherit; }
 th[aria-sort=ascending] button.sort::after { content: ' ▲'; font-size: 0.75em; }
 th[aria-sort=descending] button.sort::after { content: ' ▼'; font-size: 0.75em; }
-.hidden-count { color: var(--muted); }
+.hidden-count { color: var(--text-muted); }
 .graph { margin: 0.5rem 0 1rem; }
 .graph-canvas { display: block; width: 100%; height: 28rem; border: var(--stroke-1) solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); cursor: grab; touch-action: none; }
 .graph-canvas .edge { fill: none; stroke: var(--graph-edge); stroke-width: 1.2; }

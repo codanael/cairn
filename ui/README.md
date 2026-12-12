@@ -15,6 +15,12 @@ npm run api:generate # regenerate src/app/api from ../openapi.json
 npm start            # dev server on http://localhost:4200/ui/, API proxied to localhost:8080
 ```
 
+The design rules are in [docs/ui-design.md](../docs/ui-design.md) and the
+design system in [docs/design-system/](../docs/design-system/README.md).
+Shared parts live in `src/app/ui/` (the shell: `side-nav.ts`, `top-bar.ts`;
+the display choices of the person: `prefs.ts`). Light and dark themes come
+from the tokens; the person picks one in "Display" in the top bar.
+
 After changing `package.json` or `package-lock.json`, copy them for the check
 image: `cp package.json ../ci/ui-package.json` and
 `cp package-lock.json ../ci/ui-package-lock.json`.

@@ -5,6 +5,12 @@ export type Theme = 'light' | 'dark' | 'system';
 /** Table rows of 32 px (compact, the default) or 40 px. */
 export type Density = 'compact' | 'comfortable';
 
+/**
+ * The theme choice of the Display menu. Dark is offered only once every page reads well in it (docs/ui-design.md,
+ * "Dark theme"); until then the page stays light.
+ */
+export const THEME_CHOICE = true;
+
 /** The localStorage key of the display choices of this browser. */
 export const PREFS_KEY = 'cairn.prefs';
 
@@ -15,6 +21,9 @@ interface Saved {
   theme: Theme;
   density: Density;
   closedGroups: readonly string[];
+  /** The "/" key puts the focus on "Find an item". Off by default: a key of one character must not move the focus
+   * unless the person asked for it (WCAG 2.1.4). Written only once the person turned it on. */
+  slashKey?: boolean;
 }
 
 const DEFAULTS: Saved = { theme: 'light', density: 'compact', closedGroups: [] };
@@ -30,11 +39,14 @@ export class Prefs {
   private readonly themeValue = signal<Theme>(this.saved.theme);
   private readonly densityValue = signal<Density>(this.saved.density);
   private readonly closedValue = signal<readonly string[]>(this.saved.closedGroups);
+  private readonly slashValue = signal(this.saved.slashKey === true);
 
   readonly theme = this.themeValue.asReadonly();
   readonly density = this.densityValue.asReadonly();
   /** The navigation groups the person closed (all groups are open by default). */
   readonly closedGroups = this.closedValue.asReadonly();
+  /** The "/" key goes to "Find an item" (a choice of the Display menu). */
+  readonly slashKey = this.slashValue.asReadonly();
 
   setTheme(theme: Theme): void {
     if (theme !== this.themeValue()) {
@@ -46,6 +58,13 @@ export class Prefs {
   setDensity(density: Density): void {
     if (density !== this.densityValue()) {
       this.densityValue.set(density);
+      this.write();
+    }
+  }
+
+  setSlashKey(on: boolean): void {
+    if (on !== this.slashValue()) {
+      this.slashValue.set(on);
       this.write();
     }
   }
@@ -65,6 +84,9 @@ export class Prefs {
 
   private write(): void {
     const value: Saved = { theme: this.themeValue(), density: this.densityValue(), closedGroups: this.closedValue() };
+    if (this.slashValue()) {
+      value.slashKey = true;
+    }
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(value));
     } catch {
@@ -100,8 +122,9 @@ function read(): Saved {
   if (typeof data !== 'object' || data === null) {
     return DEFAULTS;
   }
-  const { theme, density, closedGroups } = data as Record<string, unknown>;
+  const { theme, density, closedGroups, slashKey } = data as Record<string, unknown>;
   return {
+    slashKey: slashKey === true,
     theme: THEMES.includes(theme as Theme) ? (theme as Theme) : DEFAULTS.theme,
     density: DENSITIES.includes(density as Density) ? (density as Density) : DEFAULTS.density,
     closedGroups: Array.isArray(closedGroups) ? closedGroups.filter((g): g is string => typeof g === 'string') : [],

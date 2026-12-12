@@ -85,17 +85,17 @@ export function trendSummary(days: Pick<TrendDay, 'day' | 'open'>[]): string {
         aria-labelledby="trend-summary"
       >
         @for (g of geometry().grid; track g.value) {
-          <line [attr.x1]="left" [attr.x2]="width - 8" [attr.y1]="g.y" [attr.y2]="g.y" stroke="var(--line)" stroke-width="1" />
-          <text [attr.x]="left - 6" [attr.y]="g.y + 4" text-anchor="end" font-size="11" fill="var(--muted)">{{ g.value }}</text>
+          <line [attr.x1]="left" [attr.x2]="width - 8" [attr.y1]="g.y" [attr.y2]="g.y" stroke="var(--border)" stroke-width="1" />
+          <text [attr.x]="left - 6" [attr.y]="g.y + 4" text-anchor="end" font-size="11" fill="var(--text-muted)">{{ g.value }}</text>
         }
-        <path [attr.d]="geometry().path" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" />
+        <path [attr.d]="geometry().path" fill="none" stroke="var(--text)" stroke-width="2" stroke-linejoin="round" />
         @for (p of geometry().points; track p.day) {
           <circle [attr.cx]="p.x" [attr.cy]="p.y" r="6" fill="transparent">
             <title>{{ point(p) }}</title>
           </circle>
         }
-        <text [attr.x]="left" [attr.y]="height - 6" font-size="11" fill="var(--muted)">{{ days()[0].day }}</text>
-        <text [attr.x]="width - 8" [attr.y]="height - 6" text-anchor="end" font-size="11" fill="var(--muted)">
+        <text [attr.x]="left" [attr.y]="height - 6" font-size="11" fill="var(--text-muted)">{{ days()[0].day }}</text>
+        <text [attr.x]="width - 8" [attr.y]="height - 6" text-anchor="end" font-size="11" fill="var(--text-muted)">
           {{ days()[days().length - 1].day }}
         </text>
       </svg>
