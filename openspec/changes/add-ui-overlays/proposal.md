@@ -14,7 +14,8 @@ side panel for "Where does this value come from".
 - New shared components in `ui/src/app/ui/`, on the native `<dialog>`
   element (no Angular CDK), each with a style of at most 4 kB:
   - `dialog.ts`: `dialog[appDialog]`, opened with `showModal()`. The focus
-    goes into it and stays in it (Tab and Shift+Tab go round). Escape
+    goes into it, on its title, and stays in it (Tab and Shift+Tab go
+    round); the page under it does not scroll. Escape
     cancels, as the Cancel button does. A click on the backdrop does
     nothing, so typed text is not lost. When it closes, the focus goes
     back to the button that opened it (or to the button with the same
@@ -33,13 +34,13 @@ side panel for "Where does this value come from".
   organization; change and remove an access grant; delete a product model,
   a manufacturer, a model rule, a list, a class and a relationship rule;
   remove a uniqueness rule. An error of the action shows in the dialog.
-- The item page: each attribute has a small button "Where does this value
-  come from" (described by the name of the attribute). It opens a side
+- The item page: each attribute has a small button named by the
+  attribute ("Where does the value of CPU count come from"). It opens a side
   panel with the value on the item and every claim of the sources, the
   shown one first, and what to do to change it. The panel is its own
   chunk (`value-origin.ts`, `@defer`).
 - First download ("Initial total" of `npm run build`): 466.82 kB before,
-  476.16 kB after (aim: under 500 kB). The dialog is in it, as the item
+  476.30 kB after (aim: under 500 kB). The dialog is in it, as the item
   page uses it; the side panel is not.
 
 No back end, no migration, no API change.

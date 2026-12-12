@@ -14,7 +14,9 @@ export function tabbables(root: HTMLElement): HTMLElement[] {
 /**
  * What a dialog and a side panel do on a native `<dialog>`, opened with `showModal()` (no Angular CDK):
  *
- * - it opens as soon as it is on the page, and the focus goes into it (the page may then move it to the title);
+ * - it opens as soon as it is on the page, and the focus goes into it: on a control marked `autofocus`, else on the
+ *   title when it has `tabindex="-1"`, else on the first control;
+ * - the page under it does not scroll while it is open;
  * - Tab and Shift+Tab stay inside it;
  * - Escape (and the close button of a side panel) emits `cancelled`: the page then takes the dialog away, as with its
  *   Cancel button. A click on the backdrop does nothing, so no typed text is lost;
@@ -95,8 +97,17 @@ export class Modal {
     } else {
       dialog.setAttribute('open', ''); // a browser (or a test document) without modal dialogs
     }
-    if (!dialog.contains(dialog.ownerDocument.activeElement)) {
-      (dialog.querySelector<HTMLElement>('[autofocus]') ?? tabbables(dialog)[0])?.focus();
+    // The first focus: a control marked `autofocus`, else the title when it takes the focus (`tabindex="-1"`), so the
+    // question is read first; else the first control. The page may have moved it in already, or move it later.
+    const doc = dialog.ownerDocument;
+    const titleId = dialog.getAttribute('aria-labelledby');
+    const title = titleId ? doc.getElementById(titleId) : null;
+    const first =
+      dialog.querySelector<HTMLElement>('[autofocus]') ?? (title && dialog.contains(title) && title.hasAttribute('tabindex') ? title : null);
+    if (first) {
+      first.focus();
+    } else if (!dialog.contains(doc.activeElement)) {
+      tabbables(dialog)[0]?.focus();
     }
   }
 
@@ -157,6 +168,7 @@ function activeControl(): HTMLElement | null {
     .c-dialog { width: min(var(--dialog-sm), calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); background: var(--bg-raised); color: var(--text); box-shadow: var(--shadow-2); }
     .c-dialog--md { width: min(var(--dialog-md), calc(100vw - 32px)); }
     .c-dialog::backdrop { background: var(--bg-backdrop); }
+    html:has(.c-dialog[open]) { overflow: hidden; }
     .c-dialog[open] { display: flex; flex-direction: column; }
     .c-dialog > * { flex: 1 1 auto; min-height: 0; margin: 0; padding: var(--space-5) var(--space-6); overflow-y: auto; border: 0; }
     .c-dialog > * > :is(h2, h3, h4):first-child { margin: 0 0 var(--space-3); padding: 0; border: 0; font-size: 16px; line-height: 24px; }

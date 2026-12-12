@@ -39,6 +39,7 @@ let next = 0;
   styles: `
     .c-drawer { position: fixed; inset: 0 0 0 auto; width: min(var(--drawer-width), 100vw); max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0 0 0 auto; padding: 0; border: 0; border-left: var(--stroke-1) solid var(--border); background: var(--bg-raised); color: var(--text); box-shadow: var(--shadow-2); }
     .c-drawer::backdrop { background: var(--bg-backdrop); }
+    html:has(.c-drawer[open]) { overflow: hidden; }
     .c-drawer[open] { display: flex; flex-direction: column; }
     .c-drawer__head { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-bottom: var(--stroke-1) solid var(--border); }
     .c-drawer__head > div { flex: 1; min-width: 0; }

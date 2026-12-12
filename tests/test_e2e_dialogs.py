@@ -159,8 +159,8 @@ def test_e2e_where_a_value_comes_from_opens_in_a_side_panel(page: Page, demo_dat
     page.goto(f"/ui/cis/{ci_id}")
     expect(page.get_by_role("heading", level=1, name="e2e-dlg-origin", exact=True)).to_be_visible()
     origin = page.locator("#origin-cpu_count")
-    expect(origin).to_have_accessible_name("Where does this value come from")
-    expect(origin).to_have_accessible_description(label)
+    # The name says which attribute: the buttons of a page are told apart in a list of its controls.
+    expect(origin).to_have_accessible_name(f"Where does the value of {label} come from")
     origin.click()
     panel = page.get_by_role("dialog", name=label)
     expect(panel).to_be_visible()

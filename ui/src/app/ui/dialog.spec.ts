@@ -149,6 +149,21 @@ describe('Dialog', () => {
     expect(document.activeElement).toBe(again);
   });
 
+  it('opens on its title, and without modal dialogs (an older browser, a test document) it still opens', async () => {
+    proto['showModal'] = undefined;
+    proto['close'] = undefined;
+    const { fixture, host, el } = await render();
+    const opener = await openDialog(fixture, el);
+    const dialog = el.querySelector('dialog') as HTMLDialogElement;
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(document.activeElement?.id).toBe('t'); // the question is read first
+    host.open.set(false);
+    fixture.detectChanges();
+    expect(el.querySelector('dialog')).toBeNull();
+    await wait();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('leaves the focus where the page put it', async () => {
     const { fixture, host, el } = await render();
     await openDialog(fixture, el);

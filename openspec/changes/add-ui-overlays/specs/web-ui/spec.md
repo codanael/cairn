@@ -32,8 +32,8 @@ it.
 
 ### Requirement: Where a value comes from opens in a side panel
 
-On the page of an item, each attribute SHALL have a button "Where does
-this value come from", described by the name of the attribute. It SHALL
+On the page of an item, each attribute SHALL have a button named by the
+attribute: "Where does the value of CPU count come from". It SHALL
 open a side panel from the right, named by the attribute, with the value
 on the item, every claim of the sources (the shown one first) and what to
 do to change the value. Escape and the close button SHALL close it, and
@@ -41,8 +41,8 @@ the focus SHALL go back to the button.
 
 #### Scenario: AC4 the side panel of an attribute
 
-- **WHEN** a person presses "Where does this value come from" beside the
-  CPU count of an item
+- **WHEN** a person presses "Where does the value of CPU count come from"
+  on the page of an item
 - **THEN** a panel named "CPU count" opens on the right edge of the window
   and says "On the item: 4"
 - **AND** Escape closes it and the focus is back on the button

@@ -247,7 +247,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             } @else {
               <dl class="facts">
                 @for (a of attributes(); track a.key) {
-                  <dt [id]="'fact-' + a.key">{{ a.label }}</dt>
+                  <dt>{{ a.label }}</dt>
                   <dd>
                     @switch (a.kind) {
                       @case ('link') {
@@ -264,8 +264,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                       type="button"
                       class="c-facts__origin"
                       [id]="'origin-' + a.key"
-                      aria-label="Where does this value come from"
-                      [attr.aria-describedby]="'fact-' + a.key"
+                      [attr.aria-label]="'Where does the value of ' + a.label + ' come from'"
                       (click)="origin.set(a)"
                     ><app-icon [icon]="infoIcon" size="sm" /></button>
                   </dd>
