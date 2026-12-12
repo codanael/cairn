@@ -8,13 +8,19 @@ import { Profile } from './profile';
 /**
  * The blocks of Home. Each one is one question, a short list or table, and a link to the full page.
  *
+ * Security (U6, `home-security.ts`): `feeds` (the line of the feeds, a Banner when one is late; no heading),
+ * `exposure` (the counts of the Vulnerabilities page as tiles), `services` ("Business services at risk") and `trend`
+ * ("Open exposures over time"). Home has "Print" when it shows `exposure`.
+ *
  * Later steps of the UX plan add their blocks here, and to the template of `home.ts`:
- * - Security (U6): the tiles, "Business services at risk", the line of the feeds, the trend;
  * - Editor (U7): the tiles of "Your items", "Needs your action", "Recent changes to your items";
  * - Data care (U15): the "To do" counts, "Runs that need you", "Sources with no recent successful run";
  * - Administrator (U15, U17): the Data care blocks, then "Platform".
  */
-export type HomeBlock = 'mine' | 'dashboards' | 'searches' | 'quality';
+export type HomeBlock = 'mine' | 'dashboards' | 'searches' | 'quality' | 'feeds' | 'exposure' | 'services' | 'trend';
+
+/** The Security blocks, in their order (UX plan section 5.1). */
+export const SECURITY_BLOCKS: readonly HomeBlock[] = ['feeds', 'exposure', 'services', 'trend'];
 
 /**
  * The blocks of each profile, in their order. "My items" is in every profile of a person who signed in. "Everything"
@@ -22,7 +28,7 @@ export type HomeBlock = 'mine' | 'dashboards' | 'searches' | 'quality';
  */
 export const HOME_BLOCKS: Readonly<Record<Profile, readonly HomeBlock[]>> = {
   editor: ['mine', 'searches', 'dashboards'],
-  security: ['dashboards', 'mine', 'searches'],
+  security: [...SECURITY_BLOCKS, 'dashboards', 'mine', 'searches'],
   reader: ['dashboards', 'mine', 'quality', 'searches'],
   'data-care': ['quality', 'mine', 'searches', 'dashboards'],
   administrator: ['quality', 'mine', 'searches', 'dashboards'],

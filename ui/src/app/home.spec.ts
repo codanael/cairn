@@ -7,6 +7,7 @@ import { ApiError } from './api.service';
 import { App } from './app';
 import { Auth, WRITER_ROLES } from './auth';
 import { DashboardsApi } from './dashboards-api';
+import { FeedsApi } from './feeds-api';
 import { HomeApi } from './home-api';
 import { HOME_BLOCKS, MY_ITEMS_QUERY, homeBlocks } from './home-blocks';
 import { NOT_IN_NAV } from './nav-items';
@@ -16,6 +17,7 @@ import { SavedQueriesApi } from './saved-queries-api';
 import { SearchApi } from './search-api';
 import { ME, ME_WORDS, fromAddress, fromQuery, toQuery } from './search-query';
 import { FakeApi, providers, settled } from './testing';
+import { VulnerabilitiesApi } from './vulnerabilities-api';
 
 // UX plan steps U4 and U5: Home, its blocks per profile and their empty states; the link "Home"; `me` in a search.
 
@@ -156,6 +158,11 @@ function fakes(): Fakes {
   return { home: new FakeHome(), dashboards: new FakeDashboards(), searches: new FakeSearches(), quality: new FakeQuality(), search: new FakeSearch() };
 }
 
+const NO_VULNERABILITY = {
+  ranked: () => Promise.resolve({ total: 0, items_exposed: 0, limit: 1, offset: 0, decision: 'open', reach_computed_at: null, feeds: [], items: [] }),
+  trend: () => Promise.resolve({ days: [], first_day: null, last_day: null }),
+};
+
 async function openHome(roles: string[] | null, f: Fakes = fakes()) {
   TestBed.configureTestingModule({
     providers: [
@@ -166,6 +173,9 @@ async function openHome(roles: string[] | null, f: Fakes = fakes()) {
       { provide: SavedQueriesApi, useValue: f.searches },
       { provide: QualityApi, useValue: f.quality },
       { provide: SearchApi, useValue: f.search },
+      // The Security blocks (step U6), with nothing to show.
+      { provide: FeedsApi, useValue: { feeds: () => Promise.resolve([]) } },
+      { provide: VulnerabilitiesApi, useValue: NO_VULNERABILITY },
     ],
   });
   const harness = await RouterTestingHarness.create('/home');
@@ -197,7 +207,7 @@ describe('the blocks of Home per profile', () => {
   });
 
   it('gives a person with several profiles each block once, in the order of the first profile', () => {
-    expect(homeBlocks(['security', 'reader'])).toEqual(['dashboards', 'mine', 'searches', 'quality']);
+    expect(homeBlocks(['security', 'reader'])).toEqual(['feeds', 'exposure', 'services', 'trend', 'dashboards', 'mine', 'searches', 'quality']);
     expect(homeBlocks(['editor', 'editor'])).toEqual(['mine', 'searches', 'dashboards']);
   });
 
@@ -381,7 +391,8 @@ describe('the Home page', () => {
   });
 
   it('gives security, data care and an administrator their blocks', async () => {
-    expect(headings(await openHome(['rssi']))).toEqual(['Starred dashboards', 'My items', 'Starred searches']);
+    // The Security blocks of step U6 come first (home-security.spec.ts).
+    expect(headings(await openHome(['rssi']))).toEqual(['Vulnerabilities', 'Business services at risk', 'Open exposures over time', 'Starred dashboards', 'My items', 'Starred searches']);
     TestBed.resetTestingModule();
     expect(headings(await openHome(['importer']))).toEqual(['Data quality by organization', 'My items', 'Starred searches', 'Starred dashboards']);
     TestBed.resetTestingModule();

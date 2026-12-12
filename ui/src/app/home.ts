@@ -6,6 +6,7 @@ import { Auth } from './auth';
 import { DashboardsApi } from './dashboards-api';
 import { errorText } from './format';
 import { HomeApi } from './home-api';
+import { HomeExposure, HomeFeeds, HomeServices, HomeTrend } from './home-security';
 import { HomeBlock, MY_ITEMS_QUERY, OVERVIEW, QUALITY_ROWS, homeBlocks } from './home-blocks';
 import { profilesOf } from './profile';
 import { QualityApi } from './quality-api';
@@ -17,6 +18,7 @@ import { Empty } from './ui/empty';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
+import { PrintLine } from './ui/print-line';
 import { Section } from './ui/section';
 import { Table, TableScroll } from './ui/table';
 
@@ -309,13 +311,59 @@ export class HomeQuality {
  */
 @Component({
   selector: 'app-home',
-  imports: [PageHeader, Section, HomeMine, HomeDashboards, HomeSearches, HomeQuality, Loading],
+  imports: [PageHeader, PrintLine, Section, HomeMine, HomeDashboards, HomeSearches, HomeQuality, HomeFeeds, HomeExposure, HomeServices, HomeTrend, Loading],
   host: { class: 'c-page--detail' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <header appPageHeader heading="Home"></header>
+    <p appPrintLine></p>
+    <header appPageHeader heading="Home">
+      @if (printable()) {
+        <ng-container ngProjectAs="[pageActions]">
+          <button type="button" id="print-home" (click)="print()">Print</button>
+        </ng-container>
+      }
+    </header>
     @for (block of blocks(); track block) {
       @switch (block) {
+        @case ('feeds') {
+          <div id="home-feeds">
+            @defer (on immediate) {
+              <app-home-feeds />
+            } @placeholder {
+              <p appLoading>Loading the state of the feeds…</p>
+            }
+          </div>
+        }
+        @case ('exposure') {
+          <section appSection id="home-exposure-section">
+            <h2 id="home-exposure">Vulnerabilities</h2>
+            @defer (on immediate) {
+              <app-home-exposure />
+            } @placeholder {
+              <p appLoading>Loading the counts…</p>
+            }
+          </section>
+        }
+        @case ('services') {
+          <section appSection id="home-services-section">
+            <h2 id="home-services-heading">Business services at risk</h2>
+            @defer (on immediate) {
+              <app-home-services />
+            } @placeholder {
+              <p appLoading>Loading the business services at risk…</p>
+            }
+          </section>
+        }
+        @case ('trend') {
+          <section appSection id="home-trend-section">
+            <h2 id="home-trend">Open exposures over time</h2>
+            @defer (on immediate) {
+              <app-home-trend />
+            } @placeholder {
+              <p appLoading>Loading the open exposures over time…</p>
+            }
+          </section>
+        }
         @case ('mine') {
           <section appSection id="home-mine-section">
             <h2 id="home-mine">My items</h2>
@@ -366,4 +414,10 @@ export class Home {
   protected readonly blocks = computed<readonly HomeBlock[]>(() =>
     homeBlocks(profilesOf(this.auth.mode(), this.auth.user()?.roles)).filter((b) => b !== 'mine' || this.auth.mode() === 'oidc'),
   );
+  /** "Print" for the Security blocks: a report of the exposure on paper (the line on top says who printed it, when). */
+  protected readonly printable = computed(() => this.blocks().includes('exposure'));
+
+  protected print(): void {
+    window.print();
+  }
 }

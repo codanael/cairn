@@ -87,6 +87,14 @@ Do not change its words here. To change a rule for Cairn, add it to
   step (`div[appEmpty]`, one action). Only the block "My items" asks
   `GET /me/person` (the person of the sign-in); `GET /me` reads no
   database, so the sign-in never waits on it.
+- Home for the Security profile (UX plan step U6,
+  `ui/src/app/home-security.ts`): the line of the feeds under the header
+  (a warning Banner that names the feed when one is late or its last
+  import failed), the counts of the Vulnerabilities page as number tiles
+  (each a link to that page with the filter that gives the same number),
+  "Business services at risk", "Open exposures over time", and "Print".
+  Existing APIs only; the services come from the pages of the most urgent
+  vulnerabilities that reach a business service.
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never
   finds two of them. No shell label or `aria-label` contains: Name, Class,
