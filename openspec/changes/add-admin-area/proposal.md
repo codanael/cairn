@@ -27,7 +27,7 @@ set-up in its own area, with a second navigation
 - In the area, "Rights" is "Rights by role" and "Access" is "Access by
   organization"; the help of the two pages uses the new names.
 - Every page keeps its address and its title.
-- First download ("Initial total"): 479.36 kB before, 484.44 kB after.
+- First download ("Initial total"): 479.36 kB before, 485.05 kB after.
 
 No back end, no migration, no API change.
 

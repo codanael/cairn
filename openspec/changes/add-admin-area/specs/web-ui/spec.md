@@ -51,5 +51,6 @@ navigation SHALL be the full one of today, plus the link.
 - **WHEN** a person moves with Tab past the last link of the work
   navigation
 - **THEN** the link "Administration" gets the focus before the switch "All
-  pages"; in the area Tab goes from "Back to Cairn" to the index and the
-  pages, and Enter follows them
+  pages"; Enter on it, or on "Back to Cairn", puts the focus on the current
+  link of the other navigation; in the area Tab goes from "Back to Cairn" to
+  the index and the pages, and Enter follows them

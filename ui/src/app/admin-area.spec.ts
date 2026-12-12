@@ -233,4 +233,28 @@ describe('the side navigation and the Administration area', () => {
     expect(link('Back to Cairn')).toBeUndefined();
     expect(current()).toBe('Jobs');
   });
+
+  it('keeps the focus in the navigation when "Administration" or "Back to Cairn" swaps it (WCAG 2.4.3)', async () => {
+    const { fixture, el, link, text } = await open(['admin']);
+    document.body.appendChild(el);
+    try {
+      const admin = link('Administration')!;
+      admin.focus();
+      admin.click();
+      await settled(fixture);
+      await new Promise((r) => setTimeout(r));
+      expect(link('Back to Cairn')).toBeDefined();
+      expect(text(document.activeElement)).toBe('Administration');
+      expect(document.activeElement?.getAttribute('aria-current')).toBe('page');
+      const back = link('Back to Cairn')!;
+      back.focus();
+      back.click();
+      await settled(fixture);
+      await new Promise((r) => setTimeout(r));
+      expect(link('Back to Cairn')).toBeUndefined();
+      expect(text(document.activeElement)).toBe('Configuration items');
+    } finally {
+      el.remove();
+    }
+  });
 });

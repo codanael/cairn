@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AREA_GROUPS, AREA_ROUTE, AreaGroup, AreaItem, areaItemAt, areaLinks, hasArea, pathOf } from '../admin-items';
 import { Auth } from '../auth';
@@ -56,7 +56,7 @@ interface AreaShown {
     </a>
     @if (inArea()) {
       <div class="c-sidenav__body">
-        <a class="c-sidenav__back" routerLink="/"><app-icon [icon]="back" size="sm" />Back to Cairn</a>
+        <a class="c-sidenav__back" routerLink="/" (click)="switching()"><app-icon [icon]="back" size="sm" />Back to Cairn</a>
         <ul class="c-nav__list">
           <li>
             <a class="c-nav__link" routerLink="/administration" [attr.aria-current]="onIndex() ? 'page' : null">Administration</a>
@@ -97,7 +97,7 @@ interface AreaShown {
     @if (areaLink() || tailored()) {
       <div class="c-sidenav__foot">
         @if (areaLink()) {
-          <a class="c-sidenav__admin" routerLink="/administration">Administration<app-icon [icon]="forward" size="sm" /></a>
+          <a class="c-sidenav__admin" routerLink="/administration" (click)="switching()">Administration<app-icon [icon]="forward" size="sm" /></a>
         }
         @if (tailored()) {
         <button type="button" role="switch" class="c-switch-row" [attr.aria-checked]="prefs.allPages()" (click)="prefs.setAllPages(!prefs.allPages())">
@@ -145,6 +145,7 @@ export class SideNav {
   readonly url = input('/');
 
   private readonly auth = inject(Auth);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly prefs = inject(Prefs);
   protected readonly chevron = chevronDown;
   protected readonly back = chevronLeft;
@@ -188,6 +189,34 @@ export class SideNav {
       .map((group) => ({ group, items: visible.filter((i) => i.group === group) }))
       .filter((g) => g.items.length > 0);
   });
+
+  /** "Administration" or "Back to Cairn" was followed: the link that had the focus goes away with its navigation. */
+  private refocus = false;
+
+  constructor() {
+    // The other navigation replaced the one whose link had the focus, so the focus fell to the body: put it on the
+    // current link of the new navigation, so the keyboard and a screen reader go on from there (WCAG 2.4.3).
+    effect(() => {
+      this.inArea();
+      if (!this.refocus) {
+        return;
+      }
+      this.refocus = false;
+      // Once the new navigation is drawn.
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected) {
+          return;
+        }
+        const nav = this.host.nativeElement;
+        (nav.querySelector<HTMLElement>('.c-sidenav__body a[aria-current=page]') ?? nav.querySelector<HTMLElement>('.c-sidenav__body a'))?.focus();
+      });
+    });
+  }
+
+  protected switching(): void {
+    this.refocus = true;
+  }
 
   protected isOpen(group: NavGroup): boolean {
     if (group === this.current()?.group) {

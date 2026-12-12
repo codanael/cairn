@@ -36,7 +36,7 @@ The table above is the full navigation: the profile "Everything" (sign-in off) a
 
 ### Administration area
 
-A second navigation for the set-up pages (UX plan step U3, `ui/src/app/admin-items.ts`). The link "Administration" (`chevron-right`) at the bottom of the work navigation, above the switch "All pages", opens its index page `/administration`; it is there for the profiles Administrator, Data care and "Everything", and with "All pages". The area navigation has the mark, "← Back to Cairn" (`chevron-left`, to the item list), the link of the index page, then the pages in groups. Its group names are plain labels, not buttons: the area is short. The index page lists the same links in sections, each with one line on what the page is for.
+A second navigation for the set-up pages (UX plan step U3, `ui/src/app/admin-items.ts`). The link "Administration" (`chevron-right`) at the bottom of the work navigation, above the switch "All pages", opens its index page `/administration`; it is there for the profiles Administrator, Data care and "Everything", and with "All pages". The area navigation has the mark, "← Back to Cairn" (`chevron-left`, to the item list), the link of the index page, then the pages in groups. Its group names are plain labels, not buttons: the area is short. Following "Administration" or "Back to Cairn" swaps the navigation; the focus then goes to the current link of the other one (WCAG 2.4.3). The index page lists the same links in sections, each with one line on what the page is for.
 
 | Group | Pages (link names) | Routes |
 | --- | --- | --- |

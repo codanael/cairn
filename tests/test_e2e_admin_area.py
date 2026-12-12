@@ -222,6 +222,8 @@ def test_e2e_the_area_works_from_the_keyboard(page: Page, base_url: str) -> None
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Enter")
     expect(page.get_by_role("heading", level=1, name="Administration")).to_be_visible()
+    # The link that had the focus went away with the work navigation: the focus is on the current link of the area.
+    expect(nav.get_by_role("link", name="Administration", exact=True)).to_be_focused()
     # In the area: the brand, "Back to Cairn", the index, then the pages.
     nav.get_by_role("link", name="Cairn", exact=True).focus()
     page.keyboard.press("Tab")
@@ -236,6 +238,7 @@ def test_e2e_the_area_works_from_the_keyboard(page: Page, base_url: str) -> None
     _back(page).focus()
     page.keyboard.press("Enter")
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    expect(nav.get_by_role("link", name="Configuration items", exact=True)).to_be_focused()
     expect(_admin_link(page)).to_be_visible()
 
 
