@@ -5,6 +5,10 @@ import { ApiError } from './api.service';
 import { Author } from './author';
 import { saveErrorText } from './edit';
 import { errorText } from './format';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Table, TableScroll } from './ui/table';
 import { RecordLinksApi, linkableSources, recordName, roleFor, seenText, summaryLines } from './record-links-api';
 
 // The page "Records to link" (`/records-to-link`, roadmap 8.2, ADR 0050): the records of the delivery tools that are
@@ -19,8 +23,26 @@ function failure(e: unknown, what: string): string {
 
 @Component({
   selector: 'app-records-to-link',
+  imports: [Loading, Message, PageHeader, Table, TableScroll],
+  host: { class: 'c-page--list c-rtl' },
+  styles: `
+    .c-rtl > .filters { margin: 0 0 var(--space-2); }
+    .c-rtl__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    .c-rtl__form { display: grid; gap: var(--space-3); max-width: 28rem; padding: var(--space-2) 0; }
+    .c-rtl__form p, .c-rtl__form fieldset { margin: 0; }
+    .c-rtl__form input:not([type='radio']), .c-rtl__form select { box-sizing: border-box; width: 100%; min-width: 0; }
+    .c-rtl__form fieldset { display: grid; gap: var(--space-1); border: 0; padding: 0; }
+    .c-rtl__form legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; color: var(--text-strong); }
+    .c-rtl__form label.check { display: flex; gap: var(--space-2); align-items: center; }
+    .c-rtl__form label.check input { min-width: 0; margin: 0; }
+    @media print { .c-rtl__actions { display: none; } }
+  `,
   template: `
-    <h1>Records to link</h1>
+    <header appPageHeader heading="Records to link">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>Records of the delivery tools that no item has yet. Link one to an item, or ignore it.</span>
+      </ng-container>
+    </header>
     <div class="filters">
       <div class="field">
         <label for="rtl-source">Source</label>
@@ -40,100 +62,102 @@ function failure(e: unknown, what: string): string {
       </div>
     </div>
     @if (failureText(); as m) {
-      <p class="message error" role="alert">{{ m }}</p>
+      <p appMessage kind="error" role="alert">{{ m }}</p>
     }
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (records(); as list) {
       @if (list.length === 0) {
         <p class="muted" id="rtl-none">{{ ignored() ? 'No record is ignored.' : 'Every record is linked to an item, or ignored.' }}</p>
       } @else {
-        <table id="records-to-link">
-          <caption class="visually-hidden">Records of the sources</caption>
-          <thead>
-            <tr>
-              <th scope="col">Record</th>
-              <th scope="col">Seen</th>
-              <th scope="col">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of list; track r.id) {
+        <div appTableScroll label="Records without an item">
+          <table appTable id="records-to-link">
+            <caption class="visually-hidden">Records of the sources</caption>
+            <thead>
               <tr>
-                <th scope="row">
-                  {{ name(r.key, r.record) }}
-                  <div class="muted">{{ r.source_label }} · {{ r.record_type }} {{ r.key }}</div>
-                  @for (line of summary(r.record); track line) {
-                    <div class="muted">{{ line }}</div>
-                  }
-                  @if (r.record?.url; as url) {
-                    <div><a [href]="url" target="_blank" rel="noopener noreferrer">Open in {{ r.source_label }}</a></div>
-                  }
-                </th>
-                <td [class.gone]="r.record?.gone">{{ seen(r.record) }}</td>
-                <td>
-                  @if (ignored()) {
-                    <button type="button" [disabled]="busy()" (click)="decide(r, 'clear')">
-                      Stop ignoring<span class="visually-hidden"> {{ r.key }}</span>
-                    </button>
-                  } @else if (open() === r.id) {
-                    <form class="edit" [attr.aria-label]="'Link ' + r.key + ' to an item'" (submit)="link($event, r)">
-                      <div class="field">
-                        <label [for]="'rtl-q-' + r.id">Item name</label>
-                        <input [id]="'rtl-q-' + r.id" type="search" #q [value]="query()" (input)="query.set(q.value)" (keydown.enter)="findItems($event)" />
-                      </div>
-                      <p class="actions"><button type="button" (click)="findItems($event)">Search</button></p>
-                      @if (items(); as found) {
-                        @if (found.length === 0) {
-                          <p class="muted">No item has this name.</p>
-                        } @else {
-                          <fieldset class="choices">
-                            <legend class="label">Item</legend>
-                            @for (c of found; track c.id) {
-                              <label class="check">
-                                <input type="radio" [name]="'rtl-item-' + r.id" [checked]="item() === c.id" (change)="item.set(c.id)" />
-                                {{ c.name }} <span class="muted">· {{ c.class }}</span>
-                              </label>
-                            }
-                          </fieldset>
-                        }
-                      }
-                      <div class="field">
-                        <label [for]="'rtl-role-' + r.id">Role</label>
-                        <select [id]="'rtl-role-' + r.id" #role (change)="roleCode.set(role.value)">
-                          <option value="">Choose a role</option>
-                          @for (x of roles(); track x.code) {
-                            <option [value]="x.code" [selected]="x.code === roleCode()">{{ x.label }}</option>
-                          }
-                        </select>
-                      </div>
-                      @if (formError(); as m) {
-                        <p class="field-error" role="alert">{{ m }}</p>
-                      }
-                      <div class="actions">
-                        <button type="submit" class="primary" [disabled]="busy()">Link</button>
-                        <button type="button" (click)="open.set(null)">Cancel</button>
-                      </div>
-                    </form>
-                  } @else {
-                    <div class="actions">
-                      <button type="button" (click)="start(r)">Link to an item<span class="visually-hidden"> {{ r.key }}</span></button>
-                      <button type="button" [disabled]="busy()" (click)="decide(r, 'ignore')">
-                        Ignore<span class="visually-hidden"> {{ r.key }}</span>
-                      </button>
-                    </div>
-                  }
-                </td>
+                <th scope="col">Record</th>
+                <th scope="col">Seen</th>
+                <th scope="col">Action</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (r of list; track r.id) {
+                <tr>
+                  <th scope="row" class="is-wrap">
+                    <span class="c-table__primary">{{ name(r.key, r.record) }}</span>
+                    <div class="muted">{{ r.source_label }} · {{ r.record_type }} {{ r.key }}</div>
+                    @for (line of summary(r.record); track line) {
+                      <div class="muted">{{ line }}</div>
+                    }
+                    @if (r.record?.url; as url) {
+                      <div><a [href]="url" target="_blank" rel="noopener noreferrer">Open in {{ r.source_label }}</a></div>
+                    }
+                  </th>
+                  <td [class.gone]="r.record?.gone">{{ seen(r.record) }}</td>
+                  <td class="is-wrap">
+                    @if (ignored()) {
+                      <button type="button" [disabled]="busy()" (click)="decide(r, 'clear')">
+                        Stop ignoring<span class="visually-hidden"> {{ r.key }}</span>
+                      </button>
+                    } @else if (open() === r.id) {
+                      <form class="c-rtl__form" [attr.aria-label]="'Link ' + r.key + ' to an item'" (submit)="link($event, r)">
+                        <div class="field">
+                          <label [for]="'rtl-q-' + r.id">Item name</label>
+                          <input [id]="'rtl-q-' + r.id" type="search" #q [value]="query()" (input)="query.set(q.value)" (keydown.enter)="findItems($event)" />
+                        </div>
+                        <p><button type="button" (click)="findItems($event)">Search</button></p>
+                        @if (items(); as found) {
+                          @if (found.length === 0) {
+                            <p class="muted">No item has this name.</p>
+                          } @else {
+                            <fieldset class="choices">
+                              <legend class="label">Item</legend>
+                              @for (c of found; track c.id) {
+                                <label class="check">
+                                  <input type="radio" [name]="'rtl-item-' + r.id" [checked]="item() === c.id" (change)="item.set(c.id)" />
+                                  {{ c.name }} <span class="muted">· {{ c.class }}</span>
+                                </label>
+                              }
+                            </fieldset>
+                          }
+                        }
+                        <div class="field">
+                          <label [for]="'rtl-role-' + r.id">Role</label>
+                          <select [id]="'rtl-role-' + r.id" #role (change)="roleCode.set(role.value)">
+                            <option value="">Choose a role</option>
+                            @for (x of roles(); track x.code) {
+                              <option [value]="x.code" [selected]="x.code === roleCode()">{{ x.label }}</option>
+                            }
+                          </select>
+                        </div>
+                        @if (formError(); as m) {
+                          <p class="field-error" role="alert">{{ m }}</p>
+                        }
+                        <div class="c-rtl__actions">
+                          <button type="submit" class="primary" [disabled]="busy()">Link</button>
+                          <button type="button" (click)="open.set(null)">Cancel</button>
+                        </div>
+                      </form>
+                    } @else {
+                      <div class="c-rtl__actions">
+                        <button type="button" (click)="start(r)">Link to an item<span class="visually-hidden"> {{ r.key }}</span></button>
+                        <button type="button" [disabled]="busy()" (click)="decide(r, 'ignore')">
+                          Ignore<span class="visually-hidden"> {{ r.key }}</span>
+                        </button>
+                      </div>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
         @if (more()) {
           <p class="muted">Only the first {{ list.length }} are shown: choose a source.</p>
         }
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

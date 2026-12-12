@@ -89,6 +89,10 @@ Do not change its words here. To change a rule for Cairn, add it to
   and a quiet `c-tree__meta`. One item is in the tab order; the arrow keys
   move and open or close a branch. The organizations page
   (`organizations.ts`) is the example.
+- A task over several screens (the two imports) shows its steps as a
+  numbered line, `ol[appSteps]` (`ui/steps.ts`): the current step has
+  `aria-current="step"`, the steps before it are done. It is not a
+  navigation: it has no link, and the buttons keep their words.
 - Status pills and badges only for states that need action (for example a
   CI that failed to reconcile, or a CVE match). Never for normal states.
 - End of support of an item is plain text ("Supported", "Ends soon",

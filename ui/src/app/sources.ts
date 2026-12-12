@@ -13,6 +13,17 @@ import { organizationOptions } from './party';
 import { ReconApi } from './recon-api';
 import { countsText, mayManageRuns, planText, runActionError, runStateText } from './run-text';
 import { mayChangeSources } from './sources-access';
+import { DetailLayout } from './ui/detail-layout';
+import { Facts } from './ui/facts';
+import { Field, FieldError } from './ui/field';
+import { Form, focusFirstError } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Pill } from './ui/status';
+import { Table, TableScroll } from './ui/table';
 
 // The guard and the check live in a small file, for the routes (see app.routes.ts); kept here for older imports.
 export { mayChangeSources, sourceAdmins } from './sources-access';
@@ -107,6 +118,11 @@ export function changeText(change: SourceChange): string {
  */
 @Component({
   selector: 'app-held-run',
+  imports: [Message],
+  styles: `
+    .c-held-run__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-1) 0; }
+    @media print { .c-held-run__actions { display: none; } }
+  `,
   template: `
     @if (run(); as r) {
       <div class="held-run">
@@ -115,7 +131,7 @@ export function changeText(change: SourceChange): string {
           <p class="muted">Why it waits: {{ r.stop_reason }}</p>
         }
         @if (manager()) {
-          <p class="actions">
+          <p class="c-held-run__actions">
             @if (mayApprove()) {
               <button type="button" [disabled]="busy()" [attr.aria-label]="'Approve run ' + r.id" (click)="approve(r)">Approve</button>
             }
@@ -135,7 +151,7 @@ export function changeText(change: SourceChange): string {
       </button>
     }
     @if (error(); as text) {
-      <p class="message error" role="alert">{{ text }}</p>
+      <p appMessage kind="error" role="alert">{{ text }}</p>
     }
   `,
 })
@@ -208,16 +224,23 @@ export class HeldRun {
 /** The list of sources: where Cairn's data comes from. */
 @Component({
   selector: 'app-sources',
-  imports: [RouterLink, DatePipe, HeldRun],
+  imports: [RouterLink, DatePipe, HeldRun, Loading, Message, PageHeader, Pill, Table],
+  host: { class: 'c-page--list' },
   template: `
-    <h1>Sources</h1>
-    @if (admin()) {
-      <p class="actions"><a routerLink="/sources/new">Add a source</a></p>
-    }
+    <header appPageHeader heading="Sources">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>Where the data of Cairn comes from: edits by hand, files, and tools that send their records.</span>
+      </ng-container>
+      <ng-container ngProjectAs="[pageActions]">
+        @if (admin()) {
+          <a class="c-btn c-btn--primary" routerLink="/sources/new">Add a source</a>
+        }
+      </ng-container>
+    </header>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (sources(); as list) {
-      <table>
+      <table appTable>
         <caption class="visually-hidden">
           Sources, by code
         </caption>
@@ -234,15 +257,19 @@ export class HeldRun {
           @for (s of list; track s.code) {
             <tr>
               <th scope="row">
-                <a [routerLink]="['/sources', s.code]">{{ s.label }}</a>
+                <a class="c-table__primary" [routerLink]="['/sources', s.code]">{{ s.label }}</a>
                 <div class="muted">{{ s.code }}</div>
               </th>
               <td>{{ kind(s) }}</td>
               <td>{{ s.organization?.name ?? '—' }}</td>
               <td>{{ s.enabled ? 'On' : 'Off' }}</td>
-              <td>
+              <td class="is-wrap">
                 @if (s.last_run; as r) {
-                  <span [class.field-error]="r.state === 'failed'">{{ state(r.state) }}</span>
+                  @if (r.state === 'failed') {
+                    <span appPill class="field-error">{{ state(r.state) }}</span>
+                  } @else {
+                    <span>{{ state(r.state) }}</span>
+                  }
                   <div class="muted">{{ r.started_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</div>
                   @if (r.state === 'planned') {
                     <app-held-run [source]="s.code" [label]="s.label" [mayApprove]="s.first_run_approved || admin()" (changed)="changed($event)" />
@@ -259,10 +286,10 @@ export class HeldRun {
         </tbody>
       </table>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
     @if (notice(); as text) {
-      <p class="message" role="status">{{ text }}</p>
+      <p appMessage kind="success" role="status">{{ text }}</p>
     }
   `,
 })
@@ -298,177 +325,214 @@ export class Sources {
 /** One source: its settings, its latest runs and, for administrators, its history. */
 @Component({
   selector: 'app-source-detail',
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, DetailLayout, Facts, Loading, Message, PageHeader, Pill, Section, Table, TableScroll],
+  host: { class: 'c-page--detail' },
+  styles: `
+    .c-source__settings { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .c-source__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); white-space: normal; }
+    .c-source .c-table td.c-source__state { white-space: normal; min-width: 20ch; }
+    @media print { .c-source__actions { display: none; } }
+  `,
   template: `
-    <p><a routerLink="/sources">← All sources</a></p>
+    <p class="c-back"><a routerLink="/sources">← All sources</a></p>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <header appPageHeader heading="Source"></header>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (source(); as s) {
-      <h1>{{ s.label }}</h1>
-      @if (admin() && s.kind !== 'manual') {
-        <p class="actions"><a [routerLink]="['/sources', s.code, 'edit']">Edit</a></p>
-      }
-      @if (s.kind !== 'manual') {
-        <p class="see-also"><a [routerLink]="['/sources', s.code, 'mapping']">Mapping and owner rules</a></p>
-      }
-      <dl class="facts">
-        <dt>Code</dt>
-        <dd>{{ s.code }}</dd>
-        <dt>Kind</dt>
-        <dd>{{ kind(s) }}</dd>
-        @if (s.kind !== 'manual') {
-          <dt>Owner organization</dt>
-          <dd>{{ s.organization?.name ?? '—' }}</dd>
-          <dt>Client subject</dt>
-          <dd>{{ s.subject ?? '—' }}</dd>
-          <dt>Roles</dt>
-          <dd>{{ s.roles.join(', ') || '—' }}</dd>
-          <dt>On</dt>
-          <dd>{{ s.enabled ? 'Yes' : 'No' }}</dd>
-        }
-        <dt>Priority</dt>
-        <dd>{{ s.priority }}</dd>
-        @if (s.kind !== 'manual') {
-          <dt>When a record is missing</dt>
-          <dd>{{ onMissing(s) }}, after {{ s.missing_grace_runs }} full runs</dd>
-          <dt>Not seen for</dt>
-          <dd>{{ s.stale_after_hours === null ? 'Not used' : s.stale_after_hours + ' hours: counts as missing' }}</dd>
-          <dt>Safety stop</dt>
-          <dd>{{ stopText(s) }}</dd>
-          @if (s.silent_since) {
-            <dt>Last successful run</dt>
-            <dd>No successful run since {{ s.silent_since | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</dd>
+      <header appPageHeader [heading]="s.label">
+        <ng-container ngProjectAs="[pageMeta]">
+          <span>{{ kind(s) }}</span>
+          @if (s.kind !== 'manual' && !s.enabled) {
+            <span>Off</span>
           }
-        }
-        @if (s.config; as c) {
-          <dt>Secret name</dt>
-          <dd>{{ c.secret_name ?? '—' }}</dd>
-          <dt>Settings</dt>
-          <dd>
-            <pre>{{ settings(c.settings) }}</pre>
-          </dd>
-        }
-      </dl>
-
-      @if (s.kind !== 'manual') {
-        <h2>Runs</h2>
-        <p class="see-also"><a routerLink="/sync-runs" [queryParams]="{ source: s.code }">All runs of this source, with their records</a></p>
-        @if (runError(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
-        } @else if (runs(); as list) {
-          @if (list.length === 0) {
-            <p class="muted">No runs.</p>
-          } @else {
-            <table id="runs">
-              <caption class="visually-hidden">
-                Runs of {{ s.label }}, newest first
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Run</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Started (UTC)</th>
-                  <th scope="col">Ended (UTC)</th>
-                  <th scope="col">Records</th>
-                  <th scope="col">Started by</th>
-                  @if (manager()) {
-                    <th scope="col"><span class="visually-hidden">Actions</span></th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of list; track r.id) {
-                  <tr>
-                    <th scope="row">{{ r.id }}</th>
-                    <td>
-                      <span [class.field-error]="r.state === 'failed'">{{ state(r.state) }}</span>
-                      @if (r.state === 'applying' && r.progress; as p) {
-                        <div class="muted">Batch {{ p.done }} of {{ p.total }}</div>
-                      }
-                      @if (r.stop_reason) {
-                        <div class="muted">{{ r.stop_reason }}</div>
-                      }
-                      @if (r.state === 'planned' && plan(r.counts); as summary) {
-                        <div>Plan: {{ summary }}</div>
-                      }
-                      @if (r.message) {
-                        <div class="error-text">{{ r.message }}</div>
-                      }
-                    </td>
-                    <td>{{ r.started_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
-                    <td>{{ r.ended_at ? (r.ended_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC') : '—' }}</td>
-                    <td>{{ counts(r.received) }}</td>
-                    <td>{{ r.started_by }}</td>
-                    @if (manager()) {
-                      <td class="actions">
-                        @if (r.state === 'planned' && mayApprove(s)) {
-                          <button type="button" [disabled]="busy()" [attr.aria-label]="'Approve run ' + r.id" (click)="approve(r)">
-                            Approve
-                          </button>
-                        }
-                        @if (cancellable(r)) {
-                          @if (confirming() === r.id) {
-                            <span>Nothing more of run {{ r.id }} is applied.</span>
-                            <button type="button" [disabled]="busy()" (click)="cancel(r)">Cancel the run</button>
-                            <button type="button" [disabled]="busy()" (click)="confirming.set(null)">Keep it</button>
-                          } @else {
-                            <button type="button" [disabled]="busy()" [attr.aria-label]="'Cancel run ' + r.id" (click)="confirming.set(r.id)">
-                              Cancel
-                            </button>
+        </ng-container>
+        <ng-container ngProjectAs="[pageActions]">
+          @if (s.kind !== 'manual') {
+            <a [routerLink]="['/sources', s.code, 'mapping']">Mapping and owner rules</a>
+          }
+          @if (admin() && s.kind !== 'manual') {
+            <a class="c-btn c-btn--primary" [routerLink]="['/sources', s.code, 'edit']">Edit</a>
+          }
+        </ng-container>
+      </header>
+      <div appDetailLayout class="c-source">
+        <aside class="c-detail__side" aria-label="Key facts">
+          <dl appFacts [stack]="true">
+            <dt>Code</dt>
+            <dd class="u-mono">{{ s.code }}</dd>
+            <dt>Kind</dt>
+            <dd>{{ kind(s) }}</dd>
+            @if (s.kind !== 'manual') {
+              <dt>Owner organization</dt>
+              <dd>{{ s.organization?.name ?? '—' }}</dd>
+              <dt>Client subject</dt>
+              <dd>{{ s.subject ?? '—' }}</dd>
+              <dt>Roles</dt>
+              <dd>{{ s.roles.join(', ') || '—' }}</dd>
+              <dt>On</dt>
+              <dd>{{ s.enabled ? 'Yes' : 'No' }}</dd>
+            }
+            <dt>Priority</dt>
+            <dd>{{ s.priority }}</dd>
+            @if (s.kind !== 'manual') {
+              <dt>When a record is missing</dt>
+              <dd>{{ onMissing(s) }}, after {{ s.missing_grace_runs }} full runs</dd>
+              <dt>Not seen for</dt>
+              <dd>{{ s.stale_after_hours === null ? 'Not used' : s.stale_after_hours + ' hours: counts as missing' }}</dd>
+              <dt>Safety stop</dt>
+              <dd>{{ stopText(s) }}</dd>
+              @if (s.silent_since) {
+                <dt>Last successful run</dt>
+                <dd>No successful run since {{ s.silent_since | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</dd>
+              }
+            }
+            @if (s.config; as c) {
+              <dt>Secret name</dt>
+              <dd>{{ c.secret_name ?? '—' }}</dd>
+              <dt>Settings</dt>
+              <dd>
+                <pre class="c-source__settings u-mono">{{ settings(c.settings) }}</pre>
+              </dd>
+            }
+          </dl>
+        </aside>
+        <div class="c-detail__main">
+          @if (s.kind !== 'manual') {
+            <section appSection id="source-runs">
+              <h2>Runs</h2>
+              <p class="see-also"><a routerLink="/sync-runs" [queryParams]="{ source: s.code }">All runs of this source, with their records</a></p>
+              @if (runError(); as message) {
+                <p appMessage kind="error" role="alert">{{ message }}</p>
+              } @else if (runs(); as list) {
+                @if (list.length === 0) {
+                  <p class="muted">No runs.</p>
+                } @else {
+                  <div appTableScroll [label]="'Runs of ' + s.label">
+                    <table appTable id="runs">
+                      <caption class="visually-hidden">
+                        Runs of {{ s.label }}, newest first
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" class="is-num">Run</th>
+                          <th scope="col">State</th>
+                          <th scope="col">Started (UTC)</th>
+                          <th scope="col">Ended (UTC)</th>
+                          <th scope="col">Records</th>
+                          <th scope="col">Started by</th>
+                          @if (manager()) {
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
                           }
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (r of list; track r.id) {
+                          <tr>
+                            <th scope="row" class="is-num">{{ r.id }}</th>
+                            <td class="c-source__state">
+                              @if (r.state === 'failed') {
+                                <span appPill class="field-error">{{ state(r.state) }}</span>
+                              } @else {
+                                <span>{{ state(r.state) }}</span>
+                              }
+                              @if (r.stop_reason && (r.state === 'planned' || r.state === 'held')) {
+                                <span appPill kind="warning">Safety stop</span>
+                              }
+                              @if (r.state === 'applying' && r.progress; as p) {
+                                <div class="muted">Batch {{ p.done }} of {{ p.total }}</div>
+                              }
+                              @if (r.stop_reason) {
+                                <div class="muted">{{ r.stop_reason }}</div>
+                              }
+                              @if (r.state === 'planned' && plan(r.counts); as summary) {
+                                <div>Plan: {{ summary }}</div>
+                              }
+                              @if (r.message) {
+                                <div class="error-text">{{ r.message }}</div>
+                              }
+                            </td>
+                            <td>{{ r.started_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+                            <td>{{ r.ended_at ? (r.ended_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC') : '—' }}</td>
+                            <td class="is-wrap">{{ counts(r.received) }}</td>
+                            <td>{{ r.started_by }}</td>
+                            @if (manager()) {
+                              <td>
+                                <div class="c-source__actions">
+                                  @if (r.state === 'planned' && mayApprove(s)) {
+                                    <button type="button" [disabled]="busy()" [attr.aria-label]="'Approve run ' + r.id" (click)="approve(r)">
+                                      Approve
+                                    </button>
+                                  }
+                                  @if (cancellable(r)) {
+                                    @if (confirming() === r.id) {
+                                      <span>Nothing more of run {{ r.id }} is applied.</span>
+                                      <button type="button" [disabled]="busy()" (click)="cancel(r)">Cancel the run</button>
+                                      <button type="button" [disabled]="busy()" (click)="confirming.set(null)">Keep it</button>
+                                    } @else {
+                                      <button type="button" [disabled]="busy()" [attr.aria-label]="'Cancel run ' + r.id" (click)="confirming.set(r.id)">
+                                        Cancel
+                                      </button>
+                                    }
+                                  }
+                                </div>
+                              </td>
+                            }
+                          </tr>
                         }
-                      </td>
-                    }
-                  </tr>
+                      </tbody>
+                    </table>
+                  </div>
                 }
-              </tbody>
-            </table>
+                @if (notice(); as text) {
+                  <p appMessage kind="success" role="status">{{ text }}</p>
+                }
+                @if (actionError(); as text) {
+                  <p appMessage kind="error" role="alert">{{ text }}</p>
+                }
+              } @else {
+                <p appLoading>Loading…</p>
+              }
+            </section>
           }
-          @if (notice(); as text) {
-            <p class="message" role="status">{{ text }}</p>
-          }
-          @if (actionError(); as text) {
-            <p class="message error" role="alert">{{ text }}</p>
-          }
-        } @else {
-          <p class="message" role="status">Loading…</p>
-        }
-      }
 
-      @if (admin()) {
-        <h2>History</h2>
-        @if (history(); as list) {
-          @if (list.length === 0) {
-            <p class="muted">No changes.</p>
-          } @else {
-            <table id="source-history">
-              <caption class="visually-hidden">
-                Changes of {{ s.label }}, newest first
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">When (UTC)</th>
-                  <th scope="col">Who</th>
-                  <th scope="col">Change</th>
-                  <th scope="col">Reason</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (h of list; track h.id) {
-                  <tr>
-                    <td>{{ h.at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
-                    <td>{{ h.change_set?.actor ?? '—' }}</td>
-                    <td>{{ change(h) }}</td>
-                    <td>{{ h.change_set?.reason ?? '' }}</td>
-                  </tr>
+          @if (admin()) {
+            <section appSection id="history">
+              <h2>History</h2>
+              @if (history(); as list) {
+                @if (list.length === 0) {
+                  <p class="muted">No changes.</p>
+                } @else {
+                  <table appTable id="source-history">
+                    <caption class="visually-hidden">
+                      Changes of {{ s.label }}, newest first
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">When (UTC)</th>
+                        <th scope="col">Who</th>
+                        <th scope="col">Change</th>
+                        <th scope="col">Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (h of list; track h.id) {
+                        <tr>
+                          <td>{{ h.at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
+                          <td>{{ h.change_set?.actor ?? '—' }}</td>
+                          <td class="is-wrap">{{ change(h) }}</td>
+                          <td class="is-wrap">{{ h.change_set?.reason ?? '' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
                 }
-              </tbody>
-            </table>
+              }
+            </section>
           }
-        }
-      }
+        </div>
+      </div>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -585,25 +649,26 @@ export class SourceDetail {
 /** Add a source (`/sources/new`) or change one (`/sources/:code/edit`). Administrators only. */
 @Component({
   selector: 'app-source-form',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Field, FieldError, Form, FormActions, Loading, Message, PageHeader],
+  host: { class: 'c-page--form' },
   template: `
     @if (code(); as c) {
-      <p><a [routerLink]="['/sources', c]">← Back to the source</a></p>
-      <h1>Edit {{ original()?.label ?? 'source' }}</h1>
+      <p class="c-back"><a [routerLink]="['/sources', c]">← Back to the source</a></p>
+      <header appPageHeader [heading]="'Edit ' + (original()?.label ?? 'source')"></header>
     } @else {
-      <p><a routerLink="/sources">← All sources</a></p>
-      <h1>New source</h1>
+      <p class="c-back"><a routerLink="/sources">← All sources</a></p>
+      <header appPageHeader heading="New source"></header>
     }
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      <form class="edit" (submit)="save($event)" novalidate aria-label="Source">
+      <form appForm (submit)="save($event)" novalidate aria-label="Source">
         @if (failure(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
         @if (!code()) {
-          <div class="field">
-            <label for="s-code">Code</label>
+          <div appField>
+            <label class="c-field__label" for="s-code">Code</label>
             <input
               id="s-code"
               #cd
@@ -613,13 +678,13 @@ export class SourceDetail {
               [attr.aria-invalid]="!!codeError()"
               [attr.aria-describedby]="codeError() ? 'e-s-code' : 'h-s-code'"
             />
-            <p class="muted" id="h-s-code">Lower case letters, digits, - and _. It never changes.</p>
+            <p class="c-field__hint" id="h-s-code">Lower case letters, digits, - and _. It never changes.</p>
             @if (codeError(); as e) {
-              <p class="field-error" id="e-s-code">{{ e }}</p>
+              <p appFieldError id="e-s-code">{{ e }}</p>
             }
           </div>
-          <div class="field">
-            <label for="s-kind">Kind</label>
+          <div appField>
+            <label class="c-field__label" for="s-kind">Kind</label>
             <select id="s-kind" #kd (change)="kindValue.set(asKind(kd.value))">
               @for (k of kinds; track k.value) {
                 <option [value]="k.value" [selected]="k.value === kindValue()">{{ k.label }}</option>
@@ -627,8 +692,8 @@ export class SourceDetail {
             </select>
           </div>
         }
-        <div class="field">
-          <label for="s-label">Name</label>
+        <div appField>
+          <label class="c-field__label" for="s-label">Name</label>
           <input
             id="s-label"
             #lb
@@ -639,12 +704,12 @@ export class SourceDetail {
             [attr.aria-describedby]="labelError() ? 'e-s-label' : null"
           />
           @if (labelError(); as e) {
-            <p class="field-error" id="e-s-label">{{ e }}</p>
+            <p appFieldError id="e-s-label">{{ e }}</p>
           }
         </div>
         @if (kindValue() === 'connector') {
-          <div class="field">
-            <label for="s-connector">Connector</label>
+          <div appField>
+            <label class="c-field__label" for="s-connector">Connector</label>
             <select id="s-connector" #cn (change)="connector.set(cn.value)">
               @for (k of connectors; track k.value) {
                 <option [value]="k.value" [selected]="k.value === connector()">{{ k.label }}</option>
@@ -652,8 +717,8 @@ export class SourceDetail {
             </select>
           </div>
         }
-        <div class="field">
-          <label for="s-org">Owner organization</label>
+        <div appField>
+          <label class="c-field__label" for="s-org">Owner organization</label>
           <select id="s-org" #og aria-required="true" (change)="organization.set(og.value)" [attr.aria-describedby]="orgError() ? 'e-s-org' : null">
             <option value="" [selected]="!organization()">Choose an organization</option>
             @for (o of organizations(); track o.id) {
@@ -661,46 +726,46 @@ export class SourceDetail {
             }
           </select>
           @if (orgError(); as e) {
-            <p class="field-error" id="e-s-org">{{ e }}</p>
+            <p appFieldError id="e-s-org">{{ e }}</p>
           }
         </div>
-        <div class="field">
-          <label for="s-subject">Client subject <span class="muted">(optional)</span></label>
+        <div appField>
+          <label class="c-field__label" for="s-subject">Client subject <span class="c-field__opt">(optional)</span></label>
           <input id="s-subject" #sj [value]="subject()" (input)="subject.set(sj.value)" aria-describedby="h-s-subject" />
-          <p class="muted" id="h-s-subject">The sign-in subject of the client that sends the records of this source.</p>
+          <p class="c-field__hint" id="h-s-subject">The sign-in subject of the client that sends the records of this source.</p>
         </div>
-        <fieldset>
+        <fieldset class="c-choices">
           <legend>Roles of its runs</legend>
           @for (r of roles; track r) {
-            <label class="check">
+            <label class="check c-check">
               <input type="checkbox" [checked]="chosenRoles().has(r)" (change)="toggleRole(r)" />
               {{ r }}
             </label>
           }
         </fieldset>
-        <div class="field">
-          <label class="check">
+        <div appField>
+          <label class="check c-check">
             <input type="checkbox" id="s-enabled" [checked]="enabled()" (change)="enabled.set(!enabled())" />
             On
           </label>
         </div>
-        <div class="field">
-          <label for="s-priority">Priority <span class="muted">(optional, lower wins)</span></label>
+        <div appField>
+          <label class="c-field__label" for="s-priority">Priority <span class="c-field__opt">(optional, lower wins)</span></label>
           <input id="s-priority" #pr type="number" min="0" max="1000" [value]="priority()" (input)="priority.set(pr.value)" />
         </div>
-        <fieldset>
+        <fieldset class="c-form__section">
           <legend>Records that are missing</legend>
-          <div class="field">
-            <label for="s-missing">When a record is missing</label>
+          <div appField>
+            <label class="c-field__label" for="s-missing">When a record is missing</label>
             <select id="s-missing" #ms (change)="onMissing.set(asMissing(ms.value))" aria-describedby="h-s-missing">
               @for (o of missingChoices; track o.value) {
                 <option [value]="o.value" [selected]="o.value === onMissing()">{{ o.label }}</option>
               }
             </select>
-            <p class="muted" id="h-s-missing">For items this source made that no other source sees. Other items only lose the values of this source.</p>
+            <p class="c-field__hint" id="h-s-missing">For items this source made that no other source sees. Other items only lose the values of this source.</p>
           </div>
-          <div class="field">
-            <label for="s-grace">Full runs without the record before it counts <span class="muted">(1 to 100)</span></label>
+          <div appField>
+            <label class="c-field__label" for="s-grace">Full runs without the record before it counts <span class="c-field__opt">(1 to 100)</span></label>
             <input
               id="s-grace"
               #gr
@@ -713,11 +778,11 @@ export class SourceDetail {
               [attr.aria-describedby]="numberErrors()['grace'] ? 'e-s-grace' : null"
             />
             @if (numberErrors()['grace']; as e) {
-              <p class="field-error" id="e-s-grace">{{ e }}</p>
+              <p appFieldError id="e-s-grace">{{ e }}</p>
             }
           </div>
-          <div class="field">
-            <label for="s-stale">Hours not seen before it counts <span class="muted">(optional, for a source that never sends its whole list)</span></label>
+          <div appField>
+            <label class="c-field__label" for="s-stale">Hours not seen before it counts <span class="c-field__opt">(optional, for a source that never sends its whole list)</span></label>
             <input
               id="s-stale"
               #sa
@@ -730,15 +795,15 @@ export class SourceDetail {
               [attr.aria-describedby]="numberErrors()['stale'] ? 'e-s-stale' : null"
             />
             @if (numberErrors()['stale']; as e) {
-              <p class="field-error" id="e-s-stale">{{ e }}</p>
+              <p appFieldError id="e-s-stale">{{ e }}</p>
             }
           </div>
         </fieldset>
-        <fieldset>
+        <fieldset class="c-form__section">
           <legend>Safety stop</legend>
-          <p class="muted">A run that goes over a limit waits for approval. Leave a limit empty to turn it off. The first run always waits.</p>
-          <div class="field">
-            <label for="s-stop-missing">Missing records above (%) <span class="muted">(optional)</span></label>
+          <p class="c-form__note">A run that goes over a limit waits for approval. Leave a limit empty to turn it off. The first run always waits.</p>
+          <div appField>
+            <label class="c-field__label" for="s-stop-missing">Missing records above (%) <span class="c-field__opt">(optional)</span></label>
             <input
               id="s-stop-missing"
               #smi
@@ -751,11 +816,11 @@ export class SourceDetail {
               [attr.aria-describedby]="numberErrors()['stop-missing'] ? 'e-s-stop-missing' : null"
             />
             @if (numberErrors()['stop-missing']; as e) {
-              <p class="field-error" id="e-s-stop-missing">{{ e }}</p>
+              <p appFieldError id="e-s-stop-missing">{{ e }}</p>
             }
           </div>
-          <div class="field">
-            <label for="s-stop-create">Items to create above (%) <span class="muted">(optional)</span></label>
+          <div appField>
+            <label class="c-field__label" for="s-stop-create">Items to create above (%) <span class="c-field__opt">(optional)</span></label>
             <input
               id="s-stop-create"
               #scr
@@ -768,11 +833,11 @@ export class SourceDetail {
               [attr.aria-describedby]="numberErrors()['stop-create'] ? 'e-s-stop-create' : null"
             />
             @if (numberErrors()['stop-create']; as e) {
-              <p class="field-error" id="e-s-stop-create">{{ e }}</p>
+              <p appFieldError id="e-s-stop-create">{{ e }}</p>
             }
           </div>
-          <div class="field">
-            <label for="s-stop-update">Items to update above (%) <span class="muted">(optional)</span></label>
+          <div appField>
+            <label class="c-field__label" for="s-stop-update">Items to update above (%) <span class="c-field__opt">(optional)</span></label>
             <input
               id="s-stop-update"
               #sup
@@ -785,11 +850,11 @@ export class SourceDetail {
               [attr.aria-describedby]="numberErrors()['stop-update'] ? 'e-s-stop-update' : null"
             />
             @if (numberErrors()['stop-update']; as e) {
-              <p class="field-error" id="e-s-stop-update">{{ e }}</p>
+              <p appFieldError id="e-s-stop-update">{{ e }}</p>
             }
           </div>
-          <div class="field">
-            <label for="s-stop-min">Full run below the records of the last one (%) <span class="muted">(optional)</span></label>
+          <div appField>
+            <label class="c-field__label" for="s-stop-min">Full run below the records of the last one (%) <span class="c-field__opt">(optional)</span></label>
             <input
               id="s-stop-min"
               #smn
@@ -802,17 +867,17 @@ export class SourceDetail {
               [attr.aria-describedby]="numberErrors()['stop-min'] ? 'e-s-stop-min' : null"
             />
             @if (numberErrors()['stop-min']; as e) {
-              <p class="field-error" id="e-s-stop-min">{{ e }}</p>
+              <p appFieldError id="e-s-stop-min">{{ e }}</p>
             }
           </div>
         </fieldset>
         @if (kindValue() === 'connector') {
-          <div class="field">
-            <label for="s-secret">Secret name <span class="muted">(optional)</span></label>
+          <div appField>
+            <label class="c-field__label" for="s-secret">Secret name <span class="c-field__opt">(optional)</span></label>
             <input id="s-secret" #sc [value]="secretName()" (input)="secretName.set(sc.value)" />
           </div>
-          <div class="field">
-            <label for="s-settings">Settings <span class="muted">(JSON, no password)</span></label>
+          <div appField>
+            <label class="c-field__label" for="s-settings">Settings <span class="c-field__opt">(JSON, no password)</span></label>
             <textarea
               id="s-settings"
               #st
@@ -823,13 +888,12 @@ export class SourceDetail {
               [attr.aria-describedby]="settingsError() ? 'e-s-settings' : null"
             ></textarea>
             @if (settingsError(); as e) {
-              <p class="field-error" id="e-s-settings">{{ e }}</p>
+              <p appFieldError id="e-s-settings">{{ e }}</p>
             }
           </div>
         }
-        <h2>About this change</h2>
-        <app-change-fields prefix="s" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-        <div class="actions">
+        <app-change-fields prefix="s" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">{{ code() ? 'Save' : 'Add the source' }}</button>
           @if (code(); as c) {
             <a [routerLink]="['/sources', c]">Cancel</a>
@@ -838,11 +902,11 @@ export class SourceDetail {
           }
         </div>
         @if (unchanged()) {
-          <p class="message" role="status">There are no changes to save.</p>
+          <p appMessage role="status">There are no changes to save.</p>
         }
       </form>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -1025,12 +1089,15 @@ export class SourceForm {
     event.preventDefault();
     this.unchanged.set(false);
     this.failure.set(null);
+    const form = event.target as HTMLElement;
     if (!this.check() || this.saving()) {
+      setTimeout(() => focusFirstError(form));
       return;
     }
     const connector = this.kindValue() === 'connector';
     const settings = connector ? this.settings() : {};
     if (settings === null) {
+      setTimeout(() => focusFirstError(form));
       return;
     }
     const priority = this.priority().trim() === '' ? null : Number(this.priority());

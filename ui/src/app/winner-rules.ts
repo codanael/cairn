@@ -8,6 +8,13 @@ import { saveErrorText } from './edit';
 import { classOptions, errorText } from './format';
 import { ReconApi } from './recon-api';
 import { mayChangeSources } from './sources-access';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Table } from './ui/table';
 
 // Which source wins (ADR 0030): when several sources give a value for the same field of an item, the one with the
 // lowest priority wins. A page of its own, loaded on first use (ADR 0023).
@@ -75,131 +82,147 @@ export function fromWinnerDrafts(drafts: WinnerDraft[]): ReconRuleIn[] | string 
 /** Which source wins (`/recon-rules`): the priorities of the sources and the rules; administrators change the rules. */
 @Component({
   selector: 'app-winner-rules',
-  imports: [ChangeFields],
+  imports: [ChangeFields, Form, FormActions, Loading, Message, PageHeader, Section, Table],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-winner__table { max-width: var(--content-detail); }
+    .c-winner__rule { display: grid; gap: var(--space-4); padding: var(--space-3) 0 0; border: 0; border-top: var(--stroke-1) solid var(--border); margin: 0; min-width: 0; }
+    .c-winner__rule > legend { padding: 0; font-weight: 600; color: var(--text-strong); }
+    .c-winner__rule > p { margin: 0; }
+  `,
   template: `
-    <h1>Which source wins</h1>
-    <p class="muted">
-      When several sources give a value for the same field of an item, the lowest priority wins; with the same priority, the newest value. A rule gives a
-      source another priority for a field of a class and its subclasses. Edits by hand have priority 0: they win unless a rule puts a source before them.
-    </p>
+    <header appPageHeader heading="Which source wins">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>
+          When several sources give a value for the same field of an item, the lowest priority wins; with the same priority, the newest value. A rule gives a
+          source another priority for a field of a class and its subclasses. Edits by hand have priority 0: they win unless a rule puts a source before them.
+        </span>
+      </ng-container>
+    </header>
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (rules(); as list) {
-      <h2>Priority of each source</h2>
-      <table id="source-priorities">
-        <caption class="visually-hidden">
-          Priority of each source, without a rule
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Source</th>
-            <th scope="col">Priority</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (s of sources(); track s.code) {
-            <tr>
-              <th scope="row">{{ s.label }}</th>
-              <td>{{ s.priority }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-
-      <h2>Rules</h2>
-      @if (list.length === 0) {
-        <p class="muted">No rules: the priority of each source holds for every field.</p>
-      } @else {
-        <table id="winner-rules">
+      <section appSection id="priorities">
+        <h2>Priority of each source</h2>
+        <table appTable id="source-priorities" class="c-winner__table">
           <caption class="visually-hidden">
-            Rules, by class and field
+            Priority of each source, without a rule
           </caption>
           <thead>
             <tr>
-              <th scope="col">Class</th>
-              <th scope="col">Field</th>
               <th scope="col">Source</th>
-              <th scope="col">Priority</th>
+              <th scope="col" class="is-num">Priority</th>
             </tr>
           </thead>
           <tbody>
-            @for (r of list; track r.class_code + r.attr + r.source) {
+            @for (s of sources(); track s.code) {
               <tr>
-                <th scope="row">{{ r.class_label }}</th>
-                <td>{{ r.attr_label }}</td>
-                <td>{{ r.source_label }}</td>
-                <td>{{ r.priority }}</td>
+                <th scope="row">{{ s.label }}</th>
+                <td class="is-num">{{ s.priority }}</td>
               </tr>
             }
           </tbody>
         </table>
-      }
+      </section>
+
+      <section appSection id="rules">
+        <h2>Rules</h2>
+        @if (list.length === 0) {
+          <p class="muted">No rules: the priority of each source holds for every field.</p>
+        } @else {
+          <table appTable id="winner-rules" class="c-winner__table">
+            <caption class="visually-hidden">
+              Rules, by class and field
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Class</th>
+                <th scope="col">Field</th>
+                <th scope="col">Source</th>
+                <th scope="col" class="is-num">Priority</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of list; track r.class_code + r.attr + r.source) {
+                <tr>
+                  <th scope="row">{{ r.class_label }}</th>
+                  <td>{{ r.attr_label }}</td>
+                  <td>{{ r.source_label }}</td>
+                  <td class="is-num">{{ r.priority }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
 
       @if (admin()) {
-        <h2>Change the rules</h2>
-        <form class="edit" (submit)="save($event)" novalidate aria-label="Rules of which source wins">
-          @if (failure(); as m) {
-            <p class="message error" role="alert">{{ m }}</p>
-          }
-          @for (d of drafts(); track $index; let i = $index) {
-            <fieldset>
-              <legend>Rule {{ i + 1 }}</legend>
-              <div class="field">
-                <label [for]="'wr-class-' + i">Class</label>
-                <select [id]="'wr-class-' + i" #cl (change)="editDraft(i, { classCode: cl.value })">
-                  <option value="" [selected]="!d.classCode">Choose a class</option>
-                  @for (c of classes(); track c.code) {
-                    <option [value]="c.code" [selected]="c.code === d.classCode">{{ indent(c.depth) }}{{ c.label }}</option>
-                  }
-                </select>
-              </div>
-              <div class="field">
-                <label [for]="'wr-field-' + i">Field</label>
-                <select [id]="'wr-field-' + i" #fd (change)="editDraft(i, { field: fd.value })">
-                  @for (f of fields; track f.value) {
-                    <option [value]="f.value" [selected]="f.value === d.field">{{ f.label }}</option>
-                  }
-                </select>
-              </div>
-              @if (d.field === 'attr') {
-                <div class="field">
-                  <label [for]="'wr-attr-' + i">Code of the attribute</label>
-                  <input [id]="'wr-attr-' + i" #at [value]="d.attr" (input)="editDraft(i, { attr: at.value })" [attr.aria-describedby]="'h-wr-' + i" />
-                  <p class="muted" [id]="'h-wr-' + i">For example cpu_count. The class or one of its subclasses must have it.</p>
+        <section appSection id="change-rules">
+          <h2>Change the rules</h2>
+          <form appForm (submit)="save($event)" novalidate aria-label="Rules of which source wins">
+            @if (failure(); as m) {
+              <p appMessage kind="error" role="alert">{{ m }}</p>
+            }
+            @for (d of drafts(); track $index; let i = $index) {
+              <fieldset class="c-winner__rule">
+                <legend>Rule {{ i + 1 }}</legend>
+                <div class="field c-field">
+                  <label class="c-field__label" [for]="'wr-class-' + i">Class</label>
+                  <select [id]="'wr-class-' + i" #cl (change)="editDraft(i, { classCode: cl.value })">
+                    <option value="" [selected]="!d.classCode">Choose a class</option>
+                    @for (c of classes(); track c.code) {
+                      <option [value]="c.code" [selected]="c.code === d.classCode">{{ indent(c.depth) }}{{ c.label }}</option>
+                    }
+                  </select>
                 </div>
-              }
-              <div class="field">
-                <label [for]="'wr-source-' + i">Source</label>
-                <select [id]="'wr-source-' + i" #so (change)="editDraft(i, { source: so.value })">
-                  <option value="" [selected]="!d.source">Choose a source</option>
-                  @for (s of sources(); track s.code) {
-                    <option [value]="s.code" [selected]="s.code === d.source">{{ s.label }}</option>
-                  }
-                </select>
-              </div>
-              <div class="field">
-                <label [for]="'wr-priority-' + i">Priority</label>
-                <input [id]="'wr-priority-' + i" #pr inputmode="numeric" [value]="d.priority" (input)="editDraft(i, { priority: pr.value })" />
-              </div>
-              <p class="actions">
-                <button type="button" class="link" (click)="removeDraft(i)">Remove rule {{ i + 1 }}</button>
-              </p>
-            </fieldset>
-          }
-          <p class="actions">
-            <button type="button" (click)="addDraft()">Add a rule</button>
-          </p>
-          <app-change-fields prefix="wr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-          <div class="actions">
-            <button type="submit" class="primary" [disabled]="saving()">Save the rules</button>
-          </div>
-          @if (saved()) {
-            <p class="message" role="status">The rules are saved.</p>
-          }
-        </form>
+                <div class="field c-field">
+                  <label class="c-field__label" [for]="'wr-field-' + i">Field</label>
+                  <select [id]="'wr-field-' + i" #fd (change)="editDraft(i, { field: fd.value })">
+                    @for (f of fields; track f.value) {
+                      <option [value]="f.value" [selected]="f.value === d.field">{{ f.label }}</option>
+                    }
+                  </select>
+                </div>
+                @if (d.field === 'attr') {
+                  <div class="field c-field">
+                    <label class="c-field__label" [for]="'wr-attr-' + i">Code of the attribute</label>
+                    <input [id]="'wr-attr-' + i" #at [value]="d.attr" (input)="editDraft(i, { attr: at.value })" [attr.aria-describedby]="'h-wr-' + i" />
+                    <p class="c-field__hint" [id]="'h-wr-' + i">For example cpu_count. The class or one of its subclasses must have it.</p>
+                  </div>
+                }
+                <div class="field c-field">
+                  <label class="c-field__label" [for]="'wr-source-' + i">Source</label>
+                  <select [id]="'wr-source-' + i" #so (change)="editDraft(i, { source: so.value })">
+                    <option value="" [selected]="!d.source">Choose a source</option>
+                    @for (s of sources(); track s.code) {
+                      <option [value]="s.code" [selected]="s.code === d.source">{{ s.label }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="field c-field">
+                  <label class="c-field__label" [for]="'wr-priority-' + i">Priority</label>
+                  <input [id]="'wr-priority-' + i" #pr inputmode="numeric" [value]="d.priority" (input)="editDraft(i, { priority: pr.value })" />
+                </div>
+                <p>
+                  <button type="button" class="link" (click)="removeDraft(i)">Remove rule {{ i + 1 }}</button>
+                </p>
+              </fieldset>
+            }
+            <p>
+              <button type="button" (click)="addDraft()">Add a rule</button>
+            </p>
+            <app-change-fields prefix="wr" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div appFormActions>
+              <button type="submit" class="primary" [disabled]="saving()">Save the rules</button>
+            </div>
+            @if (saved()) {
+              <p appMessage kind="success" role="status">The rules are saved.</p>
+            }
+          </form>
+        </section>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

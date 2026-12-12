@@ -11,6 +11,14 @@ import { errorText } from './format';
 import { ReconApi, RunItemFilter } from './recon-api';
 import { mayChangeSources } from './sources-access';
 import { countsText, mayManageRuns, planText, runActionError, runStateText } from './run-text';
+import { DetailLayout } from './ui/detail-layout';
+import { Facts } from './ui/facts';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Pill } from './ui/status';
+import { Table, TableScroll } from './ui/table';
 
 // The Sync runs pages (roadmap 4.8): every run the user may read, and one run with its records and change sets.
 
@@ -94,95 +102,123 @@ export function runFiltersOf(params: ParamMap): RunFilters {
 /** The list of runs (`/sync-runs`): filters by source and state, and the sources with no recent successful run. */
 @Component({
   selector: 'app-sync-runs',
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, Loading, Message, PageHeader, Pill, Section, Table, TableScroll],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-runs .filters { align-items: flex-end; margin: 0 0 var(--space-2); }
+    .c-runs .filters .actions { margin: 0; }
+    .c-runs__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+    .c-runs__pages { display: flex; gap: var(--space-3); padding: var(--space-3) 0; }
+    @media print { .c-runs__pages { display: none; } }
+  `,
   template: `
-    <h1>Sync runs</h1>
+    <header appPageHeader heading="Sync runs">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>Every run of the sources you may read, newest first, with what it received and what it wrote.</span>
+      </ng-container>
+    </header>
 
     @if (silent().length > 0) {
-      <h2>Sources with no recent successful run</h2>
-      <ul id="silent-sources">
-        @for (s of silent(); track s.code) {
-          <li>
-            <a [routerLink]="['/sources', s.code]">{{ s.label }}</a>: no successful run since
-            {{ s.silent_since | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC
-          </li>
-        }
-      </ul>
+      <section appSection id="silent">
+        <h2>Sources with no recent successful run</h2>
+        <ul id="silent-sources">
+          @for (s of silent(); track s.code) {
+            <li>
+              <a [routerLink]="['/sources', s.code]">{{ s.label }}</a>: no successful run since
+              {{ s.silent_since | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC
+            </li>
+          }
+        </ul>
+      </section>
     }
 
-    <form class="filters" aria-label="Filter the runs" (submit)="apply($event, src.value, st.value)">
-      <label>
-        Source
-        <select #src name="source">
-          <option value="" [selected]="!filters().source">All sources</option>
-          @for (s of sources(); track s.code) {
-            <option [value]="s.code" [selected]="s.code === filters().source">{{ s.label }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        State
-        <select #st name="state">
-          <option value="" [selected]="!filters().state">All states</option>
-          @for (s of states; track s) {
-            <option [value]="s" [selected]="s === filters().state">{{ state(s) }}</option>
-          }
-        </select>
-      </label>
-      <div class="actions"><button type="submit">Show</button></div>
-    </form>
-
-    @if (failure(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
-    } @else if (runs(); as list) {
-      @if (list.length === 0) {
-        <p class="count">No runs match.</p>
-      } @else {
-        <table id="sync-runs">
-          <caption class="visually-hidden">
-            Sync runs, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Run</th>
-              <th scope="col">Source</th>
-              <th scope="col">Started (UTC)</th>
-              <th scope="col">State</th>
-              <th scope="col">Records</th>
-              <th scope="col">Result</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of list; track r.id) {
-              <tr>
-                <th scope="row"><a [routerLink]="['/sync-runs', r.id]" [attr.aria-label]="'Run ' + r.id">{{ r.id }}</a></th>
-                <td>{{ r.source_label }}</td>
-                <td>{{ r.started_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
-                <td>
-                  <span [class.field-error]="r.state === 'failed'">{{ state(r.state) }}</span>
-                  @if (r.stop_reason) {
-                    <div class="muted">{{ r.stop_reason }}</div>
-                  }
-                  @if (r.message) {
-                    <div class="error-text">{{ r.message }}</div>
-                  }
-                </td>
-                <td>{{ counts(r.received) }}</td>
-                <td>{{ outcome(r) }}</td>
-              </tr>
+    <section appSection id="all-runs" class="c-runs">
+      <h2>Runs</h2>
+      <form class="filters" aria-label="Filter the runs" (submit)="apply($event, src.value, st.value)">
+        <label>
+          Source
+          <select #src name="source">
+            <option value="" [selected]="!filters().source">All sources</option>
+            @for (s of sources(); track s.code) {
+              <option [value]="s.code" [selected]="s.code === filters().source">{{ s.label }}</option>
             }
-          </tbody>
-        </table>
+          </select>
+        </label>
+        <label>
+          State
+          <select #st name="state">
+            <option value="" [selected]="!filters().state">All states</option>
+            @for (s of states; track s) {
+              <option [value]="s" [selected]="s === filters().state">{{ state(s) }}</option>
+            }
+          </select>
+        </label>
+        <div class="actions"><button type="submit">Show</button></div>
+      </form>
+
+      @if (failure(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
+      } @else if (runs(); as list) {
+        @if (list.length === 0) {
+          <p class="count">No runs match.</p>
+        } @else {
+          <div appTableScroll label="Runs, newest first" [top]="filters().offset">
+            <table appTable id="sync-runs">
+              <caption class="visually-hidden">
+                Sync runs, newest first
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="is-num">Run</th>
+                  <th scope="col">Source</th>
+                  <th scope="col">Started (UTC)</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Records</th>
+                  <th scope="col">Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of list; track r.id) {
+                  <tr>
+                    <th scope="row" class="is-num"><a [routerLink]="['/sync-runs', r.id]" [attr.aria-label]="'Run ' + r.id">{{ r.id }}</a></th>
+                    <td>{{ r.source_label }}</td>
+                    <td>{{ r.started_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
+                    <td class="is-wrap">
+                      <span class="c-runs__state">
+                        @if (r.state === 'failed') {
+                          <span appPill class="field-error">{{ state(r.state) }}</span>
+                        } @else {
+                          <span>{{ state(r.state) }}</span>
+                        }
+                        @if (r.stop_reason && (r.state === 'planned' || r.state === 'held')) {
+                          <span appPill kind="warning">Safety stop</span>
+                        }
+                      </span>
+                      @if (r.stop_reason) {
+                        <div class="muted">{{ r.stop_reason }}</div>
+                      }
+                      @if (r.message) {
+                        <div class="error-text">{{ r.message }}</div>
+                      }
+                    </td>
+                    <td class="is-wrap">{{ counts(r.received) }}</td>
+                    <td class="is-wrap">{{ outcome(r) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @if (filters().offset > 0 || more()) {
+          <nav class="c-runs__pages" aria-label="Pages">
+            <button type="button" [disabled]="filters().offset === 0" (click)="page(-1)">Newer</button>
+            <button type="button" [disabled]="!more()" (click)="page(1)">Older</button>
+          </nav>
+        }
+      } @else {
+        <p appLoading>Loading…</p>
       }
-      @if (filters().offset > 0 || more()) {
-        <nav class="actions" aria-label="Pages">
-          <button type="button" [disabled]="filters().offset === 0" (click)="page(-1)">Newer</button>
-          <button type="button" [disabled]="!more()" (click)="page(1)">Older</button>
-        </nav>
-      }
-    } @else {
-      <p class="message" role="status">Loading…</p>
-    }
+    </section>
   `,
 })
 export class SyncRuns {
@@ -255,200 +291,230 @@ export class SyncRuns {
  * change sets it wrote. */
 @Component({
   selector: 'app-sync-run',
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, DetailLayout, Facts, Loading, Message, PageHeader, Pill, Section, Table, TableScroll],
+  host: { class: 'c-page--detail' },
+  styles: `
+    .c-run .filters { margin: 0 0 var(--space-2); }
+    .c-run__more { margin: var(--space-2) 0; }
+    @media print { .c-run__more { display: none; } }
+  `,
   template: `
-    <p><a routerLink="/sync-runs">← All sync runs</a></p>
+    <p class="c-back"><a routerLink="/sync-runs">← All sync runs</a></p>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <header appPageHeader heading="Sync run"></header>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (run(); as r) {
-      <h1>Run {{ r.id }} of {{ r.source_label }}</h1>
-      <dl class="facts">
-        <dt>Source</dt>
-        <dd><a [routerLink]="['/sources', r.source]">{{ r.source_label }}</a></dd>
-        <dt>State</dt>
-        <dd>
-          <span [class.field-error]="r.state === 'failed'">{{ state(r.state) }}</span>
-          @if (r.state === 'applying' && r.progress; as p) {
-            (batch {{ p.done }} of {{ p.total }})
+      <header appPageHeader [heading]="'Run ' + r.id + ' of ' + r.source_label">
+        <ng-container ngProjectAs="[pageMeta]">
+          @if (r.state === 'failed') {
+            <span appPill>Run failed</span>
           }
-        </dd>
-        @if (r.stop_reason) {
-          <dt>Why it waits</dt>
-          <dd>{{ r.stop_reason }}</dd>
-        }
-        @if (r.message) {
-          <dt>Message</dt>
-          <dd class="error-text">{{ r.message }}</dd>
-        }
-        <dt>Started (UTC)</dt>
-        <dd>{{ r.started_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }} by {{ r.started_by }}</dd>
-        <dt>Ended (UTC)</dt>
-        <dd>{{ r.ended_at ? (r.ended_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC') : '—' }}</dd>
-        @if (r.approved_by) {
-          <dt>Approved by</dt>
-          <dd>{{ r.approved_by }}</dd>
-        }
-        <dt>List</dt>
-        <dd>{{ r.full ? 'Full list' + (r.record_types.length ? ' of ' + r.record_types.join(', ') : '') : 'Part of the list' }}</dd>
-        <dt>Records</dt>
-        <dd>{{ counts(r.received) }}</dd>
-        @if (plan(r.counts); as text) {
-          <dt>Plan</dt>
-          <dd>{{ text }}</dd>
-        }
-        @if (result(r.counts); as text) {
-          <dt>Result</dt>
-          <dd>{{ text }}</dd>
-        }
-      </dl>
-
-      @if (manager()) {
-        <p class="actions">
-          @if (r.state === 'planned') {
-            @if (r.file) {
-              <a routerLink="/import/file" [queryParams]="{ run: r.id }">Open the import of this file</a>
-            } @else if (mayApprove()) {
-              <button type="button" [disabled]="busy()" [attr.aria-label]="'Approve run ' + r.id" (click)="approve(r)">Approve</button>
+          @if (r.stop_reason && (r.state === 'planned' || r.state === 'held')) {
+            <span appPill kind="warning">Safety stop</span>
+          }
+          <span>{{ r.started_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC</span>
+        </ng-container>
+        <ng-container ngProjectAs="[pageActions]">
+          @if (manager()) {
+            @if (r.state === 'planned') {
+              @if (r.file) {
+                <a routerLink="/import/file" [queryParams]="{ run: r.id }">Open the import of this file</a>
+              } @else if (mayApprove()) {
+                <button type="button" [disabled]="busy()" [attr.aria-label]="'Approve run ' + r.id" (click)="approve(r)">Approve</button>
+              }
+            }
+            @if (cancellable(r)) {
+              @if (confirming()) {
+                <span>Nothing more of run {{ r.id }} is applied.</span>
+                <button type="button" [disabled]="busy()" (click)="cancel(r)">Cancel the run</button>
+                <button type="button" [disabled]="busy()" (click)="confirming.set(false)">Keep it</button>
+              } @else {
+                <button type="button" [disabled]="busy()" [attr.aria-label]="'Cancel run ' + r.id" (click)="confirming.set(true)">Cancel</button>
+              }
             }
           }
-          @if (cancellable(r)) {
-            @if (confirming()) {
-              <span>Nothing more of run {{ r.id }} is applied.</span>
-              <button type="button" [disabled]="busy()" (click)="cancel(r)">Cancel the run</button>
-              <button type="button" [disabled]="busy()" (click)="confirming.set(false)">Keep it</button>
-            } @else {
-              <button type="button" [disabled]="busy()" [attr.aria-label]="'Cancel run ' + r.id" (click)="confirming.set(true)">Cancel</button>
-            }
-          }
-        </p>
-      }
+        </ng-container>
+      </header>
       @if (notice(); as text) {
-        <p class="message" role="status">{{ text }}</p>
+        <p appMessage kind="success" role="status">{{ text }}</p>
       }
       @if (actionError(); as text) {
-        <p class="message error" role="alert">{{ text }}</p>
+        <p appMessage kind="error" role="alert">{{ text }}</p>
       }
 
-      <h2>Records</h2>
-      <form class="filters" aria-label="Filter the records" (submit)="$event.preventDefault()">
-        <label>
-          Show
-          <select #show name="show" (change)="choose(show.value)">
-            <option value="" [selected]="filter() === ''">All records</option>
-            <option value="errors" [selected]="filter() === 'errors'">Records with an error</option>
-            @for (a of actions; track a[0]) {
-              <option [value]="a[0]" [selected]="filter() === a[0]">Action: {{ a[1] }}</option>
+      <div appDetailLayout class="c-run">
+        <aside class="c-detail__side" aria-label="Key facts">
+          <dl appFacts [stack]="true">
+            <dt>Source</dt>
+            <dd><a [routerLink]="['/sources', r.source]">{{ r.source_label }}</a></dd>
+            <dt>State</dt>
+            <dd>
+              <span [class.field-error]="r.state === 'failed'">{{ state(r.state) }}</span>
+              @if (r.state === 'applying' && r.progress; as p) {
+                (batch {{ p.done }} of {{ p.total }})
+              }
+            </dd>
+            @if (r.stop_reason) {
+              <dt>Why it waits</dt>
+              <dd>{{ r.stop_reason }}</dd>
             }
-          </select>
-        </label>
-      </form>
-      @if (itemError(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
-      } @else if (items(); as list) {
-        @if (list.length === 0) {
-          <p class="count">No records.</p>
-        } @else {
-          <table id="run-items">
-            <caption class="visually-hidden">
-              Records of run {{ r.id }}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Record</th>
-                <th scope="col">Action</th>
-                <th scope="col">Item</th>
-                <th scope="col">Result</th>
-                <th scope="col">Messages</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (i of list; track i.record_id) {
-                <tr>
-                  <th scope="row">
-                    {{ i.key }}
-                    <div class="muted">{{ i.record_type }}</div>
-                  </th>
-                  <td [class.field-error]="i.action === 'error'">{{ action(i) }}</td>
-                  <td>
-                    @if (i.item; as item) {
-                      <a [routerLink]="['/cis', item.id]">{{ item.name }}</a>
-                    } @else {
-                      {{ i.name ?? '—' }}
-                    }
-                    @if (i.class_code) {
-                      <div class="muted">{{ i.class_code }}</div>
-                    }
-                  </td>
-                  <td [class.field-error]="i.result === 'error'">{{ outcome(i) }}</td>
-                  <td>
-                    @for (m of i.messages; track $index) {
-                      <div class="error-text">{{ m }}</div>
-                    }
-                    @if (i.note) {
-                      <div class="muted">{{ i.note }}</div>
-                    }
-                  </td>
-                </tr>
+            @if (r.message) {
+              <dt>Message</dt>
+              <dd class="error-text">{{ r.message }}</dd>
+            }
+            <dt>Started (UTC)</dt>
+            <dd>{{ r.started_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }} by {{ r.started_by }}</dd>
+            <dt>Ended (UTC)</dt>
+            <dd>{{ r.ended_at ? (r.ended_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC') : '—' }}</dd>
+            @if (r.approved_by) {
+              <dt>Approved by</dt>
+              <dd>{{ r.approved_by }}</dd>
+            }
+            <dt>List</dt>
+            <dd>{{ r.full ? 'Full list' + (r.record_types.length ? ' of ' + r.record_types.join(', ') : '') : 'Part of the list' }}</dd>
+            <dt>Records</dt>
+            <dd>{{ counts(r.received) }}</dd>
+            @if (plan(r.counts); as text) {
+              <dt>Plan</dt>
+              <dd>{{ text }}</dd>
+            }
+            @if (result(r.counts); as text) {
+              <dt>Result</dt>
+              <dd>{{ text }}</dd>
+            }
+          </dl>
+        </aside>
+        <div class="c-detail__main">
+          <section appSection id="records">
+            <h2>Records</h2>
+            <form class="filters" aria-label="Filter the records" (submit)="$event.preventDefault()">
+              <label>
+                Show
+                <select #show name="show" (change)="choose(show.value)">
+                  <option value="" [selected]="filter() === ''">All records</option>
+                  <option value="errors" [selected]="filter() === 'errors'">Records with an error</option>
+                  @for (a of actions; track a[0]) {
+                    <option [value]="a[0]" [selected]="filter() === a[0]">Action: {{ a[1] }}</option>
+                  }
+                </select>
+              </label>
+            </form>
+            @if (itemError(); as message) {
+              <p appMessage kind="error" role="alert">{{ message }}</p>
+            } @else if (items(); as list) {
+              @if (list.length === 0) {
+                <p class="count">No records.</p>
+              } @else {
+                <div appTableScroll [label]="'Records of run ' + r.id">
+                  <table appTable id="run-items">
+                    <caption class="visually-hidden">
+                      Records of run {{ r.id }}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Record</th>
+                        <th scope="col">Action</th>
+                        <th scope="col">Item</th>
+                        <th scope="col">Result</th>
+                        <th scope="col">Messages</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (i of list; track i.record_id) {
+                        <tr>
+                          <th scope="row">
+                            {{ i.key }}
+                            <div class="muted">{{ i.record_type }}</div>
+                          </th>
+                          <td [class.field-error]="i.action === 'error'">{{ action(i) }}</td>
+                          <td>
+                            @if (i.item; as item) {
+                              <a [routerLink]="['/cis', item.id]">{{ item.name }}</a>
+                            } @else {
+                              {{ i.name ?? '—' }}
+                            }
+                            @if (i.class_code) {
+                              <div class="muted">{{ i.class_code }}</div>
+                            }
+                          </td>
+                          <td [class.field-error]="i.result === 'error'">{{ outcome(i) }}</td>
+                          <td class="is-wrap">
+                            @for (m of i.messages; track $index) {
+                              <div class="error-text">{{ m }}</div>
+                            }
+                            @if (i.note) {
+                              <div class="muted">{{ i.note }}</div>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                @if (moreItems()) {
+                  <p class="c-run__more"><button type="button" [disabled]="loadingItems()" (click)="moreRecords()">More records</button></p>
+                }
               }
-            </tbody>
-          </table>
-          @if (moreItems()) {
-            <p class="actions"><button type="button" [disabled]="loadingItems()" (click)="moreRecords()">More records</button></p>
-          }
-        }
-      } @else {
-        <p class="message" role="status">Loading…</p>
-      }
+            } @else {
+              <p appLoading>Loading…</p>
+            }
+          </section>
 
-      <h2>Change sets</h2>
-      @if (changeError(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
-      } @else if (changeSets(); as sets) {
-        @if (sets.length === 0) {
-          <p class="count">The run wrote nothing yet.</p>
-        } @else {
-          <table id="run-change-sets">
-            <caption class="visually-hidden">
-              Change sets of run {{ r.id }}, oldest first
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Change set</th>
-                <th scope="col">What</th>
-                <th scope="col">When (UTC)</th>
-                <th scope="col">By</th>
-                <th scope="col">Items changed</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (c of sets; track c.id) {
-                <tr>
-                  <th scope="row">{{ c.id }}</th>
-                  <td>{{ kind(c) }}</td>
-                  <td>{{ c.at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
-                  <td>{{ c.actor }}</td>
-                  <td>
-                    @for (item of c.first_items; track item.id) {
-                      <a [routerLink]="['/cis', item.id]">{{ item.name }}</a>{{ $last ? '' : ', ' }}
-                    }
-                    @if (c.items > c.first_items.length) {
-                      <span class="muted"> and {{ c.items - c.first_items.length }} more</span>
-                    }
-                    @if (c.items === 0) {
-                      —
-                    }
-                  </td>
-                </tr>
+          <section appSection id="change-sets">
+            <h2>Change sets</h2>
+            @if (changeError(); as message) {
+              <p appMessage kind="error" role="alert">{{ message }}</p>
+            } @else if (changeSets(); as sets) {
+              @if (sets.length === 0) {
+                <p class="count">The run wrote nothing yet.</p>
+              } @else {
+                <div appTableScroll [label]="'Change sets of run ' + r.id">
+                  <table appTable id="run-change-sets">
+                    <caption class="visually-hidden">
+                      Change sets of run {{ r.id }}, oldest first
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col" class="is-num">Change set</th>
+                        <th scope="col">What</th>
+                        <th scope="col">When (UTC)</th>
+                        <th scope="col">By</th>
+                        <th scope="col">Items changed</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (c of sets; track c.id) {
+                        <tr>
+                          <th scope="row" class="is-num">{{ c.id }}</th>
+                          <td>{{ kind(c) }}</td>
+                          <td>{{ c.at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+                          <td>{{ c.actor }}</td>
+                          <td class="is-wrap">
+                            @for (item of c.first_items; track item.id) {
+                              <a [routerLink]="['/cis', item.id]">{{ item.name }}</a>{{ $last ? '' : ', ' }}
+                            }
+                            @if (c.items > c.first_items.length) {
+                              <span class="muted"> and {{ c.items - c.first_items.length }} more</span>
+                            }
+                            @if (c.items === 0) {
+                              —
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <p class="muted">The page of each item shows its history.</p>
               }
-            </tbody>
-          </table>
-          <p class="muted">The page of each item shows its history.</p>
-        }
-      } @else {
-        <p class="message" role="status">Loading…</p>
-      }
+            } @else {
+              <p appLoading>Loading…</p>
+            }
+          </section>
+        </div>
+      </div>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
