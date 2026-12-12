@@ -4,7 +4,7 @@ Desktop first, designed for 1280 to 1920 px, fully usable at 1024 px, simplified
 
 ## App shell
 
-- **Side navigation** (`c-sidenav`, `sidenav-width` 248 px, `bg-app`): the mark and "Cairn" at the top, aligned with the top bar; groups below; nothing at the bottom but the switch "All pages" (when the navigation follows a profile) and rare links (Help, About). The button "Navigation" (`panel-left`) in the top bar hides it until the page is reloaded.
+- **Side navigation** (`c-sidenav`, `sidenav-width` 248 px, `bg-app`): the mark and "Cairn" at the top, aligned with the top bar; groups below; nothing at the bottom but the link "Administration" (see below), the switch "All pages" (when the navigation follows a profile) and rare links (Help, About). The button "Navigation" (`panel-left`) in the top bar hides it until the page is reloaded.
 - **Top bar** (`c-topbar`, `topbar-height` 48 px, sticky, keeps the class `top`): the button "Navigation", "Find an item" (suggestions by name; Enter without a chosen suggestion opens the item list searched everywhere, `/?in=everywhere&q=<words>`), then on the right a toolbar (one stop of the Tab key, arrow keys inside): "Past date" (`calendar`, opens Search at the end of a day), "Display" (theme Light, Dark or System; row height; the "/" key), the person's name and roles, and "Sign out" as visible text. The organization scope comes later.
 - **Page** (`c-main`): an optional banner, then `c-page` with the page header and content.
 
@@ -32,7 +32,23 @@ The table above is the full navigation: the profile "Everything" (sign-in off) a
 | Security (`rssi`, `risk-manager`) | Configuration items, Search, Software, Vulnerabilities, Patches, Organizations, Teams, People, Dashboards, Saved searches, End of support |
 | Reader (`it-manager`) | Configuration items, Search, Locations, Vulnerabilities, Organizations, Teams, People, Dashboards, Saved searches, Data quality, End of support |
 | Data care (`importer`) | Configuration items, Search, Locations, Software, Product models, Duplicates, Templates, Organizations, Teams, People, Dashboards, Saved searches, Data quality, End of support, Sources, Sync runs, Records to review, Records to link, Import |
-| Administrator (`admin`) | the links of Data care, plus Feeds, Identification rules, Which source wins and the Administration group |
+| Administrator (`admin`) | the links of Data care; the set-up pages are in the Administration area |
+
+### Administration area
+
+A second navigation for the set-up pages (UX plan step U3, `ui/src/app/admin-items.ts`). The link "Administration" (`chevron-right`) at the bottom of the work navigation, above the switch "All pages", opens its index page `/administration`; it is there for the profiles Administrator, Data care and "Everything", and with "All pages". The area navigation has the mark, "← Back to Cairn" (`chevron-left`, to the item list), the link of the index page, then the pages in groups. Its group names are plain labels, not buttons: the area is short. The index page lists the same links in sections, each with one line on what the page is for.
+
+| Group | Pages (link names) | Routes |
+| --- | --- | --- |
+| Data model | Data model, Lists, Uniqueness rules | `/data-model`, `/lists`, `/uniqueness-rules` |
+| Sources | Sources, Identification rules, Which source wins, Feeds | `/sources`, `/identification-rules`, `/recon-rules`, `/feeds` |
+| Quality | Data quality rules | `/quality` |
+| Access | Access by organization, Rights by role, API log | `/access`, `/rights`, `/api-log` |
+| System | Jobs | `/jobs` |
+
+An administrator sees every part. Data care sees all but the Access group (and the API log is only for its readers). Every page keeps its address. The area navigation shows on the index page; on a set-up page when the work navigation of the person has no link for it (the short navigation of an administrator or of Data care); and on any page of the area reached from the area, until the person opens another page. Elsewhere the work navigation shows: with sign-in off and with "All pages" it is the full navigation of today, set-up pages included, so a set-up page opened by its address or from that navigation shows it, as before.
+
+In the area, "Rights" is named "Rights by role" and "Access" "Access by organization" (the page titles do not change). The full work navigation keeps the old names "Rights" and "Access" for now: old end-to-end tests find these links by them. A page of the area that is also a daily page (Sources, Data quality) opens with the work navigation unless the person comes from the area.
 
 Below 1024 px the navigation is an overlay: the same button "Navigation" (`menu`) opens it, and Escape, a click beside it, a link (the focus then goes to the page) or Tab out of it closes it.
 

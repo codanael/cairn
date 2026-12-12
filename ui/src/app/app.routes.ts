@@ -127,7 +127,8 @@ export const routes: Routes = [
   { path: 'jobs', loadComponent: () => import('./jobs').then((m) => m.Jobs), title: 'Jobs · Cairn' },
   { path: CALLBACK_PAGE, component: SignInPage, title: 'Signing in · Cairn' },
   { path: SIGNED_OUT_PAGE, component: SignInPage, title: 'Signed out · Cairn' },
-  // Administration pages: administrators mostly, and rarely.
+  // Administration pages: administrators mostly, and rarely. The index page of the Administration area (UX plan U3).
+  { path: 'administration', loadComponent: () => import('./administration').then((m) => m.Administration), title: 'Administration · Cairn' },
   { path: 'rights', loadComponent: () => import('./rights-page').then((m) => m.RightsPage), title: 'Rights · Cairn' },
   { path: 'data-model', loadComponent: () => import('./data-model').then((m) => m.DataModel), title: 'Data model · Cairn' },
   { path: 'access', loadComponent: () => import('./access-page').then((m) => m.AccessPage), title: 'Access by organization · Cairn' },
