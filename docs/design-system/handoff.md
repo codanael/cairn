@@ -6,9 +6,9 @@ Everything a developer needs to rebuild Cairn's UI in Angular 22 standalone comp
 
 | File | What it is | Where it goes |
 | --- | --- | --- |
-| `project/handoff/tokens.css` | Every token as a CSS custom property, light on `:root` and `[data-theme="light"]`, dark on `[data-theme="dark"]` and under `prefers-color-scheme: dark` when no theme is set; reduced-motion overrides; the `t-*` type classes | Top of the global `styles.css` |
+| `project/handoff/tokens.css` | Every token as a CSS custom property, light on `:root` and `[data-theme="light"]`, dark on `[data-theme="dark"]` only; reduced-motion overrides; the `t-*` type classes | Cairn: `ui/src/tokens.css` (same output), imported first by `ui/src/styles.css` |
 | `project/tokens.json` | The single source of the tokens | Edit here, then run `build-tokens-css.py` |
-| `project/handoff/build-tokens-css.py` | Rebuilds `tokens.css` from `tokens.json` (Python 3, no packages) | Run after any token change |
+| `project/handoff/build-tokens-css.py` | Rebuilds `tokens.css` from `tokens.json` (Python 3, no packages) | Run after any token change, for both outputs: `python3 docs/design-system/handoff/build-tokens-css.py` and `… ui/src/tokens.css` |
 | `project/components/bundle.css` | The component CSS, one section per component, marked `/* ===== Name ===== */` | Split by section (below) |
 | `project/components/<Name>/preview.html` | Plain HTML example of each component with its class names, states and keyboard script | Copy the markup into the component template |
 | `project/components/<Name>/README.md` | When to use it, markup, states, keyboard, copy | Read before building |
@@ -23,7 +23,7 @@ Everything a developer needs to rebuild Cairn's UI in Angular 22 standalone comp
 
 ## Theme
 
-Set `data-theme="light"` or `data-theme="dark"` on `<html>` from the user menu (Light, Dark, System). For System, remove the attribute: `tokens.css` follows the operating system. Print always uses light colours.
+Set `data-theme="light"` or `data-theme="dark"` on `<html>` from the user menu (Light, Dark, System). For System, the app sets the attribute itself from `matchMedia('(prefers-color-scheme: dark)')`: `tokens.css` has no copy of the dark tokens under `prefers-color-scheme` (ADR 0061). Print always uses light colours.
 
 ## Class names
 
@@ -35,14 +35,14 @@ Set `data-theme="light"` or `data-theme="dark"` on `<html>` from the user menu (
 
 ## Icons
 
-Make one `cairn-icon` standalone component holding a map of the 31 icon bodies (the inner paths of each SVG in the Icons group) and rendering:
+Cairn has one file per icon, `ui/src/app/ui/icons/<name>.ts`, holding the inner elements of its SVG, and one standalone component, `ui/src/app/ui/icon.ts` (`<app-icon [icon]="search" />`), that draws the icon it is given. Never one map of all icons: every icon would then be in the first download. The component renders:
 
 ```html
 <svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">…</svg>
 ```
 
-Sizes with `c-icon--sm` (14 px) and `c-icon--lg` (20 px). Keep the ISC notice of Lucide in the third-party licences file.
+Sizes with `c-icon--sm` (14 px) and `c-icon--lg` (20 px). Keep the ISC notice of Lucide in the third-party licences file (`ui/public/third-party-licences.txt`).
 
 ## Behaviour to rebuild
 

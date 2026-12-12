@@ -1,4 +1,10 @@
-"""Compile ../tokens.json into tokens.css. Run: python3 build-tokens-css.py [output path]. Python 3.8+, no packages."""
+"""Compile ../tokens.json into tokens.css. Run: python3 build-tokens-css.py [output path]. Python 3.8+, no packages.
+
+Cairn writes the result twice: handoff/tokens.css (no argument) and ui/src/tokens.css
+(`python3 docs/design-system/handoff/build-tokens-css.py ui/src/tokens.css`); tests/test_ui_design_system.py
+checks both. The dark theme is only `[data-theme="dark"]`: the app sets the attribute itself, also for "System"
+(from matchMedia), so there is no `prefers-color-scheme` copy of the dark tokens (ADR 0061).
+"""
 import json, re, sys
 from pathlib import Path
 
@@ -46,14 +52,6 @@ for th in themes[1:]:
     L.append(f'[data-theme="{th}"] {{')
     L.append(f'  color-scheme: {th};')
     L += blk
-    L.append('}')
-    L.append('')
-    L.append('/* No data-theme on <html>: follow the operating system. */')
-    L.append('@media (prefers-color-scheme: dark) {')
-    L.append(f'  :root:not([data-theme]) {{')
-    L.append('    color-scheme: dark;')
-    L += ['  ' + x for x in blk]
-    L.append('  }')
     L.append('}')
     L.append('')
 
