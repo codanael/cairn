@@ -78,7 +78,7 @@ export function copiedAttributes(defs: AttributeDefinition[], attrs: Record<stri
                   <th scope="row" class="is-wrap">
                     <span class="c-table__primary">{{ t.name }}</span>
                     @if (t.needs_fix) {
-                      {{ ' ' }}<span appPill>Needs a fix: {{ t.problem }}</span>
+                      {{ ' ' }}<span appPill>Needs a fix</span><span class="visually-hidden">: </span><span class="c-tpl-problem">{{ t.problem }}</span>
                     }
                     @if (t.description) {
                       <br /><span class="muted">{{ t.description }}</span>
@@ -106,6 +106,8 @@ export function copiedAttributes(defs: AttributeDefinition[], attrs: Record<stri
     }
   `,
   styles: `
+    .c-table th.is-wrap { white-space: normal; min-width: 24ch; }
+    .c-tpl-problem { margin-left: var(--space-1); color: var(--error-text); }
     .c-tpl-actions a + a { margin-left: var(--space-4); }
     @media print { .c-tpl-actions { display: none; } }
   `,
