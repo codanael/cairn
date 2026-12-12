@@ -3635,6 +3635,12 @@
             ],
             "title": "Description"
           },
+          "favourite": {
+            "default": false,
+            "description": "It has your star",
+            "title": "Favourite",
+            "type": "boolean"
+          },
           "may_change": {
             "description": "You may change and delete it (the owner, or an administrator)",
             "title": "May Change",
@@ -3742,6 +3748,12 @@
             ],
             "title": "Description"
           },
+          "favourite": {
+            "default": false,
+            "description": "It has your star",
+            "title": "Favourite",
+            "type": "boolean"
+          },
           "may_change": {
             "description": "You may change and delete it (the owner, or an administrator)",
             "title": "May Change",
@@ -3826,6 +3838,83 @@
         "title": "DashboardData",
         "type": "object"
       },
+      "DashboardFavourite": {
+        "properties": {
+          "favourite": {
+            "description": "The dashboard has your star now",
+            "title": "Favourite",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "favourite"
+        ],
+        "title": "DashboardFavourite",
+        "type": "object"
+      },
+      "DashboardIn": {
+        "additionalProperties": false,
+        "description": "A new dashboard: its name, its widgets, and who sees it.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For visibility `organization` only",
+            "title": "Organization Id"
+          },
+          "visibility": {
+            "default": "private",
+            "description": "private: only you; organization: the people who read `organization_id` (needs a role that may write and write access to it); everyone: every user (needs an administrator)",
+            "enum": [
+              "private",
+              "organization",
+              "everyone"
+            ],
+            "title": "Visibility",
+            "type": "string"
+          },
+          "widgets": {
+            "description": "At most 12 widgets, in order. Each must run on the data model of today, for you",
+            "items": {
+              "$ref": "#/components/schemas/WidgetIn"
+            },
+            "maxItems": 12,
+            "title": "Widgets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "DashboardIn",
+        "type": "object"
+      },
       "DashboardList": {
         "properties": {
           "items": {
@@ -3857,6 +3946,135 @@
         "title": "DashboardList",
         "type": "object"
       },
+      "DashboardPatch": {
+        "additionalProperties": false,
+        "description": "The fields to change; the others stay. `widgets` replaces the whole list. `row_version` refuses the change when\nthe dashboard changed since.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With visibility `organization` (given now, or already)",
+            "title": "Organization Id"
+          },
+          "row_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Version"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "organization",
+                  "everyone"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visibility"
+          },
+          "widgets": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WidgetIn"
+                },
+                "maxItems": 12,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most 12 widgets, in order. Each must run on the data model of today, for you",
+            "title": "Widgets"
+          }
+        },
+        "title": "DashboardPatch",
+        "type": "object"
+      },
+      "DashboardPreview": {
+        "properties": {
+          "widgets": {
+            "description": "In order, each with its numbers or its problem",
+            "items": {
+              "$ref": "#/components/schemas/WidgetResult"
+            },
+            "title": "Widgets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "widgets"
+        ],
+        "title": "DashboardPreview",
+        "type": "object"
+      },
+      "DashboardPreviewIn": {
+        "additionalProperties": false,
+        "description": "Widgets to compute without saving them.",
+        "properties": {
+          "widgets": {
+            "description": "At most 12 widgets, in order",
+            "items": {
+              "$ref": "#/components/schemas/WidgetIn"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Widgets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "widgets"
+        ],
+        "title": "DashboardPreviewIn",
+        "type": "object"
+      },
       "DashboardSummary": {
         "properties": {
           "code": {
@@ -3879,6 +4097,12 @@
               }
             ],
             "title": "Description"
+          },
+          "favourite": {
+            "default": false,
+            "description": "It has your star",
+            "title": "Favourite",
+            "type": "boolean"
           },
           "may_change": {
             "description": "You may change and delete it (the owner, or an administrator)",
@@ -19683,6 +19907,133 @@
         "title": "WidgetGroup",
         "type": "object"
       },
+      "WidgetIn": {
+        "additionalProperties": false,
+        "description": "A widget of a dashboard. `count`: `query` or `saved_query`. `groups`: the same, `group_by`, `top` and `chart`.\n`list`: the same and `rows`. `quality`: `category` only. The database checks that it runs, for you.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quality: only the rules of it",
+            "title": "Category"
+          },
+          "chart": {
+            "anyOf": [
+              {
+                "enum": [
+                  "bars",
+                  "line"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: bars (default), or a line for a date by month",
+            "title": "Chart"
+          },
+          "group_by": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: the field of the groups: the class, the organization, a list value, the criticality, a yes or no, the product model or the operating system, or a date (by month)",
+            "title": "Group By"
+          },
+          "kind": {
+            "enum": [
+              "count",
+              "groups",
+              "list",
+              "quality"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchQuery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A query, as for `POST /search/cis`"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "List: the first rows (default 10)",
+            "title": "Rows"
+          },
+          "saved_query": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The code of a saved search you may open",
+            "title": "Saved Query"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+            "title": "Title",
+            "type": "string"
+          },
+          "top": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Groups: at most this many groups (default 10)",
+            "title": "Top"
+          }
+        },
+        "required": [
+          "title",
+          "kind"
+        ],
+        "title": "WidgetIn",
+        "type": "object"
+      },
       "WidgetResult": {
         "properties": {
           "data": {
@@ -24182,9 +24533,21 @@
     },
     "/dashboards": {
       "get": {
-        "description": "Your dashboards and those shared with you, by name. A dashboard with a widget that does not run for you is\nmarked `needs_fix`.",
+        "description": "Your dashboards and those shared with you: those with your star first, then by name. A dashboard with a widget\nthat does not run for you is marked `needs_fix`.",
         "operationId": "list_dashboards",
         "parameters": [
+          {
+            "description": "Only the dashboards with your star, in their order",
+            "in": "query",
+            "name": "favourites",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the dashboards with your star, in their order",
+              "title": "Favourites",
+              "type": "boolean"
+            }
+          },
           {
             "in": "query",
             "name": "limit",
@@ -24250,9 +24613,317 @@
         "tags": [
           "reporting"
         ]
+      },
+      "post": {
+        "description": "Make a dashboard. The server makes its code from the name (`servers`, then `servers-2`). Every role may make a\nprivate dashboard; each widget must run on the data model of today, for you.",
+        "operationId": "create_dashboard",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only the owner or an administrator changes a dashboard; sharing with an organization needs a role that may write and write access to it; sharing with everyone needs an administrator"
+          },
+          "422": {
+            "description": "A name, a widget or an organization that is not valid (the message says which and why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create Dashboard",
+        "tags": [
+          "reporting"
+        ],
+        "x-cairn-own-dashboard": true
+      }
+    },
+    "/dashboards/preview": {
+      "post": {
+        "description": "The numbers of widgets that are not saved yet, computed now as you, as `GET /dashboards/{code}/data` gives them:\nfor the editor, before a save. A widget that does not run gives `needs_fix` and its problem. Writes nothing.",
+        "operationId": "preview_dashboard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "description": "Widgets of a shape that is not valid"
+          },
+          "503": {
+            "description": "The widgets take too long: their queries need a class or a condition"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview Dashboard",
+        "tags": [
+          "reporting"
+        ],
+        "x-cairn-own-dashboard": true
       }
     },
     "/dashboards/{code}": {
+      "delete": {
+        "description": "Delete a dashboard, and the stars people gave it. Only its owner or an administrator.",
+        "operationId": "delete_dashboard",
+        "parameters": [
+          {
+            "description": "The code of the dashboard, e.g. `overview`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the dashboard, e.g. `overview`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only the owner or an administrator changes a dashboard; sharing with an organization needs a role that may write and write access to it; sharing with everyone needs an administrator"
+          },
+          "404": {
+            "description": "No such dashboard, or one you may not open"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete Dashboard",
+        "tags": [
+          "reporting"
+        ],
+        "x-cairn-own-dashboard": true
+      },
       "get": {
         "description": "The definition of a dashboard: its widgets in order, each with what needs a fix for you.",
         "operationId": "get_dashboard",
@@ -24314,6 +24985,151 @@
         "tags": [
           "reporting"
         ]
+      },
+      "patch": {
+        "description": "Change the name, the description, the widgets or who sees a dashboard. Only its owner or an administrator.",
+        "operationId": "update_dashboard",
+        "parameters": [
+          {
+            "description": "The code of the dashboard, e.g. `overview`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the dashboard, e.g. `overview`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only the owner or an administrator changes a dashboard; sharing with an organization needs a role that may write and write access to it; sharing with everyone needs an administrator"
+          },
+          "404": {
+            "description": "No such dashboard, or one you may not open"
+          },
+          "409": {
+            "description": "The dashboard changed since `row_version`: read it again"
+          },
+          "422": {
+            "description": "A name, a widget or an organization that is not valid (the message says which and why)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Dashboard",
+        "tags": [
+          "reporting"
+        ],
+        "x-cairn-own-dashboard": true
       }
     },
     "/dashboards/{code}/data": {
@@ -24378,6 +25194,286 @@
         "tags": [
           "reporting"
         ]
+      }
+    },
+    "/dashboards/{code}/favourite": {
+      "delete": {
+        "description": "Remove your star from a dashboard.",
+        "operationId": "remove_dashboard_favourite",
+        "parameters": [
+          {
+            "description": "The code of the dashboard, e.g. `overview`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the dashboard, e.g. `overview`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardFavourite"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such dashboard, or one you may not open"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove Dashboard Favourite",
+        "tags": [
+          "reporting"
+        ],
+        "x-cairn-own-dashboard": true
+      },
+      "put": {
+        "description": "Star a dashboard (yours or one shared with you): it shows first in the list, and under \"My dashboards\" on the\nlist of items.",
+        "operationId": "add_dashboard_favourite",
+        "parameters": [
+          {
+            "description": "The code of the dashboard, e.g. `overview`",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "The code of the dashboard, e.g. `overview`",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardFavourite"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "404": {
+            "description": "No such dashboard, or one you may not open"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add Dashboard Favourite",
+        "tags": [
+          "reporting"
+        ],
+        "x-cairn-own-dashboard": true
       }
     },
     "/deleted-cis": {

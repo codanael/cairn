@@ -24,6 +24,7 @@ const vulnerabilities = () => import('./vulnerabilities');
 const patches = () => import('./patches');
 const quality = () => import('./quality');
 const dashboards = () => import('./dashboards');
+const dashboardEditor = () => import('./dashboard-editor').then((m) => m.DashboardEditor);
 const qualityEditor = () => import('./quality-editor').then((m) => m.QualityRuleEditor);
 
 export const routes: Routes = [
@@ -35,9 +36,11 @@ export const routes: Routes = [
   // Saved searches (ADR 0055): one download for the list and the page of a search.
   { path: 'saved-searches', loadComponent: () => import('./saved-searches').then((m) => m.SavedSearches), title: 'Saved searches · Cairn' },
   { path: 'saved-searches/:code', loadComponent: () => import('./saved-searches').then((m) => m.SavedSearch), title: 'Saved search · Cairn' },
-  // Dashboards (ADR 0059): one download for the list and one dashboard.
+  // Dashboards (ADR 0059): one download for the list and one dashboard; the editor is another. Every role may make its own.
   { path: 'dashboards', loadComponent: () => dashboards().then((m) => m.Dashboards), title: 'Dashboards · Cairn' },
+  { path: 'dashboards/new', loadComponent: dashboardEditor, title: 'New dashboard · Cairn' },
   { path: 'dashboards/:code', loadComponent: () => dashboards().then((m) => m.DashboardPage), title: 'Dashboard · Cairn' },
+  { path: 'dashboards/:code/edit', loadComponent: dashboardEditor, title: 'Edit a dashboard · Cairn' },
   // Data quality (ADR 0058): one download for the summary and the page of a rule; the editor is another (administrators).
   { path: 'quality', loadComponent: () => quality().then((m) => m.DataQuality), title: 'Data quality · Cairn' },
   { path: 'quality/rules/new', loadComponent: qualityEditor, canActivate: [qualityAdmins], title: 'New data quality rule · Cairn' },

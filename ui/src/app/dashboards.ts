@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -6,13 +6,14 @@ import { DashboardData, DashboardSummary, SearchQuery, WidgetData, WidgetResult 
 import { ApiError } from './api.service';
 import { BarChart, ChartRow, LineChart } from './dashboard-charts';
 import { DashboardsApi } from './dashboards-api';
+import { Author } from './author';
 import { errorText } from './format';
 import { cellText, columnLabel } from './result-cells';
 import { QUERY_PARAM, toAddress } from './search-query';
 
 // The dashboards (roadmap 6.6, ADR 0059): the list, and one dashboard as a grid of two columns. Every number is
-// computed when the page opens, among the items the user may read. This step shows dashboards; they are made by an
-// administrator or with the API.
+// computed when the page opens, among the items the user may read. The editor is a page of its own
+// (dashboard-editor.ts), loaded on first use.
 
 /** Who sees a dashboard, in words. */
 export function sharedWith(d: Pick<DashboardSummary, 'visibility' | 'organization'>): string {
@@ -101,7 +102,91 @@ export function itemsText(n: number | null | undefined): string {
   return `${count} ${count === 1 ? 'item' : 'items'}`;
 }
 
-/** The page "Dashboards": the user's dashboards and those shared with them. */
+/** The numbers of one widget: a number, bars or a line with their numbers, rows, or the errors per rule; or what needs
+ * a fix. Under the title the page gives it. Also the preview of the editor. */
+@Component({
+  selector: 'app-widget-body',
+  imports: [BarChart, LineChart, RouterLink],
+  styles: `
+    .number { font-size: 2rem; margin: 0.5rem 0 0; }
+    .needs-fix { color: var(--error); }
+  `,
+  template: `
+    @let w = widget();
+    @if (w.needs_fix || !w.data) {
+      <p class="needs-fix">Needs a fix: {{ w.problem }}</p>
+    } @else {
+      @switch (w.kind) {
+        @case ('count') {
+          <p class="number">{{ w.data.total }}</p>
+          <p class="muted">{{ w.data.total === 1 ? 'item' : 'items' }}</p>
+        }
+        @case ('groups') {
+          @if (line(w)) {
+            <app-line-chart [rows]="months(w.data)" [caption]="w.title + ', items per month'" />
+            @if (offLine(w.data); as left) {
+              <p class="muted">{{ left }}</p>
+            }
+          } @else {
+            <app-bar-chart [rows]="groups(w.data)" [caption]="w.title + ', items per ' + (w.data.label ?? 'value').toLowerCase()" [keyHeader]="w.data.label ?? 'Value'" />
+          }
+          <p class="muted">{{ items(w.data.total) }} in all.</p>
+        }
+        @case ('list') {
+          <table>
+            <caption class="visually-hidden">{{ w.title }}</caption>
+            <thead>
+              <tr>
+                @for (c of w.data.columns ?? []; track c) {
+                  <th scope="col">{{ column(c) }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of w.data.items ?? []; track item.id) {
+                <tr>
+                  @for (c of w.data.columns ?? []; track c; let first = $first) {
+                    @if (first) {
+                      <th scope="row"><a [routerLink]="['/cis', item.id]">{{ cell(c, item.cells[c]) }}</a></th>
+                    } @else {
+                      <td>{{ cell(c, item.cells[c]) }}</td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p class="muted">{{ (w.data.items ?? []).length }} of {{ items(w.data.total) }}.</p>
+        }
+        @case ('quality') {
+          @if (!w.data.day) {
+            <p class="muted">The data quality rules have not run yet.</p>
+          } @else {
+            <app-bar-chart [rows]="quality(w.data)" [caption]="w.title + ', errors per rule'" keyHeader="Rule" />
+            <p class="muted">At the run of {{ w.data.day }}.</p>
+          }
+        }
+      }
+    }
+    @if (link(w); as l) {
+      <p><a [routerLink]="l.path" [queryParams]="l.params">{{ w.kind === 'quality' ? 'See data quality' : 'See the items' }}</a></p>
+    }
+  `,
+})
+export class WidgetBody {
+  readonly widget = input.required<WidgetResult>();
+  protected readonly groups = groupRows;
+  protected readonly months = monthRows;
+  protected readonly offLine = offLineText;
+  protected readonly quality = qualityRows;
+  protected readonly line = isLine;
+  protected readonly link = widgetLink;
+  protected readonly items = itemsText;
+  protected readonly column = columnLabel;
+  protected readonly cell = cellText;
+}
+
+/** The page "Dashboards": the user's dashboards and those shared with them, the starred ones first. */
 @Component({
   selector: 'app-dashboards',
   imports: [RouterLink],
@@ -110,6 +195,7 @@ export function itemsText(n: number | null | undefined): string {
   `,
   template: `
     <h1>Dashboards</h1>
+    <p class="actions"><a routerLink="/dashboards/new">New dashboard</a></p>
     @if (error(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (list(); as l) {
@@ -126,6 +212,7 @@ export function itemsText(n: number | null | undefined): string {
               <th scope="col">Owner</th>
               <th scope="col">Shared with</th>
               <th scope="col">Widgets</th>
+              <th scope="col">Star</th>
             </tr>
           </thead>
           <tbody>
@@ -140,10 +227,18 @@ export function itemsText(n: number | null | undefined): string {
                 <td>{{ d.mine ? 'You' : d.owner_name }}</td>
                 <td>{{ shared(d) }}</td>
                 <td>{{ d.widget_count }}</td>
+                <td>
+                  <button type="button" class="link" [attr.aria-pressed]="!!d.favourite" (click)="star(d)" [attr.aria-label]="(d.favourite ? 'Remove the star of ' : 'Star ') + d.name">
+                    {{ d.favourite ? 'Starred' : 'Star' }}
+                  </button>
+                </td>
               </tr>
             }
           </tbody>
         </table>
+      }
+      @if (starError(); as e) {
+        <p class="message error" role="alert">{{ e }}</p>
       }
     } @else {
       <p class="message" role="status">Loading…</p>
@@ -151,30 +246,39 @@ export function itemsText(n: number | null | undefined): string {
   `,
 })
 export class Dashboards {
+  private readonly api = inject(DashboardsApi);
+  private readonly author = inject(Author);
   protected readonly list = signal<DashboardSummary[] | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly starError = signal<string | null>(null);
   protected readonly shared = sharedWith;
 
   constructor() {
-    inject(DashboardsApi)
-      .list()
-      .then(
-        (l) => this.list.set(l.items),
-        (e) => this.error.set(loadErrorText(e, 'The dashboards')),
-      );
+    this.api.list().then(
+      (l) => this.list.set(l.items),
+      (e) => this.error.set(loadErrorText(e, 'The dashboards')),
+    );
+  }
+
+  protected async star(d: DashboardSummary): Promise<void> {
+    this.starError.set(null);
+    try {
+      const on = await this.api.star(d.code, !d.favourite, { actor: this.author.name() });
+      this.list.update((l) => l && l.map((x) => (x.code === d.code ? { ...x, favourite: on } : x)));
+    } catch {
+      this.starError.set('The star could not be changed.');
+    }
   }
 }
 
 /** One dashboard: its widgets in a grid of two columns, each with its number, bars, line or rows. */
 @Component({
   selector: 'app-dashboard',
-  imports: [BarChart, LineChart, RouterLink],
+  imports: [RouterLink, WidgetBody],
   styles: `
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; }
     @media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
     .grid section { min-width: 0; }
-    .number { font-size: 2rem; margin: 0.5rem 0 0; }
-    .needs-fix { color: var(--error); }
     .about { color: var(--muted); }
   `,
   template: `
@@ -189,6 +293,16 @@ export class Dashboards {
       <p class="about">
         Owner: {{ d.mine ? 'you' : d.owner_name }}. Shared with: {{ shared(d) }}. Counted now, among the items you may read.
       </p>
+      <p class="actions">
+        @if (d.may_change) {
+          <a [routerLink]="['/dashboards', d.code, 'edit']">Edit</a>
+        }
+        <a routerLink="/dashboards/new" [queryParams]="{ from: d.code }">Save a copy</a>
+        <button type="button" class="link" [attr.aria-pressed]="!!d.favourite" (click)="star(d)">{{ d.favourite ? 'Remove the star' : 'Star' }}</button>
+      </p>
+      @if (starError(); as e) {
+        <p class="message error" role="alert">{{ e }}</p>
+      }
       @if (d.widgets.length === 0) {
         <p>This dashboard has no widgets.</p>
       }
@@ -196,64 +310,7 @@ export class Dashboards {
         @for (w of d.widgets; track w.position) {
           <section [attr.aria-labelledby]="'widget-' + w.position">
             <h2 [id]="'widget-' + w.position">{{ w.title || 'Widget ' + (w.position + 1) }}</h2>
-            @if (w.needs_fix || !w.data) {
-              <p class="needs-fix">Needs a fix: {{ w.problem }}</p>
-            } @else {
-              @switch (w.kind) {
-                @case ('count') {
-                  <p class="number">{{ w.data.total }}</p>
-                  <p class="muted">{{ w.data.total === 1 ? 'item' : 'items' }}</p>
-                }
-                @case ('groups') {
-                  @if (line(w)) {
-                    <app-line-chart [rows]="months(w.data)" [caption]="w.title + ', items per month'" />
-                    @if (offLine(w.data); as left) {
-                      <p class="muted">{{ left }}</p>
-                    }
-                  } @else {
-                    <app-bar-chart [rows]="groups(w.data)" [caption]="w.title + ', items per ' + (w.data.label ?? 'value').toLowerCase()" [keyHeader]="w.data.label ?? 'Value'" />
-                  }
-                  <p class="muted">{{ items(w.data.total) }} in all.</p>
-                }
-                @case ('list') {
-                  <table>
-                    <caption class="visually-hidden">{{ w.title }}</caption>
-                    <thead>
-                      <tr>
-                        @for (c of w.data.columns ?? []; track c) {
-                          <th scope="col">{{ column(c) }}</th>
-                        }
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (item of w.data.items ?? []; track item.id) {
-                        <tr>
-                          @for (c of w.data.columns ?? []; track c; let first = $first) {
-                            @if (first) {
-                              <th scope="row"><a [routerLink]="['/cis', item.id]">{{ cell(c, item.cells[c]) }}</a></th>
-                            } @else {
-                              <td>{{ cell(c, item.cells[c]) }}</td>
-                            }
-                          }
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                  <p class="muted">{{ (w.data.items ?? []).length }} of {{ items(w.data.total) }}.</p>
-                }
-                @case ('quality') {
-                  @if (!w.data.day) {
-                    <p class="muted">The data quality rules have not run yet.</p>
-                  } @else {
-                    <app-bar-chart [rows]="quality(w.data)" [caption]="w.title + ', errors per rule'" keyHeader="Rule" />
-                    <p class="muted">At the run of {{ w.data.day }}.</p>
-                  }
-                }
-              }
-            }
-            @if (link(w); as l) {
-              <p><a [routerLink]="l.path" [queryParams]="l.params">{{ w.kind === 'quality' ? 'See data quality' : 'See the items' }}</a></p>
-            }
+            <app-widget-body [widget]="w" />
           </section>
         }
       </div>
@@ -264,20 +321,13 @@ export class Dashboards {
 })
 export class DashboardPage {
   private readonly api = inject(DashboardsApi);
+  private readonly author = inject(Author);
   private readonly pageTitle = inject(Title);
   protected readonly dashboard = signal<DashboardData | null>(null);
   protected readonly loadError = signal<string | null>(null);
+  protected readonly starError = signal<string | null>(null);
   protected readonly code = signal('');
   protected readonly shared = sharedWith;
-  protected readonly groups = groupRows;
-  protected readonly months = monthRows;
-  protected readonly offLine = offLineText;
-  protected readonly quality = qualityRows;
-  protected readonly line = isLine;
-  protected readonly link = widgetLink;
-  protected readonly items = itemsText;
-  protected readonly column = columnLabel;
-  protected readonly cell = cellText;
 
   constructor() {
     inject(ActivatedRoute)
@@ -289,6 +339,7 @@ export class DashboardPage {
     this.code.set(code);
     this.dashboard.set(null);
     this.loadError.set(null);
+    this.starError.set(null);
     this.api.data(code).then(
       (d) => {
         if (this.code() === code) {
@@ -302,5 +353,15 @@ export class DashboardPage {
         }
       },
     );
+  }
+
+  protected async star(d: DashboardData): Promise<void> {
+    this.starError.set(null);
+    try {
+      const on = await this.api.star(d.code, !d.favourite, { actor: this.author.name() });
+      this.dashboard.update((x) => x && { ...x, favourite: on });
+    } catch {
+      this.starError.set('The star could not be changed.');
+    }
   }
 }
