@@ -5,7 +5,7 @@ import time
 
 from psycopg_pool import AsyncConnectionPool
 
-from conftest import Postgres
+from conftest import READY_CONNECTIONS, Postgres
 
 
 def test_a_pool_on_the_throwaway_server_opens_with_a_connection_ready(postgres: Postgres) -> None:
@@ -14,6 +14,18 @@ def test_a_pool_on_the_throwaway_server_opens_with_a_connection_ready(postgres: 
             return pool.get_stats().get("pool_available", 0)
 
     assert asyncio.run(go()) >= 1
+
+
+def test_a_pool_on_the_throwaway_server_opens_with_enough_connections_for_a_request_and_the_api_log(
+    postgres: Postgres,
+) -> None:
+    async def go(max_size: int) -> int:
+        url = f"postgresql://?host={postgres.socket_dir}&dbname=postgres"
+        async with AsyncConnectionPool(url, min_size=1, max_size=max_size, open=False) as pool:
+            return pool.get_stats().get("pool_available", 0)
+
+    assert asyncio.run(go(10)) == READY_CONNECTIONS
+    assert asyncio.run(go(2)) == 2  # never more than max_size
 
 
 def test_a_pool_on_another_server_does_not_wait() -> None:
