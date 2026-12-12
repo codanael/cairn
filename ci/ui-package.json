@@ -29,7 +29,7 @@
     "eslint": "^10.16.0",
     "jsdom": "^31.0.0",
     "typescript": "~6.0.2",
-    "typescript-eslint": "^8.74.0",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^5.0.0"
   },
   "overrides": {
