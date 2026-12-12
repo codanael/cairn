@@ -180,7 +180,7 @@ export class HandMark {
   selector: 'app-ci-sources',
   imports: [DatePipe, RouterLink, ChangeFields, Dialog],
   styles: `
-    .raw { background: var(--soft); padding: 0.4rem 0.6rem; overflow-x: auto; margin: 0; max-height: 24rem; }
+    .raw { background: var(--bg-sunken); padding: 0.4rem 0.6rem; overflow-x: auto; margin: 0; max-height: 24rem; }
     td.details { padding-top: 0; }
     td.details table { margin: 0.25rem 0 0.5rem; }
   `,

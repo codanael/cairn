@@ -23,7 +23,7 @@ Everything a developer needs to rebuild Cairn's UI in Angular 22 standalone comp
 
 ## Theme
 
-Set `data-theme="light"` or `data-theme="dark"` on `<html>` from the user menu (Light, Dark, System). For System, the app sets the attribute itself from `matchMedia('(prefers-color-scheme: dark)')`: `tokens.css` has no copy of the dark tokens under `prefers-color-scheme` (ADR 0061). Print always uses light colours.
+Set `data-theme="light"` or `data-theme="dark"` on `<html>` from the Display menu of the top bar (Light, Dark, System). For System, the app sets the attribute itself from `matchMedia('(prefers-color-scheme: dark)')`: `tokens.css` has no copy of the dark tokens under `prefers-color-scheme` (ADR 0061). Print always uses light colours: Cairn sets `data-theme="light"` while the page prints (`matchMedia('print')` and `beforeprint`). In Cairn, `ui/src/app/app.ts` does this, and `index.html` has no `data-theme` (light is the default of `:root`).
 
 ## Class names
 
