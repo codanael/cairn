@@ -17,6 +17,16 @@ rows (the header row and 50 items).
 - **WHEN** a person scrolls the rows of the list, with the keyboard in the
   scroll region or by scrolling the page to its end
 - **THEN** the header row of the table stays in view, under the top bar
+- **AND** the rows scroll with the page: the region has no scroll bar of
+  its own, and a row link reached with the keyboard is not hidden under
+  the header row
+
+#### Scenario: AC7 a table wider than the window
+
+- **WHEN** the table is wider than its region (a narrow window)
+- **THEN** the region scrolls both ways and fits in the window, the page
+  has no sideways scroll, and the header row stays at the top of the
+  region
 
 #### Scenario: AC2 the row height is remembered
 

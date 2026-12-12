@@ -43,8 +43,8 @@ html { scroll-padding-top: var(--topbar-height); }
 .c-main:focus { outline: none; }
 /* Pages not moved to the design system yet keep a readable width, left aligned. */
 .c-main__page > :not(router-outlet) { display: block; max-width: 70rem; }
-/* A list page uses the full width. Its table fits in the window under the top bar, with room for the pages below,
-   so the header row of the table stays in view while the rows scroll. */
+/* A list page uses the full width. A table wider than the page scrolls in its region, which then fits in the window
+   under the top bar with room for the pages below, so its header row stays in view (ui/table.ts). */
 .c-main__page > .c-page--list { max-width: var(--content-list); --table-max-height: calc(100vh - var(--topbar-height) - 2 * var(--space-16)); }
 .c-signin { max-width: 440px; margin: var(--space-16) auto 0; padding: var(--space-8); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: var(--space-3); }
 .c-signin h1, .c-signin p { margin: 0; }

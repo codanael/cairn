@@ -17,7 +17,8 @@ move the other pages with the same parts.
   - `table.ts`: `table[appTable]` (header row that stays in view, row
     height from `prefs.ts`, number cells, long values cut and shown in
     full on hover and focus), `div[appTableScroll]` (the named, focusable
-    scroll region), `th[appSort]` (sort button and `aria-sort`).
+    region; it scrolls by itself only when the table is wider than it),
+    `th[appSort]` (sort button and `aria-sort`).
   - `table-toolbar.ts` (`div[appTableToolbar]`): the count, and the row
     height "Compact" or "Comfortable" as two radio buttons.
   - `pagination.ts` (`nav[appPagination]`, named "Pages"): Previous,
@@ -29,8 +30,10 @@ move the other pages with the same parts.
     organization tag, hidden item).
 - The item list (`ui/src/app/ci-list.ts`) uses them, with the same labels,
   texts, links and names. The filters stay as they are (no filter chips).
-  The list uses the full width; its table fits in the window, so the
-  header row stays in view while the rows scroll.
+  The list uses the full width. The rows scroll with the page (one scroll
+  bar) and the header row stays in view under the top bar. Only a table
+  wider than its region (a narrow window) scrolls in the region, which
+  then fits in the window, with the header row at its top.
 - When nothing matches, the list says what to do and offers "Clear the
   search and the filters".
 

@@ -56,8 +56,9 @@ Do not change its words here. To change a rule for Cairn, add it to
 - A list page has, in this order: the page header (`ui/page-header.ts`),
   the filters, the table toolbar with the count and the row height
   (`ui/table-toolbar.ts`), the table in its scroll region (`ui/table.ts`)
-  and the pages (`ui/pagination.ts`). The header row of the table stays in
-  view. The item list (`ci-list.ts`) is the example. The shared
+  and the pages (`ui/pagination.ts`). The rows scroll with the page and
+  the header row stays in view under the top bar: no scroll region inside
+  the page, unless the table is wider than it. The item list (`ci-list.ts`) is the example. The shared
   components sit on the native element of the page (`table[appTable]`,
   `dl[appFacts]`), so the page keeps its roles, names and classes.
 - A finished action keeps its inline `role="status"` message. Toasts are

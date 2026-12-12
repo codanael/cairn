@@ -7,6 +7,8 @@ the paging test of tests/test_e2e_ui.py, it adds 60 servers (`e2e-layout-NN`), s
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
+import re
+
 import pytest
 
 from conftest import in_project_image
@@ -57,6 +59,15 @@ def _box(locator: Locator) -> dict[str, float]:
     return dict(box)
 
 
+def _scrolled(page: Page, region: bool = False) -> None:
+    """Waits until the page (or the region) has scrolled more than 100 px and stopped: keyboard scrolls are smooth."""
+    target = f"document.querySelector('{REGION}')" if region else "document.scrollingElement"
+    page.wait_for_function(
+        f"() => new Promise((done) => {{ const el = {target}; const y = el.scrollTop;"
+        " setTimeout(() => done(y > 100 && el.scrollTop === y), 200); })"
+    )
+
+
 def _storage(page: Page) -> list[int]:
     return list(page.evaluate("() => [localStorage.length, sessionStorage.length]"))
 
@@ -81,28 +92,70 @@ def test_e2e_the_header_row_stays_in_view_while_the_rows_scroll(page: Page) -> N
     header = table.get_by_role("columnheader", name="Name")
     first = table.get_by_role("row").nth(1).get_by_role("link")
     expect(first).to_be_in_viewport()
+    top_bar = _box(page.get_by_role("banner"))
+    under_top_bar = top_bar["y"] + top_bar["height"]
 
-    # The region takes the keyboard: Page Down scrolls the rows, not the page.
+    # One scroll bar: a table that fits in the width scrolls with the page, not inside a second scroll region.
+    assert page.evaluate(
+        f"() => {{ const r = document.querySelector('{REGION}'); return getComputedStyle(r).overflowY === 'visible'"
+        " && r.scrollHeight <= r.clientHeight + 1; }"
+    ), "the region does not scroll by itself"
+
+    # The keyboard scrolls the rows from the region: Page Down moves the page.
     region.focus()
     page.keyboard.press("PageDown")
     page.keyboard.press("PageDown")
-    page.wait_for_function(f"() => document.querySelector('{REGION}').scrollTop > 200")
+    _scrolled(page)
     expect(first).not_to_be_in_viewport()
     expect(header).to_be_in_viewport()
-    assert abs(_box(header)["y"] - _box(region)["y"]) <= 2, "the header row stays at the top of the table"
+    assert abs(_box(header)["y"] - under_top_bar) <= 2, "the header row stays right under the top bar"
     hit = header.evaluate(
         "(th) => { const r = th.getBoundingClientRect();"
         " return th.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"
     )
     assert hit, "no row covers the header row"
 
+    # A row link reached with the keyboard is not hidden under the header row (WCAG 2.4.11).
+    table.get_by_role("row").nth(2).get_by_role("link").focus()
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    _scrolled(page)
+    page.keyboard.press("Shift+Tab")
+    expect(first).to_be_focused()
+    expect(first).to_be_in_viewport()
+    header_box = _box(header)
+    assert _box(first)["y"] >= header_box["y"] + header_box["height"] - 1, "the focused link is under the header row"
+
     # The whole page scrolled to its end: the header row is still under the top bar, not behind it.
     page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
     page.wait_for_function("() => window.scrollY > 0 || document.documentElement.scrollHeight <= window.innerHeight")
     expect(header).to_be_in_viewport()
-    top_bar = _box(page.get_by_role("banner"))
-    assert _box(header)["y"] >= top_bar["y"] + top_bar["height"] - 1
+    assert _box(header)["y"] >= under_top_bar - 1
     expect(page.get_by_role("navigation", name="Pages").get_by_role("link", name="Next")).to_be_in_viewport()
+
+
+def test_e2e_a_table_wider_than_the_window_scrolls_in_its_region_with_its_header_row(page: Page) -> None:
+    page.set_viewport_size({"width": 480, "height": 720})
+    table = _open_list(page)
+    region = page.get_by_role("region", name="Configuration items")
+    header = table.get_by_role("columnheader", name="Name")
+    expect(region).to_have_class(re.compile(r"\bc-table-scroll--x\b"))
+    assert page.evaluate(
+        f"() => {{ const r = document.querySelector('{REGION}'); return r.scrollWidth > r.clientWidth; }}"
+    ), "the table is wider than its region"
+    assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), "no sideways scroll"
+
+    # The region fits in the window and takes the keyboard: Page Down scrolls its rows, and the header row stays.
+    region.focus()
+    page.keyboard.press("PageDown")
+    _scrolled(page, region=True)
+    expect(header).to_be_in_viewport()
+    assert abs(_box(header)["y"] - _box(region)["y"]) <= 2, "the header row stays at the top of the region"
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function(f"() => document.querySelector('{REGION}').scrollLeft > 0")
+
+    # Wider again: the region lets the page scroll the rows.
+    page.set_viewport_size({"width": 1280, "height": 720})
+    expect(region).not_to_have_class(re.compile(r"\bc-table-scroll--x\b"))
 
 
 def test_e2e_the_row_height_is_remembered_and_nothing_is_stored_before(page: Page) -> None:
