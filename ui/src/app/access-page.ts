@@ -20,6 +20,7 @@ import { PageHeader } from './ui/page-header';
 import { Section } from './ui/section';
 import { Table, TableScroll } from './ui/table';
 import { LEVELS, Level, Overseer, accessChangeText, granteeKind, levelLabel, overseers } from './access';
+import { Dialog } from './ui/dialog';
 
 // Kept here too for the older imports (tests).
 export { LEVELS, accessChangeText, granteeKind, levelLabel, overseers };
@@ -28,7 +29,7 @@ export type { Level, Overseer };
 /** Who may change or read the items of which organization (`/access`). Administrators change it here. */
 @Component({
   selector: 'app-access-page',
-  imports: [DatePipe, RouterLink, ChangeFields, PersonPicker, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
+  imports: [Dialog, DatePipe, RouterLink, ChangeFields, PersonPicker, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
   host: { class: 'c-page--detail c-access' },
   encapsulation: ViewEncapsulation.None,
   styles: `
@@ -192,44 +193,40 @@ export type { Level, Overseer };
                         >
                           Remove
                         </button>
+                        @if (changing(); as c) {
+                          @if (c.id === g.id) {
+                            <dialog appDialog [labelledby]="'change-' + g.id" (cancelled)="cancelLevel(g)">
+                              <form class="edit confirm" (submit)="setLevel($event, g)" novalidate [attr.aria-labelledby]="'change-' + g.id">
+                                <h3 [id]="'change-' + g.id" tabindex="-1">
+                                  Change the access of {{ g.grantee.name }} to {{ g.organization.name }} from {{ label(g.level) }} to {{ label(c.level) }}?
+                                </h3>
+                                <app-change-fields prefix="lv" [(author)]="author" [(reason)]="levelReason" [(ticket)]="levelTicket" />
+                                <div class="actions">
+                                  <button type="submit" class="primary" [disabled]="busy()">Change</button>
+                                  <button type="button" (click)="cancelLevel(g)">Cancel</button>
+                                </div>
+                              </form>
+                            </dialog>
+                          }
+                        }
+                        @if (removing() === g.id) {
+                          <dialog appDialog [labelledby]="'unset-' + g.id" (cancelled)="cancelRemove(g)">
+                            <form class="edit confirm" (submit)="remove($event, g)" novalidate [attr.aria-labelledby]="'unset-' + g.id">
+                              <h3 [id]="'unset-' + g.id" tabindex="-1">Remove the access of {{ g.grantee.name }} to {{ g.organization.name }}?</h3>
+                              @if (removeError(); as message) {
+                                <p appMessage kind="error" role="alert">{{ message }}</p>
+                              }
+                              <app-change-fields prefix="rm" [(author)]="author" [(reason)]="removeReason" [(ticket)]="removeTicket" />
+                              <div class="actions">
+                                <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+                                <button type="button" (click)="cancelRemove(g)">Cancel</button>
+                              </div>
+                            </form>
+                          </dialog>
+                        }
                       </td>
                     }
                   </tr>
-                  @if (changing(); as c) {
-                    @if (c.id === g.id) {
-                      <tr>
-                        <td colspan="5" class="is-wrap">
-                          <form class="edit confirm" (submit)="setLevel($event, g)" novalidate [attr.aria-labelledby]="'change-' + g.id">
-                            <h3 [id]="'change-' + g.id" tabindex="-1">
-                              Change the access of {{ g.grantee.name }} to {{ g.organization.name }} from {{ label(g.level) }} to {{ label(c.level) }}?
-                            </h3>
-                            <app-change-fields prefix="lv" [(author)]="author" [(reason)]="levelReason" [(ticket)]="levelTicket" />
-                            <div class="actions">
-                              <button type="submit" class="primary" [disabled]="busy()">Change</button>
-                              <button type="button" (click)="cancelLevel(g)">Cancel</button>
-                            </div>
-                          </form>
-                        </td>
-                      </tr>
-                    }
-                  }
-                  @if (removing() === g.id) {
-                    <tr>
-                      <td colspan="5" class="is-wrap">
-                        <form class="edit confirm" (submit)="remove($event, g)" novalidate [attr.aria-labelledby]="'unset-' + g.id">
-                          <h3 [id]="'unset-' + g.id" tabindex="-1">Remove the access of {{ g.grantee.name }} to {{ g.organization.name }}?</h3>
-                          @if (removeError(); as message) {
-                            <p appMessage kind="error" role="alert">{{ message }}</p>
-                          }
-                          <app-change-fields prefix="rm" [(author)]="author" [(reason)]="removeReason" [(ticket)]="removeTicket" />
-                          <div class="actions">
-                            <button type="submit" class="danger" [disabled]="busy()">Remove</button>
-                            <button type="button" (click)="cancelRemove(g)">Cancel</button>
-                          </div>
-                        </form>
-                      </td>
-                    </tr>
-                  }
                 }
               </tbody>
             </table>

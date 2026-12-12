@@ -17,6 +17,7 @@ import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Section } from './ui/section';
 import { Table } from './ui/table';
+import { Dialog } from './ui/dialog';
 
 /** The form open on the page: one at a time. */
 type Editing =
@@ -36,7 +37,7 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
  */
 @Component({
   selector: 'app-lookup-lists',
-  imports: [RouterLink, ChangeFields, Facts, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table],
+  imports: [Dialog, RouterLink, ChangeFields, Facts, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table],
   host: { class: 'c-page--detail' },
   styles: `
     .c-lists__form { margin: var(--space-4) 0 var(--space-6); }
@@ -197,24 +198,26 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
                 </form>
               }
               @case ('delete-list') {
-                <form class="edit confirm" (submit)="deleteList($event, l.code)" novalidate [attr.aria-label]="'Delete ' + l.label">
-                  <p>Delete the list {{ l.label }} and its values?</p>
-                  @if (failure(); as message) {
-                    <p appMessage kind="error" role="alert">{{ message }}</p>
-                  }
-                  <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                  <div class="actions">
-                    <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-                    <button type="button" (click)="close()">Cancel</button>
-                  </div>
-                </form>
+                <dialog appDialog [label]="'Delete ' + l.label" (cancelled)="close()">
+                  <form class="edit confirm" (submit)="deleteList($event, l.code)" novalidate [attr.aria-label]="'Delete ' + l.label">
+                    <p>Delete the list {{ l.label }} and its values?</p>
+                    @if (failure(); as message) {
+                      <p appMessage kind="error" role="alert">{{ message }}</p>
+                    }
+                    <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                    <div class="actions">
+                      <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+                      <button type="button" (click)="close()">Cancel</button>
+                    </div>
+                  </form>
+                </dialog>
               }
               @default {
                 @if (editing().kind === 'none') {
                   <div class="actions">
                     <button type="button" (click)="open({ kind: 'add-value', list: l.code })">Add a value to {{ l.label }}</button>
                     @if (l.attributes.length === 0 && !l.rel_attributes?.length) {
-                      <button type="button" class="danger" (click)="open({ kind: 'delete-list', list: l.code })">Delete the list</button>
+                      <button type="button" class="danger" [id]="'delete-list-' + l.code" (click)="open({ kind: 'delete-list', list: l.code })">Delete the list</button>
                     }
                   </div>
                 }

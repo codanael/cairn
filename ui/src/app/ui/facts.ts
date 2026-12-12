@@ -22,6 +22,8 @@ import { ChangeDetectionStrategy, Component, ViewEncapsulation, input } from '@a
     .c-facts--stack > dt { font-size: 13px; line-height: 18px; }
     .c-facts--stack > dd + dt { margin-top: var(--space-3); }
     .c-facts__empty { color: var(--text-muted); }
+    .c-facts__origin { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: var(--space-1); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); vertical-align: middle; cursor: pointer; }
+    .c-facts__origin:hover { background: var(--bg-hover); color: var(--text-strong); }
     @media print { .c-facts { break-inside: avoid; } }
   `,
 })
