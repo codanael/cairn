@@ -1,9 +1,8 @@
-import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import {
   Event,
-  IsActiveMatchOptions,
   NavigationCancel,
   NavigationCancellationCode,
   NavigationEnd,
@@ -11,105 +10,95 @@ import {
   NavigationSkipped,
   RouteConfigLoadStart,
   Router,
-  RouterLink,
-  RouterLinkActive,
   RouterOutlet,
 } from '@angular/router';
-import { mayReadApiLog } from './api-log-access';
 import { Auth } from './auth';
 import { statusTitle } from './title';
+import { SideNav } from './ui/side-nav';
+import { TopBar } from './ui/top-bar';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, SideNav, TopBar],
+  host: { '(document:keydown.escape)': 'closeOverlay()' },
   template: `
-    <a class="skip" href="#content">Skip to the content</a>
-    <header class="top">
-      <a routerLink="/" class="brand">Cairn</a>
-      <span class="tagline">Configuration items and how they relate</span>
-      @if (auth.status() === 'ready') {
-        <nav aria-label="Main">
-          <a routerLink="/" routerLinkActive="current" [routerLinkActiveOptions]="rootMatch" ariaCurrentWhenActive="page">Configuration items</a>
-          <a routerLink="/search" routerLinkActive="current" ariaCurrentWhenActive="page">Search</a>
-          <a routerLink="/saved-searches" routerLinkActive="current" ariaCurrentWhenActive="page">Saved searches</a>
-          <a routerLink="/dashboards" routerLinkActive="current" ariaCurrentWhenActive="page">Dashboards</a>
-          <a routerLink="/quality" routerLinkActive="current" ariaCurrentWhenActive="page">Data quality</a>
-          <a routerLink="/locations" routerLinkActive="current" ariaCurrentWhenActive="page">Locations</a>
-          <a routerLink="/organizations" routerLinkActive="current" ariaCurrentWhenActive="page">Organizations</a>
-          <a routerLink="/teams" routerLinkActive="current" ariaCurrentWhenActive="page">Teams</a>
-          <a routerLink="/people" routerLinkActive="current" ariaCurrentWhenActive="page">People</a>
-          <a routerLink="/product-models" routerLinkActive="current" ariaCurrentWhenActive="page">Product models</a>
-          <a routerLink="/templates" routerLinkActive="current" ariaCurrentWhenActive="page">Templates</a>
-          <a routerLink="/vulnerabilities" routerLinkActive="current" ariaCurrentWhenActive="page">Vulnerabilities</a>
-          <a routerLink="/patches" routerLinkActive="current" ariaCurrentWhenActive="page">Patches</a>
-          <a routerLink="/software" routerLinkActive="current" ariaCurrentWhenActive="page">Software</a>
-          <a routerLink="/feeds" routerLinkActive="current" ariaCurrentWhenActive="page">Feeds</a>
-          <a routerLink="/sources" routerLinkActive="current" ariaCurrentWhenActive="page">Sources</a>
-          <a routerLink="/jobs" routerLinkActive="current" ariaCurrentWhenActive="page">Jobs</a>
-          <a routerLink="/data-model" routerLinkActive="current" ariaCurrentWhenActive="page">Data model</a>
-          <a routerLink="/lists" routerLinkActive="current" ariaCurrentWhenActive="page">Lists</a>
-          <a routerLink="/duplicates" routerLinkActive="current" ariaCurrentWhenActive="page">Duplicates</a>
-          <a routerLink="/rights" routerLinkActive="current" ariaCurrentWhenActive="page">Rights</a>
-          <a routerLink="/access" routerLinkActive="current" ariaCurrentWhenActive="page">Access</a>
-          @if (apiLog()) {
-            <a routerLink="/api-log" routerLinkActive="current" ariaCurrentWhenActive="page">API log</a>
-          }
-        </nav>
-      }
-      @if (auth.user(); as me) {
-        <div class="user">
-          <span>{{ auth.displayName() }}</span>
-          @if (me.roles.length > 0) {
-            <span class="roles">{{ me.roles.join(', ') }}</span>
-          }
-          <button type="button" class="link" (click)="auth.signOut()">Sign out</button>
-        </div>
-      }
-    </header>
-    <main id="content" tabindex="-1">
-      @switch (auth.status()) {
-        @case ('ready') {
-          @if (loading()) {
-            <p class="message" role="status">Loading the page…</p>
-          }
-          <div #page>
-            <router-outlet />
-          </div>
-        }
-        @case ('no-role') {
-          <h1>You have no role in Cairn</h1>
-          <p>You are signed in, but your account has no role in Cairn, so you cannot see its data. Ask a Cairn administrator to give you a role.</p>
-        }
-        @case ('signed-out') {
-          <h1>You are signed out</h1>
-          <p><button type="button" class="primary" (click)="auth.signInAgain()">Sign in</button></p>
-        }
-        @case ('error') {
-          <h1>Sign-in</h1>
-          <p class="message error" role="alert">{{ auth.error() }}</p>
-          <p><button type="button" (click)="auth.signInAgain()">Sign in again</button></p>
-        }
-        @default {
-          <p class="message" role="status">Signing in…</p>
+    <a class="c-skip-link" href="#content" (click)="skip($event)">Skip to the content</a>
+    <div class="c-shell" [class.c-shell--bare]="!hasNav()" [attr.data-nav]="navState()">
+      @if (hasNav()) {
+        <nav appSideNav id="c-sidenav" class="c-sidenav" aria-label="Main" [url]="url()" (focusout)="leaveOverlay($event)"></nav>
+        @if (narrow() && overlayOpen()) {
+          <div class="c-shell__backdrop" aria-hidden="true" (click)="closeOverlay()"></div>
         }
       }
-    </main>
+      <header appTopBar class="top c-topbar" [nav]="hasNav()" [narrow]="narrow()" [navExpanded]="navExpanded()" (navToggle)="toggleNav()"></header>
+      <main id="content" class="c-main" tabindex="-1">
+        @switch (auth.status()) {
+          @case ('ready') {
+            @if (loading()) {
+              <p class="message" role="status">Loading the page…</p>
+            }
+            <div #page class="c-main__page">
+              <router-outlet />
+            </div>
+          }
+          @case ('no-role') {
+            <div class="c-signin">
+              <h1>You have no role in Cairn</h1>
+              <p>You are signed in, but your account has no role in Cairn, so you cannot see its data. Ask a Cairn administrator to give you a role.</p>
+            </div>
+          }
+          @case ('signed-out') {
+            <div class="c-signin">
+              <h1>You are signed out</h1>
+              <p class="muted">On a shared computer, close the browser too.</p>
+              <p><button type="button" class="primary" (click)="auth.signInAgain()">Sign in</button></p>
+            </div>
+          }
+          @case ('error') {
+            <div class="c-signin">
+              <h1>Sign-in</h1>
+              <p class="message error" role="alert">{{ auth.error() }}</p>
+              <p><button type="button" class="primary" (click)="auth.signInAgain()">Sign in again</button></p>
+            </div>
+          }
+          @default {
+            <div class="c-signin">
+              <p class="c-loading" role="status"><span class="c-spinner" aria-hidden="true"></span>Signing in…</p>
+            </div>
+          }
+        }
+      </main>
+    </div>
   `,
 })
 export class App {
   protected readonly auth = inject(Auth);
-  /** The API log is for administrators and the RSSI (and everyone with sign-in off). */
-  protected readonly apiLog = computed(() => mayReadApiLog(this.auth));
-  /** The list is the current page also with a search or a filter. */
-  protected readonly rootMatch: IsActiveMatchOptions = {
-    paths: 'exact',
-    queryParams: 'ignored',
-    fragment: 'ignored',
-    matrixParams: 'ignored',
-  };
+  /** The navigation shows only to people who may see Cairn's pages. */
+  protected readonly hasNav = computed(() => this.auth.status() === 'ready');
+  /** The URL of the page shown, for the current link of the navigation. */
+  protected readonly url = signal('/');
+  /** A window below 1024 px: the navigation is an overlay, opened by the button of the top bar. */
+  protected readonly narrow = signal(false);
+  /** The overlay of a narrow window is open. */
+  protected readonly overlayOpen = signal(false);
+  /** The person hid the navigation of a wide window (until the page is reloaded). */
+  protected readonly navHidden = signal(false);
+  protected readonly navExpanded = computed(() => (this.narrow() ? this.overlayOpen() : !this.navHidden()));
+  protected readonly navState = computed(() => {
+    if (!this.hasNav()) {
+      return null;
+    }
+    if (this.narrow()) {
+      return this.overlayOpen() ? 'open' : null;
+    }
+    return this.navHidden() ? 'hidden' : null;
+  });
   /** A page that loads on first use is being downloaded (ADR 0023). */
   protected readonly loading = signal(false);
   private readonly page = viewChild<ElementRef<HTMLElement>>('page');
+  private readonly topBar = viewChild(TopBar);
+  private readonly sideNav = viewChild<SideNav, ElementRef<HTMLElement>>(SideNav, { read: ElementRef });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
     // The sign-in pages are not routes of their own: give them a title. Routes set theirs (see CairnTitleStrategy).
@@ -120,9 +109,76 @@ export class App {
         title.setTitle(own);
       }
     });
-    inject(Router)
-      .events.pipe(takeUntilDestroyed())
-      .subscribe((e) => this.follow(e));
+    const router = inject(Router);
+    this.url.set(router.url);
+    router.events.pipe(takeUntilDestroyed()).subscribe((e) => this.follow(e));
+    if (typeof matchMedia === 'function') {
+      const query = matchMedia('(max-width: 1023px)');
+      this.narrow.set(query.matches);
+      const change = (e: MediaQueryListEvent) => {
+        this.narrow.set(e.matches);
+        this.overlayOpen.set(false);
+      };
+      query.addEventListener('change', change);
+      inject(DestroyRef).onDestroy(() => query.removeEventListener('change', change));
+    }
+  }
+
+  protected toggleNav(): void {
+    if (!this.narrow()) {
+      this.navHidden.update((hidden) => !hidden);
+      return;
+    }
+    const open = !this.overlayOpen();
+    this.overlayOpen.set(open);
+    if (open) {
+      // Into the overlay, once it is drawn: its first link.
+      setTimeout(() => {
+        if (this.overlayOpen()) {
+          this.sideNav()?.nativeElement.querySelector<HTMLElement>('a, button')?.focus();
+        }
+      });
+    }
+  }
+
+  /** Escape or a click beside it closes the overlay and puts the focus back on the button. */
+  protected closeOverlay(): void {
+    if (!this.narrow() || !this.overlayOpen()) {
+      return;
+    }
+    this.overlayOpen.set(false);
+    this.topBar()?.focusToggle();
+  }
+
+  /**
+   * The focus left the overlay for another element of the page (Tab after its last link): close it, so the focus
+   * is never on an element that the overlay covers (WCAG 2.4.11). The focus stays where it went.
+   */
+  protected leaveOverlay(e: FocusEvent): void {
+    const to = e.relatedTarget;
+    if (this.narrow() && this.overlayOpen() && to instanceof Node && !this.sideNav()?.nativeElement.contains(to)) {
+      this.overlayOpen.set(false);
+    }
+  }
+
+  /**
+   * A link of the overlay opened its page (or the page shown, which the router skips): close the overlay. The focus
+   * was on that link, which is now hidden: put it on the page, so the keyboard and a screen reader go on from there.
+   */
+  private closeAfterLink(): void {
+    if (!this.overlayOpen()) {
+      return;
+    }
+    this.overlayOpen.set(false);
+    if (this.sideNav()?.nativeElement.contains(document.activeElement)) {
+      this.host.nativeElement.querySelector<HTMLElement>('#content')?.focus();
+    }
+  }
+
+  /** The skip link moves the focus to the page, without a navigation (the base URL would open another page). */
+  protected skip(e: MouseEvent): void {
+    e.preventDefault();
+    this.host.nativeElement.querySelector<HTMLElement>('#content')?.focus();
   }
 
   /**
@@ -131,6 +187,12 @@ export class App {
    * cancels the one to the new page.
    */
   private follow(e: Event): void {
+    if (e instanceof NavigationEnd) {
+      this.url.set(e.urlAfterRedirects);
+    }
+    if (e instanceof NavigationEnd || e instanceof NavigationSkipped) {
+      this.closeAfterLink();
+    }
     if (e instanceof RouteConfigLoadStart) {
       this.setLoading(true);
     } else if (

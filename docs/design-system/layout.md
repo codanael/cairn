@@ -4,8 +4,8 @@ Desktop first, designed for 1280 to 1920 px, fully usable at 1024 px, simplified
 
 ## App shell
 
-- **Side navigation** (`c-sidenav`, `sidenav-width` 248 px, `bg-app`): the mark and "Cairn" at the top, aligned with the top bar; groups below; nothing at the bottom but rare links (Help, About). `panel-left` in the top bar hides it; Cairn remembers the choice.
-- **Top bar** (`c-topbar`, `topbar-height` 48 px, sticky): hide-navigation button, global search (combobox, `/` to focus, up to 560 px wide), then on the right the organization scope and the user menu.
+- **Side navigation** (`c-sidenav`, `sidenav-width` 248 px, `bg-app`): the mark and "Cairn" at the top, aligned with the top bar; groups below; nothing at the bottom but rare links (Help, About). The button "Navigation" (`panel-left`) in the top bar hides it until the page is reloaded.
+- **Top bar** (`c-topbar`, `topbar-height` 48 px, sticky, keeps the class `top`): the button "Navigation", "Find an item" (Enter opens the item list searched everywhere, `/?in=everywhere&q=<words>`; suggestions come later), then on the right the person's name, roles and "Sign out" as visible text. The organization scope and the past-date control come later.
 - **Page** (`c-main`): an optional banner, then `c-page` with the page header and content.
 
 ### Navigation groups
@@ -14,15 +14,17 @@ Group names are nouns people use; pages inside are sorted by how often they are 
 
 | Group | Pages (link names) | Routes |
 | --- | --- | --- |
-| (no heading) | Configuration items, Search | `/` (also `/cis/*`, `/bulk/*`), `/search` |
-| Inventory | Locations, Software, Product models, Duplicates, Deleted items, Templates | `/locations`, `/software`, `/product-models`, `/duplicates`, `/deleted`, `/templates` |
+| (no heading) | Configuration items, Search | `/` (also `/cis/*`, `/bulk/*`, `/deleted`), `/search` |
+| Inventory | Locations, Software, Product models, Duplicates, Templates | `/locations`, `/software`, `/product-models`, `/duplicates`, `/templates` |
 | Security | Vulnerabilities, Patches, Feeds | `/vulnerabilities`, `/patches`, `/feeds` |
 | People | Organizations, Teams, People | `/organizations`, `/teams`, `/people` |
 | Reports | Dashboards, Saved searches, Data quality, End of support | `/dashboards`, `/saved-searches`, `/quality`, `/end-of-support` |
 | Sources | Sources, Sync runs, Records to review, Records to link, Identification rules, Which source wins, Import | `/sources`, `/sync-runs`, `/sync-review`, `/records-to-link`, `/identification-rules`, `/recon-rules`, `/import` |
 | Administration | Data model, Lists, Uniqueness rules, Rights, Access, Jobs, API log | `/data-model`, `/lists`, `/uniqueness-rules`, `/rights`, `/access`, `/jobs`, `/api-log` |
 
-"Import" shows only to people who may write items; "API log" only to people who may read it. A link that moves into the navigation leaves the page that had it, so a page never shows the same link twice. The app shell keeps this list in one file, `ui/src/app/nav-items.ts`.
+"Import" shows only to people who may write items; "API log" only to people who may read it. A link that moves into the navigation leaves the page that had it, so a page never shows the same link twice. "Deleted items" stays a link of the item list (its tests find it there), so it is not in the navigation: the list is the current page there. The app shell keeps this list in one file, `ui/src/app/nav-items.ts`.
+
+Below 1024 px the navigation is an overlay: the same button "Navigation" (`menu`) opens it, and Escape, a click beside it, a link (the focus then goes to the page) or Tab out of it closes it.
 
 New pages join an existing group; a new group needs at least three pages.
 

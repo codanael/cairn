@@ -14,8 +14,6 @@
 
 /* Base: type scale, links, focus ring. */
 body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--text); background: var(--bg-surface); }
-main { max-width: 70rem; margin: 0 auto; padding: var(--space-4) var(--space-6) var(--space-12); }
-main:focus { outline: none; }
 a { color: var(--text-link); text-underline-offset: 2px; }
 a:hover { color: var(--text-link-hover); }
 :focus-visible { outline: var(--stroke-2) solid var(--focus-ring); outline-offset: var(--focus-offset); }
@@ -28,15 +26,36 @@ code, kbd, samp { font-family: var(--font-mono); font-size: 13px; }
 .c-icon--sm { width: var(--icon-sm); height: var(--icon-sm); vertical-align: -2px; }
 .c-icon--lg { width: var(--icon-lg); height: var(--icon-lg); }
 .u-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.top { display: flex; gap: var(--space-4); align-items: baseline; padding: var(--space-3) var(--space-6); background: var(--bg-app); color: var(--text); border-bottom: var(--stroke-1) solid var(--border); }
-.top .brand { color: var(--text-strong); font-weight: 600; font-size: 16px; text-decoration: none; }
-.top .tagline { color: var(--text-muted); font-size: 13px; }
-.top nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
-.top nav a { color: var(--text); text-decoration: none; }
-.top nav a:hover { color: var(--text-strong); text-decoration: underline; }
-.top nav a.current { color: var(--text-strong); font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
-.skip { position: absolute; left: -999px; }
-.skip:focus { left: var(--space-2); top: var(--space-2); background: var(--bg-raised); padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); box-shadow: var(--shadow-1); z-index: var(--z-skip); }
+/* App shell (docs/design-system/layout.md): side navigation, top bar, page. The navigation and the top bar have
+   their own styles (app/ui/side-nav.ts, app/ui/top-bar.ts). */
+/* A focused element or a #fragment never hides under the sticky top bar (WCAG 2.4.11). */
+html { scroll-padding-top: var(--topbar-height); }
+.c-skip-link { position: fixed; top: var(--space-2); left: var(--space-2); z-index: var(--z-skip); padding: var(--space-2) var(--space-4); background: var(--bg-raised); border-radius: var(--radius-md); box-shadow: var(--shadow-1); transform: translateY(-200%); }
+.c-skip-link:focus { transform: none; }
+.c-shell { display: grid; grid-template-columns: var(--sidenav-width) minmax(0, 1fr); grid-template-rows: var(--topbar-height) minmax(0, 1fr); min-height: 100vh; }
+.c-shell--bare, .c-shell[data-nav='hidden'] { grid-template-columns: minmax(0, 1fr); }
+.c-shell[data-nav='hidden'] .c-sidenav { display: none; }
+.c-sidenav { grid-column: 1; grid-row: 1 / span 2; }
+.c-topbar { grid-column: -2; grid-row: 1; }
+.c-main { grid-column: -2; grid-row: 2; min-width: 0; padding: var(--space-4) var(--space-6) var(--space-12); }
+.c-main:focus { outline: none; }
+/* Pages not moved to the design system yet keep a readable width, left aligned. */
+.c-main__page > :not(router-outlet) { display: block; max-width: 70rem; }
+.c-signin { max-width: 440px; margin: var(--space-16) auto 0; padding: var(--space-8); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: var(--space-3); }
+.c-signin h1, .c-signin p { margin: 0; }
+.c-loading { display: flex; align-items: center; gap: var(--space-2); color: var(--text-muted); }
+.c-spinner { width: var(--icon-md); height: var(--icon-md); border: 2px solid currentColor; border-right-color: transparent; border-radius: var(--radius-full); animation: c-spin 800ms linear infinite; flex: none; }
+@keyframes c-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .c-spinner { animation-duration: 2.4s; } }
+.c-empty { display: grid; justify-items: start; gap: var(--space-2); max-width: 560px; padding: var(--space-12) 0; }
+.c-empty h1, .c-empty p { margin: 0; }
+.c-empty__text { color: var(--text-muted); }
+.u-mono { font-family: var(--font-mono); font-size: 13px; }
+@media (max-width: 1023px) {
+  .c-shell, .c-shell[data-nav] { grid-template-columns: minmax(0, 1fr); }
+  .c-shell__backdrop { position: fixed; inset: 0; background: var(--bg-backdrop); z-index: calc(var(--z-drawer) - 1); }
+  .c-main { padding: var(--space-4) var(--space-4) var(--space-12); }
+}
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .filters { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
 .filters label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 13px; color: var(--text-muted); }
@@ -97,9 +116,6 @@ button.link, button.link:hover { border: none; background: none; padding: 0 0.25
 .choices input { min-width: 0; }
 .edit .choices .label, .edit legend.label { font-weight: 600; margin-bottom: 0.25rem; }
 .error-text { overflow-wrap: anywhere; max-width: 30rem; }
-.top .user { display: flex; gap: var(--space-3); align-items: baseline; margin-left: auto; color: var(--text); }
-.top nav + .user { margin-left: var(--space-6); }
-.top .user .roles { color: var(--text-muted); font-size: 13px; }
 /* The rights matrix: one compact choice per cell. */
 .rights td { padding: 0.25rem 0.4rem; }
 .rights select { min-width: 0; padding: 0.2rem 0.3rem; }
@@ -158,8 +174,10 @@ th[aria-sort=descending] button.sort::after { content: ' ▼'; font-size: 0.75em
 /* Print: the content of the page, without the controls. A CI page prints its facts, attributes, relationships,
    contacts, the open view of impact or dependencies (list and graph) and its history. */
 @media print {
-  .top, .skip, .actions, .views, .graph-controls, form, button:not(.sort), app-rel-add, .graph-canvas .expand { display: none !important; }
-  main { max-width: none; padding: 0; }
+  .top, .c-sidenav, .c-skip-link, .c-shell__backdrop, .actions, .views, .graph-controls, form, button:not(.sort), app-rel-add, .graph-canvas .expand { display: none !important; }
+  .c-shell { display: block; min-height: 0; }
+  .c-main { padding: 0; }
+  .c-main__page > :not(router-outlet) { max-width: none; }
   a { color: inherit; text-decoration: none; }
   h2 { break-after: avoid; }
   tr, .facts, .group { break-inside: avoid; }

@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CiSummary, Source, SourceRecordItem } from './api';
 import { ApiError } from './api.service';
 import { Author } from './author';
@@ -19,10 +19,8 @@ function failure(e: unknown, what: string): string {
 
 @Component({
   selector: 'app-records-to-link',
-  imports: [RouterLink],
   template: `
     <h1>Records to link</h1>
-    <p class="see-also">See also: <a routerLink="/sources">Sources</a> · <a routerLink="/sync-review">Records to review</a></p>
     <div class="filters">
       <div class="field">
         <label for="rtl-source">Source</label>

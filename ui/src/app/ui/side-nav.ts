@@ -1,0 +1,111 @@
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Auth } from '../auth';
+import { NAV_GROUPS, NAV_ITEMS, NavGroup, NavItem, currentItem } from '../nav-items';
+import { Icon } from './icon';
+import { chevronDown } from './icons/chevron-down';
+import { Prefs } from './prefs';
+
+interface Shown {
+  readonly group: NavGroup | null;
+  readonly items: readonly NavItem[];
+}
+
+/**
+ * The side navigation of the shell (docs/design-system/layout.md): the brand, then the links in groups. All groups
+ * are open by default; the person may close one (kept by Prefs, only then), and the group of the current page is
+ * open whatever they chose. No counts, no pills, no icons on the links.
+ *
+ * `<nav appSideNav class="c-sidenav" aria-label="Main" [url]="url()"></nav>`
+ */
+@Component({
+  // On the native element, so it keeps its landmark role (docs/ui-design.md, shared components).
+  selector: 'nav[appSideNav]',
+  imports: [RouterLink, Icon],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
+  template: `
+    <a class="c-sidenav__brand" routerLink="/">
+      <svg class="c-sidenav__mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <ellipse cx="12" cy="19.2" rx="9.2" ry="3" />
+        <ellipse cx="11.4" cy="12.8" rx="6.6" ry="2.5" />
+        <ellipse cx="12.7" cy="7.4" rx="4.4" ry="2" />
+        <ellipse cx="11.9" cy="3" rx="2.3" ry="1.5" />
+      </svg>
+      Cairn
+    </a>
+    <div class="c-sidenav__body">
+      @for (g of shown(); track g.group; let i = $index) {
+        <div class="c-nav__group">
+          @if (g.group; as name) {
+            <button type="button" class="c-nav__group-toggle" [attr.aria-expanded]="isOpen(name)" [attr.aria-controls]="'c-nav-' + i" (click)="toggle(name)">
+              <app-icon [icon]="chevron" size="sm" />{{ name }}
+            </button>
+          }
+          <ul class="c-nav__list" [id]="'c-nav-' + i">
+            @for (item of g.items; track item.route) {
+              <li>
+                <a class="c-nav__link" [routerLink]="'/' + item.route" [attr.aria-current]="item === current() ? 'page' : null">{{ item.label }}</a>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </div>
+  `,
+  styles: `
+    .c-sidenav { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg-app); border-right: var(--stroke-1) solid var(--border); overflow: hidden; z-index: var(--z-shell); }
+    .c-sidenav__brand { display: flex; align-items: center; gap: var(--space-2); height: var(--topbar-height); padding: 0 var(--space-4); flex: none; color: var(--text-strong); font-weight: 600; font-size: 15px; text-decoration: none; }
+    .c-sidenav__brand:hover { color: var(--text-strong); text-decoration: none; }
+    .c-sidenav__brand:focus-visible { outline-offset: calc(-2 * var(--stroke-2)); }
+    .c-sidenav__mark { width: 22px; height: 22px; fill: var(--accent); }
+    .c-sidenav__body { flex: 1; overflow-y: auto; padding: var(--space-2) var(--space-2) var(--space-4); }
+    .c-nav__group + .c-nav__group { margin-top: var(--space-3); }
+    .c-nav__group-toggle, .c-nav__group-toggle:hover { display: flex; align-items: center; gap: var(--space-1); width: 100%; height: 28px; padding: 0 var(--space-2); background: none; border: 0; border-radius: var(--radius-md); color: var(--text-muted); font-size: 12px; font-weight: 600; text-align: left; }
+    .c-nav__group-toggle:hover { color: var(--text-strong); }
+    .c-nav__group-toggle .c-icon { transition: transform var(--duration-base) var(--ease-standard); }
+    .c-nav__group-toggle[aria-expanded='false'] .c-icon { transform: rotate(-90deg); }
+    .c-nav__list { list-style: none; padding: 0; margin: 2px 0 0; }
+    .c-nav__group-toggle[aria-expanded='false'] + .c-nav__list { display: none; }
+    .c-nav__link { display: flex; align-items: center; min-height: var(--control-md); padding: 6px var(--space-2) 6px var(--space-3); border-radius: var(--radius-md); color: var(--text); text-decoration: none; }
+    .c-nav__link:hover { background: var(--bg-hover); color: var(--text-strong); text-decoration: none; }
+    .c-nav__link[aria-current='page'] { background: var(--accent-soft); color: var(--text-strong); font-weight: 600; }
+    @media (max-width: 1023px) {
+      .c-sidenav { position: fixed; inset: 0 auto 0 0; width: var(--sidenav-width); height: auto; transform: translateX(-100%); visibility: hidden; box-shadow: var(--shadow-2); z-index: var(--z-drawer); transition: transform var(--duration-slow) var(--ease-standard), visibility 0s linear var(--duration-slow); }
+      .c-shell[data-nav='open'] .c-sidenav { transform: none; visibility: visible; transition: transform var(--duration-slow) var(--ease-standard); }
+    }
+  `,
+})
+export class SideNav {
+  /** The URL of the page shown: its link is the current one. */
+  readonly url = input('/');
+
+  private readonly auth = inject(Auth);
+  private readonly prefs = inject(Prefs);
+  protected readonly chevron = chevronDown;
+  /** A group the person closed while it held the current page: closed until the next page. */
+  private readonly shutHere = signal<{ group: NavGroup; url: string } | null>(null);
+
+  protected readonly current = computed(() => currentItem(this.url()));
+
+  protected readonly shown = computed<readonly Shown[]>(() => {
+    const visible = NAV_ITEMS.filter((i) => !i.maySee || i.maySee(this.auth));
+    return [null, ...NAV_GROUPS]
+      .map((group) => ({ group, items: visible.filter((i) => i.group === group) }))
+      .filter((g) => g.items.length > 0);
+  });
+
+  protected isOpen(group: NavGroup): boolean {
+    if (group === this.current()?.group) {
+      const shut = this.shutHere();
+      return !(shut && shut.group === group && shut.url === this.url());
+    }
+    return this.prefs.isGroupOpen(group);
+  }
+
+  protected toggle(group: NavGroup): void {
+    const open = this.isOpen(group);
+    this.prefs.setGroupOpen(group, !open);
+    this.shutHere.set(open && group === this.current()?.group ? { group, url: this.url() } : null);
+  }
+}
