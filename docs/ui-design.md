@@ -15,8 +15,48 @@ Do not change its words here. To change a rule for Cairn, add it to
   for work: tables, facts, links. Plain is the goal, not a problem.
 - Run the checklist in section 4 on every UI pull request, and say in the PR
   that you did.
-- Keep the current base: system fonts, neutral colours, one link colour,
-  one focus colour. A new colour needs a reason (a state the user must see).
+- The design system in [design-system/](design-system/README.md) is the
+  base of every screen: tokens, layout, components and copy
+  ([ADR 0061](adr/0061-ui-overhaul-design-system-adopted.md)). System fonts
+  only. A new colour needs a reason (a state the user must see).
+- Colours, sizes, spacing and fonts come from the tokens
+  (`ui/src/tokens.css`, built from `docs/design-system/tokens.json` by
+  `docs/design-system/handoff/build-tokens-css.py`; never edit it by hand).
+  No literal colour in `ui/src/app/ui/`: use `var(--…)`.
+- The dark theme is only `data-theme="dark"` on `<html>`. "System" sets
+  the attribute from the operating system (matchMedia); `tokens.css` has no
+  `prefers-color-scheme` copy. Until every page is moved to the design
+  system, `index.html` forces `data-theme="light"`.
+- Class names: blocks `c-<block>`, parts `c-<block>__<part>`, variants
+  `c-<block>--<variant>`, utilities `u-*`. States are native attributes or
+  ARIA (`disabled`, `aria-current`, `aria-expanded`…), not classes.
+- Shared components live in `ui/src/app/ui/`: standalone, one file each,
+  with a style of at most 4 kB. No barrel `index.ts`.
+- One primary button per view. A destructive button is never primary.
+- Icons: Lucide (ISC licence, notice in `ui/public/third-party-licences.txt`),
+  one file per icon in `ui/src/app/ui/icons/`, drawn by
+  `ui/src/app/ui/icon.ts`. Never one map of all icons: it would put every
+  icon in the first download. No icons on navigation items, headings or
+  column headers. An icon never replaces a word, except in the icon
+  buttons the design system lists (they have an `aria-label`).
+- The shell writes nothing to the browser storage by itself. Only a choice
+  the person makes (theme, density, a closed navigation group) is kept, by
+  `ui/src/app/ui/prefs.ts`, and only when they change it.
+- Names in the shell (side navigation, top bar) avoid the words that pages
+  use for their own fields and buttons, so a test or a screen reader never
+  finds two of them. No shell label or `aria-label` contains: Name, Class,
+  Reason, Search, Show, State, Organization, Source, Kind, Result, File,
+  Feed, Role, Who, Email, Language, Criticality, Package, Portal, Find by
+  name. No shell button contains: Search (exact), Show, Save, Create,
+  Delete, Add, Cancel, Print, Export, Remove, Restore, Import, Activate,
+  or ends with "now". No shell link contains Jobs, Rights, Edit, Next or
+  Previous, other than the navigation links. The shell adds no form,
+  table, img, select, section with an h2, `role="status"` or
+  `role="alert"` that stays on the page.
+- A finished action keeps its inline `role="status"` message. Toasts are
+  only for new flows.
+- The item page shows all its sections, with a section navigation that
+  links to them. No tabs that hide sections.
 - Status pills and badges only for states that need action (for example a
   CI that failed to reconcile, or a CVE match). Never for normal states.
 - End of support of an item is plain text ("Supported", "Ends soon",
@@ -24,11 +64,6 @@ Do not change its words here. To change a rule for Cairn, add it to
   the end of support has passed and someone must act. "Ends soon" is a
   normal state, not a warning badge.
 - No emoji in the UI.
-- The design system in [design-system/](design-system/README.md) is the
-  reference for the coming UI overhaul: tokens, layout, components and
-  copy. It replaces the rule "keep the current base" above once the
-  overhaul starts. Until then, new screens keep the current base, and may
-  already follow the design system's copy and layout rules.
 - Copy names the user's task and data. It does not describe our stack,
   our API or how the data is stored.
 - Pages load on first use ([ADR 0023](adr/0023-ui-pages-load-on-first-use.md)).
@@ -37,7 +72,9 @@ Do not change its words here. To change a rule for Cairn, add it to
   are in the first download. Put guards, menu checks and helpers that other
   code needs in a small file, never in the page file. Pages of one area
   share one entry file (like `party-pages.ts`). Keep the first download
-  under about 450 kB (`npm run build` shows "Initial total"). While a page
+  under about 450 kB (`npm run build` shows "Initial total"), and
+  `ui/src/styles.css` under 24 kB once the old rules are gone (under
+  32 kB until then). While a page
   downloads, the shell (`app.ts`) hides the page being left and shows
   "Loading the page…", so no click or typing goes to a page that is closing.
 - Keep the first download small. The build does not split a file between

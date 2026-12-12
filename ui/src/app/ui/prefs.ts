@@ -1,0 +1,109 @@
+import { Injectable, signal } from '@angular/core';
+
+/** Light, dark, or the one of the operating system. */
+export type Theme = 'light' | 'dark' | 'system';
+/** Table rows of 32 px (compact, the default) or 40 px. */
+export type Density = 'compact' | 'comfortable';
+
+/** The localStorage key of the display choices of this browser. */
+export const PREFS_KEY = 'cairn.prefs';
+
+const THEMES: readonly Theme[] = ['light', 'dark', 'system'];
+const DENSITIES: readonly Density[] = ['compact', 'comfortable'];
+
+interface Saved {
+  theme: Theme;
+  density: Density;
+  closedGroups: readonly string[];
+}
+
+const DEFAULTS: Saved = { theme: 'light', density: 'compact', closedGroups: [] };
+
+/**
+ * The display choices of the person in this browser: theme, table density and the navigation groups they closed.
+ * They are read once from localStorage. They are written only when the person changes a value, never on reading
+ * or on a default: Cairn keeps nothing in the browser by itself (docs/ui-design.md, "Cairn rules").
+ */
+@Injectable({ providedIn: 'root' })
+export class Prefs {
+  private readonly saved = read();
+  private readonly themeValue = signal<Theme>(this.saved.theme);
+  private readonly densityValue = signal<Density>(this.saved.density);
+  private readonly closedValue = signal<readonly string[]>(this.saved.closedGroups);
+
+  readonly theme = this.themeValue.asReadonly();
+  readonly density = this.densityValue.asReadonly();
+  /** The navigation groups the person closed (all groups are open by default). */
+  readonly closedGroups = this.closedValue.asReadonly();
+
+  setTheme(theme: Theme): void {
+    if (theme !== this.themeValue()) {
+      this.themeValue.set(theme);
+      this.write();
+    }
+  }
+
+  setDensity(density: Density): void {
+    if (density !== this.densityValue()) {
+      this.densityValue.set(density);
+      this.write();
+    }
+  }
+
+  isGroupOpen(group: string): boolean {
+    return !this.closedValue().includes(group);
+  }
+
+  setGroupOpen(group: string, open: boolean): void {
+    if (open === this.isGroupOpen(group)) {
+      return;
+    }
+    const closed = this.closedValue();
+    this.closedValue.set(open ? closed.filter((g) => g !== group) : [...closed, group]);
+    this.write();
+  }
+
+  private write(): void {
+    const value: Saved = { theme: this.themeValue(), density: this.densityValue(), closedGroups: this.closedValue() };
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(value));
+    } catch {
+      // Storage may be off or full: the choice then lasts until the page is reloaded.
+    }
+  }
+}
+
+/** The value of `data-theme` on `<html>`: "System" follows the operating system (ADR 0061). */
+export function themeAttribute(theme: Theme, systemIsDark: boolean): 'light' | 'dark' {
+  if (theme === 'system') {
+    return systemIsDark ? 'dark' : 'light';
+  }
+  return theme;
+}
+
+function read(): Saved {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(PREFS_KEY);
+  } catch {
+    return DEFAULTS;
+  }
+  if (!raw) {
+    return DEFAULTS;
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return DEFAULTS;
+  }
+  if (typeof data !== 'object' || data === null) {
+    return DEFAULTS;
+  }
+  const { theme, density, closedGroups } = data as Record<string, unknown>;
+  return {
+    theme: THEMES.includes(theme as Theme) ? (theme as Theme) : DEFAULTS.theme,
+    density: DENSITIES.includes(density as Density) ? (density as Density) : DEFAULTS.density,
+    closedGroups: Array.isArray(closedGroups) ? closedGroups.filter((g): g is string => typeof g === 'string') : [],
+  };
+}

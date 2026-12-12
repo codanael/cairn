@@ -1,49 +1,64 @@
-/* Plain styles, system fonts only: nothing is loaded from outside. */
+/* Cairn design system (ADR 0061). Colours, sizes and fonts come from the tokens (docs/design-system/). System fonts
+   only: nothing is loaded from outside. */
+@import './tokens.css';
+
+/* The old names, kept until the last page moves to the design system (ADR 0061). */
 :root {
-  --ink: #1b1f24;
-  --muted: #5b6570;
-  --line: #d0d7de;
-  --link: #0b5cad;
-  --error: #9b1c1c;
-  --error-bg: #fdecec;
-  --soft: #f4f6f8;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  color: var(--ink);
-  line-height: 1.45;
+  --ink: var(--text);
+  --muted: var(--text-muted);
+  --line: var(--border);
+  --link: var(--text-link);
+  --error: var(--error-text);
+  --soft: var(--bg-sunken);
 }
-body { margin: 0; background: #fff; }
-main { max-width: 70rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+
+/* Base: type scale, links, focus ring. */
+body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--text); background: var(--bg-surface); }
+main { max-width: 70rem; margin: 0 auto; padding: var(--space-4) var(--space-6) var(--space-12); }
 main:focus { outline: none; }
-a { color: var(--link); }
-a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid #f0a000; outline-offset: 2px; }
-h1 { font-size: 1.6rem; margin: 0.5rem 0 1rem; overflow-wrap: anywhere; }
-h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; border-bottom: 1px solid var(--line); padding-bottom: 0.25rem; }
-h3 { font-size: 1rem; margin: 0 0 0.25rem; }
-.top { display: flex; gap: 1rem; align-items: baseline; padding: 0.75rem 1.25rem; background: var(--ink); color: #fff; }
-.top .brand { color: #fff; font-weight: 700; font-size: 1.25rem; text-decoration: none; }
-.top .tagline { color: #c8d0d8; font-size: 0.9rem; }
-.top nav { margin-left: auto; display: flex; gap: 1.25rem; }
-.top nav a { color: #fff; }
-.top nav a.current { font-weight: 700; text-decoration: none; }
+a { color: var(--text-link); text-underline-offset: 2px; }
+a:hover { color: var(--text-link-hover); }
+:focus-visible { outline: var(--stroke-2) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+h1, h2, h3 { color: var(--text-strong); font-weight: 600; }
+h1 { font-size: 20px; line-height: 28px; margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
+h2 { font-size: 16px; line-height: 24px; margin: var(--space-8) 0 var(--space-2); border-bottom: var(--stroke-1) solid var(--border); padding-bottom: var(--space-1); }
+h3 { font-size: 14px; line-height: 20px; margin: 0 0 var(--space-1); }
+code, kbd, samp { font-family: var(--font-mono); font-size: 13px; }
+.c-icon { width: var(--icon-md); height: var(--icon-md); flex: none; vertical-align: -3px; }
+.c-icon--sm { width: var(--icon-sm); height: var(--icon-sm); vertical-align: -2px; }
+.c-icon--lg { width: var(--icon-lg); height: var(--icon-lg); }
+.u-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.top { display: flex; gap: var(--space-4); align-items: baseline; padding: var(--space-3) var(--space-6); background: var(--bg-app); color: var(--text); border-bottom: var(--stroke-1) solid var(--border); }
+.top .brand { color: var(--text-strong); font-weight: 600; font-size: 16px; text-decoration: none; }
+.top .tagline { color: var(--text-muted); font-size: 13px; }
+.top nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.top nav a { color: var(--text); text-decoration: none; }
+.top nav a:hover { color: var(--text-strong); text-decoration: underline; }
+.top nav a.current { color: var(--text-strong); font-weight: 600; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; }
 .skip { position: absolute; left: -999px; }
-.skip:focus { left: 0.5rem; top: 0.5rem; background: #fff; padding: 0.5rem; z-index: 10; }
+.skip:focus { left: var(--space-2); top: var(--space-2); background: var(--bg-raised); padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); box-shadow: var(--shadow-1); z-index: var(--z-skip); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .filters { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
-.filters label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 0.9rem; }
+.filters label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 13px; color: var(--text-muted); }
 .filters .field { display: flex; flex-direction: column; gap: 0.25rem; }
-.filters .field label { font-weight: 600; font-size: 0.9rem; }
-input, select, textarea { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid #8a949e; border-radius: 4px; min-width: 15rem; background: #fff; }
+.filters .field label { font-weight: 600; font-size: 13px; }
+/* Inputs: 32 px high, the control border, the focus ring of the base. */
+input, select, textarea { font: inherit; line-height: 20px; padding: 5px var(--space-2); border: var(--stroke-1) solid var(--border-control); border-radius: var(--radius-md); min-width: 15rem; background: var(--bg-surface); color: var(--text); }
+input:hover, select:hover, textarea:hover { border-color: var(--border-control-hover); }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+input:disabled, select:disabled, textarea:disabled { background: var(--bg-sunken); border-color: var(--border); color: var(--text-disabled); }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 table { border-collapse: collapse; width: 100%; }
 /* The units of a rack (ADR 0026): narrow, an item over the units it takes. */
 table.rack { width: auto; min-width: 24rem; }
 table.rack td[rowspan] { vertical-align: middle; }
-th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-thead th { background: var(--soft); font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: var(--stroke-1) solid var(--border-subtle); vertical-align: top; }
+thead th { background: var(--bg-sunken); color: var(--text-muted); font-size: 13px; font-weight: 600; border-bottom-color: var(--border); }
 tbody th { font-weight: 600; }
 .muted { color: var(--muted); }
 .count { color: var(--muted); margin: 0.5rem 0; }
-.message { padding: 0.6rem 0.8rem; background: var(--soft); border-radius: 4px; }
-.message.error { background: var(--error-bg); color: var(--error); }
+.message { padding: var(--space-2) var(--space-3); background: var(--info-bg); border: var(--stroke-1) solid var(--info-border); border-radius: var(--radius-md); }
+.message.error { background: var(--error-bg); border-color: var(--error-border); color: var(--error-text); }
 .paging { display: flex; gap: 1.5rem; margin-top: 1rem; }
 .paging .disabled { color: var(--muted); }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1.25rem; margin: 0.5rem 0; }
@@ -53,43 +68,47 @@ tbody th { font-weight: 600; }
 .group ul { margin: 0; padding-left: 1.25rem; }
 .change-head { font-weight: 600; }
 textarea { width: 100%; max-width: 40rem; box-sizing: border-box; }
-button { font: inherit; padding: 0.35rem 0.9rem; border: 1px solid #8a949e; border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; }
-button:disabled { color: var(--muted); cursor: default; }
-button.primary { background: var(--link); border-color: var(--link); color: #fff; }
-button.primary:disabled { opacity: 0.6; }
+/* Buttons: 32 px high. One primary (accent) button per view; a destructive button is never primary. */
+button { font: inherit; font-weight: 500; line-height: 20px; padding: 5px var(--space-3); border: var(--stroke-1) solid var(--border-control); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-strong); cursor: pointer; }
+button:hover { background: var(--bg-hover); border-color: var(--border-control-hover); }
+button:disabled, button:disabled:hover { background: var(--bg-sunken); border-color: var(--border); color: var(--text-disabled); cursor: not-allowed; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.primary:disabled { background: var(--bg-sunken); border-color: var(--border); color: var(--text-disabled); }
 /* Red only where the click removes something. */
-button.danger { border-color: var(--error); color: var(--error); }
+button.danger { border-color: var(--error-fill); color: var(--error-text); }
+button.danger:hover { background: var(--error-bg); }
+button.danger:disabled { background: var(--bg-sunken); border-color: var(--border); color: var(--text-disabled); }
 /* An end of support that has passed: the only end-of-support state in colour (docs/ui-design.md). */
-.eol-ended { color: var(--error); font-weight: 600; }
-button.link { border: none; background: none; padding: 0 0.25rem; color: var(--link); text-decoration: underline; font-size: 0.9rem; }
+.eol-ended { color: var(--error-text); font-weight: 600; }
+button.link, button.link:hover { border: none; background: none; padding: 0 0.25rem; color: var(--text-link); font-weight: 400; text-decoration: underline; text-underline-offset: 2px; font-size: 13px; }
 .actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 0.5rem 0 1rem; }
 .edit { max-width: 40rem; }
 .edit .field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.9rem; }
-.edit .field label, .edit .field .label { font-weight: 600; font-size: 0.95rem; }
+.edit .field label, .edit .field .label { font-weight: 600; }
 .edit .field .value { margin: 0; }
 .edit .field input:not([type=radio]), .edit .field select { box-sizing: border-box; width: 100%; max-width: 25rem; }
-.field-error { color: var(--error); margin: 0; font-size: 0.9rem; }
-[aria-invalid='true'] { border-color: var(--error); }
+.field-error { color: var(--error-text); margin: 0; font-size: 13px; }
+/* Also on hover: the error stays visible. */
+[aria-invalid='true'], [aria-invalid='true']:hover { border-color: var(--error-fill); }
 .confirm { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 0.5rem 0 0.75rem; margin-bottom: 1rem; }
 .confirm h2 { border: none; margin-top: 0.5rem; }
 .choices { border: none; padding: 0; margin: 0 0 0.9rem; display: flex; flex-direction: column; gap: 0.3rem; }
 .choices input { min-width: 0; }
-code { font-size: 0.9em; }
-.edit .choices .label, .edit legend.label { font-weight: 600; font-size: 0.95rem; margin-bottom: 0.25rem; }
+.edit .choices .label, .edit legend.label { font-weight: 600; margin-bottom: 0.25rem; }
 .error-text { overflow-wrap: anywhere; max-width: 30rem; }
-.top .user { display: flex; gap: 0.75rem; align-items: baseline; margin-left: auto; color: #fff; }
-.top nav + .user { margin-left: 1.5rem; }
-.top .user .roles { color: #c8d0d8; font-size: 0.9rem; }
-.top .user button.link { color: #fff; }
+.top .user { display: flex; gap: var(--space-3); align-items: baseline; margin-left: auto; color: var(--text); }
+.top nav + .user { margin-left: var(--space-6); }
+.top .user .roles { color: var(--text-muted); font-size: 13px; }
 /* The rights matrix: one compact choice per cell. */
 .rights td { padding: 0.25rem 0.4rem; }
 .rights select { min-width: 0; padding: 0.2rem 0.3rem; }
 /* The organization tree: one row per organization, indented by level; the triangle opens or closes a branch. */
 .tree { list-style: none; margin: 0; padding: 0; }
-.tree [role=treeitem] { padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--line); }
-.tree [role=treeitem]:focus-visible { outline: 3px solid #f0a000; outline-offset: -3px; }
+.tree [role=treeitem] { padding: 0.25rem 0.4rem; border-bottom: var(--stroke-1) solid var(--border-subtle); }
+.tree [role=treeitem]:focus-visible { outline-offset: calc(-1 * var(--stroke-2)); }
 .tree .twisty { display: inline-block; width: 1.25rem; cursor: pointer; color: var(--muted); }
-.crumbs { color: var(--muted); font-size: 0.9rem; margin-bottom: -0.5rem; }
+.crumbs { color: var(--text-muted); font-size: 13px; margin-bottom: -0.5rem; }
 .filters label.check { flex-direction: row; align-items: center; align-self: flex-end; font-weight: 400; }
 .filters label.check input { min-width: 0; }
 
@@ -97,10 +116,10 @@ code { font-size: 0.9em; }
 .data-model { display: grid; grid-template-columns: minmax(12rem, 18rem) 1fr; gap: 2rem; align-items: start; }
 .class-tree ul { list-style: none; margin: 0; padding: 0; }
 .class-tree li { padding: 0.15rem 0; }
-.class-tree a[aria-current] { font-weight: 700; text-decoration: none; }
+.class-tree a[aria-current] { font-weight: 600; color: var(--text-strong); text-decoration: none; }
 .edit .field.check { flex-direction: row; align-items: center; gap: 0.5rem; }
 .edit .field.check input { width: auto; min-width: 0; }
-.hint { margin: 0; font-size: 0.9rem; }
+.hint { margin: 0; font-size: 13px; color: var(--text-muted); }
 /* Markdown values: quiet, in the flow of the facts. */
 .markdown { display: block; }
 .markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown blockquote { margin: 0 0 0.4rem; }
@@ -109,32 +128,31 @@ code { font-size: 0.9em; }
 
 /* Impact and dependencies: the choice of view, the list, and the graph. */
 .views { display: flex; gap: 1.25rem; margin: 0.25rem 0 0.75rem; }
-.views a[aria-current] { font-weight: 700; text-decoration: none; color: var(--ink); }
-button.sort { font-size: inherit; font-weight: inherit; padding: 0; color: var(--ink); }
+.views a[aria-current] { font-weight: 600; text-decoration: none; color: var(--text-strong); }
+button.sort, button.sort:hover { font-size: inherit; font-weight: inherit; padding: 0; border: none; background: none; color: inherit; }
 th[aria-sort=ascending] button.sort::after { content: ' ▲'; font-size: 0.75em; }
 th[aria-sort=descending] button.sort::after { content: ' ▼'; font-size: 0.75em; }
 .hidden-count { color: var(--muted); }
 .graph { margin: 0.5rem 0 1rem; }
-.graph-canvas { display: block; width: 100%; height: 28rem; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: grab; touch-action: none; }
-.graph-canvas .edge { fill: none; stroke: #8a949e; stroke-width: 1.2; }
+.graph-canvas { display: block; width: 100%; height: 28rem; border: var(--stroke-1) solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); cursor: grab; touch-action: none; }
+.graph-canvas .edge { fill: none; stroke: var(--graph-edge); stroke-width: 1.2; }
 .graph-canvas .edge.optional { stroke-dasharray: 5 4; }
-.graph-canvas .arrow path { fill: #8a949e; }
-.graph-canvas:focus-visible { outline: 3px solid #f0a000; outline-offset: 2px; }
-.graph-canvas .node rect { fill: #fff; stroke: #8a949e; }
-.graph-canvas .node text { font-size: 12px; fill: var(--ink); }
-.graph-canvas .node a text { fill: var(--link); text-decoration: underline; }
-.graph-canvas .node a:focus-visible rect { stroke: #f0a000; stroke-width: 3; }
+.graph-canvas .arrow path { fill: var(--graph-edge); }
+.graph-canvas .node rect { fill: var(--graph-node); stroke: var(--border-control); }
+.graph-canvas .node text { font-size: 12px; fill: var(--text); }
+.graph-canvas .node a text { fill: var(--text-link); text-decoration: underline; }
+.graph-canvas .node a:focus-visible rect { stroke: var(--focus-ring); stroke-width: 3; }
 .graph-canvas .node a { cursor: pointer; }
 /* The item the graph is about. */
-.graph-canvas .node.root rect { stroke: var(--ink); stroke-width: 2; }
+.graph-canvas .node.root rect { fill: var(--graph-root); stroke: var(--accent); stroke-width: 2; }
 .graph-canvas .node.root text { font-weight: 700; }
 /* An item of another organization: no name, cannot be opened. */
-.graph-canvas .node.hidden rect { fill: var(--soft); stroke-dasharray: 4 3; }
-.graph-canvas .node.hidden text { fill: var(--muted); }
+.graph-canvas .node.hidden rect { fill: var(--bg-sunken); stroke-dasharray: 4 3; }
+.graph-canvas .node.hidden text { fill: var(--text-muted); }
 .graph-canvas .expand { cursor: pointer; }
-.graph-canvas .expand rect { fill: var(--soft); stroke: #8a949e; }
-.graph-canvas .expand text { font-size: 13px; fill: var(--ink); }
-.graph-canvas .expand:focus-visible rect { stroke: #f0a000; stroke-width: 3; }
+.graph-canvas .expand rect { fill: var(--bg-sunken); stroke: var(--border-control); }
+.graph-canvas .expand text { font-size: 13px; fill: var(--text); }
+.graph-canvas .expand:focus-visible rect { stroke: var(--focus-ring); stroke-width: 3; }
 .graph-canvas .expand:focus { outline: none; }
 
 /* Print: the content of the page, without the controls. A CI page prints its facts, attributes, relationships,
@@ -151,7 +169,7 @@ th[aria-sort=descending] button.sort::after { content: ' ▼'; font-size: 0.75em
   .graph-canvas { height: auto; max-height: 24cm; border: none; }
   /* The whole graph, whatever was moved or zoomed on screen. */
   .graph-canvas .viewport { transform: none !important; }
-  .graph-canvas .node a text { fill: var(--ink); text-decoration: none; }
+  .graph-canvas .node a text { fill: var(--text); text-decoration: none; }
 }
 
 /* The trend of open exposures (ADR 0045): it shrinks with the page. */
@@ -161,4 +179,4 @@ svg.trend {
   height: auto;
 }
 /* A linked record that its source no longer sends (ADR 0050): someone must check the link. */
-.gone { color: var(--error); font-weight: 600; }
+.gone { color: var(--error-text); font-weight: 600; }

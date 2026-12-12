@@ -10,18 +10,21 @@ Desktop first, designed for 1280 to 1920 px, fully usable at 1024 px, simplified
 
 ### Navigation groups
 
-Group names are nouns people use; pages inside are sorted by how often they are used, not alphabetically. Group headings collapse; the group holding the current page is always open.
+Group names are nouns people use; pages inside are sorted by how often they are used, not alphabetically. Group headings are buttons that open and close the group (`aria-expanded`); all groups are open by default, Cairn remembers a group the person closed, and the group holding the current page is always open. No counts or pills in the navigation, no icons on its items.
 
-| Group | Pages |
-| --- | --- |
-| (no heading) | Overview, Search |
-| Risk | Vulnerabilities, Exposure, End of support, Reports |
-| Inventory | Configuration items, Business services, Applications, Product models, Locations |
-| People | Organizations, Teams, People |
-| Data sources | Imports, Sources, Jobs, API log |
-| Administration | Data model, Lists, Rights, Access, Settings |
+| Group | Pages (link names) | Routes |
+| --- | --- | --- |
+| (no heading) | Configuration items, Search | `/` (also `/cis/*`, `/bulk/*`), `/search` |
+| Inventory | Locations, Software, Product models, Duplicates, Deleted items, Templates | `/locations`, `/software`, `/product-models`, `/duplicates`, `/deleted`, `/templates` |
+| Security | Vulnerabilities, Patches, Feeds | `/vulnerabilities`, `/patches`, `/feeds` |
+| People | Organizations, Teams, People | `/organizations`, `/teams`, `/people` |
+| Reports | Dashboards, Saved searches, Data quality, End of support | `/dashboards`, `/saved-searches`, `/quality`, `/end-of-support` |
+| Sources | Sources, Sync runs, Records to review, Records to link, Identification rules, Which source wins, Import | `/sources`, `/sync-runs`, `/sync-review`, `/records-to-link`, `/identification-rules`, `/recon-rules`, `/import` |
+| Administration | Data model, Lists, Uniqueness rules, Rights, Access, Jobs, API log | `/data-model`, `/lists`, `/uniqueness-rules`, `/rights`, `/access`, `/jobs`, `/api-log` |
 
-New pages join an existing group; a new group needs at least three pages. Administration shows only to Cairn administrators.
+"Import" shows only to people who may write items; "API log" only to people who may read it. A link that moves into the navigation leaves the page that had it, so a page never shows the same link twice. The app shell keeps this list in one file, `ui/src/app/nav-items.ts`.
+
+New pages join an existing group; a new group needs at least three pages.
 
 ### Organization scope
 
