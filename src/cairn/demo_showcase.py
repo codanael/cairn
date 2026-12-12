@@ -13,6 +13,7 @@ calls, SQL functions and jobs as in production, so that every screen has data th
   the counts of the day (phase 5). Decisions on some exposures: mitigated, not affected.
 - Links from code hosting records to the components (roadmap 8.2).
 - Saved searches shared with everyone (phase 6).
+- Templates of new items for every organization (phase 6).
 - A deleted item, to try the restore.
 
 The API runs in this process with sign-in off (no network, nothing listens): the actor of every change is
@@ -707,6 +708,34 @@ class Showcase:
             await self.api.call("POST", "/saved-queries", body)
             self.count("saved searches")
 
+    async def templates(self) -> None:
+        """Templates for every organization (phase 6, ADR 0063): "New item" starts from them."""
+        templates: list[dict[str, object]] = [
+            {
+                "name": "demo-linux-vm",
+                "description": "A small Linux virtual machine, planned",
+                "class": "virtual_machine",
+                "values": {
+                    "lifecycle": "planned",
+                    "criticality": "medium",
+                    "attrs": {"os_family": "linux", "cpu_count": 2, "memory_mb": 4096},
+                },
+            },
+            {
+                "name": "demo-business-application",
+                "description": "An application that the business uses every day",
+                "class": "application",
+                "values": {"lifecycle": "planned", "criticality": "high"},
+            },
+        ]
+        listed = _dict(await self.api.call("GET", "/templates", query="limit=500"))
+        have = {_dict(t).get("name") for t in _list(listed.get("items"))}
+        for body in templates:
+            if body["name"] in have:
+                continue
+            await self.api.call("POST", "/templates", body)
+            self.count("templates")
+
     async def deleted_item(self) -> None:
         """A VM that was deleted, to try the list of deleted items and the restore."""
         name = "demo-vm-legacy-01"
@@ -777,6 +806,7 @@ async def _run(database_url: str, given: Telemetry | None) -> dict[str, int]:
                 await show.match()
                 await show.decisions()
                 await show.saved_searches()
+                await show.templates()
                 await show.deleted_item()
                 return show.done
     finally:

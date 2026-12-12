@@ -85,6 +85,9 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           @if (!confirmDelete() && rights.can('delete', c.class)) {
             <button type="button" id="delete-ci" (click)="askDelete()">Delete</button>
           }
+          @if (rights.can('create', c.class)) {
+            <a routerLink="/templates/new" [queryParams]="{ from: c.id }">Save as template</a>
+          }
         }
         @if (!c.deleted_at && rights.can('create', c.class)) {
           <a id="copy-ci" [routerLink]="['/cis', c.id, 'copy']">Copy</a>

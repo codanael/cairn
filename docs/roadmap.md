@@ -410,6 +410,15 @@ owner organization is a filter and a grouping field.
   action of the item page; the copy takes the fields and attributes, and on
   request the contacts and the relationships of chosen types, never the
   identifiers, the values that must be unique or the history.
+  Part 4 done in migration 0071
+  ([ADR 0063](adr/0063-templates-of-items-outside-the-data-model.md)):
+  templates of items (`catalog.ci_template`, with its history): a class,
+  an organization (or every organization) and the values of a new item,
+  checked against the data model. `GET`, `POST /templates`, `GET`,
+  `PATCH`, `DELETE /templates/{code}`. Administrators manage every
+  template; a writer manages those of its organizations and classes.
+  Screens: the page "Templates", "Start from a template" on the form of a
+  new item, and "Save as template" on the item page.
 
 ### Phase 7: collaboration and notifications
 

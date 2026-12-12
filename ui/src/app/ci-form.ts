@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { AttributeDefinition, Ci, CiSources, FieldSources, IdentifierKind, LifecycleState, ModelKinds, ProductModel } from './api';
+import { AttributeDefinition, Ci, CiSources, FieldSources, IdentifierKind, LifecycleState, ModelKinds, ProductModel, Template } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
@@ -12,6 +12,7 @@ import { CRITICALITIES, Criticality, criticalityOf, errorText, modelText, words 
 import { Rights } from './rights';
 import { OrganizationChoice, organizationChoices } from './party';
 import { ReconApi } from './recon-api';
+import { TemplatesApi } from './templates-api';
 
 type ModelField = 'product_model' | 'os_model';
 
@@ -67,6 +68,18 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
             }
           }
         </div>
+
+        @if (!id() && classTemplates().length > 0) {
+          <div class="field">
+            <label for="f-template">Start from a template <span class="muted">(optional)</span></label>
+            <select id="f-template" #tp (change)="useTemplate(tp.value)">
+              <option value="" [selected]="!templateCode()">No template</option>
+              @for (t of classTemplates(); track t.code) {
+                <option [value]="t.code" [selected]="t.code === templateCode()">{{ t.name }}</option>
+              }
+            </select>
+          </div>
+        }
 
         <div class="field">
           <label for="f-name">Name</label>
@@ -264,6 +277,8 @@ export class CiForm {
   readonly id = input<string>();
   /** `?class=` preselects a class when creating. */
   readonly class = input<string>();
+  /** `?template=` fills the form of a new item from a template (its class too). */
+  readonly template = input<string>();
 
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
@@ -271,6 +286,7 @@ export class CiForm {
   private readonly title = inject(Title);
   private readonly rights = inject(Rights);
   private readonly recon = inject(ReconApi);
+  private readonly templates = inject(TemplatesApi);
 
   protected readonly classChoices = signal<{ code: string; label: string }[]>([]);
   private readonly labels = signal(new Map<string, string>());
@@ -288,6 +304,10 @@ export class CiForm {
   });
   protected readonly original = signal<Ci | null>(null);
   protected readonly classCode = signal('');
+  /** The templates of the chosen class, for a new item; none when they cannot be read. */
+  protected readonly classTemplates = signal<Template[]>([]);
+  /** The template the form was filled from; empty for none. */
+  protected readonly templateCode = signal('');
   protected readonly defs = signal<AttributeDefinition[]>([]);
   protected readonly defsLoading = signal(false);
   protected readonly name = signal('');
@@ -366,7 +386,8 @@ export class CiForm {
     effect(() => {
       const id = this.id();
       const preset = this.class();
-      untracked(() => void this.load(id, preset));
+      const template = this.template();
+      untracked(() => void this.load(id, preset, template));
     });
   }
 
@@ -403,14 +424,61 @@ export class CiForm {
   protected chooseClass(code: string): void {
     this.classCode.set(code);
     this.chosen.set({ product_model: '', os_model: '' });
+    this.templateCode.set('');
+    this.loadTemplates(code);
     void this.loadDefs(code, {});
+  }
+
+  /** The templates of class `code`, to start from. Without them, the choice is not shown. */
+  private loadTemplates(code: string): void {
+    this.classTemplates.set([]);
+    if (!code) {
+      return;
+    }
+    this.templates.list(code).then(
+      (list) => {
+        if (this.classCode() === code) {
+          this.classTemplates.set(list.items);
+        }
+      },
+      () => undefined,
+    );
+  }
+
+  /** Fill the form from the template `code` of the chosen class; "No template" keeps the values as they are. */
+  protected useTemplate(code: string): void {
+    const t = this.classTemplates().find((x) => x.code === code);
+    this.templateCode.set(t ? t.code : '');
+    if (t) {
+      this.applyTemplate(t);
+    }
+  }
+
+  /** The values of template `t` in the form: the ones it sets, and every attribute (empty when it has none). */
+  private applyTemplate(t: Template): void {
+    const v = t.values;
+    if (v.lifecycle && this.states().some((s) => s.code === v.lifecycle)) {
+      this.lifecycle.set(v.lifecycle);
+    }
+    this.criticality.set(criticalityOf(v.criticality));
+    const org = t.organization?.id;
+    const writable = this.rights.writableOrganizations();
+    if (org && (writable === null || writable.some((o) => o.id === org))) {
+      this.organization.set(org);
+    }
+    this.chosen.set({ product_model: v.product_model_id ?? '', os_model: v.os_model_id ?? '' });
+    if (v.product_model_id || v.os_model_id) {
+      this.loadModels();
+    }
+    const attrs = v.attrs ?? {};
+    this.texts.set(Object.fromEntries(this.defs().map((d) => [d.code, fieldText(d, attrs[d.code])])));
   }
 
   protected setModel(field: ModelField, id: string): void {
     this.chosen.update((c) => ({ ...c, [field]: id }));
   }
 
-  private async load(id: string | undefined, preset: string | undefined): Promise<void> {
+  private async load(id: string | undefined, preset: string | undefined, template: string | undefined): Promise<void> {
     this.title.setTitle(id ? 'Edit configuration item · Cairn' : 'New configuration item · Cairn');
     void organizationChoices(this.api).then((choices) => this.allOrgChoices.set(choices));
     // Without the kinds, the identifiers keep their codes and new ones cannot be added.
@@ -447,9 +515,18 @@ export class CiForm {
       } else {
         // A user of some organizations only: their only write grant, else they choose.
         this.organization.set(this.rights.defaultOrganization() ?? '');
-        if (preset && classes.some((c) => c.code === preset && !c.is_abstract)) {
-          this.classCode.set(preset);
-          await this.loadDefs(preset, {});
+        // A template gone since the link was made: the form opens without it.
+        const start = template ? await this.templates.get(template).catch(() => null) : null;
+        const cls = start?.class ?? preset;
+        if (cls && classes.some((c) => c.code === cls && !c.is_abstract)) {
+          this.classCode.set(cls);
+          this.loadTemplates(cls);
+          await this.loadDefs(cls, {});
+          if (start) {
+            this.classTemplates.update((list) => (list.some((t) => t.code === start.code) ? list : [start, ...list]));
+            this.templateCode.set(start.code);
+            this.applyTemplate(start);
+          }
         }
       }
       this.ready.set(true);

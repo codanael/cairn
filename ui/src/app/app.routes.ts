@@ -26,6 +26,7 @@ const quality = () => import('./quality');
 const dashboards = () => import('./dashboards');
 const dashboardEditor = () => import('./dashboard-editor').then((m) => m.DashboardEditor);
 const qualityEditor = () => import('./quality-editor').then((m) => m.QualityRuleEditor);
+const templates = () => import('./templates');
 
 export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
@@ -50,6 +51,10 @@ export const routes: Routes = [
   { path: 'bulk/delete', loadComponent: () => import('./bulk-delete').then((m) => m.BulkDelete), canActivate: [writersOnly], title: 'Delete items · Cairn' },
   // Change many items at once, after a preview (roadmap 6.7, ADR 0060).
   { path: 'bulk/update', loadComponent: () => import('./bulk-update').then((m) => m.BulkUpdate), canActivate: [writersOnly], title: 'Change items · Cairn' },
+  // Templates of items (ADR 0063): one download for the list and the form. Every role reads them; writers manage them.
+  { path: 'templates', loadComponent: () => templates().then((m) => m.Templates), title: 'Templates · Cairn' },
+  { path: 'templates/new', loadComponent: () => templates().then((m) => m.TemplateForm), canActivate: [writersOnly], title: 'New template · Cairn' },
+  { path: 'templates/:code/edit', loadComponent: () => templates().then((m) => m.TemplateForm), canActivate: [writersOnly], title: 'Edit a template · Cairn' },
   { path: 'deleted', loadComponent: () => import('./deleted-items').then((m) => m.DeletedItems), title: 'Deleted items · Cairn' },
   { path: 'import', loadComponent: () => import('./csv-import').then((m) => m.CsvImport), canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
   {

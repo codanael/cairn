@@ -11282,6 +11282,219 @@ export type TeamSummary = {
 };
 
 /**
+ * Template
+ *
+ * A template of items: the values a new item of its class starts with. Not an item.
+ */
+export type Template = {
+    /**
+     * Class
+     *
+     * The class of the items made from it. Never changes
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Code
+     *
+     * Its address: `/templates/{code}`. Never changes
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * May Change
+     *
+     * You may change and delete it
+     */
+    may_change: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Needs Fix
+     *
+     * The values no longer fit the data model (an attribute or a model is gone)
+     */
+    needs_fix: boolean;
+    /**
+     * The organization it belongs to; null: for every one
+     */
+    organization: TemplateOrganization | null;
+    /**
+     * The operating system of the values
+     */
+    os_model: ProductModelRef | null;
+    /**
+     * Problem
+     *
+     * What needs a fix, in words
+     */
+    problem: string | null;
+    /**
+     * The product model of the values
+     */
+    product_model: ProductModelRef | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    values: TemplateValues;
+};
+
+/**
+ * TemplateIn
+ *
+ * A template to save: its name, the class, the organization it belongs to, and the values.
+ */
+export type TemplateIn = {
+    /**
+     * Class
+     *
+     * Code of a concrete class
+     */
+    class: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * The organization it belongs to: its readers use it, its writers manage it. Null: for every organization (administrators only)
+     */
+    organization_id?: string | null;
+    values?: TemplateValues;
+};
+
+/**
+ * TemplateList
+ */
+export type TemplateList = {
+    /**
+     * Items
+     */
+    items: Array<Template>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * TemplateOrganization
+ */
+export type TemplateOrganization = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when you may not read the organization
+     */
+    name: string | null;
+};
+
+/**
+ * TemplatePatch
+ *
+ * The fields to change; the others stay. `values` replaces the values as a whole. `organization_id` sent as null
+ * makes it a template for every organization. `row_version` refuses the change when the template changed since.
+ */
+export type TemplatePatch = {
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    values?: TemplateValues | null;
+};
+
+/**
+ * TemplateValues
+ *
+ * The values a new item starts with. Each one is optional; required attributes may be missing (the form asks for
+ * them).
+ */
+export type TemplateValues = {
+    /**
+     * Attrs
+     *
+     * Attributes the class defines, with their types
+     */
+    attrs?: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Criticality
+     *
+     * Business criticality (ADR 0018)
+     */
+    criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
+     * Lifecycle
+     *
+     * A lifecycle state code
+     */
+    lifecycle?: string | null;
+    /**
+     * Os Model Id
+     *
+     * The product model of the operating system
+     */
+    os_model_id?: string | null;
+    /**
+     * Product Model Id
+     *
+     * A product model of a kind the class takes
+     */
+    product_model_id?: string | null;
+};
+
+/**
  * Trend
  *
  * The open exposures per day (UTC), counted every night.
@@ -24891,6 +25104,317 @@ export type UpdateTeamMemberResponses = {
 };
 
 export type UpdateTeamMemberResponse = UpdateTeamMemberResponses[keyof UpdateTeamMemberResponses];
+
+export type ListTemplatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Class
+         *
+         * Only the templates of this class
+         */
+        class?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/templates';
+};
+
+export type ListTemplatesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListTemplatesError = ListTemplatesErrors[keyof ListTemplatesErrors];
+
+export type ListTemplatesResponses = {
+    /**
+     * Successful Response
+     */
+    200: TemplateList;
+};
+
+export type ListTemplatesResponse = ListTemplatesResponses[keyof ListTemplatesResponses];
+
+export type CreateTemplateData = {
+    body: TemplateIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/templates';
+};
+
+export type CreateTemplateErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the templates for every organization; a template of an organization needs a role that may write, the right to create items of its class, and write access to it
+     */
+    403: unknown;
+    /**
+     * A name, a class, an organization or values that are not valid (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CreateTemplateResponses = {
+    /**
+     * Successful Response
+     */
+    201: Template;
+};
+
+export type CreateTemplateResponse = CreateTemplateResponses[keyof CreateTemplateResponses];
+
+export type DeleteTemplateData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the template, e.g. `linux-vm`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/templates/{code}';
+};
+
+export type DeleteTemplateErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the templates for every organization; a template of an organization needs a role that may write, the right to create items of its class, and write access to it
+     */
+    403: unknown;
+    /**
+     * No such template, or one of an organization you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteTemplateError = DeleteTemplateErrors[keyof DeleteTemplateErrors];
+
+export type DeleteTemplateResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteTemplateResponse = DeleteTemplateResponses[keyof DeleteTemplateResponses];
+
+export type GetTemplateData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the template, e.g. `linux-vm`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/templates/{code}';
+};
+
+export type GetTemplateErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such template, or one of an organization you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetTemplateError = GetTemplateErrors[keyof GetTemplateErrors];
+
+export type GetTemplateResponses = {
+    /**
+     * Successful Response
+     */
+    200: Template;
+};
+
+export type GetTemplateResponse = GetTemplateResponses[keyof GetTemplateResponses];
+
+export type UpdateTemplateData = {
+    body: TemplatePatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the template, e.g. `linux-vm`
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/templates/{code}';
+};
+
+export type UpdateTemplateErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the templates for every organization; a template of an organization needs a role that may write, the right to create items of its class, and write access to it
+     */
+    403: unknown;
+    /**
+     * No such template, or one of an organization you may not read
+     */
+    404: unknown;
+    /**
+     * The template changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A name, a class, an organization or values that are not valid (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateTemplateResponses = {
+    /**
+     * Successful Response
+     */
+    200: Template;
+};
+
+export type UpdateTemplateResponse = UpdateTemplateResponses[keyof UpdateTemplateResponses];
 
 export type ListUniquenessRulesData = {
     body?: never;

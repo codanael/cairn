@@ -536,3 +536,16 @@ criticality, product models and attributes. A change in bulk is an edit
 by hand like any other: each item gets a version, and each changed field a
 claim of `manual`, which locks it against the sources (ADR 0030). A field
 a source manages is refused.
+
+## Templates
+
+([ADR 0063](adr/0063-templates-of-items-outside-the-data-model.md)).
+A template keeps the values a new item of a class starts with: lifecycle,
+business criticality, product model, operating system and attributes. It
+is not an item and not part of the data model, so it lives in the schema
+`catalog` (`catalog.ci_template`, versions in
+`catalog.ci_template_history`), not in `cmdb`. It belongs to one
+organization, or to none (for every organization). Its values are checked
+against the data model when they are saved; a required attribute may be
+missing. The form of a new item fills its fields from a template, and the
+item is made by the normal create.
