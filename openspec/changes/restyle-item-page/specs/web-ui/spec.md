@@ -13,7 +13,6 @@ effective criticality, end of support, lifecycle, created, last update)
 SHALL be in a side column named "Key facts"; every section SHALL be in
 the main column, in the same order as before, with the same headings,
 and the history last. All sections SHALL be visible at once (no tabs).
-The page SHALL be loaded on first use.
 
 #### Scenario: AC1 the side facts beside the main column, or above it
 

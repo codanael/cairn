@@ -11,11 +11,9 @@ click away.
 
 ## What changes
 
-- The item page loads on first use, like the other pages
-  ([ADR 0023](../../../docs/adr/0023-ui-pages-load-on-first-use.md), note
-  of 2026-12-12). The first download went from 448.4 kB to 412.6 kB, so
-  the next steps of the overhaul have room. The owner chose this; it can
-  be undone.
+- The item page stays in the first download. The owner raised the aim
+  for the first download from 450 kB to 500 kB on 2026-12-12
+  ([ADR 0023](../../../docs/adr/0023-ui-pages-load-on-first-use.md)).
 - New shared components in `ui/src/app/ui/`, each with a style of at most
   4 kB and no literal colour:
   - `detail-layout.ts` (`div[appDetailLayout]`): the main column and the

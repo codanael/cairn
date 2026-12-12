@@ -83,11 +83,12 @@ Do not change its words here. To change a rule for Cairn, add it to
   our API or how the data is stored.
 - Pages load on first use ([ADR 0023](adr/0023-ui-pages-load-on-first-use.md)).
   A new page is a route with `loadComponent` in `ui/src/app/app.routes.ts`,
-  not `component`. Only the item list and the sign-in pages are in the
-  first download (the item page loads on first use since 2026-12-12). Put guards, menu checks and helpers that other
+  not `component`. Only the item list, the item page and the sign-in pages
+  are in the first download. Put guards, menu checks and helpers that other
   code needs in a small file, never in the page file. Pages of one area
   share one entry file (like `party-pages.ts`). Keep the first download
-  under about 450 kB (`npm run build` shows "Initial total"), and
+  under 500 kB (`npm run build` shows "Initial total"; the owner raised the
+  aim from 450 kB on 2026-12-12 for the UI rework), and
   `ui/src/styles.css` under 24 kB once the old rules are gone (under
   32 kB until then). While a page
   downloads, the shell (`app.ts`) hides the page being left and shows

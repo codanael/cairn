@@ -30,8 +30,10 @@ split the UI instead of raising the budget.
 - **API calls stay in API service classes.** Calls of a page that loads on
   first use may go in a service of their own (`CatalogApi`,
   `MetamodelApi`); its code then goes into that page's download.
-- **The budget stays at 500 kB.** We aim to stay at or under about 450 kB,
-  to leave room for features that must be in the first download.
+- **The budget stays at 500 kB.** We aimed to stay at or under about 450 kB,
+  to leave room for features that must be in the first download. On
+  2026-12-12 the owner raised the aim to 500 kB for the UI rework
+  (ADR 0061), so the item page can stay in the first download.
 
 ## Consequences
 
