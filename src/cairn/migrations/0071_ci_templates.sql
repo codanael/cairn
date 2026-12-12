@@ -16,8 +16,9 @@
 --
 -- The values are checked against the data model on every write that sets them (`catalog.template_problem`, CMD01):
 -- the class is concrete and not deprecated, the lifecycle state exists, the criticality is on the scale, the models
--- exist and are of a kind the class takes, and every attribute is defined by the class and has the right type. A
--- required attribute may be missing: the form asks for it. When the model changes later (an attribute is removed, a
+-- exist and are of a kind the class takes, and every attribute is defined by the class and has the right type. No
+-- attribute of type `ci_ref`: the id of an item would be shown to readers who may not read that item (a template for
+-- every organization is read by all of them). A required attribute may be missing: the form asks for it. When the model changes later (an attribute is removed, a
 -- model deleted), the template stays; the list marks it "needs a fix" with the reason.
 --
 -- Rights (design question 14), checked by the trigger `ci_template_0_rules` (CMD03, 403) with the roles and the write
@@ -179,6 +180,15 @@ begin
         where not exists (select 1 from cmdb.class_attr_effective e where e.class_id = p_class_id and e.code = a.key);
         if v_bad is not null then
             return format('class %s does not define attribute(s): %s', k.label, v_bad);
+        end if;
+        -- A reference to an item names one item of one organization: the readers of the template (every organization
+        -- for a shared one) may not read it, and a new item rarely points to the same one. Templates keep none.
+        select string_agg(e.code, ', ' order by e.code) into v_bad
+        from cmdb.class_attr_effective e
+        join jsonb_each(p_values -> 'attrs') a on a.key = e.code
+        where e.class_id = p_class_id and e.data_type = 'ci_ref';
+        if v_bad is not null then
+            return format('a template keeps no reference to an item: remove attribute(s) %s', v_bad);
         end if;
         select string_agg(e.code || ' (expected ' || e.data_type || ')', ', ' order by e.code) into v_bad
         from cmdb.class_attr_effective e

@@ -1,8 +1,8 @@
 """End-to-end UI tests, phase 6 step 16: templates of items (design section 3.6, ADR 0063).
 
 Plan: docs/e2e-ui-test-plan.md. Same harness as tests/test_e2e_ui.py (sign-in off, the demo estate); the
-module-scoped fixtures give this file its own database. A person opens a server, uses "Save as template", removes the
-name of the server from the values and saves the template; the page "Templates" lists it. "New item" from the list
+module-scoped fixtures give this file its own database. A person opens a server, uses "Save as template" (the host name
+is not copied) and saves the template; the page "Templates" lists it. "New item" from the list
 opens the form of a new item filled from the template; the item is created with those values. On the form of a new
 item, "Start from a template" offers the templates of the chosen class. Then the template is changed and deleted.
 `ci/e2e` runs this file.
@@ -55,7 +55,8 @@ def test_e2e_save_an_item_as_a_template_then_make_a_new_item_from_it(page: Page,
     expect(page.get_by_text("The values come from demo-esx-01.")).to_be_visible()
     expect(page.get_by_label("CPU count")).to_have_value(str(cpu))
     page.get_by_label("Name", exact=True).fill("ESX host")
-    page.get_by_label("FQDN").fill("")
+    # The host name names one item: "Save as template" leaves it empty.
+    expect(page.get_by_label("FQDN")).to_have_value("")
     page.get_by_label("Reason").fill("a template for new hypervisors")
     page.get_by_role("button", name="Save the template").click()
 

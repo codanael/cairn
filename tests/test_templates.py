@@ -399,6 +399,7 @@ def test_a_template_of_an_unknown_or_inactive_organization_is_refused(database: 
 
 def test_the_demo_showcase_has_templates_for_every_organization(database: str) -> None:
     assert demo.load(database, showcase=True) > 0
+    demo.load(database, showcase=True)  # a second load adds no template
     with psycopg.connect(database) as conn:
         rows = conn.execute(
             b"select t.name, t.org_id, k.code from catalog.ci_template t join cmdb.ci_class k on k.id = t.class_id "
@@ -408,3 +409,44 @@ def test_the_demo_showcase_has_templates_for_every_organization(database: str) -
         ("demo-business-application", None, "application"),
         ("demo-linux-vm", None, "virtual_machine"),
     ]
+
+
+def test_a_template_keeps_no_reference_to_an_item(database: str) -> None:
+    """The id of an item in a template would be shown to every reader of the template, also those who may not read
+    that item (a template for every organization is read by all): a value of an attribute of type ci_ref is refused,
+    for every organization and for one."""
+    e: Estate = build(database, isolated=False)
+
+    async def scenario(api: Api) -> None:
+        attribute = {"code": "backup_host", "label": "Backup host", "data_type": "ci_ref", "ref_class": "server"}
+        ok(await api("POST", "/metamodel/classes/virtual_machine/attributes", body=attribute, headers=ADMIN), 201)
+        server = ok(await api("POST", "/cis", body={"class": "server", "name": "tmpl-backup-01"}, headers=ADMIN), 201)
+        for org in (None, e.retail):
+            body = _vm("With a reference", org, attrs={"cpu_count": 2, "backup_host": server["id"]})
+            refused(await api("POST", "/templates", body=body, headers=ADMIN), 422, "no reference to an item")
+        saved = ok(
+            await api("POST", "/templates", body=_vm("Without", None, attrs={"cpu_count": 2}), headers=ADMIN), 201
+        )
+        bad = {"values": {"attrs": {"backup_host": server["id"]}}}
+        refused(await api("PATCH", f"/templates/{saved['code']}", body=bad, headers=ADMIN), 422, "backup_host")
+
+    run(Settings(database_url=database), scenario)
+    assert (
+        scalar(database, "select count(*) from catalog.ci_template where item_values -> 'attrs' ? 'backup_host'") == 0
+    )
+
+
+def test_deleting_a_class_deletes_its_templates_and_keeps_their_versions(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        box = {"code": "tmpl_box", "label": "Template box", "parent": "ci"}
+        ok(await api("POST", "/metamodel/classes", body=box, headers=ADMIN), 201)
+        ok(await api("POST", "/templates", body={"name": "Box", "class": "tmpl_box"}, headers=ADMIN), 201)
+        assert (await api("DELETE", "/metamodel/classes/tmpl_box", headers=ADMIN)).status == 204
+        assert (await api("GET", "/templates/box")).status == 404
+
+    run(Settings(database_url=database), scenario)
+    assert scalar(database, "select count(*) from catalog.ci_template") == 0
+    assert (
+        scalar(database, "select string_agg(op, '' order by id) from catalog.ci_template_history where code = 'box'")
+        == "ID"
+    )

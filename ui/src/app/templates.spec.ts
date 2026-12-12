@@ -70,8 +70,15 @@ async function open<T>(api: FakeApi, fake: FakeTemplates, url: string, page: Typ
   TestBed.configureTestingModule({ providers: [...providers(api), { provide: TemplatesApi, useValue: fake }] });
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url, page);
-  await settled(harness.fixture);
-  return { harness, el: harness.routeNativeElement as HTMLElement };
+  // The page loads in several awaited steps (the fakes are plain promises): wait until it no longer says "Loading…".
+  const el = harness.routeNativeElement as HTMLElement;
+  for (let i = 0; i < 20; i++) {
+    await settled(harness.fixture);
+    if (!el.textContent?.includes('Loading…')) {
+      break;
+    }
+  }
+  return { harness, el };
 }
 
 function type(el: HTMLElement, selector: string, value: string): void {
@@ -145,8 +152,9 @@ describe('Template form', () => {
     const fake = new FakeTemplates();
     const { harness, el } = await open(api, fake, '/templates/new?from=7', TemplateForm);
     expect(el.textContent).toContain('The values come from web01.');
-    expect((el.querySelector('#a-fqdn') as HTMLInputElement).value).toBe('web01.example');
-    type(el, '#a-fqdn', '');
+    // The host name names one item: it is not copied; the CPU count describes a kind of item: it is.
+    expect((el.querySelector('#a-fqdn') as HTMLInputElement).value).toBe('');
+    expect((el.querySelector('#a-cpu_count') as HTMLInputElement).value).toBe('4');
     type(el, '#t-name', 'Like web01');
     await submit(harness, el);
     const body = fake.writes[0][1] as TemplateIn;
@@ -229,6 +237,15 @@ describe('New item from a template', () => {
     expect((el.querySelector('#f-class') as HTMLSelectElement).value).toBe('server');
     expect((el.querySelector('#f-template') as HTMLSelectElement).value).toBe('big');
     expect((el.querySelector('#a-cpu_count') as HTMLInputElement).value).toBe('8');
+  });
+
+  it('opens the form without a template that is gone since the link was made', async () => {
+    const api = new FakeApi();
+    api.attrDefs = DEFS;
+    const { el } = await open(api, new FakeTemplates(), '/cis/new?template=gone&class=server', CiForm);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect((el.querySelector('#f-class') as HTMLSelectElement).value).toBe('server');
+    expect(el.querySelector('#f-template')).toBeNull();
   });
 
   it('shows no choice when the class has no template', async () => {

@@ -38,7 +38,10 @@ them: the class is concrete and not deprecated, the lifecycle state
 exists, the criticality is on the scale, the models exist and are of a
 kind the class takes, and each attribute is defined by the class and has
 the right type (`cmdb.attr_value_ok`, the same rule as for items).
-Required attributes may be missing: the form asks for them. When the data
+An attribute of type `ci_ref` is refused: the id of an item would be
+shown to every reader of the template (all organizations, for a shared
+one), also those who may not read that item, and a new item rarely
+points to the same item. Required attributes may be missing: the form asks for them. When the data
 model changes later (an attribute or a model is removed), the template
 stays and is marked "needs a fix" with the reason, as saved searches
 (ADR 0055).
@@ -89,10 +92,12 @@ then. There is no endpoint for the versions yet, as for saved searches.
   when a class is chosen. The page and the call are loaded on first use;
   the item page only gets a link ("Save as template"), so the first
   download does not grow.
-- "Save as template" copies the values of an item, also those that should
-  not be shared (a host name). The form says so, and the person removes
-  them before saving. Identifiers are never copied: they are not values of
-  a template.
+- "Save as template" copies from an item only the values that describe a
+  kind of item: lifecycle, criticality, models, and the attributes of
+  types enum, lookup, bool, int, decimal and duration. Names, addresses
+  (a host name, an IP address), free texts, dates and references are left
+  empty, and the form says so; the person adds what every new item should
+  share. Identifiers are never copied: they are not values of a template.
 - A class deleted through the metamodel API takes its templates with it
   (`on delete cascade`); only an administrator deletes a class, and the
   history keeps the versions.

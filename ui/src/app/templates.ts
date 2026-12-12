@@ -19,6 +19,18 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
   { field: 'os_model', label: 'Operating system' },
 ];
 
+/**
+ * The types of attribute that "Save as template" copies from an item: values that describe a kind of item (a size, a
+ * family, a flag). Names, addresses, free texts, dates and references to other items name one item: they are left
+ * empty, so that a template does not show them to its readers (references are refused by the server).
+ */
+const COPIED_TYPES: ReadonlySet<AttributeDefinition['data_type']> = new Set(['enum', 'lookup', 'bool', 'int', 'decimal', 'duration']);
+
+/** The attributes of an item that a template made from it starts with. */
+export function copiedAttributes(defs: AttributeDefinition[], attrs: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(defs.filter((d) => COPIED_TYPES.has(d.data_type) && d.code in attrs).map((d) => [d.code, attrs[d.code]]));
+}
+
 /** The page "Templates": the templates the user may use, to start a new item from, and to manage. */
 @Component({
   selector: 'app-templates',
@@ -121,7 +133,10 @@ export class Templates {
           <p class="message error" role="alert">This template needs a fix: {{ original()?.problem }}.</p>
         }
         @if (sourceName(); as n) {
-          <p class="message" role="status">The values come from {{ n }}. Remove what new items should not copy, such as names and addresses.</p>
+          <p class="message" role="status">
+            The values come from {{ n }}. Names, addresses, texts, dates and references to other items are left empty: add only
+            what every new item should share.
+          </p>
         }
         <div class="field">
           <label for="t-name">Name</label>
@@ -382,7 +397,7 @@ export class TemplateForm {
           product_model_id: ci.product_model?.id ?? null,
           os_model_id: ci.os_model?.id ?? null,
         });
-        await this.loadDefs(ci.class, ci.attrs);
+        await this.loadDefs(ci.class, ci.attrs, true);
       } else {
         this.organization.set(this.rights.isAdmin() ? '' : (this.rights.defaultOrganization() ?? ''));
       }
@@ -416,8 +431,8 @@ export class TemplateForm {
     );
   }
 
-  /** The attributes of the class, all optional here, filled from `attrs`. */
-  private async loadDefs(code: string, attrs: Record<string, unknown>): Promise<void> {
+  /** The attributes of the class, all optional here, filled from `attrs` (only those a template copies `fromItem`). */
+  private async loadDefs(code: string, attrs: Record<string, unknown>, fromItem = false): Promise<void> {
     const ticket = ++this.latestDefs;
     this.defs.set([]);
     this.kinds.set({ product_model: [], os_model: [] });
@@ -437,8 +452,9 @@ export class TemplateForm {
     );
     const defs = (await this.api.attributes(code)).map((d) => ({ ...d, is_required: false }));
     if (ticket === this.latestDefs) {
+      const start = fromItem ? copiedAttributes(defs, attrs) : attrs;
       this.defs.set(defs);
-      this.texts.set(Object.fromEntries(defs.map((d) => [d.code, fieldText(d, attrs[d.code])])));
+      this.texts.set(Object.fromEntries(defs.map((d) => [d.code, fieldText(d, start[d.code])])));
     }
   }
 

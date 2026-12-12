@@ -13,7 +13,8 @@ in no list of items, search, report or uniqueness rule. The values SHALL
 be checked against the data model on every write that sets them (a
 concrete class that is not deprecated, a known lifecycle state and
 criticality, models of a kind the class takes, attributes the class
-defines with the right type); a required attribute MAY be missing. A
+defines with the right type, and no attribute of type `ci_ref`, whose
+item id other readers may not see); a required attribute MAY be missing. A
 template whose values no longer fit the data model SHALL be marked
 `needs_fix` with the reason, and the list SHALL still answer.
 
@@ -21,7 +22,7 @@ template whose values no longer fit the data model SHALL be marked
 
 - **WHEN** a template names an unknown class, an abstract class, an
   unknown lifecycle state, an attribute the class does not define, a
-  value of the wrong type, or a model of a kind the class does not take
+  value of the wrong type, a reference to an item, or a model of a kind the class does not take
 - **THEN** the answer is 422 with the reason, and nothing is saved
 
 #### Scenario: AC2 a model goes away

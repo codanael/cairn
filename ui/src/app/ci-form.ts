@@ -515,7 +515,8 @@ export class CiForm {
       } else {
         // A user of some organizations only: their only write grant, else they choose.
         this.organization.set(this.rights.defaultOrganization() ?? '');
-        const start = template ? await this.templates.get(template) : null;
+        // A template gone since the link was made: the form opens without it.
+        const start = template ? await this.templates.get(template).catch(() => null) : null;
         const cls = start?.class ?? preset;
         if (cls && classes.some((c) => c.code === cls && !c.is_abstract)) {
           this.classCode.set(cls);
