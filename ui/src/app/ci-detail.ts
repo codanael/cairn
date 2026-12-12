@@ -86,6 +86,9 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             <button type="button" id="delete-ci" (click)="askDelete()">Delete</button>
           }
         }
+        @if (!c.deleted_at && rights.can('create', c.class)) {
+          <a id="copy-ci" [routerLink]="['/cis', c.id, 'copy']">Copy</a>
+        }
         @if (c.deleted_at && !confirmRestore() && mayRestore(c)) {
           <button type="button" id="restore-ci" (click)="askRestore()">Restore</button>
         }

@@ -406,6 +406,10 @@ owner organization is a filter and a grouping field.
   sources; then one change set with a required reason, all or nothing,
   409 when the items changed). Screens: "Change" actions on the search
   page and the page "Change items" in three steps.
+  Copy done in migration 0070: `POST /cis/{ci_id}/copy` and the "Copy"
+  action of the item page; the copy takes the fields and attributes, and on
+  request the contacts and the relationships of chosen types, never the
+  identifiers, the values that must be unique or the history.
 
 ### Phase 7: collaboration and notifications
 

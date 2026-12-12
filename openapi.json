@@ -1949,6 +1949,111 @@
         "title": "CIClass",
         "type": "object"
       },
+      "CICopy": {
+        "description": "The new item, and what was copied with it.",
+        "properties": {
+          "contacts": {
+            "description": "The number of contacts copied",
+            "title": "Contacts",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The id of the copy",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "left_out_attributes": {
+            "description": "The attributes not copied because a uniqueness rule covers them (ADR 0024) and no value was given",
+            "items": {
+              "type": "string"
+            },
+            "title": "Left Out Attributes",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "relationships": {
+            "description": "The number of relationships copied",
+            "title": "Relationships",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "organization_id",
+          "relationships",
+          "contacts",
+          "left_out_attributes"
+        ],
+        "title": "CICopy",
+        "type": "object"
+      },
+      "CICopyIn": {
+        "additionalProperties": false,
+        "description": "How to copy an item: the name of the copy and what to take with it.",
+        "properties": {
+          "attrs": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Attribute values for the copy: they replace or add to the copied ones, for example the new value of a required attribute that a uniqueness rule covers; null leaves an attribute out",
+            "title": "Attrs",
+            "type": "object"
+          },
+          "contacts": {
+            "default": false,
+            "description": "Also copy the contacts (not those whose person, team or role is inactive)",
+            "title": "Contacts",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name of the copy",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The active organization that owns the copy; left out: the one of the item",
+            "title": "Organization Id"
+          },
+          "relationship_types": {
+            "description": "Also copy the relationships of these types in which the item is the source (both directions for a symmetric type); the copy takes the place of the item in each. Empty: none",
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Relationship Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CICopyIn",
+        "type": "object"
+      },
       "CICriticality": {
         "description": "The business criticality of a CI, and the one that counts for it (ADR 0018).",
         "properties": {
@@ -23142,6 +23247,149 @@
         "summary": "Update Contact",
         "tags": [
           "party"
+        ]
+      }
+    },
+    "/cis/{ci_id}/copy": {
+      "post": {
+        "description": "Make a new item from an item: same class, attributes, criticality and product models, lifecycle `planned`,\nand, on request, its contacts and the relationships of the chosen types. Not copied: identifiers, attributes a\nuniqueness rule covers (unless `attrs` gives them a new value), claims of the sources, software lists, exposures,\nlinked records and history. The rights are checked as for a normal create; one refusal cancels the whole copy.\nWithout `X-Change-Reason`, the reason is \"Copy of item <ci_id>\". A deleted item is 422.",
+        "operationId": "copy_ci",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ci_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ci Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CICopyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CICopy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)"
+          },
+          "404": {
+            "description": "No such item, or an item of an organization you may not read (ADR 0017)"
+          },
+          "409": {
+            "description": "An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it"
+          },
+          "422": {
+            "description": "Unknown attribute, wrong type, class pair no rule allows, or invalid request"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Copy Ci",
+        "tags": [
+          "cmdb"
         ]
       }
     },
