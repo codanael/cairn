@@ -126,6 +126,52 @@ describe('the top bar', () => {
     }
   });
 
+  it('says how many items it found, and names each option with a pause between the name and the class', async () => {
+    const api = new FakeApi();
+    api.page = page(['db-01', 'db-02']);
+    const { el, fixture } = await open(api);
+    try {
+      const input = el.querySelector('#c-find') as HTMLInputElement;
+      input.focus();
+      key(input, 'd');
+      input.value = 'db';
+      await settled(fixture);
+      input.dispatchEvent(new Event('input'));
+      await wait(260);
+      await settled(fixture);
+      const live = el.querySelector('app-combobox [aria-live=polite]') as HTMLElement;
+      expect(live.getAttribute('role')).toBeNull();
+      expect(text(live)).toBe('2 items found');
+      expect(text(el.querySelector('[role=option]'))).toBe('db-01, Server');
+      key(input, 'Escape');
+      await settled(fixture);
+      expect(text(live)).toBe('');
+    } finally {
+      el.remove();
+    }
+  });
+
+  it('opens no list after Enter sent the words to the item list before the suggestions came', async () => {
+    const api = new FakeApi();
+    api.page = page(['billing-db']);
+    const { el, fixture, router } = await open(api);
+    try {
+      const input = el.querySelector('#c-find') as HTMLInputElement;
+      input.focus();
+      key(input, 'b');
+      input.value = 'billing';
+      await settled(fixture);
+      input.dispatchEvent(new Event('input'));
+      key(input, 'Enter'); // before the wait after the last key
+      await wait(260);
+      await settled(fixture);
+      expect(router.url).toBe('/?in=everywhere&q=billing');
+      expect(input.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      el.remove();
+    }
+  });
+
   it('applies the theme chosen in the Display menu, and keeps it only after a choice', async () => {
     const { el, fixture } = await open();
     try {

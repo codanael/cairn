@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewEncapsulation, inject, input, signal } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
 import { ApiService } from '../api.service';
+import { words as classWords } from '../format';
 
 /** One suggestion: an item found by its name. */
 export interface Suggestion {
@@ -36,10 +37,12 @@ let next = 0;
     <ul class="c-combobox__list" role="listbox" [id]="listId" aria-label="Items" [hidden]="!open()">
       @for (s of options(); track s.id; let i = $index) {
         <li class="c-combobox__option" role="option" [id]="listId + '-' + i" [attr.aria-selected]="i === active()" [attr.data-index]="i">
-          <span class="c-combobox__name">{{ s.name }}</span><span class="c-combobox__class">{{ s.cls }}</span>
+          <span class="c-combobox__name">{{ s.name }}</span><span class="u-sr-only">, </span><span class="c-combobox__class">{{ s.cls }}</span>
         </li>
       }
     </ul>
+    <!-- The number of suggestions, read out by a screen reader (no role=status: the shell keeps none on the page). -->
+    <div class="u-sr-only" aria-live="polite">{{ said() }}</div>
   `,
   styles: `
     app-combobox { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: var(--z-dropdown); }
@@ -61,6 +64,8 @@ export class Combobox implements OnInit {
   protected readonly options = signal<readonly Suggestion[]>([]);
   protected readonly active = signal(-1);
   protected readonly open = signal(false);
+  /** What the live region says about the last answer; empty once the list closes. */
+  protected readonly said = signal('');
 
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
@@ -84,6 +89,7 @@ export class Combobox implements OnInit {
     field.addEventListener('blur', onBlur);
     const sub = this.router.events.subscribe((e) => {
       if (e instanceof NavigationStart) {
+        this.forget();
         this.close();
       }
     });
@@ -121,10 +127,14 @@ export class Combobox implements OnInit {
       e.preventDefault();
       e.stopImmediatePropagation();
       this.choose(this.options()[this.active()]);
-    } else if (e.key === 'Escape' && this.open()) {
-      e.preventDefault();
-      e.stopPropagation();
-      this.close();
+    } else if (e.key === 'Escape') {
+      // An answer still on its way must not open the list again.
+      this.forget();
+      if (this.open()) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.close();
+      }
     }
   }
 
@@ -149,7 +159,7 @@ export class Combobox implements OnInit {
     clearTimeout(this.timer);
     const words = this.input().value.trim();
     if (!words) {
-      this.asked++;
+      this.forget();
       this.options.set([]);
       this.close();
       return;
@@ -162,17 +172,28 @@ export class Combobox implements OnInit {
     let found: readonly Suggestion[];
     try {
       const page = await this.api.listCis({ q: words, limit: MAX_SUGGESTIONS });
-      found = page.items.map((ci) => ({ id: ci.id, name: ci.name, cls: ci.class }));
+      found = page.items.map((ci) => ({ id: ci.id, name: ci.name, cls: classWords(ci.class) }));
     } catch {
       found = []; // No suggestion: Enter still opens the item list, which says what went wrong.
     }
-    if (ticket !== this.asked) {
+    // A late answer, or one for words that are no longer in the field (Enter opened the item list meanwhile).
+    if (ticket !== this.asked || this.input().value.trim() !== words) {
       return;
     }
     this.options.set(found);
     this.active.set(-1);
     this.input().removeAttribute('aria-activedescendant');
-    this.show(found.length > 0 && this.input().ownerDocument.activeElement === this.input());
+    const focused = this.input().ownerDocument.activeElement === this.input();
+    this.show(found.length > 0 && focused);
+    if (focused) {
+      this.said.set(found.length === 0 ? 'No item has these words in its name' : `${found.length} ${found.length === 1 ? 'item' : 'items'} found`);
+    }
+  }
+
+  /** Drops the request waiting for the end of typing and any answer still on its way. */
+  private forget(): void {
+    clearTimeout(this.timer);
+    this.asked++;
   }
 
   private move(index: number): void {
@@ -189,6 +210,7 @@ export class Combobox implements OnInit {
   }
 
   private close(): void {
+    this.said.set('');
     this.active.set(-1);
     this.input().removeAttribute('aria-activedescendant');
     this.show(false);

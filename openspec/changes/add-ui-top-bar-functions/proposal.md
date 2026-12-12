@@ -17,7 +17,9 @@ theme exists in the tokens but is switched off.
   on the first click or key in the field, so it is not in the first
   download. Down and Up choose, Enter opens the chosen item, Escape closes
   the list. Enter with no chosen suggestion still opens
-  `/?in=everywhere&q=<words>`.
+  `/?in=everywhere&q=<words>`. A polite live region (no `role="status"`)
+  says how many items were found; an answer that comes after Enter or
+  Escape opens no list.
 - The top bar has a toolbar on the right: "Past date" (calendar icon),
   "Display", the name and roles, "Sign out". It is one stop of the Tab
   key and reaches "Sign out" first, so the order of the Tab key stays

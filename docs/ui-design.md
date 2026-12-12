@@ -56,7 +56,8 @@ Do not change its words here. To change a rule for Cairn, add it to
   name and roles, and "Sign out". The toolbar is one stop of the Tab key
   (it reaches "Sign out" first); Left, Right, Home and End move between its
   buttons. "Find an item" suggests items by name (`ui/combobox.ts`, a
-  combobox with a listbox, loaded on the first click or key in the field);
+  combobox with a listbox, loaded on the first click or key in the field;
+  a polite live region, without `role="status"`, says how many it found);
   Enter without a chosen suggestion opens the item list searched
   everywhere. "Past date" opens Search at the end of the chosen day.
   "Display" holds the theme, the row height of tables and the "/" key.
