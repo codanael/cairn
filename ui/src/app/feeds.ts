@@ -8,6 +8,13 @@ import { Author } from './author';
 import { FeedsApi } from './feeds-api';
 import { errorText } from './format';
 import { Rights } from './rights';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Pill } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 const LIMIT = 50;
 
@@ -47,152 +54,180 @@ export function feedStateText(f: Pick<Feed, 'enabled' | 'stale_since' | 'last_su
  */
 @Component({
   selector: 'app-feeds',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, Loading, Message, PageHeader, Pill, Section, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-feeds__name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+    .c-feeds .filters { margin: 0; }
+    .c-feeds .c-table td.c-feeds__last { white-space: normal; min-width: 20ch; overflow-wrap: anywhere; }
+    .c-feeds .c-table td.is-wrap { min-width: 10ch; }
+    .c-feeds #feeds thead th { white-space: normal; }
+  `,
   template: `
-    <h1>Feeds</h1>
-    <p class="muted">Cairn imports the vulnerability feeds from the internal mirror. Answers about a vulnerability are as fresh as the date of the data.</p>
+    <header appPageHeader heading="Feeds">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>Cairn imports the vulnerability feeds from the internal mirror. Answers about a vulnerability are as fresh as the date of the data.</span>
+      </ng-container>
+    </header>
 
     @if (notice(); as text) {
-      <p class="message" role="status">{{ text }}</p>
+      <p appMessage kind="success" role="status">{{ text }}</p>
     }
     @if (actionError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     }
 
-    @if (feedsError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
-    } @else if (feeds(); as list) {
-      <table id="feeds">
-        <caption class="visually-hidden">
-          Feeds
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Feed</th>
-            <th scope="col">State</th>
-            <th scope="col">Date of the data (UTC)</th>
-            <th scope="col">Last import (UTC)</th>
-            <th scope="col">Documents</th>
-            @if (rights.isAdmin()) {
-              <th scope="col"><span class="visually-hidden">Actions</span></th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (f of list; track f.code) {
-            <tr>
-              <th scope="row">
-                {{ f.label }}
-                <div class="muted">{{ f.code }}</div>
-              </th>
-              <td [class.field-error]="f.enabled && !!f.stale_since">{{ stateText(f) }}</td>
-              <td>{{ f.data_date ? (f.data_date | date: 'yyyy-MM-dd HH:mm' : 'UTC') : 'No data yet' }}</td>
-              <td>
-                @if (f.last_import; as i) {
-                  <span [class.field-error]="i.state === 'failed'">{{ importState(i) }}</span>
-                  {{ i.started_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}
-                  <div class="muted">{{ i.state === 'failed' && i.error ? i.error : counts(i) }}</div>
-                } @else {
-                  Never
-                }
-              </td>
-              <td>{{ f.documents }}</td>
-              @if (rights.isAdmin()) {
-                <td>
-                  <button type="button" [disabled]="busy()" [attr.aria-label]="(f.enabled ? 'Turn off ' : 'Turn on ') + f.label" (click)="toggle(f)">
-                    {{ f.enabled ? 'Turn off' : 'Turn on' }}
-                  </button>
-                </td>
-              }
-            </tr>
-          }
-        </tbody>
-      </table>
-      <p class="muted">Imports run on a schedule (<a routerLink="/jobs" [queryParams]="{ kind: 'vuln.feed_import' }">Jobs</a>).</p>
-    } @else {
-      <p class="message" role="status">Loading…</p>
-    }
-
-    <h2>Recent imports</h2>
-    <div class="filters">
-      <label>
-        Feed
-        <select #fd (change)="filter(fd.value)">
-          <option value="" [selected]="!feedFilter()">All feeds</option>
-          @for (f of feeds() ?? []; track f.code) {
-            <option [value]="f.code" [selected]="f.code === feedFilter()">{{ f.label }}</option>
-          }
-        </select>
-      </label>
-    </div>
-    @if (importsError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
-    } @else if (imports(); as list) {
-      @if (list.length === 0) {
-        <p class="count">No imports yet.</p>
-      } @else {
-        <table id="imports">
-          <caption class="visually-hidden">
-            Recent imports, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Import</th>
-              <th scope="col">Feed</th>
-              <th scope="col">State</th>
-              <th scope="col">Started (UTC)</th>
-              <th scope="col">Files read</th>
-              <th scope="col">New</th>
-              <th scope="col">Changed</th>
-              <th scope="col">Unchanged</th>
-              <th scope="col">Withdrawn</th>
-              <th scope="col">Could not be read</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (i of list; track i.id) {
+    <div class="c-feeds">
+      @if (feedsError(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
+      } @else if (feeds(); as list) {
+        <div appTableScroll label="Vulnerability data from the mirror">
+          <table appTable id="feeds">
+            <caption class="visually-hidden">
+              Feeds
+            </caption>
+            <thead>
               <tr>
-                <th scope="row">{{ i.id }}</th>
-                <td>{{ i.feed }}</td>
-                <td>
-                  <span [class.field-error]="i.state === 'failed'">{{ importState(i) }}</span>
-                  @if (i.error) {
-                    <div class="error-text">{{ i.error }}</div>
-                  }
-                </td>
-                <td>{{ i.started_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
-                <td>{{ i.files_applied }} of {{ i.files_listed }}</td>
-                <td>{{ i.new }}</td>
-                <td>{{ i.changed }}</td>
-                <td>{{ i.unchanged }}</td>
-                <td>{{ i.withdrawn }}</td>
-                <td>
-                  {{ i.failed }}
-                  @if (i.problems.length > 0) {
-                    <details>
-                      <summary>Why</summary>
-                      <ul>
-                        @for (p of i.problems; track $index) {
-                          <li>{{ p.key ?? 'Unnamed document' }}: {{ p.problem }}</li>
-                        }
-                      </ul>
-                      @if (i.failed > i.problems.length) {
-                        <p class="muted">Only the first {{ i.problems.length }} are kept.</p>
-                      }
-                    </details>
-                  }
-                </td>
+                <th scope="col">Feed</th>
+                <th scope="col">State</th>
+                <th scope="col">Date of the data (UTC)</th>
+                <th scope="col">Last import (UTC)</th>
+                <th scope="col" class="is-num">Documents</th>
+                @if (rights.isAdmin()) {
+                  <th scope="col"><span class="visually-hidden">Actions</span></th>
+                }
               </tr>
-            }
-          </tbody>
-        </table>
-        @if (list.length === limit) {
-          <p class="muted">Only the {{ limit }} most recent imports are shown.</p>
-        }
+            </thead>
+            <tbody>
+              @for (f of list; track f.code) {
+                <tr>
+                  <th scope="row" class="is-wrap">
+                    <span class="c-feeds__name">
+                      <span class="c-table__primary">{{ f.label }}</span>
+                      @if (f.last_import?.state === 'failed') {
+                        <span appPill>Import failed</span>
+                      } @else if (f.enabled && f.stale_since) {
+                        <span appPill kind="warning">Data out of date</span>
+                      }
+                    </span>
+                    <div class="muted">{{ f.code }}</div>
+                  </th>
+                  <td class="is-wrap" [class.field-error]="f.enabled && !!f.stale_since">{{ stateText(f) }}</td>
+                  <td class="is-wrap">{{ f.data_date ? (f.data_date | date: 'yyyy-MM-dd HH:mm' : 'UTC') : 'No data yet' }}</td>
+                  <td class="c-feeds__last">
+                    @if (f.last_import; as i) {
+                      <span [class.field-error]="i.state === 'failed'">{{ importState(i) }}</span>
+                      {{ i.started_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}
+                      <div class="muted">{{ i.state === 'failed' && i.error ? i.error : counts(i) }}</div>
+                    } @else {
+                      Never
+                    }
+                  </td>
+                  <td class="is-num">{{ f.documents }}</td>
+                  @if (rights.isAdmin()) {
+                    <td>
+                      <button type="button" [disabled]="busy()" [attr.aria-label]="(f.enabled ? 'Turn off ' : 'Turn on ') + f.label" (click)="toggle(f)">
+                        {{ f.enabled ? 'Turn off' : 'Turn on' }}
+                      </button>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">Imports run on a schedule (<a routerLink="/jobs" [queryParams]="{ kind: 'vuln.feed_import' }">Jobs</a>).</p>
+      } @else {
+        <p appLoading>Loading…</p>
       }
-    } @else {
-      <p class="message" role="status">Loading…</p>
-    }
+
+      <section appSection id="recent-imports">
+        <h2>Recent imports</h2>
+        <div appTableToolbar [density]="(imports()?.length ?? 0) > 0">
+          <div class="filters">
+            <label>
+              Feed
+              <select #fd (change)="filter(fd.value)">
+                <option value="" [selected]="!feedFilter()">All feeds</option>
+                @for (f of feeds() ?? []; track f.code) {
+                  <option [value]="f.code" [selected]="f.code === feedFilter()">{{ f.label }}</option>
+                }
+              </select>
+            </label>
+          </div>
+        </div>
+        @if (importsError(); as message) {
+          <p appMessage kind="error" role="alert">{{ message }}</p>
+        } @else if (imports(); as list) {
+          @if (list.length === 0) {
+            <p class="count">No imports yet.</p>
+          } @else {
+            <div appTableScroll label="Recent imports">
+              <table appTable id="imports">
+                <caption class="visually-hidden">
+                  Recent imports, newest first
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="is-num">Import</th>
+                    <th scope="col">Feed</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Started (UTC)</th>
+                    <th scope="col">Files read</th>
+                    <th scope="col" class="is-num">New</th>
+                    <th scope="col" class="is-num">Changed</th>
+                    <th scope="col" class="is-num">Unchanged</th>
+                    <th scope="col" class="is-num">Withdrawn</th>
+                    <th scope="col" class="is-num">Could not be read</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (i of list; track i.id) {
+                    <tr>
+                      <th scope="row" class="is-num">{{ i.id }}</th>
+                      <td>{{ i.feed }}</td>
+                      <td class="is-wrap">
+                        <span [class.field-error]="i.state === 'failed'">{{ importState(i) }}</span>
+                        @if (i.error) {
+                          <div class="error-text">{{ i.error }}</div>
+                        }
+                      </td>
+                      <td>{{ i.started_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+                      <td>{{ i.files_applied }} of {{ i.files_listed }}</td>
+                      <td class="is-num">{{ i.new }}</td>
+                      <td class="is-num">{{ i.changed }}</td>
+                      <td class="is-num">{{ i.unchanged }}</td>
+                      <td class="is-num">{{ i.withdrawn }}</td>
+                      <td class="is-num is-wrap">
+                        {{ i.failed }}
+                        @if (i.problems.length > 0) {
+                          <details>
+                            <summary>Why</summary>
+                            <ul>
+                              @for (p of i.problems; track $index) {
+                                <li>{{ p.key ?? 'Unnamed document' }}: {{ p.problem }}</li>
+                              }
+                            </ul>
+                            @if (i.failed > i.problems.length) {
+                              <p class="muted">Only the first {{ i.problems.length }} are kept.</p>
+                            }
+                          </details>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (list.length === limit) {
+              <p class="muted">Only the {{ limit }} most recent imports are shown.</p>
+            }
+          }
+        } @else {
+          <p appLoading>Loading…</p>
+        }
+      </section>
+    </div>
   `,
 })
 export class Feeds {

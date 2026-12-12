@@ -4,6 +4,13 @@ import { CiClass, FileRun, MappingRow, Run, RunItem, Source } from './api';
 import { ApiError, ApiService, Change } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
+import { Field } from './ui/field';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Steps } from './ui/steps';
+import { Table, TableScroll } from './ui/table';
 import { readText } from './csv-import';
 import { ReconApi } from './recon-api';
 import { mayChangeSources } from './sources-access';
@@ -80,24 +87,32 @@ export function lineOf(item: RunItem, byHand: boolean): string {
  */
 @Component({
   selector: 'app-file-import',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Field, Form, FormActions, Message, PageHeader, Steps, Table, TableScroll],
+  host: { class: 'c-page--form' },
+  styles: `
+    .c-file-import__state { margin: 0 0 var(--space-4); }
+    .c-file-import__state:focus { outline: none; }
+    .c-file-import__map .c-table input { box-sizing: border-box; width: 100%; min-width: 10rem; }
+    .c-file-import__map .c-table tbody th { white-space: normal; overflow-wrap: anywhere; min-width: 12ch; }
+  `,
   template: `
-    <p><a routerLink="/">← All configuration items</a></p>
-    <h1>Import a CSV file with a column mapping</h1>
+    <p class="c-back"><a routerLink="/">← All configuration items</a></p>
+    <header appPageHeader heading="Import a CSV file with a column mapping"></header>
+    <ol appSteps [steps]="steps" [current]="step()"></ol>
 
     @if (failure(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     }
 
     @if (!file()) {
-      <form class="edit" (submit)="send($event)" novalidate>
+      <form appForm (submit)="send($event)" novalidate>
         <p class="muted">
           Send the file, choose the field of each column, check what the import would change, then import it. A file
           with the columns <code>class</code>, <code>name</code> and attribute codes needs no mapping.
         </p>
         @if (sources().length > 1) {
-          <div class="field">
-            <label for="f-source">Source of the file</label>
+          <div appField>
+            <label class="c-field__label" for="f-source">Source of the file</label>
             <select id="f-source" #src (change)="source.set(src.value)">
               @for (s of sources(); track s.code) {
                 <option [value]="s.code" [selected]="s.code === source()">{{ s.label }}</option>
@@ -105,60 +120,61 @@ export function lineOf(item: RunItem, byHand: boolean): string {
             </select>
           </div>
         }
-        <div class="field">
-          <label for="f-file">File</label>
+        <div appField>
+          <label class="c-field__label" for="f-file">File</label>
           <input id="f-file" type="file" accept=".csv,text/csv" #fl (change)="choose(fl.files)" />
         </div>
         @if (source() !== byHand) {
-          <div class="field">
-            <label for="f-key">Key column (optional)</label>
+          <div appField>
+            <label class="c-field__label" for="f-key">Key column (optional)</label>
             <input id="f-key" aria-describedby="f-key-help" #ky [value]="key()" (input)="key.set(ky.value)" />
-            <p class="muted" id="f-key-help">The column that names each row the same way in every file, for example a serial number.</p>
+            <p class="c-field__hint" id="f-key-help">The column that names each row the same way in every file, for example a serial number.</p>
           </div>
-          <label class="check">
+          <label class="check c-check">
             <input type="checkbox" #fu [checked]="full()" (change)="full.set(fu.checked)" />
             The file holds every item of this source: items missing from it are missing at the source
           </label>
         }
-        <h2>About this change</h2>
-        <app-change-fields prefix="f" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-        <div class="actions">
+        <app-change-fields prefix="f" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="busy()">Send the file</button>
         </div>
       </form>
     } @else {
       @let f = file()!;
-      <p role="status" id="f-state" tabindex="-1">{{ stateText() }}</p>
+      <p role="status" id="f-state" class="c-file-import__state" tabindex="-1">{{ stateText() }}</p>
 
       @if (f.run.state === 'open' || editing()) {
-        <form class="edit" (submit)="check($event)" novalidate aria-labelledby="f-map">
+        <form appForm class="c-file-import__map" (submit)="check($event)" novalidate aria-labelledby="f-map">
           <h2 id="f-map">Columns of the file</h2>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Column</th>
-                <th scope="col">First values</th>
-                <th scope="col">Field of the item</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (c of columns(); track c.name; let i = $index) {
+          <div appTableScroll label="Columns of the file">
+            <table appTable>
+              <thead>
                 <tr>
-                  <th scope="row">{{ c.name }}</th>
-                  <td>{{ samples(c.name) }}</td>
-                  <td>
-                    <input
-                      [attr.aria-label]="'Field of column ' + c.name"
-                      list="f-fields"
-                      [value]="c.field"
-                      #fd
-                      (input)="setField(i, fd.value)"
-                    />
-                  </td>
+                  <th scope="col">Column</th>
+                  <th scope="col">First values</th>
+                  <th scope="col">Field of the item</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (c of columns(); track c.name; let i = $index) {
+                  <tr>
+                    <th scope="row">{{ c.name }}</th>
+                    <td class="is-wrap">{{ samples(c.name) }}</td>
+                    <td>
+                      <input
+                        [attr.aria-label]="'Field of column ' + c.name"
+                        list="f-fields"
+                        [value]="c.field"
+                        #fd
+                        (input)="setField(i, fd.value)"
+                      />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
           <datalist id="f-fields">
             @for (o of fieldOptions(); track o) {
               <option [value]="o"></option>
@@ -169,8 +185,8 @@ export function lineOf(item: RunItem, byHand: boolean): string {
             <code>organization</code>, <code>identifier:</code> and a kind, or the code of an attribute.
           </p>
           @if (!hasClassColumn()) {
-            <div class="field">
-              <label for="f-class">Class of every row</label>
+            <div appField>
+              <label class="c-field__label" for="f-class">Class of every row</label>
               <select id="f-class" #cl (change)="fixedClass.set(cl.value)">
                 <option value="">Choose a class</option>
                 @for (c of classes(); track c.code) {
@@ -179,17 +195,21 @@ export function lineOf(item: RunItem, byHand: boolean): string {
               </select>
             </div>
           }
-          <label class="check">
-            <input type="checkbox" #cm [checked]="createMissing()" (change)="createMissing.set(cm.checked)" />
-            Create the items that are not found
-          </label>
-          @if (mayKeep()) {
-            <label class="check">
-              <input type="checkbox" #kp [checked]="keep()" (change)="keep.set(kp.checked)" />
-              Keep this mapping for the next files of this source
+          <div appField>
+            <label class="check c-check">
+              <input type="checkbox" #cm [checked]="createMissing()" (change)="createMissing.set(cm.checked)" />
+              Create the items that are not found
             </label>
+          </div>
+          @if (mayKeep()) {
+            <div appField>
+              <label class="check c-check">
+                <input type="checkbox" #kp [checked]="keep()" (change)="keep.set(kp.checked)" />
+                Keep this mapping for the next files of this source
+              </label>
+            </div>
           }
-          <div class="actions">
+          <div appFormActions [sticky]="true">
             <button type="submit" class="primary" [disabled]="busy()">Check the file</button>
             <button type="button" [disabled]="busy()" (click)="cancel()">Give up this file</button>
           </div>
@@ -197,59 +217,60 @@ export function lineOf(item: RunItem, byHand: boolean): string {
       } @else {
         @if (items().length > 0) {
           <h2 id="f-plan">{{ applied() ? 'Result' : 'What the import changes' }}</h2>
-          <table>
-            <caption class="visually-hidden">
-              Rows of the file
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Line</th>
-                <th scope="col">Item</th>
-                <th scope="col">{{ applied() ? 'Result' : 'Change' }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of items(); track row.record_id) {
+          <div appTableScroll label="Rows of the file">
+            <table appTable>
+              <caption class="visually-hidden">
+                Rows of the file
+              </caption>
+              <thead>
                 <tr>
-                  <td>{{ line(row) }}</td>
-                  <td>
-                    @if (row.item && applied()) {
-                      <a [routerLink]="['/cis', row.item.id]">{{ row.item.name }}</a>
-                    } @else {
-                      {{ row.class_code ?? '' }} {{ row.name ?? '' }}
-                    }
-                  </td>
-                  <td>
-                    <span [class.field-error]="isError(row)">{{ change(row) }}</span>
-                    @for (m of row.messages; track $index) {
-                      <div class="field-error">{{ m }}</div>
-                    }
-                  </td>
+                  <th scope="col" class="is-num">Line</th>
+                  <th scope="col">Item</th>
+                  <th scope="col">{{ applied() ? 'Result' : 'Change' }}</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (row of items(); track row.record_id) {
+                  <tr>
+                    <td class="is-num">{{ line(row) }}</td>
+                    <td>
+                      @if (row.item && applied()) {
+                        <a [routerLink]="['/cis', row.item.id]">{{ row.item.name }}</a>
+                      } @else {
+                        {{ row.class_code ?? '' }} {{ row.name ?? '' }}
+                      }
+                    </td>
+                    <td class="is-wrap">
+                      <span [class.field-error]="isError(row)">{{ change(row) }}</span>
+                      @for (m of row.messages; track $index) {
+                        <div class="field-error">{{ m }}</div>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
           @if (more()) {
             <p class="muted">More rows are not shown: the first {{ items().length }} rows are listed, errors first.</p>
           }
         }
 
         @if (f.run.state === 'planned') {
-          <form class="edit" (submit)="approve($event)" novalidate aria-label="Import the file">
-            <fieldset class="choices">
+          <form appForm (submit)="approve($event)" novalidate aria-label="Import the file">
+            <fieldset class="choices c-choices">
               <legend class="label">How to import</legend>
-              <label>
+              <label class="c-check">
                 <input type="radio" name="how" value="atomic" [checked]="atomic()" [disabled]="tooLarge()" (change)="atomic.set(true)" />
                 All or nothing: one refused row stops the whole file
               </label>
-              <label>
+              <label class="c-check">
                 <input type="radio" name="how" value="batches" [checked]="!atomic()" (change)="atomic.set(false)" />
                 In batches: the good rows are imported, refused rows are listed
               </label>
             </fieldset>
-            <h2>About this change</h2>
-            <app-change-fields prefix="f" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div class="actions">
+            <app-change-fields prefix="f" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div appFormActions [sticky]="true">
               <button type="submit" class="primary" [disabled]="busy() || errors() > 0 || changes() === 0">
                 Import {{ changes() }} {{ changes() === 1 ? 'row' : 'rows' }}
               </button>
@@ -259,7 +280,7 @@ export function lineOf(item: RunItem, byHand: boolean): string {
           </form>
         }
         @if (finished()) {
-          <p class="actions"><a routerLink="/import/file" [queryParams]="{}" (click)="restart()">Import another file</a></p>
+          <p><a routerLink="/import/file" [queryParams]="{}" (click)="restart()">Import another file</a></p>
         }
       }
     }
@@ -324,6 +345,16 @@ export class FileImport {
   protected readonly applied = computed(() => {
     const r = this.file()?.run;
     return !!r && (r.state === 'done' || (r.state === 'failed' && !!r.approved_at));
+  });
+  protected readonly steps = ['Send the file', 'Choose the fields', 'Import the rows'];
+  /** The step the person is at: send, map, then import; all done once the rows are imported. */
+  protected readonly step = computed(() => {
+    const f = this.file();
+    if (!f) return 0;
+    if (f.run.state === 'done') return 3;
+    // A file given up, refused or held stops at its step (the mapping, or the import once approved), not done.
+    if (FINAL.has(f.run.state)) return f.run.approved_at ? 2 : 1;
+    return f.run.state === 'open' || this.editing() ? 1 : 2;
   });
   protected readonly finished = computed(() => FINAL.has(this.file()?.run.state ?? 'open'));
   protected readonly stateText = computed(() => {

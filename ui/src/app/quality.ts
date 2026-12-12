@@ -13,6 +13,14 @@ import { SPARK_HEIGHT, SPARK_WIDTH, countText, countsSentence, percentText, prob
 import { Rights } from './rights';
 import { saveFile } from './search-api';
 import { conditionWords, fromQuery, sentence } from './search-query';
+import { Facts } from './ui/facts';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pagination } from './ui/pagination';
+import { Section } from './ui/section';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 // The data quality pages (roadmap 6.4, design section 3.3, ADR 0058): the summary of every rule, and the page of one
 // rule with its error list. Every count and every list holds only the items the user may read. The editor of a rule
@@ -46,16 +54,45 @@ interface CategoryRows {
 /** The page "Data quality": every rule by category, with its counts, a trend of 30 days, and the counts per organization. */
 @Component({
   selector: 'app-data-quality',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, Loading, Message, PageHeader, RouterLink, Table, TableScroll],
+  host: { class: 'c-page--list' },
   styles: `
-    .line { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin: 0.5rem 0; }
-    .line label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
-    td.number, th.number { text-align: right; }
-    .broken { color: var(--error); }
-    svg.spark { vertical-align: middle; }
+    .line { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin: 0 0 var(--space-2); }
+    .line label { display: grid; gap: var(--space-1); font-weight: 600; font-size: 13px; color: var(--text-muted); }
+    .line select { font-weight: 400; color: var(--text); }
+    .number { text-align: right; font-variant-numeric: tabular-nums; }
+    .broken { color: var(--error-text); white-space: normal; font-weight: 400; }
+    th[scope='colgroup'] { padding-top: var(--space-4); color: var(--text-strong); font-weight: 600; border-bottom-color: var(--border); }
+    svg.spark { display: block; }
+    svg.spark path { fill: none; stroke: var(--data-1); stroke-width: 1.5; }
   `,
   template: `
-    <h1>Data quality</h1>
+    <header appPageHeader heading="Data quality">
+      <ng-container ngProjectAs="[pageMeta]">
+        @if (summary(); as s) {
+          <span id="quality-last-run">
+            @if (s.last_run; as run) {
+              Last run: {{ run.started_at | date: 'medium' }}
+              @if (run.state === 'running') {
+                (running now).
+              } @else if (run.state === 'stopped') {
+                (stopped before its end).
+              } @else {
+                ({{ run.rules }} rules, {{ run.broken ?? 0 }} broken).
+              }
+            } @else {
+              The rules have not run yet. They run every night.
+            }
+          </span>
+        }
+      </ng-container>
+      @if (mayChange()) {
+        <ng-container ngProjectAs="[pageActions]">
+          <button type="button" (click)="runNow()" [disabled]="running()">Run the rules now</button>
+          <a class="c-btn c-btn--primary" routerLink="/quality/rules/new">New rule</a>
+        </ng-container>
+      }
+    </header>
     <form class="line" aria-label="Choose the organization" (submit)="$event.preventDefault()">
       <label>
         Organization
@@ -68,41 +105,22 @@ interface CategoryRows {
       </label>
     </form>
     @if (organization()) {
-      <p class="muted">The counts of this organization and of the organizations below it.</p>
+      <p class="hint">The counts of this organization and of the organizations below it.</p>
     }
 
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (rules(); as list) {
-      @if (summary(); as s) {
-        <p id="quality-last-run">
-          @if (s.last_run; as run) {
-            Last run: {{ run.started_at | date: 'medium' }}
-            @if (run.state === 'running') {
-              (running now).
-            } @else if (run.state === 'stopped') {
-              (stopped before its end).
-            } @else {
-              ({{ run.rules }} rules, {{ run.broken ?? 0 }} broken).
-            }
-          } @else {
-            The rules have not run yet. They run every night.
-          }
-        </p>
-      }
       @if (mayChange()) {
-        <p class="actions">
-          <a routerLink="/quality/rules/new">New rule</a>
-          <button type="button" (click)="runNow()" [disabled]="running()">Run the rules now</button>
-        </p>
         @if (runMessage(); as m) {
-          <p class="message" [class.error]="m.error" [attr.role]="m.error ? 'alert' : 'status'">{{ m.text }}</p>
+          <p appMessage [kind]="m.error ? 'error' : 'success'" [attr.role]="m.error ? 'alert' : 'status'">{{ m.text }}</p>
         }
       }
       @if (list.items.length === 0) {
-        <p>There is no rule yet.</p>
+        <p class="c-empty__text">There is no rule yet.</p>
       } @else {
-        <table id="quality-rules">
+        <div appTableScroll label="Data quality rules">
+        <table appTable id="quality-rules">
           <caption class="visually-hidden">
             Data quality rules by category, with the items each one checked and the items in error at the last run
           </caption>
@@ -123,7 +141,7 @@ interface CategoryRows {
               @for (r of group.rules; track r.code) {
                 <tr>
                   <th scope="row">
-                    <a [routerLink]="['/quality/rules', r.code]" [queryParams]="organization() ? { organization: organization() } : {}">{{ r.name }}</a>
+                    <a class="c-table__primary" [routerLink]="['/quality/rules', r.code]" [queryParams]="organization() ? { organization: organization() } : {}">{{ r.name }}</a>
                     @if (!r.enabled) {
                       <span class="muted"> (off)</span>
                     }
@@ -138,7 +156,7 @@ interface CategoryRows {
                     @let days = trendOf(r.code);
                     @if (days.length > 0) {
                       <svg class="spark" role="img" [attr.width]="sparkWidth" [attr.height]="sparkHeight" [attr.viewBox]="'0 0 ' + sparkWidth + ' ' + sparkHeight" [attr.aria-label]="trend(days)">
-                        <path [attr.d]="spark(days)" fill="none" stroke="var(--ink)" stroke-width="1.5" />
+                        <path [attr.d]="spark(days)" />
                       </svg>
                     } @else {
                       <span class="muted">—</span>
@@ -149,14 +167,16 @@ interface CategoryRows {
             </tbody>
           }
         </table>
+        </div>
       }
 
       @if (summary()?.organizations; as orgs) {
         <h2>By organization</h2>
         @if (orgs.length === 0) {
-          <p class="muted">No item was checked at the last run.</p>
+          <p class="c-empty__text">No item was checked at the last run.</p>
         } @else {
-          <table id="quality-organizations">
+          <div appTableScroll label="By organization">
+          <table appTable id="quality-organizations">
             <caption class="visually-hidden">Item checks and errors per organization at the last run</caption>
             <thead>
               <tr>
@@ -177,11 +197,12 @@ interface CategoryRows {
               }
             </tbody>
           </table>
-          <p class="muted">An item counts once for each rule that checks it.</p>
+          </div>
+          <p class="hint">An item counts once for each rule that checks it.</p>
         }
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -278,34 +299,40 @@ export class DataQuality {
 /** The page of one rule: what it checks, how to fix an item, its error list with the export, and for administrators "Edit" and "Run now". */
 @Component({
   selector: 'app-quality-rule',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, Facts, Loading, Message, PageHeader, Pagination, RouterLink, Section, Table, TableScroll, TableToolbar],
   providers: [FilterData],
+  host: { class: 'c-page--list' },
   styles: `
-    dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
-    dt { font-weight: 600; }
-    dd { margin: 0; }
-    .line { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin: 0.5rem 0; }
-    .line label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
+    .line { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin: var(--space-2) 0; }
+    .line label { display: grid; gap: var(--space-1); font-weight: 600; font-size: 13px; color: var(--text-muted); }
+    .line select { font-weight: 400; color: var(--text); }
+    .facts { max-width: var(--content-form); }
     code { overflow-wrap: anywhere; }
   `,
   template: `
     @if (loadError(); as message) {
-      <h1>Data quality rule</h1>
-      <p class="message error" role="alert">{{ message }}</p>
+      <header appPageHeader heading="Data quality rule"></header>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (rule(); as r) {
-      <p><a routerLink="/quality" [queryParams]="organization() ? { organization: organization() } : {}">Data quality</a></p>
-      <h1>{{ r.name }}</h1>
+      <p class="c-back"><a routerLink="/quality" [queryParams]="organization() ? { organization: organization() } : {}">← Data quality</a></p>
+      <header appPageHeader [heading]="r.name">
+        @if (mayChange()) {
+          <ng-container ngProjectAs="[pageActions]">
+            <button type="button" (click)="runNow()" [disabled]="running()">Run the rules now</button>
+            <a class="c-btn c-btn--primary" [routerLink]="['/quality/rules', r.code, 'edit']">Edit the rule</a>
+          </ng-container>
+        }
+      </header>
       @if (r.state === 'broken') {
-        <p class="message error" role="alert" id="rule-problem">This rule cannot run: {{ problem(r.problem) }} The list below is from an earlier run.</p>
+        <p appMessage kind="error" role="alert" id="rule-problem">This rule cannot run: {{ problem(r.problem) }} The list below is from an earlier run.</p>
       }
       @if (!r.enabled) {
-        <p class="message" role="status">This rule is off: it does not run, and it has no errors.</p>
+        <p appMessage role="status">This rule is off: it does not run, and it has no errors.</p>
       }
-      @if (r.description) {
-        <h2>How to fix an item</h2>
-        <p id="rule-description">{{ r.description }}</p>
+      @if (runMessage(); as m) {
+        <p appMessage [kind]="m.error ? 'error' : 'success'" [attr.role]="m.error ? 'alert' : 'status'">{{ m.text }}</p>
       }
-      <dl>
+      <dl appFacts>
         <dt>Items checked</dt>
         <dd id="rule-scope">{{ scopeWords() }}</dd>
         <dt>Wrong when</dt>
@@ -317,26 +344,28 @@ export class DataQuality {
         <dt>Changed</dt>
         <dd>{{ r.updated_at | date: 'medium' }} by {{ r.updated_by }}</dd>
       </dl>
-      @if (mayChange()) {
-        <p class="actions">
-          <a [routerLink]="['/quality/rules', r.code, 'edit']">Edit the rule</a>
-          <button type="button" (click)="runNow()" [disabled]="running()">Run the rules now</button>
-        </p>
-        @if (runMessage(); as m) {
-          <p class="message" [class.error]="m.error" [attr.role]="m.error ? 'alert' : 'status'">{{ m.text }}</p>
-        }
+      @if (r.description) {
+        <section appSection id="fix">
+          <h2>How to fix an item</h2>
+          <p id="rule-description">{{ r.description }}</p>
+        </section>
       }
 
+      <section appSection id="errors">
       <h2>Items in error</h2>
       @if (organization()) {
-        <p class="muted">Only the items of the organization chosen on the Data quality page, and of the organizations below it.</p>
+        <p class="hint">Only the items of the organization chosen on the Data quality page, and of the organizations below it.</p>
       }
       <p id="rule-counts">{{ counts(r.checked, r.errors) }}</p>
       @if (itemsError(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       } @else if (page(); as p) {
         @if (p.items.length > 0) {
-          <table id="rule-items">
+          <div appTableToolbar>
+            <p class="c-table-toolbar__count" aria-live="polite">Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}</p>
+          </div>
+          <div appTableScroll label="Items in error" [top]="p.offset">
+          <table appTable id="rule-items">
             <caption class="visually-hidden">Items that break this rule</caption>
             <thead>
               <tr>
@@ -349,7 +378,7 @@ export class DataQuality {
             <tbody>
               @for (item of p.items; track item.id) {
                 <tr>
-                  <th scope="row"><a [routerLink]="['/cis', item.id]">{{ item.name }}</a></th>
+                  <th scope="row"><a class="c-truncate c-table__primary" [routerLink]="['/cis', item.id]">{{ item.name }}</a></th>
                   <td>{{ item.class_label }}</td>
                   <td>{{ item.organization.name ?? '—' }}</td>
                   <td>{{ item.since | date: 'yyyy-MM-dd' }}</td>
@@ -357,23 +386,21 @@ export class DataQuality {
               }
             </tbody>
           </table>
-          <p class="count" aria-live="polite">Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}</p>
+          </div>
         } @else if (p.offset === 0) {
           <p class="count" aria-live="polite">No item breaks this rule.</p>
         }
-        <nav class="paging" aria-label="Pages">
-          @if (p.offset > 0) {
-            <a [routerLink]="[]" [queryParams]="{ offset: p.offset - p.limit > 0 ? p.offset - p.limit : null }" queryParamsHandling="merge" rel="prev">Previous</a>
-          } @else {
-            <span class="disabled">Previous</span>
-          }
-          @if (p.offset + p.items.length < p.total && p.offset + p.limit <= maxOffset) {
-            <a [routerLink]="[]" [queryParams]="{ offset: p.offset + p.limit }" queryParamsHandling="merge" rel="next">Next</a>
-          } @else {
-            <span class="disabled">Next</span>
-          }
-        </nav>
+        @if (p.total > 0 || p.offset > 0) {
+          <!-- The list pages up to an offset of 100,000: no Next past it. -->
+          <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="p.total" [maxOffset]="maxOffset"></nav>
+        }
+      } @else {
+        <p appLoading>Loading…</p>
+      }
+      </section>
 
+      @if (!itemsError() && page()) {
+        <section appSection id="export">
         <h2>Export</h2>
         <form class="line" aria-label="Export the items in error" (submit)="$event.preventDefault(); download(r)">
           <label>
@@ -386,16 +413,15 @@ export class DataQuality {
           <button type="submit" [disabled]="exporting()">{{ exporting() ? 'Preparing the file…' : 'Download' }}</button>
         </form>
         @if (exportMessage(); as m) {
-          <p class="message" [class.error]="m.error" [attr.role]="m.error ? 'alert' : 'status'">{{ m.text }}</p>
+          <p appMessage [kind]="m.error ? 'error' : 'success'" [attr.role]="m.error ? 'alert' : 'status'">{{ m.text }}</p>
         }
-        <p>Scripts and spreadsheets can fetch the file at this address, with a bearer token:</p>
+        <p class="hint">Scripts and spreadsheets can fetch the file at this address, with a bearer token:</p>
         <p><code>{{ address(r) }}</code></p>
-      } @else {
-        <p class="message" role="status">Loading…</p>
+        </section>
       }
     } @else {
-      <h1>Data quality rule</h1>
-      <p class="message" role="status">Loading…</p>
+      <header appPageHeader heading="Data quality rule"></header>
+      <p appLoading>Loading…</p>
     }
   `,
 })

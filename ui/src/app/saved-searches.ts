@@ -11,6 +11,15 @@ import { ShareFields, Visibility, saveRefusal } from './save-search';
 import { SavedExportOptions, SavedQueriesApi, sharedWith } from './saved-queries-api';
 import { saveFile } from './search-api';
 import { QUERY_PARAM, toAddress } from './search-query';
+import { Facts } from './ui/facts';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pagination } from './ui/pagination';
+import { Section } from './ui/section';
+import { Pill } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 // Given here too for the tests of this page; other pages import them from ./result-cells, not from this page.
 export { cellText, columnLabel };
@@ -28,20 +37,30 @@ function classLabels(api: ApiService, into: (labels: Map<string, string>) => voi
 /** The page "Saved searches": the user's searches and those shared with them, with their stars. */
 @Component({
   selector: 'app-saved-searches',
-  imports: [RouterLink],
-  styles: `
-    .needs-fix { color: var(--error); }
-  `,
+  imports: [Loading, Message, PageHeader, Pill, RouterLink, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
   template: `
-    <h1>Saved searches</h1>
-    <p class="actions"><a routerLink="/search">New search</a></p>
+    <header appPageHeader heading="Saved searches">
+      <ng-container ngProjectAs="[pageMeta]"><span>Your searches and the searches shared with you. A star puts a search in "My searches" on the list of items.</span></ng-container>
+      <ng-container ngProjectAs="[pageActions]"><a class="c-btn c-btn--primary" routerLink="/search">New search</a></ng-container>
+    </header>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (list(); as l) {
       @if (l.items.length === 0) {
-        <p>No saved searches yet. Run a search, then use "Save this search".</p>
+        <p class="c-empty__text">No saved searches yet. Run a search, then use "Save this search".</p>
       } @else {
-        <table>
+        <div appTableToolbar>
+          <p class="c-table-toolbar__count">
+            @if (l.total > l.items.length) {
+              Showing {{ l.items.length }} of {{ l.total }}.
+            } @else {
+              {{ l.total === 1 ? '1 search' : l.total + ' searches' }}
+            }
+          </p>
+        </div>
+        <div appTableScroll label="Saved searches">
+        <table appTable>
           <caption class="visually-hidden">
             Saved searches
           </caption>
@@ -58,9 +77,9 @@ function classLabels(api: ApiService, into: (labels: Map<string, string>) => voi
             @for (q of l.items; track q.code) {
               <tr>
                 <th scope="row">
-                  <a [routerLink]="['/saved-searches', q.code]">{{ q.name }}</a>
+                  <a class="c-table__primary" [routerLink]="['/saved-searches', q.code]">{{ q.name }}</a>
                   @if (q.needs_fix) {
-                    <span class="needs-fix">Needs a fix</span>
+                    {{ ' ' }}<span appPill>Needs a fix</span>
                   }
                 </th>
                 <td>{{ q.class ? (labels().get(q.class) ?? q.class) : 'All classes' }}</td>
@@ -75,15 +94,13 @@ function classLabels(api: ApiService, into: (labels: Map<string, string>) => voi
             }
           </tbody>
         </table>
-        @if (l.total > l.items.length) {
-          <p class="muted">Showing {{ l.items.length }} of {{ l.total }}.</p>
-        }
+        </div>
       }
       @if (starError(); as e) {
-        <p class="message error" role="alert">{{ e }}</p>
+        <p appMessage kind="error" role="alert">{{ e }}</p>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -118,26 +135,37 @@ export class SavedSearches {
 /** The page of one saved search: its items now, as the user may read them, the export, and its settings. */
 @Component({
   selector: 'app-saved-search',
-  imports: [DatePipe, RouterLink, ShareFields],
+  imports: [DatePipe, Facts, Loading, Message, PageHeader, Pagination, RouterLink, Section, ShareFields, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
   styles: `
-    dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
-    dt { font-weight: 600; }
-    dd { margin: 0; }
-    .line { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin: 0.5rem 0; }
-    form.edit { display: flex; flex-direction: column; gap: 0.5rem; max-width: 36rem; }
-    form.edit label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
+    .line { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin: var(--space-2) 0; }
+    .line label { display: grid; gap: var(--space-1); font-weight: 600; font-size: 13px; color: var(--text-muted); }
+    .line select { font-weight: 400; color: var(--text); }
+    form.edit { display: grid; gap: var(--space-4); max-width: var(--content-form); }
+    form.edit label { display: grid; gap: var(--space-1); font-weight: 600; color: var(--text-strong); }
+    form.edit label > input, form.edit label > textarea { font-weight: 400; width: 100%; max-width: none; box-sizing: border-box; }
     code { overflow-wrap: anywhere; }
+    .facts { max-width: var(--content-form); }
   `,
   template: `
     @if (loadError(); as message) {
-      <h1>Saved search</h1>
-      <p class="message error" role="alert">{{ message }}</p>
+      <header appPageHeader heading="Saved search"></header>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (saved(); as q) {
-      <h1>{{ q.name }}</h1>
-      @if (q.description) {
-        <p>{{ q.description }}</p>
-      }
-      <dl>
+      <p class="c-back"><a routerLink="/saved-searches">← All saved searches</a></p>
+      <header appPageHeader [heading]="q.name">
+        @if (q.description) {
+          <ng-container ngProjectAs="[pageMeta]"><span>{{ q.description }}</span></ng-container>
+        }
+        <ng-container ngProjectAs="[pageActions]">
+          <button type="button" class="link" [attr.aria-pressed]="q.favourite" (click)="star(q)">{{ q.favourite ? 'Remove the star' : 'Star this search' }}</button>
+          @if (!q.may_change) {
+            <button type="button" (click)="copy(q)">Save a copy</button>
+          }
+          <a class="c-btn c-btn--primary" routerLink="/search" [queryParams]="editParams()">Edit the filter</a>
+        </ng-container>
+      </header>
+      <dl appFacts>
         <dt>Class</dt>
         <dd>{{ q.class ? (labels().get(q.class) ?? q.class) : 'All classes' }}</dd>
         <dt>Owner</dt>
@@ -147,15 +175,8 @@ export class SavedSearches {
         <dt>Changed</dt>
         <dd>{{ q.updated_at | date: 'medium' }} by {{ q.updated_by }}</dd>
       </dl>
-      <p class="actions">
-        <a routerLink="/search" [queryParams]="editParams()">Edit the filter</a>
-        <button type="button" class="link" [attr.aria-pressed]="q.favourite" (click)="star(q)">{{ q.favourite ? 'Remove the star' : 'Star this search' }}</button>
-        @if (!q.may_change) {
-          <button type="button" class="link" (click)="copy(q)">Save a copy</button>
-        }
-      </p>
       @if (q.needs_fix) {
-        <p class="message error" role="alert">
+        <p appMessage kind="error" role="alert">
           This search needs a fix: {{ q.problem }}.
           @if (q.may_change) {
             Edit the filter, then use "Save the filter into the saved search".
@@ -165,9 +186,10 @@ export class SavedSearches {
         </p>
       }
       @if (actionError(); as e) {
-        <p class="message error" role="alert">{{ e }}</p>
+        <p appMessage kind="error" role="alert">{{ e }}</p>
       }
 
+      <section appSection id="export">
       <h2>Export</h2>
       <form class="line" aria-label="Export the items" (submit)="$event.preventDefault(); download(q)">
         <label>
@@ -180,22 +202,24 @@ export class SavedSearches {
         <button type="submit" [disabled]="exporting()">{{ exporting() ? 'Preparing the file…' : 'Download' }}</button>
       </form>
       @if (exportMessage(); as m) {
-        <p class="message" [class.error]="m.error" [attr.role]="m.error ? 'alert' : 'status'">{{ m.text }}</p>
+        <p appMessage [kind]="m.error ? 'error' : 'success'" [attr.role]="m.error ? 'alert' : 'status'">{{ m.text }}</p>
       }
-      <p>Scripts and spreadsheets can fetch the file at this address, with a bearer token:</p>
+      <p class="hint">Scripts and spreadsheets can fetch the file at this address, with a bearer token:</p>
       <p><code>{{ address(q) }}</code></p>
+      </section>
 
       @if (q.may_change) {
+        <section appSection id="settings">
         <h2>Settings</h2>
         @if (!editing()) {
           <p class="actions">
             <button type="button" (click)="startEdit(q)">Change the name or who sees it</button>
-            <button type="button" (click)="confirmDelete.set(true)">Delete this search</button>
+            <button type="button" class="danger" (click)="confirmDelete.set(true)">Delete this search</button>
           </p>
           @if (confirmDelete()) {
-            <p role="alert">
+            <p role="alert" class="confirm">
               Delete "{{ q.name }}"? Stars on it go too.
-              <button type="button" (click)="remove(q)">Delete</button>
+              <button type="button" class="danger" (click)="remove(q)">Delete</button>
               <button type="button" (click)="confirmDelete.set(false)">Keep it</button>
             </p>
           }
@@ -216,21 +240,26 @@ export class SavedSearches {
             </p>
           </form>
         }
+        </section>
       }
 
+      <section appSection id="items">
       <h2>Items</h2>
       @if (runError(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       } @else if (page(); as p) {
-        <p class="count" aria-live="polite">
-          @if (p.total === 0) {
-            No items match.
-          } @else {
-            Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
-          }
-        </p>
+        <div appTableToolbar [density]="p.items.length > 0">
+          <p class="c-table-toolbar__count" aria-live="polite">
+            @if (p.total === 0) {
+              No items match.
+            } @else {
+              Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
+            }
+          </p>
+        </div>
         @if (p.items.length > 0) {
-          <table>
+          <div appTableScroll label="Items that match" [top]="p.offset">
+          <table appTable>
             <caption class="visually-hidden">
               Items that match
             </caption>
@@ -247,7 +276,7 @@ export class SavedSearches {
                   @for (c of p.columns; track c; let first = $first) {
                     @if (first) {
                       <th scope="row">
-                        <a [routerLink]="['/cis', item.id]">{{ cell(c, item.cells[c]) || 'Open the item' }}</a>
+                        <a class="c-table__primary" [routerLink]="['/cis', item.id]">{{ cell(c, item.cells[c]) || 'Open the item' }}</a>
                       </th>
                     } @else {
                       <td>{{ cell(c, item.cells[c]) || '—' }}</td>
@@ -257,29 +286,26 @@ export class SavedSearches {
               }
             </tbody>
           </table>
+          </div>
         }
-        <nav class="paging" aria-label="Pages">
-          @if (p.offset > 0) {
-            <a [routerLink]="[]" [queryParams]="{ offset: p.offset - p.limit > 0 ? p.offset - p.limit : null }" rel="prev">Previous</a>
-          } @else {
-            <span class="disabled">Previous</span>
-          }
-          @if (p.offset + p.items.length < p.total && p.offset + p.limit <= 10000) {
-            <a [routerLink]="[]" [queryParams]="{ offset: p.offset + p.limit }" rel="next">Next</a>
-          } @else {
-            <span class="disabled">Next</span>
-          }
-        </nav>
+        @if (p.total > 0) {
+          <!-- The engine pages up to an offset of 10,000: no Next past it. -->
+          <nav appPagination class="paging" [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="p.total" [maxOffset]="maxOffset"></nav>
+        }
       } @else {
-        <p class="message" role="status">Loading…</p>
+        <p appLoading>Loading…</p>
       }
+      </section>
     } @else {
-      <h1>Saved search</h1>
-      <p class="message" role="status">Loading…</p>
+      <header appPageHeader heading="Saved search"></header>
+      <p appLoading>Loading…</p>
     }
   `,
 })
 export class SavedSearch {
+  /** The search engine pages up to an offset of 10,000: no Next past it. */
+  protected readonly maxOffset = 10_000;
+
   private readonly savedApi = inject(SavedQueriesApi);
   private readonly author = inject(Author);
   private readonly router = inject(Router);

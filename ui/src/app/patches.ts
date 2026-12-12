@@ -9,6 +9,16 @@ import { feedsLine, upgradeLine, vulnerabilities } from './ci-fixes';
 import { errorText } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
 import { PatchesApi } from './patches-api';
+import { DetailLayout } from './ui/detail-layout';
+import { Facts } from './ui/facts';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pagination } from './ui/pagination';
+import { Section } from './ui/section';
+import { Crit } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 import { OrganizationFilter } from './vulnerabilities-api';
 
 const PAGE_SIZE = 50;
@@ -37,95 +47,100 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
  */
 @Component({
   selector: 'app-patches',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, Loading, Message, PageHeader, Pagination, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-patches .filters { margin: 0 0 var(--space-2); }
+    .c-patches__title { display: block; max-width: 60ch; white-space: normal; font-weight: 400; }
+    .c-patches__filter { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-2); }
+    .c-patches__note { margin: var(--space-2) 0 0; }
+  `,
   template: `
-    <h1>Patches</h1>
-    <p class="muted">Advisories of vendors that items you may read miss. Those that fix a known exploited vulnerability first, then by severity and the number of items.</p>
-    <div class="filters" role="search" aria-label="Filter the patches">
-      <label>
-        Search
-        <input type="search" #search [value]="q()" (input)="onSearch(search.value)" placeholder="Advisory id" />
-      </label>
-      @if (orgChoices().length > 1 || organization()) {
+    <header appPageHeader heading="Patches">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>Advisories of vendors that items you may read miss. Those that fix a known exploited vulnerability first, then by severity and the number of items.</span>
+      </ng-container>
+    </header>
+    <div class="c-patches">
+      <div class="filters" role="search" aria-label="Filter the patches">
         <label>
-          Organization
-          <select #org (change)="go({ organization: org.value || null, sub: null })">
-            <option value="" [selected]="!organization()">All organizations</option>
-            @for (o of filterChoices(); track o.id) {
-              <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
-            }
-          </select>
+          Search
+          <input type="search" #search [value]="q()" (input)="onSearch(search.value)" placeholder="Advisory id" />
         </label>
-        @if (organization()) {
-          <label class="check">
-            <input type="checkbox" #sub [checked]="withSubs()" (change)="go({ sub: sub.checked ? null : 'no' })" />
-            Include sub-organizations
+        @if (orgChoices().length > 1 || organization()) {
+          <label>
+            Organization
+            <select #org (change)="go({ organization: org.value || null, sub: null })">
+              <option value="" [selected]="!organization()">All organizations</option>
+              @for (o of filterChoices(); track o.id) {
+                <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
+              }
+            </select>
           </label>
+          @if (organization()) {
+            <label class="check">
+              <input type="checkbox" #sub [checked]="withSubs()" (change)="go({ sub: sub.checked ? null : 'no' })" />
+              Include sub-organizations
+            </label>
+          }
         }
+      </div>
+      @if (vulnerability(); as v) {
+        <p class="c-patches__filter" id="vulnerability-filter">
+          <span>Only the advisories that fix <a [routerLink]="['/vulnerabilities', v]">{{ v }}</a>.</span>
+          <a [routerLink]="[]" [queryParams]="{ vulnerability: null, offset: null }" queryParamsHandling="merge">Show every advisory</a>
+        </p>
+      }
+      @if (error(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
+      } @else if (page(); as p) {
+        <div appTableToolbar [density]="p.items.length > 0">
+          <p class="c-table-toolbar__count count" aria-live="polite">
+            @if (p.total === 0) {
+              No item you may read misses an advisory.
+            } @else {
+              Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}, missed by {{ p.items_missing }} item{{ p.items_missing === 1 ? '' : 's' }}
+            }
+          </p>
+        </div>
+        @if (p.items.length > 0) {
+          <div appTableScroll label="Advisories that items miss" [top]="p.offset">
+            <table appTable id="patch-list">
+              <caption class="visually-hidden">Advisories items miss, most urgent first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Advisory</th>
+                  <th scope="col">Released</th>
+                  <th scope="col" class="is-num">Items that miss it</th>
+                  <th scope="col">Fixes</th>
+                  <th scope="col">Packages</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (a of p.items; track a.feed + a.code) {
+                  <tr>
+                    <th scope="row" class="is-wrap">
+                      <a [routerLink]="['/patches', a.code]" [queryParams]="orgParams()">{{ a.code }}</a>
+                      @if (a.title) {
+                        <span class="muted c-patches__title">{{ a.title }}</span>
+                      }
+                    </th>
+                    <td>{{ a.released ? (a.released | date: 'yyyy-MM-dd' : 'UTC') : 'Not known' }}</td>
+                    <td class="is-num">{{ a.items }}</td>
+                    <td class="is-wrap">{{ fixes(a) }}</td>
+                    <td class="is-wrap">{{ a.packages.join(', ') }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        <nav appPagination [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="p.total"></nav>
+        <p class="muted c-patches__note">{{ feeds(p.feeds) }} Vulnerabilities decided not affected or false positive are not counted.</p>
+      } @else {
+        <p appLoading>Loading…</p>
       }
     </div>
-    @if (vulnerability(); as v) {
-      <p class="actions" id="vulnerability-filter">
-        <span>Only the advisories that fix <a [routerLink]="['/vulnerabilities', v]">{{ v }}</a>.</span>
-        <a [routerLink]="[]" [queryParams]="{ vulnerability: null, offset: null }" queryParamsHandling="merge">Show every advisory</a>
-      </p>
-    }
-    @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
-    } @else if (page(); as p) {
-      <p class="count" aria-live="polite">
-        @if (p.total === 0) {
-          No item you may read misses an advisory.
-        } @else {
-          Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}, missed by {{ p.items_missing }} item{{ p.items_missing === 1 ? '' : 's' }}
-        }
-      </p>
-      @if (p.items.length > 0) {
-        <table id="patch-list">
-          <caption class="visually-hidden">Advisories items miss, most urgent first</caption>
-          <thead>
-            <tr>
-              <th scope="col">Advisory</th>
-              <th scope="col">Released</th>
-              <th scope="col">Items that miss it</th>
-              <th scope="col">Fixes</th>
-              <th scope="col">Packages</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (a of p.items; track a.feed + a.code) {
-              <tr>
-                <th scope="row">
-                  <a [routerLink]="['/patches', a.code]" [queryParams]="orgParams()">{{ a.code }}</a>
-                  @if (a.title) {
-                    <br /><span class="muted">{{ a.title }}</span>
-                  }
-                </th>
-                <td>{{ a.released ? (a.released | date: 'yyyy-MM-dd' : 'UTC') : 'Not known' }}</td>
-                <td>{{ a.items }}</td>
-                <td>{{ fixes(a) }}</td>
-                <td>{{ a.packages.join(', ') }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      }
-      <nav class="paging" aria-label="Pages">
-        @if (p.offset > 0) {
-          <a [routerLink]="[]" [queryParams]="{ offset: previous(p) || null }" queryParamsHandling="merge" rel="prev">Previous</a>
-        } @else {
-          <span class="disabled">Previous</span>
-        }
-        @if (p.offset + p.items.length < p.total) {
-          <a [routerLink]="[]" [queryParams]="{ offset: p.offset + p.limit }" queryParamsHandling="merge" rel="next">Next</a>
-        } @else {
-          <span class="disabled">Next</span>
-        }
-      </nav>
-      <p class="muted">{{ feeds(p.feeds) }} Vulnerabilities decided not affected or false positive are not counted.</p>
-    } @else {
-      <p class="message" role="status">Loading…</p>
-    }
   `,
 })
 export class Patches {
@@ -171,10 +186,6 @@ export class Patches {
     });
   }
 
-  protected previous(p: PatchPage): number {
-    return Math.max(0, p.offset - p.limit);
-  }
-
   protected onSearch(value: string): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.go({ q: value.trim() || null }), 250);
@@ -210,79 +221,106 @@ export class Patches {
 /** The page of one advisory (`/patches/RHSA-...`): what it fixes, and the items the user may read that miss it. */
 @Component({
   selector: 'app-patch-detail',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, Crit, DetailLayout, Facts, Loading, Message, PageHeader, Section, Table, TableScroll],
+  host: { class: 'c-page--detail' },
+  styles: `
+    .c-patch__title { margin: 0 0 var(--space-4); max-width: 80ch; }
+    .c-patch__more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-2) 0; }
+    .c-patch .c-table td.c-patch__upgrades { white-space: normal; min-width: 24ch; }
+    @media print { .c-patch__more { display: none; } }
+  `,
   template: `
-    <p><a routerLink="/patches" [queryParams]="backParams()">← All patches</a></p>
-    <h1>{{ code() }}</h1>
+    <p class="c-back"><a routerLink="/patches" [queryParams]="backParams()">← All patches</a></p>
+    <header appPageHeader [heading]="code()">
+      <ng-container ngProjectAs="[pageMeta]">
+        @if (data(); as d) {
+          <span>{{ d.total === 1 ? '1 item misses it' : d.total + ' items miss it' }}</span>
+        }
+      </ng-container>
+    </header>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (data(); as d) {
-      @if (d.patch.title) {
-        <p>{{ d.patch.title }}</p>
-      }
-      <dl class="facts">
-        <dt>Released</dt>
-        <dd>{{ d.patch.released ? (d.patch.released | date: 'yyyy-MM-dd' : 'UTC') : 'Not known' }}</dd>
-        @if (d.patch.url) {
-          <dt>Advisory</dt>
-          <dd><a [href]="d.patch.url" rel="noopener noreferrer" target="_blank">{{ d.patch.url }}</a></dd>
+      <div class="c-patch">
+        @if (d.patch.title) {
+          <p class="c-patch__title">{{ d.patch.title }}</p>
         }
-      </dl>
-      <h2>Vulnerabilities it fixes</h2>
-      @if (d.vulnerabilities.length === 0) {
-        <p class="muted">The feed names no vulnerability for it.</p>
-      } @else {
-        <ul id="patch-vulnerabilities">
-          @for (v of d.vulnerabilities; track v.code) {
-            <li>
-              <a [routerLink]="['/vulnerabilities', v.code]">{{ v.code }}</a>
-              {{ v.severity ? ', ' + word(v.severity) : '' }}{{ v.kev_added ? ', known exploited' : '' }}
-            </li>
-          }
-        </ul>
-      }
-      <h2>Items that miss it</h2>
-      @if (items().length === 0) {
-        <p class="muted">No item you may read misses it.</p>
-      } @else {
-        <table id="patch-items">
-          <caption class="visually-hidden">Items that miss {{ d.patch.code }}, most critical first</caption>
-          <thead>
-            <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Class</th>
-              <th scope="col">Organization</th>
-              <th scope="col">Criticality</th>
-              <th scope="col">Upgrades</th>
-              <th scope="col">Fixes</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (i of items(); track i.ci.id) {
-              <tr>
-                <th scope="row"><a [routerLink]="['/cis', i.ci.id]">{{ i.ci.name }}</a></th>
-                <td>{{ i.ci.class_label }}</td>
-                <td>{{ i.ci.organization_name ?? '—' }}</td>
-                <td>{{ word(i.ci.criticality) || 'Not set' }}</td>
-                <td>
-                  @for (u of i.packages; track $index) {
-                    <div>{{ upgradeOf(u) }}</div>
+        <div appDetailLayout>
+          <aside class="c-detail__side" aria-label="Key facts">
+            <dl appFacts [stack]="true">
+              <dt>Released</dt>
+              <dd>{{ d.patch.released ? (d.patch.released | date: 'yyyy-MM-dd' : 'UTC') : 'Not known' }}</dd>
+              @if (d.patch.url) {
+                <dt>Advisory</dt>
+                <dd><a [href]="d.patch.url" rel="noopener noreferrer" target="_blank">{{ d.patch.url }}</a></dd>
+              }
+            </dl>
+          </aside>
+          <div class="c-detail__main">
+            <section appSection id="what-it-fixes">
+              <h2>Vulnerabilities it fixes</h2>
+              @if (d.vulnerabilities.length === 0) {
+                <p class="muted">The feed names no vulnerability for it.</p>
+              } @else {
+                <ul id="patch-vulnerabilities">
+                  @for (v of d.vulnerabilities; track v.code) {
+                    <li>
+                      <a class="u-mono" [routerLink]="['/vulnerabilities', v.code]">{{ v.code }}</a>
+                      {{ v.severity ? ', ' + word(v.severity) : '' }}{{ v.kev_added ? ', known exploited' : '' }}
+                    </li>
                   }
-                </td>
-                <td>{{ i.vulnerabilities.join(', ') }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-        @if (items().length < d.total) {
-          <p class="actions">
-            <button type="button" [disabled]="busy()" (click)="more()">Show more items</button>
-            <span class="muted">{{ items().length }} of {{ d.total }}</span>
-          </p>
-        }
-      }
+                </ul>
+              }
+            </section>
+            <section appSection id="items">
+              <h2>Items that miss it</h2>
+              @if (items().length === 0) {
+                <p class="muted">No item you may read misses it.</p>
+              } @else {
+                <div appTableScroll label="Items that miss it">
+                  <table appTable id="patch-items">
+                    <caption class="visually-hidden">Items that miss {{ d.patch.code }}, most critical first</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Item</th>
+                        <th scope="col">Class</th>
+                        <th scope="col">Organization</th>
+                        <th scope="col">Criticality</th>
+                        <th scope="col">Upgrades</th>
+                        <th scope="col">Fixes</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (i of items(); track i.ci.id) {
+                        <tr>
+                          <th scope="row"><a [routerLink]="['/cis', i.ci.id]">{{ i.ci.name }}</a></th>
+                          <td>{{ i.ci.class_label }}</td>
+                          <td>{{ i.ci.organization_name ?? '—' }}</td>
+                          <td><span [appCrit]="i.ci.criticality"></span></td>
+                          <td class="c-patch__upgrades">
+                            @for (u of i.packages; track $index) {
+                              <div>{{ upgradeOf(u) }}</div>
+                            }
+                          </td>
+                          <td class="is-wrap">{{ i.vulnerabilities.join(', ') }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                @if (items().length < d.total) {
+                  <p class="c-patch__more">
+                    <button type="button" [disabled]="busy()" (click)="more()">Show more items</button>
+                    <span class="muted">{{ items().length }} of {{ d.total }}</span>
+                  </p>
+                }
+              }
+            </section>
+          </div>
+        </div>
+      </div>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

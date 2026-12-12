@@ -65,6 +65,16 @@ Do not change its words here. To change a rule for Cairn, add it to
   only for new flows.
 - The item page shows all its sections, with a section navigation that
   links to them. No tabs that hide sections.
+- A chart is plain SVG in `div[appChart]` (`ui/chart.ts`): bars and lines
+  in the data tokens (`--data-1`, a second series `--data-2` and dashed),
+  grid lines in `--data-grid`, words in `c-chart__label` and
+  `c-chart__tick`. The SVG is hidden from screen readers and its numbers
+  are in a table too. A big number keeps the class `number` and takes
+  `c-tile__value`. No pie, no colour per bar. The dashboards
+  (`dashboard-charts.ts`) are the example.
+- A page that shows the data of a past date says so in a banner
+  (`div[appBanner]`, `ui/banner.ts`) under the page header, with one action
+  to go back to today.
 - A detail page has: the page header (name alone in the `h1`, a meta line,
   the actions, the primary one last), the section navigation
   (`ui/section-nav.ts`), then the two columns of `ui/detail-layout.ts`:
@@ -89,6 +99,10 @@ Do not change its words here. To change a rule for Cairn, add it to
   and a quiet `c-tree__meta`. One item is in the tab order; the arrow keys
   move and open or close a branch. The organizations page
   (`organizations.ts`) is the example.
+- A task over several screens (the two imports, bulk delete, bulk change)
+  shows its steps as a numbered line, `ol[appSteps]` (`ui/steps.ts`): the current step has
+  `aria-current="step"`, the steps before it are done. It is not a
+  navigation: it has no link, and the buttons keep their words.
 - Status pills and badges only for states that need action (for example a
   CI that failed to reconcile, or a CVE match). Never for normal states.
 - End of support of an item is plain text ("Supported", "Ends soon",

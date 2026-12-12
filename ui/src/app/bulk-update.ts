@@ -14,6 +14,11 @@ import { CRITICALITIES, Criticality, criticalityText, modelText, words } from '.
 import { OrganizationChoice, organizationChoices } from './party';
 import { Rights } from './rights';
 import { QUERY_PARAM, fromAddress, toAddress } from './search-query';
+import { Field, FieldControl, FieldError } from './ui/field';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Steps } from './ui/steps';
+import { Table, TableScroll } from './ui/table';
 
 /** The fields of an item that change in bulk, apart from the attributes. */
 export type ItemField = 'lifecycle' | 'organization' | 'criticality' | 'product_model' | 'os_model';
@@ -124,6 +129,7 @@ export function updateErrorText(status: number | null, detail: string, what: 'pr
 }
 
 type Step = 'choose' | 'preview' | 'confirm' | 'done';
+const STEP_INDEX: Record<Step, number> = { choose: 0, preview: 1, confirm: 2, done: 3 };
 
 const ITEM_FIELDS: { field: ItemField; label: string }[] = [
   { field: 'lifecycle', label: 'Lifecycle' },
@@ -141,24 +147,24 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
  */
 @Component({
   selector: 'app-bulk-update',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Field, FieldControl, FieldError, Message, PageHeader, Steps, Table, TableScroll],
+  host: { class: 'c-page--form' },
   styles: `
-    textarea { width: 100%; max-width: 40rem; font-family: inherit; }
-    ol.steps { display: flex; gap: 1.5rem; list-style: none; padding: 0; margin: 0 0 1rem; }
-    ol.steps li[aria-current='step'] { font-weight: 600; }
-    ul.compact { margin: 0.25rem 0 0.5rem; }
-    fieldset { border: none; padding: 0; margin: 0 0 1rem; }
-    label.check { display: inline-flex; gap: 0.4rem; align-items: center; }
-    .field .value-control { margin: 0.25rem 0 0 1.6rem; }
+    textarea { font-family: inherit; }
+    h2 { margin-top: 0; }
+    h2 ~ h2 { margin-top: var(--space-8); }
+    ul.compact { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-6); }
+    fieldset { border: none; padding: 0; margin: 0 0 var(--space-4); }
+    .pick { display: grid; gap: var(--space-1); margin: 0 0 var(--space-3); }
+    label.check { display: inline-flex; gap: var(--space-2); align-items: center; }
+    label.check input { min-width: 0; }
+    .pick .value-control { display: grid; gap: var(--space-1); margin: 0 0 0 var(--space-6); }
+    .pick .value-control > :is(input, select, textarea) { box-sizing: border-box; width: 100%; max-width: 30rem; }
   `,
   template: `
-    <p><a routerLink="/search">← Search</a></p>
-    <h1>Change items</h1>
-    <ol class="steps" aria-label="Steps">
-      <li [attr.aria-current]="step() === 'choose' ? 'step' : null">1. Items and fields</li>
-      <li [attr.aria-current]="step() === 'preview' ? 'step' : null">2. Preview</li>
-      <li [attr.aria-current]="step() === 'confirm' || step() === 'done' ? 'step' : null">3. Change</li>
-    </ol>
+    <p class="c-back"><a routerLink="/search">← Search</a></p>
+    <header appPageHeader heading="Change items"></header>
+    <ol appSteps class="steps" [steps]="stepWords" [current]="stepIndex()"></ol>
 
     @switch (step()) {
       @case ('choose') {
@@ -172,17 +178,16 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
             }
             <p><button type="button" class="link" (click)="chosen.set(null)">Paste ids instead</button></p>
           } @else {
-            <div class="field">
-              <label for="bulk-ids">Ids of the items, one per line</label>
-              <textarea id="bulk-ids" rows="6" #ids [value]="pasted()" (input)="pasted.set(ids.value)" aria-describedby="bulk-ids-hint"></textarea>
-              <p class="muted" id="bulk-ids-hint">To change the results of a search, tick them on the <a routerLink="/search">search page</a>. {{ max }} items at most.</p>
+            <div appField label="Ids of the items, one per line" for="bulk-ids">
+              <textarea id="bulk-ids" [appControl]="'bulk-ids-hint'" rows="6" #ids [value]="pasted()" (input)="pasted.set(ids.value)"></textarea>
+              <p class="hint" id="bulk-ids-hint">To change the results of a search, tick them on the <a routerLink="/search">search page</a>. {{ max }} items at most.</p>
             </div>
           }
 
           <h2>What to change</h2>
-          <p class="muted">Tick each field to change. A value left empty empties the field.</p>
+          <p class="hint">Tick each field to change. A value left empty empties the field.</p>
           @for (f of itemFields; track f.field) {
-            <div class="field">
+            <div class="field pick">
               <label class="check"><input type="checkbox" [id]="'bulk-on-' + f.field" [checked]="!!on()[f.field]" (change)="toggle(f.field, $any($event.target).checked)" />{{ f.label }}</label>
               @if (on()[f.field]) {
                 <div class="value-control">
@@ -222,25 +227,23 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
                     }
                   }
                   @if (errors()[f.field]; as e) {
-                    <p class="field-error" [id]="'bulk-e-' + f.field">{{ e }}</p>
+                    <p appFieldError [id]="'bulk-e-' + f.field">{{ e }}</p>
                   }
                 </div>
               }
             </div>
           }
 
-          <div class="field">
-            <label for="bulk-class">Attributes of the class</label>
-            <select id="bulk-class" #cls (change)="chooseClass(cls.value)" aria-describedby="bulk-class-hint">
+          <div appField label="Attributes of the class" for="bulk-class" hint="An item of a class without the attribute is refused in the preview." hintId="bulk-class-hint">
+            <select id="bulk-class" appControl #cls (change)="chooseClass(cls.value)">
               <option value="" [selected]="!attrClass()">No attribute</option>
               @for (c of classChoices(); track c.code) {
                 <option [value]="c.code" [selected]="c.code === attrClass()">{{ c.label }}</option>
               }
             </select>
-            <p class="muted" id="bulk-class-hint">An item of a class without the attribute is refused in the preview.</p>
           </div>
           @for (d of defs(); track d.code) {
-            <div class="field">
+            <div class="field pick">
               <label class="check"><input type="checkbox" [id]="'bulk-on-a-' + d.code" [checked]="d.code in attrs()" (change)="toggleAttr(d.code, $any($event.target).checked)" />{{ d.label }}</label>
               @if (d.code in attrs()) {
                 <div class="value-control">
@@ -265,7 +268,7 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
                     }
                   }
                   @if (errors()[d.code]; as e) {
-                    <p class="field-error" [id]="'bulk-e-' + d.code">{{ e }}</p>
+                    <p appFieldError [id]="'bulk-e-' + d.code">{{ e }}</p>
                   }
                 </div>
               }
@@ -273,7 +276,7 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
           }
 
           @if (error(); as e) {
-            <p class="message error" role="alert">{{ e }}</p>
+            <p appMessage kind="error" role="alert">{{ e }}</p>
           }
           <p class="actions"><button type="submit" class="primary" [disabled]="busy()">Preview</button></p>
         </form>
@@ -283,14 +286,14 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
           <section aria-labelledby="bulk-preview">
             <h2 id="bulk-preview" tabindex="-1">What the change does</h2>
             @if (error(); as e) {
-              <p class="message error" role="alert">{{ e }}</p>
+              <p appMessage kind="error" role="alert">{{ e }}</p>
             }
             <p id="bulk-count">{{ p.changed_count === 0 ? 'No item changes.' : itemCount(p.changed_count) + ' will change.' }}</p>
             @if (p.unchanged_count > 0) {
-              <p class="muted" id="bulk-unchanged">{{ itemCount(p.unchanged_count) }} {{ p.unchanged_count === 1 ? 'has' : 'have' }} these values already.</p>
+              <p class="hint" id="bulk-unchanged">{{ itemCount(p.unchanged_count) }} {{ p.unchanged_count === 1 ? 'has' : 'have' }} these values already.</p>
             }
             @if (p.missing_count > 0) {
-              <p class="muted" id="bulk-missing">{{ itemCount(p.missing_count) }} of the list {{ p.missing_count === 1 ? 'is' : 'are' }} deleted, or not found.</p>
+              <p class="hint" id="bulk-missing">{{ itemCount(p.missing_count) }} of the list {{ p.missing_count === 1 ? 'is' : 'are' }} deleted, or not found.</p>
             }
             @if (p.fields.length > 0) {
               <ul class="compact" aria-label="Fields that change" id="bulk-fields">
@@ -311,11 +314,12 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
                 }
               </ul>
               @if (p.refused_count > p.refused.length) {
-                <p class="muted">And {{ p.refused_count - p.refused.length }} more.</p>
+                <p class="hint">And {{ p.refused_count - p.refused.length }} more.</p>
               }
             }
             @if (p.items.length > 0) {
-              <table id="bulk-items">
+              <div appTableScroll label="The changes">
+              <table appTable id="bulk-items">
                 <caption>The changes{{ p.changed_count > p.items.length ? ' of the first ' + p.items.length + ' items' : '' }}</caption>
                 <thead>
                   <tr><th scope="col">Item</th><th scope="col">Field</th><th scope="col">Now</th><th scope="col">New</th></tr>
@@ -325,7 +329,7 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
                     @for (c of x.changes; track c.field; let first = $first) {
                       <tr>
                         @if (first) {
-                          <th scope="rowgroup" [attr.rowspan]="x.changes.length"><a [routerLink]="['/cis', x.id]">{{ x.name }}</a></th>
+                          <th scope="rowgroup" [attr.rowspan]="x.changes.length"><a class="c-table__primary" [routerLink]="['/cis', x.id]">{{ x.name }}</a></th>
                         }
                         <td>{{ c.label }}</td>
                         <td>{{ valueText(c.field, c.from) }}</td>
@@ -335,6 +339,7 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
                   </tbody>
                 }
               </table>
+              </div>
             }
             <p class="actions">
               <button type="button" class="primary" [disabled]="p.changed_count === 0 || p.refused_count > 0" (click)="toConfirm()">Continue</button>
@@ -352,7 +357,7 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
               <p>{{ lock }}</p>
             }
             @if (error(); as e) {
-              <p class="message error" role="alert">{{ e }}</p>
+              <p appMessage kind="error" role="alert">{{ e }}</p>
             }
             <app-change-fields prefix="bulk" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" [reasonRequired]="true" [reasonError]="reasonError()" />
             <div class="actions">
@@ -363,7 +368,7 @@ const ITEM_FIELDS: { field: ItemField; label: string }[] = [
         }
       }
       @case ('done') {
-        <div class="message" role="status" id="bulk-done">
+        <div appMessage kind="success" role="status" id="bulk-done">
           <p>{{ itemCount(updated()) }} changed.</p>
         </div>
         <p><a routerLink="/search">Search</a></p>
@@ -391,6 +396,10 @@ export class BulkUpdate {
   protected readonly inputType = inputTypeFor;
 
   protected readonly step = signal<Step>('choose');
+  /** The words of the steps, in order. */
+  protected readonly stepWords = ['Items and fields', 'Preview', 'Change'];
+  /** The step the person is at, from 0; all three are done once the change is made. */
+  protected readonly stepIndex = computed(() => STEP_INDEX[this.step()]);
   /** The items chosen on the search page; null: the ids pasted here. */
   protected readonly chosen = signal<BulkTarget | null>(null);
   protected readonly pasted = signal('');

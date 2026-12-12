@@ -47,6 +47,7 @@ export type SortDirection = 'ascending' | 'descending';
       .c-table-scroll { overflow: visible; max-height: none; border: 0; }
       .c-table thead { display: table-header-group; }
       .c-table thead th { position: static; color: var(--text-strong); }
+      .c-table th, .c-table td { white-space: normal; overflow-wrap: break-word; }
       .c-table tr { break-inside: avoid; }
       .c-truncate { white-space: normal; max-width: none; }
     }

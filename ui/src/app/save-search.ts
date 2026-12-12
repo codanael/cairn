@@ -7,6 +7,7 @@ import { Auth } from './auth';
 import { Author } from './author';
 import { Rights } from './rights';
 import { SavedQueriesApi } from './saved-queries-api';
+import { Message } from './ui/message';
 
 export type Visibility = SavedQuery['visibility'];
 
@@ -22,10 +23,11 @@ export interface ShareOption {
 @Component({
   selector: 'app-share-fields',
   styles: `
-    fieldset { border: none; padding: 0; margin: 0 0 0.75rem; min-width: 0; }
-    legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
-    label.check { display: flex; gap: 0.4rem; align-items: center; font-weight: 400; }
-    select { margin-left: 1.6rem; }
+    fieldset { display: grid; gap: var(--space-1); border: none; padding: 0; margin: 0; min-width: 0; }
+    legend { font-weight: 600; padding: 0; margin-bottom: var(--space-1); color: var(--text-strong); }
+    label.check { display: flex; gap: var(--space-2); align-items: center; font-weight: 400; }
+    label.check input { min-width: 0; }
+    select { justify-self: start; margin-left: var(--space-6); }
   `,
   template: `
     <fieldset>
@@ -112,18 +114,21 @@ export function saveRefusal(e: unknown): string {
  */
 @Component({
   selector: 'app-save-search',
-  imports: [RouterLink, ShareFields],
+  imports: [Message, RouterLink, ShareFields],
   styles: `
-    .save { margin: 0.5rem 0; }
-    form { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; max-width: 36rem; }
-    form label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
+    /* On the line of the tools of the results (search.ts): the buttons on the line, a form or a message under it. */
+    .save { display: contents; }
+    .save > form, .save > p { flex: 1 0 100%; order: 1; min-width: 0; }
+    form { display: grid; gap: var(--space-4); max-width: var(--content-form); margin: var(--space-2) 0 0; padding: var(--space-4); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-md); }
+    form > label { display: grid; gap: var(--space-1); font-weight: 600; color: var(--text-strong); }
+    form > label > input, form > label > textarea { font-weight: 400; max-width: none; width: 100%; box-sizing: border-box; }
   `,
   template: `
     <div class="save">
       @if (replacing(); as code) {
         <button type="button" (click)="update(code)" [disabled]="saving()">Save the filter into the saved search</button>
         @if (updateError(); as e) {
-          <p class="message error" role="alert">{{ e }}</p>
+          <p appMessage kind="error" role="alert">{{ e }}</p>
         }
       }
       <button type="button" (click)="toggle()" [attr.aria-expanded]="open()" aria-controls="s-save">Save this search</button>
@@ -142,12 +147,12 @@ export function saveRefusal(e: unknown): string {
             <button type="submit" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
           </div>
           @if (error(); as e) {
-            <p class="message error" role="alert">{{ e }}</p>
+            <p appMessage kind="error" role="alert">{{ e }}</p>
           }
         </form>
       }
       @if (saved(); as s) {
-        <p class="message" role="status">Saved as <a [routerLink]="['/saved-searches', s.code]">{{ s.name }}</a>.</p>
+        <p appMessage kind="success" role="status">Saved as <a [routerLink]="['/saved-searches', s.code]">{{ s.name }}</a>.</p>
       }
     </div>
   `,

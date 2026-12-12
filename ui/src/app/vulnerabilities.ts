@@ -10,6 +10,17 @@ import { OrganizationChoice, organizationChoices } from './party';
 import { CvePatches } from './cve-patches';
 import { DecisionForm, DecisionHistory, decisionText } from './vuln-decisions';
 import { VulnTrend } from './vuln-trend';
+import { DetailLayout } from './ui/detail-layout';
+import { Facts } from './ui/facts';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pagination } from './ui/pagination';
+import { PrintLine } from './ui/print-line';
+import { Section } from './ui/section';
+import { Crit, Pill } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 import { DecisionFilter, ExposureStatus, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi } from './vulnerabilities-api';
 
 // The CVE pages (ADR 0043): the vulnerabilities of the items the user may read, ranked by business impact, with the
@@ -154,140 +165,146 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
  */
 @Component({
   selector: 'app-vulnerabilities',
-  imports: [DatePipe, RouterLink, VulnTrend],
+  imports: [DatePipe, RouterLink, Loading, Message, PageHeader, Pagination, Section, Table, TableScroll, TableToolbar, VulnTrend],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-vulns .filters { margin: 0 0 var(--space-2); }
+    .c-vulns__summary { display: block; max-width: 60ch; white-space: normal; font-weight: 400; }
+    .c-vulns__note { margin: var(--space-2) 0 0; }
+  `,
   template: `
-    <h1>Vulnerabilities</h1>
-    <p class="muted">On the items you may read. Known exploited first, then by the business criticality they reach, the EPSS score, the CVSS score and the number of items.</p>
-    <div class="filters" role="search" aria-label="Filter the vulnerabilities">
-      <label>
-        Search
-        <input type="search" #search [value]="q()" (input)="onSearch(search.value)" placeholder="CVE id or words" />
-      </label>
-      @if (orgChoices().length > 1 || organization()) {
+    <header appPageHeader heading="Vulnerabilities">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>On the items you may read. Known exploited first, then by the business criticality they reach, the EPSS score, the CVSS score and the number of items.</span>
+      </ng-container>
+    </header>
+    <div class="c-vulns">
+      <div class="filters" role="search" aria-label="Filter the vulnerabilities">
         <label>
-          Organization
-          <select #org (change)="go({ organization: org.value || null, sub: null })">
-            <option value="" [selected]="!organization()">All organizations</option>
-            @for (o of filterChoices(); track o.id) {
-              <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
+          Search
+          <input type="search" #search [value]="q()" (input)="onSearch(search.value)" placeholder="CVE id or words" />
+        </label>
+        @if (orgChoices().length > 1 || organization()) {
+          <label>
+            Organization
+            <select #org (change)="go({ organization: org.value || null, sub: null })">
+              <option value="" [selected]="!organization()">All organizations</option>
+              @for (o of filterChoices(); track o.id) {
+                <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
+              }
+            </select>
+          </label>
+          @if (organization()) {
+            <label class="check">
+              <input type="checkbox" #sub [checked]="withSubs()" (change)="go({ sub: sub.checked ? null : 'no' })" />
+              Include sub-organizations
+            </label>
+          }
+        }
+        <label>
+          Severity
+          <select #sev (change)="go({ severity: sev.value || null })">
+            <option value="" [selected]="!severity()">Any severity</option>
+            @for (s of severities; track s) {
+              <option [value]="s" [selected]="s === severity()">{{ word(s) }}</option>
             }
           </select>
         </label>
-        @if (organization()) {
-          <label class="check">
-            <input type="checkbox" #sub [checked]="withSubs()" (change)="go({ sub: sub.checked ? null : 'no' })" />
-            Include sub-organizations
-          </label>
-        }
-      }
-      <label>
-        Severity
-        <select #sev (change)="go({ severity: sev.value || null })">
-          <option value="" [selected]="!severity()">Any severity</option>
-          @for (s of severities; track s) {
-            <option [value]="s" [selected]="s === severity()">{{ word(s) }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        Reaches at least
-        <select #crit (change)="go({ criticality: crit.value || null })">
-          <option value="" [selected]="!criticality()">Any criticality</option>
-          @for (c of levels; track c) {
-            <option [value]="c" [selected]="c === criticality()">{{ word(c) }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        Show
-        <select #st (change)="go({ status: st.value === 'all' ? null : st.value })">
-          <option value="all" [selected]="status() === 'all'">All exposures</option>
-          <option value="affected" [selected]="status() === 'affected'">Affected versions only</option>
-          <option value="to_check" [selected]="status() === 'to_check'">Versions to check only</option>
-          <option value="exact" [selected]="status() === 'exact'">Without less exact matches (CPE)</option>
-        </select>
-      </label>
-      <label>
-        Decisions
-        <select #dc (change)="go({ decision: dc.value === 'open' ? null : dc.value })">
-          <option value="open" [selected]="decision() === 'open'">Without not affected and false positives</option>
-          <option value="dismissed" [selected]="decision() === 'dismissed'">Only not affected and false positives</option>
-          <option value="all" [selected]="decision() === 'all'">All</option>
-        </select>
-      </label>
-      <label class="check">
-        <input type="checkbox" #kev [checked]="kevOnly()" (change)="go({ kev: kev.checked ? 'yes' : null })" />
-        Known exploited only
-      </label>
-    </div>
-    @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
-    } @else if (page(); as p) {
-      <p class="count" aria-live="polite">
-        @if (p.total === 0) {
-          No vulnerability matches on the items you may read.
-        } @else {
-          Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}, on {{ p.items_exposed }} item{{ p.items_exposed === 1 ? '' : 's' }}
-        }
-      </p>
-      @if (p.items.length > 0) {
-        <table id="vulnerability-list">
-          <caption class="visually-hidden">Vulnerabilities, most urgent first</caption>
-          <thead>
-            <tr>
-              <th scope="col">Vulnerability</th>
-              <th scope="col">Why it is here</th>
-              <th scope="col">Severity</th>
-              <th scope="col">EPSS</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (v of p.items; track v.code) {
-              <tr>
-                <th scope="row">
-                  <a [routerLink]="['/vulnerabilities', v.code]" [queryParams]="orgParams()">{{ v.code }}</a>
-                  @if (v.summary) {
-                    <br /><span class="muted">{{ v.summary }}</span>
-                  }
-                </th>
-                <td>{{ why(v) }}</td>
-                <td>{{ score(v) }}</td>
-                <td>{{ epss(v.epss_score) }}</td>
-              </tr>
+        <label>
+          Reaches at least
+          <select #crit (change)="go({ criticality: crit.value || null })">
+            <option value="" [selected]="!criticality()">Any criticality</option>
+            @for (c of levels; track c) {
+              <option [value]="c" [selected]="c === criticality()">{{ word(c) }}</option>
             }
-          </tbody>
-        </table>
+          </select>
+        </label>
+        <label>
+          Show
+          <select #st (change)="go({ status: st.value === 'all' ? null : st.value })">
+            <option value="all" [selected]="status() === 'all'">All exposures</option>
+            <option value="affected" [selected]="status() === 'affected'">Affected versions only</option>
+            <option value="to_check" [selected]="status() === 'to_check'">Versions to check only</option>
+            <option value="exact" [selected]="status() === 'exact'">Without less exact matches (CPE)</option>
+          </select>
+        </label>
+        <label>
+          Decisions
+          <select #dc (change)="go({ decision: dc.value === 'open' ? null : dc.value })">
+            <option value="open" [selected]="decision() === 'open'">Without not affected and false positives</option>
+            <option value="dismissed" [selected]="decision() === 'dismissed'">Only not affected and false positives</option>
+            <option value="all" [selected]="decision() === 'all'">All</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" #kev [checked]="kevOnly()" (change)="go({ kev: kev.checked ? 'yes' : null })" />
+          Known exploited only
+        </label>
+      </div>
+      @if (error(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
+      } @else if (page(); as p) {
+        <div appTableToolbar [density]="p.items.length > 0">
+          <p class="c-table-toolbar__count" aria-live="polite">
+            @if (p.total === 0) {
+              No vulnerability matches on the items you may read.
+            } @else {
+              Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}, on {{ p.items_exposed }} item{{ p.items_exposed === 1 ? '' : 's' }}
+            }
+          </p>
+        </div>
+        @if (p.items.length > 0) {
+          <div appTableScroll label="Ranked vulnerabilities" [top]="p.offset">
+            <table appTable id="vulnerability-list">
+              <caption class="visually-hidden">Vulnerabilities, most urgent first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Vulnerability</th>
+                  <th scope="col">Why it is here</th>
+                  <th scope="col">Severity</th>
+                  <th scope="col" class="is-num">EPSS</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (v of p.items; track v.code) {
+                  <tr>
+                    <th scope="row" class="is-wrap">
+                      <a class="u-mono" [routerLink]="['/vulnerabilities', v.code]" [queryParams]="orgParams()">{{ v.code }}</a>
+                      @if (v.summary) {
+                        <span class="muted c-vulns__summary">{{ v.summary }}</span>
+                      }
+                    </th>
+                    <td class="is-wrap">{{ why(v) }}</td>
+                    <td>{{ score(v) }}</td>
+                    <td class="is-num">{{ epss(v.epss_score) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        <nav appPagination [offset]="p.offset" [limit]="p.limit" [shown]="p.items.length" [total]="p.total"></nav>
+        <p class="muted c-vulns__note">
+          {{ feeds(p.feeds) }}.
+          @if (p.reach_computed_at) {
+            What each item reaches was computed on {{ p.reach_computed_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC.
+          }
+        </p>
+      } @else {
+        <p appLoading>Loading…</p>
       }
-      <nav class="paging" aria-label="Pages">
-        @if (p.offset > 0) {
-          <a [routerLink]="[]" [queryParams]="{ offset: previous(p) || null }" queryParamsHandling="merge" rel="prev">Previous</a>
-        } @else {
-          <span class="disabled">Previous</span>
-        }
-        @if (p.offset + p.items.length < p.total) {
-          <a [routerLink]="[]" [queryParams]="{ offset: p.offset + p.limit }" queryParamsHandling="merge" rel="next">Next</a>
-        } @else {
-          <span class="disabled">Next</span>
-        }
-      </nav>
-      <p class="muted">
-        {{ feeds(p.feeds) }}.
-        @if (p.reach_computed_at) {
-          What each item reaches was computed on {{ p.reach_computed_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC.
-        }
-      </p>
-    } @else {
-      <p class="message" role="status">Loading…</p>
-    }
-    <h2>Open exposures over time</h2>
-    <p class="muted">Pairs of item and vulnerability open at the end of each day (UTC), for the organization chosen above. Not affected and false positives are not counted.</p>
-    @if (trendError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
-    } @else if (trend(); as t) {
-      <app-vuln-trend [days]="t.days" />
-    } @else {
-      <p class="message" role="status">Loading…</p>
-    }
+    </div>
+    <section appSection id="trend">
+      <h2>Open exposures over time</h2>
+      <p class="muted">Pairs of item and vulnerability open at the end of each day (UTC), for the organization chosen above. Not affected and false positives are not counted.</p>
+      @if (trendError(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
+      } @else if (trend(); as t) {
+        <app-vuln-trend [days]="t.days" />
+      } @else {
+        <p appLoading>Loading…</p>
+      }
+    </section>
   `,
 })
 export class Vulnerabilities {
@@ -352,10 +369,6 @@ export class Vulnerabilities {
     });
   }
 
-  protected previous(p: VulnerabilityPage): number {
-    return Math.max(0, p.offset - p.limit);
-  }
-
   protected onSearch(value: string): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.go({ q: value.trim() || null }), 250);
@@ -418,227 +431,296 @@ export class Vulnerabilities {
  */
 @Component({
   selector: 'app-cve-detail',
-  imports: [DatePipe, RouterLink, DecisionForm, DecisionHistory, CvePatches],
+  imports: [DatePipe, RouterLink, Crit, DetailLayout, Facts, Loading, Message, PageHeader, Pill, PrintLine, Section, Table, TableScroll, DecisionForm, DecisionHistory, CvePatches],
+  host: { class: 'c-page--detail' },
+  styles: `
+    .c-cve__summary { margin: 0 0 var(--space-2); max-width: 80ch; }
+    .c-cve__filter { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-2); }
+    .c-cve__why { margin: 0 0 var(--space-6); font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text-strong); }
+    .c-cve__owners { margin: 0; padding: 0; list-style: none; }
+    .c-cve__show { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
+    .c-cve__more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-2) 0; }
+    .c-cve .c-table td.c-cve__versions { white-space: normal; min-width: 20ch; }
+    .c-cve .c-table td.c-cve__wrap { white-space: normal; min-width: 12ch; }
+    .c-cve__choose input { min-width: 0; }
+    .c-cve > .c-detail + .c-section { margin-top: var(--space-8); }
+    @media print {
+      .c-cve__choose, .c-cve__show, .c-cve__more, .c-cve__filter a { display: none !important; }
+      .c-cve__why { margin-bottom: var(--space-4); }
+      .c-cve > .c-detail + .c-section { margin-top: var(--space-6); }
+    }
+  `,
   template: `
-    <p><a routerLink="/vulnerabilities" [queryParams]="backParams()">← All vulnerabilities</a></p>
+    <p appPrintLine></p>
+    <p class="c-back"><a routerLink="/vulnerabilities" [queryParams]="backParams()">← All vulnerabilities</a></p>
     @if (error(); as message) {
-      <h1>{{ code() }}</h1>
-      <p class="message error" role="alert">{{ message }}</p>
+      <header appPageHeader [heading]="code()"></header>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (detail(); as d) {
-      <h1>{{ d.code }}</h1>
-      @if (d.summary) {
-        <p>{{ d.summary }}</p>
-      }
-      @if (filter().organization) {
-        <p class="actions" id="organization-filter">
-          <span>Only the items of the organization you chose.</span>
-          <a [routerLink]="[]" [queryParams]="{ organization: null, sub: null }" queryParamsHandling="merge">Show every organization</a>
-        </p>
-      }
-      <p id="vulnerability-why">{{ why(d) }}</p>
-      <dl class="facts">
-        <dt>Severity</dt>
-        <dd>{{ score(d) }}</dd>
-        @if (d.cvss_vector) {
-          <dt>CVSS vector</dt>
-          <dd>{{ d.cvss_vector }}</dd>
-        }
-        <dt>Known exploited</dt>
-        <dd>
-          @if (d.kev_added) {
-            Since {{ d.kev_added }}{{ d.kev_due ? ', fix due ' + d.kev_due : '' }}{{ d.kev_ransomware ? ', used by ransomware' : '' }}
-          } @else {
-            Not in the CISA list
+      <header appPageHeader [heading]="d.code">
+        <ng-container ngProjectAs="[pageMeta]">
+          @if (d.exposed_items > 0) {
+            <span appPill>{{ d.exposed_items === 1 ? '1 item affected' : d.exposed_items + ' items affected' }}</span>
           }
-        </dd>
-        <dt>EPSS</dt>
-        <dd>{{ d.epss_score === null ? 'Not known' : epss(d.epss_score) + (d.epss_as_of ? ' on ' + d.epss_as_of : '') }}</dd>
-        @if (d.published) {
-          <dt>Published</dt>
-          <dd>{{ d.published | date: 'yyyy-MM-dd' : 'UTC' }}</dd>
+          <span>Severity: {{ score(d) }}</span>
+          @if (d.kev_added) {
+            <span>Known exploited</span>
+          }
+        </ng-container>
+        <ng-container ngProjectAs="[pageActions]">
+          <button type="button" id="print-cve" (click)="print()">Print</button>
+        </ng-container>
+      </header>
+      <div class="c-cve">
+        @if (d.summary) {
+          <p class="c-cve__summary">{{ d.summary }}</p>
         }
-        @if (d.aliases.length > 0) {
-          <dt>Also known as</dt>
-          <dd>{{ d.aliases.join(', ') }}</dd>
-        }
-        @if (d.withdrawn) {
-          <dt>Withdrawn</dt>
-          <dd>The feeds took it back.</dd>
-        }
-      </dl>
-
-      <h2>Business services at risk</h2>
-      @if (d.services.length === 0) {
-        <p class="muted">No business service you may read depends on the exposed items.</p>
-      } @else {
-        <table id="services-at-risk">
-          <caption class="visually-hidden">Business services that the failure of the exposed items impacts</caption>
-          <thead>
-            <tr>
-              <th scope="col">Business service</th>
-              <th scope="col">Criticality</th>
-              <th scope="col">Organization</th>
-              <th scope="col">Steps from an exposed item</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (s of d.services; track s.id) {
-              <tr>
-                <th scope="row"><a [routerLink]="['/cis', s.id]">{{ s.name }}</a></th>
-                <td>{{ word(s.criticality) }}</td>
-                <td>{{ s.organization_name ?? '—' }}</td>
-                <td>{{ s.depth === 0 ? 'Exposed itself' : s.depth }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-        @if (d.services_total > d.services.length) {
-          <p class="muted">{{ d.services.length }} of {{ d.services_total }} business services, the most critical first.</p>
-        }
-      }
-      @if (d.hidden > 0) {
-        <p class="muted" id="hidden-items">
-          {{ d.hidden }} other impacted item{{ d.hidden === 1 ? ' belongs' : 's belong' }} to organizations you may not read. They are not counted in the criticality.
-        </p>
-      }
-
-      <h2>Exposed items</h2>
-      <form class="inline" aria-label="Which exposed items" (submit)="$event.preventDefault()">
-        <label for="exposed-decision">Show</label>
-        <select id="exposed-decision" #ed (change)="setDecision(ed.value)">
-          <option value="open" [selected]="decision() === 'open'">Without not affected and false positives</option>
-          <option value="dismissed" [selected]="decision() === 'dismissed'">Only not affected and false positives</option>
-          <option value="all" [selected]="decision() === 'all'">All</option>
-        </select>
-      </form>
-      @if (decision() === 'open' && dismissed(d.dismissed); as text) {
-        <p class="muted" id="dismissed-items">{{ text }}</p>
-      }
-      @if (exposedError(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
-      } @else if (items().length === 0) {
-        <p class="muted">No item you may read has this vulnerability.</p>
-      } @else {
-        <table id="exposed-items">
-          <caption class="visually-hidden">Items that have {{ d.code }}, highest business reach first</caption>
-          <thead>
-            <tr>
-              @if (anyDecidable()) {
-                <th scope="col"><span class="visually-hidden">Choose</span></th>
-              }
-              <th scope="col">Item</th>
-              <th scope="col">Class</th>
-              <th scope="col">Organization</th>
-              <th scope="col">Owner</th>
-              <th scope="col">Versions</th>
-              <th scope="col">Reaches</th>
-              <th scope="col">Since</th>
-              @if (anyDecision()) {
-                <th scope="col">Decision</th>
-              }
-            </tr>
-          </thead>
-          <tbody>
-            @for (e of items(); track e.id) {
-              <tr>
-                @if (anyDecidable()) {
-                  <td>
-                    @if (e.may_decide) {
-                      <input
-                        type="checkbox"
-                        [attr.aria-label]="'Choose ' + e.ci.name"
-                        [checked]="chosen().has(e.ci.id)"
-                        (change)="choose(e.ci.id, $any($event.target).checked)"
-                      />
-                    }
-                  </td>
-                }
-                <th scope="row"><a [routerLink]="['/cis', e.ci.id]">{{ e.ci.name }}</a></th>
-                <td>{{ e.ci.class_label }}</td>
-                <td>{{ e.ci.organization_name ?? '—' }}</td>
-                <td>{{ contact(e) }}</td>
-                <td>
-                  @for (line of versions(e); track $index) {
-                    <div>{{ line }}</div>
-                  }
-                </td>
-                <td>{{ reachOf(e) }}</td>
-                <td>{{ e.opened_at | date: 'yyyy-MM-dd' : 'UTC' }}</td>
-                @if (anyDecision()) {
-                  <td>
-                    {{ decisionOf(e) }}
-                    @if (e.decision) {
-                      <br /><span class="muted">by {{ e.decision.decided_by }}</span>
-                    }
-                  </td>
-                }
-              </tr>
-            }
-          </tbody>
-        </table>
-        @if (items().length < exposedTotal()) {
-          <p class="actions">
-            <button type="button" [disabled]="busy()" (click)="more()">Show more items</button>
-            <span class="muted">{{ items().length }} of {{ exposedTotal() }}</span>
+        @if (filter().organization) {
+          <p class="c-cve__filter" id="organization-filter">
+            <span>Only the items of the organization you chose.</span>
+            <a [routerLink]="[]" [queryParams]="{ organization: null, sub: null }" queryParamsHandling="merge">Show every organization</a>
           </p>
         }
-        @if (chosen().size > 0) {
-          <app-decision-form
-            prefix="cve-decide"
-            [code]="d.code"
-            [ciIds]="chosenIds()"
-            (decided)="onDecided($event)"
-            (cancelled)="chosen.set(emptySet())"
-          />
-        }
-      }
-      @if (decidedText(); as message) {
-        <p class="message" role="status">{{ message }}</p>
-      }
+        <p id="vulnerability-why" class="c-cve__why">{{ why(d) }}</p>
+        <div appDetailLayout>
+          <aside class="c-detail__side" aria-label="Key facts">
+            <dl appFacts [stack]="true">
+              <dt>Severity</dt>
+              <dd>{{ score(d) }}</dd>
+              @if (d.cvss_vector) {
+                <dt>CVSS vector</dt>
+                <dd class="u-mono">{{ d.cvss_vector }}</dd>
+              }
+              <dt>Known exploited</dt>
+              <dd>
+                @if (d.kev_added) {
+                  Since {{ d.kev_added }}{{ d.kev_due ? ', fix due ' + d.kev_due : '' }}{{ d.kev_ransomware ? ', used by ransomware' : '' }}
+                } @else {
+                  Not in the CISA list
+                }
+              </dd>
+              <dt>EPSS</dt>
+              <dd>{{ d.epss_score === null ? 'Not known' : epss(d.epss_score) + (d.epss_as_of ? ' on ' + d.epss_as_of : '') }}</dd>
+              @if (d.published) {
+                <dt>Published</dt>
+                <dd>{{ d.published | date: 'yyyy-MM-dd' : 'UTC' }}</dd>
+              }
+              @if (d.aliases.length > 0) {
+                <dt>Also known as</dt>
+                <dd class="u-mono">{{ d.aliases.join(', ') }}</dd>
+              }
+              @if (d.withdrawn) {
+                <dt>Withdrawn</dt>
+                <dd>The feeds took it back.</dd>
+              }
+              <dt>Owners of the exposed items</dt>
+              <dd id="exposed-owners">
+                @if (owners().length === 0) {
+                  <span class="c-facts__empty">None named</span>
+                } @else {
+                  <ul class="c-cve__owners">
+                    @for (o of owners(); track o) {
+                      <li>{{ o }}</li>
+                    }
+                  </ul>
+                }
+              </dd>
+            </dl>
+          </aside>
+          <div class="c-detail__main">
+            <section appSection id="at-risk">
+              <h2>Business services at risk</h2>
+              @if (d.services.length === 0) {
+                <p class="muted">No business service you may read depends on the exposed items.</p>
+              } @else {
+                <div appTableScroll label="Business services at risk">
+                  <table appTable id="services-at-risk">
+                    <caption class="visually-hidden">Business services that the failure of the exposed items impacts</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Business service</th>
+                        <th scope="col">Criticality</th>
+                        <th scope="col">Organization</th>
+                        <th scope="col" class="is-num">Steps from an exposed item</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (s of d.services; track s.id) {
+                        <tr>
+                          <th scope="row"><a [routerLink]="['/cis', s.id]">{{ s.name }}</a></th>
+                          <td><span [appCrit]="s.criticality"></span></td>
+                          <td>{{ s.organization_name ?? '—' }}</td>
+                          <td class="is-num">{{ s.depth === 0 ? 'Exposed itself' : s.depth }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                @if (d.services_total > d.services.length) {
+                  <p class="muted">{{ d.services.length }} of {{ d.services_total }} business services, the most critical first.</p>
+                }
+              }
+              @if (d.hidden > 0) {
+                <p class="muted" id="hidden-items">
+                  {{ d.hidden }} other impacted item{{ d.hidden === 1 ? ' belongs' : 's belong' }} to organizations you may not read. They are not counted in the criticality.
+                </p>
+              }
+            </section>
+          </div>
+        </div>
 
-      <app-cve-patches [code]="d.code" [filter]="filter()" />
-
-      <h2>Decisions</h2>
-      <app-decision-history [code]="d.code" [version]="historyVersion()" (revoked)="reload()" />
-
-      <h2>What the feeds say</h2>
-      @if (d.statements.length === 0) {
-        <p class="muted">No feed names a package for it.</p>
-      } @else {
-        <table id="feed-statements">
-          <caption class="visually-hidden">What each feed says this vulnerability affects</caption>
-          <thead>
-            <tr>
-              <th scope="col">Feed</th>
-              <th scope="col">Package</th>
-              <th scope="col">Versions</th>
-              <th scope="col">Data of</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (s of d.statements; track $index) {
-              <tr>
-                <td>{{ s.feed_label ?? s.feed }}<br /><span class="muted">{{ s.doc_key }}</span></td>
-                <td>{{ statementPackage(s) }}</td>
-                <td>{{ statementVersions(s) }}</td>
-                <td>{{ s.data_date ? s.data_date.slice(0, 10) : 'Not known' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      }
-      <p class="muted">{{ feeds(d.feeds) }}.</p>
-      @if (d.links.length > 0) {
-        <h2>References</h2>
-        <ul>
-          @for (l of d.links; track $index) {
-            <li><a [href]="l.url" rel="noopener noreferrer" target="_blank">{{ l.url }}</a></li>
+        <section appSection id="exposed">
+          <h2>Exposed items</h2>
+          <form class="c-cve__show" aria-label="Which exposed items" (submit)="$event.preventDefault()">
+            <label for="exposed-decision">Show</label>
+            <select id="exposed-decision" #ed (change)="setDecision(ed.value)">
+              <option value="open" [selected]="decision() === 'open'">Without not affected and false positives</option>
+              <option value="dismissed" [selected]="decision() === 'dismissed'">Only not affected and false positives</option>
+              <option value="all" [selected]="decision() === 'all'">All</option>
+            </select>
+          </form>
+          @if (decision() === 'open' && dismissed(d.dismissed); as text) {
+            <p class="muted" id="dismissed-items">{{ text }}</p>
           }
-        </ul>
-      }
+          @if (exposedError(); as message) {
+            <p appMessage kind="error" role="alert">{{ message }}</p>
+          } @else if (items().length === 0) {
+            <p class="muted">No item you may read has this vulnerability.</p>
+          } @else {
+            <div appTableScroll label="Exposed items">
+              <table appTable id="exposed-items">
+                <caption class="visually-hidden">Items that have {{ d.code }}, highest business reach first</caption>
+                <thead>
+                  <tr>
+                    @if (anyDecidable()) {
+                      <th scope="col" class="c-cve__choose"><span class="visually-hidden">Choose</span></th>
+                    }
+                    <th scope="col">Item</th>
+                    <th scope="col">Class</th>
+                    <th scope="col">Organization</th>
+                    <th scope="col">Owner</th>
+                    <th scope="col">Versions</th>
+                    <th scope="col">Reaches</th>
+                    <th scope="col">Since</th>
+                    @if (anyDecision()) {
+                      <th scope="col">Decision</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (e of items(); track e.id) {
+                    <tr>
+                      @if (anyDecidable()) {
+                        <td class="c-cve__choose">
+                          @if (e.may_decide) {
+                            <input
+                              type="checkbox"
+                              [attr.aria-label]="'Choose ' + e.ci.name"
+                              [checked]="chosen().has(e.ci.id)"
+                              (change)="choose(e.ci.id, $any($event.target).checked)"
+                            />
+                          }
+                        </td>
+                      }
+                      <th scope="row"><a [routerLink]="['/cis', e.ci.id]">{{ e.ci.name }}</a></th>
+                      <td>{{ e.ci.class_label }}</td>
+                      <td class="c-cve__wrap">{{ e.ci.organization_name ?? '—' }}</td>
+                      <td class="c-cve__wrap">{{ contact(e) }}</td>
+                      <td class="c-cve__versions">
+                        @for (line of versions(e); track $index) {
+                          <div>{{ line }}</div>
+                        }
+                      </td>
+                      <td class="c-cve__wrap">{{ reachOf(e) }}</td>
+                      <td>{{ e.opened_at | date: 'yyyy-MM-dd' : 'UTC' }}</td>
+                      @if (anyDecision()) {
+                        <td>
+                          {{ decisionOf(e) }}
+                          @if (e.decision) {
+                            <br /><span class="muted">by {{ e.decision.decided_by }}</span>
+                          }
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (items().length < exposedTotal()) {
+              <p class="c-cve__more">
+                <button type="button" [disabled]="busy()" (click)="more()">Show more items</button>
+                <span class="muted">{{ items().length }} of {{ exposedTotal() }}</span>
+              </p>
+            }
+            @if (chosen().size > 0) {
+              <app-decision-form
+                prefix="cve-decide"
+                [code]="d.code"
+                [ciIds]="chosenIds()"
+                (decided)="onDecided($event)"
+                (cancelled)="chosen.set(emptySet())"
+              />
+            }
+          }
+          @if (decidedText(); as message) {
+            <p appMessage kind="success" role="status">{{ message }}</p>
+          }
+        </section>
+
+        <section appSection id="patches">
+          <app-cve-patches [code]="d.code" [filter]="filter()" />
+        </section>
+
+        <section appSection id="decisions">
+          <h2>Decisions</h2>
+          <app-decision-history [code]="d.code" [version]="historyVersion()" (revoked)="reload()" />
+        </section>
+
+        <section appSection id="feeds">
+          <h2>What the feeds say</h2>
+          @if (d.statements.length === 0) {
+            <p class="muted">No feed names a package for it.</p>
+          } @else {
+            <div appTableScroll label="What the feeds say">
+              <table appTable id="feed-statements">
+                <caption class="visually-hidden">What each feed says this vulnerability affects</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Feed</th>
+                    <th scope="col">Package</th>
+                    <th scope="col">Versions</th>
+                    <th scope="col">Data of</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of d.statements; track $index) {
+                    <tr>
+                      <td>{{ s.feed_label ?? s.feed }}<br /><span class="muted u-mono">{{ s.doc_key }}</span></td>
+                      <td class="is-wrap">{{ statementPackage(s) }}</td>
+                      <td class="is-wrap">{{ statementVersions(s) }}</td>
+                      <td>{{ s.data_date ? s.data_date.slice(0, 10) : 'Not known' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          <p class="muted">{{ feeds(d.feeds) }}.</p>
+        </section>
+        @if (d.links.length > 0) {
+          <section appSection id="references">
+            <h2>References</h2>
+            <ul>
+              @for (l of d.links; track $index) {
+                <li><a [href]="l.url" rel="noopener noreferrer" target="_blank">{{ l.url }}</a></li>
+              }
+            </ul>
+          </section>
+        }
+      </div>
     } @else {
-      <h1>{{ code() }}</h1>
-      <p class="message" role="status">Loading…</p>
+      <header appPageHeader [heading]="code()"></header>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -704,6 +786,13 @@ export class CveDetail {
     ]
       .filter((s) => s)
       .join(' ');
+  }
+
+  /** The owners of the exposed items listed, each once, in the order of the list (highest reach first). */
+  protected readonly owners = computed(() => [...new Set(this.items().map(contactText).filter((o) => o))]);
+
+  protected print(): void {
+    window.print();
   }
 
   protected reachOf(e: ExposedItem): string {

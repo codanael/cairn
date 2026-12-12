@@ -4,6 +4,12 @@ import { ImportResult, ImportRow } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Steps } from './ui/steps';
+import { Table, TableScroll } from './ui/table';
 
 type Kind = 'cis' | 'relationships';
 
@@ -18,84 +24,94 @@ const ACTIONS: Record<ImportRow['action'], string> = {
 /** Check a CSV file of items or relationships, then import it. */
 @Component({
   selector: 'app-csv-import',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Form, FormActions, Message, PageHeader, Steps, Table, TableScroll],
+  host: { class: 'c-page--form' },
+  styles: `
+    .c-import__columns { margin: 0; color: var(--text-muted); }
+  `,
   template: `
-    <p><a routerLink="/">← All configuration items</a></p>
-    <h1>Import from a CSV file</h1>
-    <p class="muted">
-      Columns named differently, or a file from another tool? <a routerLink="/import/file">Import with a column mapping</a>: you
-      choose the field of each column and can import all or nothing.
-    </p>
+    <p class="c-back"><a routerLink="/">← All configuration items</a></p>
+    <header appPageHeader heading="Import from a CSV file">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>
+          Columns named differently, or a file from another tool? <a routerLink="/import/file">Import with a column mapping</a>: you choose the field of
+          each column and can import all or nothing.
+        </span>
+      </ng-container>
+    </header>
+    <ol appSteps [steps]="steps" [current]="step()"></ol>
 
-    <form class="edit" (submit)="run($event)" novalidate>
-      <fieldset class="choices">
+    <form appForm (submit)="run($event)" novalidate>
+      <fieldset class="choices c-choices">
         <legend class="label">The file holds</legend>
-        <label><input type="radio" name="kind" value="cis" [checked]="kind() === 'cis'" (change)="setKind('cis')" /> Configuration items</label>
-        <label>
+        <label class="c-check"><input type="radio" name="kind" value="cis" [checked]="kind() === 'cis'" (change)="setKind('cis')" /> Configuration items</label>
+        <label class="c-check">
           <input type="radio" name="kind" value="relationships" [checked]="kind() === 'relationships'" (change)="setKind('relationships')" />
           Relationships
         </label>
       </fieldset>
       @if (kind() === 'cis') {
-        <p class="muted" id="columns">
+        <p class="c-import__columns" id="columns">
           Columns: <code>class</code>, <code>name</code>, <code>lifecycle</code> (optional), <code>criticality</code> (optional:
           critical, high, medium or low), then one column per attribute, for example
           <code>fqdn</code> or <code>cpu_count</code>. A row changes the item of that class with that name, or creates it. An empty cell
           changes nothing.
         </p>
       } @else {
-        <p class="muted" id="columns">
+        <p class="c-import__columns" id="columns">
           Columns: <code>source_class</code>, <code>source_name</code>, <code>rel_type</code>, <code>target_class</code>,
           <code>target_name</code>, then one column per attribute of the relationship type, for example <code>port</code>.
           For example: <code>application_instance, billing-prod, runs_on, host, web01</code>. A relationship that exists
           already gets the values of its row; an empty cell changes nothing.
         </p>
       }
-      <div class="field">
-        <label for="i-file">File</label>
+      <div class="field c-field">
+        <label class="c-field__label" for="i-file">File</label>
         <input id="i-file" type="file" accept=".csv,text/csv" aria-describedby="columns" #file (change)="choose(file.files)" />
       </div>
 
       @if (failure(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       }
 
       @if (result(); as r) {
         <h2 tabindex="-1" id="i-result">{{ r.applied ? 'Imported' : 'Check' }}</h2>
         <p role="status">{{ summary() }}</p>
         @if (r.rows.length > 0) {
-          <table>
-            <caption class="visually-hidden">
-              Rows of the file
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Line</th>
-                <th scope="col">Item</th>
-                <th scope="col">Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of shown(); track row.line) {
+          <div appTableScroll label="Rows of the file">
+            <table appTable>
+              <caption class="visually-hidden">
+                Rows of the file
+              </caption>
+              <thead>
                 <tr>
-                  <td>{{ row.line }}</td>
-                  <td>
-                    @if (row.id && kind() === 'cis' && r.applied) {
-                      <a [routerLink]="['/cis', row.id]">{{ row.item }}</a>
-                    } @else {
-                      {{ row.item }}
-                    }
-                  </td>
-                  <td>
-                    <span [class.field-error]="row.action === 'error'">{{ action(row) }}</span>
-                    @for (m of row.messages; track $index) {
-                      <div class="field-error">{{ m }}</div>
-                    }
-                  </td>
+                  <th scope="col" class="is-num">Line</th>
+                  <th scope="col">Item</th>
+                  <th scope="col">Result</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (row of shown(); track row.line) {
+                  <tr>
+                    <td class="is-num">{{ row.line }}</td>
+                    <td>
+                      @if (row.id && kind() === 'cis' && r.applied) {
+                        <a [routerLink]="['/cis', row.id]">{{ row.item }}</a>
+                      } @else {
+                        {{ row.item }}
+                      }
+                    </td>
+                    <td class="is-wrap">
+                      <span [class.field-error]="row.action === 'error'">{{ action(row) }}</span>
+                      @for (m of row.messages; track $index) {
+                        <div class="field-error">{{ m }}</div>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
           @if (hidden() > 0) {
             <p class="muted">{{ hidden() }} more rows are not shown.</p>
           }
@@ -103,13 +119,12 @@ const ACTIONS: Record<ImportRow['action'], string> = {
       }
 
       @if (!result()?.applied) {
-        <h2>About this change</h2>
-        <app-change-fields prefix="i" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-        <div class="actions">
+        <app-change-fields prefix="i" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <div appFormActions [sticky]="true">
           @if (ready()) {
             <button type="submit" class="primary" [disabled]="busy()">Import {{ changes() }} {{ changes() === 1 ? 'row' : 'rows' }}</button>
           } @else {
-            <button type="submit" [disabled]="busy()">Check the file</button>
+            <button type="submit" class="primary" [disabled]="busy()">Check the file</button>
           }
         </div>
       }
@@ -117,6 +132,7 @@ const ACTIONS: Record<ImportRow['action'], string> = {
   `,
 })
 export class CsvImport {
+  protected readonly steps = ['Choose the file', 'Check the file', 'Import the rows'];
   private readonly api = inject(ApiService);
   private readonly writer = inject(Author);
 
@@ -134,6 +150,8 @@ export class CsvImport {
     const r = this.result();
     return r !== null && !r.applied && r.errors === 0 && this.changes() > 0;
   });
+  /** The step the person is at: the file, its check, its import; all done once imported. */
+  protected readonly step = computed(() => (this.result()?.applied ? 3 : this.ready() ? 2 : this.file() ? 1 : 0));
   protected readonly changes = computed(() => {
     const r = this.result();
     return r ? r.created + r.updated : 0;

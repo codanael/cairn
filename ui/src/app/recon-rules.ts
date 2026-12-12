@@ -12,6 +12,14 @@ import { classOptions, errorText } from './format';
 import { organizationOptions } from './party';
 import { ReconApi } from './recon-api';
 import { mayChangeSources } from './sources-access';
+import { Field, FieldControl } from './ui/field';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Table, TableScroll } from './ui/table';
 
 // The pages of reconciliation rules (ADR 0029): the mapping and owner rules of a source, the identification rules,
 // and the records that wait for a person. One download for the three, loaded on first use (ADR 0023).
@@ -155,236 +163,253 @@ function failure(e: unknown, what: string): string {
 /** The mapping and the owner rules of one source (`/sources/:code/mapping`). Administrators change them. */
 @Component({
   selector: 'app-source-mapping',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
+  host: { class: 'c-page--list c-recon' },
+  styles: `
+    .c-recon .c-table :is(input:not([type='checkbox']), select) { width: 100%; min-width: 9rem; box-sizing: border-box; }
+    .c-recon__note { max-width: 80ch; }
+    .c-recon__form { display: grid; gap: var(--space-4); max-width: none; }
+    .c-recon__form > app-change-fields { max-width: var(--content-form); }
+    .c-recon__form > p { margin: 0; }
+  `,
   template: `
-    <p><a [routerLink]="['/sources', code()]">← Back to the source</a></p>
-    <h1>Mapping of {{ source()?.label ?? code() }}</h1>
+    <p class="c-back"><a [routerLink]="['/sources', code()]">← Back to the source</a></p>
+    <header appPageHeader [heading]="'Mapping of ' + (source()?.label ?? code())"></header>
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      <h2>Fields</h2>
-      @if (rows().length === 0) {
-        <p class="muted">
-          No mapping: the records of this source use Cairn's field names (class, name, attrs, identifiers) and create no items. To let them
-          create items, add a row with the field of the item <code>identity</code> and check Creates items.
-        </p>
-      }
-      @if (admin()) {
-        <form (submit)="saveMapping($event)" novalidate aria-label="Mapping">
-          @if (mappingError(); as m) {
-            <p class="message error" role="alert">{{ m }}</p>
-          }
-          @if (rows().length > 0) {
-            <table id="mapping">
-              <caption class="visually-hidden">
-                Fields of the items, from the fields of the records
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Record type</th>
-                  <th scope="col">Field of the item</th>
-                  <th scope="col">Field of the record</th>
-                  <th scope="col">Change</th>
-                  <th scope="col">Value table or value</th>
-                  <th scope="col">Class</th>
-                  <th scope="col">Creates items</th>
-                  <th scope="col">
-                    <span class="visually-hidden">Remove</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of rows(); track $index; let i = $index) {
-                  <tr>
-                    <td>
-                      <input [attr.aria-label]="'Record type, row ' + (i + 1)" [value]="r.record_type" #rt (input)="edit(i, 'record_type', rt.value)" />
-                    </td>
-                    <td>
-                      <input [attr.aria-label]="'Field of the item, row ' + (i + 1)" [value]="r.target" #tg (input)="edit(i, 'target', tg.value)" />
-                    </td>
-                    <td>
-                      <input [attr.aria-label]="'Field of the record, row ' + (i + 1)" [value]="r.from_field" #ff (input)="edit(i, 'from_field', ff.value)" />
-                    </td>
-                    <td>
-                      <select [attr.aria-label]="'Change, row ' + (i + 1)" #tr (change)="edit(i, 'transform', tr.value)">
-                        @for (t of transforms; track t.value) {
-                          <option [value]="t.value" [selected]="t.value === r.transform">
-                            {{ t.label }}
-                          </option>
-                        }
-                      </select>
-                    </td>
-                    <td>
-                      <input [attr.aria-label]="'Value table or value, row ' + (i + 1)" [value]="r.arg" #ag (input)="edit(i, 'arg', ag.value)" />
-                    </td>
-                    <td>
-                      <input [attr.aria-label]="'Class, row ' + (i + 1)" [value]="r.class_code" #cc (input)="edit(i, 'class_code', cc.value)" />
-                    </td>
-                    <td>
-                      @if (r.target === 'name' || r.target === 'identity') {
-                        <input
-                          type="checkbox"
-                          [attr.aria-label]="'Creates items, row ' + (i + 1)"
-                          [checked]="r.may_create"
-                          (change)="edit(i, 'may_create', !r.may_create)"
-                        />
-                      }
-                    </td>
-                    <td>
-                      <button type="button" class="link" (click)="remove(i)">
-                        Remove<span class="visually-hidden"> row {{ i + 1 }}</span>
-                      </button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          }
-          <p class="actions">
-            <button type="button" (click)="add()">Add a field</button>
+      <section appSection id="fields">
+        <h2>Fields</h2>
+        @if (rows().length === 0) {
+          <p class="muted c-recon__note">
+            No mapping: the records of this source use Cairn's field names (class, name, attrs, identifiers) and create no items. To let them
+            create items, add a row with the field of the item <code>identity</code> and check Creates items.
           </p>
-          <app-change-fields prefix="m" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-          <div class="actions">
-            <button type="submit" class="primary" [disabled]="saving()">Save the mapping</button>
-          </div>
-          @if (mappingSaved()) {
-            <p class="message" role="status">The mapping is saved. The next run maps every record again.</p>
-          }
-        </form>
-      } @else if (rows().length > 0) {
-        <table id="mapping">
-          <caption class="visually-hidden">
-            Fields of the items, from the fields of the records
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Record type</th>
-              <th scope="col">Field of the item</th>
-              <th scope="col">Field of the record</th>
-              <th scope="col">Change</th>
-              <th scope="col">Class</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of rows(); track $index) {
-              <tr>
-                <td>{{ r.record_type }}</td>
-                <td>{{ target(r.target) }}{{ r.may_create ? ' (creates items)' : '' }}</td>
-                <td>{{ r.from_field || '—' }}</td>
-                <td>{{ transformText(r.transform) }} {{ r.arg }}</td>
-                <td>{{ r.class_code || '—' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      }
-
-      <h2>Owner of new items</h2>
-      <p class="muted">The first rule that fits gives the owner; without one, the owner of the source.</p>
-      @if (admin()) {
-        <form (submit)="saveRules($event)" novalidate aria-label="Owner rules">
-          @if (rulesError(); as m) {
-            <p class="message error" role="alert">{{ m }}</p>
-          }
-          @if (rules().length > 0) {
-            <table id="owner-rules">
-              <caption class="visually-hidden">
-                Owner rules, in order
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Field of the record</th>
-                  <th scope="col">Test</th>
-                  <th scope="col">Value</th>
-                  <th scope="col">Owner</th>
-                  <th scope="col">Items that exist</th>
-                  <th scope="col">
-                    <span class="visually-hidden">Remove</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of rules(); track $index; let i = $index) {
-                  <tr>
-                    <td>
-                      <input [attr.aria-label]="'Field, rule ' + (i + 1)" [value]="r.from_field" #rf (input)="editRule(i, { from_field: rf.value })" />
-                    </td>
-                    <td>
-                      <select [attr.aria-label]="'Test, rule ' + (i + 1)" #rm (change)="editRule(i, { match: asMatch(rm.value) })">
-                        @for (m of matches; track m.value) {
-                          <option [value]="m.value" [selected]="m.value === r.match">
-                            {{ m.label }}
-                          </option>
-                        }
-                      </select>
-                    </td>
-                    <td>
-                      @if (r.match !== 'org_path') {
-                        <input [attr.aria-label]="'Value, rule ' + (i + 1)" [value]="r.value ?? ''" #rv (input)="editRule(i, { value: rv.value })" />
-                      }
-                    </td>
-                    <td>
-                      @if (r.match !== 'org_path') {
-                        <select [attr.aria-label]="'Owner, rule ' + (i + 1)" #ro (change)="editRule(i, { organization_id: ro.value || null })">
-                          <option value="" [selected]="!r.organization_id">Choose an organization</option>
-                          @for (o of organizations(); track o.id) {
-                            <option [value]="o.id" [selected]="o.id === r.organization_id">
-                              {{ o.label }}
-                            </option>
-                          }
-                        </select>
-                      }
-                    </td>
-                    <td>
-                      <select
-                        [attr.aria-label]="'Items that exist, rule ' + (i + 1)"
-                        #re
-                        (change)="
-                          editRule(i, {
-                            on_existing: re.value === 'move' ? 'move' : 'keep',
-                          })
-                        "
-                      >
-                        <option value="keep" [selected]="r.on_existing !== 'move'">Keep their owner</option>
-                        <option value="move" [selected]="r.on_existing === 'move'">Move to this owner</option>
-                      </select>
-                    </td>
-                    <td>
-                      <button type="button" class="link" (click)="removeRule(i)">
-                        Remove<span class="visually-hidden"> rule {{ i + 1 }}</span>
-                      </button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          } @else {
-            <p class="muted">No owner rules.</p>
-          }
-          <p class="actions">
-            <button type="button" (click)="addRule()">Add a rule</button>
-          </p>
-          <app-change-fields prefix="o" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-          <div class="actions">
-            <button type="submit" class="primary" [disabled]="saving()">Save the owner rules</button>
-          </div>
-          @if (rulesSaved()) {
-            <p class="message" role="status">The owner rules are saved.</p>
-          }
-        </form>
-      } @else {
-        @if (rules().length === 0) {
-          <p class="muted">No owner rules.</p>
-        } @else {
-          <ol id="owner-rules">
-            @for (r of rules(); track $index) {
-              <li>{{ ruleText(r) }}</li>
-            }
-          </ol>
         }
-      }
+        @if (admin()) {
+          <form class="c-recon__form" (submit)="saveMapping($event)" novalidate aria-label="Mapping">
+            @if (mappingError(); as m) {
+              <p appMessage kind="error" role="alert">{{ m }}</p>
+            }
+            @if (rows().length > 0) {
+              <div appTableScroll label="Fields of the mapping">
+                <table appTable id="mapping">
+                  <caption class="visually-hidden">
+                    Fields of the items, from the fields of the records
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Record type</th>
+                      <th scope="col">Field of the item</th>
+                      <th scope="col">Field of the record</th>
+                      <th scope="col">Change</th>
+                      <th scope="col">Value table or value</th>
+                      <th scope="col">Class</th>
+                      <th scope="col">Creates items</th>
+                      <th scope="col">
+                        <span class="visually-hidden">Remove</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of rows(); track $index; let i = $index) {
+                      <tr>
+                        <td>
+                          <input [attr.aria-label]="'Record type, row ' + (i + 1)" [value]="r.record_type" #rt (input)="edit(i, 'record_type', rt.value)" />
+                        </td>
+                        <td>
+                          <input [attr.aria-label]="'Field of the item, row ' + (i + 1)" [value]="r.target" #tg (input)="edit(i, 'target', tg.value)" />
+                        </td>
+                        <td>
+                          <input [attr.aria-label]="'Field of the record, row ' + (i + 1)" [value]="r.from_field" #ff (input)="edit(i, 'from_field', ff.value)" />
+                        </td>
+                        <td>
+                          <select [attr.aria-label]="'Change, row ' + (i + 1)" #tr (change)="edit(i, 'transform', tr.value)">
+                            @for (t of transforms; track t.value) {
+                              <option [value]="t.value" [selected]="t.value === r.transform">
+                                {{ t.label }}
+                              </option>
+                            }
+                          </select>
+                        </td>
+                        <td>
+                          <input [attr.aria-label]="'Value table or value, row ' + (i + 1)" [value]="r.arg" #ag (input)="edit(i, 'arg', ag.value)" />
+                        </td>
+                        <td>
+                          <input [attr.aria-label]="'Class, row ' + (i + 1)" [value]="r.class_code" #cc (input)="edit(i, 'class_code', cc.value)" />
+                        </td>
+                        <td>
+                          @if (r.target === 'name' || r.target === 'identity') {
+                            <input
+                              type="checkbox"
+                              [attr.aria-label]="'Creates items, row ' + (i + 1)"
+                              [checked]="r.may_create"
+                              (change)="edit(i, 'may_create', !r.may_create)"
+                            />
+                          }
+                        </td>
+                        <td>
+                          <button type="button" class="link" (click)="remove(i)">
+                            Remove<span class="visually-hidden"> row {{ i + 1 }}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+            <p>
+              <button type="button" (click)="add()">Add a field</button>
+            </p>
+            <app-change-fields prefix="m" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div appFormActions>
+              <button type="submit" class="primary" [disabled]="saving()">Save the mapping</button>
+            </div>
+            @if (mappingSaved()) {
+              <p appMessage kind="success" role="status">The mapping is saved. The next run maps every record again.</p>
+            }
+          </form>
+        } @else if (rows().length > 0) {
+          <table appTable id="mapping">
+            <caption class="visually-hidden">
+              Fields of the items, from the fields of the records
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Record type</th>
+                <th scope="col">Field of the item</th>
+                <th scope="col">Field of the record</th>
+                <th scope="col">Change</th>
+                <th scope="col">Class</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of rows(); track $index) {
+                <tr>
+                  <td>{{ r.record_type }}</td>
+                  <td>{{ target(r.target) }}{{ r.may_create ? ' (creates items)' : '' }}</td>
+                  <td>{{ r.from_field || '—' }}</td>
+                  <td>{{ transformText(r.transform) }} {{ r.arg }}</td>
+                  <td>{{ r.class_code || '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+
+      </section>
+
+      <section appSection id="owner">
+        <h2>Owner of new items</h2>
+        <p class="muted">The first rule that fits gives the owner; without one, the owner of the source.</p>
+        @if (admin()) {
+          <form class="c-recon__form" (submit)="saveRules($event)" novalidate aria-label="Owner rules">
+            @if (rulesError(); as m) {
+              <p appMessage kind="error" role="alert">{{ m }}</p>
+            }
+            @if (rules().length > 0) {
+              <div appTableScroll label="Owner rules, in order">
+                <table appTable id="owner-rules">
+                  <caption class="visually-hidden">
+                    Owner rules, in order
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Field of the record</th>
+                      <th scope="col">Test</th>
+                      <th scope="col">Value</th>
+                      <th scope="col">Owner</th>
+                      <th scope="col">Items that exist</th>
+                      <th scope="col">
+                        <span class="visually-hidden">Remove</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of rules(); track $index; let i = $index) {
+                      <tr>
+                        <td>
+                          <input [attr.aria-label]="'Field, rule ' + (i + 1)" [value]="r.from_field" #rf (input)="editRule(i, { from_field: rf.value })" />
+                        </td>
+                        <td>
+                          <select [attr.aria-label]="'Test, rule ' + (i + 1)" #rm (change)="editRule(i, { match: asMatch(rm.value) })">
+                            @for (m of matches; track m.value) {
+                              <option [value]="m.value" [selected]="m.value === r.match">
+                                {{ m.label }}
+                              </option>
+                            }
+                          </select>
+                        </td>
+                        <td>
+                          @if (r.match !== 'org_path') {
+                            <input [attr.aria-label]="'Value, rule ' + (i + 1)" [value]="r.value ?? ''" #rv (input)="editRule(i, { value: rv.value })" />
+                          }
+                        </td>
+                        <td>
+                          @if (r.match !== 'org_path') {
+                            <select [attr.aria-label]="'Owner, rule ' + (i + 1)" #ro (change)="editRule(i, { organization_id: ro.value || null })">
+                              <option value="" [selected]="!r.organization_id">Choose an organization</option>
+                              @for (o of organizations(); track o.id) {
+                                <option [value]="o.id" [selected]="o.id === r.organization_id">
+                                  {{ o.label }}
+                                </option>
+                              }
+                            </select>
+                          }
+                        </td>
+                        <td>
+                          <select
+                            [attr.aria-label]="'Items that exist, rule ' + (i + 1)"
+                            #re
+                            (change)="
+                              editRule(i, {
+                                on_existing: re.value === 'move' ? 'move' : 'keep',
+                              })
+                            "
+                          >
+                            <option value="keep" [selected]="r.on_existing !== 'move'">Keep their owner</option>
+                            <option value="move" [selected]="r.on_existing === 'move'">Move to this owner</option>
+                          </select>
+                        </td>
+                        <td>
+                          <button type="button" class="link" (click)="removeRule(i)">
+                            Remove<span class="visually-hidden"> rule {{ i + 1 }}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p class="muted">No owner rules.</p>
+            }
+            <p>
+              <button type="button" (click)="addRule()">Add a rule</button>
+            </p>
+            <app-change-fields prefix="o" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div appFormActions>
+              <button type="submit" class="primary" [disabled]="saving()">Save the owner rules</button>
+            </div>
+            @if (rulesSaved()) {
+              <p appMessage kind="success" role="status">The owner rules are saved.</p>
+            }
+          </form>
+        } @else {
+          @if (rules().length === 0) {
+            <p class="muted">No owner rules.</p>
+          } @else {
+            <ol id="owner-rules">
+              @for (r of rules(); track $index) {
+                <li>{{ ruleText(r) }}</li>
+              }
+            </ol>
+          }
+        }
+      </section>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -592,24 +617,33 @@ interface RuleDraft {
 /** How records find their items (`/identification-rules`). Administrators change the rules of a class. */
 @Component({
   selector: 'app-identification-rules',
-  imports: [ChangeFields],
+  imports: [ChangeFields, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-ident__rule { display: grid; gap: var(--space-4); padding: var(--space-3) 0 0; border: 0; border-top: var(--stroke-1) solid var(--border); margin: 0; min-width: 0; }
+    .c-ident__rule > legend { padding: 0; font-weight: 600; color: var(--text-strong); }
+    .c-ident__table { max-width: var(--content-detail); }
+  `,
   template: `
-    <h1>Identification rules</h1>
-    <p class="muted">
-      A record finds its item by the first rule for which it has every identifier and at least one item matches. The rules of a class hold for its subclasses,
-      unless a subclass has its own.
-    </p>
+    <header appPageHeader heading="Identification rules">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>
+          A record finds its item by the first rule for which it has every identifier and at least one item matches. The rules of a class hold for its
+          subclasses, unless a subclass has its own.
+        </span>
+      </ng-container>
+    </header>
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (rules(); as list) {
-      <table id="ident-rules">
+      <table appTable id="ident-rules" class="c-ident__table">
         <caption class="visually-hidden">
           Identification rules, by class and order
         </caption>
         <thead>
           <tr>
             <th scope="col">Class</th>
-            <th scope="col">Order</th>
+            <th scope="col" class="is-num">Order</th>
             <th scope="col">Must match</th>
             <th scope="col">Among</th>
           </tr>
@@ -618,7 +652,7 @@ interface RuleDraft {
           @for (r of list; track r.class_code + r.priority) {
             <tr>
               <th scope="row">{{ r.class_label }}</th>
-              <td>{{ r.priority }}</td>
+              <td class="is-num">{{ r.priority }}</td>
               <td>{{ kinds(r.kinds) }}</td>
               <td>
                 {{ r.scope === 'global' ? 'All items' : 'Items of the same organization' }}
@@ -629,67 +663,68 @@ interface RuleDraft {
       </table>
 
       @if (admin()) {
-        <h2>Change the rules of a class</h2>
-        <form class="edit" (submit)="save($event)" novalidate aria-label="Rules of a class">
-          @if (failure(); as m) {
-            <p class="message error" role="alert">{{ m }}</p>
-          }
-          <div class="field">
-            <label for="ir-class">Class</label>
-            <select id="ir-class" #cl (change)="pick(cl.value)">
-              <option value="" [selected]="!classCode()">Choose a class</option>
-              @for (c of classes(); track c.code) {
-                <option [value]="c.code" [selected]="c.code === classCode()">{{ indent(c.depth) }}{{ c.label }}</option>
-              }
-            </select>
-          </div>
-          @if (classCode()) {
-            @for (d of drafts(); track $index; let i = $index) {
-              <fieldset>
-                <legend>Rule {{ i + 1 }}</legend>
-                <div class="field">
-                  <label [for]="'ir-kinds-' + i">Must match</label>
-                  <input [id]="'ir-kinds-' + i" #kd [value]="d.kinds" (input)="editDraft(i, { kinds: kd.value })" [attr.aria-describedby]="'h-ir-' + i" />
-                  <p class="muted" [id]="'h-ir-' + i">Identifier kinds, separated by commas; name means class and name. Known: {{ known() }}</p>
-                </div>
-                <div class="field">
-                  <label [for]="'ir-scope-' + i">Among</label>
-                  <select
-                    [id]="'ir-scope-' + i"
-                    #sc
-                    (change)="
-                      editDraft(i, {
-                        scope: sc.value === 'global' ? 'global' : 'organization',
-                      })
-                    "
-                  >
-                    <option value="global" [selected]="d.scope === 'global'">All items</option>
-                    <option value="organization" [selected]="d.scope === 'organization'">Items of the same organization</option>
-                  </select>
-                </div>
-                <p class="actions">
-                  <button type="button" class="link" (click)="removeDraft(i)">Remove rule {{ i + 1 }}</button>
-                </p>
-              </fieldset>
+        <section appSection id="change-rules">
+          <h2>Change the rules of a class</h2>
+          <form appForm (submit)="save($event)" novalidate aria-label="Rules of a class">
+            @if (failure(); as m) {
+              <p appMessage kind="error" role="alert">{{ m }}</p>
             }
-            @if (drafts().length === 0) {
-              <p class="muted">No rules of its own: the rules of the class above hold.</p>
-            }
-            <p class="actions">
-              <button type="button" (click)="addDraft()">Add a rule</button>
-            </p>
-            <app-change-fields prefix="ir" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div class="actions">
-              <button type="submit" class="primary" [disabled]="saving()">Save the rules</button>
+            <div appField label="Class" for="ir-class">
+              <select id="ir-class" appControl #cl (change)="pick(cl.value)">
+                <option value="" [selected]="!classCode()">Choose a class</option>
+                @for (c of classes(); track c.code) {
+                  <option [value]="c.code" [selected]="c.code === classCode()">{{ indent(c.depth) }}{{ c.label }}</option>
+                }
+              </select>
             </div>
-            @if (saved()) {
-              <p class="message" role="status">The rules are saved.</p>
+            @if (classCode()) {
+              @for (d of drafts(); track $index; let i = $index) {
+                <fieldset class="c-ident__rule">
+                  <legend>Rule {{ i + 1 }}</legend>
+                  <div appField>
+                    <label class="c-field__label" [for]="'ir-kinds-' + i">Must match</label>
+                    <input [id]="'ir-kinds-' + i" #kd [value]="d.kinds" (input)="editDraft(i, { kinds: kd.value })" [attr.aria-describedby]="'h-ir-' + i" />
+                    <p class="c-field__hint" [id]="'h-ir-' + i">Identifier kinds, separated by commas; name means class and name. Known: {{ known() }}</p>
+                  </div>
+                  <div appField>
+                    <label class="c-field__label" [for]="'ir-scope-' + i">Among</label>
+                    <select
+                      [id]="'ir-scope-' + i"
+                      #sc
+                      (change)="
+                        editDraft(i, {
+                          scope: sc.value === 'global' ? 'global' : 'organization',
+                        })
+                      "
+                    >
+                      <option value="global" [selected]="d.scope === 'global'">All items</option>
+                      <option value="organization" [selected]="d.scope === 'organization'">Items of the same organization</option>
+                    </select>
+                  </div>
+                  <p>
+                    <button type="button" class="link" (click)="removeDraft(i)">Remove rule {{ i + 1 }}</button>
+                  </p>
+                </fieldset>
+              }
+              @if (drafts().length === 0) {
+                <p class="muted">No rules of its own: the rules of the class above hold.</p>
+              }
+              <p>
+                <button type="button" (click)="addDraft()">Add a rule</button>
+              </p>
+              <app-change-fields prefix="ir" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+              <div appFormActions>
+                <button type="submit" class="primary" [disabled]="saving()">Save the rules</button>
+              </div>
+              @if (saved()) {
+                <p appMessage kind="success" role="status">The rules are saved.</p>
+              }
             }
-          }
-        </form>
+          </form>
+        </section>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -802,93 +837,107 @@ export class IdentificationRules {
 /** Records that wait for a person (`/sync-review`): link one to an item, create a new item, or ignore it. */
 @Component({
   selector: 'app-sync-review',
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, Loading, Message, PageHeader, Table, TableScroll],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-review__candidates { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+    .c-review__candidates li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+    .c-review__candidates label { display: inline-flex; align-items: center; gap: var(--space-2); }
+    .c-review__candidates input { min-width: 0; margin: 0; }
+    .c-review__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+    @media print { .c-review__actions { display: none; } }
+  `,
   template: `
-    <h1>Records to review</h1>
-    <p class="muted">The next run of the source follows your decision.</p>
+    <header appPageHeader heading="Records to review">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>The next run of the source follows your decision.</span>
+      </ng-container>
+    </header>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (records(); as list) {
       @if (failure(); as m) {
-        <p class="message error" role="alert">{{ m }}</p>
+        <p appMessage kind="error" role="alert">{{ m }}</p>
       }
       @if (list.length === 0) {
         <p class="muted">No records wait for a decision.</p>
       } @else {
-        <table id="review">
-          <caption class="visually-hidden">
-            Records that wait for a decision, oldest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Record</th>
-              <th scope="col">Why</th>
-              <th scope="col">Items found</th>
-              <th scope="col">Decision</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of list; track r.id) {
+        <div appTableScroll label="Records that wait for a decision">
+          <table appTable id="review">
+            <caption class="visually-hidden">
+              Records that wait for a decision, oldest first
+            </caption>
+            <thead>
               <tr>
-                <th scope="row">
-                  {{ r.name ?? r.key }}
-                  <div class="muted">{{ r.source_label }} · {{ r.record_type }} {{ r.key }}</div>
-                  <div class="muted">
-                    Seen
-                    {{ r.last_seen_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC
-                  </div>
-                </th>
-                <td>
-                  {{ state(r.status) }}
-                  @if (r.message) {
-                    <div class="muted">{{ r.message }}</div>
-                  }
-                </td>
-                <td>
-                  @if (r.candidates.length === 0) {
-                    —
-                  } @else {
-                    <ul class="plain">
-                      @for (c of r.candidates; track c.id) {
-                        <li>
-                          <label class="check">
-                            <input type="radio" [name]="'pick-' + r.id" [value]="c.id" [checked]="picked()[r.id] === c.id" (change)="pick(r.id, c.id)" />
-                            <span class="visually-hidden">Link to </span>{{ c.name }}
-                          </label>
-                          <a [routerLink]="['/cis', c.id]">{{ c.class_label }}</a>
-                        </li>
-                      }
-                    </ul>
-                  }
-                </td>
-                <td>
-                  @if (r.decision) {
-                    <div>{{ decisionText(r) }}</div>
-                  }
-                  <div class="actions">
-                    @if (r.candidates.length > 0) {
-                      <button type="button" [disabled]="busy() || !picked()[r.id]" (click)="decide(r, 'link')">
-                        Link<span class="visually-hidden"> {{ r.key }}</span>
-                      </button>
-                    }
-                    <button type="button" [disabled]="busy()" (click)="decide(r, 'create')">
-                      New item<span class="visually-hidden"> for {{ r.key }}</span>
-                    </button>
-                    <button type="button" [disabled]="busy()" (click)="decide(r, 'ignore')">
-                      Ignore<span class="visually-hidden"> {{ r.key }}</span>
-                    </button>
-                  </div>
-                </td>
+                <th scope="col">Record</th>
+                <th scope="col">Why</th>
+                <th scope="col">Items found</th>
+                <th scope="col">Decision</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (r of list; track r.id) {
+                <tr>
+                  <th scope="row" class="is-wrap">
+                    <span class="c-table__primary">{{ r.name ?? r.key }}</span>
+                    <div class="muted">{{ r.source_label }} · {{ r.record_type }} {{ r.key }}</div>
+                    <div class="muted">
+                      Seen
+                      {{ r.last_seen_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC
+                    </div>
+                  </th>
+                  <td class="is-wrap">
+                    {{ state(r.status) }}
+                    @if (r.message) {
+                      <div class="muted">{{ r.message }}</div>
+                    }
+                  </td>
+                  <td>
+                    @if (r.candidates.length === 0) {
+                      —
+                    } @else {
+                      <ul class="c-review__candidates">
+                        @for (c of r.candidates; track c.id) {
+                          <li>
+                            <label class="check">
+                              <input type="radio" [name]="'pick-' + r.id" [value]="c.id" [checked]="picked()[r.id] === c.id" (change)="pick(r.id, c.id)" />
+                              <span class="visually-hidden">Link to </span>{{ c.name }}
+                            </label>
+                            <a [routerLink]="['/cis', c.id]">{{ c.class_label }}</a>
+                          </li>
+                        }
+                      </ul>
+                    }
+                  </td>
+                  <td>
+                    @if (r.decision) {
+                      <div>{{ decisionText(r) }}</div>
+                    }
+                    <div class="c-review__actions">
+                      @if (r.candidates.length > 0) {
+                        <button type="button" [disabled]="busy() || !picked()[r.id]" (click)="decide(r, 'link')">
+                          Link<span class="visually-hidden"> {{ r.key }}</span>
+                        </button>
+                      }
+                      <button type="button" [disabled]="busy()" (click)="decide(r, 'create')">
+                        New item<span class="visually-hidden"> for {{ r.key }}</span>
+                      </button>
+                      <button type="button" [disabled]="busy()" (click)="decide(r, 'ignore')">
+                        Ignore<span class="visually-hidden"> {{ r.key }}</span>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
         @if (more()) {
           <p class="muted">Only the oldest {{ list.length }} are shown.</p>
         }
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
