@@ -23,6 +23,11 @@ GLOBAL_STYLE_LIMIT = 32 * 1024  # ui/src/styles.css while the old rules still li
 HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 SVG_CHILD = re.compile(r"<(\w+) ([^>]*)></\1>")  # the Lucide SVGs: one flat list of shapes
 SVG_ATTR = re.compile(r'([\w-]+)="([^"]*)"')
+TS_SHAPE = re.compile(r"\[\s*'(\w+)',\s*\{([^}]*)\}\s*,?\s*\]")  # ['path', { d: '...' }] in an icon file
+TS_ATTR = re.compile(r"'?([\w-]+)'?:\s*'([^']*)'")
+CSS_VAR_USE = re.compile(r"var\((--[\w-]+)")
+CSS_VAR_DEF = re.compile(r"(--[\w-]+)\s*:")
+OLD_NAMES = {"--ink", "--muted", "--line", "--link", "--error", "--soft"}  # bridged in styles.css (ADR 0061)
 
 
 def built_tokens(tmp_path: Path) -> str:
@@ -41,11 +46,30 @@ def test_ac1_tokens_css_is_the_output_of_the_build_script(tmp_path: Path) -> Non
     )
 
 
-def test_ac2_dark_theme_only_by_the_attribute(tmp_path: Path) -> None:
+def test_ac1_dark_theme_only_by_the_attribute(tmp_path: Path) -> None:
     """The app sets data-theme itself (also for "System", from matchMedia): no copy of the dark tokens."""
     built = built_tokens(tmp_path)
     assert '[data-theme="dark"] {' in built
     assert "prefers-color-scheme" not in built
+
+
+def test_ac2_every_page_gets_the_colours_of_the_tokens() -> None:
+    """The old names point to tokens, and every variable a page or styles.css uses is defined (none falls back)."""
+    tokens = (UI_SRC / "tokens.css").read_text()
+    styles = (UI_SRC / "styles.css").read_text()
+    defined = set(CSS_VAR_DEF.findall(tokens)) | set(CSS_VAR_DEF.findall(styles))
+    for old in OLD_NAMES:
+        assert old in defined, f"{old} is no longer defined: pages still use it"
+        bridge = re.search(rf"(?<![\w-]){old}\s*:\s*([^;]+);", styles)
+        assert bridge and bridge.group(1).strip().startswith("var(--"), f"{old} must point to a token"
+    assert "--error-bg" in defined, "--error-bg is a token that pages still use"
+    assert not HEX.search(re.sub(r"/\*.*?\*/", "", styles, flags=re.S)), "styles.css: use a token, not a literal colour"
+    sources = [(UI_SRC / "styles.css", styles)] + [
+        (path, path.read_text()) for path in sorted(APP.rglob("*.ts")) if not path.name.endswith(".spec.ts")
+    ]
+    for path, text in sources:
+        missing = set(CSS_VAR_USE.findall(text)) - defined
+        assert not missing, f"{path} uses undefined variables: {sorted(missing)}"
 
 
 def test_ac3_styles_css_imports_the_tokens_first() -> None:
@@ -77,8 +101,8 @@ def test_ac5_no_literal_colour_in_the_shared_components() -> None:
 def component_styles(text: str) -> list[str]:
     """The inline styles of an Angular component: `styles: \\`...\\`` or `styles: [\\`...\\`, ...]`."""
     found: list[str] = []
-    for m in re.finditer(r"\bstyles:\s*(\[.*?\]|`.*?`)", text, re.S):
-        found += re.findall(r"`(.*?)`", m.group(1), re.S)
+    for m in re.finditer(r"\bstyles:\s*(\[(?:\s*`[^`]*`\s*,?)*\s*\]|`[^`]*`)", text):
+        found += re.findall(r"`([^`]*)`", m.group(1))
     return found
 
 
@@ -95,6 +119,9 @@ def test_ac6_the_style_size_check_finds_inline_styles() -> None:
     text = "@Component({ selector: 'app-x', styles: [`.a { color: red; }`, `.b {}`] })"
     assert component_styles(text) == [".a { color: red; }", ".b {}"]
     assert component_styles("styles: `.c {}`,") == [".c {}"]
+    # A style may hold "]" (an attribute selector): the whole style is still measured.
+    text = "styles: [\n    `.d[aria-current] { color: red; }`,\n    `.e {}`,\n  ],"
+    assert component_styles(text) == [".d[aria-current] { color: red; }", ".e {}"]
 
 
 def test_ac7_only_author_and_prefs_write_to_local_storage() -> None:
@@ -112,23 +139,17 @@ def camel(name: str) -> str:
     return head + "".join(part[:1].upper() + part[1:] for part in rest)
 
 
-def icon_source(name: str) -> str:
-    """The TypeScript file of one Lucide icon: the inner elements of its SVG, in order."""
+def svg_shapes(name: str) -> list[tuple[str, dict[str, str]]]:
+    """The inner elements of one Lucide SVG of the design system, in order."""
     svg = (ICON_ASSETS / f"{name}.svg").read_text()
-    lines = [
-        f'// Lucide 0.460.0 "{name}" (ISC licence, see ui/public/third-party-licences.txt).',
-        "// Generated from docs/design-system/assets/Icons; tests/test_ui_design_system.py checks it.",
-        "import type { IconNode } from '../icon';",
-        "",
-        f"export const {camel(name)}: IconNode = [",
-    ]
     children = SVG_CHILD.findall(svg)
     assert children, f"{name}.svg has no shape"
-    for tag, attributes in children:
-        attrs = ", ".join(f"{k}: '{v}'" for k, v in SVG_ATTR.findall(attributes))
-        lines.append(f"  ['{tag}', {{ {attrs} }}],")
-    lines += ["];", ""]
-    return "\n".join(lines)
+    return [(tag, dict(SVG_ATTR.findall(attributes))) for tag, attributes in children]
+
+
+def ts_shapes(text: str) -> list[tuple[str, dict[str, str]]]:
+    """The elements of an icon file (`['path', { d: '...' }],`), whatever its layout."""
+    return [(tag, dict(TS_ATTR.findall(attributes))) for tag, attributes in TS_SHAPE.findall(text)]
 
 
 def test_ac8_one_file_per_icon_copied_from_lucide() -> None:
@@ -138,7 +159,18 @@ def test_ac8_one_file_per_icon_copied_from_lucide() -> None:
     assert "index" not in names, "no barrel file: import each icon from its own file"
     for path in files:
         assert (ICON_ASSETS / f"{path.stem}.svg").exists(), f"{path.stem} is not a Lucide icon of the design system"
-        assert path.read_text() == icon_source(path.stem), f"{path} differs from its SVG"
+        text = path.read_text()
+        assert re.search(rf"export const {camel(path.stem)}: IconNode = \[", text), f"{path}: export {camel(path.stem)}"
+        assert f'Lucide 0.460.0 "{path.stem}"' in text, f"{path}: say where the icon comes from"
+        assert ts_shapes(text) == svg_shapes(path.stem), f"{path} differs from its SVG"
+
+
+def test_ac8_the_icon_file_check_reads_any_layout() -> None:
+    text = (
+        "export const x: IconNode = [\n  [\n    'path',\n    { d: 'M18 6 6 18', 'stroke-width': '1' },\n  ],\n"
+        "  ['circle', { cx: '1', r: '2' }],\n];"
+    )
+    assert ts_shapes(text) == [("path", {"d": "M18 6 6 18", "stroke-width": "1"}), ("circle", {"cx": "1", "r": "2"})]
 
 
 def test_ac8_the_icon_component_holds_no_icon() -> None:

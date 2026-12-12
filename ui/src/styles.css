@@ -89,7 +89,8 @@ button.link, button.link:hover { border: none; background: none; padding: 0 0.25
 .edit .field .value { margin: 0; }
 .edit .field input:not([type=radio]), .edit .field select { box-sizing: border-box; width: 100%; max-width: 25rem; }
 .field-error { color: var(--error-text); margin: 0; font-size: 13px; }
-[aria-invalid='true'] { border-color: var(--error-fill); }
+/* Also on hover: the error stays visible. */
+[aria-invalid='true'], [aria-invalid='true']:hover { border-color: var(--error-fill); }
 .confirm { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 0.5rem 0 0.75rem; margin-bottom: 1rem; }
 .confirm h2 { border: none; margin-top: 0.5rem; }
 .choices { border: none; padding: 0; margin: 0 0 0.9rem; display: flex; flex-direction: column; gap: 0.3rem; }

@@ -56,7 +56,7 @@ an existing test.
 ## Consequences
 
 - The first download grows by the size of the tokens: "Initial total"
-  went from 407.92 kB to 416.38 kB (limit 450 kB). `styles.css` must stay
+  went from 408.70 kB to 417.18 kB (limit 450 kB). `styles.css` must stay
   under 32 kB, and under 24 kB once the old rules are gone.
 - Old rules of `styles.css` stay until the last page that uses them is
   moved; each later step deletes what it no longer needs.
