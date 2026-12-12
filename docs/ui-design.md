@@ -65,6 +65,13 @@ Do not change its words here. To change a rule for Cairn, add it to
   only for new flows.
 - The item page shows all its sections, with a section navigation that
   links to them. No tabs that hide sections.
+- A detail page has: the page header (name alone in the `h1`, a meta line,
+  the actions, the primary one last), the section navigation
+  (`ui/section-nav.ts`), then the two columns of `ui/detail-layout.ts`:
+  the side column with the key facts first in the page, the main column
+  with one `section[appSection]` (`ui/section.ts`) per `h2`. The item page
+  (`ci-detail.ts`) is the example. A printed page has the line of
+  `ui/print-line.ts` on top.
 - Status pills and badges only for states that need action (for example a
   CI that failed to reconcile, or a CVE match). Never for normal states.
 - End of support of an item is plain text ("Supported", "Ends soon",
@@ -76,8 +83,8 @@ Do not change its words here. To change a rule for Cairn, add it to
   our API or how the data is stored.
 - Pages load on first use ([ADR 0023](adr/0023-ui-pages-load-on-first-use.md)).
   A new page is a route with `loadComponent` in `ui/src/app/app.routes.ts`,
-  not `component`. Only the item list, the item page and the sign-in pages
-  are in the first download. Put guards, menu checks and helpers that other
+  not `component`. Only the item list and the sign-in pages are in the
+  first download (the item page loads on first use since 2026-12-12). Put guards, menu checks and helpers that other
   code needs in a small file, never in the page file. Pages of one area
   share one entry file (like `party-pages.ts`). Keep the first download
   under about 450 kB (`npm run build` shows "Initial total"), and

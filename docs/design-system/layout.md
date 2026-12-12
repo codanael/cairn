@@ -51,7 +51,7 @@ Pages are left aligned under the header, never centred in a wide screen. Page si
 
 **List page.** Header (title, count in the meta line, Export, primary "Add item") → filter bar → table toolbar → table (sticky header, fills the remaining height) → pagination.
 
-**Detail page.** Header (breadcrumb, name, class, organization, criticality, action pills, Print, More actions, Edit item) → tabs: Overview, Relationships, Impact, Software, Contacts, History. Overview uses the detail layout: description and attributes in the main column, owner, team, organization, criticality, location and last change in the side column.
+**Detail page.** Header (back link, name, class, organization, criticality, action pills, Print, Delete, Edit item last) → section navigation ("Sections", one link per section, it stays in view under the top bar) → the detail layout: the key facts in the side column (organization, location, criticality, end of support, lifecycle, created, last update), and every section in the main column (attributes, identifiers, relationships, contacts, impact, software, history…). All sections are visible at once: no tabs.
 
 **Form page.** Header (title, no actions) → `c-form` with sections → sticky action bar (Save, Cancel). Quick edits of 1 to 4 fields happen in a drawer instead.
 
