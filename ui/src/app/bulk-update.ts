@@ -639,10 +639,12 @@ export class BulkUpdate {
       const status = e instanceof ApiError ? e.status : null;
       const detail = e instanceof ApiError ? e.message : '';
       if (status === 409 && !detail.includes('already')) {
-        // The items changed: show the new preview, with the reason kept.
+        // The items changed: show the new preview, with the reason kept. When the new preview fails too, keep its
+        // reason after the word that nothing was changed.
         this.busy.set(false);
         await this.loadPreview(this.target, this.changes);
-        this.error.set(updateErrorText(409, '', 'change'));
+        const changed = updateErrorText(409, '', 'change');
+        this.error.set(this.step() === 'preview' ? changed : `${changed} ${this.error() ?? ''}`.trim());
         return;
       }
       this.error.set(updateErrorText(status, detail, 'change'));

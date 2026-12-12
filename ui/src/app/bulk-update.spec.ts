@@ -221,6 +221,27 @@ describe('Change items: the page', () => {
     expect(el.querySelector('#bulk-count')?.textContent).toContain('1 item will change.');
     expect(el.textContent).toContain('The items changed since the preview. Nothing was changed.');
   });
+
+  it('keeps the reason of a failed new preview after a changed set', async () => {
+    const bulk = new FakeBulk();
+    const { el, harness } = await open(bulk, { [BULK_STATE]: { ids: [A, B] } });
+    check(el, 'bulk-on-criticality');
+    await settled(harness.fixture);
+    buttonByText(el, 'Preview').click();
+    await settled(harness.fixture);
+    buttonByText(el, 'Continue').click();
+    await settled(harness.fixture);
+    const reason = el.querySelector('#bulk-reason') as HTMLInputElement;
+    reason.value = 'clean up';
+    reason.dispatchEvent(new Event('input'));
+    bulk.applied = new ApiError(409, 'the items changed since the preview: preview again');
+    bulk.answer = new ApiError(422, 'a change takes 2,000 items at most');
+    (el.querySelector('#bulk-update') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    const alert = el.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alert).toContain('Nothing was changed.');
+    expect(alert).toContain('This change cannot be previewed: a change takes 2,000 items at most.');
+  });
 });
 
 class FakeSearch implements Partial<SearchApi> {

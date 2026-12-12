@@ -441,6 +441,52 @@ def test_a_scoped_preview_shows_nothing_of_the_items_of_other_organizations(data
     assert items(database, e.zeta_app)[e.zeta_app][1] is None
 
 
+# --- The organization: preview and apply ---------------------------------------------------------------------------
+
+
+def test_moving_items_to_another_organization_names_the_target_and_checks_its_write_access(
+    database: str, key: TestKey
+) -> None:
+    e = build(database)
+    alma = token(key, "alma", "product-owner")  # writes Alpha Retail; reads IT Shared (shared), may not write it
+    ids = [e.alpha_app, e.alpha_app2]
+    move = {"organization_id": e.it}
+
+    async def scoped(api: Api) -> None:
+        preview = ok(await api("POST", "/bulk/cis/update", token=alma, body={"ids": ids, "changes": move}))
+        assert preview["refused_count"] == 2
+        assert "no write access to the organization you chose" in str(
+            by_name(preview, "refused")["alpha-app"]["reason"]
+        )
+        body = {"ids": ids, "changes": move, "expected_count": 2, "expected_token": preview["token"]}
+        refused = await api("POST", "/bulk/cis/update?apply=true", token=alma, body=body, headers=REASON)
+        assert refused.status == 403, refused.body
+
+    run(oidc(database), scoped, FakeIssuer([key]))
+    assert scalar(database, "select count(*) from cmdb.ci where id = any (%s::uuid[]) and org_id = %s", ids, e.it) == 0
+
+    async def owner(api: Api) -> dict[str, object]:
+        preview = ok(await api("POST", "/bulk/cis/update", body={"ids": ids, "changes": move}))
+        assert preview["refused_count"] == 0 and preview["changed_count"] == 2
+        assert changes_of(by_name(preview)["alpha-app"]) == {"organization": ("Alpha Retail", "IT Shared")}
+        body = {"ids": ids, "changes": move, "expected_count": 2, "expected_token": preview["token"]}
+        return ok(await api("POST", "/bulk/cis/update?apply=true", body=body, headers=REASON))
+
+    done = run(Settings(database_url=database), owner)
+    assert done["updated"] == 2
+    with psycopg.connect(database) as conn:
+        moved = conn.execute(
+            b"select count(*) from cmdb.ci where id = any (%s::uuid[]) and org_id = %s", (ids, e.it)
+        ).fetchone()
+        assert moved == (2,)
+        claims = conn.execute(
+            b"select count(*) from recon.ci_attr_claim x join recon.source s on s.id = x.source_id "
+            b"where s.kind = 'manual' and x.attr = 'organization' and x.change_set_id = %s",
+            (done["change_set_id"],),
+        ).fetchone()
+        assert claims == (2,)
+
+
 # --- The functions ---------------------------------------------------------------------------------------------------
 
 
