@@ -484,6 +484,20 @@ the same work on widgets sent in the body
 (`reporting.dashboard_preview_json`), with the same time limit; it writes
 nothing.
 
+The preview of a delete and the bulk delete (`POST /bulk/cis/delete`,
+migration 0068, ADR 0060) run as the caller. The preview
+(`cmdb.delete_preview`) reads the items by their primary key, their
+relationships through the indexes `ci_rel_out` and `ci_rel_in`, the impact
+walk from the whole set (`cmdb.impacted_by_set_full`, once), and the counts
+the modules publish (`<schema>.ci_delete_effects`), each through the index on the
+item of its table. The delete is one `update` of the set: the row triggers
+check the rights, write the versions and delete the relationships. On the
+large seed, the preview of 2,000 items takes about 0.5 second and their
+delete about 5.5 seconds as the owner on PostgreSQL 16, the same order as
+the 2,000 updates of the claims test. `tests/test_bulk_delete.py` keeps
+each under 20 seconds; set `CAIRN_BULK_TIMES` to a file name to keep the
+times.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

@@ -10,6 +10,8 @@ import { FilterData, clearUnknown } from './filter-data';
 import { eolStatusText, errorText, modelText, words } from './format';
 import { SaveSearch } from './save-search';
 import { ExportOptions, SearchApi, saveFile } from './search-api';
+import { BULK_MAX, BULK_STATE } from './bulk-api';
+import { Rights } from './rights';
 import {
   DEFAULT_COLUMNS,
   DEFAULT_SORT,
@@ -54,6 +56,9 @@ const MAX_OFFSET = 10_000;
     .columns li { display: flex; gap: 0.5rem; align-items: center; margin: 0.2rem 0; }
     .export { margin: 0.5rem 0; }
     .export form { margin-top: 0.5rem; }
+    .bulk { margin: 0.5rem 0; }
+    .bulk label.check { display: inline-flex; gap: 0.4rem; align-items: center; }
+    input.tick { margin-right: 0.5rem; }
   `,
   template: `
     <h1>Search</h1>
@@ -205,6 +210,18 @@ const MAX_OFFSET = 10_000;
             Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}
           }
         </p>
+        @if (mayDelete() && p.total > 0) {
+          <p class="actions bulk">
+            @if (p.items.length > 0) {
+              <label class="check"><input type="checkbox" id="s-tick-page" [checked]="allTicked(p)" (change)="tickPage(p, $any($event.target).checked)" />Tick every item of this page</label>
+            }
+            <button type="button" id="s-delete-ticked" [disabled]="ticked().size === 0" (click)="deleteTicked()">Delete the ticked items ({{ ticked().size }})</button>
+            <button type="button" id="s-delete-all" [disabled]="p.total > bulkMax" (click)="deleteAll()">Delete all {{ p.total }} results</button>
+            @if (p.total > bulkMax) {
+              <span class="muted">At most {{ bulkMax.toLocaleString('en') }} items at a time: add a condition.</span>
+            }
+          </p>
+        }
         @if (p.items.length > 0) {
           <table>
             <caption class="visually-hidden">
@@ -229,6 +246,9 @@ const MAX_OFFSET = 10_000;
                   @for (c of p.columns; track c; let first = $first) {
                     @if (first) {
                       <th scope="row">
+                        @if (mayDelete()) {
+                          <input type="checkbox" class="tick" [attr.aria-label]="'Tick ' + (cell(c, item.cells[c]) || 'this item')" [checked]="ticked().has(item.id)" (change)="tick(item.id, $any($event.target).checked)" />
+                        }
                         <a [routerLink]="applied().at ? ['/cis', item.id, 'at'] : ['/cis', item.id]" [queryParams]="applied().at ? { at: applied().at } : null">{{ cell(c, item.cells[c]) || 'Open the item' }}</a>
                       </th>
                     } @else {
@@ -266,6 +286,13 @@ export class Search {
   private readonly searchApi = inject(SearchApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly rights = inject(Rights);
+
+  protected readonly bulkMax = BULK_MAX;
+  /** The items ticked for a bulk delete, kept over the pages of one search. */
+  protected readonly ticked = signal<ReadonlySet<string>>(new Set());
+  /** Tick boxes and the delete actions: for those who may delete items, on the items of today. */
+  protected readonly mayDelete = computed(() => this.rights.can('delete') && !this.applied().at);
 
   protected readonly maxOffset = MAX_OFFSET;
 
@@ -667,6 +694,9 @@ export class Search {
       this.formError.set(null);
       this.changed();
     }
+    if (text !== toAddress(this.applied())) {
+      this.ticked.set(new Set());
+    }
     this.applied.set(query);
     void this.run(query, offset);
   }
@@ -685,6 +715,45 @@ export class Search {
         this.error.set(refusal(e, 'The search'));
       }
     }
+  }
+
+  // --- Bulk delete (ADR 0060) -----------------------------------------------------------------------------------------
+
+  protected tick(id: string, on: boolean): void {
+    const next = new Set(this.ticked());
+    if (on) {
+      next.add(id);
+    } else {
+      next.delete(id);
+    }
+    this.ticked.set(next);
+  }
+
+  protected allTicked(p: SearchPage): boolean {
+    const ticked = this.ticked();
+    return p.items.length > 0 && p.items.every((i) => ticked.has(i.id));
+  }
+
+  protected tickPage(p: SearchPage, on: boolean): void {
+    const next = new Set(this.ticked());
+    for (const item of p.items) {
+      if (on) {
+        next.add(item.id);
+      } else {
+        next.delete(item.id);
+      }
+    }
+    this.ticked.set(next);
+  }
+
+  /** The page "Delete items" with the ticked items. */
+  protected deleteTicked(): void {
+    void this.router.navigate(['/bulk/delete'], { state: { [BULK_STATE]: { ids: [...this.ticked()] } } });
+  }
+
+  /** The page "Delete items" with every result of the search. */
+  protected deleteAll(): void {
+    void this.router.navigate(['/bulk/delete'], { state: { [BULK_STATE]: { query: this.applied() } } });
   }
 
   protected previous(p: SearchPage): number {

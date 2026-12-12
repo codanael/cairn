@@ -507,3 +507,14 @@ A search or an export may be asked as of a past time (the key `at` of a
 query, migration 0065): the engine reads the versions valid then, with
 their relationships and identifiers of that time. Contact tests and
 `last_seen_at` are refused at a date.
+
+## Bulk delete
+
+([ADR 0060](adr/0060-bulk-delete-after-a-preview-all-or-nothing.md)).
+Many items can be deleted in one change set, with a reason, all or none,
+after a preview. A delete in bulk is the same soft delete as one by one:
+the items keep their history and can be restored. What else goes away
+with an item is counted by the module that holds it, through a function it
+publishes under one name, `<schema>.ci_delete_effects(uuid[])`:
+identifiers (`cmdb`), contacts (`party`), software lists and open
+vulnerabilities (`vuln`), linked records (`recon`). No table is added.
