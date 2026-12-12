@@ -59,6 +59,8 @@ export const routes: Routes = [
     title: 'Import a CSV file with a column mapping · Cairn',
   },
   { path: 'cis/:id/edit', loadComponent: ciForm, canActivate: [writersOnly, mayUpdateCi] },
+  // Copy an item (roadmap 6.7): the copy is made at once, then its edit form opens.
+  { path: 'cis/:id/copy', loadComponent: () => import('./ci-copy').then((m) => m.CiCopy), canActivate: [writersOnly] },
   // The item as it was at a date, read from its history (ADR 0057); its title names the item.
   { path: 'cis/:id/at', loadComponent: () => import('./ci-at-date').then((m) => m.CiAtDate) },
   { path: 'locations', loadComponent: () => import('./locations').then((m) => m.Locations), title: 'Locations · Cairn' },

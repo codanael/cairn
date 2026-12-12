@@ -271,6 +271,15 @@ still be free under the uniqueness rules, and its relationships come back when
 the relationship rules still allow them
 ([ADR 0027](adr/0027-lifecycle-transitions-retired-and-deleted-items.md)).
 
+A copy of an item (`cmdb.copy_ci`, migration 0070) is a new item with the
+class, attributes, criticality and product models of the item, a new name
+and the lifecycle Planned. It never takes what must be unique or what
+belongs to the item's own past: identifiers, attributes a uniqueness rule
+covers, claims, software lists, exposures, linked records and history. On
+request it takes the contacts (`party.copy_ci_contacts`) and the
+relationships of chosen types in which the item is the source (both
+directions for a symmetric type), without a place in a rack.
+
 ## Sources and runs
 
 Reconciliation (phase 4) lives in the module `recon`, schema `recon`

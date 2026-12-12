@@ -1128,6 +1128,78 @@ export type CiClass = {
 };
 
 /**
+ * CICopy
+ *
+ * The new item, and what was copied with it.
+ */
+export type CiCopy = {
+    /**
+     * Contacts
+     *
+     * The number of contacts copied
+     */
+    contacts: number;
+    /**
+     * Id
+     *
+     * The id of the copy
+     */
+    id: string;
+    /**
+     * Left Out Attributes
+     *
+     * The attributes not copied because a uniqueness rule covers them (ADR 0024)
+     */
+    left_out_attributes: Array<string>;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id: string;
+    /**
+     * Relationships
+     *
+     * The number of relationships copied
+     */
+    relationships: number;
+};
+
+/**
+ * CICopyIn
+ *
+ * How to copy an item: the name of the copy and what to take with it.
+ */
+export type CiCopyIn = {
+    /**
+     * Contacts
+     *
+     * Also copy the contacts (not those whose person, team or role is inactive)
+     */
+    contacts?: boolean;
+    /**
+     * Name
+     *
+     * The name of the copy
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * The active organization that owns the copy; left out: the one of the item
+     */
+    organization_id?: string | null;
+    /**
+     * Relationship Types
+     *
+     * Also copy the relationships of these types in which the item is the source (both directions for a symmetric type); the copy is their source. Empty: none
+     */
+    relationship_types?: Array<string>;
+};
+
+/**
  * CICriticality
  *
  * The business criticality of a CI, and the one that counts for it (ADR 0018).
@@ -13416,6 +13488,80 @@ export type UpdateContactResponses = {
 };
 
 export type UpdateContactResponse = UpdateContactResponses[keyof UpdateContactResponses];
+
+export type CopyCiData = {
+    body: CiCopyIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/copy';
+};
+
+export type CopyCiErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles do not allow this action on this class (see `GET /me/rights`), or you have no write access to the organization of the item (see `GET /me/organizations`)
+     */
+    403: unknown;
+    /**
+     * No such item, or an item of an organization you may not read (ADR 0017)
+     */
+    404: unknown;
+    /**
+     * An identifier or a value a uniqueness rule covers is already used by another item (ADR 0024); the message names that item only when you may read it
+     */
+    409: unknown;
+    /**
+     * Unknown attribute, wrong type, class pair no rule allows, or invalid request
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CopyCiResponses = {
+    /**
+     * Successful Response
+     */
+    201: CiCopy;
+};
+
+export type CopyCiResponse = CopyCiResponses[keyof CopyCiResponses];
 
 export type CiCriticalityData = {
     body?: never;
