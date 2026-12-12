@@ -58,8 +58,9 @@ def _display(page: Page) -> Locator:
 
 def test_e2e_suggestions_are_chosen_with_the_keyboard(page: Page, base_url: str) -> None:
     _signed_in(page, base_url)
-    page.get_by_role("link", name="Jobs").click()
-    expect(page.get_by_role("heading", level=1, name="Jobs")).to_be_visible()
+    # A page of ana's profile, not Jobs (UX plan U2: short navigation per role).
+    page.get_by_role("link", name="Dashboards").click()
+    expect(page.get_by_role("heading", level=1, name="Dashboards")).to_be_visible()
     find = page.locator("#c-find")  # a searchbox, then a combobox once its suggestions are loaded
     find.click()
     find.press_sequentially("demo-app-bill")
