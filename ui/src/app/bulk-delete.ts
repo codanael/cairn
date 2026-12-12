@@ -25,7 +25,7 @@ export function chosenOf(state: unknown): BulkTarget | null {
     return null;
   }
   if ('ids' in value && Array.isArray(value.ids) && value.ids.every((x) => typeof x === 'string') && value.ids.length > 0) {
-    return { ids: value.ids.slice(0, BULK_MAX) as string[] };
+    return { ids: value.ids as string[] };
   }
   if ('query' in value && typeof value.query === 'object' && value.query !== null) {
     return { query: value.query as SearchQuery };
@@ -211,6 +211,10 @@ export class BulkDelete {
     const chosen = this.chosen();
     let target: BulkTarget;
     if (chosen) {
+      if ('ids' in chosen && chosen.ids.length > BULK_MAX) {
+        this.error.set(`At most ${this.max} items at a time: you ticked ${chosen.ids.length.toLocaleString('en')}.`);
+        return;
+      }
       target = chosen;
     } else {
       const ids = idsOf(this.pasted());

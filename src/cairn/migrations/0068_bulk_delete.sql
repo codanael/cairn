@@ -20,9 +20,10 @@
 --     migration 0016, as the impact view does), the number the caller may read with their highest criticality, and the
 --     number of the others;
 --   - what else goes away with the items, a count per kind: each module publishes its own function under one name,
---     `<schema>.ci_delete_effects(uuid[])` (SECURITY INVOKER, a JSON array of {code, label, count}), so `cmdb` reads no
---     table of another module and depends on none of them. cmdb.delete_effects_json finds these functions in pg_proc
---     (owned by the owner of the tables of Cairn) and calls each by the name it read there, never from the input.
+--     `<schema>.ci_delete_effects(uuid[])` (SECURITY INVOKER, STABLE, a JSON array of {code, label, count}), so `cmdb`
+--     reads no table of another module and depends on none of them. cmdb.delete_effects_json finds these functions in
+--     pg_proc (owned by the owner of the tables of Cairn) and calls each by the name it read there, never from the
+--     input.
 -- - cmdb.bulk_delete(ids, query, expected_count, expected_token): soft-deletes the set in one statement, in the change
 --   set of the request, all or nothing. The live items of the set are locked first; when their number is not
 --   expected_count, or their token is not expected_token (when given), nothing is written and the answer is
@@ -187,7 +188,7 @@ $$;
 -- What else goes away with the items p_ids: the counts of every function `<schema>.ci_delete_effects(uuid[])` that
 -- the owner of the tables of Cairn owns (the modules publish them in their migrations), cmdb first, then by schema.
 -- The name of each function is read from pg_proc, never from input; a function of another owner (a role that could
--- create one in some schema) is never called.
+-- create one in some schema), a SECURITY DEFINER one or a VOLATILE one is never called.
 create function cmdb.delete_effects_json(p_ids uuid[]) returns jsonb
 language plpgsql stable set search_path = cmdb, public as $$
 declare
@@ -201,7 +202,7 @@ begin
         join pg_catalog.pg_namespace n on n.oid = p.pronamespace
         where p.proname = 'ci_delete_effects'
           and p.pronargs = 1 and p.proargtypes[0] = 'uuid[]'::regtype
-          and p.prorettype = 'jsonb'::regtype and not p.prosecdef
+          and p.prorettype = 'jsonb'::regtype and not p.prosecdef and p.provolatile in ('s', 'i')
           and p.proowner = (select c.relowner from pg_catalog.pg_class c where c.oid = 'cmdb.ci'::regclass)
         order by n.nspname <> 'cmdb', n.nspname
     loop
@@ -251,7 +252,9 @@ $$;
 -- 4. What the API calls ----------------------------------------------------------------------------------------------
 
 -- What deleting the items will do (see the head of this file), as the caller. Writes nothing: STABLE, so PostgreSQL
--- refuses any write in what it runs, also in the functions of the other modules. JIT is off, as in cmdb.search_json.
+-- refuses a write in its statements and in those of the STABLE functions it calls; cmdb.delete_effects_json calls only
+-- STABLE functions of the owner (a VOLATILE function called from them could still write: the modules publish none
+-- that does). JIT is off, as in cmdb.search_json.
 create function cmdb.delete_preview(p_ids uuid[], p_query jsonb) returns jsonb
 language plpgsql stable set search_path = cmdb, public set jit = off as $$
 declare

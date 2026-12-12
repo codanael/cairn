@@ -33,7 +33,8 @@ triggers on the large seed (PostgreSQL 16).
 ### A preview first; apply is all or nothing
 
 Without `apply`, the call is a preview and writes nothing
-(`cmdb.delete_preview` is STABLE, so PostgreSQL refuses any write in it).
+(`cmdb.delete_preview` is STABLE, so PostgreSQL refuses a write in its
+statements and in those of the STABLE functions it calls).
 It gives the number of items, a token of the set (md5 of the sorted ids),
 the ids that are not live items the caller may read, the items by class,
 the items the caller may not delete with the reason, the relationships
@@ -58,8 +59,9 @@ of API calls keeps it, with its change set (ADR 0014).
 A module publishes `<schema>.ci_delete_effects(uuid[])`: SECURITY INVOKER,
 STABLE, a JSON array of `{code, label, count}` for the items. The preview
 finds these functions in `pg_proc` by their name and signature, among
-those the owner of the tables of Cairn owns, and calls each by the name it
-read there, never from the input. Migration 0068 adds four: identifiers
+the STABLE, SECURITY INVOKER ones the owner of the tables of Cairn owns,
+and calls each by the name it read there, never from the input. A role
+that may create functions cannot add one: it would not be the owner. Migration 0068 adds four: identifiers
 (`cmdb`), contacts (`party`), linked records (`recon`), software lists and
 open vulnerabilities (`vuln`). A new module adds its own function; `cmdb`
 does not change. A list in a table was the other choice: it needs its own

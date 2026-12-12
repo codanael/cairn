@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { BulkDeleted, DeletePreview, FilterField, Metamodel, QueryCheck, SearchPage, SearchQuery } from './api';
 import { ApiError, Change } from './api.service';
-import { BULK_STATE, BulkApi, BulkTarget } from './bulk-api';
+import { BULK_MAX, BULK_STATE, BulkApi, BulkTarget } from './bulk-api';
 import { bulkErrorText, chosenOf, idsOf } from './bulk-delete';
 import { effectLines, impactText } from './delete-preview';
 import { SearchApi } from './search-api';
@@ -164,6 +164,17 @@ describe('Delete items: the page', () => {
     await settled(harness.fixture);
     expect(el.querySelector('#delete-refused')?.textContent).toContain('app-b: your roles do not allow deleting items of class Server');
     expect(buttonByText(el, 'Continue').disabled).toBe(true);
+  });
+
+  it('refuses more ticked items than one call takes, instead of cutting the list', async () => {
+    const bulk = new FakeBulk();
+    const ids = Array.from({ length: BULK_MAX + 1 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    expect(chosenOf({ [BULK_STATE]: { ids } })).toEqual({ ids });
+    const { el, harness } = await open(bulk, '/bulk/delete', { [BULK_STATE]: { ids } });
+    click(el, 'button[type="submit"]');
+    await settled(harness.fixture);
+    expect(bulk.previews).toEqual([]);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('you ticked 2,001');
   });
 
   it('previews again when the items changed before the delete', async () => {

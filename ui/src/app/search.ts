@@ -215,10 +215,10 @@ const MAX_OFFSET = 10_000;
             @if (p.items.length > 0) {
               <label class="check"><input type="checkbox" id="s-tick-page" [checked]="allTicked(p)" (change)="tickPage(p, $any($event.target).checked)" />Tick every item of this page</label>
             }
-            <button type="button" id="s-delete-ticked" [disabled]="ticked().size === 0" (click)="deleteTicked()">Delete the ticked items ({{ ticked().size }})</button>
+            <button type="button" id="s-delete-ticked" [disabled]="ticked().size === 0 || ticked().size > bulkMax" (click)="deleteTicked()">Delete the ticked items ({{ ticked().size }})</button>
             <button type="button" id="s-delete-all" [disabled]="p.total > bulkMax" (click)="deleteAll()">Delete all {{ p.total }} results</button>
-            @if (p.total > bulkMax) {
-              <span class="muted">At most {{ bulkMax.toLocaleString('en') }} items at a time: add a condition.</span>
+            @if (p.total > bulkMax || ticked().size > bulkMax) {
+              <span class="muted">At most {{ bulkMax.toLocaleString('en') }} items at a time{{ p.total > bulkMax ? ': add a condition' : '' }}.</span>
             }
           </p>
         }

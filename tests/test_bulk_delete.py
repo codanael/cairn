@@ -354,6 +354,16 @@ def test_the_functions_run_as_the_caller_and_the_preview_is_stable(database: str
             b'as $$ select \'[{"code": "stranger", "label": "x", "count": 1}]\'::jsonb $$'
         )
         conn.execute(b"reset role")
+        # Nor a VOLATILE one, even of the owner: the preview is STABLE and must not call a function that may write.
+        assert conn.execute(
+            b"select c.relowner = (select r.oid from pg_roles r where r.rolname = current_user) "
+            b"from pg_class c where c.oid = 'cmdb.ci'::regclass"
+        ).fetchone() == (True,)
+        conn.execute(b"create schema bulk_volatile")
+        conn.execute(
+            b"create function bulk_volatile.ci_delete_effects(p uuid[]) returns jsonb language sql volatile "
+            b'as $$ select \'[{"code": "volatile", "label": "x", "count": 1}]\'::jsonb $$'
+        )
         codes = conn.execute(b"select cmdb.delete_effects_json('{}'::uuid[])").fetchone()
         conn.rollback()  # the role and the schema go: roles belong to the whole cluster
     assert not any(definer for definer, _ in found.values())
