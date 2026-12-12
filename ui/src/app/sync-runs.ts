@@ -97,7 +97,6 @@ export function runFiltersOf(params: ParamMap): RunFilters {
   imports: [RouterLink, DatePipe],
   template: `
     <h1>Sync runs</h1>
-    <p class="see-also">See also: <a routerLink="/sources">Sources</a> · <a routerLink="/sync-review">Records to review</a></p>
 
     @if (silent().length > 0) {
       <h2>Sources with no recent successful run</h2>

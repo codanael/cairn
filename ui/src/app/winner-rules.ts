@@ -1,5 +1,4 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { ReconRule, ReconRuleIn, Source } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
@@ -76,14 +75,13 @@ export function fromWinnerDrafts(drafts: WinnerDraft[]): ReconRuleIn[] | string 
 /** Which source wins (`/recon-rules`): the priorities of the sources and the rules; administrators change the rules. */
 @Component({
   selector: 'app-winner-rules',
-  imports: [RouterLink, ChangeFields],
+  imports: [ChangeFields],
   template: `
     <h1>Which source wins</h1>
     <p class="muted">
       When several sources give a value for the same field of an item, the lowest priority wins; with the same priority, the newest value. A rule gives a
       source another priority for a field of a class and its subclasses. Edits by hand have priority 0: they win unless a rule puts a source before them.
     </p>
-    <p class="see-also">See also: <a routerLink="/sources">Sources</a> · <a routerLink="/identification-rules">Identification rules</a></p>
     @if (loadError(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (rules(); as list) {

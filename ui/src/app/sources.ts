@@ -214,12 +214,6 @@ export class HeldRun {
     @if (admin()) {
       <p class="actions"><a routerLink="/sources/new">Add a source</a></p>
     }
-    <p class="see-also">
-      See also: <a routerLink="/sync-runs">Sync runs</a> · <a routerLink="/identification-rules">Identification rules</a> ·
-      <a routerLink="/sync-review">Records to review</a> ·
-      <a routerLink="/records-to-link">Records to link</a> ·
-      <a routerLink="/recon-rules">Which source wins</a>
-    </p>
     @if (error(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (sources(); as list) {
