@@ -1,4 +1,4 @@
-# ADR 0060: Bulk delete after a preview, all or nothing, with counts the modules publish
+# ADR 0060: Bulk delete and bulk modify after a preview, all or nothing
 
 - Status: proposed
 - Date: 2026-12-12
@@ -91,4 +91,61 @@ their names.
   refuses the whole call with its message (422), as a single delete does.
 - The preview does not count relationships to items the caller may not
   read.
-- Step 14 (bulk modify) reuses the selection, the page and the 409 check.
+- Step 14 (bulk modify) reuses the selection, the page and the 409 check
+  (see below).
+
+## Step 14: bulk modify
+
+Roadmap item 6.7, part 2 (migration 0069). The same choices, for a change
+of many items.
+
+- **The items and the check of the set** are those of the bulk delete:
+  `ids` or `query`, at most 2,000, the count and the token of the
+  preview, 409 when the set changed.
+- **The fields.** `changes` names the fields to change: `lifecycle`,
+  `organization_id`, `criticality`, `product_model_id`, `os_model_id`,
+  and `attrs`, a merge patch of attributes (null empties one). A key left
+  out does not change. The name and the identifiers are not changed in
+  bulk: they are unique to each item. A value no item can take (an unknown
+  state, an organization that is unknown, not readable or inactive) is
+  refused for the whole call (422) before anything else.
+- **The preview** (`cmdb.update_preview`, STABLE, as the caller) gives the
+  items whose values change and those that have them already, the number
+  of items per field, the old and new values of the first 50 items, and
+  the items that would be refused with every reason: no `update` right on
+  the class, no write access to the organization of the item or to the one
+  chosen, a lifecycle change the rules do not allow, an attribute the class
+  does not define, a value of the wrong type, a required attribute
+  emptied, a model of a kind the class does not take, and a field a source
+  manages. It computes these rules with the functions the triggers use
+  (`rights.may`, `rights.may_write_org`, `cmdb.lifecycle_transition_error`,
+  `cmdb.attr_value_ok`, `cmdb.model_problem`); the triggers still decide.
+  A uniqueness rule (409) and the rules of the packs (racks, subnets,
+  licences) are checked on apply only, as for the CSV import.
+- **The lock against the sources.** A change by hand is a claim of
+  `manual` (ADR 0030): the next sync no longer changes the field. The
+  preview says on how many items the change puts this lock (`locks.items`)
+  and on how many a source gives one of the fields today
+  (`locks.sourced`). A field a source manages (a claim of a source that
+  ranks before `manual`) is refused, as for an edit of one item. `recon`
+  publishes `recon.source_claims(items, fields)` for this; `cmdb` calls
+  it, as `cmdb.import_cis` already calls `recon.import_cis_managed`. The
+  rule stays in one place: the claims of `recon`.
+- **Apply** (`cmdb.bulk_update`) locks the set, checks it, then changes the
+  items whose values change in one `update`, in the change set of the
+  request with its required reason. An item that has the values already is
+  not written. The triggers that exist check every rule and write one
+  version per item and the manual claims; one refusal cancels the whole
+  call (403 or 422). The call is a POST: the log of API calls keeps it.
+- No new SECURITY DEFINER function, no new table.
+
+Consequences of step 14:
+
+- A change of many items by mistake needs a preview, a reason and a button
+  that names the count. It is one change set: the history of each item
+  shows the old values and the reason.
+- A bulk change locks the fields it changes against the sources, like any
+  edit by hand; the preview says so first. Unlocking is per item and field
+  (`DELETE /cis/{ci_id}/claims/{attr}`).
+- `cmdb` calls one more function of `recon` by its name. If `recon` moves
+  to its own service, this check moves with the claims.

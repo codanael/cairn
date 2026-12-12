@@ -3921,6 +3921,180 @@ async def bulk_delete_cis(
     return BulkDeleted.model_validate(row)
 
 
+# --- Bulk modify (migration 0069, ADR 0060) --------------------------------------------------------------------------
+
+
+class BulkChanges(BaseModel):
+    """The fields to change on every item. A key given is a change; a key left out does not change."""
+
+    model_config = ConfigDict(extra="forbid")
+    lifecycle: str | None = Field(default=None, description="The new lifecycle state; the rules of the class apply")
+    organization_id: uuid.UUID | None = Field(default=None, description="Move the items to this active organization")
+    criticality: Criticality | None = Field(default=None, description="The business criticality; null removes it")
+    product_model_id: uuid.UUID | None = Field(default=None, description="The product model; null removes it")
+    os_model_id: uuid.UUID | None = Field(default=None, description="The operating system model; null removes it")
+    attrs: dict[str, JsonValue] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description="A merge patch of attributes: a key set to null empties the attribute. An item whose class does "
+        "not define an attribute set here is refused",
+    )
+
+    @model_validator(mode="after")
+    def some_change(self) -> BulkChanges:
+        if not self.model_fields_set:
+            raise ValueError("choose at least one field to change")
+        for name in ("lifecycle", "organization_id", "attrs"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"`{name}` cannot be null")
+        return self
+
+    def document(self) -> dict[str, object]:
+        """Only the keys given, as the database takes them (ids as text)."""
+        out: dict[str, object] = {}
+        for name in self.model_fields_set:
+            value = getattr(self, name)
+            out[name] = str(value) if isinstance(value, uuid.UUID) else value
+        return out
+
+
+class BulkUpdateRequest(BulkDeleteRequest):
+    """The items to change (a list of ids, or every result of a query) and the change. With `apply`, the count (and
+    the token) of the preview."""
+
+    changes: BulkChanges
+
+
+class BulkFieldCount(BaseModel):
+    field: str = Field(
+        description="`lifecycle`, `organization`, `criticality`, `product_model`, `os_model`, or `attr:<code>`"
+    )
+    label: str
+    count: int = Field(description="The items whose value of this field changes")
+
+
+class BulkValueChange(BaseModel):
+    field: str
+    label: str
+    from_: str | None = Field(alias="from", description="The value now, as people read it; null: empty")
+    to: str | None = Field(description="The new value; null: empty")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class BulkItemChange(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    changes: list[BulkValueChange]
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class BulkRefusal(BaseModel):
+    """An item of the set that you may not change so: the whole call would be refused."""
+
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    reason: str = Field(description="Every reason, separated by `; `")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class BulkLocks(BaseModel):
+    items: int = Field(
+        description="Items that get the lock: a change by hand wins over the sources, so the next sync no longer "
+        "changes these fields (ADR 0030)"
+    )
+    sourced: int = Field(description="Of them, the items where a source gives one of these fields today")
+
+
+class UpdatePreview(BaseModel):
+    """What changing a set of items will do. Nothing is written."""
+
+    count: int = Field(description="The items of the set: live items you may read")
+    token: str = Field(description="Names this set of items: send it back with `apply` to change this very set")
+    missing_count: int = Field(description="Ids asked that are not live items you may read (deleted, unknown)")
+    missing: list[uuid.UUID] = Field(description="The first 50 of them")
+    classes: list[DeleteClassCount]
+    changed_count: int = Field(description="The items whose values change")
+    unchanged_count: int = Field(description="The items that have these values already: they are not written")
+    fields: list[BulkFieldCount] = Field(description="The fields that change, with the number of items")
+    items: list[BulkItemChange] = Field(description="The first 50 items that change, by name, from what to what")
+    refused_count: int = Field(description="Items you may not change so: while there is one, the change is refused")
+    refused: list[BulkRefusal] = Field(description="The first 50 of them, by name, with the reasons")
+    locks: BulkLocks
+
+
+class BulkUpdated(BaseModel):
+    updated: int = Field(description="The items changed, in one change set")
+    unchanged: int = Field(description="The items that had these values already")
+    change_set_id: int = Field(description="The change set: its reason is in the history of every item")
+
+
+_BULK_UPDATE_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {
+        "description": "With `apply`: you may not change one of the items (the preview names them); nothing is changed"
+    },
+    409: {
+        "description": "With `apply`: the set changed since the preview (another count or token): preview again. Or: "
+        + _DUPLICATE
+    },
+    422: {
+        "description": "Not one of `ids` or `query`, a query that is not valid or finds more than "
+        f"{BULK_MAX:,} items, a value no item can take, or (with `apply`) no reason, no `expected_count`, or an item "
+        "that cannot take a value (the preview names them)"
+    },
+    503: {"description": "The preview takes too long: add a class or a condition"},
+}
+
+
+@router.post("/bulk/cis/update", operation_id="bulk_update_cis", responses=_BULK_UPDATE_ERRORS)
+async def bulk_update_cis(
+    body: BulkUpdateRequest,
+    request: Request,
+    apply: Annotated[bool, Query(description="Change the items. Without it, only say what would happen")] = False,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> UpdatePreview | BulkUpdated:
+    """Change the lifecycle, organization, business criticality, product models or attributes of many items at once.
+
+    Without `apply`: which items change, from what to what, which would be refused and why (no right, outside your
+    write scope, a lifecycle change the rules do not allow, a field managed by a source...), and how many items get
+    the lock against the sources (a change by hand wins over them, ADR 0030). Nothing is written. With `apply`: every
+    item is changed in one change set, with the reason (`X-Change-Reason`, required), or none: one item you may not
+    change refuses the whole call. Send the `count` of the preview as `expected_count` (and its `token` as
+    `expected_token`): when the set changed in the meantime, nothing is changed (409). Every call is kept in the log
+    of API calls."""
+    changes = body.changes.document()
+    if not query_format.texts_ok(changes):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a text holds a NUL or a broken Unicode character")
+    params: dict[str, object] = {
+        "ids": None if body.ids is None else list(body.ids),
+        "query": None if body.query is None else _query_param(body.query),
+        "changes": store.json_param(changes),
+    }
+    if not apply:
+        async with store.session(request, time_limit=_search_limit(request)) as s:
+            row = await s.fetch("bulk update preview", store.BULK_UPDATE_PREVIEW, params)
+        return UpdatePreview.model_validate(row)
+    change = _change(request, x_actor, x_reason, x_ticket, x_origin)
+    if not change.reason:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a bulk change needs a reason (X-Change-Reason)")
+    if body.expected_count is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "send the count of the preview (expected_count)")
+    params |= {"expected_count": body.expected_count, "expected_token": body.expected_token}
+    async with store.session(request, change) as s:
+        row = await s.fetch("bulk update", store.BULK_UPDATE, params)
+    if isinstance(row, dict) and row.get("conflict") is True:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the items changed since the preview: preview again")
+    return BulkUpdated.model_validate(row)
+
+
 # --- For other modules: the transaction and change set of a request (docs/data-access.md rule 11) --------------------
 
 Change = store.Change

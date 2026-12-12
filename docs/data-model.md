@@ -518,3 +518,10 @@ with an item is counted by the module that holds it, through a function it
 publishes under one name, `<schema>.ci_delete_effects(uuid[])`:
 identifiers (`cmdb`), contacts (`party`), software lists and open
 vulnerabilities (`vuln`), linked records (`recon`). No table is added.
+
+Many items can also be changed in one change set, with a reason, all or
+none, after a preview (migration 0069): lifecycle, owner organization,
+criticality, product models and attributes. A change in bulk is an edit
+by hand like any other: each item gets a version, and each changed field a
+claim of `manual`, which locks it against the sources (ADR 0030). A field
+a source manages is refused.
