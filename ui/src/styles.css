@@ -11,6 +11,8 @@
   --error: var(--error-text);
   --soft: var(--bg-sunken);
 }
+/* Values a page may change for one part: the label column of a fact list, the width of a cut value in a table. */
+:root { --facts-label: 36%; --truncate: 32ch; }
 
 /* Base: type scale, links, focus ring. */
 body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--text); background: var(--bg-surface); }
@@ -41,6 +43,9 @@ html { scroll-padding-top: var(--topbar-height); }
 .c-main:focus { outline: none; }
 /* Pages not moved to the design system yet keep a readable width, left aligned. */
 .c-main__page > :not(router-outlet) { display: block; max-width: 70rem; }
+/* A list page uses the full width. A table wider than the page scrolls in its region, which then fits in the window
+   under the top bar with room for the pages below, so its header row stays in view (ui/table.ts). */
+.c-main__page > .c-page--list { max-width: var(--content-list); --table-max-height: calc(100vh - var(--topbar-height) - 2 * var(--space-16)); }
 .c-signin { max-width: 440px; margin: var(--space-16) auto 0; padding: var(--space-8); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: var(--space-3); }
 .c-signin h1, .c-signin p { margin: 0; }
 .c-loading { display: flex; align-items: center; gap: var(--space-2); color: var(--text-muted); }
@@ -61,6 +66,8 @@ html { scroll-padding-top: var(--topbar-height); }
 .filters label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 13px; color: var(--text-muted); }
 .filters .field { display: flex; flex-direction: column; gap: 0.25rem; }
 .filters .field label { font-weight: 600; font-size: 13px; }
+/* The value in a field reads as a value, not as its label. */
+.filters label > input, .filters label > select { font-weight: 400; color: var(--text); }
 /* Inputs: 32 px high, the control border, the focus ring of the base. */
 input, select, textarea { font: inherit; line-height: 20px; padding: 5px var(--space-2); border: var(--stroke-1) solid var(--border-control); border-radius: var(--radius-md); min-width: 15rem; background: var(--bg-surface); color: var(--text); }
 input:hover, select:hover, textarea:hover { border-color: var(--border-control-hover); }

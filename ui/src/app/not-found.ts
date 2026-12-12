@@ -10,7 +10,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
       <h1>Page not found</h1>
       <p class="c-empty__text">There is no page at <span class="u-mono">{{ path() }}</span>. Check the address, or start again from the list.</p>
       <p><a routerLink="/">Go to the list of configuration items.</a></p>
-      <p class="muted">Looking for an item? Use “Find an item” at the top of the page, or press /.</p>
+      <p class="muted">Looking for an item? Use “Find an item” at the top of the page.</p>
     </div>
   `,
 })
