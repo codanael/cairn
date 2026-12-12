@@ -351,7 +351,7 @@ def test_the_functions_run_as_the_caller_and_the_preview_is_stable(database: str
         conn.execute(b"set role bulk_stranger")
         conn.execute(
             b"create function stranger.ci_delete_effects(p uuid[]) returns jsonb language sql "
-            b"as $$ select '[{\"code\": \"stranger\", \"label\": \"x\", \"count\": 1}]'::jsonb $$"
+            b'as $$ select \'[{"code": "stranger", "label": "x", "count": 1}]\'::jsonb $$'
         )
         conn.execute(b"reset role")
         codes = conn.execute(b"select cmdb.delete_effects_json('{}'::uuid[])").fetchone()
