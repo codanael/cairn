@@ -479,6 +479,10 @@ caller (4,200 items), and 85 through the API; the groups by end-of-support
 status, the slowest, about 35.
 `tests/test_dashboards.py` keeps it under 5 seconds; set
 `CAIRN_DASHBOARD_TIMES` to a file name to keep the times and a plan.
+The preview of the editor (`POST /dashboards/preview`, migration 0067) is
+the same work on widgets sent in the body
+(`reporting.dashboard_preview_json`), with the same time limit; it writes
+nothing.
 
 ## Known gaps
 

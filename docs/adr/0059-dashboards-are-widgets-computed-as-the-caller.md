@@ -83,6 +83,35 @@ from the change set. Widgets must run when saved. Shared dashboards keep
 versions in `reporting.history`. Row level security has the policies of
 `reporting.saved_query`. No SECURITY DEFINER function.
 
+### The editor and the writes through the API (step 12)
+
+Migration 0067 adds what the API calls to write dashboards:
+`POST /dashboards`, `PATCH` and `DELETE /dashboards/{code}`, and
+`PUT`, `DELETE /dashboards/{code}/favourite`. They call functions of
+`reporting` that write as the caller; the trigger `dashboard_0_rules` stays
+the one place that checks the rights. The code of a new dashboard comes
+from its name, as for a saved search.
+
+`POST /dashboards/preview` computes widgets that are not saved, with the
+same function as `GET /dashboards/{code}/data` (`reporting.widgets_json`),
+as the caller. It writes nothing. The editor shows the numbers before a
+save.
+
+These calls carry their own OpenAPI mark, `x-cairn-own-dashboard`: every
+role passes the role check (read-only roles make their own dashboards and
+stars), and the log of API calls keeps them, the preview too. A mark of its
+own, and not `x-cairn-own-settings`, so that each list of routes that
+readers may call stays pinned by its own test.
+
+Stars on dashboards use the table of stars of saved searches
+(`reporting.favourite`, kind `dashboard`, with `dashboard_id`), as the
+design names one table of stars. Its primary key becomes an id, with one
+unique index per kind. Row level security lets a person star only a
+dashboard they may read, and only for themselves. The starred dashboards
+come first in the list, and under "My dashboards" on the item list, next to
+"My searches": the first page of Cairn stays the item list, and the menu of
+every page does not call the API.
+
 ### Seeded: "Overview"
 
 One dashboard, `overview`, shared with everyone and owned by Cairn (an
@@ -107,6 +136,6 @@ by colour alone. No chart library, no pie charts, no animation.
   a class or a condition.
 - A line of months shows the months that have items; a month with none has
   no point (the table says the same).
-- Step 12 adds the editor and the writes through the API (create, change,
-  delete, preview, star). Until then, dashboards other than the Overview are
-  written by an administrator in SQL, under the same triggers.
+- Every person may make dashboards with the editor (step 12). A preview
+  runs the queries of every widget, as opening a dashboard does, under the
+  same time limit.

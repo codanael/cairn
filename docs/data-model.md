@@ -484,6 +484,8 @@ is stored: the numbers are computed each time as the reader, so each reader
 gets the counts of the items they may read. A widget that names a field the
 model no longer has is marked "needs a fix". Row level security filters
 the table as the saved searches.
+A person stars dashboards as saved searches: `favourite` holds both kinds
+of star (`query` or `dashboard`), each the person's own.
 
 ## Past state
 

@@ -379,7 +379,12 @@ owner organization is a filter and a grouping field.
   by the database; `GET /dashboards`, `GET /dashboards/{code}` and
   `GET /dashboards/{code}/data`; the pages "Dashboards" and one dashboard
   with plain SVG charts and their numbers in tables. A widget that no
-  longer runs shows "Needs a fix". The editor comes in part 2.
+  longer runs shows "Needs a fix". Part 2 done in migration 0067: the
+  editor (add, change, move and remove widgets; a saved search or conditions
+  defined here; the field of the groups, bars or a line; the numbers before
+  a save), `POST /dashboards`, `PATCH` and `DELETE /dashboards/{code}`,
+  `POST /dashboards/preview`, and stars on dashboards ("My dashboards" on
+  the item list). Every role may make its own dashboards.
 - 6.7 Bulk modify and delete, copy an object, templates, and a preview before
   delete [Bulk modify and delete; Copy an object; Create from templates;
   Delete preview].

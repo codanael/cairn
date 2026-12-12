@@ -2143,7 +2143,7 @@ export type Dashboard = {
      *
      * It has your star
      */
-    favourite: boolean;
+    favourite?: boolean;
     /**
      * May Change
      *
@@ -2221,7 +2221,7 @@ export type DashboardData = {
      *
      * It has your star
      */
-    favourite: boolean;
+    favourite?: boolean;
     /**
      * May Change
      *
@@ -2430,7 +2430,7 @@ export type DashboardSummary = {
      *
      * It has your star
      */
-    favourite: boolean;
+    favourite?: boolean;
     /**
      * May Change
      *

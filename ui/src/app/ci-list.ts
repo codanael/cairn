@@ -6,6 +6,7 @@ import { CiClass, CiPage } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
 import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, eolText, errorText, modelText, words } from './format';
+import { MyDashboards } from './my-dashboards';
 import { MySearches } from './my-searches';
 import { OrganizationChoice, organizationChoices } from './party';
 
@@ -20,7 +21,7 @@ function searchWords(text: string): number {
 
 @Component({
   selector: 'app-ci-list',
-  imports: [DatePipe, MySearches, RouterLink],
+  imports: [DatePipe, MyDashboards, MySearches, RouterLink],
   template: `
     <h1>Configuration items</h1>
     @if (rights.canWriteOrg() && (rights.can('create') || rights.can('import'))) {
@@ -113,6 +114,7 @@ function searchWords(text: string): number {
     <!-- Loaded after the list, in its own download (ADR 0023). -->
     @defer (on immediate) {
       <app-my-searches />
+      <app-my-dashboards />
     }
     @if (productModel()) {
       <p class="actions" id="model-filter">

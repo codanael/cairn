@@ -3636,6 +3636,7 @@
             "title": "Description"
           },
           "favourite": {
+            "default": false,
             "description": "It has your star",
             "title": "Favourite",
             "type": "boolean"
@@ -3714,7 +3715,6 @@
           "may_change",
           "visibility",
           "organization",
-          "favourite",
           "widget_count",
           "row_version",
           "created_at",
@@ -3749,6 +3749,7 @@
             "title": "Description"
           },
           "favourite": {
+            "default": false,
             "description": "It has your star",
             "title": "Favourite",
             "type": "boolean"
@@ -3827,7 +3828,6 @@
           "may_change",
           "visibility",
           "organization",
-          "favourite",
           "widget_count",
           "row_version",
           "created_at",
@@ -4099,6 +4099,7 @@
             "title": "Description"
           },
           "favourite": {
+            "default": false,
             "description": "It has your star",
             "title": "Favourite",
             "type": "boolean"
@@ -4174,7 +4175,6 @@
           "may_change",
           "visibility",
           "organization",
-          "favourite",
           "widget_count",
           "row_version",
           "created_at",

@@ -904,7 +904,7 @@ class DashboardInfo(BaseModel):
     may_change: bool = Field(description="You may change and delete it (the owner, or an administrator)")
     visibility: Visibility
     organization: SharedWith | None = Field(description="With visibility `organization`: shared with them")
-    favourite: bool = Field(description="It has your star")
+    favourite: bool = Field(default=False, description="It has your star")
     widget_count: int
     row_version: int
     created_at: datetime
