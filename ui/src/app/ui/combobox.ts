@@ -164,10 +164,10 @@ export class Combobox implements OnInit {
       this.close();
       return;
     }
-    this.timer = setTimeout(() => void this.fetch(words), WAIT_MS);
+    this.timer = setTimeout(() => void this.lookUp(words), WAIT_MS);
   }
 
-  private async fetch(words: string): Promise<void> {
+  private async lookUp(words: string): Promise<void> {
     const ticket = ++this.asked;
     let found: readonly Suggestion[];
     try {
