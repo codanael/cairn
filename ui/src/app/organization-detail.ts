@@ -20,11 +20,12 @@ import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Section } from './ui/section';
 import { SectionNav } from './ui/section-nav';
+import { Dialog } from './ui/dialog';
 
 /** An organization: where it sits in the tree, its sub-organizations, teams and people, and its history. */
 @Component({
   selector: 'app-organization-detail',
-  imports: [DatePipe, RouterLink, Breadcrumb, ChangeFields, DetailLayout, Facts, Loading, Message, PageHeader, PartyHistory, Section, SectionNav],
+  imports: [Dialog, DatePipe, RouterLink, Breadcrumb, ChangeFields, DetailLayout, Facts, Loading, Message, PageHeader, PartyHistory, Section, SectionNav],
   host: { class: 'c-page--detail' },
   template: `
     <p class="c-back"><a routerLink="/organizations">← All organizations</a></p>
@@ -57,17 +58,22 @@ import { SectionNav } from './ui/section-nav';
       </header>
       @if (canWrite()) {
         @if (confirming()) {
-          <form class="edit confirm" (submit)="deactivate($event, o)" novalidate aria-labelledby="deact-title">
-            <h2 id="deact-title" tabindex="-1">Deactivate {{ o.name }}?</h2>
-            <p>It is no longer shown in the tree. Its history is kept, and it can be activated again.</p>
-            <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div class="actions">
-              <button type="submit" class="danger" [disabled]="busy()">Deactivate</button>
-              <button type="button" (click)="cancel()">Cancel</button>
-            </div>
-          </form>
+          <dialog appDialog labelledby="deact-title" (cancelled)="cancel()">
+            <form class="edit confirm" (submit)="deactivate($event, o)" novalidate aria-labelledby="deact-title">
+              <h2 id="deact-title" tabindex="-1">Deactivate {{ o.name }}?</h2>
+              <p>It is no longer shown in the tree. Its history is kept, and it can be activated again.</p>
+              @if (actionError(); as message) {
+                <p appMessage kind="error" role="alert">{{ message }}</p>
+              }
+              <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+              <div class="actions">
+                <button type="submit" class="danger" [disabled]="busy()">Deactivate</button>
+                <button type="button" (click)="cancel()">Cancel</button>
+              </div>
+            </form>
+          </dialog>
         }
-        @if (actionError(); as message) {
+        @if (!confirming() && actionError(); as message) {
           <p appMessage kind="error" role="alert">{{ message }}</p>
         }
       }

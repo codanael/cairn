@@ -32,6 +32,10 @@ import { PrintLine } from './ui/print-line';
 import { Section } from './ui/section';
 import { SectionNav } from './ui/section-nav';
 import { Crit, OrgTag, Pill } from './ui/status';
+import { Dialog } from './ui/dialog';
+import { Icon } from './ui/icon';
+import { info } from './ui/icons/info';
+import { ValueOrigin } from './value-origin';
 import {
   AttributeRow,
   RelationshipGroup,
@@ -75,7 +79,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 @Component({
   selector: 'app-ci-detail',
   host: { class: 'c-page--detail' },
-  imports: [DatePipe, RouterLink, Crit, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, Crit, Dialog, Icon, ValueOrigin, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p class="c-back"><a routerLink="/">← All configuration items</a></p>
 
@@ -130,37 +134,41 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         </div>
       }
       @if (c.deleted_at && confirmRestore() && mayRestore(c)) {
-        <form class="edit confirm" (submit)="restore($event, c)" novalidate aria-labelledby="restore-title">
-          <h2 id="restore-title" tabindex="-1">Restore {{ c.name }}?</h2>
-          <p>The item comes back with the relationships deleted with it, when the rules still allow them.</p>
-          @if (restoreError(); as message) {
-            <p class="message error" role="alert">{{ message }}</p>
-          }
-          <app-change-fields prefix="rs" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-          <div class="actions">
-            <button type="submit" class="primary" [disabled]="busy()">Restore</button>
-            <button type="button" (click)="cancelRestore()">Cancel</button>
-          </div>
-        </form>
+        <dialog appDialog labelledby="restore-title" (cancelled)="cancelRestore()">
+          <form class="edit confirm" (submit)="restore($event, c)" novalidate aria-labelledby="restore-title">
+            <h2 id="restore-title" tabindex="-1">Restore {{ c.name }}?</h2>
+            <p>The item comes back with the relationships deleted with it, when the rules still allow them.</p>
+            @if (restoreError(); as message) {
+              <p class="message error" role="alert">{{ message }}</p>
+            }
+            <app-change-fields prefix="rs" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div class="actions">
+              <button type="submit" class="primary" [disabled]="busy()">Restore</button>
+              <button type="button" (click)="cancelRestore()">Cancel</button>
+            </div>
+          </form>
+        </dialog>
       }
       @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && rights.can('delete', c.class)) {
         @if (confirmDelete()) {
-          <form class="edit confirm" (submit)="remove($event, c)" novalidate aria-labelledby="del-title">
-            <h2 id="del-title" tabindex="-1">Delete {{ c.name }}?</h2>
-            <p>The item and its relationships are no longer shown. Their history is kept.</p>
-            <!-- A chunk of its own: what the delete does, read when the user asks to delete. -->
-            @defer (on immediate) {
-              <app-ci-delete-preview [ciId]="c.id" />
-            }
-            @if (deleteError(); as message) {
-              <p class="message error" role="alert">{{ message }}</p>
-            }
-            <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div class="actions">
-              <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-              <button type="button" (click)="cancelDelete()">Cancel</button>
-            </div>
-          </form>
+          <dialog appDialog labelledby="del-title" (cancelled)="cancelDelete()">
+            <form class="edit confirm" (submit)="remove($event, c)" novalidate aria-labelledby="del-title">
+              <h2 id="del-title" tabindex="-1">Delete {{ c.name }}?</h2>
+              <p>The item and its relationships are no longer shown. Their history is kept.</p>
+              <!-- A chunk of its own: what the delete does, read when the user asks to delete. -->
+              @defer (on immediate) {
+                <app-ci-delete-preview [ciId]="c.id" />
+              }
+              @if (deleteError(); as message) {
+                <p class="message error" role="alert">{{ message }}</p>
+              }
+              <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+              <div class="actions">
+                <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+                <button type="button" (click)="cancelDelete()">Cancel</button>
+              </div>
+            </form>
+          </dialog>
         }
       }
       <nav appSectionNav [root]="main"></nav>
@@ -252,9 +260,22 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                         {{ a.value }}
                       }
                     }
+                    <button
+                      type="button"
+                      class="c-facts__origin"
+                      [id]="'origin-' + a.key"
+                      [attr.aria-label]="'Where does the value of ' + a.label + ' come from'"
+                      (click)="origin.set(a)"
+                    ><app-icon [icon]="infoIcon" size="sm" /></button>
                   </dd>
                 }
               </dl>
+            }
+            @if (origin(); as o) {
+              <!-- A chunk of its own, read when the user asks where a value comes from. -->
+              @defer (on immediate) {
+                <app-value-origin [ciId]="c.id" [ci]="c" [field]="'attr:' + o.key" [label]="o.label" (closed)="origin.set(null)" />
+              }
             }
           </section>
           <section appSection id="ci-identifiers">
@@ -311,17 +332,19 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                             @if (changingRel() === r.id) {
                               <app-rel-edit [rel]="r" [defs]="relDefs(r)" [title]="g.label + ' ' + r.ci.name" (saved)="afterRelChange(r.id)" (cancelled)="cancelRelChange(r.id)" />
                             } @else if (unlinking() === r.id) {
-                              <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
-                                <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
-                                @if (unlinkError(); as message) {
-                                  <p class="message error" role="alert">{{ message }}</p>
-                                }
-                                <app-change-fields prefix="u" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                                <div class="actions">
-                                  <button type="submit" class="danger" [disabled]="busy()">Remove</button>
-                                  <button type="button" (click)="cancelUnlink(r.id)">Cancel</button>
-                                </div>
-                              </form>
+                              <dialog appDialog [labelledby]="'unlink-' + r.id" (cancelled)="cancelUnlink(r.id)">
+                                <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
+                                  <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
+                                  @if (unlinkError(); as message) {
+                                    <p class="message error" role="alert">{{ message }}</p>
+                                  }
+                                  <app-change-fields prefix="u" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                                  <div class="actions">
+                                    <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+                                    <button type="button" (click)="cancelUnlink(r.id)">Cancel</button>
+                                  </div>
+                                </form>
+                              </dialog>
                             } @else {
                               @if (relDefs(r).length > 0) {
                                 <button
@@ -576,6 +599,9 @@ export class CiDetail {
   protected readonly restored = signal<RestoreResult | null>(null);
   protected readonly deleteError = signal<string | null>(null);
   protected readonly unlinking = signal<string | null>(null);
+  /** The attribute whose sources the side panel shows ("Where does this value come from"), if any. */
+  protected readonly origin = signal<AttributeRow | null>(null);
+  protected readonly infoIcon = info;
   protected readonly unlinkError = signal<string | null>(null);
   /** The relationship whose attributes are being changed, if any. */
   protected readonly changingRel = signal<string | null>(null);
@@ -802,6 +828,7 @@ export class CiDetail {
     this.restored.set(null);
     this.unlinking.set(null);
     this.unlinkError.set(null);
+    this.origin.set(null);
     this.changingRel.set(null);
     this.relationships.set({ state: 'loading' });
     this.history.set({ state: 'loading' });

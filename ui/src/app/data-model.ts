@@ -19,6 +19,7 @@ import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Section } from './ui/section';
 import { Table, TableScroll } from './ui/table';
+import { Dialog } from './ui/dialog';
 
 /** The form open on the page, if any: only one at a time. */
 type Editing =
@@ -39,7 +40,7 @@ type Editing =
  */
 @Component({
   selector: 'app-data-model',
-  imports: [DatePipe, RouterLink, ChangeFields, ClassForm, AttributeForm, RuleForm, RelTypeForm, LifecycleRules, Facts, Loading, Message, PageHeader, Section, Table, TableScroll],
+  imports: [Dialog, DatePipe, RouterLink, ChangeFields, ClassForm, AttributeForm, RuleForm, RelTypeForm, LifecycleRules, Facts, Loading, Message, PageHeader, Section, Table, TableScroll],
   host: { class: 'c-page--detail' },
   styles: `
     .c-model { display: grid; grid-template-columns: minmax(200px, 248px) minmax(0, 1fr); gap: var(--space-10); align-items: start; }
@@ -128,7 +129,7 @@ type Editing =
                 <button type="button" (click)="open({ kind: 'class' })">Change the class</button>
                 <button type="button" (click)="open({ kind: 'subclass' })">Add a class under it</button>
                 @if (c.items === 0 && children().length === 0 && c.parent) {
-                  <button type="button" class="danger" (click)="open({ kind: 'delete-class' })">Delete the class</button>
+                  <button type="button" id="delete-class" class="danger" (click)="open({ kind: 'delete-class' })">Delete the class</button>
                 }
               </div>
             }
@@ -140,17 +141,19 @@ type Editing =
                 <app-class-form [parent]="c.code" (saved)="afterSave('The class is added.')" (cancelled)="close()" />
               }
               @case ('delete-class') {
-                <form class="confirm edit" (submit)="deleteClass($event, c)" aria-label="Delete the class">
-                  <p>Delete the class {{ c.label }}, its attributes and its relationship rules? A class that was used cannot be deleted: deprecate it instead.</p>
-                  @if (deleteError(); as message) {
-                    <p appMessage kind="error" role="alert">{{ message }}</p>
-                  }
-                  <app-change-fields prefix="dc" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                  <div class="actions">
-                    <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-                    <button type="button" (click)="close()">Cancel</button>
-                  </div>
-                </form>
+                <dialog appDialog label="Delete the class" (cancelled)="close()">
+                  <form class="confirm edit" (submit)="deleteClass($event, c)" aria-label="Delete the class">
+                    <p>Delete the class {{ c.label }}, its attributes and its relationship rules? A class that was used cannot be deleted: deprecate it instead.</p>
+                    @if (deleteError(); as message) {
+                      <p appMessage kind="error" role="alert">{{ message }}</p>
+                    }
+                    <app-change-fields prefix="dc" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                    <div class="actions">
+                      <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+                      <button type="button" (click)="close()">Cancel</button>
+                    </div>
+                  </form>
+                </dialog>
               }
             }
 
@@ -283,17 +286,19 @@ type Editing =
                   <app-rule-form [model]="m" [existing]="e.rule" [from]="c.code" (saved)="afterSave('The rule is saved.')" (cancelled)="close()" />
                 }
                 @if (e.kind === 'delete-rule') {
-                  <form class="confirm edit" (submit)="deleteRule($event, e.rule)" aria-label="Delete the rule">
-                    <p>Delete the rule {{ ruleText(e.rule) }}? A rule that live relationships need cannot be deleted.</p>
-                    @if (deleteError(); as message) {
-                      <p appMessage kind="error" role="alert">{{ message }}</p>
-                    }
-                    <app-change-fields prefix="dr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                    <div class="actions">
-                      <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-                      <button type="button" (click)="close()">Cancel</button>
-                    </div>
-                  </form>
+                  <dialog appDialog label="Delete the rule" (cancelled)="close()">
+                    <form class="confirm edit" (submit)="deleteRule($event, e.rule)" aria-label="Delete the rule">
+                      <p>Delete the rule {{ ruleText(e.rule) }}? A rule that live relationships need cannot be deleted.</p>
+                      @if (deleteError(); as message) {
+                        <p appMessage kind="error" role="alert">{{ message }}</p>
+                      }
+                      <app-change-fields prefix="dr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                      <div class="actions">
+                        <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+                        <button type="button" (click)="close()">Cancel</button>
+                      </div>
+                    </form>
+                  </dialog>
                 }
               }
             </section>

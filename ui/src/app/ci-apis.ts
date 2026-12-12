@@ -12,6 +12,7 @@ import { saveErrorText } from './edit';
 import { errorText, words } from './format';
 import { RelAdd } from './rel-add';
 import { Rights } from './rights';
+import { Dialog } from './ui/dialog';
 
 // The "APIs" section of the item page (roadmap 8.10, ADR 0051): on a component, the APIs it provides and consumes,
 // with add and remove; on an API, its providers, its consumers (with the attributes of each link) and its other major
@@ -65,7 +66,7 @@ export function criticalityText(l: ApiLink): string {
 
 @Component({
   selector: 'app-ci-apis',
-  imports: [NgTemplateOutlet, RouterLink, CiGraph, RelAdd, ChangeFields],
+  imports: [Dialog, NgTemplateOutlet, RouterLink, CiGraph, RelAdd, ChangeFields],
   template: `
     <section aria-labelledby="apis-title">
       <h2 id="apis-title">APIs</h2>
@@ -209,7 +210,7 @@ export function criticalityText(l: ApiLink): string {
               </ul>
             }
           }
-          @if (unlinkError(); as message) {
+          @if (unlinking() === null && unlinkError(); as message) {
             <p class="message error" role="alert">{{ message }}</p>
           }
         } @else {
@@ -233,16 +234,21 @@ export function criticalityText(l: ApiLink): string {
     <ng-template #remove let-l let-what="what">
       @if (canLink()) {
         @if (unlinking() === l.relationship_id) {
-          <form class="edit confirm" (submit)="unlink($event, l)" novalidate [attr.aria-labelledby]="'api-unlink-' + l.relationship_id">
-            <h4 [id]="'api-unlink-' + l.relationship_id" tabindex="-1">Remove "{{ what }}"?</h4>
-            <app-change-fields prefix="au" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div class="actions">
-              <button type="submit" class="danger" [disabled]="busy()">Remove</button>
-              <button type="button" (click)="unlinking.set(null)">Cancel</button>
-            </div>
-          </form>
+          <dialog appDialog [labelledby]="'api-unlink-' + l.relationship_id" (cancelled)="unlinking.set(null)">
+            <form class="edit confirm" (submit)="unlink($event, l)" novalidate [attr.aria-labelledby]="'api-unlink-' + l.relationship_id">
+              <h4 [id]="'api-unlink-' + l.relationship_id" tabindex="-1">Remove "{{ what }}"?</h4>
+              @if (unlinkError(); as message) {
+                <p class="message error" role="alert">{{ message }}</p>
+              }
+              <app-change-fields prefix="au" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+              <div class="actions">
+                <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+                <button type="button" (click)="unlinking.set(null)">Cancel</button>
+              </div>
+            </form>
+          </dialog>
         } @else {
-          <button type="button" class="link" [attr.aria-label]="'Remove: ' + what" (click)="askUnlink(l.relationship_id)">Remove</button>
+          <button type="button" class="link" [id]="'api-remove-' + l.relationship_id" [attr.aria-label]="'Remove: ' + what" (click)="askUnlink(l.relationship_id)">Remove</button>
         }
       }
     </ng-template>

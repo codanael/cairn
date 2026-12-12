@@ -7,6 +7,7 @@ import { ChangeFields } from './change-fields';
 import { ContactPicker } from './contact-picker';
 import { errorText } from './format';
 import { partySaveError } from './party';
+import { Dialog } from './ui/dialog';
 
 /**
  * The contacts of an item: the people and teams with a role on it (owner, support team...). With `canWrite`, add a
@@ -14,7 +15,7 @@ import { partySaveError } from './party';
  */
 @Component({
   selector: 'app-ci-contacts',
-  imports: [RouterLink, ChangeFields, ContactPicker],
+  imports: [Dialog, RouterLink, ChangeFields, ContactPicker],
   template: `
     <h2>Contacts</h2>
     @if (loadError(); as message) {
@@ -45,19 +46,21 @@ import { partySaveError } from './party';
                 @if (canWrite()) {
                   <td>
                     @if (removing() === c.id) {
-                      <form class="edit confirm" (submit)="remove($event, c)" novalidate [attr.aria-labelledby]="'uncontact-' + c.id">
-                        <h3 [id]="'uncontact-' + c.id" tabindex="-1">Remove {{ c.party.name }} as {{ c.role_label.toLowerCase() }}?</h3>
-                        @if (removeError(); as message) {
-                          <p class="message error" role="alert">{{ message }}</p>
-                        }
-                        <app-change-fields prefix="cr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                        <div class="actions">
-                          <button type="submit" class="danger" [disabled]="busy()">Remove</button>
-                          <button type="button" (click)="removing.set(null)">Cancel</button>
-                        </div>
-                      </form>
+                      <dialog appDialog [labelledby]="'uncontact-' + c.id" (cancelled)="removing.set(null)">
+                        <form class="edit confirm" (submit)="remove($event, c)" novalidate [attr.aria-labelledby]="'uncontact-' + c.id">
+                          <h3 [id]="'uncontact-' + c.id" tabindex="-1">Remove {{ c.party.name }} as {{ c.role_label.toLowerCase() }}?</h3>
+                          @if (removeError(); as message) {
+                            <p class="message error" role="alert">{{ message }}</p>
+                          }
+                          <app-change-fields prefix="cr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                          <div class="actions">
+                            <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+                            <button type="button" (click)="removing.set(null)">Cancel</button>
+                          </div>
+                        </form>
+                      </dialog>
                     } @else {
-                      <button type="button" class="link" (click)="askRemove(c.id)" [attr.aria-label]="'Remove ' + c.role_label + ' ' + c.party.name">
+                      <button type="button" class="link" [id]="'remove-contact-' + c.id" (click)="askRemove(c.id)" [attr.aria-label]="'Remove ' + c.role_label + ' ' + c.party.name">
                         Remove
                       </button>
                     }

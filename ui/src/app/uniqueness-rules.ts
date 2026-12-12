@@ -17,6 +17,7 @@ import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Section } from './ui/section';
 import { Table, TableScroll } from './ui/table';
+import { Dialog } from './ui/dialog';
 
 /** Attribute types a rule may not use: the database refuses them too. */
 const NOT_UNIQUE_TYPES: readonly string[] = ['bool', 'json', 'text', 'markdown'];
@@ -50,7 +51,7 @@ export function ruleFields(kinds: readonly IdentifierKind[], attributes: readonl
  */
 @Component({
   selector: 'app-uniqueness-rules',
-  imports: [ChangeFields, DatePipe, RouterLink, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
+  imports: [Dialog, ChangeFields, DatePipe, RouterLink, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
   host: { class: 'c-page--list' },
   styles: `
     .c-rules__form { margin: 0 0 var(--space-6); }
@@ -145,7 +146,7 @@ export function ruleFields(kinds: readonly IdentifierKind[], attributes: readonl
                   @if (rights.isAdmin()) {
                     <td>
                       @if (!adding() && removing() === null) {
-                        <button type="button" class="link" (click)="openRemove(r)" [attr.aria-label]="'Remove the rule on ' + r.field_label + ' of ' + r.class_label">Remove</button>
+                        <button type="button" class="link" [id]="'remove-rule-' + r.id" (click)="openRemove(r)" [attr.aria-label]="'Remove the rule on ' + r.field_label + ' of ' + r.class_label">Remove</button>
                       }
                     </td>
                   }
@@ -156,17 +157,19 @@ export function ruleFields(kinds: readonly IdentifierKind[], attributes: readonl
         </div>
       }
       @if (removing(); as r) {
-        <form class="edit confirm" (submit)="remove($event, r)" novalidate aria-labelledby="remove-rule-title">
-          <h2 id="remove-rule-title">Remove the rule on {{ r.field_label }} of {{ r.class_label }}?</h2>
-          @if (failure(); as message) {
-            <p appMessage kind="error" role="alert">{{ message }}</p>
-          }
-          <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-          <div class="actions">
-            <button type="submit" class="danger" [disabled]="busy()">Remove</button>
-            <button type="button" (click)="close()">Cancel</button>
-          </div>
-        </form>
+        <dialog appDialog labelledby="remove-rule-title" (cancelled)="close()">
+          <form class="edit confirm" (submit)="remove($event, r)" novalidate aria-labelledby="remove-rule-title">
+            <h2 id="remove-rule-title">Remove the rule on {{ r.field_label }} of {{ r.class_label }}?</h2>
+            @if (failure(); as message) {
+              <p appMessage kind="error" role="alert">{{ message }}</p>
+            }
+            <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div class="actions">
+              <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+              <button type="button" (click)="close()">Cancel</button>
+            </div>
+          </form>
+        </dialog>
       }
       @if (history().length > 0) {
         <section appSection id="latest-changes">

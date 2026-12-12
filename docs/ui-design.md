@@ -62,7 +62,22 @@ Do not change its words here. To change a rule for Cairn, add it to
   components sit on the native element of the page (`table[appTable]`,
   `dl[appFacts]`), so the page keeps its roles, names and classes.
 - A finished action keeps its inline `role="status"` message. Toasts are
-  only for new flows.
+  only for new flows (`ui/toast.ts`: a polite live region without
+  `role="status"`).
+- A question that stops the page (delete, remove, deactivate, a change
+  of access) opens in a dialog: `dialog[appDialog]` (`ui/dialog.ts`) on
+  the native `<dialog>`, around the page's own `form.confirm` with its
+  title, fields and buttons. The page keeps the dialog in an `@if` and
+  takes it away on `cancelled` (Escape) as on Cancel; an error of the
+  action shows in the dialog. The focus goes in, stays in, and goes back
+  to the button that opened it: give that button an `id` when the page
+  hides it while the dialog is open. A click on the backdrop does
+  nothing. No dialog on top of a dialog, and no Angular CDK. A side task
+  that keeps the page in view (where a value comes from) opens in a side
+  panel, `dialog[appDrawer]` (`ui/drawer.ts`), loaded with `@defer`.
+- "More actions" (`app-menu`, `ui/menu.ts`) only when a page has more
+  than two secondary actions; the primary action and the actions people
+  use most stay visible.
 - The item page shows all its sections, with a section navigation that
   links to them. No tabs that hide sections.
 - A chart is plain SVG in `div[appChart]` (`ui/chart.ts`): bars and lines

@@ -8,6 +8,7 @@ import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
 import { criticalityText, errorText, modelText, show, words } from './format';
 import { ReconApi } from './recon-api';
+import { Dialog } from './ui/dialog';
 
 // Where the values of an item come from (ADR 0030): the "Sources" section of the item page, and the helpers of the
 // "set by hand" marks of the edit form. The item page loads this file on first use (`@defer`), so the first download
@@ -177,7 +178,7 @@ export class HandMark {
  */
 @Component({
   selector: 'app-ci-sources',
-  imports: [DatePipe, RouterLink, ChangeFields],
+  imports: [DatePipe, RouterLink, ChangeFields, Dialog],
   styles: `
     .raw { background: var(--soft); padding: 0.4rem 0.6rem; overflow-x: auto; margin: 0; max-height: 24rem; }
     td.details { padding-top: 0; }
@@ -239,6 +240,22 @@ export class HandMark {
                       Unlock<span class="visually-hidden"> {{ f.label }}</span>
                     </button>
                   }
+                  @if (unlocking() === f.field) {
+                    <dialog appDialog [labelledby]="'unlock-' + fieldId(f.field)" (cancelled)="cancelUnlock()">
+                      <form class="edit confirm" (submit)="unlock($event, f)" novalidate [attr.aria-labelledby]="'unlock-' + fieldId(f.field)">
+                        <h3 [id]="'unlock-' + fieldId(f.field)" tabindex="-1">Unlock {{ f.label }}?</h3>
+                        <p>{{ confirmText(f) }}</p>
+                        @if (unlockError(); as message) {
+                          <p class="message error" role="alert">{{ message }}</p>
+                        }
+                        <app-change-fields prefix="ul" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                        <div class="actions">
+                          <button type="submit" class="primary" [disabled]="busy()">Unlock</button>
+                          <button type="button" (click)="cancelUnlock()">Cancel</button>
+                        </div>
+                      </form>
+                    </dialog>
+                  }
                 </td>
               </tr>
               @if (open().has(f.field)) {
@@ -279,24 +296,6 @@ export class HandMark {
                         }
                       </tbody>
                     </table>
-                  </td>
-                </tr>
-              }
-              @if (unlocking() === f.field) {
-                <tr>
-                  <td colspan="5">
-                    <form class="edit confirm" (submit)="unlock($event, f)" novalidate [attr.aria-labelledby]="'unlock-' + fieldId(f.field)">
-                      <h3 [id]="'unlock-' + fieldId(f.field)" tabindex="-1">Unlock {{ f.label }}?</h3>
-                      <p>{{ confirmText(f) }}</p>
-                      @if (unlockError(); as message) {
-                        <p class="message error" role="alert">{{ message }}</p>
-                      }
-                      <app-change-fields prefix="ul" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                      <div class="actions">
-                        <button type="submit" class="primary" [disabled]="busy()">Unlock</button>
-                        <button type="button" (click)="cancelUnlock()">Cancel</button>
-                      </div>
-                    </form>
                   </td>
                 </tr>
               }

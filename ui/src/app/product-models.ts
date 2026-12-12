@@ -15,6 +15,7 @@ import { PageHeader } from './ui/page-header';
 import { Eos } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
+import { Dialog } from './ui/dialog';
 
 type Editing = { kind: 'none' } | { kind: 'manufacturer' } | { kind: 'delete-manufacturer'; item: Manufacturer } | { kind: 'rule' } | { kind: 'delete-rule'; item: ModelRule };
 
@@ -29,7 +30,7 @@ const FIELDS = [
  */
 @Component({
   selector: 'app-product-models',
-  imports: [RouterLink, ChangeFields, Eos, Loading, Message, PageHeader, Table, TableScroll, TableToolbar],
+  imports: [Dialog, RouterLink, ChangeFields, Eos, Loading, Message, PageHeader, Table, TableScroll, TableToolbar],
   host: { class: 'c-page--list' },
   template: `
     <header appPageHeader heading="Product models">
@@ -189,17 +190,19 @@ const FIELDS = [
           </form>
         }
         @case ('delete-manufacturer') {
-          <form class="edit confirm" (submit)="deleteManufacturer($event)" novalidate aria-label="Delete a manufacturer">
-            <p>Delete the manufacturer {{ editedManufacturer()?.name }}?</p>
-            @if (failure(); as message) {
-              <p appMessage kind="error" role="alert">{{ message }}</p>
-            }
-            <app-change-fields prefix="dm" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div class="actions">
-              <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-              <button type="button" (click)="close()">Cancel</button>
-            </div>
-          </form>
+          <dialog appDialog label="Delete a manufacturer" (cancelled)="close()">
+            <form class="edit confirm" (submit)="deleteManufacturer($event)" novalidate aria-label="Delete a manufacturer">
+              <p>Delete the manufacturer {{ editedManufacturer()?.name }}?</p>
+              @if (failure(); as message) {
+                <p appMessage kind="error" role="alert">{{ message }}</p>
+              }
+              <app-change-fields prefix="dm" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+              <div class="actions">
+                <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+                <button type="button" (click)="close()">Cancel</button>
+              </div>
+            </form>
+          </dialog>
         }
         @case ('none') {
           <div class="actions">
@@ -288,17 +291,19 @@ const FIELDS = [
           </form>
         }
         @case ('delete-rule') {
-          <form class="edit confirm" (submit)="deleteRule($event)" novalidate aria-label="Delete a rule">
-            <p>Delete this rule? Items that need it must change first.</p>
-            @if (failure(); as message) {
-              <p appMessage kind="error" role="alert">{{ message }}</p>
-            }
-            <app-change-fields prefix="dr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div class="actions">
-              <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-              <button type="button" (click)="close()">Cancel</button>
-            </div>
-          </form>
+          <dialog appDialog label="Delete a rule" (cancelled)="close()">
+            <form class="edit confirm" (submit)="deleteRule($event)" novalidate aria-label="Delete a rule">
+              <p>Delete this rule? Items that need it must change first.</p>
+              @if (failure(); as message) {
+                <p appMessage kind="error" role="alert">{{ message }}</p>
+              }
+              <app-change-fields prefix="dr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+              <div class="actions">
+                <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+                <button type="button" (click)="close()">Cancel</button>
+              </div>
+            </form>
+          </dialog>
         }
         @case ('none') {
           <div class="actions">

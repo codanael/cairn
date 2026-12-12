@@ -14,6 +14,7 @@ import { FormActions } from './ui/form-actions';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
+import { Dialog } from './ui/dialog';
 
 /** The date fields of a model, in the order of its life. */
 const DATES = [
@@ -26,7 +27,7 @@ type DateField = (typeof DATES)[number]['code'];
 /** Create a product model (`/product-models/new`) or change one (`/product-models/:id/edit`). */
 @Component({
   selector: 'app-product-model-form',
-  imports: [RouterLink, ChangeFields, Field, FieldControl, FieldError, Form, FormActions, Loading, Message, PageHeader],
+  imports: [Dialog, RouterLink, ChangeFields, Field, FieldControl, FieldError, Form, FormActions, Loading, Message, PageHeader],
   host: { class: 'c-page--form' },
   template: `
     <p class="c-back"><a routerLink="/product-models">← All product models</a></p>
@@ -113,17 +114,19 @@ type DateField = (typeof DATES)[number]['code'];
         }
       </form>
       @if (confirmDelete() && original(); as m) {
-        <form class="edit confirm" (submit)="remove($event, m)" novalidate aria-labelledby="del-title">
-          <h2 id="del-title">Delete {{ modelText(m) }}?</h2>
-          <p>A model that an item uses, or used, cannot be deleted.</p>
-          @if (deleteError(); as message) {
-            <p appMessage kind="error" role="alert">{{ message }}</p>
-          }
-          <div class="actions">
-            <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-            <button type="button" (click)="confirmDelete.set(false)">Cancel</button>
-          </div>
-        </form>
+        <dialog appDialog labelledby="del-title" (cancelled)="confirmDelete.set(false)">
+          <form class="edit confirm" (submit)="remove($event, m)" novalidate aria-labelledby="del-title">
+            <h2 id="del-title">Delete {{ modelText(m) }}?</h2>
+            <p>A model that an item uses, or used, cannot be deleted.</p>
+            @if (deleteError(); as message) {
+              <p appMessage kind="error" role="alert">{{ message }}</p>
+            }
+            <div class="actions">
+              <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+              <button type="button" (click)="confirmDelete.set(false)">Cancel</button>
+            </div>
+          </form>
+        </dialog>
       }
     } @else {
       <p appLoading>Loading…</p>
