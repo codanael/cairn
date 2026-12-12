@@ -27,9 +27,11 @@ click away.
     section without a heading (a panel that has nothing to show) takes no
     room.
   - `section-nav.ts` (`nav[appSectionNav]`, named "Sections"): one link
-    per section that shows a heading, with the words of the heading. It
-    stays in view under the top bar. A link moves the focus to the
-    heading of its section.
+    per section that shows a heading, with the words of the heading. The
+    links wrap (none is out of sight). It stays in view under the top bar
+    when the window has room for it (at least 768 by 600 px), and the page
+    then keeps a focused element below it (WCAG 2.4.11). A link moves the
+    focus to the heading of its section.
   - `print-line.ts` (`p[appPrintLine]`): "Printed from Cairn on
     2026-12-12 10:30 by Ada" on top of a printed page, only on paper.
 - The item page (`ci-detail.ts`): page header with the name alone in the

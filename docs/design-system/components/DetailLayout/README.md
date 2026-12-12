@@ -2,7 +2,7 @@
 
 Two columns for an item page: the main column for content people read and edit, a side column (`side-column`, 320 px) for the facts people look for first.
 
-**Markup.** `.c-detail` > `div` (main: `.c-section`s) + `aside.c-detail__side` (a stacked `c-facts`). Wrap the page in `.c-page.c-page--detail` (max `content-detail`, 1440 px).
+**Markup.** `.c-detail` > `aside.c-detail__side` (a stacked `c-facts`) + `div.c-detail__main` (`.c-section`s). The side column is first in the page, so screen readers, narrow screens and paper get the key facts first; on a wide screen it is drawn on the right. Wrap the page in `.c-page.c-page--detail` (max `content-detail`, 1440 px).
 
 **What goes where.** Side: owner, team, organization, business criticality, location, last change. Main: description, attributes, relationships, software, contacts, impact, history, all visible at once with a section navigation (no tabs).
 

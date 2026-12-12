@@ -156,3 +156,39 @@ def test_e2e_print_shows_every_section_without_navigation_or_buttons(page: Page,
     page.emulate_media(media="screen")
     expect(line).to_be_hidden()
     expect(page.get_by_role("navigation", name="Sections")).to_be_visible()
+
+
+def test_e2e_the_section_navigation_wraps_and_never_hides_a_focused_element(page: Page, demo_database: str) -> None:
+    page.set_viewport_size({"width": 1280, "height": 720})
+    _open(page, demo_database)
+    nav = page.get_by_role("navigation", name="Sections")
+    # Every link is in sight: the links wrap, they never scroll sideways out of view.
+    nav_box = _box(nav)
+    for link in nav.get_by_role("link").all():
+        box = _box(link)
+        assert nav_box["x"] <= box["x"] and box["x"] + box["width"] <= nav_box["x"] + nav_box["width"] + 1
+    # A small link above the window, focused from the bottom of the page, scrolls into view below the section
+    # navigation, not under it.
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    link = page.locator("#relationships section.group a").first
+    link.focus()
+    expect(link).to_be_focused()
+    nav_box = _box(nav)
+    assert _box(link)["y"] >= nav_box["y"] + nav_box["height"] - 1
+    # Shift+Tab up through the page never puts the focus under the top bar or the section navigation.
+    page.locator("#history a").first.focus()
+    checked = 0
+    for _ in range(12):
+        page.keyboard.press("Shift+Tab")
+        top = page.evaluate("() => document.activeElement.getBoundingClientRect().top")
+        if page.evaluate("() => !!document.activeElement.closest('main .c-detail')"):
+            nav_box = _box(nav)
+            assert nav_box["y"] == pytest.approx(48, abs=1), "the section navigation stays in view"
+            assert top >= nav_box["y"] + nav_box["height"] - 1, "the focused element is below the section navigation"
+            checked += 1
+    assert checked > 0
+
+    # In a low window the navigation scrolls away with the page, so it covers nothing.
+    page.set_viewport_size({"width": 1280, "height": 500})
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    expect(nav).not_to_be_in_viewport()

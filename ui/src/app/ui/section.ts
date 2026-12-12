@@ -18,7 +18,7 @@ import { ChangeDetectionStrategy, Component, ViewEncapsulation } from '@angular/
     .c-section { display: block; }
     .c-section:not(:has(h2)) { display: none; }
     .c-section + .c-section { margin-top: var(--space-8); }
-    .c-section h2 { margin-top: 0; scroll-margin-top: var(--section-nav-height); }
+    .c-section h2 { margin-top: 0; }
     .c-section h2:focus { outline: none; }
     .c-section h2:focus-visible { outline: var(--stroke-2) solid var(--focus-ring); }
     @media print { .c-section + .c-section { margin-top: var(--space-6); } }

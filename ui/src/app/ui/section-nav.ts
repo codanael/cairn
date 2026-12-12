@@ -1,5 +1,5 @@
 import { LocationStrategy } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ViewEncapsulation, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -22,10 +22,14 @@ const same = (a: readonly SectionLink[], b: readonly SectionLink[]) => a.length 
 
 /**
  * The section navigation of an item page: one link per section of `root` (`section[appSection]` with an `id` and an
- * `h2`), with the words of its heading. It stays in view under the top bar. A link moves the focus to the heading of
+ * `h2`), with the words of its heading. A link moves the focus to the heading of
  * its section, so the keyboard goes on from there. It follows the page: a panel that shows its heading later (they
  * load on their own) gets its link then. The words "section" after each link are for screen readers, so the link
  * is not taken for a link of the side navigation ("Software").
+ *
+ * The links wrap: none is out of sight. It stays in view only when the window has room for it (not in a narrow or
+ * low window, or zoomed in), and then the page scrolls a focused element or a section below it (WCAG 2.4.11): its
+ * height is kept in `--section-nav-offset` on the root element, which `html { scroll-padding-top }` adds.
  *
  * `<nav appSectionNav [root]="main"></nav>`
  */
@@ -33,7 +37,7 @@ const same = (a: readonly SectionLink[], b: readonly SectionLink[]) => a.length 
   selector: 'nav[appSectionNav]',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  host: { class: 'c-section-nav', 'aria-label': 'Sections' },
+  host: { class: 'c-section-nav', 'aria-label': 'Sections', '(window:resize)': 'measure()' },
   template: `
     <ul>
       @for (s of sections(); track s.id) {
@@ -44,10 +48,10 @@ const same = (a: readonly SectionLink[], b: readonly SectionLink[]) => a.length 
     </ul>
   `,
   styles: `
-    .c-section-nav { position: sticky; top: var(--topbar-height); z-index: var(--z-sticky); display: block; margin: 0 0 var(--space-6); background: var(--bg-surface); border-bottom: var(--stroke-1) solid var(--border); }
-    .c-section-nav ul { display: flex; gap: var(--space-1) var(--space-3); overflow-x: auto; margin: 0; padding: 0; list-style: none; scrollbar-width: thin; }
-    .c-section-nav li { flex: none; }
-    .c-section-nav a { position: relative; display: inline-flex; align-items: center; min-height: var(--section-nav-height); color: var(--text-muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
+    .c-section-nav { display: block; margin: 0 0 var(--space-6); padding: var(--space-1) 0; background: var(--bg-surface); border-bottom: var(--stroke-1) solid var(--border); }
+    @media (min-width: 768px) and (min-height: 600px) { .c-section-nav { position: sticky; top: var(--topbar-height); z-index: var(--z-sticky); } }
+    .c-section-nav ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; padding: 0; list-style: none; }
+    .c-section-nav a { display: inline-flex; align-items: center; min-height: var(--section-nav-height); color: var(--text-muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
     .c-section-nav a:hover { color: var(--text-link-hover); text-decoration: underline; }
     .c-section-nav a:focus-visible { outline-offset: calc(-1 * var(--stroke-2)); }
     @media print { .c-section-nav { display: none !important; } }
@@ -59,6 +63,8 @@ export class SectionNav {
 
   private readonly router = inject(Router);
   private readonly location = inject(LocationStrategy);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly nav = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly sections = signal<SectionLink[]>([]);
   /** The address of the page without its fragment, so a link also opens its section in a new tab. */
   protected readonly base = toSignal(
@@ -70,6 +76,13 @@ export class SectionNav {
   );
 
   constructor() {
+    // The observer also answers once when the navigation is first laid out.
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => this.measure());
+      observer.observe(this.nav);
+      this.destroyRef.onDestroy(() => observer.disconnect());
+    }
+    this.destroyRef.onDestroy(() => document.documentElement.style.removeProperty('--section-nav-offset'));
     effect((onCleanup) => {
       const root = this.root();
       untracked(() => {
@@ -105,6 +118,12 @@ export class SectionNav {
       heading.setAttribute('tabindex', '-1');
     }
     heading.focus();
+  }
+
+  /** Keep the height the navigation covers under the top bar (0 when it scrolls away with the page). */
+  protected measure(): void {
+    const sticky = getComputedStyle(this.nav).position === 'sticky';
+    document.documentElement.style.setProperty('--section-nav-offset', `${sticky ? this.nav.offsetHeight : 0}px`);
   }
 
   private page(): string {
