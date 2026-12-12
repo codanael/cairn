@@ -6,24 +6,26 @@ import { ChangeFields } from './change-fields';
 import { attributeChanges, saveErrorText } from './edit';
 import { AttrFields } from './rel-attributes';
 import { errorText, words } from './format';
+import { Field } from './ui/field';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
 
 const MATCHES = 20;
 
 /** The form that links a CI to another one, with the relationship types its class allows. */
 @Component({
   selector: 'app-rel-add',
-  imports: [ChangeFields, AttrFields],
+  imports: [ChangeFields, AttrFields, Field, Form, FormActions],
   template: `
     @if (rulesError(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (rules().length > 0) {
-      <form class="edit" (submit)="add($event)" novalidate [attr.aria-labelledby]="ids('title')">
+      <form appForm (submit)="add($event)" novalidate [attr.aria-labelledby]="ids('title')">
         <h3 [id]="ids('title')">{{ heading() }}</h3>
         @if (failure(); as message) {
           <p class="message error" role="alert">{{ message }}</p>
         }
-        <div class="field">
-          <label [for]="ids('type')">Relationship</label>
+        <div appField label="Relationship" [for]="ids('type')">
           <select [id]="ids('type')" #rt (change)="chooseRule(rt.value)">
             <option value="" [selected]="rule() === null">Choose a relationship</option>
             @for (r of rules(); track $index) {
@@ -32,8 +34,7 @@ const MATCHES = 20;
           </select>
         </div>
         @if (rule(); as r) {
-          <div class="field">
-            <label [for]="ids('search')">{{ r.other_class_label }}</label>
+          <div appField [label]="r.other_class_label" [for]="ids('search')">
             <input
               [id]="ids('search')"
               type="search"
@@ -44,9 +45,9 @@ const MATCHES = 20;
               placeholder="Part of a name"
             />
           </div>
-          <label class="check">
+          <label class="check c-check">
             <input type="checkbox" [id]="ids('retired')" #rr [checked]="showRetired()" (change)="onRetired(rr.checked)" />
-            Show retired items
+            <span>Show retired items</span>
           </label>
           @if (matchError(); as message) {
             <p class="message error" role="alert">{{ message }}</p>
@@ -54,12 +55,12 @@ const MATCHES = 20;
             @if (found.length === 0) {
               <p class="muted">No item matches.</p>
             } @else {
-              <fieldset class="choices">
+              <fieldset class="choices c-choices">
                 <legend class="visually-hidden">Matching items</legend>
                 @for (m of found; track m.id) {
-                  <label>
+                  <label class="c-check">
                     <input type="radio" [name]="ids('other')" [value]="m.id" [checked]="m.id === picked()" (change)="picked.set(m.id)" />
-                    {{ m.name }} <span class="muted">· {{ classLabel(m.class) }}@if (showRetired()) { · {{ words(m.lifecycle) }} }</span>
+                    <span>{{ m.name }} <span class="muted">· {{ classLabel(m.class) }}@if (showRetired()) { · {{ words(m.lifecycle) }} }</span></span>
                   </label>
                 }
               </fieldset>
@@ -71,8 +72,8 @@ const MATCHES = 20;
           @if (r.attributes?.length) {
             <app-attr-fields [prefix]="prefix()" [defs]="r.attributes ?? []" [(texts)]="texts" [errors]="errors()" />
           }
-          <app-change-fields [prefix]="prefix()" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-          <div class="actions">
+          <app-change-fields [prefix]="prefix()" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+          <div appFormActions>
             <button type="submit" class="primary" [disabled]="!picked() || saving()">Add</button>
           </div>
         }

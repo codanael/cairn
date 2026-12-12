@@ -48,6 +48,8 @@ html { scroll-padding-top: calc(var(--topbar-height) + var(--section-nav-offset)
    under the top bar with room for the pages below, so its header row stays in view (ui/table.ts). */
 /* An item page: main column and side column, up to 1440 px (ui/detail-layout.ts). */
 .c-main__page > .c-page--detail { max-width: var(--content-detail); }
+/* A form page: one column of 720 px (ui/form.ts). */
+.c-main__page > .c-page--form { max-width: var(--content-form); }
 .c-main__page > .c-page--list { max-width: var(--content-list); --table-max-height: calc(100vh - var(--topbar-height) - 2 * var(--space-16)); }
 .c-signin { max-width: 440px; margin: var(--space-16) auto 0; padding: var(--space-8); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: var(--space-3); }
 .c-signin h1, .c-signin p { margin: 0; }

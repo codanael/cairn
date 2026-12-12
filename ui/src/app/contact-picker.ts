@@ -1,5 +1,6 @@
 import { Component, DestroyRef, computed, inject, input, model, signal } from '@angular/core';
 import { ApiService } from './api.service';
+import { Field } from './ui/field';
 
 const RESULTS = 10;
 
@@ -15,19 +16,20 @@ interface Choice {
  */
 @Component({
   selector: 'app-contact-picker',
+  imports: [Field],
   template: `
-    <fieldset class="choices">
+    <fieldset class="choices c-choices c-picker">
       <legend class="label">{{ label() }}</legend>
-      <label [for]="prefix() + '-search'">Find a person or a team by name</label>
-      <input type="search" [id]="prefix() + '-search'" #q (input)="onSearch(q.value)" autocomplete="off" />
+      <div appField label="Find a person or a team by name" [for]="prefix() + '-search'">
+        <input type="search" [id]="prefix() + '-search'" #q (input)="onSearch(q.value)" autocomplete="off" />
+      </div>
       @for (p of choices(); track p.id) {
-        <label>
+        <label class="c-check">
           <input type="radio" [name]="prefix()" [checked]="value() === p.id" (change)="pick(p)" />
-          {{ p.name }}
-          <span class="muted"> · {{ p.note }}</span>
+          <span>{{ p.name }}<span class="muted"> · {{ p.note }}</span></span>
         </label>
       }
-      <p class="muted" aria-live="polite">{{ status() }}</p>
+      <p class="muted c-picker__status" aria-live="polite">{{ status() }}</p>
     </fieldset>
   `,
 })
