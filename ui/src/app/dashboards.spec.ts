@@ -3,7 +3,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { DashboardData, DashboardList, DashboardSummary, WidgetResult } from './api';
 import { ApiError } from './api.service';
 import { barGeometry, lineGeometry, shortLabel } from './dashboard-charts';
-import { groupRows, isLine, sharedWith, widgetLink } from './dashboards';
+import { groupRows, isLine, monthRows, offLineText, sharedWith, widgetLink } from './dashboards';
 import { DashboardsApi } from './dashboards-api';
 import { FakeApi, providers, settled } from './testing';
 
@@ -215,5 +215,25 @@ describe('dashboards', () => {
     expect(widgetLink(widget(0, 'quality', {}))).toEqual({ path: '/quality', params: {} });
     expect(widgetLink(widget(0, 'count', { query: 'not an object' }))).toBeNull();
     expect(sharedWith({ visibility: 'organization', organization: null })).toBe('An organization');
+  });
+
+  it('draws only months on a line: the items of earlier months and with no date are said, not drawn', () => {
+    const months = {
+      by: 'month' as const,
+      total: 10,
+      other: 3,
+      other_groups: 2,
+      groups: [
+        { key: '2026-11', label: '2026-11', count: 4 },
+        { key: '2026-12', label: '2026-12', count: 2 },
+        { key: null, label: null, count: 1 },
+      ],
+    };
+    const dated = months.groups.slice(0, 2);
+    expect(monthRows(months).map((r) => r.label)).toEqual(['2026-11', '2026-12']);
+    expect(offLineText(months)).toBe('4 items of earlier months or with no date are not on the line.');
+    expect(offLineText({ ...months, other: 0 })).toBe('1 item with no date is not on the line.');
+    expect(offLineText({ ...months, groups: dated })).toBe('3 items of earlier months are not on the line.');
+    expect(offLineText({ ...months, other: 0, groups: dated })).toBeNull();
   });
 });

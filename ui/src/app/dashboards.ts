@@ -7,7 +7,7 @@ import { ApiError } from './api.service';
 import { BarChart, ChartRow, LineChart } from './dashboard-charts';
 import { DashboardsApi } from './dashboards-api';
 import { errorText } from './format';
-import { cellText, columnLabel } from './saved-searches';
+import { cellText, columnLabel } from './result-cells';
 import { QUERY_PARAM, toAddress } from './search-query';
 
 // The dashboards (roadmap 6.6, ADR 0059): the list, and one dashboard as a grid of two columns. Every number is
@@ -44,6 +44,23 @@ export function groupRows(d: WidgetData): ChartRow[] {
     rows.push({ label: `Other (${n} more ${n === 1 ? 'value' : 'values'})`, count: d.other ?? 0 });
   }
   return rows;
+}
+
+/** The points of a line of months, oldest first: only the months, never "Not set" or "Other", which are no month. */
+export function monthRows(d: WidgetData): ChartRow[] {
+  return (d.groups ?? []).filter((g) => g.key !== null).map((g) => ({ label: g.label ?? g.key ?? '', count: g.count }));
+}
+
+/** What a line of months leaves out (the earlier months past `top`, and the items with no date), in words; else null. */
+export function offLineText(d: WidgetData): string | null {
+  const other = d.other ?? 0;
+  const unset = (d.groups ?? []).filter((g) => g.key === null).reduce((n, g) => n + g.count, 0);
+  const left = other + unset;
+  if (left === 0) {
+    return null;
+  }
+  const what = other === 0 ? 'with no date' : unset === 0 ? 'of earlier months' : 'of earlier months or with no date';
+  return `${itemsText(left)} ${what} ${left === 1 ? 'is' : 'are'} not on the line.`;
 }
 
 /** The errors per rule of a quality widget, as bars. */
@@ -189,7 +206,10 @@ export class Dashboards {
                 }
                 @case ('groups') {
                   @if (line(w)) {
-                    <app-line-chart [rows]="groups(w.data)" [caption]="w.title + ', items per month'" />
+                    <app-line-chart [rows]="months(w.data)" [caption]="w.title + ', items per month'" />
+                    @if (offLine(w.data); as left) {
+                      <p class="muted">{{ left }}</p>
+                    }
                   } @else {
                     <app-bar-chart [rows]="groups(w.data)" [caption]="w.title + ', items per ' + (w.data.label ?? 'value').toLowerCase()" [keyHeader]="w.data.label ?? 'Value'" />
                   }
@@ -250,6 +270,8 @@ export class DashboardPage {
   protected readonly code = signal('');
   protected readonly shared = sharedWith;
   protected readonly groups = groupRows;
+  protected readonly months = monthRows;
+  protected readonly offLine = offLineText;
   protected readonly quality = qualityRows;
   protected readonly line = isLine;
   protected readonly link = widgetLink;

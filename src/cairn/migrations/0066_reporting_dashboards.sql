@@ -14,7 +14,7 @@
 --
 -- The engine (ADR 0052) gets two published functions and a fourth mode of cmdb.filter_sql:
 -- - cmdb.filter_sql mode `hit`: the items of the query, every column of cmdb.ci, no order and no limit; the base of
---   the statements built on top of the engine. Replaces cmdb.filter_sql of migration 0064, otherwise the same;
+--   the statements built on top of the engine. Replaces cmdb.filter_sql of migration 0065, otherwise the same;
 -- - cmdb.filter_group_sql(query, group_by): the statement of the counts per group. The field is resolved by
 --   cmdb.filter_field (names from the metamodel), so the rules of ADR 0052 stay whole: the values stay in $1, the
 --   number of groups is $2, and the text holds only fixed words, codes read from the metamodel and their labels;
@@ -42,7 +42,7 @@
 -- class, by organization, by lifecycle, by criticality, by end-of-support status, added per month, and the data
 -- quality errors by rule.
 --
--- Replaces cmdb.filter_sql of migration 0064 (create or replace) and reporting.check_share of migration 0060 (create
+-- Replaces cmdb.filter_sql of migration 0065 (create or replace) and reporting.check_share of migration 0060 (create
 -- or replace: it now calls the new reporting.check_share with three arguments). Extends the check of
 -- reporting.history.kind (migration 0061) with `dashboard`. No new extension.
 --
@@ -50,14 +50,14 @@
 -- reporting.widget_query, reporting.widget_problem, reporting.widgets_problem, reporting.quality_widget,
 -- reporting.widget_data, reporting.dashboard_json, reporting.dashboards_json, reporting.find_dashboard,
 -- reporting.dashboard_get, reporting.dashboard_data_json, reporting.check_share(text, uuid, text),
--- cmdb.search_count, cmdb.search_groups and cmdb.filter_group_sql; create or replace cmdb.filter_sql of migration 0064
+-- cmdb.search_count, cmdb.search_groups and cmdb.filter_group_sql; create or replace cmdb.filter_sql of migration 0065
 -- and reporting.check_share of migration 0060 again; delete from reporting.history where kind = 'dashboard' and set
 -- the check of history.kind back to ('saved_query', 'quality_rule'). The dashboards are lost; nothing refers to them.
 set local search_path = cmdb, public;
 
 -- 1. The engine ------------------------------------------------------------------------------------------------------
 
--- Replaces cmdb.filter_sql of migration 0064: a fourth mode, `hit`. Otherwise the same.
+-- Replaces cmdb.filter_sql of migration 0065: a fourth mode, `hit`. Otherwise the same.
 -- The full statement of a query, for a mode:
 -- - `page`: parameters $1 the query (jsonb), $2 the limit and $3 the offset (int); one JSON document with the total,
 --   the page and the columns. For plan checks: `prepare q(jsonb, int, int) as <text>; explain analyze execute
