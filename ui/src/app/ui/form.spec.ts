@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Form } from './form';
+import { Form, focusFirstError } from './form';
 import { FormActions } from './form-actions';
 
 @Component({
@@ -38,5 +38,29 @@ describe('Form and form actions', () => {
     fixture.detectChanges();
     const bar = (fixture.nativeElement as HTMLElement).querySelector('.c-form__actions') as HTMLElement;
     expect(bar.classList).not.toContain('c-form__actions--sticky');
+  });
+
+  it('moves the focus to the first invalid field after a submit with errors', () => {
+    const form = document.createElement('form');
+    form.innerHTML = `<p role="alert">Some fields need a fix before saving.</p>
+      <input id="a" /><input id="b" aria-invalid="true" /><input id="c" aria-invalid="true" />`;
+    document.body.append(form);
+    focusFirstError(form);
+    expect(document.activeElement?.id).toBe('b');
+    form.remove();
+  });
+
+  it('moves the focus to the control that names the first error, else to the message of the form', () => {
+    const form = document.createElement('form');
+    form.innerHTML = `<p role="alert">Some fields need a fix before saving.</p>
+      <input id="v" aria-describedby="hint e-ids" /><p id="hint">Hint</p><p class="field-error" id="e-ids">Wrong.</p>`;
+    document.body.append(form);
+    focusFirstError(form);
+    expect(document.activeElement?.id).toBe('v');
+    form.querySelector('#v')?.remove();
+    focusFirstError(form);
+    expect(document.activeElement?.getAttribute('role')).toBe('alert');
+    expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
+    form.remove();
   });
 });

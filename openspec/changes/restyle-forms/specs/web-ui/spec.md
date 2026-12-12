@@ -23,6 +23,7 @@ words of the labels SHALL not change.
 - **THEN** the message "Some fields need a fix before saving." shows, the
   field has `aria-invalid="true"`, and its `aria-describedby` names the
   error under it, with the class `field-error`
+- **AND** the focus is on that field
 - **AND** nothing is saved
 
 #### Scenario: AC3 Save stays in view on a long form

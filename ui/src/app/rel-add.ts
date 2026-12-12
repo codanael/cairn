@@ -7,7 +7,7 @@ import { attributeChanges, saveErrorText } from './edit';
 import { AttrFields } from './rel-attributes';
 import { errorText, words } from './format';
 import { Field } from './ui/field';
-import { Form } from './ui/form';
+import { Form, focusFirstError } from './ui/form';
 import { FormActions } from './ui/form-actions';
 
 const MATCHES = 20;
@@ -219,6 +219,8 @@ export class RelAdd {
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     this.writer.remember(this.author());

@@ -33,3 +33,22 @@ import { ChangeDetectionStrategy, Component, ViewEncapsulation } from '@angular/
   `,
 })
 export class Form {}
+
+/**
+ * After a submit with errors, moves the focus to the first field with an error, so its label and its error are read
+ * and the field is in view; when no control is marked invalid, to the control that names the first error, else to
+ * the message of the form (`role="alert"`). Call it once the errors are on the page (`setTimeout`).
+ */
+export function focusFirstError(form: HTMLElement): void {
+  const first = form.querySelector<HTMLElement>('[aria-invalid="true"], .field-error');
+  let target: HTMLElement | null = first;
+  if (first?.classList.contains('field-error')) {
+    const described = Array.from(form.querySelectorAll<HTMLElement>('[aria-describedby]'));
+    target = described.find((c) => (c.getAttribute('aria-describedby') ?? '').split(' ').includes(first.id)) ?? null;
+  }
+  if (!target) {
+    target = form.querySelector<HTMLElement>('[role="alert"]');
+    target?.setAttribute('tabindex', '-1');
+  }
+  target?.focus();
+}

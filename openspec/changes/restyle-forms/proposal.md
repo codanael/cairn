@@ -44,7 +44,7 @@ and Save always in reach, even when a class has many attributes.
   change: the words of the errors stay the same.
 
 - First download ("Initial total" of `npm run build`): 459.95 kB before,
-  466.32 kB after (aim: under 500 kB). The new parts are in it, as the
+  467.12 kB after (aim: under 500 kB). The new parts are in it, as the
   item page uses "About this change" and the relationship forms.
 
 No back end, no migration, no API change.
@@ -53,7 +53,10 @@ No back end, no migration, no API change.
 
 - No list of errors above the form: the message "Some fields need a fix
   before saving." stays, and each field shows its own error. A list would
-  show each error twice on the page.
+  show each error twice on the page. On a submit with errors, the focus
+  moves to the first field with an error (`focusFirstError` in
+  `ui/form.ts`), so its label and its error are read and it is in view;
+  without an invalid control, to the message.
 - The sections of the item form are the same for every class (the
   attribute definitions have no groups to make more sections from).
 

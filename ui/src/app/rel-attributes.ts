@@ -1,11 +1,11 @@
-import { Component, OnInit, ViewEncapsulation, inject, input, model, output, signal } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation, computed, inject, input, model, output, signal } from '@angular/core';
 import { AttributeDefinition, CiRelationship } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { attributeChanges, choicesFor, controlFor, exampleFor, fieldText, inputTypeFor, saveErrorText } from './edit';
 import { Field, FieldControl } from './ui/field';
-import { Form } from './ui/form';
+import { Form, focusFirstError } from './ui/form';
 import { FormActions } from './ui/form-actions';
 
 /**
@@ -19,6 +19,9 @@ import { FormActions } from './ui/form-actions';
   host: { class: 'c-attr-fields' },
   styles: `.c-attr-fields { display: grid; gap: var(--space-4); min-width: 0; }`,
   template: `
+    @if (anyRequired()) {
+      <p class="c-form__note muted">Fields marked * are required.</p>
+    }
     @for (d of defs(); track d.code) {
       <div appField [label]="d.label" [optional]="!d.is_required" [required]="d.is_required" [for]="id(d)"
         [hint]="d.help_text" [hintId]="prefix() + '-h-' + d.code" [error]="errors()[d.code]" [errorId]="prefix() + '-e-' + d.code">
@@ -50,6 +53,8 @@ export class AttrFields {
   readonly defs = input.required<AttributeDefinition[]>();
   readonly texts = model<Record<string, string>>({});
   readonly errors = input<Record<string, string>>({});
+  /** A required field shows `*`: the form then says what it means. */
+  protected readonly anyRequired = computed(() => this.defs().some((d) => d.is_required));
   protected readonly control = controlFor;
   protected readonly choices = choicesFor;
   protected readonly example = exampleFor;
@@ -122,6 +127,8 @@ export class RelEdit implements OnInit {
     this.unchanged.set(false);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     if (Object.keys(attrs).length === 0) {

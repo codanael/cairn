@@ -24,6 +24,9 @@ import { Field, FieldControl } from './ui/field';
       <ng-container *ngTemplateOutlet="fields" />
     }
     <ng-template #fields>
+      @if (reasonRequired() && !section()) {
+        <p class="c-form__note muted">Fields marked * are required.</p>
+      }
       @if (auth.mode() === 'open') {
         <div appField label="Your name" [optional]="true" [for]="prefix() + '-author'">
           <input [id]="prefix() + '-author'" appControl #au autocomplete="name" [value]="author()" (input)="author.set(au.value)" />

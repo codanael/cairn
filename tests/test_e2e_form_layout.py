@@ -82,6 +82,9 @@ def test_e2e_an_invalid_field_says_what_is_wrong(page: Page, demo_database: str)
     page.get_by_role("button", name="Create").click()
     expect(page.get_by_role("alert")).to_contain_text("Some fields need a fix before saving.")
     expect(cpu).to_have_attribute("aria-invalid", "true")
+    # The focus goes to the first field with an error: its label and its error are read, and it is in view.
+    expect(cpu).to_be_focused()
+    assert _in_window(page, cpu)
     described = cpu.get_attribute("aria-describedby")
     assert described
     error = page.locator(f"[id='{described.split()[0]}']")

@@ -14,7 +14,7 @@ import { OrganizationChoice, organizationChoices } from './party';
 import { ReconApi } from './recon-api';
 import { TemplatesApi } from './templates-api';
 import { Field, FieldControl } from './ui/field';
-import { Form } from './ui/form';
+import { Form, focusFirstError } from './ui/form';
 import { FormActions } from './ui/form-actions';
 import { PageHeader } from './ui/page-header';
 
@@ -638,6 +638,8 @@ export class CiForm {
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     const change = { actor: this.author(), reason: this.reason(), ticket: this.ticket() };
