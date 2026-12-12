@@ -1,8 +1,8 @@
 # Shared helpers for deploy targets. Source it; do not run it.
 # shellcheck shell=bash
 
-# Pinned Helm (v3 flags). The archive is checked against the checksum Helm publishes next to it.
-HELM_VERSION="${HELM_VERSION:-v3.22.2}"
+# Pinned Helm (v4 flags: --rollback-on-failure, not --atomic). The archive is checked against the checksum Helm publishes next to it.
+HELM_VERSION="${HELM_VERSION:-v4.3.3}"
 
 cd_info() { printf 'deploy: %s\n' "$*" >&2; }
 cd_die() {

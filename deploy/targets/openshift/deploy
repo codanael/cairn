@@ -170,7 +170,7 @@ if [[ "$sign_in" == on ]]; then
 		--set-string "cairnUrl=https://$cairn_host" \
 		--set-string "database.host=$kc_release-db" \
 		--set-string "database.secretName=$kc_release-db" \
-		--wait --timeout 10m --atomic ||
+		--wait --timeout 10m --rollback-on-failure ||
 		cd_helm_failed "$kc_release" "$ns"
 	# Cairn's API reads the realm's keys through this public URL (ADR 0011), so check it as the API will:
 	# https, through the Route, and the discovery document must name exactly this issuer.
@@ -191,7 +191,7 @@ else
 fi
 cd_info "deploying Cairn $version (migrations first, sign-in $sign_in)"
 cd_helm_unstick "$release" "$ns"
-# No --atomic here: an atomic upgrade rolls back before we can look, and the failing pods are gone from the log.
+# No --rollback-on-failure here: such an upgrade rolls back before we can look, and the failing pods are gone from the log.
 # On a failure we print the diagnostics first, then roll back to the last working version ourselves.
 helm upgrade --install "$release" "$CD_ROOT/deploy/helm/cairn" "${helm_common[@]}" \
 	--set-string "image.repository=$pull_registry/$ns/cairn-api" \

@@ -89,6 +89,24 @@
       }
     },
     {
+      "description": "npm: raise the range in ui/package.json with each update (not only the lock file), so ci/ui-package.json, a copy of it, changes in the same commit.",
+      "matchManagers": ["npm"],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "The overrides in ui/package.json force a fixed version of a package that other packages use. A new major can break them (cross-spawn 8 broke openapi-ts): only minor and patch updates.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["overrides"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "TypeScript: only the versions that Angular supports (the typescript peer range of @angular/compiler-cli). tests/test_renovate_config.py fails when an Angular update changes that range: then change it here too.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": ">=6.0 <6.1"
+    },
+    {
       "description": "Supply chain: a new package release waits 3 days (most malicious releases are pulled by then). Security fixes do not wait.",
       "matchDatasources": ["npm", "pypi"],
       "minimumReleaseAge": "3 days"
@@ -114,9 +132,10 @@
       "automerge": false
     },
     {
-      "description": "The Playwright browser image and the playwright package must have the same major.minor version (tests/test_e2e_ci.py).",
+      "description": "The Playwright browser image and the playwright package must have the same major.minor version (tests/test_e2e_ci.py). Both wait 3 days, as the Python package does, so they move together.",
       "matchPackageNames": ["playwright", "mcr.microsoft.com/playwright"],
-      "groupName": "Playwright"
+      "groupName": "Playwright",
+      "minimumReleaseAge": "3 days"
     },
     {
       "matchDatasources": ["docker"],

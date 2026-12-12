@@ -54,8 +54,8 @@ def test_images_copied_by_the_deploy_are_found_with_their_version() -> None:
 def test_helm_and_kubectl_are_found() -> None:
     helm = matches(manager("Helm"))
     kubectl = matches(manager("kubectl"))
-    assert len(helm) == 1 and helm[0]["currentValue"].startswith("v3.")
-    assert len(kubectl) == 1 and kubectl[0]["currentValue"].startswith("v1.")
+    assert len(helm) == 1 and re.fullmatch(r"v\d+\.\d+\.\d+", helm[0]["currentValue"])
+    assert len(kubectl) == 1 and re.fullmatch(r"v\d+\.\d+\.\d+", kubectl[0]["currentValue"])
 
 
 def test_the_copies_of_the_lock_files_follow_each_update() -> None:
@@ -96,3 +96,32 @@ def test_the_workflow_does_not_start_itself_and_does_not_rely_on_the_schedule_al
 def test_the_post_upgrade_step_installs_python_before_uv() -> None:
     rule = next(r for r in CONFIG["packageRules"] if "postUpgradeTasks" in r)
     assert list(rule["postUpgradeTasks"]["installTools"]) == ["python", "uv"]  # uv is a pip tool: python first
+
+
+def rule(description_start: str) -> dict[str, Any]:
+    return next(r for r in CONFIG["packageRules"] if r.get("description", "").startswith(description_start))
+
+
+def test_npm_updates_change_package_json_so_its_copy_follows() -> None:
+    # In lock-file-only updates, ci/sync-generated saw Renovate's temporary package.json and the copy went wrong.
+    assert rule("npm: raise the range")["rangeStrategy"] == "bump"
+
+
+def test_overrides_get_no_new_major() -> None:
+    overrides = rule("The overrides in ui/package.json")
+    assert overrides["matchDepTypes"] == ["overrides"] and overrides["matchUpdateTypes"] == ["major"]
+    assert overrides["enabled"] is False
+
+
+def test_typescript_stays_in_the_range_that_angular_supports() -> None:
+    lock = json.loads((ROOT / "ui" / "package-lock.json").read_text())
+    angular = lock["packages"]["node_modules/@angular/compiler-cli"]["peerDependencies"]["typescript"]
+    assert rule("TypeScript: only the versions that Angular supports")["allowedVersions"] == angular, (
+        f"Angular now supports typescript {angular}: write it in renovate.json (allowedVersions of TypeScript)"
+    )
+
+
+def test_the_playwright_image_waits_as_long_as_the_python_package() -> None:
+    group = next(r for r in CONFIG["packageRules"] if r.get("groupName") == "Playwright")
+    supply = rule("Supply chain: a new package release waits")
+    assert group["minimumReleaseAge"] == supply["minimumReleaseAge"]
