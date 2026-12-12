@@ -1,5 +1,6 @@
 import { Auth } from './auth';
 import { mayReadApiLog } from './api-log-access';
+import { Profile } from './profile';
 
 // The links of the side navigation (docs/design-system/layout.md, "Navigation groups"). This file is in the first
 // download: keep it to data and small checks, never import a page from here.
@@ -17,45 +18,76 @@ export interface NavItem {
   readonly group: NavGroup | null;
   /** Other routes that belong to this page: the link is the current one there too (`aria-current="page"`). */
   readonly also?: readonly string[];
+  /**
+   * The profiles whose short navigation has this link (ADR 0064, UX plan section 4.1). "Everything" and the switch
+   * "All pages" show every link. A profile gives no right: the route and the API decide.
+   */
+  readonly profiles: readonly Profile[];
   /** Only some people see the link; the route has the same check. */
   readonly maySee?: (auth: Pick<Auth, 'mode' | 'user' | 'canWrite'>) => boolean;
 }
 
+// Short names for the table below.
+const ED: Profile = 'editor';
+const SE: Profile = 'security';
+const RE: Profile = 'reader';
+const DC: Profile = 'data-care';
+const AD: Profile = 'administrator';
+
+// Until later steps of the UX plan: "Search" goes with "Configuration items" (one Items page later, U9); "Records to
+// review", "Records to link" and "Duplicates" stand for the "To do" page of Data care (U15). Set-up pages (the
+// Administration area of U3) are only in the short navigation of an administrator.
 export const NAV_ITEMS: readonly NavItem[] = [
   // The item page, the bulk pages and the deleted items are reached from the list: the list is current there.
   // "Deleted items" stays a link of the list (its tests find it there), so it is not a navigation link.
-  { label: 'Configuration items', route: '', group: null, also: ['cis', 'bulk', 'deleted'] },
-  { label: 'Search', route: 'search', group: null },
-  { label: 'Locations', route: 'locations', group: 'Inventory' },
-  { label: 'Software', route: 'software', group: 'Inventory' },
-  { label: 'Product models', route: 'product-models', group: 'Inventory' },
-  { label: 'Duplicates', route: 'duplicates', group: 'Inventory' },
-  { label: 'Templates', route: 'templates', group: 'Inventory' },
-  { label: 'Vulnerabilities', route: 'vulnerabilities', group: 'Security' },
-  { label: 'Patches', route: 'patches', group: 'Security' },
-  { label: 'Feeds', route: 'feeds', group: 'Security' },
-  { label: 'Organizations', route: 'organizations', group: 'People' },
-  { label: 'Teams', route: 'teams', group: 'People' },
-  { label: 'People', route: 'people', group: 'People' },
-  { label: 'Dashboards', route: 'dashboards', group: 'Reports' },
-  { label: 'Saved searches', route: 'saved-searches', group: 'Reports' },
-  { label: 'Data quality', route: 'quality', group: 'Reports' },
-  { label: 'End of support', route: 'end-of-support', group: 'Reports' },
-  { label: 'Sources', route: 'sources', group: 'Sources' },
-  { label: 'Sync runs', route: 'sync-runs', group: 'Sources' },
-  { label: 'Records to review', route: 'sync-review', group: 'Sources' },
-  { label: 'Records to link', route: 'records-to-link', group: 'Sources' },
-  { label: 'Identification rules', route: 'identification-rules', group: 'Sources' },
-  { label: 'Which source wins', route: 'recon-rules', group: 'Sources' },
-  { label: 'Import', route: 'import', group: 'Sources', maySee: (auth) => auth.canWrite() },
-  { label: 'Data model', route: 'data-model', group: 'Administration' },
-  { label: 'Lists', route: 'lists', group: 'Administration' },
-  { label: 'Uniqueness rules', route: 'uniqueness-rules', group: 'Administration' },
-  { label: 'Rights', route: 'rights', group: 'Administration' },
-  { label: 'Access', route: 'access', group: 'Administration' },
-  { label: 'Jobs', route: 'jobs', group: 'Administration' },
-  { label: 'API log', route: 'api-log', group: 'Administration', maySee: mayReadApiLog },
+  { label: 'Configuration items', route: '', group: null, profiles: [ED, SE, RE, DC, AD], also: ['cis', 'bulk', 'deleted'] },
+  { label: 'Search', route: 'search', group: null, profiles: [ED, SE, RE, DC, AD] },
+  { label: 'Locations', route: 'locations', group: 'Inventory', profiles: [ED, RE, DC, AD] },
+  { label: 'Software', route: 'software', group: 'Inventory', profiles: [SE, DC, AD] },
+  { label: 'Product models', route: 'product-models', group: 'Inventory', profiles: [DC, AD] },
+  { label: 'Duplicates', route: 'duplicates', group: 'Inventory', profiles: [DC, AD] },
+  { label: 'Templates', route: 'templates', group: 'Inventory', profiles: [ED, DC, AD] },
+  { label: 'Vulnerabilities', route: 'vulnerabilities', group: 'Security', profiles: [ED, SE, RE] },
+  { label: 'Patches', route: 'patches', group: 'Security', profiles: [ED, SE] },
+  { label: 'Feeds', route: 'feeds', group: 'Security', profiles: [AD] },
+  { label: 'Organizations', route: 'organizations', group: 'People', profiles: [ED, SE, RE, DC, AD] },
+  { label: 'Teams', route: 'teams', group: 'People', profiles: [ED, SE, RE, DC, AD] },
+  { label: 'People', route: 'people', group: 'People', profiles: [ED, SE, RE, DC, AD] },
+  { label: 'Dashboards', route: 'dashboards', group: 'Reports', profiles: [ED, SE, RE, DC, AD] },
+  { label: 'Saved searches', route: 'saved-searches', group: 'Reports', profiles: [SE, RE, DC, AD] },
+  { label: 'Data quality', route: 'quality', group: 'Reports', profiles: [ED, RE, DC, AD] },
+  { label: 'End of support', route: 'end-of-support', group: 'Reports', profiles: [ED, SE, RE, DC, AD] },
+  { label: 'Sources', route: 'sources', group: 'Sources', profiles: [DC, AD] },
+  { label: 'Sync runs', route: 'sync-runs', group: 'Sources', profiles: [DC, AD] },
+  { label: 'Records to review', route: 'sync-review', group: 'Sources', profiles: [DC, AD] },
+  { label: 'Records to link', route: 'records-to-link', group: 'Sources', profiles: [DC, AD] },
+  { label: 'Identification rules', route: 'identification-rules', group: 'Sources', profiles: [AD] },
+  { label: 'Which source wins', route: 'recon-rules', group: 'Sources', profiles: [AD] },
+  { label: 'Import', route: 'import', group: 'Sources', profiles: [ED, DC, AD], maySee: (auth) => auth.canWrite() },
+  { label: 'Data model', route: 'data-model', group: 'Administration', profiles: [AD] },
+  { label: 'Lists', route: 'lists', group: 'Administration', profiles: [AD] },
+  { label: 'Uniqueness rules', route: 'uniqueness-rules', group: 'Administration', profiles: [AD] },
+  { label: 'Rights', route: 'rights', group: 'Administration', profiles: [AD] },
+  { label: 'Access', route: 'access', group: 'Administration', profiles: [AD] },
+  { label: 'Jobs', route: 'jobs', group: 'Administration', profiles: [AD] },
+  { label: 'API log', route: 'api-log', group: 'Administration', profiles: [AD], maySee: mayReadApiLog },
 ];
+
+/**
+ * The links of the navigation for these profiles: every link the person may see when a profile is "everything" or
+ * `allPages` is on; else the links of their profiles. The link of the page shown (`current`) is always there.
+ */
+export function navLinks(
+  auth: Pick<Auth, 'mode' | 'user' | 'canWrite'>,
+  profiles: readonly Profile[],
+  allPages: boolean,
+  current?: NavItem,
+): readonly NavItem[] {
+  const all = allPages || profiles.includes('everything');
+  return NAV_ITEMS.filter(
+    (i) => (!i.maySee || i.maySee(auth)) && (all || i === current || i.profiles.some((p) => profiles.includes(p))),
+  );
+}
 
 /** Routes that no navigation link stands for: the sign-in pages and "Page not found". */
 export const NOT_IN_NAV: readonly string[] = ['signed-in', 'signed-out', '**'];

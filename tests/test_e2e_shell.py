@@ -94,6 +94,8 @@ def _storage(page: Page) -> list[int]:
 def test_e2e_each_navigation_link_opens_its_page_and_is_marked_current(page: Page, base_url: str) -> None:
     _signed_in(page, base_url, "ada", "Ada Admin")
     nav = _nav(page)
+    # Every link, not only the profile's (UX plan U2: short navigation per role).
+    nav.get_by_role("switch", name="All pages").click()
     for group, links in NAV.items():
         if group is not None:
             expect(nav.get_by_role("button", name=group, exact=True)).to_have_attribute("aria-expanded", "true")
@@ -105,7 +107,8 @@ def test_e2e_each_navigation_link_opens_its_page_and_is_marked_current(page: Pag
             expect(link).to_have_attribute("aria-current", "page")
             expect(nav.locator("[aria-current]")).to_have_count(1)
     expect(page.get_by_role("alert")).to_have_count(0)
-    assert _storage(page) == [0, 0], "opening pages keeps nothing in the browser's storage"
+    # Only the switch is kept (UX plan U2: short navigation per role).
+    assert _storage(page) == [1, 0], "opening pages keeps nothing more in the browser's storage"
 
 
 def test_e2e_the_link_of_a_page_is_current_on_the_pages_under_it(page: Page, base_url: str) -> None:
@@ -120,6 +123,8 @@ def test_e2e_the_link_of_a_page_is_current_on_the_pages_under_it(page: Page, bas
 
 def test_e2e_a_reader_sees_no_import_link_and_a_writer_does(page: Page, base_url: str) -> None:
     _signed_in(page, base_url, "rita", "Rita Reader")
+    # Only the rights hide a link now (UX plan U2: short navigation per role).
+    _nav(page).get_by_role("switch", name="All pages").click()
     expect(_nav(page).get_by_role("link", name="Sources", exact=True)).to_be_visible()
     expect(_nav(page).get_by_role("link", name="Import", exact=True)).to_have_count(0)
     expect(_nav(page).get_by_role("link", name="API log")).to_have_count(0)
@@ -153,8 +158,8 @@ def test_e2e_groups_close_and_stay_closed_and_the_group_of_the_page_stays_open(p
 
 def test_e2e_find_an_item_opens_the_list_searched_everywhere(page: Page, base_url: str) -> None:
     _signed_in(page, base_url, "ana", "Ana Example")
-    page.get_by_role("link", name="Jobs").click()
-    expect(page.get_by_role("heading", level=1, name="Jobs")).to_be_visible()
+    page.get_by_role("link", name="Dashboards").click()  # a link of her profile (UX plan U2: short navigation per role)
+    expect(page.get_by_role("heading", level=1, name="Dashboards")).to_be_visible()
     find = page.get_by_role("searchbox", name="Find an item")
     find.fill("billing")
     find.press("Enter")
@@ -175,7 +180,8 @@ def test_e2e_the_keyboard_goes_skip_link_navigation_top_bar_page(page: Page, bas
     expect(page.get_by_role("link", name="Skip to the content")).to_be_focused()
     page.keyboard.press("Tab")
     expect(_nav(page).get_by_role("link", name="Cairn")).to_be_focused()
-    _nav(page).get_by_role("link", name="Jobs", exact=True).focus()  # the last link of the navigation for ana
+    # The switch "All pages" comes after the last link (UX plan U2: short navigation per role).
+    _nav(page).get_by_role("switch", name="All pages").focus()
     page.keyboard.press("Tab")
     expect(page.get_by_role("banner").get_by_role("button", name="Navigation")).to_be_focused()
     page.keyboard.press("Tab")
@@ -208,7 +214,8 @@ def test_e2e_a_narrow_window_has_the_navigation_behind_a_button(page: Page, base
     # Tab after the last link closes it too: the focus never goes under the overlay.
     button.click()
     expect(nav.get_by_role("link", name="Cairn")).to_be_focused()
-    nav.get_by_role("link", name="Jobs", exact=True).focus()  # the last link of the navigation for ana
+    # The switch "All pages" comes after the last link (UX plan U2: short navigation per role).
+    nav.get_by_role("switch", name="All pages").focus()
     page.keyboard.press("Tab")
     expect(nav).to_be_hidden()
     expect(button).to_be_focused()

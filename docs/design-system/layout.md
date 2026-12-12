@@ -4,7 +4,7 @@ Desktop first, designed for 1280 to 1920 px, fully usable at 1024 px, simplified
 
 ## App shell
 
-- **Side navigation** (`c-sidenav`, `sidenav-width` 248 px, `bg-app`): the mark and "Cairn" at the top, aligned with the top bar; groups below; nothing at the bottom but rare links (Help, About). The button "Navigation" (`panel-left`) in the top bar hides it until the page is reloaded.
+- **Side navigation** (`c-sidenav`, `sidenav-width` 248 px, `bg-app`): the mark and "Cairn" at the top, aligned with the top bar; groups below; nothing at the bottom but the switch "All pages" (when the navigation follows a profile) and rare links (Help, About). The button "Navigation" (`panel-left`) in the top bar hides it until the page is reloaded.
 - **Top bar** (`c-topbar`, `topbar-height` 48 px, sticky, keeps the class `top`): the button "Navigation", "Find an item" (suggestions by name; Enter without a chosen suggestion opens the item list searched everywhere, `/?in=everywhere&q=<words>`), then on the right a toolbar (one stop of the Tab key, arrow keys inside): "Past date" (`calendar`, opens Search at the end of a day), "Display" (theme Light, Dark or System; row height; the "/" key), the person's name and roles, and "Sign out" as visible text. The organization scope comes later.
 - **Page** (`c-main`): an optional banner, then `c-page` with the page header and content.
 
@@ -23,6 +23,16 @@ Group names are nouns people use; pages inside are sorted by how often they are 
 | Administration | Data model, Lists, Uniqueness rules, Rights, Access, Jobs, API log | `/data-model`, `/lists`, `/uniqueness-rules`, `/rights`, `/access`, `/jobs`, `/api-log` |
 
 "Import" shows only to people who may write items; "API log" only to people who may read it. A link that moves into the navigation leaves the page that had it, so a page never shows the same link twice. "Deleted items" stays a link of the item list (its tests find it there), so it is not in the navigation: the list is the current page there. The app shell keeps this list in one file, `ui/src/app/nav-items.ts`.
+
+The table above is the full navigation: the profile "Everything" (sign-in off) and the switch "All pages". A person who signs in sees the links of their profile ([ADR 0064](../adr/0064-views-by-role.md)), in the same groups and order. Until later steps, "Search" goes with "Configuration items", and the set-up pages (Feeds, Identification rules, Which source wins, the Administration group) are only for the Administrator profile. The link of the page shown is always there.
+
+| Profile (roles) | Links |
+| --- | --- |
+| Editor (`product-owner`) | Configuration items, Search, Locations, Templates, Vulnerabilities, Patches, Organizations, Teams, People, Dashboards, Data quality, End of support, Import |
+| Security (`rssi`, `risk-manager`) | Configuration items, Search, Software, Vulnerabilities, Patches, Organizations, Teams, People, Dashboards, Saved searches, End of support |
+| Reader (`it-manager`) | Configuration items, Search, Locations, Vulnerabilities, Organizations, Teams, People, Dashboards, Saved searches, Data quality, End of support |
+| Data care (`importer`) | Configuration items, Search, Locations, Software, Product models, Duplicates, Templates, Organizations, Teams, People, Dashboards, Saved searches, Data quality, End of support, Sources, Sync runs, Records to review, Records to link, Import |
+| Administrator (`admin`) | the links of Data care, plus Feeds, Identification rules, Which source wins and the Administration group |
 
 Below 1024 px the navigation is an overlay: the same button "Navigation" (`menu`) opens it, and Escape, a click beside it, a link (the focus then goes to the page) or Tab out of it closes it.
 
