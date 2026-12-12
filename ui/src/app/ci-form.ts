@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { AttributeDefinition, Ci, CiSources, FieldSources, IdentifierKind, LifecycleState, ModelKinds, ProductModel, Template } from './api';
@@ -13,6 +13,10 @@ import { Rights } from './rights';
 import { OrganizationChoice, organizationChoices } from './party';
 import { ReconApi } from './recon-api';
 import { TemplatesApi } from './templates-api';
+import { Field, FieldControl } from './ui/field';
+import { Form, focusFirstError } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { PageHeader } from './ui/page-header';
 
 type ModelField = 'product_model' | 'os_model';
 
@@ -24,238 +28,180 @@ const MODEL_FIELDS: { field: ModelField; label: string }[] = [
 /** Create a configuration item (`/cis/new`) or edit one (`/cis/:id/edit`). */
 @Component({
   selector: 'app-ci-form',
-  imports: [RouterLink, ChangeFields, CiIdentifiers, HandMark],
+  imports: [RouterLink, ChangeFields, CiIdentifiers, HandMark, PageHeader, Form, FormActions, Field, FieldControl],
+  host: { class: 'c-page--form' },
+  // The identifiers are a section of the form; their rows keep kind, value and Remove on one line when there is room.
+  encapsulation: ViewEncapsulation.None,
+  styles: `
+    .c-page--form app-ci-identifiers { gap: var(--space-2); }
+    .c-page--form app-ci-identifiers > p, .c-page--form app-ci-identifiers > .actions { margin: 0; }
+    .c-page--form .identifier-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+  `,
   template: `
     @if (id(); as ciId) {
-      <p><a [routerLink]="['/cis', ciId]">← Back to the item</a></p>
-      <h1>Edit {{ original()?.name ?? 'configuration item' }}</h1>
+      <p class="c-back"><a [routerLink]="['/cis', ciId]">← Back to the item</a></p>
+      <header appPageHeader [heading]="'Edit ' + (original()?.name ?? 'configuration item')"></header>
     } @else {
-      <p><a routerLink="/">← All configuration items</a></p>
-      <h1>New configuration item</h1>
+      <p class="c-back"><a routerLink="/">← All configuration items</a></p>
+      <header appPageHeader heading="New configuration item"></header>
     }
 
     @if (loadError(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      <form class="edit" (submit)="save($event)" novalidate>
+      <form appForm (submit)="save($event)" novalidate>
         @if (failure(); as message) {
           <p class="message error" role="alert">{{ message }}</p>
         }
         @if (unlocked(); as message) {
           <p class="message" role="status">{{ message }}</p>
         }
-        <div class="field">
+        <p class="c-form__note">Fields marked * are required.</p>
+        <div class="c-form__section">
           @if (id()) {
-            <span class="label">Class</span>
-            <p class="value">{{ classLabel() }}</p>
+            <div appField label="Class" [value]="classLabel()"></div>
           } @else {
-            <label for="f-class">Class</label>
-            <select
-              id="f-class"
-              #cls
-              aria-required="true"
-              (change)="chooseClass(cls.value)"
-              [attr.aria-invalid]="!!errors()['class']"
-              [attr.aria-describedby]="errors()['class'] ? 'e-class' : null"
-            >
-              <option value="" [selected]="!classCode()">Choose a class</option>
-              @for (c of classChoices(); track c.code) {
-                <option [value]="c.code" [selected]="c.code === classCode()">{{ c.label }}</option>
-              }
-            </select>
-            @if (errors()['class']; as e) {
-              <p class="field-error" id="e-class">{{ e }}</p>
-            }
+            <div appField label="Class" for="f-class" [required]="true" [error]="errors()['class']" errorId="e-class">
+              <select id="f-class" appControl #cls (change)="chooseClass(cls.value)">
+                <option value="" [selected]="!classCode()">Choose a class</option>
+                @for (c of classChoices(); track c.code) {
+                  <option [value]="c.code" [selected]="c.code === classCode()">{{ c.label }}</option>
+                }
+              </select>
+            </div>
           }
-        </div>
 
-        @if (!id() && classTemplates().length > 0) {
-          <div class="field">
-            <label for="f-template">Start from a template <span class="muted">(optional)</span></label>
-            <select id="f-template" #tp (change)="useTemplate(tp.value)">
-              <option value="" [selected]="!templateCode()">No template</option>
-              @for (t of classTemplates(); track t.code) {
-                <option [value]="t.code" [selected]="t.code === templateCode()">{{ t.name }}</option>
-              }
-            </select>
-          </div>
-        }
-
-        <div class="field">
-          <label for="f-name">Name</label>
-          <input
-            id="f-name"
-            #nm
-            aria-required="true"
-            [value]="name()"
-            (input)="name.set(nm.value)"
-            [attr.aria-invalid]="!!errors()['name']"
-            [attr.aria-describedby]="ids(errors()['name'] ? 'e-name' : '', markRef('name'))"
-          />
-          @if (hand('name'); as h) {
-            <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+          @if (!id() && classTemplates().length > 0) {
+            <div appField label="Start from a template" [optional]="true" for="f-template">
+              <select id="f-template" #tp (change)="useTemplate(tp.value)">
+                <option value="" [selected]="!templateCode()">No template</option>
+                @for (t of classTemplates(); track t.code) {
+                  <option [value]="t.code" [selected]="t.code === templateCode()">{{ t.name }}</option>
+                }
+              </select>
+            </div>
           }
-          @if (errors()['name']; as e) {
-            <p class="field-error" id="e-name">{{ e }}</p>
-          }
-        </div>
 
-        <div class="field">
-          <label for="f-lifecycle">Lifecycle</label>
-          <select id="f-lifecycle" #lc (change)="lifecycle.set(lc.value)" [attr.aria-describedby]="markRef('lifecycle')">
-            @for (s of stateChoices(); track s.code) {
-              <option [value]="s.code" [selected]="s.code === lifecycle()">{{ s.label }}</option>
-            }
-          </select>
-          @if (hand('lifecycle'); as h) {
-            <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
-          }
-        </div>
-
-        @if (orgChoices().length > 0) {
-          <div class="field">
-            <label for="f-organization">Organization</label>
-            <select
-              id="f-organization"
-              #og
-              (change)="organization.set(og.value)"
-              [attr.aria-required]="limited() || null"
-              [attr.aria-invalid]="!!errors()['organization']"
-              [attr.aria-describedby]="ids(errors()['organization'] ? 'e-organization' : '', markRef('organization'))"
-            >
-              @if (!id() && !limited()) {
-                <option value="" [selected]="!organization()">The default organization</option>
-              }
-              @if (!id() && limited()) {
-                <option value="" disabled [selected]="!organization()">Choose an organization</option>
-              }
-              @for (o of orgChoices(); track o.id) {
-                <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
-              }
-            </select>
-            @if (hand('organization'); as h) {
-              <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
-            }
-            @if (errors()['organization']; as e) {
-              <p class="field-error" id="e-organization">{{ e }}</p>
-            }
-          </div>
-        }
-
-        <div class="field">
-          <label for="f-criticality">Business criticality <span class="muted">(optional)</span></label>
-          <select id="f-criticality" #cr (change)="criticality.set(criticalityOf(cr.value))" [attr.aria-describedby]="markRef('criticality')">
-            <option value="" [selected]="!criticality()">Not set</option>
-            @for (c of criticalities; track c) {
-              <option [value]="c" [selected]="c === criticality()">{{ words(c) }}</option>
-            }
-          </select>
-          @if (hand('criticality'); as h) {
-            <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
-          }
-        </div>
-
-        @for (f of modelFields(); track f.field) {
-          <div class="field">
-            <label [for]="'f-' + f.field">{{ f.label }} <span class="muted">(optional)</span></label>
-            <select [id]="'f-' + f.field" #pm (change)="setModel(f.field, pm.value)" [attr.aria-describedby]="markRef(f.field)">
-              <option value="" [selected]="!f.value">Not set</option>
-              @for (m of f.choices; track m.id) {
-                <option [value]="m.id" [selected]="m.id === f.value">{{ m.label }}</option>
-              }
-            </select>
-            @if (hand(f.field); as h) {
+          <div appField label="Name" for="f-name" [required]="true" [error]="errors()['name']" errorId="e-name">
+            <input id="f-name" #nm [appControl]="markRef('name')" [value]="name()" (input)="name.set(nm.value)" />
+            @if (hand('name'); as h) {
               <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
             }
           </div>
-        }
 
-        @if (classCode()) {
-          <h2>Attributes</h2>
-          @if (defsLoading()) {
-            <p class="message" role="status">Loading…</p>
-          } @else if (defs().length === 0) {
-            <p class="muted">This class has no attributes.</p>
-          }
-          @for (d of defs(); track d.code) {
-            <div class="field">
-              <label [for]="'a-' + d.code">
-                {{ d.label }}
-                @if (!d.is_required) {
-                  <span class="muted">(optional)</span>
-                }
-              </label>
-              @switch (control(d)) {
-                @case ('select') {
-                  <select [id]="'a-' + d.code" #sel (change)="setText(d.code, sel.value)" [attr.aria-invalid]="!!errors()[d.code]"
-                    [attr.aria-required]="d.is_required || null"
-                    [attr.aria-describedby]="describedBy(d)">
-                    <option value="" [selected]="!texts()[d.code]">Not set</option>
-                    @for (c of choices(d, texts()[d.code] ?? ''); track c.value) {
-                      <option [value]="c.value" [selected]="c.value === texts()[d.code]">{{ c.label }}</option>
-                    }
-                  </select>
-                }
-                @case ('textarea') {
-                  <textarea
-                    [id]="'a-' + d.code"
-                    #ta
-                    rows="4"
-                    [value]="texts()[d.code] ?? ''"
-                    (input)="setText(d.code, ta.value)"
-                    [attr.aria-invalid]="!!errors()[d.code]"
-                    [attr.aria-required]="d.is_required || null"
-                    [attr.aria-describedby]="describedBy(d)"
-                  ></textarea>
-                }
-                @case ('date') {
-                  <input
-                    type="date"
-                    [id]="'a-' + d.code"
-                    #dt
-                    [value]="texts()[d.code] ?? ''"
-                    (input)="setText(d.code, dt.value)"
-                    [attr.aria-invalid]="!!errors()[d.code]"
-                    [attr.aria-required]="d.is_required || null"
-                    [attr.aria-describedby]="describedBy(d)"
-                  />
-                }
-                @default {
-                  <input
-                    [id]="'a-' + d.code"
-                    #tx
-                    [attr.type]="inputType(d)"
-                    [value]="texts()[d.code] ?? ''"
-                    [attr.placeholder]="example(d) || null"
-                    [attr.inputmode]="d.data_type === 'int' || d.data_type === 'decimal' ? 'decimal' : null"
-                    (input)="setText(d.code, tx.value)"
-                    [attr.aria-invalid]="!!errors()[d.code]"
-                    [attr.aria-required]="d.is_required || null"
-                    [attr.aria-describedby]="describedBy(d)"
-                  />
-                }
+          <div appField label="Lifecycle" for="f-lifecycle">
+            <select id="f-lifecycle" #lc [appControl]="markRef('lifecycle')" (change)="lifecycle.set(lc.value)">
+              @for (s of stateChoices(); track s.code) {
+                <option [value]="s.code" [selected]="s.code === lifecycle()">{{ s.label }}</option>
               }
-              @if (d.help_text) {
-                <p class="muted hint" [id]="'h-' + d.code">{{ d.help_text }}</p>
-              }
-              @if (hand('attr:' + d.code); as h) {
+            </select>
+            @if (hand('lifecycle'); as h) {
+              <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+            }
+          </div>
+
+          @if (orgChoices().length > 0) {
+            <div appField label="Organization" for="f-organization" [required]="limited()" [error]="errors()['organization']" errorId="e-organization">
+              <select id="f-organization" #og [appControl]="markRef('organization')" (change)="organization.set(og.value)">
+                @if (!id() && !limited()) {
+                  <option value="" [selected]="!organization()">The default organization</option>
+                }
+                @if (!id() && limited()) {
+                  <option value="" disabled [selected]="!organization()">Choose an organization</option>
+                }
+                @for (o of orgChoices(); track o.id) {
+                  <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
+                }
+              </select>
+              @if (hand('organization'); as h) {
                 <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
-              }
-              @if (errors()[d.code]; as e) {
-                <p class="field-error" [id]="'e-' + d.code">{{ e }}</p>
               }
             </div>
           }
+
+          <div class="c-form__row">
+            <div appField label="Business criticality" [optional]="true" for="f-criticality">
+              <select id="f-criticality" #cr [appControl]="markRef('criticality')" (change)="criticality.set(criticalityOf(cr.value))">
+                <option value="" [selected]="!criticality()">Not set</option>
+                @for (c of criticalities; track c) {
+                  <option [value]="c" [selected]="c === criticality()">{{ words(c) }}</option>
+                }
+              </select>
+              @if (hand('criticality'); as h) {
+                <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+              }
+            </div>
+
+            @for (f of modelFields(); track f.field) {
+              <div appField [label]="f.label" [optional]="true" [for]="'f-' + f.field">
+                <select [id]="'f-' + f.field" #pm [appControl]="markRef(f.field)" (change)="setModel(f.field, pm.value)">
+                  <option value="" [selected]="!f.value">Not set</option>
+                  @for (m of f.choices; track m.id) {
+                    <option [value]="m.id" [selected]="m.id === f.value">{{ m.label }}</option>
+                  }
+                </select>
+                @if (hand(f.field); as h) {
+                  <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+                }
+              </div>
+            }
+          </div>
+        </div>
+
+        @if (classCode()) {
+          <div class="c-form__section">
+            <h2>Attributes</h2>
+            @if (defsLoading()) {
+              <p class="message" role="status">Loading…</p>
+            } @else if (defs().length === 0) {
+              <p class="muted">This class has no attributes.</p>
+            }
+            @for (d of defs(); track d.code) {
+              <div appField [label]="d.label" [optional]="!d.is_required" [required]="d.is_required" [for]="'a-' + d.code"
+                [hint]="d.help_text" [hintId]="'h-' + d.code" [error]="errors()[d.code]" [errorId]="'e-' + d.code">
+                @switch (control(d)) {
+                  @case ('select') {
+                    <select [id]="'a-' + d.code" #sel [appControl]="markRef('attr:' + d.code)" (change)="setText(d.code, sel.value)">
+                      <option value="" [selected]="!texts()[d.code]">Not set</option>
+                      @for (c of choices(d, texts()[d.code] ?? ''); track c.value) {
+                        <option [value]="c.value" [selected]="c.value === texts()[d.code]">{{ c.label }}</option>
+                      }
+                    </select>
+                  }
+                  @case ('textarea') {
+                    <textarea [id]="'a-' + d.code" #ta rows="4" [appControl]="markRef('attr:' + d.code)" [value]="texts()[d.code] ?? ''" (input)="setText(d.code, ta.value)"></textarea>
+                  }
+                  @case ('date') {
+                    <input type="date" [id]="'a-' + d.code" #dt [appControl]="markRef('attr:' + d.code)" [value]="texts()[d.code] ?? ''" (input)="setText(d.code, dt.value)" />
+                  }
+                  @default {
+                    <input
+                      [id]="'a-' + d.code"
+                      #tx
+                      [appControl]="markRef('attr:' + d.code)"
+                      [attr.type]="inputType(d)"
+                      [value]="texts()[d.code] ?? ''"
+                      [attr.placeholder]="example(d) || null"
+                      [attr.inputmode]="d.data_type === 'int' || d.data_type === 'decimal' ? 'decimal' : null"
+                      (input)="setText(d.code, tx.value)"
+                    />
+                  }
+                }
+                @if (hand('attr:' + d.code); as h) {
+                  <app-hand-mark [field]="h" [names]="names()" [mayUnlock]="!!sources()?.may_unlock" [busy]="saving()" (unlock)="unlock(h)" />
+                }
+              </div>
+            }
+          </div>
         }
 
         @if (classCode()) {
-          <app-ci-identifiers [kinds]="identifierKinds()" [(rows)]="identifiers" [error]="errors()['identifiers'] ?? null" />
+          <app-ci-identifiers class="c-form__section" [kinds]="identifierKinds()" [(rows)]="identifiers" [error]="errors()['identifiers'] ?? null" />
         }
 
-        <h2>About this change</h2>
-        <app-change-fields prefix="f" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <app-change-fields prefix="f" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
 
-        <div class="actions">
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">{{ id() ? 'Save' : 'Create' }}</button>
           @if (id(); as ciId) {
             <a [routerLink]="['/cis', ciId]">Cancel</a>
@@ -395,17 +341,6 @@ export class CiForm {
   protected choices = choicesFor;
   protected example = exampleFor;
   protected inputType = inputTypeFor;
-
-  /** The ids of the error and of the help text of a field, for aria-describedby. */
-  protected describedBy(d: AttributeDefinition): string | null {
-    return this.ids(this.errors()[d.code] ? 'e-' + d.code : '', d.help_text ? 'h-' + d.code : '', this.markRef('attr:' + d.code));
-  }
-
-  /** The ids given, for aria-describedby; null when there are none. */
-  protected ids(...ids: (string | null)[]): string | null {
-    const set = ids.filter((id) => id);
-    return set.length > 0 ? set.join(' ') : null;
-  }
 
   /** The field of the item `field` when it is set by hand; null otherwise, or while the sources are not known. */
   protected hand(field: string): FieldSources | null {
@@ -703,6 +638,8 @@ export class CiForm {
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     const change = { actor: this.author(), reason: this.reason(), ticket: this.ticket() };

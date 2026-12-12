@@ -1,9 +1,12 @@
-import { Component, OnInit, inject, input, model, output, signal } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation, computed, inject, input, model, output, signal } from '@angular/core';
 import { AttributeDefinition, CiRelationship } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { attributeChanges, choicesFor, controlFor, exampleFor, fieldText, inputTypeFor, saveErrorText } from './edit';
+import { Field, FieldControl } from './ui/field';
+import { Form, focusFirstError } from './ui/form';
+import { FormActions } from './ui/form-actions';
 
 /**
  * The fields of the attributes of a relationship (ADR 0025), one per definition, with the controls and checks of the
@@ -11,19 +14,20 @@ import { attributeChanges, choicesFor, controlFor, exampleFor, fieldText, inputT
  */
 @Component({
   selector: 'app-attr-fields',
+  imports: [Field, FieldControl],
+  encapsulation: ViewEncapsulation.None,
+  host: { class: 'c-attr-fields' },
+  styles: `.c-attr-fields { display: grid; gap: var(--space-4); min-width: 0; }`,
   template: `
+    @if (anyRequired()) {
+      <p class="c-form__note muted">Fields marked * are required.</p>
+    }
     @for (d of defs(); track d.code) {
-      <div class="field">
-        <label [for]="id(d)">
-          {{ d.label }}
-          @if (!d.is_required) {
-            <span class="muted">(optional)</span>
-          }
-        </label>
+      <div appField [label]="d.label" [optional]="!d.is_required" [required]="d.is_required" [for]="id(d)"
+        [hint]="d.help_text" [hintId]="prefix() + '-h-' + d.code" [error]="errors()[d.code]" [errorId]="prefix() + '-e-' + d.code">
         @switch (control(d)) {
           @case ('select') {
-            <select [id]="id(d)" #sel (change)="set(d.code, sel.value)" [attr.aria-invalid]="!!errors()[d.code]"
-              [attr.aria-required]="d.is_required || null" [attr.aria-describedby]="describedBy(d)">
+            <select [id]="id(d)" appControl #sel (change)="set(d.code, sel.value)">
               <option value="" [selected]="!texts()[d.code]">Not set</option>
               @for (c of choices(d, texts()[d.code] ?? ''); track c.value) {
                 <option [value]="c.value" [selected]="c.value === texts()[d.code]">{{ c.label }}</option>
@@ -31,23 +35,14 @@ import { attributeChanges, choicesFor, controlFor, exampleFor, fieldText, inputT
             </select>
           }
           @case ('textarea') {
-            <textarea [id]="id(d)" #ta rows="3" [value]="texts()[d.code] ?? ''" (input)="set(d.code, ta.value)"
-              [attr.aria-invalid]="!!errors()[d.code]" [attr.aria-required]="d.is_required || null"
-              [attr.aria-describedby]="describedBy(d)"></textarea>
+            <textarea [id]="id(d)" appControl #ta rows="3" [value]="texts()[d.code] ?? ''" (input)="set(d.code, ta.value)"></textarea>
           }
           @default {
-            <input [id]="id(d)" #tx [attr.type]="control(d) === 'date' ? 'date' : inputType(d)" [value]="texts()[d.code] ?? ''"
+            <input [id]="id(d)" appControl #tx [attr.type]="control(d) === 'date' ? 'date' : inputType(d)" [value]="texts()[d.code] ?? ''"
               [attr.placeholder]="example(d) || null"
               [attr.inputmode]="d.data_type === 'int' || d.data_type === 'decimal' ? 'decimal' : null"
-              (input)="set(d.code, tx.value)" [attr.aria-invalid]="!!errors()[d.code]"
-              [attr.aria-required]="d.is_required || null" [attr.aria-describedby]="describedBy(d)" />
+              (input)="set(d.code, tx.value)" />
           }
-        }
-        @if (d.help_text) {
-          <p class="muted hint" [id]="prefix() + '-h-' + d.code">{{ d.help_text }}</p>
-        }
-        @if (errors()[d.code]; as e) {
-          <p class="field-error" [id]="prefix() + '-e-' + d.code">{{ e }}</p>
         }
       </div>
     }
@@ -58,6 +53,8 @@ export class AttrFields {
   readonly defs = input.required<AttributeDefinition[]>();
   readonly texts = model<Record<string, string>>({});
   readonly errors = input<Record<string, string>>({});
+  /** A required field shows `*`: the form then says what it means. */
+  protected readonly anyRequired = computed(() => this.defs().some((d) => d.is_required));
   protected readonly control = controlFor;
   protected readonly choices = choicesFor;
   protected readonly example = exampleFor;
@@ -70,27 +67,21 @@ export class AttrFields {
   protected set(code: string, value: string): void {
     this.texts.update((t) => ({ ...t, [code]: value }));
   }
-
-  protected describedBy(d: AttributeDefinition): string | null {
-    const p = this.prefix();
-    const ids = [this.errors()[d.code] ? `${p}-e-${d.code}` : '', d.help_text ? `${p}-h-${d.code}` : ''].filter((x) => x);
-    return ids.length > 0 ? ids.join(' ') : null;
-  }
 }
 
 /** Change the attributes of one relationship of an item: only the changed values are sent, with its version. */
 @Component({
   selector: 'app-rel-edit',
-  imports: [AttrFields, ChangeFields],
+  imports: [AttrFields, ChangeFields, Form, FormActions],
   template: `
-    <form class="edit" (submit)="save($event)" novalidate [attr.aria-labelledby]="'rel-edit-' + rel().id">
+    <form appForm (submit)="save($event)" novalidate [attr.aria-labelledby]="'rel-edit-' + rel().id">
       <h3 [id]="'rel-edit-' + rel().id" tabindex="-1">Change "{{ title() }}"</h3>
       @if (failure(); as message) {
         <p class="message error" role="alert">{{ message }}</p>
       }
       <app-attr-fields [prefix]="'re-' + rel().id" [defs]="defs()" [(texts)]="texts" [errors]="errors()" />
-      <app-change-fields [prefix]="'re-' + rel().id" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-      <div class="actions">
+      <app-change-fields [prefix]="'re-' + rel().id" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+      <div appFormActions>
         <button type="submit" class="primary" [disabled]="saving()">Save</button>
         <button type="button" (click)="cancelled.emit()">Cancel</button>
       </div>
@@ -136,6 +127,8 @@ export class RelEdit implements OnInit {
     this.unchanged.set(false);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     if (Object.keys(attrs).length === 0) {

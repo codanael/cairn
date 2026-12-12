@@ -72,6 +72,15 @@ Do not change its words here. To change a rule for Cairn, add it to
   with one `section[appSection]` (`ui/section.ts`) per `h2`. The item page
   (`ci-detail.ts`) is the example. A printed page has the line of
   `ui/print-line.ts` on top.
+- A form page has: the back link, the page header (title, no actions), then
+  `form[appForm]` (`ui/form.ts`, one column of at most 720 px): the class
+  first, then sections (`c-form__section`) and "About this change"
+  (`app-change-fields` with `section`), and last the sticky action bar
+  (`ui/form-actions.ts`: the primary button first, then Cancel). Each field
+  is a `div[appField]` (`ui/field.ts`): the label above the native control,
+  the hint and the error below it, `aria-invalid` and `aria-describedby` on
+  the control. The words of a label never change, and a page has no second
+  label with the same word. The item form (`ci-form.ts`) is the example.
 - Status pills and badges only for states that need action (for example a
   CI that failed to reconcile, or a CVE match). Never for normal states.
 - End of support of an item is plain text ("Supported", "Ends soon",

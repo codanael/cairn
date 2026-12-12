@@ -4,6 +4,7 @@ import { FilterField, LinkCount } from './api';
 import { ContactPicker } from './contact-picker';
 import { Choice, FilterData, GroupContext, MAX_INNER_GROUPS } from './filter-data';
 import { words } from './format';
+import { Field, FieldError } from './ui/field';
 import {
   FieldNode,
   GroupNode,
@@ -36,20 +37,19 @@ import {
  */
 @Component({
   selector: 'app-condition-builder',
-  imports: [NgTemplateOutlet, ContactPicker],
+  imports: [NgTemplateOutlet, ContactPicker, Field, FieldError],
   styles: `
-    fieldset { border: none; padding: 0; margin: 0 0 0.75rem; min-width: 0; }
-    legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
-    .nested { border-left: 2px solid var(--line); padding-left: 0.75rem; }
-    .line { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
-    .line .field { display: flex; flex-direction: column; gap: 0.25rem; }
-    .line .field label, .line .field legend { font-weight: 600; font-size: 0.9rem; }
+    fieldset { border: none; padding: 0; margin: 0 0 var(--space-3); min-width: 0; }
+    legend { font-weight: 600; color: var(--text-strong); padding: 0; margin-bottom: var(--space-1); }
+    .nested { border-left: var(--stroke-2) solid var(--border); padding-left: var(--space-3); }
+    .line { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+    .line .field label, .line .field .label, .line .field legend { font-weight: 600; font-size: 13px; color: var(--text-strong); }
     .line input, .line select, .line textarea { min-width: 10rem; }
-    .line .choices { flex-direction: row; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; }
-    .line label.check { display: flex; gap: 0.4rem; align-items: center; font-weight: 400; }
-    .line label.check input { min-width: 0; }
+    .line .c-choices { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; }
+    .line label.c-check { align-self: center; font-weight: 400; }
+    .line label.c-check input { min-width: 0; }
     .picker { max-width: 25rem; }
-    .add { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+    .add { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
   `,
   template: `
     <ng-container *ngTemplateOutlet="groupBody; context: { $implicit: root(), place: '' }" />
@@ -59,7 +59,7 @@ import {
       @let ctx = context(group.key);
       @if (own || group.items.length > 1 || group.match !== 'all') {
         <div class="line">
-          <div class="field">
+          <div appField>
             <label [for]="prefix() + '-' + group.key + '-match'">Match</label>
             <select [id]="prefix() + '-' + group.key + '-match'" #match (change)="onMatch(group, match.value)">
               <option value="all" [selected]="group.match === 'all'">All of these conditions</option>
@@ -82,7 +82,7 @@ import {
             <fieldset>
               <legend>Contact {{ label }}</legend>
               <div class="line">
-                <div class="field">
+                <div appField>
                   <label [for]="prefix() + '-' + node.key + '-first'">Role</label>
                   <select [id]="prefix() + '-' + node.key + '-first'" #role (change)="onRole(node, role.value)" [attr.aria-invalid]="nodeError(node.key) ? true : null" [attr.aria-describedby]="prefix() + '-' + node.key + '-err'">
                     <option value="" [selected]="!node.role">Choose a role</option>
@@ -94,14 +94,14 @@ import {
                     }
                   </select>
                 </div>
-                <div class="field">
+                <div appField>
                   <span class="label">Person or team: {{ node.party ? partyName(node.party) : 'anyone' }}</span>
                   @if (node.party) {
                     <button type="button" (click)="onParty(node, null)">Any person or team</button>
                   }
                 </div>
                 @if (node.party) {
-                  <label class="check">
+                  <label class="check c-check">
                     <input type="checkbox" #members [checked]="node.members" (change)="onMembers(node, members.checked)" />
                     Also the members of the team
                   </label>
@@ -125,7 +125,7 @@ import {
             <fieldset class="nested">
               <legend>Linked item {{ label }}</legend>
               <div class="line">
-                <div class="field">
+                <div appField>
                   <label [for]="prefix() + '-' + node.key + '-first'">Link</label>
                   <select [id]="prefix() + '-' + node.key + '-first'" #rel (change)="onLink(node, rel.value)" [attr.aria-invalid]="nodeError(node.key) ? true : null" [attr.aria-describedby]="prefix() + '-' + node.key + '-err'">
                     <option value="" [selected]="!node.rel">Choose a link</option>
@@ -137,7 +137,7 @@ import {
                     }
                   </select>
                 </div>
-                <div class="field">
+                <div appField>
                   <label [for]="prefix() + '-' + node.key + '-count'">How many</label>
                   <select [id]="prefix() + '-' + node.key + '-count'" #count (change)="onCountOp(node, count.value)">
                     @for (c of countChoices; track c.code) {
@@ -146,7 +146,7 @@ import {
                   </select>
                 </div>
                 @if (node.count && countOp(node.count) !== 'none') {
-                  <div class="field">
+                  <div appField>
                     <label [for]="prefix() + '-' + node.key + '-number'">Number of links</label>
                     <input [id]="prefix() + '-' + node.key + '-number'" type="number" min="0" step="1" #n [value]="node.count.value" (input)="onCountValue(node, n.value)" />
                   </div>
@@ -177,7 +177,7 @@ import {
       @let f = fieldOf(node);
       @let id = prefix() + '-' + node.key;
       <div class="line">
-        <div class="field">
+        <div appField>
           <label [for]="id + '-first'">Field</label>
           <select [id]="id + '-first'" #field (change)="onField(node, field.value)" [attr.aria-invalid]="nodeError(node.key) && !node.field ? true : null" [attr.aria-describedby]="id + '-err'">
             <option value="" [selected]="!node.field">Choose a field</option>
@@ -190,7 +190,7 @@ import {
           </select>
         </div>
         @if (node.field) {
-          <div class="field">
+          <div appField>
             <label [for]="id + '-op'">Test</label>
             <select [id]="id + '-op'" #op (change)="onOp(node, op.value)">
               @if (!node.op) {
@@ -208,41 +208,41 @@ import {
           @let invalid = nodeError(node.key) ? true : null;
           @switch (valueShape(node.op)) {
             @case ('days') {
-              <div class="field">
+              <div appField>
                 <label [for]="id + '-value'">Days</label>
                 <input [id]="id + '-value'" type="number" min="0" step="1" #d [value]="daysOf(node.value)" (input)="setValue(node, daysValue(d.value))" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'" />
               </div>
             }
             @case ('pair') {
-              <div class="field">
+              <div appField>
                 <label [for]="id + '-value'">From</label>
                 <input [id]="id + '-value'" [type]="type" #a [value]="str(pair(node)[0])" (input)="setPair(node, 0, convert(f, a.value))" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'" />
               </div>
-              <div class="field">
+              <div appField>
                 <label [for]="id + '-value2'">To</label>
                 <input [id]="id + '-value2'" [type]="type" #b [value]="str(pair(node)[1])" (input)="setPair(node, 1, convert(f, b.value))" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'" />
               </div>
             }
             @case ('list') {
               @if (choices) {
-                <fieldset class="choices field">
+                <fieldset class="choices c-choices">
                   <legend>Values</legend>
                   @for (c of choices; track c.code) {
-                    <label class="check">
+                    <label class="check c-check">
                       <input type="checkbox" #pick [checked]="picked(node, c.code)" (change)="onPick(node, c.code, pick.checked)" />
                       {{ c.label }}
                     </label>
                   }
                 </fieldset>
               } @else {
-                <div class="field">
+                <div appField>
                   <label [for]="id + '-value'">Values, one per line</label>
                   <textarea [id]="id + '-value'" rows="3" #lines [value]="linesOf(node.value)" (input)="setValue(node, valuesOf(f, lines.value))" [attr.aria-invalid]="invalid" [attr.aria-describedby]="id + '-err'"></textarea>
                 </div>
               }
             }
             @default {
-              <div class="field">
+              <div appField>
                 <label [for]="id + '-value'">Value</label>
                 @if (f?.kind === 'bool') {
                   <select [id]="id + '-value'" #yes (change)="setValue(node, yes.value === 'true')">
@@ -261,7 +261,7 @@ import {
                 }
               </div>
               @if (node.field === 'organization') {
-                <label class="check">
+                <label class="check c-check">
                   <input type="checkbox" #sub [checked]="node.subtree" (change)="onSubtree(node, sub.checked)" />
                   Also the organizations below it
                 </label>
@@ -276,7 +276,7 @@ import {
 
     <ng-template #errorLine let-node>
       @if (nodeError(node.key); as e) {
-        <p class="field-error" [id]="prefix() + '-' + node.key + '-err'">{{ e }}</p>
+        <p appFieldError [id]="prefix() + '-' + node.key + '-err'">{{ e }}</p>
       }
     </ng-template>
 

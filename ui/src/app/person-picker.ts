@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, input, model, signal } from '@angular/core';
 import { PartyRef, PersonSummary } from './api';
 import { ApiService } from './api.service';
+import { Field } from './ui/field';
 
 const RESULTS = 10;
 
@@ -17,24 +18,23 @@ interface Choice {
  */
 @Component({
   selector: 'app-person-picker',
+  imports: [Field],
   template: `
-    <fieldset class="choices">
+    <fieldset class="choices c-choices c-picker">
       <legend class="label">{{ label() }}</legend>
-      <label [for]="prefix() + '-search'">Find by name</label>
-      <input type="search" [id]="prefix() + '-search'" #q (input)="onSearch(q.value)" autocomplete="off" />
+      <div appField label="Find by name" [for]="prefix() + '-search'">
+        <input type="search" [id]="prefix() + '-search'" #q (input)="onSearch(q.value)" autocomplete="off" />
+      </div>
       @if (allowNone()) {
-        <label><input type="radio" [name]="prefix()" [checked]="value() === null" (change)="value.set(null)" /> Nobody</label>
+        <label class="c-check"><input type="radio" [name]="prefix()" [checked]="value() === null" (change)="value.set(null)" /><span>Nobody</span></label>
       }
       @for (p of choices(); track p.id) {
-        <label>
+        <label class="c-check">
           <input type="radio" [name]="prefix()" [checked]="value() === p.id" (change)="pick(p)" />
-          {{ p.name }}
-          @if (p.note) {
-            <span class="muted"> · {{ p.note }}</span>
-          }
+          <span>{{ p.name }}@if (p.note) {<span class="muted"> · {{ p.note }}</span>}</span>
         </label>
       }
-      <p class="muted" aria-live="polite">{{ status() }}</p>
+      <p class="muted c-picker__status" aria-live="polite">{{ status() }}</p>
     </fieldset>
   `,
 })
