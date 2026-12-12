@@ -5,6 +5,7 @@ import { ApiError } from './api.service';
 import { Auth } from './auth';
 import { DashboardsApi } from './dashboards-api';
 import { errorText } from './format';
+import { HomeApi } from './home-api';
 import { HomeBlock, MY_ITEMS_QUERY, OVERVIEW, QUALITY_ROWS, homeBlocks } from './home-blocks';
 import { profilesOf } from './profile';
 import { QualityApi } from './quality-api';
@@ -106,8 +107,9 @@ export class HomeDashboards {
 /**
  * "My items": the items where the person who signed in, or one of their teams, is the owner, the business owner, the
  * technical owner or the support team (`MY_ITEMS_QUERY`, run through the search API), as links, with their number and
- * a link to the search screen with that search. When the sign-in is linked to no person of Cairn, `me` finds nothing:
- * the block says why and who can fix it, and asks nothing.
+ * a link to the search screen with that search. It first asks the person of the sign-in (`GET /me/person`, on Home
+ * only, so the sign-in never waits on the database). When the sign-in is linked to no person of Cairn, `me` finds
+ * nothing: the block says why and who can fix it, and runs no search.
  */
 @Component({
   selector: 'app-home-mine',
@@ -145,19 +147,26 @@ export class HomeDashboards {
 })
 export class HomeMine {
   private readonly search = inject(SearchApi);
-  private readonly auth = inject(Auth);
+  private readonly home = inject(HomeApi);
   protected readonly page = signal<SearchPage | null>(null);
   protected readonly error = signal<string | null>(null);
-  /** Signed in, but no person of Cairn has this sign-in: `me` finds nothing, so nothing is asked. */
-  protected readonly noPerson = computed(() => !this.auth.user()?.person_id);
+  /** Signed in, but no person of Cairn has this sign-in (`GET /me/person`): `me` finds nothing, so nothing is asked. */
+  protected readonly noPerson = signal(false);
   protected readonly address = { [QUERY_PARAM]: toAddress(MY_ITEMS_QUERY) };
 
   constructor() {
-    if (!this.noPerson()) {
-      this.search.search({ ...MY_ITEMS_QUERY, columns: ['name'] }, SHOWN, 0).then(
-        (p) => this.page.set(p),
-        (e: unknown) => this.error.set(failure(e, 'Your items')),
-      );
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    try {
+      if ((await this.home.myPerson()) === null) {
+        this.noPerson.set(true);
+        return;
+      }
+      this.page.set(await this.search.search({ ...MY_ITEMS_QUERY, columns: ['name'] }, SHOWN, 0));
+    } catch (e) {
+      this.error.set(failure(e, 'Your items'));
     }
   }
 

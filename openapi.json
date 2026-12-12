@@ -9946,7 +9946,7 @@
         "type": "object"
       },
       "Me": {
-        "description": "The caller, as the token says, and the person of Cairn they are.",
+        "description": "The caller, as the token says.",
         "properties": {
           "auth_mode": {
             "description": "`oidc`: signed in with a token; `open`: sign-in is off",
@@ -9967,19 +9967,6 @@
               }
             ],
             "title": "Name"
-          },
-          "person_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The active person whose Keycloak subject is the caller's (the person `me` names in a contact test of a search). Null with sign-in off, for a machine client, for a caller with no role, when no person has this subject, or when the database does not answer in time",
-            "title": "Person Id"
           },
           "preferred_username": {
             "anyOf": [
@@ -10821,6 +10808,29 @@
           "organizations"
         ],
         "title": "MyOrganizations",
+        "type": "object"
+      },
+      "MyPerson": {
+        "description": "The person of Cairn the caller is.",
+        "properties": {
+          "person_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The active person whose Keycloak subject is the caller's (the person `me` names in a contact test of a search). Null with sign-in off, for a machine client, or when no person has this subject",
+            "title": "Person Id"
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "title": "MyPerson",
         "type": "object"
       },
       "NotGroup": {
@@ -31163,7 +31173,7 @@
     },
     "/me": {
       "get": {
-        "description": "Who the caller is, their roles, and the person of Cairn they are. Needs no role: `roles` is empty for a user\nwithout access.",
+        "description": "Who the caller is and their roles. Needs no role: `roles` is empty for a user without access.",
         "operationId": "me",
         "responses": {
           "200": {
@@ -31227,6 +31237,42 @@
         "summary": "My Organizations",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/me/person": {
+      "get": {
+        "description": "The person of Cairn the caller is, read as the caller (read isolation applies). `GET /me` does not read the\ndatabase, so the sign-in never waits on it; the web UI asks this on Home only.",
+        "operationId": "my_person",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPerson"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My Person",
+        "tags": [
+          "party"
         ]
       }
     },

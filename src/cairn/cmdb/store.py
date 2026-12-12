@@ -147,7 +147,6 @@ async def session(
     roles: tuple[str, ...] | None = None,
     subject: str | None = None,
     time_limit: TimeLimit | None = None,
-    wait: float = 5,
 ) -> AsyncIterator[Session]:
     """A transaction on a pooled connection; with `change`, its change set is opened first.
 
@@ -161,8 +160,6 @@ async def session(
     With `time_limit` (a session without a change only), the set-up statement also sets a local `statement_timeout`;
     a statement that runs longer is cancelled and answered 503 with the message of the limit.
 
-    `wait` is how long to wait for a pooled connection (seconds) before the answer 503.
-
     Refused rights become 403, database rule violations 422, duplicates (also a value a uniqueness rule refuses) and
     stale rights 409, an unreachable database 503.
     """
@@ -171,7 +168,7 @@ async def session(
     pool: AsyncConnectionPool = request.app.state.pool
     change_set: object | None = None
     try:
-        async with pool.connection(timeout=wait) as conn, conn.transaction():
+        async with pool.connection(timeout=5) as conn, conn.transaction():
             s = Session(conn, request)
             if change is not None:
                 change_set = await s.fetch(

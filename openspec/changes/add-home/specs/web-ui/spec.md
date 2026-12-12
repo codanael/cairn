@@ -35,7 +35,8 @@ who signed in SHALL have a link "Home" at the top of the work navigation.
 #### Scenario: AC5 "My items"
 
 - **WHEN** a person whose sign-in is linked to a person of Cairn opens Home
-- **THEN** the block "My items" runs the search where they or one of their
+- **THEN** the block "My items" asks `GET /me/person` (Home only, so the
+  sign-in never waits on it), then runs the search where they or one of their
   teams is owner, business owner, technical owner or support team, lists
   the first items with their number, and links to the search screen with
   that query; with sign-in off there is no such block

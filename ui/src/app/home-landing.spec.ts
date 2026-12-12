@@ -65,7 +65,7 @@ describe('landing after sign-in', () => {
 
   beforeEach(() => {
     browser = new Browser();
-    user = { auth_mode: 'oidc', subject: 's-ana', preferred_username: 'ana', name: 'Ana', roles: ['it-manager'], person_id: null };
+    user = { auth_mode: 'oidc', subject: 's-ana', preferred_username: 'ana', name: 'Ana', roles: ['it-manager'] };
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),

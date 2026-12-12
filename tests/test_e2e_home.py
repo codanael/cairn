@@ -4,8 +4,8 @@ A person with a role who signs in on the start page lands on Home (`/ui/home`), 
 the link "Home" at the top of the navigation. With sign-in off (open mode), the item list stays the start page and
 there is no link "Home". The blocks say the next step when they are empty: no starred dashboard (the seeded
 "Overview" shows), no starred search, no person for "My items". The block "My items" of a person whose sign-in is
-linked to a person of Cairn shows the items they own, and opens the search with the same query. Home works from the
-keyboard.
+linked to a person of Cairn shows the items they own, and opens the search with the same query; only that block asks
+`GET /me/person` (the sign-in reads `GET /me`, which reads no database). Home works from the keyboard.
 
 The harness is the one of tests/test_e2e_sign_in.py (a stub issuer, real sign-in). The users of this module are added
 for it only. The open-mode app runs on its own port, on the same database.
@@ -138,9 +138,16 @@ def test_e2e_a_deep_link_still_opens_its_page_after_sign_in(page: Page, base_url
     user = USERS["hm-ivo"]
     at = test_e2e_sign_in._ISSUERS[base_url].issuer + "/"
     page.context.add_cookies([{"name": "test-user", "value": user.username, "url": at}])
+    asked: list[str] = []
+    page.on("request", lambda r: asked.append(r.url) if r.url.endswith("/me/person") else None)
     page.goto("/ui/dashboards")
     expect(page.get_by_role("heading", level=1, name="Dashboards")).to_be_visible()
     expect(page).to_have_url(f"{base_url}/ui/dashboards")
+    # The sign-in reads `GET /me` only; the person of the sign-in is asked by the block "My items" of Home alone.
+    assert asked == []
+    with page.expect_request(re.compile(r"/me/person$")):
+        _home_link(page).click()
+    expect(_block(page, "My items")).to_contain_text(NO_PERSON)
 
 
 def test_e2e_open_mode_still_lands_on_the_item_list_without_a_home_link(browser: Browser, open_url: str) -> None:

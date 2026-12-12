@@ -6013,7 +6013,7 @@ export type MappingRow = {
 /**
  * Me
  *
- * The caller, as the token says, and the person of Cairn they are.
+ * The caller, as the token says.
  */
 export type Me = {
     /**
@@ -6026,12 +6026,6 @@ export type Me = {
      * Name
      */
     name: string | null;
-    /**
-     * Person Id
-     *
-     * The active person whose Keycloak subject is the caller's (the person `me` names in a contact test of a search). Null with sign-in off, for a machine client, for a caller with no role, when no person has this subject, or when the database does not answer in time
-     */
-    person_id?: string | null;
     /**
      * Preferred Username
      */
@@ -6542,6 +6536,20 @@ export type MyOrganizations = {
      * Active organizations the caller may read or write
      */
     organizations: Array<MyOrganization>;
+};
+
+/**
+ * MyPerson
+ *
+ * The person of Cairn the caller is.
+ */
+export type MyPerson = {
+    /**
+     * Person Id
+     *
+     * The active person whose Keycloak subject is the caller's (the person `me` names in a contact test of a search). Null with sign-in off, for a machine client, or when no person has this subject
+     */
+    person_id: string | null;
 };
 
 /**
@@ -18243,6 +18251,37 @@ export type MyOrganizationsResponses = {
 };
 
 export type MyOrganizationsResponse = MyOrganizationsResponses[keyof MyOrganizationsResponses];
+
+export type MyPersonData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/me/person';
+};
+
+export type MyPersonErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type MyPersonResponses = {
+    /**
+     * Successful Response
+     */
+    200: MyPerson;
+};
+
+export type MyPersonResponse = MyPersonResponses[keyof MyPersonResponses];
 
 export type MyRightsData = {
     body?: never;

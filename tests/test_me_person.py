@@ -1,14 +1,15 @@
 """UX plan step U4: "me" as a person (migration 0072).
 
-- `GET /me` gives `person_id`: the active person whose Keycloak subject is the caller's. Null for a signed-in user
-  with no person, a machine client, a user with no role, and with sign-in off.
+- `GET /me/person` gives `person_id`: the active person whose Keycloak subject is the caller's. Null for a signed-in
+  user with no person, a machine client, and with sign-in off (the last two read no database). Like every data
+  route it needs a role: a user with no role gets 403 (Home is not open to them).
 - The value `me` in a contact test of the filter engine: the caller's person and their teams. With read isolation on
   it never finds an item of another unit; an administrator (who keeps the owner role) finds their own items too; a
   caller with no person, and sign-in off, get an empty answer, not an error. `members` with `me`, and any other word,
   are refused (422).
 - The search of the block "My items" of Home (owner, business owner, technical owner or support team is `me`) gives
   each person their own items. It is no saved search: Home runs it through the search API.
-- `GET /me` still answers when the database does not (no person).
+- `GET /me` stays as it was: no database read, no `person_id`, so the sign-in never waits on the database.
 
 The estate of tests/test_tenancy_rls.py: Alma (unit A, Alpha Retail, in Alpha Team), Zelda (unit B, Zeta Health, in
 Alpha Team and Zeta Team), Olga (an overseer of both).
@@ -91,36 +92,35 @@ def _person_id(reply: Answer) -> object:
     return ok(reply)["person_id"]
 
 
-# --- GET /me ----------------------------------------------------------------------------------------------------------
+# --- GET /me/person ---------------------------------------------------------------------------------------------------
 
 
-def test_me_gives_the_person_of_the_signed_in_user(estate: Setup, key: TestKey) -> None:
+def test_me_person_gives_the_person_of_the_signed_in_user(estate: Setup, key: TestKey) -> None:
     e, url = estate.e, estate.url
 
     async def scenario(api: Api) -> None:
-        assert _person_id(await api("GET", "/me", token=token(key, "alma", "product-owner"))) == e.alma
-        assert _person_id(await api("GET", "/me", token=token(key, "zelda", "rssi"))) == e.zelda
+        assert _person_id(await api("GET", "/me/person", token=token(key, "alma", "product-owner"))) == e.alma
+        assert _person_id(await api("GET", "/me/person", token=token(key, "zelda", "rssi"))) == e.zelda
         # An administrator keeps the owner role: the same rule.
-        assert _person_id(await api("GET", "/me", token=token(key, "olga", "admin"))) == e.olga
+        assert _person_id(await api("GET", "/me/person", token=token(key, "olga", "admin"))) == e.olga
         # A signed-in user that no person of Cairn has: a clear, empty answer.
-        nobody = ok(await api("GET", "/me", token=token(key, "newcomer", "it-manager")))
-        assert nobody["person_id"] is None and nobody["roles"] == ["it-manager"]
-        # No role: no person (and no data read); a machine client is no person.
+        nobody = ok(await api("GET", "/me/person", token=token(key, "newcomer", "it-manager")))
+        assert nobody == {"person_id": None}
+        # No role: refused, like every data route; a machine client is no person.
         no_role = mint(key, claims(realm_access={"roles": []}, sub="sub-alma", preferred_username="alma"))
-        assert _person_id(await api("GET", "/me", token=no_role)) is None
+        assert (await api("GET", "/me/person", token=no_role)).status == 403
         machine = mint(
             key,
             claims(sub="sub-alma", azp="robot", client_id="robot", preferred_username="service-account-robot",
                    realm_access={"roles": ["importer"]}),
         )  # fmt: skip
-        assert _person_id(await api("GET", "/me", token=machine)) is None
-        assert_no_leak(e, "me of alma", await api("GET", "/me", token=token(key, "alma", "product-owner")))
+        assert _person_id(await api("GET", "/me/person", token=machine)) is None
+        assert_no_leak(e, "person of alma", await api("GET", "/me/person", token=token(key, "alma", "product-owner")))
 
     run(oidc(url), scenario, FakeIssuer([key]))
 
     async def open_mode(api: Api) -> None:
-        me = ok(await api("GET", "/me"))
-        assert me["auth_mode"] == "open" and me["person_id"] is None
+        assert ok(await api("GET", "/me/person")) == {"person_id": None}
 
     run(Settings(database_url=url), open_mode)
 
@@ -135,7 +135,7 @@ def test_an_inactive_person_is_no_longer_me(estate: Setup, key: TestKey, postgre
         )
 
     async def scenario(api: Api) -> None:
-        assert _person_id(await api("GET", "/me", token=token(key, "ina", "it-manager"))) is None
+        assert _person_id(await api("GET", "/me/person", token=token(key, "ina", "it-manager"))) is None
 
     run(oidc(url), scenario, FakeIssuer([key]))
 
@@ -256,19 +256,32 @@ def test_the_search_of_my_items_gives_each_person_their_own_items(estate: Setup,
     run(oidc(estate.url), scenario, FakeIssuer([key]))
 
 
-# --- GET /me with a database that does not answer ---------------------------------------------------------------------
+# --- GET /me reads no database ----------------------------------------------------------------------------------------
 
 
-def test_me_still_answers_when_the_database_does_not(key: TestKey) -> None:
-    """The web UI reads `/me` to finish the sign-in: with the database down, `/me` answers 200 within about a second
-    of waiting, with the token's facts and no person."""
+def test_me_reads_no_database_and_gives_no_person(key: TestKey) -> None:
+    """The web UI reads `/me` to finish the sign-in: with the database down, `/me` answers 200 at once, with the
+    token's facts only. `/me/person` needs no database for a caller who cannot be a person; for a person it needs it
+    (503 when it is down: Home shows the error in the block "My items" alone)."""
+    machine = mint(
+        key,
+        claims(sub="sub-robot", azp="robot", client_id="robot", preferred_username="service-account-robot",
+               realm_access={"roles": ["importer"]}),
+    )  # fmt: skip
 
     async def scenario(api: Api) -> None:
         started = time.monotonic()
-        reply = await api("GET", "/me", token=token(key, "alma", "product-owner"))
+        me = ok(await api("GET", "/me", token=token(key, "alma", "product-owner")))
         waited = time.monotonic() - started
-        me = ok(reply)
-        assert me["person_id"] is None and me["roles"] == ["product-owner"] and me["preferred_username"] == "alma"
-        assert waited < 3, waited
+        assert "person_id" not in me and me["roles"] == ["product-owner"] and me["preferred_username"] == "alma"
+        assert waited < 1, waited
+        assert ok(await api("GET", "/me/person", token=machine)) == {"person_id": None}
+        reply = await api("GET", "/me/person", token=token(key, "alma", "product-owner"))
+        assert reply.status == 503, reply.body
 
     run(oidc(DEAD_URL), scenario, FakeIssuer([key]))
+
+    async def open_mode(api: Api) -> None:
+        assert ok(await api("GET", "/me/person")) == {"person_id": None}
+
+    run(Settings(database_url=DEAD_URL), open_mode)

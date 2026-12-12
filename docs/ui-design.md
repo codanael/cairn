@@ -84,7 +84,9 @@ Do not change its words here. To change a rule for Cairn, add it to
   starring dashboards and saved searches, and there is no page editor.
   Each block is one question, its own request in a `@defer` block, its
   own error, and one link to the full page; an empty block says the next
-  step (`div[appEmpty]`, one action).
+  step (`div[appEmpty]`, one action). Only the block "My items" asks
+  `GET /me/person` (the person of the sign-in); `GET /me` reads no
+  database, so the sign-in never waits on it.
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never
   finds two of them. No shell label or `aria-label` contains: Name, Class,

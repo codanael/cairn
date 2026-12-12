@@ -11,14 +11,16 @@ editor ([ADR 0064](../../../docs/adr/0064-views-by-role.md)).
 
 ## What changes
 
-- `GET /me` gives `person_id`: the active person whose Keycloak subject is
-  the caller's (the rule of the grants). Null with sign-in off, for a
-  machine client, for a user with no role, when no person has this
-  subject, or when the database does not answer within 1 second (`/me`
-  must still answer, so the UI can finish the sign-in). The route moves
-  from the auth module to the party module (`me_router`), because it reads
-  party data; its address, operation id and dependency (`sign_in`, no
-  role) stay.
+- A new endpoint `GET /me/person` (party module, behind `authenticate`
+  like every data route, so a user with no role gets 403; Home is not
+  open to them) gives `{"person_id": ...}`: the active person whose
+  Keycloak subject is the caller's (the rule of the grants). One
+  statement, run as the caller (`rights.set_caller`), so read isolation
+  and tenancy apply. Null with sign-in off and for a machine client
+  (these two read no database), and when no person
+  has this subject. `GET /me` does not change: it reads no database, so
+  the sign-in never waits on it. Only Home asks `GET /me/person`, when it
+  shows the block "My items".
 - Migration 0072: `rights.set_caller` sets the caller's person and teams
   (`cairn.parties`) for every signed-in caller, not only with read
   isolation on. The value `me` in a contact test of the filter engine:
@@ -34,8 +36,9 @@ editor ([ADR 0064](../../../docs/adr/0064-views-by-role.md)).
   "My items" for a person who signed in (the search where they or one of
   their teams is owner, business owner, technical owner or support team,
   run through the search API: the first 10 items, their number, and a
-  link to the search screen with that query; why it is empty when the
-  sign-in is linked to no person, without a request), starred dashboards
+  link to the search screen with that query; it first asks
+  `GET /me/person`, and says why it is empty when the sign-in is linked to
+  no person, without a search), starred dashboards
   ("Overview" when none is starred), starred searches, data quality by
   organization (5 rows). No saved search is seeded, so the saved searches
   of each person stay theirs. Each block is its

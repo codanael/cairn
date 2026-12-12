@@ -7,6 +7,7 @@ import { ApiError } from './api.service';
 import { App } from './app';
 import { Auth, WRITER_ROLES } from './auth';
 import { DashboardsApi } from './dashboards-api';
+import { HomeApi } from './home-api';
 import { HOME_BLOCKS, MY_ITEMS_QUERY, homeBlocks } from './home-blocks';
 import { NOT_IN_NAV } from './nav-items';
 import { Profile } from './profile';
@@ -18,9 +19,9 @@ import { FakeApi, providers, settled } from './testing';
 
 // UX plan steps U4 and U5: Home, its blocks per profile and their empty states; the link "Home"; `me` in a search.
 
-function fakeAuth(roles: string[] | null, personId: string | null = 'p-1') {
+function fakeAuth(roles: string[] | null) {
   const user = signal<Me | null>(
-    roles === null ? null : { auth_mode: 'oidc', subject: 's-1', preferred_username: 'ana', name: 'Ana Example', roles, person_id: personId },
+    roles === null ? null : { auth_mode: 'oidc', subject: 's-1', preferred_username: 'ana', name: 'Ana Example', roles },
   );
   return {
     mode: signal<'open' | 'oidc'>(roles === null ? 'open' : 'oidc'),
@@ -133,7 +134,18 @@ class FakeQuality implements Partial<QualityApi> {
   }
 }
 
+/** `GET /me/person` of the block "My items": the person it gives, and how many times it was asked. */
+class FakeHome implements Partial<HomeApi> {
+  person: string | null | ApiError = 'p-1';
+  asked = 0;
+  myPerson(): Promise<string | null> {
+    this.asked++;
+    return this.person instanceof ApiError ? Promise.reject(this.person) : Promise.resolve(this.person);
+  }
+}
+
 interface Fakes {
+  home: FakeHome;
   dashboards: FakeDashboards;
   searches: FakeSearches;
   quality: FakeQuality;
@@ -141,14 +153,15 @@ interface Fakes {
 }
 
 function fakes(): Fakes {
-  return { dashboards: new FakeDashboards(), searches: new FakeSearches(), quality: new FakeQuality(), search: new FakeSearch() };
+  return { home: new FakeHome(), dashboards: new FakeDashboards(), searches: new FakeSearches(), quality: new FakeQuality(), search: new FakeSearch() };
 }
 
-async function openHome(roles: string[] | null, f: Fakes = fakes(), personId: string | null = 'p-1') {
+async function openHome(roles: string[] | null, f: Fakes = fakes()) {
   TestBed.configureTestingModule({
     providers: [
       ...providers(new FakeApi()),
-      { provide: Auth, useValue: fakeAuth(roles, personId) },
+      { provide: Auth, useValue: fakeAuth(roles) },
+      { provide: HomeApi, useValue: f.home },
       { provide: DashboardsApi, useValue: f.dashboards },
       { provide: SavedQueriesApi, useValue: f.searches },
       { provide: QualityApi, useValue: f.quality },
@@ -280,7 +293,7 @@ describe('the Home page', () => {
       { id: 'ci-2', name: '' },
     ];
     f.search.total = 14;
-    const el = await openHome(['product-owner'], f, 'p-1');
+    const el = await openHome(['product-owner'], f);
     // One request: the search of the block, with the name only, the first 10.
     expect(f.search.asked).toEqual([[{ ...MY_ITEMS_QUERY, columns: ['name'] }, 10, 0]]);
     const where = MY_ITEMS_QUERY.where as { or: { contact: string; party: string }[] };
@@ -306,14 +319,14 @@ describe('the Home page', () => {
   it('says the next step when "My items" finds nothing, and shows its error alone', async () => {
     const f = fakes();
     f.search.mine = [];
-    let el = await openHome(['product-owner'], f, 'p-1');
+    let el = await openHome(['product-owner'], f);
     const section = el.querySelector('#home-mine-section') as HTMLElement;
     expect(text(section)).toContain('No item has you or one of your teams as owner, business owner, technical owner or support team.');
     expect(section.querySelector('.c-empty a')?.getAttribute('href')).toBe('/');
     TestBed.resetTestingModule();
     const g = fakes();
     g.search.fail = true;
-    el = await openHome(['product-owner'], g, 'p-1');
+    el = await openHome(['product-owner'], g);
     expect(text(el.querySelector('#home-mine-section [role=alert]'))).toBe(
       'Your items could not be loaded: the server answered with an error (500).',
     );
@@ -322,15 +335,31 @@ describe('the Home page', () => {
 
   it('says why "My items" finds nothing when the sign-in is linked to no person, and asks nothing', async () => {
     const f = fakes();
-    const el = await openHome(['product-owner'], f, null);
+    f.home.person = null;
+    const el = await openHome(['product-owner'], f);
     expect(text(el.querySelector('#home-no-person'))).toBe(
       'Your sign-in is not linked to a person in Cairn, so no item is yours yet. Ask a Cairn administrator to add your sign-in to your person.',
     );
+    expect(f.home.asked).toBe(1);
     expect(f.search.asked).toEqual([]);
     TestBed.resetTestingModule();
-    const linked = await openHome(['product-owner'], fakes(), 'p-1');
+    const g = fakes();
+    const linked = await openHome(['product-owner'], g);
     expect(linked.querySelector('#home-no-person')).toBeNull();
     expect(text(linked)).toContain('billing-app');
+    expect(g.home.asked).toBe(1);
+  });
+
+  it('shows the error of GET /me/person in "My items" alone, and runs no search', async () => {
+    const f = fakes();
+    f.home.person = new ApiError(503, 'x');
+    const el = await openHome(['product-owner'], f);
+    expect(text(el.querySelector('#home-mine-section [role=alert]'))).toBe(
+      'Your items could not be loaded: the server answered with an error (503).',
+    );
+    expect(el.querySelector('#home-no-person')).toBeNull();
+    expect(f.search.asked).toEqual([]);
+    expect(headings(el)).toEqual(['My items', 'Starred searches', 'Starred dashboards']);
   });
 
   it('shows the error of one block and still the others', async () => {
@@ -361,9 +390,10 @@ describe('the Home page', () => {
 
   it('opens with sign-in off too, with the blocks of a reader and no "My items" (nobody signed in)', async () => {
     const f = fakes();
-    const el = await openHome(null, f, null);
+    const el = await openHome(null, f);
     expect(headings(el)).toEqual(['Starred dashboards', 'Data quality by organization', 'Starred searches']);
     expect(el.querySelector('#home-no-person')).toBeNull();
+    expect(f.home.asked).toBe(0);
     expect(f.search.asked).toEqual([]);
   });
 });
@@ -376,6 +406,7 @@ describe('the link "Home"', () => {
       providers: [
         ...providers(new FakeApi()),
         { provide: Auth, useValue: fakeAuth(roles) },
+        { provide: HomeApi, useValue: f.home },
         { provide: DashboardsApi, useValue: f.dashboards },
         { provide: SavedQueriesApi, useValue: f.searches },
         { provide: QualityApi, useValue: f.quality },
