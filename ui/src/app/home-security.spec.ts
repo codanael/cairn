@@ -314,3 +314,17 @@ describe('the Security blocks of Home: the page', () => {
     print.mockRestore();
   });
 });
+
+describe('the Security blocks of Home: services beyond the page looked in', () => {
+  it('does not say that no service is at risk when it looked at only part of the open vulnerabilities', async () => {
+    const vulns = new FakeVulns();
+    vulns.total = 80;
+    vulns.items = [ranked('CVE-2024-0001', { service_criticality: null }), ranked('CVE-2024-0002', { service_criticality: null })];
+    const el = await openHome(['rssi'], vulns);
+    const block = text(el.querySelector('#home-services-section'));
+    expect(block).toContain('None of the 2 most urgent vulnerabilities reaches a business service you may read.');
+    expect(block).not.toContain('No business service you may read depends on');
+    expect(el.querySelector('#home-services-section a')?.getAttribute('href')).toBe('/vulnerabilities');
+    expect(vulns.detailsAsked).toEqual([]);
+  });
+});

@@ -274,7 +274,7 @@ export function servicesAtRisk(details: readonly Pick<VulnerabilityDetail, 'code
     } @else if (rows(); as list) {
       @if (list.length === 0) {
         <div appEmpty>
-          <p class="c-empty__text">No business service you may read depends on an item with an open vulnerability.</p>
+          <p class="c-empty__text">{{ emptyText() }}</p>
           <a routerLink="/vulnerabilities">Open the vulnerabilities</a>
         </div>
       } @else {
@@ -320,6 +320,15 @@ export class HomeServices {
   private readonly api = inject(VulnerabilitiesApi);
   protected readonly rows = signal<ServiceRow[] | null>(null);
   protected readonly read = signal(0);
+  /** The ranked page looked in, and whether more vulnerabilities are open than it holds. */
+  protected readonly looked = signal(0);
+  protected readonly more = signal(false);
+  /** With more open vulnerabilities than the page looked in, "none" holds only for that page: say so. */
+  protected readonly emptyText = computed(() =>
+    this.more()
+      ? `None of the ${this.looked()} most urgent vulnerabilities reaches a business service you may read. Others may: look in the list.`
+      : 'No business service you may read depends on an item with an open vulnerability.',
+  );
   protected readonly error = signal<string | null>(null);
   protected readonly shown = computed(() => (this.rows() ?? []).slice(0, SERVICE_ROWS));
   protected readonly note = computed(() => {
@@ -339,6 +348,8 @@ export class HomeServices {
       const cves = reachingServices(page.items);
       const details = await Promise.all(cves.map((v) => this.api.detail(v.code)));
       this.read.set(cves.length);
+      this.looked.set(page.items.length);
+      this.more.set(page.total > page.items.length);
       this.rows.set(servicesAtRisk(details));
     } catch (e) {
       this.error.set(failure(e, 'The business services at risk'));
