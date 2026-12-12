@@ -228,7 +228,8 @@ reasons as (
     select m.id, 6, 'no_criticality', null, 1, (m.created_at at time zone 'UTC')::date
     from mine m
     where m.criticality is null
-      and (cmdb.class_under(m.class_id, 'application') or cmdb.class_under(m.class_id, 'business_service'))
+      and m.class_id in (select k.id from cmdb.ci_class k
+                         where cmdb.class_under(k.id, 'application') or cmdb.class_under(k.id, 'business_service'))
     union all
     select f.ci_id, 7, 'data_error', f.name, f.n::int, (f.since at time zone 'UTC')::date
     from findings f),

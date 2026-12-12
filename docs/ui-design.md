@@ -99,8 +99,8 @@ Do not change its words here. To change a rule for Cairn, add it to
   `ui/src/app/home-editor.ts`): "Needs your action" (number tiles of the
   person's items, then a table of the items that need an action, with
   why, criticality and since; from `GET /home/attention`) and "Recent
-  changes to your items" (a table; each item opens on its history; from
-  `GET /home/changes`), before "My items". A tile links to the search
+  changes to your items" (a table; each item links to its page, whose
+  history has the values; from `GET /home/changes`), before "My items". A tile links to the search
   only when the search gives the same number.
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never

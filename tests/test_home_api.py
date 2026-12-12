@@ -334,3 +334,37 @@ def test_the_leak_suite_covers_both_operations() -> None:
         get = doc["paths"][path]["get"]
         assert get["operationId"] == op
         assert [p for p in get.get("parameters", []) if p["in"] == "path"] == []
+
+
+def test_a_decision_in_force_and_a_retired_item_need_no_action(estate: Setup, key: TestKey) -> None:
+    """A risk accepted until a date takes away the reason of the CVE (the item still counts as vulnerable); a retired
+    item leaves the counts and "Needs your action", and its retirement shows in the recent changes."""
+    e = estate.e
+    alma = token(key, "alma", "product-owner")
+    _sql(
+        estate.url,
+        """
+        insert into vuln.decision (vuln_id, ci_id, org_id, status, note, decided_by, expires_at)
+        select v.id, c.id, c.org_id, 'risk_accepted', 'patch window in March', 'alma', now() + interval '30 days'
+        from vuln.vulnerability v, cmdb.ci c where v.code = 'CVE-2099-0001' and c.id = %s
+        """,
+        e.alpha_app,
+    )
+
+    async def scenario(api: Api) -> None:
+        before = ok(await api("GET", "/home/attention", token=alma))
+        assert before["vulnerable"] == 1
+        found = by_name(before)
+        # alpha-app keeps "no support team" (a reason of its own), not the CVE.
+        assert kinds(found["alpha-app"]) == ["no_support_team"]
+        assert "alpha-srv" in found and before["ended"] == 1
+        reply = await api("PATCH", f"/cis/{estate.alpha_srv}", body={"lifecycle": "retired"}, token=alma)
+        assert reply.status == 200, reply.body
+        after = ok(await api("GET", "/home/attention", token=alma))
+        assert after["items"] == int(str(before["items"])) - 1 and after["ended"] == 0
+        assert "alpha-srv" not in by_name(after)
+        newest = rows(ok(await api("GET", "/home/changes", token=alma)), "items")[0]
+        assert newest["name"] == "alpha-srv" and newest["op"] == "U"
+        assert {"code": "lifecycle", "label": "Lifecycle"} in rows(newest, "fields")
+
+    run(oidc(estate.url), scenario, FakeIssuer([key]))

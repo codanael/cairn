@@ -274,7 +274,7 @@ export function byText(c: Pick<HomeChange, 'actor' | 'origin'>): string {
             </tbody>
           </table>
         </div>
-        <p class="muted c-home-more">Each item opens on its history, with the old and new values.</p>
+        <p class="muted c-home-more">The history of an item, on its page, has the old and new values.</p>
       }
     } @else {
       <p appLoading>Loading the recent changes…</p>
