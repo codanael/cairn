@@ -12,7 +12,7 @@
   --soft: var(--bg-sunken);
 }
 /* Values a page may change for one part: the label column of a fact list, the width of a cut value in a table. */
-:root { --facts-label: 36%; --truncate: 32ch; }
+:root { --facts-label: 36%; --truncate: 32ch; --section-nav-height: 32px; --section-nav-offset: 0px; }
 
 /* Base: type scale, links, focus ring. */
 body { margin: 0; font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--text); background: var(--bg-surface); }
@@ -30,8 +30,9 @@ code, kbd, samp { font-family: var(--font-mono); font-size: 13px; }
 .u-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* App shell (docs/design-system/layout.md): side navigation, top bar, page. The navigation and the top bar have
    their own styles (app/ui/side-nav.ts, app/ui/top-bar.ts). */
-/* A focused element or a #fragment never hides under the sticky top bar (WCAG 2.4.11). */
-html { scroll-padding-top: var(--topbar-height); }
+/* A focused element or a #fragment never hides under the sticky top bar, nor under the section navigation of an item
+   page when it stays in view (WCAG 2.4.11; ui/section-nav.ts sets --section-nav-offset). */
+html { scroll-padding-top: calc(var(--topbar-height) + var(--section-nav-offset)); }
 .c-skip-link { position: fixed; top: var(--space-2); left: var(--space-2); z-index: var(--z-skip); padding: var(--space-2) var(--space-4); background: var(--bg-raised); border-radius: var(--radius-md); box-shadow: var(--shadow-1); transform: translateY(-200%); }
 .c-skip-link:focus { transform: none; }
 .c-shell { display: grid; grid-template-columns: var(--sidenav-width) minmax(0, 1fr); grid-template-rows: var(--topbar-height) minmax(0, 1fr); min-height: 100vh; }
@@ -45,6 +46,8 @@ html { scroll-padding-top: var(--topbar-height); }
 .c-main__page > :not(router-outlet) { display: block; max-width: 70rem; }
 /* A list page uses the full width. A table wider than the page scrolls in its region, which then fits in the window
    under the top bar with room for the pages below, so its header row stays in view (ui/table.ts). */
+/* An item page: main column and side column, up to 1440 px (ui/detail-layout.ts). */
+.c-main__page > .c-page--detail { max-width: var(--content-detail); }
 .c-main__page > .c-page--list { max-width: var(--content-list); --table-max-height: calc(100vh - var(--topbar-height) - 2 * var(--space-16)); }
 .c-signin { max-width: 440px; margin: var(--space-16) auto 0; padding: var(--space-8); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); display: flex; flex-direction: column; gap: var(--space-3); }
 .c-signin h1, .c-signin p { margin: 0; }
@@ -181,7 +184,7 @@ th[aria-sort=descending] button.sort::after { content: ' ▼'; font-size: 0.75em
 /* Print: the content of the page, without the controls. A CI page prints its facts, attributes, relationships,
    contacts, the open view of impact or dependencies (list and graph) and its history. */
 @media print {
-  .top, .c-sidenav, .c-skip-link, .c-shell__backdrop, .actions, .views, .graph-controls, form, button:not(.sort), app-rel-add, .graph-canvas .expand { display: none !important; }
+  .top, .c-sidenav, .c-skip-link, .c-shell__backdrop, .c-back, .actions, .views, .graph-controls, form, button:not(.sort), app-rel-add, .graph-canvas .expand { display: none !important; }
   .c-shell { display: block; min-height: 0; }
   .c-main { padding: 0; }
   .c-main__page > :not(router-outlet) { max-width: none; }

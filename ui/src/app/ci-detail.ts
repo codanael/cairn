@@ -25,11 +25,17 @@ import { GroupMembers } from './group-members';
 import { RackUnits } from './rack-units';
 import { SubnetAddressList } from './subnet-addresses';
 import { Markdown } from './markdown';
+import { DetailLayout } from './ui/detail-layout';
+import { Facts } from './ui/facts';
+import { PageHeader } from './ui/page-header';
+import { PrintLine } from './ui/print-line';
+import { Section } from './ui/section';
+import { SectionNav } from './ui/section-nav';
+import { Crit, OrgTag, Pill } from './ui/status';
 import {
   AttributeRow,
   RelationshipGroup,
   attributeRows,
-  criticalityText,
   describeChange,
   describeContactChange,
   eolText,
@@ -48,7 +54,7 @@ interface HistoryRow {
   change_set: ChangeSet;
 }
 
-type Section<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; value: T };
+type Loadable<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; value: T };
 
 /**
  * Is class `code` the class `ancestor` or under it? Follows the parents of the class tree of the metamodel (`parents`:
@@ -68,35 +74,48 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
 @Component({
   selector: 'app-ci-detail',
-  imports: [DatePipe, RouterLink, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
+  host: { class: 'c-page--detail' },
+  imports: [DatePipe, RouterLink, Crit, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
   template: `
-    <p><a routerLink="/">← All configuration items</a></p>
+    <p class="c-back"><a routerLink="/">← All configuration items</a></p>
 
     @if (failure(); as message) {
-      <h1>Configuration item</h1>
+      <header appPageHeader heading="Configuration item"></header>
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (ci(); as c) {
-      <h1>{{ c.name }}</h1>
-      <div class="actions">
-        @if (!c.deleted_at && rights.canWriteOrg(c.organization_id)) {
-          @if (rights.can('update', c.class)) {
-            <a [routerLink]="['/cis', c.id, 'edit']">Edit</a>
+      <p appPrintLine></p>
+      <header appPageHeader [heading]="c.name">
+        <ng-container ngProjectAs="[pageMeta]">
+          <span>{{ classLabel(c.class) }}</span>
+          @if (c.organization_name) {
+            <span [appOrg]="c.organization_name"></span>
           }
-          @if (!confirmDelete() && rights.can('delete', c.class)) {
-            <button type="button" id="delete-ci" (click)="askDelete()">Delete</button>
+          <span [appCrit]="c.criticality"></span>
+          @if (!c.deleted_at && c.eol_status === 'ended') {
+            <span appPill>Support ended</span>
           }
-          @if (rights.can('create', c.class)) {
-            <a routerLink="/templates/new" [queryParams]="{ from: c.id }">Save as template</a>
+        </ng-container>
+        <ng-container ngProjectAs="[pageActions]">
+          <button type="button" id="print-ci" (click)="print()">Print</button>
+          @if (!c.deleted_at && rights.can('create', c.class)) {
+            <a id="copy-ci" [routerLink]="['/cis', c.id, 'copy']">Copy</a>
           }
-        }
-        @if (!c.deleted_at && rights.can('create', c.class)) {
-          <a id="copy-ci" [routerLink]="['/cis', c.id, 'copy']">Copy</a>
-        }
-        @if (c.deleted_at && !confirmRestore() && mayRestore(c)) {
-          <button type="button" id="restore-ci" (click)="askRestore()">Restore</button>
-        }
-        <button type="button" id="print-ci" (click)="print()">Print</button>
-      </div>
+          @if (!c.deleted_at && rights.canWriteOrg(c.organization_id)) {
+            @if (rights.can('create', c.class)) {
+              <a routerLink="/templates/new" [queryParams]="{ from: c.id }">Save as template</a>
+            }
+            @if (!confirmDelete() && rights.can('delete', c.class)) {
+              <button type="button" id="delete-ci" class="danger" (click)="askDelete()">Delete</button>
+            }
+            @if (rights.can('update', c.class)) {
+              <a class="c-btn c-btn--primary" [routerLink]="['/cis', c.id, 'edit']">Edit</a>
+            }
+          }
+          @if (c.deleted_at && !confirmRestore() && mayRestore(c)) {
+            <button type="button" id="restore-ci" (click)="askRestore()">Restore</button>
+          }
+        </ng-container>
+      </header>
       @if (restored(); as r) {
         <div class="message" role="status" id="restore-result">
           <p>The item is restored.</p>
@@ -144,342 +163,378 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           </form>
         }
       }
-      <dl class="facts">
-        <dt>Class</dt>
-        <dd>{{ classLabel(c.class) }}</dd>
-        <dt>Lifecycle</dt>
-        <dd>{{ words(c.lifecycle) }}</dd>
-        @if (c.organization_id) {
-          <dt>Organization</dt>
-          <dd>
-            <a [routerLink]="['/organizations', c.organization_id]">{{ c.organization_name ?? 'Unknown organization' }}</a>
-          </dd>
-        }
-        @if (c.location_path?.length) {
-          <dt>Location</dt>
-          <dd class="location-path">
-            @for (p of c.location_path; track p.id) {
-              @if (!$first) {
-                <span aria-hidden="true"> &gt; </span>
-              }
-              <a [routerLink]="['/cis', p.id]">{{ p.name }}</a>
+      <nav appSectionNav [root]="main"></nav>
+      <div appDetailLayout>
+        <aside class="c-detail__side" aria-label="Key facts">
+          <dl appFacts [stack]="true">
+            @if (c.organization_id) {
+              <dt>Organization</dt>
+              <dd>
+                <a [routerLink]="['/organizations', c.organization_id]">{{ c.organization_name ?? 'Unknown organization' }}</a>
+              </dd>
             }
-          </dd>
-        }
-        <dt>Criticality</dt>
-        <dd>{{ criticalityText(c.criticality) }}</dd>
-        @if (effective(); as e) {
-          @if ((e.source && e.effective_criticality) || e.hidden_impacted > 0) {
-            <dt>Effective criticality</dt>
-            <dd>
-              {{ criticalityText(e.effective_criticality) }}
-              @if (e.source) {
-                <span class="muted">
-                  · from <a [routerLink]="['/cis', e.source.id]">{{ e.source.name }}</a>, which its failure impacts
-                </span>
-              }
-              @if (e.hidden_impacted > 0) {
-                <span class="muted">
-                  · Items of other organizations are not counted ({{ e.hidden_impacted }})
-                </span>
-              }
-            </dd>
-          }
-        }
-        @for (m of [{ label: 'Product model', ref: c.product_model }, { label: 'Operating system', ref: c.os_model }]; track m.label) {
-          @if (m.ref; as ref) {
-            <dt>{{ m.label }}</dt>
-            <dd>
-              {{ modelText(ref) }}
-              <span class="muted">
-                · <a routerLink="/" [queryParams]="{ product_model: ref.id }">items with this model</a>
-              </span>
-            </dd>
-          }
-        }
-        @if (c.product_model || c.os_model) {
-          <dt>End of support</dt>
-          <dd id="eol-status" [class.eol-ended]="c.eol_status === 'ended'">{{ eolText(c.eol_status, c.end_of_support) }}</dd>
-        }
-        <dt>Created</dt>
-        <dd>{{ c.created_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
-        <dt>Last update</dt>
-        <dd>{{ c.updated_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
-        @if (c.deleted_at) {
-          <dt>Deleted</dt>
-          <dd>{{ c.deleted_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
-        }
-      </dl>
-
-      <h2>Attributes</h2>
-      @if (attributes().length === 0) {
-        <p class="muted">No attributes are recorded.</p>
-      } @else {
-        <dl class="facts">
-          @for (a of attributes(); track a.key) {
-            <dt>{{ a.label }}</dt>
-            <dd>
-              @switch (a.kind) {
-                @case ('link') {
-                  <a [href]="a.href" rel="noreferrer">{{ a.value }}</a>
+            @if (c.location_path?.length) {
+              <dt>Location</dt>
+              <dd class="location-path">
+                @for (p of c.location_path; track p.id) {
+                  @if (!$first) {
+                    <span aria-hidden="true"> &gt; </span>
+                  }
+                  <a [routerLink]="['/cis', p.id]">{{ p.name }}</a>
                 }
-                @case ('markdown') {
-                  <app-markdown [text]="a.value" />
-                }
-                @default {
-                  {{ a.value }}
-                }
-              }
-            </dd>
-          }
-        </dl>
-      }
-
-      <h2>Identifiers</h2>
-      @if (!c.identifiers?.length) {
-        <p class="muted">No identifiers are recorded.</p>
-      } @else {
-        <table id="identifiers">
-          <caption class="visually-hidden">Identifiers of {{ c.name }}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Kind</th>
-              <th scope="col">Value</th>
-              <th scope="col">Source</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (i of c.identifiers ?? []; track i.id) {
-              <tr>
-                <th scope="row">{{ i.kind_label }}</th>
-                <td>{{ i.value }}</td>
-                <td>{{ i.source ?? '—' }}</td>
-              </tr>
+              </dd>
             }
-          </tbody>
-        </table>
-      }
-
-      <h2>Relationships</h2>
-      @switch (relationships().state) {
-        @case ('loading') {
-          <p class="message" role="status">Loading…</p>
-        }
-        @case ('error') {
-          <p class="message error" role="alert">{{ sectionError(relationships()) }}</p>
-        }
-        @default {
-          @if (groups().length === 0) {
-            <p class="muted">This item has no relationships.</p>
-          }
-          @for (g of groups(); track g.direction + g.label) {
-            <section class="group" [attr.aria-label]="g.label">
-              <h3>{{ g.label }}</h3>
-              <ul>
-                @for (r of g.items; track r.id) {
-                  <li>
-                    <a [routerLink]="['/cis', r.ci.id]">{{ r.ci.name }}</a>
-                    <span class="muted"> · {{ classLabel(r.ci.class) }}</span>
-                    @if (relText(r); as text) {
-                      <span class="rel-attrs"> · {{ text }}</span>
-                    }
-                    @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && (rights.can('link', c.class) || rights.can('link', r.ci.class))) {
-                      @if (changingRel() === r.id) {
-                        <app-rel-edit [rel]="r" [defs]="relDefs(r)" [title]="g.label + ' ' + r.ci.name" (saved)="afterRelChange(r.id)" (cancelled)="cancelRelChange(r.id)" />
-                      } @else if (unlinking() === r.id) {
-                        <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
-                          <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
-                          @if (unlinkError(); as message) {
-                            <p class="message error" role="alert">{{ message }}</p>
-                          }
-                          <app-change-fields prefix="u" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                          <div class="actions">
-                            <button type="submit" class="danger" [disabled]="busy()">Remove</button>
-                            <button type="button" (click)="cancelUnlink(r.id)">Cancel</button>
-                          </div>
-                        </form>
-                      } @else {
-                        @if (relDefs(r).length > 0) {
-                          <button
-                            type="button"
-                            class="link"
-                            [id]="'change-' + r.id"
-                            (click)="askRelChange(r.id)"
-                            [attr.aria-label]="'Change ' + g.label + ' ' + r.ci.name"
-                          >
-                            Change
-                          </button>
-                        }
-                        <button
-                          type="button"
-                          class="link"
-                          [id]="'remove-' + r.id"
-                          (click)="askUnlink(r.id)"
-                          [attr.aria-label]="'Remove ' + g.label + ' ' + r.ci.name"
-                        >
-                          Remove
-                        </button>
+            <dt>Criticality</dt>
+            <dd><span [appCrit]="c.criticality"></span></dd>
+            @if (effective(); as e) {
+              @if ((e.source && e.effective_criticality) || e.hidden_impacted > 0) {
+                <dt>Effective criticality</dt>
+                <dd>
+                  <span [appCrit]="e.effective_criticality"></span>
+                  @if (e.source) {
+                    <span class="muted">
+                      · from <a [routerLink]="['/cis', e.source.id]">{{ e.source.name }}</a>, which its failure impacts
+                    </span>
+                  }
+                  @if (e.hidden_impacted > 0) {
+                    <span class="muted">
+                      · Items of other organizations are not counted ({{ e.hidden_impacted }})
+                    </span>
+                  }
+                </dd>
+              }
+            }
+            @for (m of [{ label: 'Product model', ref: c.product_model }, { label: 'Operating system', ref: c.os_model }]; track m.label) {
+              @if (m.ref; as ref) {
+                <dt>{{ m.label }}</dt>
+                <dd>
+                  {{ modelText(ref) }}
+                  <span class="muted">
+                    · <a routerLink="/" [queryParams]="{ product_model: ref.id }">items with this model</a>
+                  </span>
+                </dd>
+              }
+            }
+            @if (c.product_model || c.os_model) {
+              <dt>End of support</dt>
+              <dd id="eol-status" [class.eol-ended]="c.eol_status === 'ended'">{{ eolText(c.eol_status, c.end_of_support) }}</dd>
+            }
+            <dt>Lifecycle</dt>
+            <dd>{{ words(c.lifecycle) }}</dd>
+            <dt>Created</dt>
+            <dd>{{ c.created_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
+            <dt>Last update</dt>
+            <dd>{{ c.updated_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
+            @if (c.deleted_at) {
+              <dt>Deleted</dt>
+              <dd>{{ c.deleted_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
+            }
+          </dl>
+        </aside>
+        <div class="c-detail__main" #main>
+          <section appSection id="attributes">
+            <h2>Attributes</h2>
+            @if (attributes().length === 0) {
+              <p class="muted">No attributes are recorded.</p>
+            } @else {
+              <dl class="facts">
+                @for (a of attributes(); track a.key) {
+                  <dt>{{ a.label }}</dt>
+                  <dd>
+                    @switch (a.kind) {
+                      @case ('link') {
+                        <a [href]="a.href" rel="noreferrer">{{ a.value }}</a>
+                      }
+                      @case ('markdown') {
+                        <app-markdown [text]="a.value" />
+                      }
+                      @default {
+                        {{ a.value }}
                       }
                     }
-                  </li>
+                  </dd>
                 }
-              </ul>
+              </dl>
+            }
+          </section>
+          <section appSection id="ci-identifiers">
+            <h2>Identifiers</h2>
+            @if (!c.identifiers?.length) {
+              <p class="muted">No identifiers are recorded.</p>
+            } @else {
+              <table id="identifiers">
+                <caption class="visually-hidden">Identifiers of {{ c.name }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Value</th>
+                    <th scope="col">Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (i of c.identifiers ?? []; track i.id) {
+                    <tr>
+                      <th scope="row">{{ i.kind_label }}</th>
+                      <td>{{ i.value }}</td>
+                      <td>{{ i.source ?? '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          </section>
+          <section appSection id="relationships">
+            <h2>Relationships</h2>
+            @switch (relationships().state) {
+              @case ('loading') {
+                <p class="message" role="status">Loading…</p>
+              }
+              @case ('error') {
+                <p class="message error" role="alert">{{ sectionError(relationships()) }}</p>
+              }
+              @default {
+                @if (groups().length === 0) {
+                  <p class="muted">This item has no relationships.</p>
+                }
+                @for (g of groups(); track g.direction + g.label) {
+                  <section class="group" [attr.aria-label]="g.label">
+                    <h3>{{ g.label }}</h3>
+                    <ul>
+                      @for (r of g.items; track r.id) {
+                        <li>
+                          <a [routerLink]="['/cis', r.ci.id]">{{ r.ci.name }}</a>
+                          <span class="muted"> · {{ classLabel(r.ci.class) }}</span>
+                          @if (relText(r); as text) {
+                            <span class="rel-attrs"> · {{ text }}</span>
+                          }
+                          @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && (rights.can('link', c.class) || rights.can('link', r.ci.class))) {
+                            @if (changingRel() === r.id) {
+                              <app-rel-edit [rel]="r" [defs]="relDefs(r)" [title]="g.label + ' ' + r.ci.name" (saved)="afterRelChange(r.id)" (cancelled)="cancelRelChange(r.id)" />
+                            } @else if (unlinking() === r.id) {
+                              <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
+                                <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
+                                @if (unlinkError(); as message) {
+                                  <p class="message error" role="alert">{{ message }}</p>
+                                }
+                                <app-change-fields prefix="u" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                                <div class="actions">
+                                  <button type="submit" class="danger" [disabled]="busy()">Remove</button>
+                                  <button type="button" (click)="cancelUnlink(r.id)">Cancel</button>
+                                </div>
+                              </form>
+                            } @else {
+                              @if (relDefs(r).length > 0) {
+                                <button
+                                  type="button"
+                                  class="link"
+                                  [id]="'change-' + r.id"
+                                  (click)="askRelChange(r.id)"
+                                  [attr.aria-label]="'Change ' + g.label + ' ' + r.ci.name"
+                                >
+                                  Change
+                                </button>
+                              }
+                              <button
+                                type="button"
+                                class="link"
+                                [id]="'remove-' + r.id"
+                                (click)="askUnlink(r.id)"
+                                [attr.aria-label]="'Remove ' + g.label + ' ' + r.ci.name"
+                              >
+                                Remove
+                              </button>
+                            }
+                          }
+                        </li>
+                      }
+                    </ul>
+                  </section>
+                }
+              }
+            }
+
+            @if (!c.deleted_at && rights.can('link') && rights.canWriteOrg(c.organization_id)) {
+              <!-- A chunk of its own: only the users who may link items need it. -->
+              @defer (on immediate) {
+                <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
+              }
+            }
+          </section>
+
+          <!-- Chunks of their own: only the pages of racks, subnets and groups need them. -->
+          @if (isUnder(c.class, 'rack')) {
+            <section appSection id="units">
+              @defer (on immediate) {
+                <app-rack-units [name]="c.name" [height]="rackHeight(c)" [rels]="currentRels()" />
+              }
             </section>
           }
-        }
-      }
-
-      <!-- Chunks of their own: only the pages of racks, subnets and groups need them. -->
-      @if (isUnder(c.class, 'rack')) {
-        @defer (on immediate) {
-          <app-rack-units [name]="c.name" [height]="rackHeight(c)" [rels]="currentRels()" />
-        }
-      }
-      @if (isUnder(c.class, 'subnet')) {
-        @defer (on immediate) {
-          <app-subnet-addresses [ciId]="c.id" [rels]="currentRels()" />
-        }
-      }
-      @if (isUnder(c.class, 'ci_group')) {
-        @defer (on immediate) {
-          <app-group-members [name]="c.name" [rels]="currentRels()" [labels]="labelMap()" />
-        }
-      }
-
-      @if (!c.deleted_at && rights.can('link') && rights.canWriteOrg(c.organization_id)) {
-        <!-- A chunk of its own: only the users who may link items need it. -->
-        @defer (on immediate) {
-          <app-rel-add [ciId]="c.id" [classCode]="c.class" [labels]="labelMap()" [existing]="currentRels()" (added)="refresh(c.id)" />
-        }
-      }
-
-      <!-- A chunk of its own, like the panels below. -->
-      @defer (on immediate) {
-        <app-ci-contacts
-          [ciId]="c.id"
-          [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
-          (changed)="refresh(c.id)"
-        />
-      }
-
-      @if (!c.deleted_at) {
-        <!-- A chunk of its own: the graph is only needed on this page. -->
-        @defer (on immediate) {
-          <app-ci-impact [ciId]="c.id" [ciName]="c.name" [view]="view()" />
-        }
-      }
-
-      <!-- A chunk of its own: what the sources say is only needed on this page. -->
-      @defer (on immediate) {
-        <app-ci-sources [ciId]="c.id" [ci]="c" [canChange]="!c.deleted_at" (changed)="refresh(c.id)" />
-      }
-
-      <!-- A chunk of its own: the software lists are only needed on this page. -->
-      @defer (on immediate) {
-        <app-ci-software
-          [ciId]="c.id"
-          [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
-        />
-      }
-
-      <!-- A chunk of its own, like the software lists. -->
-      @defer (on immediate) {
-        <app-ci-vulnerabilities [ciId]="c.id" />
-      }
-
-      <!-- A chunk of its own, like the vulnerabilities. -->
-      @defer (on immediate) {
-        <app-ci-fixes [ciId]="c.id" />
-      }
-
-      <!-- A chunk of its own: shown only when the item breaks a data quality rule. -->
-      @defer (on immediate) {
-        <app-ci-quality [ciId]="c.id" />
-      }
-
-      @if (isUnder(c.class, 'application')) {
-        <!-- A chunk of its own: only the page of an application needs it. -->
-        @defer (on immediate) {
-          <app-app-components [ciId]="c.id" [organizationId]="c.organization_id" [labels]="labelMap()" />
-        }
-      }
-
-      @if (hasApis(c.class)) {
-        <!-- A chunk of its own: only the pages of applications, components and APIs need it. -->
-        @defer (on immediate) {
-          <app-ci-apis
-            [ciId]="c.id"
-            [ciName]="c.name"
-            [classCode]="c.class"
-            [isComponent]="isUnder(c.class, 'component')"
-            [isApi]="isUnder(c.class, 'api')"
-            [organizationId]="c.organization_id"
-            [labels]="labelMap()"
-            [mayLink]="!c.deleted_at && rights.canWriteOrg(c.organization_id)"
-            (changed)="refresh(c.id)"
-          />
-        }
-      }
-
-      @if (hasRecordLinks(c.class)) {
-        <!-- A chunk of its own: only the pages of applications, components, instances and workloads need it. -->
-        @defer (on immediate) {
-          <app-record-links [ciId]="c.id" [isApplication]="isUnder(c.class, 'application')" />
-        }
-      }
-
-      <h2>History</h2>
-      @switch (history().state) {
-        @case ('loading') {
-          <p class="message" role="status">Loading…</p>
-        }
-        @case ('error') {
-          <p class="message error" role="alert">{{ sectionError(history()) }}</p>
-        }
-        @default {
-          @if (versions().length === 0) {
-            <p class="muted">No history is recorded.</p>
-          } @else {
-            <table>
-              <caption class="visually-hidden">
-                History of this item, newest first
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">When</th>
-                  <th scope="col">What changed</th>
-                  <th scope="col">By</th>
-                  <th scope="col">Reason</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (v of versions(); track v.key) {
-                  <tr>
-                    <td>
-                      {{ v.at | date: 'yyyy-MM-dd HH:mm:ss' }}
-                      <div>
-                        <a [routerLink]="['/cis', c.id, 'at']" [queryParams]="{ at: v.at }" [attr.aria-label]="'See the item at this date: ' + (v.at | date: 'yyyy-MM-dd HH:mm:ss')">See the item at this date</a>
-                      </div>
-                    </td>
-                    <td>
-                      @for (line of v.lines; track $index) {
-                        <div [class.change-head]="$first">{{ line }}</div>
-                      }
-                    </td>
-                    <td>{{ v.change_set.actor }}</td>
-                    <td>
-                      {{ v.change_set.reason ?? '—' }}
-                      @if (v.change_set.ticket_ref) {
-                        <span class="muted"> ({{ v.change_set.ticket_ref }})</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+          @if (isUnder(c.class, 'subnet')) {
+            <section appSection id="addresses">
+              @defer (on immediate) {
+                <app-subnet-addresses [ciId]="c.id" [rels]="currentRels()" />
+              }
+            </section>
           }
-        }
-      }
+          @if (isUnder(c.class, 'ci_group')) {
+            <section appSection id="members">
+              @defer (on immediate) {
+                <app-group-members [name]="c.name" [rels]="currentRels()" [labels]="labelMap()" />
+              }
+            </section>
+          }
+
+          <section appSection id="contacts">
+            <!-- A chunk of its own, like the panels below. -->
+            @defer (on immediate) {
+              <app-ci-contacts
+                [ciId]="c.id"
+                [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
+                (changed)="refresh(c.id)"
+              />
+            }
+          </section>
+
+          @if (!c.deleted_at) {
+            <section appSection id="impact">
+              <!-- A chunk of its own: the graph is only needed on this page. -->
+              @defer (on immediate) {
+                <app-ci-impact [ciId]="c.id" [ciName]="c.name" [view]="view()" />
+              }
+            </section>
+          }
+
+          <section appSection id="sources">
+            <!-- A chunk of its own: what the sources say is only needed on this page. -->
+            @defer (on immediate) {
+              <app-ci-sources [ciId]="c.id" [ci]="c" [canChange]="!c.deleted_at" (changed)="refresh(c.id)" />
+            }
+          </section>
+
+          <section appSection id="software">
+            <!-- A chunk of its own: the software lists are only needed on this page. -->
+            @defer (on immediate) {
+              <app-ci-software
+                [ciId]="c.id"
+                [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
+              />
+            }
+          </section>
+
+          <section appSection id="ci-vulnerabilities">
+            <!-- A chunk of its own, like the software lists. -->
+            @defer (on immediate) {
+              <app-ci-vulnerabilities [ciId]="c.id" />
+            }
+          </section>
+
+          <section appSection id="ci-fixes">
+            <!-- A chunk of its own, like the vulnerabilities. -->
+            @defer (on immediate) {
+              <app-ci-fixes [ciId]="c.id" />
+            }
+          </section>
+
+          <section appSection id="quality">
+            <!-- A chunk of its own: shown only when the item breaks a data quality rule. -->
+            @defer (on immediate) {
+              <app-ci-quality [ciId]="c.id" />
+            }
+          </section>
+
+          @if (isUnder(c.class, 'application')) {
+            <section appSection id="ci-components">
+              <!-- A chunk of its own: only the page of an application needs it. -->
+              @defer (on immediate) {
+                <app-app-components [ciId]="c.id" [organizationId]="c.organization_id" [labels]="labelMap()" />
+              }
+            </section>
+          }
+
+          @if (hasApis(c.class)) {
+            <section appSection id="apis">
+              <!-- A chunk of its own: only the pages of applications, components and APIs need it. -->
+              @defer (on immediate) {
+                <app-ci-apis
+                  [ciId]="c.id"
+                  [ciName]="c.name"
+                  [classCode]="c.class"
+                  [isComponent]="isUnder(c.class, 'component')"
+                  [isApi]="isUnder(c.class, 'api')"
+                  [organizationId]="c.organization_id"
+                  [labels]="labelMap()"
+                  [mayLink]="!c.deleted_at && rights.canWriteOrg(c.organization_id)"
+                  (changed)="refresh(c.id)"
+                />
+              }
+            </section>
+          }
+
+          @if (hasRecordLinks(c.class)) {
+            <section appSection id="linked-records">
+              <!-- A chunk of its own: only the pages of applications, components, instances and workloads need it. -->
+              @defer (on immediate) {
+                <app-record-links [ciId]="c.id" [isApplication]="isUnder(c.class, 'application')" />
+              }
+            </section>
+          }
+
+          <section appSection id="history">
+            <h2>History</h2>
+            @switch (history().state) {
+              @case ('loading') {
+                <p class="message" role="status">Loading…</p>
+              }
+              @case ('error') {
+                <p class="message error" role="alert">{{ sectionError(history()) }}</p>
+              }
+              @default {
+                @if (versions().length === 0) {
+                  <p class="muted">No history is recorded.</p>
+                } @else {
+                  <table>
+                    <caption class="visually-hidden">
+                      History of this item, newest first
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">When</th>
+                        <th scope="col">What changed</th>
+                        <th scope="col">By</th>
+                        <th scope="col">Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (v of versions(); track v.key) {
+                        <tr>
+                          <td>
+                            {{ v.at | date: 'yyyy-MM-dd HH:mm:ss' }}
+                            <div>
+                              <a [routerLink]="['/cis', c.id, 'at']" [queryParams]="{ at: v.at }" [attr.aria-label]="'See the item at this date: ' + (v.at | date: 'yyyy-MM-dd HH:mm:ss')">See the item at this date</a>
+                            </div>
+                          </td>
+                          <td>
+                            @for (line of v.lines; track $index) {
+                              <div [class.change-head]="$first">{{ line }}</div>
+                            }
+                          </td>
+                          <td>{{ v.change_set.actor }}</td>
+                          <td>
+                            {{ v.change_set.reason ?? '—' }}
+                            @if (v.change_set.ticket_ref) {
+                              <span class="muted"> ({{ v.change_set.ticket_ref }})</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              }
+            }
+          </section>
+        </div>
+      </div>
     } @else {
       <p class="message" role="status">Loading…</p>
     }
@@ -499,11 +554,10 @@ export class CiDetail {
 
   protected readonly ci = signal<Ci | null>(null);
   protected readonly failure = signal<string | null>(null);
-  protected readonly relationships = signal<Section<CiRelationship[]>>({ state: 'loading' });
-  protected readonly history = signal<Section<HistoryRow[]>>({ state: 'loading' });
+  protected readonly relationships = signal<Loadable<CiRelationship[]>>({ state: 'loading' });
+  protected readonly history = signal<Loadable<HistoryRow[]>>({ state: 'loading' });
   /** The effective criticality; null while loading or when it cannot be read (the own value is still shown). */
   protected readonly effective = signal<CiCriticality | null>(null);
-  protected readonly criticalityText = criticalityText;
   protected readonly groups = signal<RelationshipGroup[]>([]);
   protected readonly versions = signal<HistoryRow[]>([]);
   protected readonly attributes = signal<AttributeRow[]>([]);
@@ -574,7 +628,7 @@ export class CiDetail {
     return typeof h === 'number' && Number.isInteger(h) && h > 0 ? h : null;
   }
 
-  protected sectionError(section: Section<unknown>): string {
+  protected sectionError(section: Loadable<unknown>): string {
     return section.state === 'error' ? section.message : '';
   }
 
