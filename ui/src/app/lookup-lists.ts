@@ -8,6 +8,15 @@ import { catalogSaveError } from './catalog';
 import { ChangeFields } from './change-fields';
 import { errorText } from './format';
 import { Rights } from './rights';
+import { Facts } from './ui/facts';
+import { Field, FieldControl } from './ui/field';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Table } from './ui/table';
 
 /** The form open on the page: one at a time. */
 type Editing =
@@ -27,42 +36,48 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
  */
 @Component({
   selector: 'app-lookup-lists',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Facts, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table],
+  host: { class: 'c-page--detail' },
+  styles: `
+    .c-lists__form { margin: var(--space-4) 0 var(--space-6); }
+    .c-lists__form > h2 { margin: 0; }
+    .c-lists__values { width: auto; min-width: min(100%, 560px); }
+  `,
   template: `
-    <h1>Lists</h1>
-    <p class="muted">
-      The values that an attribute of the type "Value from a list" may take. A value that is no longer used is made
-      inactive: it is not offered any more, and the items that have it keep it.
-    </p>
+    <header appPageHeader heading="Lists">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>
+          The values that an attribute of the type "Value from a list" may take. A value that is no longer used is made
+          inactive: it is not offered any more, and the items that have it keep it.
+        </span>
+      </ng-container>
+      <ng-container ngProjectAs="[pageActions]">
+        @if (rights.isAdmin() && editing().kind === 'none') {
+          <button type="button" id="new-list" class="primary" (click)="open({ kind: 'new-list' })">Add a list</button>
+        }
+      </ng-container>
+    </header>
     @if (done(); as message) {
-      <p class="message" role="status">{{ message }}</p>
-    }
-    @if (rights.isAdmin() && editing().kind === 'none') {
-      <div class="actions">
-        <button type="button" id="new-list" (click)="open({ kind: 'new-list' })">Add a list</button>
-      </div>
+      <p appMessage kind="success" role="status">{{ message }}</p>
     }
     @if (editing().kind === 'new-list') {
-      <form class="edit confirm" (submit)="createList($event)" novalidate aria-labelledby="new-list-title">
+      <form appForm class="c-lists__form" (submit)="createList($event)" novalidate aria-labelledby="new-list-title">
         <h2 id="new-list-title">New list</h2>
         @if (failure(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
-        <div class="field">
-          <label for="l-code">Code</label>
-          <input id="l-code" #lc aria-required="true" aria-describedby="h-l-code" (input)="code.set(lc.value)" />
-          <p class="muted hint" id="h-l-code">Lower-case letters, digits and _, starting with a letter. It cannot change later.</p>
+        <p class="c-form__note">Fields marked * are required.</p>
+        <div appField label="Code" for="l-code" [required]="true" hint="Lower-case letters, digits and _, starting with a letter. It cannot change later." hintId="h-l-code">
+          <input id="l-code" appControl #lc (input)="code.set(lc.value)" />
         </div>
-        <div class="field">
-          <label for="l-label">Label</label>
-          <input id="l-label" #ll aria-required="true" (input)="label.set(ll.value)" />
+        <div appField label="Label" for="l-label" [required]="true">
+          <input id="l-label" appControl #ll (input)="label.set(ll.value)" />
         </div>
-        <div class="field">
-          <label for="l-description">Description <span class="muted">(optional)</span></label>
-          <input id="l-description" #ld (input)="description.set(ld.value)" />
+        <div appField label="Description" [optional]="true" for="l-description">
+          <input id="l-description" appControl #ld (input)="description.set(ld.value)" />
         </div>
-        <app-change-fields prefix="l" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-        <div class="actions">
+        <app-change-fields prefix="l" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <div appFormActions>
           <button type="submit" class="primary" [disabled]="busy()">Add the list</button>
           <button type="button" (click)="close()">Cancel</button>
         </div>
@@ -70,15 +85,15 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
     }
 
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (lists(); as all) {
       @if (all.length === 0) {
         <p class="muted">There are no lists.</p>
       }
       @for (l of all; track l.code) {
-        <section [attr.aria-labelledby]="'list-' + l.code">
+        <section appSection [attr.aria-labelledby]="'list-' + l.code">
           <h2 [id]="'list-' + l.code">{{ l.label }}</h2>
-          <dl class="facts">
+          <dl appFacts>
             <dt>Code</dt>
             <dd>{{ l.code }}</dd>
             @if (l.description) {
@@ -101,14 +116,14 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
           @if (l.values.length === 0) {
             <p class="muted">This list has no values.</p>
           } @else {
-            <table>
+            <table appTable class="c-lists__values">
               <caption class="visually-hidden">Values of {{ l.label }}</caption>
               <thead>
                 <tr>
                   <th scope="col">Label</th>
                   <th scope="col">Code</th>
                   <th scope="col">In use</th>
-                  <th scope="col">Order</th>
+                  <th scope="col" class="is-num">Order</th>
                   @if (rights.isAdmin()) {
                     <th scope="col"><span class="visually-hidden">Actions</span></th>
                   }
@@ -119,8 +134,8 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
                   <tr>
                     <th scope="row">{{ v.label }}</th>
                     <td>{{ v.code }}</td>
-                    <td>{{ v.active ? 'Yes' : 'No (inactive)' }}</td>
-                    <td>{{ v.sort_order }}</td>
+                    <td [class.muted]="!v.active">{{ v.active ? 'Yes' : 'No (inactive)' }}</td>
+                    <td class="is-num">{{ v.sort_order }}</td>
                     @if (rights.isAdmin()) {
                       <td>
                         @if (editing().kind === 'none') {
@@ -136,50 +151,46 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
           @if (rights.isAdmin()) {
             @switch (formFor(l.code)) {
               @case ('add-value') {
-                <form class="edit confirm" (submit)="addValue($event, l.code)" novalidate [attr.aria-label]="'Add a value to ' + l.label">
+                <form appForm class="c-lists__form" (submit)="addValue($event, l.code)" novalidate [attr.aria-label]="'Add a value to ' + l.label">
                   @if (failure(); as message) {
-                    <p class="message error" role="alert">{{ message }}</p>
+                    <p appMessage kind="error" role="alert">{{ message }}</p>
                   }
-                  <div class="field">
-                    <label for="v-code">Code</label>
-                    <input id="v-code" #vc aria-required="true" aria-describedby="h-v-code" (input)="code.set(vc.value)" />
-                    <p class="muted hint" id="h-v-code">Lower-case letters, digits, _, . and -. It is what an item stores: it cannot change later.</p>
+                  <p class="c-form__note">Fields marked * are required.</p>
+                  <div appField label="Code" for="v-code" [required]="true" hint="Lower-case letters, digits, _, . and -. It is what an item stores: it cannot change later." hintId="h-v-code">
+                    <input id="v-code" appControl #vc (input)="code.set(vc.value)" />
                   </div>
-                  <div class="field">
-                    <label for="v-label">Label</label>
-                    <input id="v-label" #vl aria-required="true" (input)="label.set(vl.value)" />
+                  <div appField label="Label" for="v-label" [required]="true">
+                    <input id="v-label" appControl #vl (input)="label.set(vl.value)" />
                   </div>
-                  <div class="field">
-                    <label for="v-order">Order <span class="muted">(optional)</span></label>
-                    <input id="v-order" #vo inputmode="numeric" [value]="order()" (input)="order.set(vo.value)" />
+                  <div appField label="Order" [optional]="true" for="v-order">
+                    <input id="v-order" appControl #vo inputmode="numeric" [value]="order()" (input)="order.set(vo.value)" />
                   </div>
-                  <app-change-fields prefix="v" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                  <div class="actions">
+                  <app-change-fields prefix="v" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                  <div appFormActions>
                     <button type="submit" class="primary" [disabled]="busy()">Add the value</button>
                     <button type="button" (click)="close()">Cancel</button>
                   </div>
                 </form>
               }
               @case ('edit-value') {
-                <form class="edit confirm" (submit)="saveValue($event, l.code)" novalidate [attr.aria-label]="'Change a value of ' + l.label">
+                <form appForm class="c-lists__form" (submit)="saveValue($event, l.code)" novalidate [attr.aria-label]="'Change a value of ' + l.label">
                   @if (failure(); as message) {
-                    <p class="message error" role="alert">{{ message }}</p>
+                    <p appMessage kind="error" role="alert">{{ message }}</p>
                   }
-                  <p>Code: {{ editedCode() }}</p>
-                  <div class="field">
-                    <label for="e-label">Label</label>
-                    <input id="e-label" #el aria-required="true" [value]="label()" (input)="label.set(el.value)" />
+                  <p class="c-form__note">Fields marked * are required.</p>
+                  <div appField label="Code" [value]="editedCode()"></div>
+                  <div appField label="Label" for="e-label" [required]="true">
+                    <input id="e-label" appControl #el [value]="label()" (input)="label.set(el.value)" />
                   </div>
-                  <div class="field">
-                    <label for="e-order">Order</label>
-                    <input id="e-order" #eo inputmode="numeric" [value]="order()" (input)="order.set(eo.value)" />
+                  <div appField label="Order" for="e-order" [required]="true">
+                    <input id="e-order" appControl #eo inputmode="numeric" [value]="order()" (input)="order.set(eo.value)" />
                   </div>
-                  <div class="field check">
+                  <label class="c-check">
                     <input id="e-active" type="checkbox" #ea [checked]="active()" (change)="active.set(ea.checked)" />
-                    <label for="e-active">In use (offered in forms)</label>
-                  </div>
-                  <app-change-fields prefix="e" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                  <div class="actions">
+                    <span>In use (offered in forms)</span>
+                  </label>
+                  <app-change-fields prefix="e" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                  <div appFormActions>
                     <button type="submit" class="primary" [disabled]="busy()">Save</button>
                     <button type="button" (click)="close()">Cancel</button>
                   </div>
@@ -189,7 +200,7 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
                 <form class="edit confirm" (submit)="deleteList($event, l.code)" novalidate [attr.aria-label]="'Delete ' + l.label">
                   <p>Delete the list {{ l.label }} and its values?</p>
                   @if (failure(); as message) {
-                    <p class="message error" role="alert">{{ message }}</p>
+                    <p appMessage kind="error" role="alert">{{ message }}</p>
                   }
                   <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
                   <div class="actions">
@@ -213,7 +224,7 @@ const VALUE_CODE = /^[a-z0-9][a-z0-9_.-]*$/;
         </section>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

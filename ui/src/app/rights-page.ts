@@ -8,6 +8,12 @@ import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
 import { errorText } from './format';
 import { RightAction, Rights } from './rights';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Table, TableScroll } from './ui/table';
 
 /** The stored rights, by `role|class|action`. */
 type Draft = Map<string, boolean>;
@@ -40,113 +46,134 @@ export function changeText(change: RightChange): string {
 /** The rights of every role on every class (`/rights`). Administrators change them here; others read them. */
 @Component({
   selector: 'app-rights-page',
-  imports: [DatePipe, ChangeFields],
+  imports: [DatePipe, ChangeFields, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
+  host: { class: 'c-page--detail' },
+  styles: `
+    .c-rights { width: auto; min-width: min(100%, 640px); }
+    .c-rights td { padding: 0 var(--space-2); }
+    .c-rights select { min-width: 0; padding: 1px var(--space-1); line-height: 20px; }
+    .c-rights__readers { margin: 0 0 var(--space-4); }
+    .c-rights__change { display: grid; gap: var(--space-4); max-width: var(--content-form); margin-top: var(--space-8); }
+    .c-rights__change app-change-fields { display: grid; gap: var(--space-4); }
+    .c-rights__change > .c-message { margin: 0; }
+    form + .c-section { margin-top: var(--space-10); }
+    .c-rights__saved { margin: 0; color: var(--success-text); }
+  `,
   template: `
-    <h1>Rights</h1>
-    <p>What each role may do on the items of each class. A right set on a class also counts for the classes under it, unless they have their own.</p>
+    <header appPageHeader heading="Rights">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>What each role may do on the items of each class. A right set on a class also counts for the classes under it, unless they have their own.</span>
+      </ng-container>
+    </header>
     @if (failure(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (matrix(); as m) {
       @if (readers().length > 0) {
-        <p>{{ readers() }}: read everything, change nothing.</p>
+        <p class="c-rights__readers">{{ readers() }}: read everything, change nothing.</p>
       }
       <form (submit)="save($event)" novalidate>
         @for (role of writers(); track role.code) {
-          <h2 [id]="'role-' + role.code">{{ role.label }}</h2>
-          <table class="rights">
-            <caption class="visually-hidden">
-              Rights of the role {{ role.label }}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Class</th>
-                @for (a of m.actions; track a.code) {
-                  <th scope="col">{{ a.label }}</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (c of m.classes; track c.code) {
+          <section appSection [id]="'role-section-' + role.code">
+            <h2 [id]="'role-' + role.code">{{ role.label }}</h2>
+            <table appTable class="c-rights">
+              <caption class="visually-hidden">
+                Rights of the role {{ role.label }}
+              </caption>
+              <thead>
                 <tr>
-                  <th scope="row" [style.padding-left.em]="0.6 + c.depth * 1.25">{{ c.label }}</th>
+                  <th scope="col">Class</th>
                   @for (a of m.actions; track a.code) {
-                    <td>
-                      @if (rights.isAdmin()) {
-                        <select
-                          #cell
-                          [attr.aria-label]="role.label + ', ' + c.label + ', ' + a.label"
-                          (change)="setCell(role.code, c.code, a.code, cell.value)"
-                        >
-                          <option value="" [selected]="own(role.code, c.code, a.code) === undefined">
-                            Inherited: {{ inherited(role.code, c.code, a.code) ? 'yes' : 'no' }}
-                          </option>
-                          <option value="yes" [selected]="own(role.code, c.code, a.code) === true">Yes</option>
-                          <option value="no" [selected]="own(role.code, c.code, a.code) === false">No</option>
-                        </select>
-                      } @else {
-                        <span [class.muted]="own(role.code, c.code, a.code) === undefined">
-                          {{ allowed(role.code, c.code, a.code) ? 'Yes' : 'No' }}
-                        </span>
-                      }
-                    </td>
+                    <th scope="col">{{ a.label }}</th>
                   }
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (c of m.classes; track c.code) {
+                  <tr>
+                    <th scope="row" [style.padding-left.px]="12 + c.depth * 16">{{ c.label }}</th>
+                    @for (a of m.actions; track a.code) {
+                      <td>
+                        @if (rights.isAdmin()) {
+                          <select
+                            #cell
+                            [attr.aria-label]="role.label + ', ' + c.label + ', ' + a.label"
+                            (change)="setCell(role.code, c.code, a.code, cell.value)"
+                          >
+                            <option value="" [selected]="own(role.code, c.code, a.code) === undefined">
+                              Inherited: {{ inherited(role.code, c.code, a.code) ? 'yes' : 'no' }}
+                            </option>
+                            <option value="yes" [selected]="own(role.code, c.code, a.code) === true">Yes</option>
+                            <option value="no" [selected]="own(role.code, c.code, a.code) === false">No</option>
+                          </select>
+                        } @else {
+                          <span [class.muted]="own(role.code, c.code, a.code) === undefined">
+                            {{ allowed(role.code, c.code, a.code) ? 'Yes' : 'No' }}
+                          </span>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
         }
         @if (rights.isAdmin()) {
-          <div class="edit">
+          <div class="c-rights__change">
             @if (saveError(); as message) {
-              <p class="message error" role="alert">{{ message }}</p>
+              <p appMessage kind="error" role="alert">{{ message }}</p>
             }
             <app-change-fields prefix="r" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div class="actions">
-              <button type="submit" class="primary" [disabled]="saving()">Save the rights</button>
-              @if (saved()) {
-                <p class="message" role="status">The rights are saved.</p>
-              }
-            </div>
+          </div>
+          <div appFormActions [sticky]="true">
+            <button type="submit" class="primary" [disabled]="saving()">Save the rights</button>
+            @if (saved()) {
+              <p class="c-rights__saved" role="status">The rights are saved.</p>
+            }
           </div>
         }
       </form>
 
-      <h2>Recent changes</h2>
-      @if (history().length === 0) {
-        <p class="muted">The rights have not been changed yet.</p>
-      } @else {
-        <table>
-          <caption class="visually-hidden">
-            Recent changes of rights, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">When</th>
-              <th scope="col">Role</th>
-              <th scope="col">Class</th>
-              <th scope="col">Action</th>
-              <th scope="col">Change</th>
-              <th scope="col">By</th>
-              <th scope="col">Reason</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (h of history(); track $index) {
-              <tr>
-                <td>{{ h.at | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
-                <td>{{ roleLabel(h.role) }}</td>
-                <td>{{ classLabel(h.class) }}</td>
-                <td>{{ actionLabel(h.action) }}</td>
-                <td>{{ change(h) }}</td>
-                <td>{{ h.actor }}</td>
-                <td>{{ h.reason ?? '—' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      }
+      <section appSection id="changes">
+        <h2>Recent changes</h2>
+        @if (history().length === 0) {
+          <p class="muted">The rights have not been changed yet.</p>
+        } @else {
+          <div appTableScroll label="Recent changes of rights">
+            <table appTable>
+              <caption class="visually-hidden">
+                Recent changes of rights, newest first
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">Role</th>
+                  <th scope="col">Class</th>
+                  <th scope="col">Action</th>
+                  <th scope="col">Change</th>
+                  <th scope="col">By</th>
+                  <th scope="col">Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (h of history(); track $index) {
+                  <tr>
+                    <td>{{ h.at | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
+                    <td>{{ roleLabel(h.role) }}</td>
+                    <td>{{ classLabel(h.class) }}</td>
+                    <td>{{ actionLabel(h.action) }}</td>
+                    <td>{{ change(h) }}</td>
+                    <td>{{ h.actor }}</td>
+                    <td class="is-wrap">{{ h.reason ?? '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

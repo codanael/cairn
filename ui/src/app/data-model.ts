@@ -13,6 +13,12 @@ import { ancestors, childrenOf, describeMetaChange, impactLabel, inheritedAttrib
 import { saveErrorText } from './edit';
 import { errorText } from './format';
 import { Rights } from './rights';
+import { Facts } from './ui/facts';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Table, TableScroll } from './ui/table';
 
 /** The form open on the page, if any: only one at a time. */
 type Editing =
@@ -33,28 +39,57 @@ type Editing =
  */
 @Component({
   selector: 'app-data-model',
-  imports: [DatePipe, RouterLink, ChangeFields, ClassForm, AttributeForm, RuleForm, RelTypeForm, LifecycleRules],
+  imports: [DatePipe, RouterLink, ChangeFields, ClassForm, AttributeForm, RuleForm, RelTypeForm, LifecycleRules, Facts, Loading, Message, PageHeader, Section, Table, TableScroll],
+  host: { class: 'c-page--detail' },
+  styles: `
+    .c-model { display: grid; grid-template-columns: minmax(200px, 248px) minmax(0, 1fr); gap: var(--space-10); align-items: start; }
+    .c-model__tree { position: sticky; top: calc(var(--topbar-height) + var(--space-4)); max-height: calc(100vh - var(--topbar-height) - var(--space-8)); overflow-y: auto; padding-right: var(--space-2); }
+    .c-model__tree h2 { margin-top: 0; }
+    .c-model__class { min-width: 0; }
+    .c-model__class > h2:first-child { margin-top: 0; font-size: 20px; line-height: 28px; border-bottom: 0; }
+    .c-model__class > .c-section { margin-top: var(--space-8); }
+    .c-model + .c-section { margin-top: var(--space-10); }
+    /* No scroll region: the table follows its heading (#rel-types + table). Its cells wrap, so it fits the page. */
+    .c-model__types th, .c-model__types td { white-space: normal; vertical-align: top; padding-top: 6px; padding-bottom: 6px; }
+    .c-model__sub { margin: var(--space-6) 0 var(--space-2); }
+    .c-class-tree { list-style: none; margin: 0; padding: 0; }
+    .c-class-tree li { display: flex; align-items: center; }
+    .c-class-tree a { display: flex; align-items: center; min-height: 28px; padding: 0 var(--space-2) 0 4px; border-radius: var(--radius-md); color: var(--text); text-decoration: none; }
+    .c-class-tree a:hover { background: var(--bg-hover-subtle); color: var(--text-strong); }
+    .c-class-tree a:focus-visible { outline-offset: calc(-1 * var(--stroke-2)); }
+    .c-class-tree a[aria-current] { background: var(--accent-soft); color: var(--text-strong); font-weight: 600; }
+    app-class-form, app-attribute-form, app-rule-form, app-rel-type-form { display: block; margin: var(--space-4) 0 var(--space-6); }
+    .c-model-intro { margin: 0 0 var(--space-4); max-width: var(--content-prose); }
+    @media (max-width: 1023px) {
+      .c-model { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+      .c-model__tree { position: static; max-height: none; }
+    }
+    @media print { .c-model { display: block; } .c-model__tree { display: none; } }
+  `,
   template: `
-    <h1>Data model</h1>
-    <p>The classes of items, their attributes, and the relationships allowed between them. A class gets the attributes and the relationships of the classes above it.</p>
+    <header appPageHeader heading="Data model">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>The classes of items, their attributes, and the relationships allowed between them. A class gets the attributes and the relationships of the classes above it.</span>
+      </ng-container>
+    </header>
     @if (!rights.isAdmin()) {
-      <p class="muted">Only an administrator can change the data model.</p>
+      <p class="c-model-intro muted">Only an administrator can change the data model.</p>
     }
     @if (failure(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (model(); as m) {
       @if (done(); as message) {
-        <p class="message" role="status">{{ message }}</p>
+        <p appMessage kind="success" role="status">{{ message }}</p>
       }
-      <div class="data-model">
-        <nav aria-label="Classes" class="class-tree">
+      <div class="c-model">
+        <nav aria-label="Classes" class="c-model__tree">
           <h2>Classes</h2>
-          <ul>
+          <ul class="c-class-tree">
             @for (c of m.classes; track c.code) {
-              <li [style.padding-left.rem]="c.depth">
-                <a [routerLink]="[]" [queryParams]="{ class: c.code }" [attr.aria-current]="c.code === selected()?.code ? 'page' : null">{{ c.label }}</a>
+              <li>
+                <a [routerLink]="[]" [queryParams]="{ class: c.code }" [style.padding-left.px]="4 + c.depth * 16" [attr.aria-current]="c.code === selected()?.code ? 'page' : null">{{ c.label }}</a>
                 @if (c.deprecated) {
-                  <span class="muted"> (deprecated)</span>
+                  <span class="muted">&nbsp;(deprecated)</span>
                 }
               </li>
             }
@@ -62,9 +97,9 @@ type Editing =
         </nav>
 
         @if (selected(); as c) {
-          <section class="class-detail" aria-labelledby="class-title">
+          <section class="c-model__class" aria-labelledby="class-title">
             <h2 id="class-title">{{ c.label }}</h2>
-            <dl class="facts">
+            <dl appFacts>
               <dt>Code</dt>
               <dd>{{ c.code }}</dd>
               <dt>Under</dt>
@@ -108,7 +143,7 @@ type Editing =
                 <form class="confirm edit" (submit)="deleteClass($event, c)" aria-label="Delete the class">
                   <p>Delete the class {{ c.label }}, its attributes and its relationship rules? A class that was used cannot be deleted: deprecate it instead.</p>
                   @if (deleteError(); as message) {
-                    <p class="message error" role="alert">{{ message }}</p>
+                    <p appMessage kind="error" role="alert">{{ message }}</p>
                   }
                   <app-change-fields prefix="dc" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
                   <div class="actions">
@@ -119,236 +154,254 @@ type Editing =
               }
             }
 
-            <h2>Attributes</h2>
-            @if (c.attributes.length === 0) {
-              <p class="muted">This class defines no attributes of its own.</p>
-            } @else {
-              <table>
-                <caption class="visually-hidden">Attributes of {{ c.label }}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Label</th>
-                    <th scope="col">Code</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Required</th>
-                    <th scope="col">Help text</th>
-                    @if (rights.isAdmin()) {
-                      <th scope="col"><span class="visually-hidden">Actions</span></th>
-                    }
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (a of c.attributes; track a.code) {
-                    <tr>
-                      <th scope="row">{{ a.label }}</th>
-                      <td>{{ a.code }}</td>
-                      <td>{{ typeText(a) }}</td>
-                      <td>{{ a.is_required ? 'Yes' : 'No' }}</td>
-                      <td>{{ a.help_text ?? '' }}</td>
-                      @if (rights.isAdmin()) {
-                        <td>
-                          <button type="button" class="link" [attr.aria-label]="'Change ' + a.label" (click)="open({ kind: 'attribute', attribute: a })">Change</button>
-                        </td>
+            <section appSection id="attributes">
+              <h2>Attributes</h2>
+              @if (c.attributes.length === 0) {
+                <p class="muted">This class defines no attributes of its own.</p>
+              } @else {
+                <div appTableScroll [label]="'Attributes of ' + c.label">
+                  <table appTable>
+                    <caption class="visually-hidden">Attributes of {{ c.label }}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Label</th>
+                        <th scope="col">Code</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Required</th>
+                        <th scope="col">Help text</th>
+                        @if (rights.isAdmin()) {
+                          <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (a of c.attributes; track a.code) {
+                        <tr>
+                          <th scope="row" class="c-table__primary">{{ a.label }}</th>
+                          <td>{{ a.code }}</td>
+                          <td class="is-wrap">{{ typeText(a) }}</td>
+                          <td>{{ a.is_required ? 'Yes' : 'No' }}</td>
+                          <td class="is-wrap">{{ a.help_text ?? '' }}</td>
+                          @if (rights.isAdmin()) {
+                            <td>
+                              <button type="button" class="link" [attr.aria-label]="'Change ' + a.label" (click)="open({ kind: 'attribute', attribute: a })">Change</button>
+                            </td>
+                          }
+                        </tr>
                       }
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
-            @if (rights.isAdmin() && editing().kind === 'none') {
-              <div class="actions">
-                <button type="button" (click)="open({ kind: 'attribute', attribute: null })">Add an attribute</button>
-              </div>
-            }
-            @if (editing(); as e) {
-              @if (e.kind === 'attribute') {
-                <app-attribute-form [classCode]="c.code" [existing]="e.attribute" [model]="m" (saved)="afterSave('The attribute is saved.')" (cancelled)="close()" />
+                    </tbody>
+                  </table>
+                </div>
               }
-            }
-            @if (inherited().length > 0) {
-              <h3>From the classes above</h3>
-              <table>
-                <caption class="visually-hidden">Attributes {{ c.label }} gets from the classes above it</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Label</th>
-                    <th scope="col">Code</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Required</th>
-                    <th scope="col">From</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (i of inherited(); track i.attribute.code) {
-                    <tr>
-                      <th scope="row">{{ i.attribute.label }}</th>
-                      <td>{{ i.attribute.code }}</td>
-                      <td>{{ typeText(i.attribute) }}</td>
-                      <td>{{ i.attribute.is_required ? 'Yes' : 'No' }}</td>
-                      <td><a [routerLink]="[]" [queryParams]="{ class: i.from.code }">{{ i.from.label }}</a></td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
-
-            <h2>Relationship rules</h2>
-            @if (rules().length === 0) {
-              <p class="muted">No relationship is allowed for this class.</p>
-            } @else {
-              <table>
-                <caption class="visually-hidden">Relationships allowed for {{ c.label }}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">From</th>
-                    <th scope="col">Relationship</th>
-                    <th scope="col">To</th>
-                    <th scope="col">Most targets</th>
-                    <th scope="col">Impact</th>
-                    @if (rights.isAdmin()) {
-                      <th scope="col"><span class="visually-hidden">Actions</span></th>
-                    }
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (r of rules(); track ruleKey(r)) {
-                    <tr>
-                      <td>{{ classLabel(r.source_class) }}</td>
-                      <td>{{ relLabel(r.rel_type) }}</td>
-                      <td>{{ classLabel(r.target_class) }}</td>
-                      <td>{{ r.max_targets ?? 'No limit' }}</td>
-                      <td>{{ impactText(r.impact_flows) }}</td>
-                      @if (rights.isAdmin()) {
-                        <td>
-                          <button type="button" class="link" [attr.aria-label]="'Change the rule ' + ruleText(r)" (click)="open({ kind: 'rule', rule: r })">Change</button>
-                          <button type="button" class="link" [attr.aria-label]="'Delete the rule ' + ruleText(r)" (click)="open({ kind: 'delete-rule', rule: r })">Delete</button>
-                        </td>
+              @if (rights.isAdmin() && editing().kind === 'none') {
+                <div class="actions">
+                  <button type="button" (click)="open({ kind: 'attribute', attribute: null })">Add an attribute</button>
+                </div>
+              }
+              @if (editing(); as e) {
+                @if (e.kind === 'attribute') {
+                  <app-attribute-form [classCode]="c.code" [existing]="e.attribute" [model]="m" (saved)="afterSave('The attribute is saved.')" (cancelled)="close()" />
+                }
+              }
+              @if (inherited().length > 0) {
+                <h3 class="c-model__sub">From the classes above</h3>
+                <div appTableScroll [label]="'Attributes ' + c.label + ' gets from the classes above it'">
+                  <table appTable>
+                    <caption class="visually-hidden">Attributes {{ c.label }} gets from the classes above it</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Label</th>
+                        <th scope="col">Code</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Required</th>
+                        <th scope="col">From</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (i of inherited(); track i.attribute.code) {
+                        <tr>
+                          <th scope="row">{{ i.attribute.label }}</th>
+                          <td>{{ i.attribute.code }}</td>
+                          <td class="is-wrap">{{ typeText(i.attribute) }}</td>
+                          <td>{{ i.attribute.is_required ? 'Yes' : 'No' }}</td>
+                          <td><a [routerLink]="[]" [queryParams]="{ class: i.from.code }">{{ i.from.label }}</a></td>
+                        </tr>
                       }
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
-            @if (rights.isAdmin() && editing().kind === 'none') {
-              <div class="actions">
-                <button type="button" (click)="open({ kind: 'rule', rule: null })">Add a rule</button>
-              </div>
-            }
-            @if (editing(); as e) {
-              @if (e.kind === 'rule') {
-                <app-rule-form [model]="m" [existing]="e.rule" [from]="c.code" (saved)="afterSave('The rule is saved.')" (cancelled)="close()" />
+                    </tbody>
+                  </table>
+                </div>
               }
-              @if (e.kind === 'delete-rule') {
-                <form class="confirm edit" (submit)="deleteRule($event, e.rule)" aria-label="Delete the rule">
-                  <p>Delete the rule {{ ruleText(e.rule) }}? A rule that live relationships need cannot be deleted.</p>
-                  @if (deleteError(); as message) {
-                    <p class="message error" role="alert">{{ message }}</p>
-                  }
-                  <app-change-fields prefix="dr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                  <div class="actions">
-                    <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-                    <button type="button" (click)="close()">Cancel</button>
-                  </div>
-                </form>
-              }
-            }
+            </section>
 
-            <app-lifecycle-rules [model]="m" [classCode]="c.code" [admin]="rights.isAdmin()" (saved)="afterRulesChange($event)" />
+            <section appSection id="rules">
+              <h2>Relationship rules</h2>
+              @if (rules().length === 0) {
+                <p class="muted">No relationship is allowed for this class.</p>
+              } @else {
+                <div appTableScroll [label]="'Relationships allowed for ' + c.label">
+                  <table appTable>
+                    <caption class="visually-hidden">Relationships allowed for {{ c.label }}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">From</th>
+                        <th scope="col">Relationship</th>
+                        <th scope="col">To</th>
+                        <th scope="col" class="is-num">Most targets</th>
+                        <th scope="col">Impact</th>
+                        @if (rights.isAdmin()) {
+                          <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (r of rules(); track ruleKey(r)) {
+                        <tr>
+                          <td>{{ classLabel(r.source_class) }}</td>
+                          <td>{{ relLabel(r.rel_type) }}</td>
+                          <td>{{ classLabel(r.target_class) }}</td>
+                          <td class="is-num">{{ r.max_targets ?? 'No limit' }}</td>
+                          <td>{{ impactText(r.impact_flows) }}</td>
+                          @if (rights.isAdmin()) {
+                            <td>
+                              <button type="button" class="link" [attr.aria-label]="'Change the rule ' + ruleText(r)" (click)="open({ kind: 'rule', rule: r })">Change</button>
+                              <button type="button" class="link" [attr.aria-label]="'Delete the rule ' + ruleText(r)" (click)="open({ kind: 'delete-rule', rule: r })">Delete</button>
+                            </td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+              @if (rights.isAdmin() && editing().kind === 'none') {
+                <div class="actions">
+                  <button type="button" (click)="open({ kind: 'rule', rule: null })">Add a rule</button>
+                </div>
+              }
+              @if (editing(); as e) {
+                @if (e.kind === 'rule') {
+                  <app-rule-form [model]="m" [existing]="e.rule" [from]="c.code" (saved)="afterSave('The rule is saved.')" (cancelled)="close()" />
+                }
+                @if (e.kind === 'delete-rule') {
+                  <form class="confirm edit" (submit)="deleteRule($event, e.rule)" aria-label="Delete the rule">
+                    <p>Delete the rule {{ ruleText(e.rule) }}? A rule that live relationships need cannot be deleted.</p>
+                    @if (deleteError(); as message) {
+                      <p appMessage kind="error" role="alert">{{ message }}</p>
+                    }
+                    <app-change-fields prefix="dr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                    <div class="actions">
+                      <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+                      <button type="button" (click)="close()">Cancel</button>
+                    </div>
+                  </form>
+                }
+              }
+            </section>
+
+            <section appSection id="lifecycle">
+              <app-lifecycle-rules [model]="m" [classCode]="c.code" [admin]="rights.isAdmin()" (saved)="afterRulesChange($event)" />
+            </section>
           </section>
         }
       </div>
 
-      <h2 id="rel-types">Relationship types</h2>
-      <table>
-        <caption class="visually-hidden">Relationship types</caption>
-        <thead>
-          <tr>
-            <th scope="col">From the source</th>
-            <th scope="col">From the target</th>
-            <th scope="col">Code</th>
-            <th scope="col">Impact</th>
-            <th scope="col">Relationships</th>
-            <th scope="col">Attributes</th>
-            @if (rights.isAdmin()) {
-              <th scope="col"><span class="visually-hidden">Actions</span></th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (t of m.rel_types; track t.code) {
-            <tr>
-              <th scope="row">{{ t.forward_label }}</th>
-              <td>{{ t.reverse_label }}</td>
-              <td>{{ t.code }}</td>
-              <td>{{ impactText(t.impact_flows) }}</td>
-              <td>{{ t.relationships }}</td>
-              <td>
-                @for (a of t.attributes ?? []; track a.code) {
-                  <div>
-                    {{ a.label }} <span class="muted">· {{ typeText(a) }}{{ a.is_required ? ' · required' : '' }}</span>
-                    @if (rights.isAdmin() && editing().kind === 'none') {
-                      <button type="button" class="link" [attr.aria-label]="'Change the attribute ' + a.label + ' of ' + t.forward_label" (click)="open({ kind: 'rel-attribute', relType: t, attribute: a })">Change</button>
-                    }
-                  </div>
-                }
-              </td>
-              @if (rights.isAdmin()) {
-                <td>
-                  <button type="button" class="link" [attr.aria-label]="'Change ' + t.forward_label" (click)="open({ kind: 'rel-type', relType: t })">Change</button>
-                  <button type="button" class="link" [attr.aria-label]="'New attribute of ' + t.forward_label" (click)="open({ kind: 'rel-attribute', relType: t, attribute: null })">New attribute</button>
-                </td>
-              }
-            </tr>
-          }
-        </tbody>
-      </table>
-      @if (rights.isAdmin() && editing().kind === 'none') {
-        <div class="actions">
-          <button type="button" (click)="open({ kind: 'rel-type', relType: null })">Add a relationship type</button>
-        </div>
-      }
-      @if (editing(); as e) {
-        @if (e.kind === 'rel-type') {
-          <app-rel-type-form [existing]="e.relType" (saved)="afterSave('The relationship type is saved.')" (cancelled)="close()" />
-        }
-        @if (e.kind === 'rel-attribute') {
-          <h3>{{ e.attribute ? e.attribute.label : 'New attribute' }} · {{ e.relType.forward_label }}</h3>
-          <app-attribute-form [relType]="e.relType.code" [existing]="e.attribute" [model]="m" (saved)="afterSave('The attribute is saved.')" (cancelled)="close()" />
-        }
-      }
-
-      <h2>Recent changes</h2>
-      @if (history().length === 0) {
-        <p class="muted">The data model has not been changed here yet.</p>
-      } @else {
-        <table>
-          <caption class="visually-hidden">Recent changes of the data model, newest first</caption>
+      <section appSection id="relationship-types">
+        <h2 id="rel-types">Relationship types</h2>
+        <table appTable class="c-model__types">
+          <caption class="visually-hidden">Relationship types</caption>
           <thead>
             <tr>
-              <th scope="col">When</th>
-              <th scope="col">Change</th>
-              <th scope="col">By</th>
-              <th scope="col">Reason</th>
+              <th scope="col">From the source</th>
+              <th scope="col">From the target</th>
+              <th scope="col">Code</th>
+              <th scope="col">Impact</th>
+              <th scope="col" class="is-num">Relationships</th>
+              <th scope="col">Attributes</th>
+              @if (rights.isAdmin()) {
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+              }
             </tr>
           </thead>
           <tbody>
-            @for (h of history(); track h.id) {
+            @for (t of m.rel_types; track t.code) {
               <tr>
-                <td>{{ h.at | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
+                <th scope="row" class="c-table__primary">{{ t.forward_label }}</th>
+                <td>{{ t.reverse_label }}</td>
+                <td>{{ t.code }}</td>
+                <td>{{ impactText(t.impact_flows) }}</td>
+                <td class="is-num">{{ t.relationships }}</td>
                 <td>
-                  @for (line of describe(h); track $index; let first = $first) {
-                    <div [class.change-head]="first">{{ line }}</div>
+                  @for (a of t.attributes ?? []; track a.code) {
+                    <div>
+                      {{ a.label }} <span class="muted">· {{ typeText(a) }}{{ a.is_required ? ' · required' : '' }}</span>
+                      @if (rights.isAdmin() && editing().kind === 'none') {
+                        <button type="button" class="link" [attr.aria-label]="'Change the attribute ' + a.label + ' of ' + t.forward_label" (click)="open({ kind: 'rel-attribute', relType: t, attribute: a })">Change</button>
+                      }
+                    </div>
                   }
                 </td>
-                <td>{{ h.change_set?.actor ?? 'Changed in the database' }}</td>
-                <td>{{ h.change_set?.reason ?? '—' }}</td>
+                @if (rights.isAdmin()) {
+                  <td>
+                    <button type="button" class="link" [attr.aria-label]="'Change ' + t.forward_label" (click)="open({ kind: 'rel-type', relType: t })">Change</button>
+                    <button type="button" class="link" [attr.aria-label]="'New attribute of ' + t.forward_label" (click)="open({ kind: 'rel-attribute', relType: t, attribute: null })">New attribute</button>
+                  </td>
+                }
               </tr>
             }
           </tbody>
         </table>
-      }
+        @if (rights.isAdmin() && editing().kind === 'none') {
+          <div class="actions">
+            <button type="button" (click)="open({ kind: 'rel-type', relType: null })">Add a relationship type</button>
+          </div>
+        }
+        @if (editing(); as e) {
+          @if (e.kind === 'rel-type') {
+            <app-rel-type-form [existing]="e.relType" (saved)="afterSave('The relationship type is saved.')" (cancelled)="close()" />
+          }
+          @if (e.kind === 'rel-attribute') {
+            <h3>{{ e.attribute ? e.attribute.label : 'New attribute' }} · {{ e.relType.forward_label }}</h3>
+            <app-attribute-form [relType]="e.relType.code" [existing]="e.attribute" [model]="m" (saved)="afterSave('The attribute is saved.')" (cancelled)="close()" />
+          }
+        }
+      </section>
+
+      <section appSection id="changes">
+        <h2>Recent changes</h2>
+        @if (history().length === 0) {
+          <p class="muted">The data model has not been changed here yet.</p>
+        } @else {
+          <div appTableScroll label="Recent changes of the data model">
+            <table appTable>
+              <caption class="visually-hidden">Recent changes of the data model, newest first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">Change</th>
+                  <th scope="col">By</th>
+                  <th scope="col">Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (h of history(); track h.id) {
+                  <tr>
+                    <td>{{ h.at | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
+                    <td class="is-wrap">
+                      @for (line of describe(h); track $index; let first = $first) {
+                        <div [class.change-head]="first">{{ line }}</div>
+                      }
+                    </td>
+                    <td>{{ h.change_set?.actor ?? 'Changed in the database' }}</td>
+                    <td class="is-wrap">{{ h.change_set?.reason ?? '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

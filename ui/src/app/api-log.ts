@@ -5,6 +5,11 @@ import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { ApiCall } from './api';
 import { ApiCallQuery, ApiError, ApiService } from './api.service';
 import { errorText } from './format';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 // Kept here too for the older imports (tests).
 export { API_LOG_ROLES, apiLogReaders, mayReadApiLog } from './api-log-access';
@@ -79,12 +84,21 @@ export function paramsText(call: Pick<ApiCall, 'path_params'>): string {
 /** The log of changes made through the API and of refused calls (`/api-log`), for administrators and the RSSI. */
 @Component({
   selector: 'app-api-log',
-  imports: [DatePipe],
+  imports: [DatePipe, Loading, Message, PageHeader, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-api-log__filters { align-items: flex-end; }
+    .c-api-log__filters .actions { margin: 0; }
+    .c-api-log__pages { display: flex; gap: var(--space-4); padding: var(--space-3) 0; }
+  `,
   template: `
-    <h1>API log</h1>
-    <p>Every change made through the API, and every refused call, newest first. Times are in UTC.</p>
+    <header appPageHeader heading="API log">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>Every change made through the API, and every refused call, newest first. Times are in UTC.</span>
+      </ng-container>
+    </header>
 
-    <form class="filters" (submit)="apply($event, actor.value, route.value, result.value, from.value, to.value)">
+    <form class="filters c-api-log__filters" (submit)="apply($event, actor.value, route.value, result.value, from.value, to.value)">
       <label>
         Who
         <input #actor name="actor" type="text" [value]="filters().actor" />
@@ -110,63 +124,72 @@ export function paramsText(call: Pick<ApiCall, 'path_params'>): string {
         To (UTC)
         <input #to name="to" type="date" [value]="filters().to" />
       </label>
-      <div class="actions"><button type="submit">Show</button></div>
+      <div class="actions"><button type="submit" class="primary">Show</button></div>
     </form>
 
     @if (failure(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (calls(); as list) {
-      @if (list.length === 0) {
-        <p class="count">No calls match.</p>
-      } @else {
-        <table>
-          <caption class="visually-hidden">
-            Calls, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Time (UTC)</th>
-              <th scope="col">Who</th>
-              <th scope="col">Call</th>
-              <th scope="col">Result</th>
-              <th scope="col">Source</th>
-              <th scope="col">Change set</th>
-              <th scope="col">Duration</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (c of list; track c.id) {
+      <div appTableToolbar [density]="list.length > 0">
+        <p class="c-table-toolbar__count" aria-live="polite">
+          @if (list.length === 0) {
+            No calls match.
+          } @else {
+            Calls {{ filters().offset + 1 }}–{{ filters().offset + list.length }}
+          }
+        </p>
+      </div>
+      @if (list.length > 0) {
+        <div appTableScroll label="Calls" [top]="filters().offset">
+          <table appTable>
+            <caption class="visually-hidden">
+              Calls, newest first
+            </caption>
+            <thead>
               <tr>
-                <td>{{ c.at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
-                <td>
-                  {{ c.actor ?? '—' }}
-                  @if (c.roles.length > 0) {
-                    <div class="muted">{{ c.roles.join(', ') }}</div>
-                  }
-                </td>
-                <td>
-                  {{ c.method }} {{ c.route }}
-                  @if (params(c); as text) {
-                    <div class="muted">{{ text }}</div>
-                  }
-                </td>
-                <td [class.field-error]="c.status === 401 || c.status === 403">{{ c.status }}</td>
-                <td>{{ c.origin === 'ui' ? 'Web UI' : 'API' }}</td>
-                <td>{{ c.change_set_id ?? '—' }}</td>
-                <td>{{ c.duration_ms }} ms</td>
+                <th scope="col">Time (UTC)</th>
+                <th scope="col">Who</th>
+                <th scope="col">Call</th>
+                <th scope="col" class="is-num">Result</th>
+                <th scope="col">Source</th>
+                <th scope="col" class="is-num">Change set</th>
+                <th scope="col" class="is-num">Duration</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (c of list; track c.id) {
+                <tr>
+                  <td>{{ c.at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+                  <td>
+                    {{ c.actor ?? '—' }}
+                    @if (c.roles.length > 0) {
+                      <div class="muted">{{ c.roles.join(', ') }}</div>
+                    }
+                  </td>
+                  <td class="is-wrap">
+                    {{ c.method }} {{ c.route }}
+                    @if (params(c); as text) {
+                      <div class="muted">{{ text }}</div>
+                    }
+                  </td>
+                  <td class="is-num" [class.field-error]="c.status === 401 || c.status === 403">{{ c.status }}</td>
+                  <td>{{ c.origin === 'ui' ? 'Web UI' : 'API' }}</td>
+                  <td class="is-num">{{ c.change_set_id ?? '—' }}</td>
+                  <td class="is-num">{{ c.duration_ms }} ms</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
       @if (filters().offset > 0 || more()) {
-        <nav class="actions" aria-label="Pages">
+        <nav class="c-api-log__pages" aria-label="Pages">
           <button type="button" [disabled]="filters().offset === 0" (click)="page(-1)">Newer</button>
           <button type="button" [disabled]="!more()" (click)="page(1)">Older</button>
         </nav>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

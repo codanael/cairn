@@ -1,4 +1,4 @@
-import { Component, OnInit, OutputEmitterRef, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, OutputEmitterRef, computed, inject, input, output, signal } from '@angular/core';
 import {
   AttributeDefinition,
   AttributePatch,
@@ -18,6 +18,10 @@ import { MetamodelApi } from './metamodel-api';
 import { ChangeFields } from './change-fields';
 import { DATA_TYPES, DataType, IMPACT_FLOWS, ImpactFlow, classChoices } from './data-model-logic';
 import { parseField, saveErrorText } from './edit';
+import { Field, FieldControl } from './ui/field';
+import { Form, focusFirstError } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Message } from './ui/message';
 
 /** The types of an attribute of a relationship: every type of an attribute of a class but a link to an item. */
 type RelDataType = RelAttributeIn['data_type'];
@@ -36,6 +40,7 @@ abstract class MetaForm {
   protected readonly errors = signal<Record<string, string>>({});
   protected readonly failure = signal<string | null>(null);
   protected readonly saving = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   abstract readonly cancelled: OutputEmitterRef<void>;
   abstract readonly saved: OutputEmitterRef<void>;
 
@@ -48,6 +53,7 @@ abstract class MetaForm {
   protected async run(what: string, write: () => Promise<unknown>): Promise<void> {
     if (Object.keys(this.errors()).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      setTimeout(() => focusFirstError(this.host.nativeElement));
       return;
     }
     this.failure.set(null);
@@ -64,56 +70,41 @@ abstract class MetaForm {
       this.saving.set(false);
     }
   }
-
-  protected describedBy(field: string): string | null {
-    return this.errors()[field] ? `${field}-error` : null;
-  }
 }
 
 /** Add a class under `parent`, or change `existing`. */
 @Component({
   selector: 'app-class-form',
-  imports: [ChangeFields],
+  imports: [ChangeFields, Field, FieldControl, Form, FormActions, Message],
   template: `
-    <form class="edit" (submit)="save($event)" novalidate [attr.aria-label]="existing() ? 'Change the class' : 'Add a class'">
+    <form appForm (submit)="save($event)" novalidate [attr.aria-label]="existing() ? 'Change the class' : 'Add a class'">
       @if (failure(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       }
+      <p class="c-form__note">Fields marked * are required.</p>
       @if (!existing()) {
-        <div class="field">
-          <label for="cf-code">Code</label>
-          <input id="cf-code" #cd aria-required="true" [value]="code()" (input)="code.set(cd.value)"
-            [attr.aria-invalid]="!!errors()['cf-code']" [attr.aria-describedby]="describedBy('cf-code') ?? 'cf-code-hint'" />
-          <p class="muted" id="cf-code-hint">{{ codeHint }}</p>
-          @if (errors()['cf-code']; as e) {
-            <p class="field-error" id="cf-code-error">{{ e }}</p>
-          }
+        <div appField label="Code" for="cf-code" [required]="true" [hint]="codeHint" [error]="errors()['cf-code']">
+          <input id="cf-code" appControl #cd [value]="code()" (input)="code.set(cd.value)" />
         </div>
       }
-      <div class="field">
-        <label for="cf-label">Label</label>
-        <input id="cf-label" #lb aria-required="true" [value]="label()" (input)="label.set(lb.value)"
-          [attr.aria-invalid]="!!errors()['cf-label']" [attr.aria-describedby]="describedBy('cf-label')" />
-        @if (errors()['cf-label']; as e) {
-          <p class="field-error" id="cf-label-error">{{ e }}</p>
-        }
+      <div appField label="Label" for="cf-label" [required]="true" [error]="errors()['cf-label']">
+        <input id="cf-label" appControl #lb [value]="label()" (input)="label.set(lb.value)" />
       </div>
-      <div class="field">
-        <label for="cf-description">Description <span class="muted">(optional)</span></label>
-        <textarea id="cf-description" #ds rows="2" [value]="description()" (input)="description.set(ds.value)"></textarea>
+      <div appField label="Description" [optional]="true" for="cf-description">
+        <textarea id="cf-description" appControl #ds rows="2" [value]="description()" (input)="description.set(ds.value)"></textarea>
       </div>
-      <div class="field check">
+      <label class="c-check">
         <input type="checkbox" id="cf-abstract" #ab [checked]="abstract()" (change)="abstract.set(ab.checked)" />
-        <label for="cf-abstract">Abstract: groups other classes and has no items of its own</label>
-      </div>
+        <span>Abstract: groups other classes and has no items of its own</span>
+      </label>
       @if (existing()) {
-        <div class="field check">
+        <label class="c-check">
           <input type="checkbox" id="cf-deprecated" #dp [checked]="deprecated()" (change)="deprecated.set(dp.checked)" />
-          <label for="cf-deprecated">Deprecated: no new items in this class and the classes under it</label>
-        </div>
+          <span>Deprecated: no new items in this class and the classes under it</span>
+        </label>
       }
-      <app-change-fields prefix="cf" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-      <div class="actions">
+      <app-change-fields prefix="cf" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+      <div appFormActions>
         <button type="submit" class="primary" [disabled]="saving()">{{ existing() ? 'Save the class' : 'Add the class' }}</button>
         <button type="button" (click)="cancelled.emit()">Cancel</button>
       </div>
@@ -180,72 +171,46 @@ export class ClassForm extends MetaForm implements OnInit {
  */
 @Component({
   selector: 'app-attribute-form',
-  imports: [ChangeFields],
+  imports: [ChangeFields, Field, FieldControl, Form, FormActions, Message],
   template: `
-    <form class="edit" (submit)="save($event)" novalidate [attr.aria-label]="existing() ? 'Change the attribute' : 'Add an attribute'">
+    <form appForm (submit)="save($event)" novalidate [attr.aria-label]="existing() ? 'Change the attribute' : 'Add an attribute'">
       @if (failure(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       }
+      <p class="c-form__note">Fields marked * are required.</p>
       @if (!existing()) {
-        <div class="field">
-          <label for="af-code">Code</label>
-          <input id="af-code" #cd aria-required="true" [value]="code()" (input)="code.set(cd.value)"
-            [attr.aria-invalid]="!!errors()['af-code']" [attr.aria-describedby]="describedBy('af-code') ?? 'af-code-hint'" />
-          <p class="muted" id="af-code-hint">{{ codeHint }}</p>
-          @if (errors()['af-code']; as e) {
-            <p class="field-error" id="af-code-error">{{ e }}</p>
-          }
+        <div appField label="Code" for="af-code" [required]="true" [hint]="codeHint" [error]="errors()['af-code']">
+          <input id="af-code" appControl #cd [value]="code()" (input)="code.set(cd.value)" />
         </div>
       }
-      <div class="field">
-        <label for="af-label">Label</label>
-        <input id="af-label" #lb aria-required="true" [value]="label()" (input)="label.set(lb.value)"
-          [attr.aria-invalid]="!!errors()['af-label']" [attr.aria-describedby]="describedBy('af-label')" />
-        @if (errors()['af-label']; as e) {
-          <p class="field-error" id="af-label-error">{{ e }}</p>
-        }
+      <div appField label="Label" for="af-label" [required]="true" [error]="errors()['af-label']">
+        <input id="af-label" appControl #lb [value]="label()" (input)="label.set(lb.value)" />
       </div>
-      <div class="field">
-        <label for="af-type">Type</label>
-        <select id="af-type" #tp (change)="type.set(asType(tp.value))" aria-describedby="af-type-hint">
+      <div appField label="Type" for="af-type" [hint]="existing() ? typeHint() : null">
+        <select id="af-type" appControl #tp (change)="type.set(asType(tp.value))">
           @for (t of types(); track t.code) {
             <option [value]="t.code" [selected]="t.code === type()">{{ t.label }}</option>
           }
         </select>
-        @if (existing()) {
-          <p class="muted" id="af-type-hint">A new type must fit the values {{ relType() ? 'the relationships' : 'the items' }} have.</p>
-        }
       </div>
       @if (type() === 'enum') {
-        <div class="field">
-          <label for="af-values">Values, one per line</label>
-          <textarea id="af-values" #vl rows="4" [value]="values()" (input)="values.set(vl.value)"
-            [attr.aria-invalid]="!!errors()['af-values']" [attr.aria-describedby]="describedBy('af-values')"></textarea>
-          @if (errors()['af-values']; as e) {
-            <p class="field-error" id="af-values-error">{{ e }}</p>
-          }
+        <div appField label="Values, one per line" for="af-values" [required]="true" [error]="errors()['af-values']">
+          <textarea id="af-values" appControl #vl rows="4" [value]="values()" (input)="values.set(vl.value)"></textarea>
         </div>
       }
       @if (type() === 'lookup') {
-        <div class="field">
-          <label for="af-list">List</label>
-          <select id="af-list" #ls aria-required="true" (change)="listCode.set(ls.value)"
-            [attr.aria-invalid]="!!errors()['af-list']" [attr.aria-describedby]="describedBy('af-list') ?? 'af-list-hint'">
+        <div appField label="List" for="af-list" [required]="true" hint="Administrators change the values on the Lists page." [error]="errors()['af-list']">
+          <select id="af-list" appControl #ls (change)="listCode.set(ls.value)">
             <option value="" disabled [selected]="!listCode()">Choose a list</option>
             @for (l of lists(); track l.code) {
               <option [value]="l.code" [selected]="l.code === listCode()">{{ l.label }}</option>
             }
           </select>
-          <p class="muted" id="af-list-hint">Administrators change the values on the Lists page.</p>
-          @if (errors()['af-list']; as e) {
-            <p class="field-error" id="af-list-error">{{ e }}</p>
-          }
         </div>
       }
       @if (type() === 'ci_ref') {
-        <div class="field">
-          <label for="af-ref">Items of class</label>
-          <select id="af-ref" #rf (change)="refClass.set(rf.value)">
+        <div appField label="Items of class" for="af-ref">
+          <select id="af-ref" appControl #rf (change)="refClass.set(rf.value)">
             <option value="" [selected]="!refClass()">Any class</option>
             @for (c of classes(); track c.code) {
               <option [value]="c.code" [selected]="c.code === refClass()">{{ c.label }}</option>
@@ -253,27 +218,21 @@ export class ClassForm extends MetaForm implements OnInit {
           </select>
         </div>
       }
-      <div class="field check">
+      <label class="c-check">
         <input type="checkbox" id="af-required" #rq [checked]="required()" (change)="required.set(rq.checked)" />
-        <label for="af-required">Required</label>
-      </div>
+        <span>Required</span>
+      </label>
       @if (asksFill()) {
-        <div class="field">
-          <label for="af-fill">Value for the items that have none <span class="muted">(optional)</span></label>
-          <input id="af-fill" #fl [value]="fill()" (input)="fill.set(fl.value)"
-            [attr.aria-invalid]="!!errors()['af-fill']" [attr.aria-describedby]="describedBy('af-fill') ?? 'af-fill-hint'" />
-          <p class="muted" id="af-fill-hint">Without it, the attribute can be required only when every item has a value.</p>
-          @if (errors()['af-fill']; as e) {
-            <p class="field-error" id="af-fill-error">{{ e }}</p>
-          }
+        <div appField label="Value for the items that have none" [optional]="true" for="af-fill"
+          hint="Without it, the attribute can be required only when every item has a value." [error]="errors()['af-fill']">
+          <input id="af-fill" appControl #fl [value]="fill()" (input)="fill.set(fl.value)" />
         </div>
       }
-      <div class="field">
-        <label for="af-help">Help text <span class="muted">(optional)</span></label>
-        <input id="af-help" #hp [value]="help()" (input)="help.set(hp.value)" />
+      <div appField label="Help text" [optional]="true" for="af-help">
+        <input id="af-help" appControl #hp [value]="help()" (input)="help.set(hp.value)" />
       </div>
-      <app-change-fields prefix="af" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-      <div class="actions">
+      <app-change-fields prefix="af" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+      <div appFormActions>
         <button type="submit" class="primary" [disabled]="saving()">{{ existing() ? 'Save the attribute' : 'Add the attribute' }}</button>
         <button type="button" (click)="cancelled.emit()">Cancel</button>
       </div>
@@ -302,6 +261,7 @@ export class AttributeForm extends MetaForm implements OnInit {
   protected readonly fill = signal('');
   protected readonly help = signal('');
   protected readonly classes = computed(() => classChoices(this.model()));
+  protected readonly typeHint = computed(() => `A new type must fit the values ${this.relType() ? 'the relationships' : 'the items'} have.`);
   /** A value to fill is asked when the attribute becomes required. */
   protected readonly asksFill = computed(() => !this.relType() && this.required() && !this.existing()?.is_required);
 
@@ -425,57 +385,49 @@ export class AttributeForm extends MetaForm implements OnInit {
 /** Allow a relationship type between two classes, or change `existing` (its maximum and its direction of impact). */
 @Component({
   selector: 'app-rule-form',
-  imports: [ChangeFields],
+  imports: [ChangeFields, Field, FieldControl, Form, FormActions, Message],
   template: `
-    <form class="edit" (submit)="save($event)" novalidate [attr.aria-label]="existing() ? 'Change the rule' : 'Add a rule'">
+    <form appForm (submit)="save($event)" novalidate [attr.aria-label]="existing() ? 'Change the rule' : 'Add a rule'">
       @if (failure(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       }
       @if (!existing()) {
-        <div class="field">
-          <label for="rf-type">Relationship</label>
-          <select id="rf-type" #tp (change)="relType.set(tp.value)">
+        <div appField label="Relationship" for="rf-type">
+          <select id="rf-type" appControl #tp (change)="relType.set(tp.value)">
             @for (t of model().rel_types; track t.code) {
               <option [value]="t.code" [selected]="t.code === relType()">{{ t.forward_label }}</option>
             }
           </select>
         </div>
-        <div class="field">
-          <label for="rf-source">From items of class</label>
-          <select id="rf-source" #sc (change)="source.set(sc.value)">
+        <div appField label="From items of class" for="rf-source">
+          <select id="rf-source" appControl #sc (change)="source.set(sc.value)">
             @for (c of classes(); track c.code) {
               <option [value]="c.code" [selected]="c.code === source()">{{ c.label }}</option>
             }
           </select>
         </div>
-        <div class="field">
-          <label for="rf-target">To items of class</label>
-          <select id="rf-target" #tg (change)="target.set(tg.value)">
+        <div appField label="To items of class" for="rf-target">
+          <select id="rf-target" appControl #tg (change)="target.set(tg.value)">
             @for (c of classes(); track c.code) {
               <option [value]="c.code" [selected]="c.code === target()">{{ c.label }}</option>
             }
           </select>
         </div>
       }
-      <div class="field">
-        <label for="rf-max">Most targets per item <span class="muted">(empty: no limit)</span></label>
-        <input id="rf-max" #mx inputmode="numeric" [value]="max()" (input)="max.set(mx.value)"
-          [attr.aria-invalid]="!!errors()['rf-max']" [attr.aria-describedby]="describedBy('rf-max')" />
-        @if (errors()['rf-max']; as e) {
-          <p class="field-error" id="rf-max-error">{{ e }}</p>
-        }
+      <div appField for="rf-max" [error]="errors()['rf-max']">
+        <label class="c-field__label" for="rf-max">Most targets per item <span class="c-field__opt">(empty: no limit)</span></label>
+        <input id="rf-max" appControl #mx inputmode="numeric" [value]="max()" (input)="max.set(mx.value)" />
       </div>
-      <div class="field">
-        <label for="rf-impact">Impact</label>
-        <select id="rf-impact" #im (change)="impact.set(im.value)">
+      <div appField label="Impact" for="rf-impact">
+        <select id="rf-impact" appControl #im (change)="impact.set(im.value)">
           <option value="" [selected]="!impact()">As the relationship type</option>
           @for (f of flows; track f.code) {
             <option [value]="f.code" [selected]="f.code === impact()">{{ f.label }}</option>
           }
         </select>
       </div>
-      <app-change-fields prefix="rf" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-      <div class="actions">
+      <app-change-fields prefix="rf" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+      <div appFormActions>
         <button type="submit" class="primary" [disabled]="saving()">{{ existing() ? 'Save the rule' : 'Add the rule' }}</button>
         <button type="button" (click)="cancelled.emit()">Cancel</button>
       </div>
@@ -531,60 +483,43 @@ export class RuleForm extends MetaForm implements OnInit {
 /** Add a relationship type, or change `existing`. */
 @Component({
   selector: 'app-rel-type-form',
-  imports: [ChangeFields],
+  imports: [ChangeFields, Field, FieldControl, Form, FormActions, Message],
   template: `
-    <form class="edit" (submit)="save($event)" novalidate [attr.aria-label]="existing() ? 'Change the relationship type' : 'Add a relationship type'">
+    <form appForm (submit)="save($event)" novalidate [attr.aria-label]="existing() ? 'Change the relationship type' : 'Add a relationship type'">
       @if (failure(); as message) {
-        <p class="message error" role="alert">{{ message }}</p>
+        <p appMessage kind="error" role="alert">{{ message }}</p>
       }
+      <p class="c-form__note">Fields marked * are required.</p>
       @if (!existing()) {
-        <div class="field">
-          <label for="tf-code">Code</label>
-          <input id="tf-code" #cd aria-required="true" [value]="code()" (input)="code.set(cd.value)"
-            [attr.aria-invalid]="!!errors()['tf-code']" [attr.aria-describedby]="describedBy('tf-code') ?? 'tf-code-hint'" />
-          <p class="muted" id="tf-code-hint">{{ codeHint }}</p>
-          @if (errors()['tf-code']; as e) {
-            <p class="field-error" id="tf-code-error">{{ e }}</p>
-          }
+        <div appField label="Code" for="tf-code" [required]="true" [hint]="codeHint" [error]="errors()['tf-code']">
+          <input id="tf-code" appControl #cd [value]="code()" (input)="code.set(cd.value)" />
         </div>
       }
-      <div class="field">
-        <label for="tf-forward">Read from the source, for example "runs on"</label>
-        <input id="tf-forward" #fw aria-required="true" [value]="forward()" (input)="forward.set(fw.value)"
-          [attr.aria-invalid]="!!errors()['tf-forward']" [attr.aria-describedby]="describedBy('tf-forward')" />
-        @if (errors()['tf-forward']; as e) {
-          <p class="field-error" id="tf-forward-error">{{ e }}</p>
-        }
+      <div appField label='Read from the source, for example "runs on"' for="tf-forward" [required]="true" [error]="errors()['tf-forward']">
+        <input id="tf-forward" appControl #fw [value]="forward()" (input)="forward.set(fw.value)" />
       </div>
-      <div class="field">
-        <label for="tf-reverse">Read from the target, for example "hosts"</label>
-        <input id="tf-reverse" #rv aria-required="true" [value]="reverse()" (input)="reverse.set(rv.value)"
-          [attr.aria-invalid]="!!errors()['tf-reverse']" [attr.aria-describedby]="describedBy('tf-reverse')" />
-        @if (errors()['tf-reverse']; as e) {
-          <p class="field-error" id="tf-reverse-error">{{ e }}</p>
-        }
+      <div appField label='Read from the target, for example "hosts"' for="tf-reverse" [required]="true" [error]="errors()['tf-reverse']">
+        <input id="tf-reverse" appControl #rv [value]="reverse()" (input)="reverse.set(rv.value)" />
       </div>
-      <div class="field">
-        <label for="tf-impact">Impact</label>
-        <select id="tf-impact" #im (change)="impact.set(asFlow(im.value))">
+      <div appField label="Impact" for="tf-impact">
+        <select id="tf-impact" appControl #im (change)="impact.set(asFlow(im.value))">
           @for (f of flows; track f.code) {
             <option [value]="f.code" [selected]="f.code === impact()">{{ f.label }}</option>
           }
         </select>
       </div>
-      <div class="field">
-        <label for="tf-mode">When an item has several of them</label>
-        <select id="tf-mode" #md (change)="mode.set(md.value === 'any_of' ? 'any_of' : 'all_required')">
+      <div appField label="When an item has several of them" for="tf-mode">
+        <select id="tf-mode" appControl #md (change)="mode.set(md.value === 'any_of' ? 'any_of' : 'all_required')">
           <option value="all_required" [selected]="mode() === 'all_required'">Each one is needed</option>
           <option value="any_of" [selected]="mode() === 'any_of'">They are alternatives</option>
         </select>
       </div>
-      <div class="field check">
+      <label class="c-check">
         <input type="checkbox" id="tf-symmetric" #sy [checked]="symmetric()" (change)="symmetric.set(sy.checked)" />
-        <label for="tf-symmetric">The same in both directions</label>
-      </div>
-      <app-change-fields prefix="tf" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-      <div class="actions">
+        <span>The same in both directions</span>
+      </label>
+      <app-change-fields prefix="tf" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+      <div appFormActions>
         <button type="submit" class="primary" [disabled]="saving()">{{ existing() ? 'Save the relationship type' : 'Add the relationship type' }}</button>
         <button type="button" (click)="cancelled.emit()">Cancel</button>
       </div>

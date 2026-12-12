@@ -9,6 +9,14 @@ import { saveErrorText } from './edit';
 import { errorText } from './format';
 import { IdentifierApi } from './identifier-api';
 import { Rights } from './rights';
+import { Field, FieldControl } from './ui/field';
+import { Form } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Table, TableScroll } from './ui/table';
 
 /** Attribute types a rule may not use: the database refuses them too. */
 const NOT_UNIQUE_TYPES: readonly string[] = ['bool', 'json', 'text', 'markdown'];
@@ -42,56 +50,65 @@ export function ruleFields(kinds: readonly IdentifierKind[], attributes: readonl
  */
 @Component({
   selector: 'app-uniqueness-rules',
-  imports: [ChangeFields, DatePipe, RouterLink],
+  imports: [ChangeFields, DatePipe, RouterLink, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-rules__form { margin: 0 0 var(--space-6); }
+    .c-rules__form > h2 { margin: 0; }
+    .c-rules__history { margin: 0; padding-left: var(--space-5); }
+    .c-rules__history > li + li { margin-top: var(--space-1); }
+  `,
   template: `
-    <h1>Uniqueness rules</h1>
-    <p class="muted">
-      Under a rule, no two items of a class and its subclasses may have the same value. Identifiers are compared as for
-      their kind (a serial number without case, a MAC address without separators); names and attributes without case
-      and without the spaces around them. Deleted items are not counted. See also the
-      <a routerLink="/duplicates">possible duplicates</a>.
-    </p>
+    <header appPageHeader heading="Uniqueness rules">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>
+          Under a rule, no two items of a class and its subclasses may have the same value. Identifiers are compared as for
+          their kind (a serial number without case, a MAC address without separators); names and attributes without case
+          and without the spaces around them. Deleted items are not counted. See also the
+          <a routerLink="/duplicates">possible duplicates</a>.
+        </span>
+      </ng-container>
+      <ng-container ngProjectAs="[pageActions]">
+        @if (rights.isAdmin() && !adding() && removing() === null) {
+          <button type="button" id="new-rule" class="primary" (click)="openAdd()">Add a rule</button>
+        }
+      </ng-container>
+    </header>
     @if (done(); as message) {
-      <p class="message" role="status">{{ message }}</p>
-    }
-    @if (rights.isAdmin() && !adding() && removing() === null) {
-      <div class="actions">
-        <button type="button" id="new-rule" (click)="openAdd()">Add a rule</button>
-      </div>
+      <p appMessage kind="success" role="status">{{ message }}</p>
     }
     @if (adding()) {
-      <form class="edit confirm" (submit)="create($event)" novalidate aria-labelledby="new-rule-title">
+      <form appForm class="c-rules__form" (submit)="create($event)" novalidate aria-labelledby="new-rule-title">
         <h2 id="new-rule-title">New rule</h2>
         @if (failure(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
-        <div class="field">
-          <label for="r-class">Class</label>
-          <select id="r-class" #rc aria-required="true" (change)="chooseClass(rc.value)">
+        <p class="c-form__note">Fields marked * are required.</p>
+        <div appField label="Class" for="r-class" [required]="true">
+          <select id="r-class" appControl #rc (change)="chooseClass(rc.value)">
             <option value="" [selected]="!cls()">Choose a class</option>
             @for (c of classes(); track c.code) {
               <option [value]="c.code" [selected]="c.code === cls()">{{ c.label }}</option>
             }
           </select>
         </div>
-        <div class="field">
-          <label for="r-field">Value that must be unique</label>
-          <select id="r-field" #rf aria-required="true" (change)="field.set(rf.value)" [disabled]="!cls()">
+        <div appField label="Value that must be unique" for="r-field" [required]="true">
+          <select id="r-field" appControl #rf (change)="field.set(rf.value)" [disabled]="!cls()">
             <option value="" [selected]="!field()">Choose a value</option>
             @for (f of fields(); track f.value) {
               <option [value]="f.value" [selected]="f.value === field()">{{ f.label }}</option>
             }
           </select>
         </div>
-        <fieldset class="choices">
-          <legend class="label">Scope</legend>
+        <fieldset class="c-choices" aria-describedby="r-scope-hint">
+          <legend>Scope</legend>
           @for (s of scopes; track s) {
-            <label><input type="radio" name="r-scope" [value]="s" [checked]="scope() === s" (change)="scope.set(s)" /> {{ scopeText(s) }}</label>
+            <label class="c-check"><input type="radio" name="r-scope" [value]="s" [checked]="scope() === s" (change)="scope.set(s)" /><span>{{ scopeText(s) }}</span></label>
           }
         </fieldset>
-        <p class="muted hint">The rule cannot be added while items share a value: the message names a few of them.</p>
-        <app-change-fields prefix="r" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-        <div class="actions">
+        <p class="c-form__note" id="r-scope-hint">The rule cannot be added while items share a value: the message names a few of them.</p>
+        <app-change-fields prefix="r" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <div appFormActions>
           <button type="submit" class="primary" [disabled]="busy()">Add the rule</button>
           <button type="button" (click)="close()">Cancel</button>
         </div>
@@ -99,48 +116,50 @@ export function ruleFields(kinds: readonly IdentifierKind[], attributes: readonl
     }
 
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (rules(); as all) {
       @if (all.length === 0) {
         <p class="muted">There are no uniqueness rules.</p>
       } @else {
-        <table id="rules">
-          <caption class="visually-hidden">Uniqueness rules</caption>
-          <thead>
-            <tr>
-              <th scope="col">Class</th>
-              <th scope="col">Unique value</th>
-              <th scope="col">Scope</th>
-              <th scope="col">Added</th>
-              @if (rights.isAdmin()) {
-                <th scope="col"><span class="visually-hidden">Actions</span></th>
-              }
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of all; track r.id) {
+        <div appTableScroll label="Uniqueness rules">
+          <table appTable id="rules">
+            <caption class="visually-hidden">Uniqueness rules</caption>
+            <thead>
               <tr>
-                <th scope="row">{{ r.class_label }}</th>
-                <td>{{ r.field_label }}</td>
-                <td>{{ scopeText(r.scope) }}</td>
-                <td>{{ r.created_at | date: 'yyyy-MM-dd' }}</td>
+                <th scope="col">Class</th>
+                <th scope="col">Unique value</th>
+                <th scope="col">Scope</th>
+                <th scope="col">Added</th>
                 @if (rights.isAdmin()) {
-                  <td>
-                    @if (!adding() && removing() === null) {
-                      <button type="button" class="link" (click)="openRemove(r)" [attr.aria-label]="'Remove the rule on ' + r.field_label + ' of ' + r.class_label">Remove</button>
-                    }
-                  </td>
+                  <th scope="col"><span class="visually-hidden">Actions</span></th>
                 }
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (r of all; track r.id) {
+                <tr>
+                  <th scope="row" class="c-table__primary">{{ r.class_label }}</th>
+                  <td>{{ r.field_label }}</td>
+                  <td>{{ scopeText(r.scope) }}</td>
+                  <td>{{ r.created_at | date: 'yyyy-MM-dd' }}</td>
+                  @if (rights.isAdmin()) {
+                    <td>
+                      @if (!adding() && removing() === null) {
+                        <button type="button" class="link" (click)="openRemove(r)" [attr.aria-label]="'Remove the rule on ' + r.field_label + ' of ' + r.class_label">Remove</button>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
       @if (removing(); as r) {
         <form class="edit confirm" (submit)="remove($event, r)" novalidate aria-labelledby="remove-rule-title">
           <h2 id="remove-rule-title">Remove the rule on {{ r.field_label }} of {{ r.class_label }}?</h2>
           @if (failure(); as message) {
-            <p class="message error" role="alert">{{ message }}</p>
+            <p appMessage kind="error" role="alert">{{ message }}</p>
           }
           <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
           <div class="actions">
@@ -150,20 +169,22 @@ export function ruleFields(kinds: readonly IdentifierKind[], attributes: readonl
         </form>
       }
       @if (history().length > 0) {
-        <h2>Latest changes</h2>
-        <ul id="rule-history">
-          @for (h of history(); track h.id) {
-            <li>
-              {{ h.at | date: 'yyyy-MM-dd HH:mm' }} · {{ ruleChangeText(h) }}
-              @if (h.change_set; as cs) {
-                <span class="muted">· {{ cs.actor }}</span>
-              }
-            </li>
-          }
-        </ul>
+        <section appSection id="latest-changes">
+          <h2>Latest changes</h2>
+          <ul id="rule-history" class="c-rules__history">
+            @for (h of history(); track h.id) {
+              <li>
+                {{ h.at | date: 'yyyy-MM-dd HH:mm' }} · {{ ruleChangeText(h) }}
+                @if (h.change_set; as cs) {
+                  <span class="muted">· {{ cs.actor }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

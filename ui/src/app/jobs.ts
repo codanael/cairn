@@ -7,6 +7,12 @@ import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { Author } from './author';
 import { errorText } from './format';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Section } from './ui/section';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 const STATES: { value: Job['state']; label: string }[] = [
   { value: 'queued', label: 'Waiting' },
@@ -46,145 +52,168 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
 /** Schedules (turn on or off, run now) and the most recent jobs, with their state and error. Times are in UTC, as cron. */
 @Component({
   selector: 'app-jobs',
-  imports: [DatePipe],
+  imports: [DatePipe, Loading, Message, PageHeader, Section, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
+  styles: `
+    .c-jobs__actions { display: flex; gap: var(--space-2); }
+    .c-jobs__actions button { padding: 1px var(--space-2); }
+    .c-jobs__name { display: block; }
+    .c-jobs .filters { margin-bottom: 0; }
+  `,
   template: `
-    <h1>Jobs</h1>
+    <header appPageHeader heading="Jobs"></header>
 
     @if (notice(); as text) {
-      <p class="message" role="status">{{ text }}</p>
+      <p appMessage kind="success" role="status">{{ text }}</p>
     }
     @if (actionError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     }
 
-    <h2>Schedules</h2>
-    @if (scheduleError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
-    } @else if (schedules(); as list) {
-      @if (list.length === 0) {
-        <p class="muted">No schedules.</p>
-      } @else {
-        <table>
-          <caption class="visually-hidden">
-            Schedules
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Runs</th>
-              <th scope="col">On</th>
-              <th scope="col">Next run (UTC)</th>
-              <th scope="col">Last job (UTC)</th>
-              @if (auth.canWrite()) {
-                <th scope="col"><span class="visually-hidden">Actions</span></th>
-              }
-            </tr>
-          </thead>
-          <tbody>
-            @for (s of list; track s.name) {
-              <tr>
-                <th scope="row">
-                  {{ s.name }}
-                  @if (s.description) {
-                    <div class="muted">{{ s.description }}</div>
+    <section appSection id="schedules">
+      <h2>Schedules</h2>
+      @if (scheduleError(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
+      } @else if (schedules(); as list) {
+        @if (list.length === 0) {
+          <p class="muted">No schedules.</p>
+        } @else {
+          <div appTableScroll label="Schedules">
+            <table appTable>
+              <caption class="visually-hidden">
+                Schedules
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Runs</th>
+                  <th scope="col">On</th>
+                  <th scope="col">Next run (UTC)</th>
+                  <th scope="col">Last job (UTC)</th>
+                  @if (auth.canWrite()) {
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
                   }
-                </th>
-                <td>{{ runs(s) }}</td>
-                <td>{{ s.enabled ? 'On' : 'Off' }}</td>
-                <td>{{ s.enabled && s.next_run_at ? (s.next_run_at | date: 'yyyy-MM-dd HH:mm' : 'UTC') : '—' }}</td>
-                <td>
-                  @if (s.last_job; as j) {
-                    <span [class.field-error]="j.state === 'failed'">{{ state(j) }}</span>
-                    <div class="muted">{{ j.created_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</div>
-                  } @else {
-                    —
-                  }
-                </td>
-                @if (auth.canWrite()) {
-                  <td>
-                    <div class="actions">
-                      <button type="button" [disabled]="busy()" [attr.aria-label]="(s.enabled ? 'Turn off ' : 'Turn on ') + s.name" (click)="toggle(s)">
-                        {{ s.enabled ? 'Turn off' : 'Turn on' }}
-                      </button>
-                      <button type="button" [disabled]="busy()" [attr.aria-label]="'Run ' + s.name + ' now'" (click)="run(s)">Run now</button>
-                    </div>
-                  </td>
+                </tr>
+              </thead>
+              <tbody>
+                @for (s of list; track s.name) {
+                  <tr>
+                    <th scope="row" class="is-wrap">
+                      <span class="c-table__primary">{{ s.name }}</span>
+                      @if (s.description) {
+                        <div class="muted">{{ s.description }}</div>
+                      }
+                    </th>
+                    <td>{{ runs(s) }}</td>
+                    <td>{{ s.enabled ? 'On' : 'Off' }}</td>
+                    <td>{{ s.enabled && s.next_run_at ? (s.next_run_at | date: 'yyyy-MM-dd HH:mm' : 'UTC') : '—' }}</td>
+                    <td>
+                      @if (s.last_job; as j) {
+                        <span [class.field-error]="j.state === 'failed'">{{ state(j) }}</span>
+                        <div class="muted">{{ j.created_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</div>
+                      } @else {
+                        —
+                      }
+                    </td>
+                    @if (auth.canWrite()) {
+                      <td>
+                        <div class="c-jobs__actions">
+                          <button type="button" [disabled]="busy()" [attr.aria-label]="(s.enabled ? 'Turn off ' : 'Turn on ') + s.name" (click)="toggle(s)">
+                            {{ s.enabled ? 'Turn off' : 'Turn on' }}
+                          </button>
+                          <button type="button" [disabled]="busy()" [attr.aria-label]="'Run ' + s.name + ' now'" (click)="run(s)">Run now</button>
+                        </div>
+                      </td>
+                    }
+                  </tr>
                 }
-              </tr>
-            }
-          </tbody>
-        </table>
-      }
-    } @else {
-      <p class="message" role="status">Loading…</p>
-    }
-
-    <h2>Recent jobs</h2>
-    <div class="filters">
-      <label>
-        State
-        <select #st (change)="filter({ state: st.value || null })">
-          <option value="" [selected]="!stateFilter()">All states</option>
-          @for (o of states; track o.value) {
-            <option [value]="o.value" [selected]="o.value === stateFilter()">{{ o.label }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        Kind
-        <select #kd (change)="filter({ kind: kd.value || null })">
-          <option value="" [selected]="!kindFilter()">All kinds</option>
-          @for (k of kinds(); track k) {
-            <option [value]="k" [selected]="k === kindFilter()">{{ k }}</option>
-          }
-        </select>
-      </label>
-    </div>
-    <p class="actions"><button type="button" (click)="loadJobs()">Refresh</button></p>
-    @if (jobError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
-    } @else if (jobs(); as list) {
-      @if (list.length === 0) {
-        <p class="count">No jobs match.</p>
-      } @else {
-        <table>
-          <caption class="visually-hidden">
-            Recent jobs, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Job</th>
-              <th scope="col">Kind</th>
-              <th scope="col">State</th>
-              <th scope="col">Attempts</th>
-              <th scope="col">Started by</th>
-              <th scope="col">Created (UTC)</th>
-              <th scope="col">Finished (UTC)</th>
-              <th scope="col">Error</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (j of list; track j.id) {
-              <tr>
-                <th scope="row">{{ j.id }}</th>
-                <td>{{ j.kind }}</td>
-                <td [class.field-error]="j.state === 'failed'">{{ state(j) }}</td>
-                <td>{{ j.attempts }} of {{ j.max_attempts }}</td>
-                <td>{{ j.created_by }}</td>
-                <td>{{ j.created_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
-                <td>{{ j.finished_at ? (j.finished_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC') : '—' }}</td>
-                <td class="error-text">{{ j.error ?? '' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-        @if (list.length === limit) {
-          <p class="muted">Only the {{ limit }} most recent jobs are shown.</p>
+              </tbody>
+            </table>
+          </div>
         }
+      } @else {
+        <p appLoading>Loading…</p>
       }
-    } @else {
-      <p class="message" role="status">Loading…</p>
-    }
+    </section>
+
+    <section appSection id="recent-jobs" class="c-jobs">
+      <h2>Recent jobs</h2>
+      <div class="filters">
+        <label>
+          State
+          <select #st (change)="filter({ state: st.value || null })">
+            <option value="" [selected]="!stateFilter()">All states</option>
+            @for (o of states; track o.value) {
+              <option [value]="o.value" [selected]="o.value === stateFilter()">{{ o.label }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Kind
+          <select #kd (change)="filter({ kind: kd.value || null })">
+            <option value="" [selected]="!kindFilter()">All kinds</option>
+            @for (k of kinds(); track k) {
+              <option [value]="k" [selected]="k === kindFilter()">{{ k }}</option>
+            }
+          </select>
+        </label>
+      </div>
+      <div appTableToolbar [density]="(jobs()?.length ?? 0) > 0">
+        <p class="c-table-toolbar__count" aria-live="polite">
+          @if (jobs(); as list) {
+            @if (list.length === 0) {
+              No jobs match.
+            } @else if (list.length === limit) {
+              Only the {{ limit }} most recent jobs are shown.
+            } @else {
+              {{ list.length === 1 ? '1 job' : list.length + ' jobs' }}
+            }
+          }
+        </p>
+        <button type="button" (click)="loadJobs()">Refresh</button>
+      </div>
+      @if (jobError(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
+      } @else if (jobs(); as list) {
+        @if (list.length > 0) {
+          <div appTableScroll label="Recent jobs">
+            <table appTable>
+              <caption class="visually-hidden">
+                Recent jobs, newest first
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="is-num">Job</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Attempts</th>
+                  <th scope="col">Started by</th>
+                  <th scope="col">Created (UTC)</th>
+                  <th scope="col">Finished (UTC)</th>
+                  <th scope="col">Error</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (j of list; track j.id) {
+                  <tr>
+                    <th scope="row" class="is-num">{{ j.id }}</th>
+                    <td>{{ j.kind }}</td>
+                    <td [class.field-error]="j.state === 'failed'">{{ state(j) }}</td>
+                    <td>{{ j.attempts }} of {{ j.max_attempts }}</td>
+                    <td>{{ j.created_by }}</td>
+                    <td>{{ j.created_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+                    <td>{{ j.finished_at ? (j.finished_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC') : '—' }}</td>
+                    <td class="is-wrap error-text">{{ j.error ?? '' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      } @else {
+        <p appLoading>Loading…</p>
+      }
+    </section>
   `,
 })
 export class Jobs {
