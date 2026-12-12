@@ -5,20 +5,24 @@ import { ApiError } from './api.service';
 import { PartyApi } from './party-api';
 import { errorText } from './format';
 import { describePartyChange } from './party';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { Table, TableScroll } from './ui/table';
 
 /** The history of an organization, team or person, newest first. `version` changes reload it after a save. */
 @Component({
   selector: 'app-party-history',
-  imports: [DatePipe],
+  imports: [DatePipe, Loading, Message, Table, TableScroll],
   template: `
     <h2>History</h2>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (versions(); as list) {
       @if (list.length === 0) {
         <p class="muted">No history is recorded.</p>
       } @else {
-        <table>
+        <div appTableScroll [label]="caption()">
+        <table appTable>
           <caption class="visually-hidden">
             {{ caption() }}
           </caption>
@@ -34,13 +38,13 @@ import { describePartyChange } from './party';
             @for (v of list; track v.entity_id + '-' + v.version) {
               <tr>
                 <td>{{ v.at | date: 'yyyy-MM-dd HH:mm:ss' }}</td>
-                <td>
+                <td class="is-wrap">
                   @for (line of describe(v); track $index) {
                     <div [class.change-head]="$first">{{ line }}</div>
                   }
                 </td>
                 <td>{{ v.change_set.actor }}</td>
-                <td>
+                <td class="is-wrap">
                   {{ v.change_set.reason ?? '—' }}
                   @if (v.change_set.ticket_ref) {
                     <span class="muted"> ({{ v.change_set.ticket_ref }})</span>
@@ -50,9 +54,10 @@ import { describePartyChange } from './party';
             }
           </tbody>
         </table>
+        </div>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

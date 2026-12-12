@@ -4,6 +4,10 @@ import { LocationNode } from './api';
 import { ApiError, ApiService } from './api.service';
 import { errorText, words } from './format';
 import { TreeRow, initiallyExpanded, treeKey, visibleRows } from './tree';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Tree, TreeToggle } from './ui/tree';
 
 /**
  * The places (sites, buildings, floors, rooms, datacenters) as a tree, each under the place it is located in
@@ -12,22 +16,26 @@ import { TreeRow, initiallyExpanded, treeKey, visibleRows } from './tree';
  */
 @Component({
   selector: 'app-locations',
-  imports: [RouterLink],
+  imports: [RouterLink, Loading, Message, PageHeader, Tree, TreeToggle],
+  host: { class: 'c-page--list' },
   template: `
-    <h1>Locations</h1>
-    <p class="muted">Each place is shown under the place it is located in. To add a place, create an item of the class Site, Building, Floor or Room, and link it with "is located in".</p>
+    <header appPageHeader heading="Locations">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>Each place is shown under the place it is located in. To add a place, create an item of the class Site, Building, Floor or Room, and link it with "is located in".</span>
+      </ng-container>
+    </header>
 
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (nodes(); as all) {
       @if (all.length === 0) {
-        <p class="muted">No locations are recorded.</p>
+        <p class="c-empty__text">No locations are recorded.</p>
       } @else {
-        <div class="actions">
+        <div class="c-tree__tools">
           <button type="button" (click)="expandAll()">Expand all</button>
           <button type="button" (click)="collapseAll()">Collapse all</button>
         </div>
-        <ul class="tree" role="tree" aria-label="Locations">
+        <ul appTree role="tree" aria-label="Locations">
           @for (r of rows(); track r.node.id) {
             <li
               role="treeitem"
@@ -39,22 +47,19 @@ import { TreeRow, initiallyExpanded, treeKey, visibleRows } from './tree';
               [attr.aria-selected]="r.node.id === current()"
               [attr.tabindex]="r.node.id === current() ? 0 : -1"
               (keydown)="onKey($event, r)"
-              [style.padding-left.rem]="(r.level - 1) * 1.5"
               (focus)="focused.set(r.node.id)"
             >
-              @if (r.hasChildren) {
-                <span class="twisty" aria-hidden="true" (click)="toggle(r)">{{ r.expanded ? '▾' : '▸' }}</span>
-              } @else {
-                <span class="twisty" aria-hidden="true"></span>
-              }
-              <a [routerLink]="['/cis', r.node.id]" tabindex="-1">{{ r.node.name }}</a>
-              <span class="muted"> · {{ details(r.node) }}</span>
+              <div class="c-tree__row" [style.--level]="r.level - 1">
+                <span aria-hidden="true" [appTreeToggle]="r.hasChildren" [open]="r.expanded" (click)="r.hasChildren && toggle(r)"></span>
+                <a [routerLink]="['/cis', r.node.id]" tabindex="-1">{{ r.node.name }}</a>
+                <span class="c-tree__meta"> · {{ details(r.node) }}</span>
+              </div>
             </li>
           }
         </ul>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

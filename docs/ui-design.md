@@ -81,6 +81,14 @@ Do not change its words here. To change a rule for Cairn, add it to
   the hint and the error below it, `aria-invalid` and `aria-describedby` on
   the control. The words of a label never change, and a page has no second
   label with the same word. The item form (`ci-form.ts`) is the example.
+- A tree page (organizations, locations) has the page header, "Expand
+  all" and "Collapse all" in `div.c-tree__tools`, then `ul[appTree]`
+  (`ui/tree.ts`) with `role="tree"` and its name. Each `li role="treeitem"`
+  holds a `div.c-tree__row` indented by `--level`, the toggle
+  (`span[appTreeToggle]`, a chevron hidden from screen readers), the link
+  and a quiet `c-tree__meta`. One item is in the tab order; the arrow keys
+  move and open or close a branch. The organizations page
+  (`organizations.ts`) is the example.
 - Status pills and badges only for states that need action (for example a
   CI that failed to reconcile, or a CVE match). Never for normal states.
 - End of support of an item is plain text ("Supported", "Ends soon",

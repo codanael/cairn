@@ -8,6 +8,12 @@ import { Author } from './author';
 import { catalogSaveError, dateOrNull, datesProblem } from './catalog';
 import { ChangeFields } from './change-fields';
 import { MODEL_KINDS, ModelKind, errorText, modelKindText, modelText } from './format';
+import { Field, FieldControl, FieldError } from './ui/field';
+import { Form, focusFirstError } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
 
 /** The date fields of a model, in the order of its life. */
 const DATES = [
@@ -20,89 +26,82 @@ type DateField = (typeof DATES)[number]['code'];
 /** Create a product model (`/product-models/new`) or change one (`/product-models/:id/edit`). */
 @Component({
   selector: 'app-product-model-form',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Field, FieldControl, FieldError, Form, FormActions, Loading, Message, PageHeader],
+  host: { class: 'c-page--form' },
   template: `
-    <p><a routerLink="/product-models">← All product models</a></p>
+    <p class="c-back"><a routerLink="/product-models">← All product models</a></p>
     @if (id()) {
-      <h1>Edit {{ heading() }}</h1>
+      <header appPageHeader [heading]="'Edit ' + heading()">
+        <ng-container ngProjectAs="[pageMeta]">
+          @if (ready() && original(); as m) {
+            @if (m.items > 0) {
+              <a routerLink="/" [queryParams]="{ product_model: m.id }">{{ m.items }} item{{ m.items === 1 ? '' : 's' }} use this model</a>
+            } @else {
+              <span>No item uses this model.</span>
+            }
+          }
+        </ng-container>
+      </header>
     } @else {
-      <h1>New product model</h1>
+      <header appPageHeader heading="New product model"></header>
     }
 
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      @if (original(); as m) {
-        <p>
-          @if (m.items > 0) {
-            <a routerLink="/" [queryParams]="{ product_model: m.id }">{{ m.items }} item{{ m.items === 1 ? '' : 's' }} use this model</a>
-          } @else {
-            No item uses this model.
-          }
-        </p>
-      }
-      <form class="edit" (submit)="save($event)" novalidate>
+      <form appForm (submit)="save($event)" novalidate>
         @if (failure(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
-        <div class="field">
-          <label for="p-manufacturer">Manufacturer</label>
-          <select id="p-manufacturer" #mf aria-required="true" (change)="manufacturer.set(mf.value)" [attr.aria-invalid]="!!errors()['manufacturer']"
-            [attr.aria-describedby]="errors()['manufacturer'] ? 'e-p-manufacturer' : null">
+        <p class="c-form__note">Fields marked * are required.</p>
+        <div appField label="Manufacturer" for="p-manufacturer" [required]="true" [error]="errors()['manufacturer']" errorId="e-p-manufacturer">
+          <select id="p-manufacturer" appControl #mf (change)="manufacturer.set(mf.value)">
             <option value="" disabled [selected]="!manufacturer()">Choose a manufacturer</option>
             @for (m of manufacturers(); track m.id) {
               <option [value]="m.id" [selected]="m.id === manufacturer()">{{ m.name }}</option>
             }
           </select>
-          @if (errors()['manufacturer']; as e) {
-            <p class="field-error" id="e-p-manufacturer">{{ e }}</p>
-          }
         </div>
-        <div class="field">
-          <label for="p-name">Name</label>
-          <input id="p-name" #nm aria-required="true" [value]="name()" (input)="name.set(nm.value)" [attr.aria-invalid]="!!errors()['name']"
-            [attr.aria-describedby]="errors()['name'] ? 'e-p-name' : null" />
-          @if (errors()['name']; as e) {
-            <p class="field-error" id="e-p-name">{{ e }}</p>
-          }
+        <div class="c-form__row">
+          <div appField label="Name" for="p-name" [required]="true" [error]="errors()['name']" errorId="e-p-name">
+            <input id="p-name" appControl #nm [value]="name()" (input)="name.set(nm.value)" />
+          </div>
+          <div appField label="Version" [optional]="true" for="p-version">
+            <input id="p-version" appControl #vs [value]="version()" (input)="version.set(vs.value)" />
+          </div>
         </div>
-        <div class="field">
-          <label for="p-version">Version <span class="muted">(optional)</span></label>
-          <input id="p-version" #vs [value]="version()" (input)="version.set(vs.value)" />
-        </div>
-        <div class="field">
-          @if (original(); as m) {
-            <span class="label">Kind</span>
-            <p class="value">{{ modelKindText(m.kind) }}</p>
-          } @else {
-            <label for="p-kind">Kind</label>
-            <select id="p-kind" #kd aria-describedby="h-p-kind" (change)="kind.set(kindOf(kd.value))">
+        @if (original(); as m) {
+          <div appField label="Kind" [value]="modelKindText(m.kind)"></div>
+        } @else {
+          <div appField label="Kind" for="p-kind" hint="It cannot change later." hintId="h-p-kind">
+            <select id="p-kind" appControl #kd (change)="kind.set(kindOf(kd.value))">
               @for (k of kinds; track k.code) {
                 <option [value]="k.code" [selected]="k.code === kind()">{{ k.label }}</option>
               }
             </select>
-            <p class="muted hint" id="h-p-kind">It cannot change later.</p>
-          }
-        </div>
-        @for (d of dates; track d.code) {
-          <div class="field">
-            <label [for]="'p-' + d.code">{{ d.label }} <span class="muted">(optional)</span></label>
-            <input type="date" [id]="'p-' + d.code" #dt [value]="dateValues()[d.code]" (input)="setDate(d.code, dt.value)"
-              [attr.aria-invalid]="!!errors()['dates']" [attr.aria-describedby]="errors()['dates'] ? 'e-p-dates' : null" />
           </div>
         }
-        @if (errors()['dates']; as e) {
-          <p class="field-error" id="e-p-dates">{{ e }}</p>
-        }
-        <div class="field">
-          <label for="p-notes">Notes <span class="muted">(optional)</span></label>
-          <textarea id="p-notes" #nt rows="3" [value]="notes()" (input)="notes.set(nt.value)"></textarea>
+        <fieldset class="c-form__section">
+          <legend>Dates</legend>
+          <div class="c-form__row">
+            @for (d of dates; track d.code) {
+              <div appField [label]="d.label" [optional]="true" [for]="'p-' + d.code">
+                <input type="date" [id]="'p-' + d.code" #dt [value]="dateValues()[d.code]" (input)="setDate(d.code, dt.value)"
+                  [attr.aria-invalid]="errors()['dates'] ? 'true' : null" [attr.aria-describedby]="errors()['dates'] ? 'e-p-dates' : null" />
+              </div>
+            }
+          </div>
+          @if (errors()['dates']; as e) {
+            <p appFieldError id="e-p-dates">{{ e }}</p>
+          }
+        </fieldset>
+        <div appField label="Notes" [optional]="true" for="p-notes">
+          <textarea id="p-notes" appControl #nt rows="3" [value]="notes()" (input)="notes.set(nt.value)"></textarea>
         </div>
 
-        <h2>About this change</h2>
-        <app-change-fields prefix="p" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <app-change-fields prefix="p" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
 
-        <div class="actions">
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="busy()">{{ id() ? 'Save' : 'Create' }}</button>
           <a routerLink="/product-models">Cancel</a>
           @if (original() && !confirmDelete()) {
@@ -118,7 +117,7 @@ type DateField = (typeof DATES)[number]['code'];
           <h2 id="del-title">Delete {{ modelText(m) }}?</h2>
           <p>A model that an item uses, or used, cannot be deleted.</p>
           @if (deleteError(); as message) {
-            <p class="message error" role="alert">{{ message }}</p>
+            <p appMessage kind="error" role="alert">{{ message }}</p>
           }
           <div class="actions">
             <button type="submit" class="danger" [disabled]="busy()">Delete</button>
@@ -127,7 +126,7 @@ type DateField = (typeof DATES)[number]['code'];
         </form>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -238,6 +237,8 @@ export class ProductModelForm {
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     const fields = {

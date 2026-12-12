@@ -4,6 +4,12 @@ import { CiClass, DuplicateReason, DuplicatesReport, IdentifierKind } from './ap
 import { ApiError, ApiService } from './api.service';
 import { errorText } from './format';
 import { IdentifierApi } from './identifier-api';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { OrgTag } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 const PAGE_SIZE = 100;
 
@@ -27,13 +33,17 @@ export function reasonText(reason: DuplicateReason, kinds: ReadonlyMap<string, s
  */
 @Component({
   selector: 'app-duplicates',
-  imports: [RouterLink],
+  imports: [RouterLink, Loading, Message, OrgTag, PageHeader, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
   template: `
-    <h1>Possible duplicates</h1>
-    <p class="muted">
-      Pairs of items that share an identifier, or items of the same class with the same or a very similar name.
-      Deleted items are not listed. To stop new duplicates, add a <a routerLink="/uniqueness-rules">uniqueness rule</a>.
-    </p>
+    <header appPageHeader heading="Possible duplicates">
+      <ng-container ngProjectAs="[pageMeta]">
+        <span>
+          Pairs of items that share an identifier, or items of the same class with the same or a very similar name.
+          Deleted items are not listed. To stop new duplicates, add a <a routerLink="/uniqueness-rules">uniqueness rule</a>.
+        </span>
+      </ng-container>
+    </header>
     <div class="filters">
       <label>
         Class
@@ -46,17 +56,20 @@ export function reasonText(reason: DuplicateReason, kinds: ReadonlyMap<string, s
       </label>
     </div>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (report(); as r) {
-      <p class="count" aria-live="polite">
-        @if (r.total === 0) {
-          No possible duplicates are found.
-        } @else {
-          Showing {{ r.offset + 1 }}–{{ r.offset + r.pairs.length }} of {{ r.total }} pairs
-        }
-      </p>
+      <div appTableToolbar [density]="r.pairs.length > 0">
+        <p class="c-table-toolbar__count" aria-live="polite">
+          @if (r.total === 0) {
+            No possible duplicates are found.
+          } @else {
+            Showing {{ r.offset + 1 }}–{{ r.offset + r.pairs.length }} of {{ r.total }} pairs
+          }
+        </p>
+      </div>
       @if (r.pairs.length > 0) {
-        <table id="duplicates">
+        <div appTableScroll label="Possible duplicates" [top]="r.offset">
+        <table appTable id="duplicates">
           <caption class="visually-hidden">Possible duplicates</caption>
           <thead>
             <tr>
@@ -70,23 +83,24 @@ export function reasonText(reason: DuplicateReason, kinds: ReadonlyMap<string, s
             @for (p of r.pairs; track p.a.id + p.b.id) {
               <tr>
                 <th scope="row">
-                  <a [routerLink]="['/cis', p.a.id]">{{ p.a.name }}</a>
-                  @if (p.a.organization_name) {
-                    <span class="muted"> · {{ p.a.organization_name }}</span>
+                  <a class="c-table__primary" [routerLink]="['/cis', p.a.id]">{{ p.a.name }}</a>
+                  @if (p.a.organization_name; as org) {
+                    {{ ' ' }}<span [appOrg]="org"></span>
                   }
                 </th>
                 <td>
                   <a [routerLink]="['/cis', p.b.id]">{{ p.b.name }}</a>
-                  @if (p.b.organization_name) {
-                    <span class="muted"> · {{ p.b.organization_name }}</span>
+                  @if (p.b.organization_name; as org) {
+                    {{ ' ' }}<span [appOrg]="org"></span>
                   }
                 </td>
-                <td>{{ reasonsText(p.reasons) }}</td>
+                <td class="is-wrap">{{ reasonsText(p.reasons) }}</td>
                 <td>{{ p.a.class === p.b.class ? p.a.class_label : p.a.class_label + ', ' + p.b.class_label }}</td>
               </tr>
             }
           </tbody>
         </table>
+        </div>
       }
       <nav class="paging" aria-label="Pages">
         @if (r.offset > 0) {
@@ -101,7 +115,7 @@ export function reasonText(reason: DuplicateReason, kinds: ReadonlyMap<string, s
         }
       </nav>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

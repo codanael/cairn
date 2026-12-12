@@ -8,54 +8,50 @@ import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { errorText } from './format';
 import { organizationOptions, partySaveError } from './party';
+import { Field, FieldControl } from './ui/field';
+import { Form, focusFirstError } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
 
 /** Create a team (`/teams/new`, `?organization=` preselects it) or edit one (`/teams/:id/edit`). */
 @Component({
   selector: 'app-team-form',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader],
+  host: { class: 'c-page--form' },
   template: `
     @if (id(); as teamId) {
-      <p><a [routerLink]="['/teams', teamId]">← Back to the team</a></p>
-      <h1>Edit {{ original()?.name ?? 'team' }}</h1>
+      <p class="c-back"><a [routerLink]="['/teams', teamId]">← Back to the team</a></p>
+      <header appPageHeader [heading]="'Edit ' + (original()?.name ?? 'team')"></header>
     } @else {
-      <p><a routerLink="/teams">← All teams</a></p>
-      <h1>New team</h1>
+      <p class="c-back"><a routerLink="/teams">← All teams</a></p>
+      <header appPageHeader heading="New team"></header>
     }
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      <form class="edit" (submit)="save($event)" novalidate>
+      <form appForm (submit)="save($event)" novalidate>
         @if (failure(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
-        <div class="field">
-          <label for="t-name">Name</label>
-          <input id="t-name" #nm aria-required="true" [value]="name()" (input)="name.set(nm.value)"
-            [attr.aria-invalid]="!!errors()['name']" [attr.aria-describedby]="errors()['name'] ? 'e-t-name' : null" />
-          @if (errors()['name']; as e) {
-            <p class="field-error" id="e-t-name">{{ e }}</p>
-          }
+        <p class="c-form__note">Fields marked * are required.</p>
+        <div appField label="Name" for="t-name" [required]="true" [error]="errors()['name']" errorId="e-t-name">
+          <input id="t-name" appControl #nm [value]="name()" (input)="name.set(nm.value)" />
         </div>
-        <div class="field">
-          <label for="t-org">Organization</label>
-          <select id="t-org" #og aria-required="true" (change)="orgChoice.set(og.value)"
-            [attr.aria-invalid]="!!errors()['organization']" [attr.aria-describedby]="errors()['organization'] ? 'e-t-org' : null">
+        <div appField label="Organization" for="t-org" [required]="true" [error]="errors()['organization']" errorId="e-t-org">
+          <select id="t-org" appControl #og (change)="orgChoice.set(og.value)">
             <option value="" [selected]="!orgChoice()">Choose an organization</option>
             @for (o of organizations(); track o.id) {
               <option [value]="o.id" [selected]="o.id === orgChoice()">{{ o.label }}</option>
             }
           </select>
-          @if (errors()['organization']; as e) {
-            <p class="field-error" id="e-t-org">{{ e }}</p>
-          }
         </div>
-        <div class="field">
-          <label for="t-external">Directory id <span class="muted">(optional)</span></label>
-          <input id="t-external" #ex [value]="externalId()" (input)="externalId.set(ex.value)" />
+        <div appField label="Directory id" [optional]="true" for="t-external">
+          <input id="t-external" appControl #ex [value]="externalId()" (input)="externalId.set(ex.value)" />
         </div>
-        <h2>About this change</h2>
-        <app-change-fields prefix="t" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-        <div class="actions">
+        <app-change-fields prefix="t" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">{{ id() ? 'Save' : 'Create' }}</button>
           @if (id(); as teamId) {
             <a [routerLink]="['/teams', teamId]">Cancel</a>
@@ -68,7 +64,7 @@ import { organizationOptions, partySaveError } from './party';
         }
       </form>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -149,6 +145,8 @@ export class TeamForm {
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     const externalId = this.externalId().trim() || null;

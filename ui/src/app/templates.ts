@@ -11,6 +11,14 @@ import { CRITICALITIES, Criticality, criticalityOf, errorText, modelText, words 
 import { OrganizationChoice, organizationChoices } from './party';
 import { Rights } from './rights';
 import { TemplatesApi, setValues, templateFor } from './templates-api';
+import { Field, FieldControl } from './ui/field';
+import { Form, focusFirstError } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Pill } from './ui/status';
+import { Table, TableScroll } from './ui/table';
 
 type ModelField = 'product_model' | 'os_model';
 
@@ -34,65 +42,72 @@ export function copiedAttributes(defs: AttributeDefinition[], attrs: Record<stri
 /** The page "Templates": the templates the user may use, to start a new item from, and to manage. */
 @Component({
   selector: 'app-templates',
-  imports: [RouterLink],
-  styles: `
-    .needs-fix { color: var(--error); }
-  `,
+  imports: [RouterLink, Loading, Message, PageHeader, Pill, Table, TableScroll],
+  host: { class: 'c-page--list' },
   template: `
-    <h1>Templates</h1>
-    @if (canWrite()) {
-      <p class="actions"><a routerLink="/templates/new">New template</a></p>
-    }
+    <header appPageHeader heading="Templates">
+      <ng-container ngProjectAs="[pageActions]">
+        @if (canWrite()) {
+          <a class="c-btn c-btn--primary" routerLink="/templates/new">New template</a>
+        }
+      </ng-container>
+    </header>
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (list(); as l) {
       @if (l.length === 0) {
-        <p>No templates yet. Open an item, then use "Save as template".</p>
+        <p class="c-empty__text">No templates yet. Open an item, then use "Save as template".</p>
       } @else {
-        <table>
-          <caption class="visually-hidden">
-            Templates
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Class</th>
-              <th scope="col">For</th>
-              <th scope="col">Changed by</th>
-              <th scope="col"><span class="visually-hidden">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (t of l; track t.code) {
+        <div appTableScroll label="Templates">
+          <table appTable>
+            <caption class="visually-hidden">
+              Templates
+            </caption>
+            <thead>
               <tr>
-                <th scope="row">
-                  {{ t.name }}
-                  @if (t.needs_fix) {
-                    <span class="needs-fix">Needs a fix: {{ t.problem }}</span>
-                  }
-                  @if (t.description) {
-                    <br /><span class="muted">{{ t.description }}</span>
-                  }
-                </th>
-                <td>{{ t.class_label }}</td>
-                <td>{{ templateFor(t) }}</td>
-                <td>{{ t.updated_by }}</td>
-                <td class="actions">
-                  @if (rights.can('create', t.class)) {
-                    <a routerLink="/cis/new" [queryParams]="{ template: t.code }" [attr.aria-label]="'New item from ' + t.name">New item</a>
-                  }
-                  @if (t.may_change) {
-                    <a [routerLink]="['/templates', t.code, 'edit']" [attr.aria-label]="'Edit ' + t.name">Edit</a>
-                  }
-                </td>
+                <th scope="col">Name</th>
+                <th scope="col">Class</th>
+                <th scope="col">For</th>
+                <th scope="col">Changed by</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (t of l; track t.code) {
+                <tr>
+                  <th scope="row" class="is-wrap">
+                    <span class="c-table__primary">{{ t.name }}</span>
+                    @if (t.needs_fix) {
+                      {{ ' ' }}<span appPill>Needs a fix: {{ t.problem }}</span>
+                    }
+                    @if (t.description) {
+                      <br /><span class="muted">{{ t.description }}</span>
+                    }
+                  </th>
+                  <td>{{ t.class_label }}</td>
+                  <td>{{ templateFor(t) }}</td>
+                  <td>{{ t.updated_by }}</td>
+                  <td class="c-tpl-actions">
+                    @if (rights.can('create', t.class)) {
+                      <a routerLink="/cis/new" [queryParams]="{ template: t.code }" [attr.aria-label]="'New item from ' + t.name">New item</a>
+                    }
+                    @if (t.may_change) {
+                      <a [routerLink]="['/templates', t.code, 'edit']" [attr.aria-label]="'Edit ' + t.name">Edit</a>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
+  `,
+  styles: `
+    .c-tpl-actions a + a { margin-left: var(--space-4); }
+    @media print { .c-tpl-actions { display: none; } }
   `,
 })
 export class Templates {
@@ -118,164 +133,143 @@ export class Templates {
  */
 @Component({
   selector: 'app-template-form',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader],
+  host: { class: 'c-page--form' },
   template: `
-    <p><a routerLink="/templates">← All templates</a></p>
-    <h1>{{ code() ? 'Edit ' + (original()?.name ?? 'template') : 'New template' }}</h1>
+    <p class="c-back"><a routerLink="/templates">← All templates</a></p>
+    <header appPageHeader [heading]="code() ? 'Edit ' + (original()?.name ?? 'template') : 'New template'"></header>
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      <form class="edit" (submit)="save($event)" novalidate>
+      <form appForm (submit)="save($event)" novalidate>
         @if (failure(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
         @if (original()?.needs_fix) {
-          <p class="message error" role="alert">This template needs a fix: {{ original()?.problem }}.</p>
+          <p appMessage kind="error" role="alert">This template needs a fix: {{ original()?.problem }}.</p>
         }
         @if (sourceName(); as n) {
-          <p class="message" role="status">
+          <p appMessage role="status">
             The values come from {{ n }}. Names, addresses, texts, dates and references to other items are left empty: add only
             what every new item should share.
           </p>
         }
-        <div class="field">
-          <label for="t-name">Name</label>
-          <input id="t-name" #nm aria-required="true" [value]="name()" (input)="name.set(nm.value)"
-            [attr.aria-invalid]="!!errors()['name']" [attr.aria-describedby]="errors()['name'] ? 'e-name' : null" />
-          @if (errors()['name']; as e) {
-            <p class="field-error" id="e-name">{{ e }}</p>
-          }
-        </div>
-        <div class="field">
-          <label for="t-description">Description <span class="muted">(optional)</span></label>
-          <textarea id="t-description" #ds rows="2" [value]="description()" (input)="description.set(ds.value)"></textarea>
-        </div>
-        <div class="field">
+        <p class="c-form__note">Fields marked * are required.</p>
+        <div class="c-form__section">
+          <div appField label="Name" for="t-name" [required]="true" [error]="errors()['name']" errorId="e-name">
+            <input id="t-name" appControl #nm [value]="name()" (input)="name.set(nm.value)" />
+          </div>
+          <div appField label="Description" [optional]="true" for="t-description">
+            <textarea id="t-description" appControl #ds rows="2" [value]="description()" (input)="description.set(ds.value)"></textarea>
+          </div>
           @if (code()) {
-            <span class="label">Class</span>
-            <p class="value">{{ original()?.class_label }}</p>
+            <div appField label="Class" [value]="original()?.class_label ?? ''"></div>
           } @else {
-            <label for="t-class">Class</label>
-            <select id="t-class" #cls aria-required="true" (change)="chooseClass(cls.value)"
-              [attr.aria-invalid]="!!errors()['class']" [attr.aria-describedby]="errors()['class'] ? 'e-class' : null">
-              <option value="" [selected]="!classCode()">Choose a class</option>
-              @for (c of classChoices(); track c.code) {
-                <option [value]="c.code" [selected]="c.code === classCode()">{{ c.label }}</option>
+            <div appField label="Class" for="t-class" [required]="true" [error]="errors()['class']" errorId="e-class">
+              <select id="t-class" appControl #cls (change)="chooseClass(cls.value)">
+                <option value="" [selected]="!classCode()">Choose a class</option>
+                @for (c of classChoices(); track c.code) {
+                  <option [value]="c.code" [selected]="c.code === classCode()">{{ c.label }}</option>
+                }
+              </select>
+            </div>
+          }
+          <div appField label="For" for="t-organization" [required]="!rights.isAdmin()" [error]="errors()['organization']" errorId="e-organization">
+            <select id="t-organization" appControl #og (change)="organization.set(og.value)">
+              @if (rights.isAdmin()) {
+                <option value="" [selected]="!organization()">Every organization</option>
+              } @else {
+                <option value="" disabled [selected]="!organization()">Choose an organization</option>
               }
-            </select>
-            @if (errors()['class']; as e) {
-              <p class="field-error" id="e-class">{{ e }}</p>
-            }
-          }
-        </div>
-        <div class="field">
-          <label for="t-organization">For</label>
-          <select id="t-organization" #og (change)="organization.set(og.value)"
-            [attr.aria-invalid]="!!errors()['organization']" [attr.aria-describedby]="errors()['organization'] ? 'e-organization' : null">
-            @if (rights.isAdmin()) {
-              <option value="" [selected]="!organization()">Every organization</option>
-            } @else {
-              <option value="" disabled [selected]="!organization()">Choose an organization</option>
-            }
-            @for (o of orgChoices(); track o.id) {
-              <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
-            }
-          </select>
-          @if (errors()['organization']; as e) {
-            <p class="field-error" id="e-organization">{{ e }}</p>
-          }
-        </div>
-
-        <h2>Values of a new item</h2>
-        <div class="field">
-          <label for="t-lifecycle">Lifecycle <span class="muted">(optional)</span></label>
-          <select id="t-lifecycle" #lc (change)="lifecycle.set(lc.value)">
-            <option value="" [selected]="!lifecycle()">Not set</option>
-            @for (s of states(); track s.code) {
-              <option [value]="s.code" [selected]="s.code === lifecycle()">{{ s.label }}</option>
-            }
-          </select>
-        </div>
-        <div class="field">
-          <label for="t-criticality">Business criticality <span class="muted">(optional)</span></label>
-          <select id="t-criticality" #cr (change)="criticality.set(criticalityOf(cr.value))">
-            <option value="" [selected]="!criticality()">Not set</option>
-            @for (c of criticalities; track c) {
-              <option [value]="c" [selected]="c === criticality()">{{ words(c) }}</option>
-            }
-          </select>
-        </div>
-        @for (f of modelFields(); track f.field) {
-          <div class="field">
-            <label [for]="'t-' + f.field">{{ f.label }} <span class="muted">(optional)</span></label>
-            <select [id]="'t-' + f.field" #pm (change)="setModel(f.field, pm.value)">
-              <option value="" [selected]="!f.value">Not set</option>
-              @for (m of f.choices; track m.id) {
-                <option [value]="m.id" [selected]="m.id === f.value">{{ m.label }}</option>
+              @for (o of orgChoices(); track o.id) {
+                <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
               }
             </select>
           </div>
-        }
-        @if (classCode()) {
-          <h2>Attributes</h2>
-          @if (defs().length === 0) {
-            <p class="muted">This class has no attributes.</p>
-          }
-          @for (d of defs(); track d.code) {
-            <div class="field">
-              <label [for]="'a-' + d.code">{{ d.label }} <span class="muted">(optional)</span></label>
-              @switch (control(d)) {
-                @case ('select') {
-                  <select [id]="'a-' + d.code" #sel (change)="setText(d.code, sel.value)" [attr.aria-invalid]="!!errors()[d.code]"
-                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null">
-                    <option value="" [selected]="!texts()[d.code]">Not set</option>
-                    @for (c of choices(d, texts()[d.code] ?? ''); track c.value) {
-                      <option [value]="c.value" [selected]="c.value === texts()[d.code]">{{ c.label }}</option>
-                    }
-                  </select>
-                }
-                @case ('textarea') {
-                  <textarea [id]="'a-' + d.code" #ta rows="3" [value]="texts()[d.code] ?? ''" (input)="setText(d.code, ta.value)"
-                    [attr.aria-invalid]="!!errors()[d.code]" [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null"></textarea>
-                }
-                @case ('date') {
-                  <input type="date" [id]="'a-' + d.code" #dt [value]="texts()[d.code] ?? ''" (input)="setText(d.code, dt.value)"
-                    [attr.aria-invalid]="!!errors()[d.code]" [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null" />
-                }
-                @default {
-                  <input [id]="'a-' + d.code" #tx [attr.type]="inputType(d)" [value]="texts()[d.code] ?? ''" [attr.placeholder]="example(d) || null"
-                    (input)="setText(d.code, tx.value)" [attr.aria-invalid]="!!errors()[d.code]"
-                    [attr.aria-describedby]="errors()[d.code] ? 'e-' + d.code : null" />
-                }
+        </div>
+
+        <div class="c-form__section">
+          <h2>Values of a new item</h2>
+          <div appField label="Lifecycle" [optional]="true" for="t-lifecycle">
+            <select id="t-lifecycle" appControl #lc (change)="lifecycle.set(lc.value)">
+              <option value="" [selected]="!lifecycle()">Not set</option>
+              @for (s of states(); track s.code) {
+                <option [value]="s.code" [selected]="s.code === lifecycle()">{{ s.label }}</option>
               }
-              @if (errors()[d.code]; as e) {
-                <p class="field-error" [id]="'e-' + d.code">{{ e }}</p>
+            </select>
+          </div>
+          <div appField label="Business criticality" [optional]="true" for="t-criticality">
+            <select id="t-criticality" appControl #cr (change)="criticality.set(criticalityOf(cr.value))">
+              <option value="" [selected]="!criticality()">Not set</option>
+              @for (c of criticalities; track c) {
+                <option [value]="c" [selected]="c === criticality()">{{ words(c) }}</option>
               }
+            </select>
+          </div>
+          @for (f of modelFields(); track f.field) {
+            <div appField [label]="f.label" [optional]="true" [for]="'t-' + f.field">
+              <select [id]="'t-' + f.field" appControl #pm (change)="setModel(f.field, pm.value)">
+                <option value="" [selected]="!f.value">Not set</option>
+                @for (m of f.choices; track m.id) {
+                  <option [value]="m.id" [selected]="m.id === f.value">{{ m.label }}</option>
+                }
+              </select>
             </div>
           }
+        </div>
+        @if (classCode()) {
+          <div class="c-form__section">
+            <h2>Attributes</h2>
+            @if (defs().length === 0) {
+              <p class="muted">This class has no attributes.</p>
+            }
+            @for (d of defs(); track d.code) {
+              <div appField [label]="d.label" [optional]="true" [for]="'a-' + d.code" [error]="errors()[d.code]" [errorId]="'e-' + d.code">
+                @switch (control(d)) {
+                  @case ('select') {
+                    <select [id]="'a-' + d.code" appControl #sel (change)="setText(d.code, sel.value)">
+                      <option value="" [selected]="!texts()[d.code]">Not set</option>
+                      @for (c of choices(d, texts()[d.code] ?? ''); track c.value) {
+                        <option [value]="c.value" [selected]="c.value === texts()[d.code]">{{ c.label }}</option>
+                      }
+                    </select>
+                  }
+                  @case ('textarea') {
+                    <textarea [id]="'a-' + d.code" appControl #ta rows="3" [value]="texts()[d.code] ?? ''" (input)="setText(d.code, ta.value)"></textarea>
+                  }
+                  @case ('date') {
+                    <input type="date" [id]="'a-' + d.code" appControl #dt [value]="texts()[d.code] ?? ''" (input)="setText(d.code, dt.value)" />
+                  }
+                  @default {
+                    <input [id]="'a-' + d.code" appControl #tx [attr.type]="inputType(d)" [value]="texts()[d.code] ?? ''" [attr.placeholder]="example(d) || null"
+                      (input)="setText(d.code, tx.value)" />
+                  }
+                }
+              </div>
+            }
+          </div>
         }
 
-        <h2>About this change</h2>
-        <app-change-fields prefix="t" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-        <div class="actions">
+        <app-change-fields prefix="t" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">{{ code() ? 'Save' : 'Save the template' }}</button>
           <a routerLink="/templates">Cancel</a>
           @if (code() && original()?.may_change) {
             @if (!confirmDelete()) {
-              <button type="button" (click)="confirmDelete.set(true)">Delete</button>
+              <button type="button" class="danger" (click)="confirmDelete.set(true)">Delete</button>
             }
           }
         </div>
         @if (confirmDelete()) {
-          <p role="alert">
+          <p appMessage kind="warning" role="alert">
             Delete the template "{{ original()?.name }}"? Items made from it do not change.
-            <button type="button" (click)="remove()" [disabled]="saving()">Delete the template</button>
+            <button type="button" class="danger" (click)="remove()" [disabled]="saving()">Delete the template</button>
             <button type="button" (click)="confirmDelete.set(false)">Keep it</button>
           </p>
         }
       </form>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -489,6 +483,8 @@ export class TemplateForm {
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     const change = { actor: this.author(), reason: this.reason(), ticket: this.ticket() };

@@ -7,8 +7,14 @@ import { Auth } from './auth';
 import { Author } from './author';
 import { catalogSaveError, mayChangeCatalog } from './catalog';
 import { ChangeFields } from './change-fields';
-import { EOL_STATUSES, MODEL_KINDS, classOptions, eolStatusOf, eolStatusText, eolText, errorText, modelKindText } from './format';
+import { EOL_STATUSES, MODEL_KINDS, classOptions, eolStatusOf, eolStatusText, errorText, modelKindText } from './format';
 import { Rights } from './rights';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Eos } from './ui/status';
+import { Table, TableScroll } from './ui/table';
+import { TableToolbar } from './ui/table-toolbar';
 
 type Editing = { kind: 'none' } | { kind: 'manufacturer' } | { kind: 'delete-manufacturer'; item: Manufacturer } | { kind: 'rule' } | { kind: 'delete-rule'; item: ModelRule };
 
@@ -23,17 +29,19 @@ const FIELDS = [
  */
 @Component({
   selector: 'app-product-models',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Eos, Loading, Message, PageHeader, Table, TableScroll, TableToolbar],
+  host: { class: 'c-page--list' },
   template: `
-    <h1>Product models</h1>
-    <p class="actions">
-      @if (writer()) {
-        <a routerLink="/product-models/new">New product model</a>
-      }
-      <a routerLink="/end-of-support">Items past or near the end of support</a>
-    </p>
+    <header appPageHeader heading="Product models">
+      <ng-container ngProjectAs="[pageActions]">
+        <a routerLink="/end-of-support">Items past or near the end of support</a>
+        @if (writer()) {
+          <a class="c-btn c-btn--primary" routerLink="/product-models/new">New product model</a>
+        }
+      </ng-container>
+    </header>
     @if (done(); as message) {
-      <p class="message" role="status">{{ message }}</p>
+      <p appMessage kind="success" role="status">{{ message }}</p>
     }
     <div class="filters" role="search">
       <label>
@@ -70,17 +78,20 @@ const FIELDS = [
     </div>
 
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (models(); as all) {
-      <p class="count" aria-live="polite">
-        @if (all.length === 0) {
-          No product models match.
-        } @else {
-          {{ all.length }} product model{{ all.length === 1 ? '' : 's' }}
-        }
-      </p>
+      <div appTableToolbar [density]="all.length > 0">
+        <p class="c-table-toolbar__count" aria-live="polite">
+          @if (all.length === 0) {
+            No product models match.
+          } @else {
+            {{ all.length }} product model{{ all.length === 1 ? '' : 's' }}
+          }
+        </p>
+      </div>
       @if (all.length > 0) {
-        <table>
+        <div appTableScroll label="Product models">
+        <table appTable>
           <caption class="visually-hidden">Product models</caption>
           <thead>
             <tr>
@@ -89,7 +100,7 @@ const FIELDS = [
               <th scope="col">Kind</th>
               <th scope="col">End of sale</th>
               <th scope="col">End of support</th>
-              <th scope="col">Items</th>
+              <th scope="col" class="is-num">Items</th>
             </tr>
           </thead>
           <tbody>
@@ -97,7 +108,7 @@ const FIELDS = [
               <tr>
                 <th scope="row">
                   @if (writer()) {
-                    <a [routerLink]="['/product-models', m.id, 'edit']">{{ m.name }}{{ m.version ? ' ' + m.version : '' }}</a>
+                    <a class="c-table__primary" [routerLink]="['/product-models', m.id, 'edit']">{{ m.name }}{{ m.version ? ' ' + m.version : '' }}</a>
                   } @else {
                     {{ m.name }}{{ m.version ? ' ' + m.version : '' }}
                   }
@@ -105,8 +116,8 @@ const FIELDS = [
                 <td>{{ m.manufacturer.name }}</td>
                 <td>{{ modelKindText(m.kind) }}</td>
                 <td>{{ m.end_of_sale ?? '—' }}</td>
-                <td [class.eol-ended]="m.eol_status === 'ended'">{{ eolText(m.eol_status, m.end_of_support) }}</td>
-                <td>
+                <td [class.eol-ended]="m.eol_status === 'ended'"><span [appEos]="m.eol_status" [date]="m.end_of_support"></span></td>
+                <td class="is-num">
                   @if (m.items > 0) {
                     <a routerLink="/" [queryParams]="{ product_model: m.id }">{{ m.items }} item{{ m.items === 1 ? '' : 's' }}</a>
                   } @else {
@@ -117,21 +128,23 @@ const FIELDS = [
             }
           </tbody>
         </table>
+        </div>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
 
     <h2>Manufacturers</h2>
     @if (manufacturers().length === 0) {
       <p class="muted">There are no manufacturers.</p>
     } @else {
-      <table>
+      <div appTableScroll label="Manufacturers">
+      <table appTable>
         <caption class="visually-hidden">Manufacturers</caption>
         <thead>
           <tr>
             <th scope="col">Name</th>
-            <th scope="col">Product models</th>
+            <th scope="col" class="is-num">Product models</th>
             @if (writer()) {
               <th scope="col"><span class="visually-hidden">Actions</span></th>
             }
@@ -141,7 +154,7 @@ const FIELDS = [
           @for (m of manufacturers(); track m.id) {
             <tr>
               <th scope="row">{{ m.name }}</th>
-              <td>{{ m.models }}</td>
+              <td class="is-num">{{ m.models }}</td>
               @if (writer()) {
                 <td>
                   @if (m.models === 0 && editing().kind === 'none') {
@@ -155,13 +168,14 @@ const FIELDS = [
           }
         </tbody>
       </table>
+      </div>
     }
     @if (writer()) {
       @switch (editing().kind) {
         @case ('manufacturer') {
           <form class="edit confirm" (submit)="addManufacturer($event)" novalidate aria-label="Add a manufacturer">
             @if (failure(); as message) {
-              <p class="message error" role="alert">{{ message }}</p>
+              <p appMessage kind="error" role="alert">{{ message }}</p>
             }
             <div class="field">
               <label for="m-name">Name</label>
@@ -178,7 +192,7 @@ const FIELDS = [
           <form class="edit confirm" (submit)="deleteManufacturer($event)" novalidate aria-label="Delete a manufacturer">
             <p>Delete the manufacturer {{ editedManufacturer()?.name }}?</p>
             @if (failure(); as message) {
-              <p class="message error" role="alert">{{ message }}</p>
+              <p appMessage kind="error" role="alert">{{ message }}</p>
             }
             <app-change-fields prefix="dm" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
             <div class="actions">
@@ -200,7 +214,8 @@ const FIELDS = [
     @if (rules().length === 0) {
       <p class="muted">There are no rules: no item may have a model.</p>
     } @else {
-      <table>
+      <div appTableScroll label="Rules of product models">
+      <table appTable>
         <caption class="visually-hidden">Rules of product models</caption>
         <thead>
           <tr>
@@ -231,13 +246,14 @@ const FIELDS = [
           }
         </tbody>
       </table>
+      </div>
     }
     @if (rights.isAdmin()) {
       @switch (editing().kind) {
         @case ('rule') {
           <form class="edit confirm" (submit)="addRule($event)" novalidate aria-label="Add a rule">
             @if (failure(); as message) {
-              <p class="message error" role="alert">{{ message }}</p>
+              <p appMessage kind="error" role="alert">{{ message }}</p>
             }
             <div class="field">
               <label for="r-class">Class</label>
@@ -275,7 +291,7 @@ const FIELDS = [
           <form class="edit confirm" (submit)="deleteRule($event)" novalidate aria-label="Delete a rule">
             <p>Delete this rule? Items that need it must change first.</p>
             @if (failure(); as message) {
-              <p class="message error" role="alert">{{ message }}</p>
+              <p appMessage kind="error" role="alert">{{ message }}</p>
             }
             <app-change-fields prefix="dr" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
             <div class="actions">
@@ -326,7 +342,6 @@ export class ProductModels {
   protected readonly fields = FIELDS;
   protected readonly eolStatuses = EOL_STATUSES;
   protected readonly eolStatusText = eolStatusText;
-  protected readonly eolText = eolText;
   protected readonly modelKindText = modelKindText;
   private latest = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;

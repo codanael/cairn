@@ -8,6 +8,12 @@ import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { errorText } from './format';
 import { organizationOptions, partySaveError } from './party';
+import { Field, FieldControl } from './ui/field';
+import { Form, focusFirstError } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
 
 /** The organization and every organization under it, in a depth-first list: they cannot become its parent. */
 export function subtree(nodes: OrganizationNode[], id: string): Set<string> {
@@ -26,53 +32,40 @@ export function subtree(nodes: OrganizationNode[], id: string): Set<string> {
 /** Create an organization (`/organizations/new`, `?parent=` preselects the parent) or edit one. */
 @Component({
   selector: 'app-organization-form',
-  imports: [RouterLink, ChangeFields],
+  imports: [RouterLink, ChangeFields, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader],
+  host: { class: 'c-page--form' },
   template: `
     @if (id(); as orgId) {
-      <p><a [routerLink]="['/organizations', orgId]">← Back to the organization</a></p>
-      <h1>Edit {{ original()?.name ?? 'organization' }}</h1>
+      <p class="c-back"><a [routerLink]="['/organizations', orgId]">← Back to the organization</a></p>
+      <header appPageHeader [heading]="'Edit ' + (original()?.name ?? 'organization')"></header>
     } @else {
-      <p><a routerLink="/organizations">← All organizations</a></p>
-      <h1>New organization</h1>
+      <p class="c-back"><a routerLink="/organizations">← All organizations</a></p>
+      <header appPageHeader heading="New organization"></header>
     }
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      <form class="edit" (submit)="save($event)" novalidate>
+      <form appForm (submit)="save($event)" novalidate>
         @if (failure(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
-        <div class="field">
-          <label for="o-name">Name</label>
-          <input
-            id="o-name"
-            #nm
-            aria-required="true"
-            [value]="name()"
-            (input)="name.set(nm.value)"
-            [attr.aria-invalid]="!!nameError()"
-            [attr.aria-describedby]="nameError() ? 'e-o-name' : null"
-          />
-          @if (nameError(); as e) {
-            <p class="field-error" id="e-o-name">{{ e }}</p>
-          }
+        <p class="c-form__note">Fields marked * are required.</p>
+        <div appField label="Name" for="o-name" [required]="true" [error]="nameError()" errorId="e-o-name">
+          <input id="o-name" appControl #nm [value]="name()" (input)="name.set(nm.value)" />
         </div>
-        <div class="field">
-          <label for="o-parent">Belongs to</label>
-          <select id="o-parent" #pr (change)="parentChoice.set(pr.value)">
+        <div appField label="Belongs to" for="o-parent">
+          <select id="o-parent" appControl #pr (change)="parentChoice.set(pr.value)">
             <option value="" [selected]="!parentChoice()">Nothing (top level)</option>
             @for (o of parents(); track o.id) {
               <option [value]="o.id" [selected]="o.id === parentChoice()">{{ o.label }}</option>
             }
           </select>
         </div>
-        <div class="field">
-          <label for="o-external">Directory id <span class="muted">(optional)</span></label>
-          <input id="o-external" #ex [value]="externalId()" (input)="externalId.set(ex.value)" />
+        <div appField label="Directory id" [optional]="true" for="o-external">
+          <input id="o-external" appControl #ex [value]="externalId()" (input)="externalId.set(ex.value)" />
         </div>
-        <h2>About this change</h2>
-        <app-change-fields prefix="o" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-        <div class="actions">
+        <app-change-fields prefix="o" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">{{ id() ? 'Save' : 'Create' }}</button>
           @if (id(); as orgId) {
             <a [routerLink]="['/organizations', orgId]">Cancel</a>
@@ -85,7 +78,7 @@ export function subtree(nodes: OrganizationNode[], id: string): Set<string> {
         }
       </form>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -161,6 +154,8 @@ export class OrganizationForm {
     this.nameError.set(name ? null : 'Name is required.');
     if (!name) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     const parent = this.parentChoice() || null;

@@ -5,6 +5,10 @@ import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { errorText } from './format';
 import { TreeRow, initiallyExpanded, mayChangeParties, visibleRows } from './party';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
+import { Tree, TreeToggle } from './ui/tree';
 
 /**
  * The organizations as a tree (WAI-ARIA tree view): arrow keys move and open or close a branch, Home and End go to
@@ -12,12 +16,16 @@ import { TreeRow, initiallyExpanded, mayChangeParties, visibleRows } from './par
  */
 @Component({
   selector: 'app-organizations',
-  imports: [RouterLink],
+  imports: [RouterLink, Loading, Message, PageHeader, Tree, TreeToggle],
+  host: { class: 'c-page--list' },
   template: `
-    <h1>Organizations</h1>
-    @if (canWrite()) {
-      <p class="actions"><a routerLink="/organizations/new">New organization</a></p>
-    }
+    <header appPageHeader heading="Organizations">
+      <ng-container ngProjectAs="[pageActions]">
+        @if (canWrite()) {
+          <a class="c-btn c-btn--primary" routerLink="/organizations/new">New organization</a>
+        }
+      </ng-container>
+    </header>
     <div class="filters">
       <label class="check">
         <input type="checkbox" #inactive [checked]="showInactive()" (change)="setInactive(inactive.checked)" />
@@ -26,16 +34,16 @@ import { TreeRow, initiallyExpanded, mayChangeParties, visibleRows } from './par
     </div>
 
     @if (error(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (nodes(); as all) {
       @if (all.length === 0) {
-        <p class="muted">No organizations are recorded.</p>
+        <p class="c-empty__text">No organizations are recorded.</p>
       } @else {
-        <div class="actions">
+        <div class="c-tree__tools">
           <button type="button" (click)="expandAll()">Expand all</button>
           <button type="button" (click)="collapseAll()">Collapse all</button>
         </div>
-        <ul class="tree" role="tree" aria-label="Organizations">
+        <ul appTree role="tree" aria-label="Organizations">
           @for (r of rows(); track r.node.id) {
             <li
               role="treeitem"
@@ -47,25 +55,22 @@ import { TreeRow, initiallyExpanded, mayChangeParties, visibleRows } from './par
               [attr.aria-selected]="r.node.id === current()"
               [attr.tabindex]="r.node.id === current() ? 0 : -1"
               (keydown)="onKey($event, r)"
-              [style.padding-left.rem]="(r.level - 1) * 1.5"
               (focus)="focused.set(r.node.id)"
             >
-              @if (r.hasChildren) {
-                <span class="twisty" aria-hidden="true" (click)="toggle(r)">{{ r.expanded ? '▾' : '▸' }}</span>
-              } @else {
-                <span class="twisty" aria-hidden="true"></span>
-              }
-              <a [routerLink]="['/organizations', r.node.id]" tabindex="-1">{{ r.node.name }}</a>
-              @if (!r.node.active) {
-                <span class="muted"> (inactive)</span>
-              }
-              <span class="muted"> · {{ counts(r.node) }}</span>
+              <div class="c-tree__row" [style.--level]="r.level - 1">
+                <span aria-hidden="true" [appTreeToggle]="r.hasChildren" [open]="r.expanded" (click)="r.hasChildren && toggle(r)"></span>
+                <a [routerLink]="['/organizations', r.node.id]" tabindex="-1">{{ r.node.name }}</a>
+                @if (!r.node.active) {
+                  <span class="c-tree__meta"> (inactive)</span>
+                }
+                <span class="c-tree__meta"> · {{ counts(r.node) }}</span>
+              </div>
             </li>
           }
         </ul>
       }
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })

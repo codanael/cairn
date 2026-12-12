@@ -9,6 +9,12 @@ import { ChangeFields } from './change-fields';
 import { errorText } from './format';
 import { organizationOptions, partySaveError } from './party';
 import { PersonPicker } from './person-picker';
+import { Field, FieldControl } from './ui/field';
+import { Form, focusFirstError } from './ui/form';
+import { FormActions } from './ui/form-actions';
+import { Loading } from './ui/loading';
+import { Message } from './ui/message';
+import { PageHeader } from './ui/page-header';
 
 const EMAIL = /^[^@\s]+@[^@\s]+$/;
 
@@ -17,48 +23,39 @@ type Text = 'name' | 'email' | 'username' | 'keycloak_subject' | 'external_id';
 /** Create a person (`/people/new`, `?organization=` preselects it) or edit one (`/people/:id/edit`). */
 @Component({
   selector: 'app-person-form',
-  imports: [RouterLink, ChangeFields, PersonPicker],
+  imports: [RouterLink, ChangeFields, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, PersonPicker],
+  host: { class: 'c-page--form' },
   template: `
     @if (id(); as personId) {
-      <p><a [routerLink]="['/people', personId]">← Back to the person</a></p>
-      <h1>Edit {{ original()?.name ?? 'person' }}</h1>
+      <p class="c-back"><a [routerLink]="['/people', personId]">← Back to the person</a></p>
+      <header appPageHeader [heading]="'Edit ' + (original()?.name ?? 'person')"></header>
     } @else {
-      <p><a routerLink="/people">← All people</a></p>
-      <h1>New person</h1>
+      <p class="c-back"><a routerLink="/people">← All people</a></p>
+      <header appPageHeader heading="New person"></header>
     }
     @if (loadError(); as message) {
-      <p class="message error" role="alert">{{ message }}</p>
+      <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
-      <form class="edit" (submit)="save($event)" novalidate>
+      <form appForm (submit)="save($event)" novalidate>
         @if (failure(); as message) {
-          <p class="message error" role="alert">{{ message }}</p>
+          <p appMessage kind="error" role="alert">{{ message }}</p>
         }
+        <p class="c-form__note">Fields marked * are required.</p>
         @for (f of fields; track f.key) {
-          <div class="field">
-            <label [for]="'p-' + f.key">
-              {{ f.label }}
-              @if (f.key !== 'name') {
-                <span class="muted">(optional)</span>
-              }
-            </label>
+          <div appField [label]="f.label" [for]="'p-' + f.key" [required]="f.key === 'name'" [optional]="f.key !== 'name'"
+            [error]="errors()[f.key]" [errorId]="'e-p-' + f.key">
             <input
               [id]="'p-' + f.key"
+              appControl
               #inp
               [attr.type]="f.key === 'email' ? 'email' : null"
-              [attr.aria-required]="f.key === 'name' || null"
               [value]="texts()[f.key]"
               (input)="setText(f.key, inp.value)"
-              [attr.aria-invalid]="!!errors()[f.key]"
-              [attr.aria-describedby]="errors()[f.key] ? 'e-p-' + f.key : null"
             />
-            @if (errors()[f.key]; as e) {
-              <p class="field-error" [id]="'e-p-' + f.key">{{ e }}</p>
-            }
           </div>
         }
-        <div class="field">
-          <label for="p-org">Organization <span class="muted">(optional)</span></label>
-          <select id="p-org" #og (change)="orgChoice.set(og.value)">
+        <div appField label="Organization" [optional]="true" for="p-org">
+          <select id="p-org" appControl #og (change)="orgChoice.set(og.value)">
             <option value="" [selected]="!orgChoice()">None</option>
             @for (o of organizations(); track o.id) {
               <option [value]="o.id" [selected]="o.id === orgChoice()">{{ o.label }}</option>
@@ -73,9 +70,8 @@ type Text = 'name' | 'email' | 'username' | 'keycloak_subject' | 'external_id';
           [exclude]="id() ? [id()!] : []"
           [(value)]="manager"
         />
-        <h2>About this change</h2>
-        <app-change-fields prefix="p" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-        <div class="actions">
+        <app-change-fields prefix="p" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+        <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">{{ id() ? 'Save' : 'Create' }}</button>
           @if (id(); as personId) {
             <a [routerLink]="['/people', personId]">Cancel</a>
@@ -88,7 +84,7 @@ type Text = 'name' | 'email' | 'username' | 'keycloak_subject' | 'external_id';
         }
       </form>
     } @else {
-      <p class="message" role="status">Loading…</p>
+      <p appLoading>Loading…</p>
     }
   `,
 })
@@ -188,6 +184,8 @@ export class PersonForm {
     this.errors.set(errors);
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
+      const form = event.target as HTMLElement;
+      setTimeout(() => focusFirstError(form)); // once the errors are on the page
       return;
     }
     const body = {
