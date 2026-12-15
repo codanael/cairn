@@ -5,9 +5,9 @@
 # Every base is a Red Hat hardened image (ADR 0005), pulled through the internal
 # mirror of that registry. Tool versions come from ci/requirements.txt,
 # exported from uv.lock.
-FROM registry.access.redhat.com/hi/postgresql:18@sha256:82b9a369f748c0658d12ff565fd2480bebf7c00b259282c91e93cc13935e3158 AS pg
+FROM registry.access.redhat.com/hi/postgresql:18@sha256:2b210f571470c29debb243049f656841861db4df21377bf8c9150ab0f4a364d5 AS pg
 
-FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:ea72ededc5b1ea07a55509a6fc9d1cc047cb5f5cef5f999149cca5a02e1560d1 AS node
+FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:13ef6dfead387cadc243d38625553737563d70c5bcd2afc11774db96cd7ab44d AS node
 # The binary is named after the major (/usr/bin/node-24) and libnode after its ABI: copy them under fixed names,
 # so a new Node.js major needs no change below.
 USER 0
@@ -21,7 +21,7 @@ RUN mkdir -p /tmp/node/bin /tmp/node/lib64 \
 # SHA-256 below (fetch_checked.py), the Go modules they need by Go itself against the go.sum of vcsim and the checksum
 # database, and the binary against its pinned SHA-256 (the build is reproducible). Only the binary is copied over.
 # The Go module proxy is configurable for an internal mirror: --build-arg GOPROXY=https://goproxy.example.internal
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:403f5e51d59ccfb974375d7b2294caf39644d654ab57341cae63a159fe3c43f0 AS vcsim
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:0202fa6d0c7061c7f5ad04542296b87df9efbac0b04bba47c80ded5e437497a7 AS vcsim
 ARG GOPROXY=https://proxy.golang.org
 ARG GO_TOOLCHAIN=v0.0.1-go1.26.12.linux-amd64
 ARG GO_TOOLCHAIN_SHA256=b4dfe500903d8957b1fe31e1aafe907dca15443ade3e95219005614fda43c386
@@ -45,7 +45,7 @@ RUN set -eu; cd /tmp \
        "${GOROOT_DIR}/bin/go" build -trimpath -o /tmp/vcsim . \
     && echo "${VCSIM_BINARY_SHA256}  /tmp/vcsim" | sha256sum -c -
 
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:403f5e51d59ccfb974375d7b2294caf39644d654ab57341cae63a159fe3c43f0
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:0202fa6d0c7061c7f5ad04542296b87df9efbac0b04bba47c80ded5e437497a7
 # Node.js and npm for the Angular UI (ui/), copied from the hardened Node.js builder the same way as PostgreSQL.
 COPY --from=node /tmp/node/bin/node /usr/bin/node
 COPY --from=node /tmp/node/lib64/ /usr/lib64/
