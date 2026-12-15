@@ -8,7 +8,7 @@
 # The service writes nothing to disk (bytecode writing is off, no temp files, no state).
 # Migrations run from the same image as a one-off job: `python -m cairn.migrate`.
 # The runtime base has no shell, so dependencies are installed in the builder stage and copied over.
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:0202fa6d0c7061c7f5ad04542296b87df9efbac0b04bba47c80ded5e437497a7 AS build
+FROM registry.access.redhat.com/hi/python:3.15-builder@sha256:e522d287706e7af26ce3223afeda65956f86f9aa4a88c8bbb10fca4cbbf40333 AS build
 COPY deploy/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes --target /tmp/deps -r /tmp/requirements.txt
 
@@ -23,7 +23,7 @@ RUN cd ui && npm ci --no-audit --no-fund
 COPY ui/ /build/ui/
 RUN cd ui && npm run build
 
-FROM registry.access.redhat.com/hi/python:3.14@sha256:49f17cafd1a609718e9f2fb909e4865812cf8851325794baefadf6701dffd4e5
+FROM registry.access.redhat.com/hi/python:3.15@sha256:fc9f077596dcb349f6e43685152b38c58f2b9e6b1842b091adf041cfef50fa33
 COPY --from=build /tmp/deps /deps
 WORKDIR /app
 COPY src/ /app/src/
