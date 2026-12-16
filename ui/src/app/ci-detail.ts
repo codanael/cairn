@@ -484,6 +484,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                   [classCode]="c.class"
                   [isComponent]="isUnder(c.class, 'component')"
                   [isApi]="isUnder(c.class, 'api')"
+                  [isApplication]="isUnder(c.class, 'application')"
                   [organizationId]="c.organization_id"
                   [labels]="labelMap()"
                   [mayLink]="!c.deleted_at && rights.canWriteOrg(c.organization_id)"

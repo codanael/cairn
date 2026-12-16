@@ -191,6 +191,24 @@ export type ApiCallPage = {
 };
 
 /**
+ * ApiHost
+ */
+export type ApiHost = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * ApiLink
  */
 export type ApiLink = {
@@ -264,6 +282,16 @@ export type ApiLink = {
      * The major version, when the other end is an API
      */
     version_major?: number | null;
+    /**
+     * Via Id
+     *
+     * An application: the component it contains that has this link; null for a link of the item itself
+     */
+    via_id?: string | null;
+    /**
+     * Via Name
+     */
+    via_name?: string | null;
 };
 
 /**
@@ -285,7 +313,7 @@ export type ApiLinks = {
     /**
      * Consumes
      *
-     * A component: the APIs it consumes, by name
+     * A component: the APIs it consumes, by name. An application: the same, then the APIs that its components consume, each with the component (`via_id`)
      */
     consumes: Array<ApiLink>;
     /**
@@ -297,9 +325,15 @@ export type ApiLinks = {
     /**
      * Provides
      *
-     * A component: the APIs it provides, by name
+     * A component: the APIs it provides, by name. An application: the same, then the APIs that its components provide, each with the component (`via_id`)
      */
     provides: Array<ApiLink>;
+    /**
+     * Runs At
+     *
+     * An API: where it runs, the live instances of its providers, by provider, environment and name
+     */
+    runs_at: Array<ApiRunsAt>;
     /**
      * Versions
      *
@@ -410,6 +444,60 @@ export type ApiMapNode = {
      * Name
      */
     name: string;
+};
+
+/**
+ * ApiRunsAt
+ *
+ * A live instance of a provider of an API: an item that is an `instance_of` the provider.
+ */
+export type ApiRunsAt = {
+    /**
+     * Class
+     */
+    class: string;
+    /**
+     * Environment
+     *
+     * The attribute `environment` of the instance
+     */
+    environment?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Lifecycle
+     */
+    lifecycle: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Organization Name
+     */
+    organization_name?: string | null;
+    /**
+     * Provider Id
+     *
+     * The provider it is an instance of
+     */
+    provider_id: string;
+    /**
+     * Provider Name
+     */
+    provider_name: string;
+    /**
+     * Runs On
+     *
+     * What the instance runs on (servers, VMs, clusters), by name
+     */
+    runs_on: Array<ApiHost>;
 };
 
 /**
