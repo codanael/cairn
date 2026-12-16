@@ -21,7 +21,7 @@ RUN mkdir -p /tmp/node/bin /tmp/node/lib64 \
 # SHA-256 below (fetch_checked.py), the Go modules they need by Go itself against the go.sum of vcsim and the checksum
 # database, and the binary against its pinned SHA-256 (the build is reproducible). Only the binary is copied over.
 # The Go module proxy is configurable for an internal mirror: --build-arg GOPROXY=https://goproxy.example.internal
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:be53507eb16588acddaa346af6b9b8bcf181084452bd2a03bfb7a1b80f417fa4 AS vcsim
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:cac964575041019b69886233fd3d2cd3408630793309bc30c03565e9fdeebc6b AS vcsim
 ARG GOPROXY=https://proxy.golang.org
 ARG GO_TOOLCHAIN=v0.0.1-go1.26.12.linux-amd64
 ARG GO_TOOLCHAIN_SHA256=b4dfe500903d8957b1fe31e1aafe907dca15443ade3e95219005614fda43c386
@@ -45,7 +45,7 @@ RUN set -eu; cd /tmp \
        "${GOROOT_DIR}/bin/go" build -trimpath -o /tmp/vcsim . \
     && echo "${VCSIM_BINARY_SHA256}  /tmp/vcsim" | sha256sum -c -
 
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:be53507eb16588acddaa346af6b9b8bcf181084452bd2a03bfb7a1b80f417fa4
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:cac964575041019b69886233fd3d2cd3408630793309bc30c03565e9fdeebc6b
 # Node.js and npm for the Angular UI (ui/), copied from the hardened Node.js builder the same way as PostgreSQL.
 COPY --from=node /tmp/node/bin/node /usr/bin/node
 COPY --from=node /tmp/node/lib64/ /usr/lib64/
