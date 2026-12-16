@@ -9,6 +9,10 @@ imported or run by the application.
   queries.
 - `schema/demo_seed.sql`: sample data that exercises it (class inheritance,
   duplicate serial rejection, history, impact analysis through a cycle).
+- `ui-testing/`: notes on a talk about faster UI testing via property-based
+  exploration (Bombadil, Antithesis); `notes-faster-ui-testing.md` is the
+  extracted summary, and `application-to-cairn.md` maps it onto the e2e
+  suite.
 
 Load both into a scratch database to explore:
 
