@@ -103,7 +103,8 @@ def test_e2e_the_print_layout_shows_the_content_without_the_controls(page: Page,
     # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
     page.get_by_role("button", name="More", exact=True).click()
     page.get_by_role("menuitem", name="Print").click()
-    assert page.evaluate("() => window.printed") == 1
+    # Print waits until every section has loaded (UX plan U11), so wait for the call instead of reading it at once.
+    page.wait_for_function("() => window.printed === 1")
 
     page.emulate_media(media="print")
     expect(page.get_by_role("heading", level=1, name="demo-app-billing")).to_be_visible()
