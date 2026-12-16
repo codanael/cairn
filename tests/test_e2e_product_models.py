@@ -43,7 +43,8 @@ def _ci_id(url: str, name: str) -> str:
 
 def test_e2e_an_item_shows_its_models_and_an_ended_support_in_the_error_colour(page: Page, demo_database: str) -> None:
     page.goto(f"/ui/cis/{_ci_id(demo_database, 'demo-srv-db-01')}")
-    facts = page.locator("dl.facts").first
+    # Changed for UX plan U12: the new key facts (a chunk of their own) are a `dl.facts` too and can come first.
+    facts = page.locator("dl.facts").filter(has_text="Product model")
     expect(facts).to_contain_text("Demo Hardware DS-640")
     expect(facts).to_contain_text("Demo Software Demo Linux 9")
     status = page.locator("#eol-status")

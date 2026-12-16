@@ -8,9 +8,9 @@ import { focusWhenDrawn, whenDrawn } from './later';
  * the focus goes back to the button. The form is an `ng-template`, so it is not drawn while closed.
  *
  * ```
- * <app-open-form #add label="Add a contact" buttonId="contact-add-open">
+ * <app-open-form #contactForm label="Add a contact" buttonId="contact-add-open">
  *   <ng-template>
- *     <form (submit)="save($event)">… <button type="button" (click)="add.close()">Cancel</button></form>
+ *     <form (submit)="save($event)">… <button type="button" (click)="contactForm.close()">Cancel</button></form>
  *   </ng-template>
  * </app-open-form>
  * ```
