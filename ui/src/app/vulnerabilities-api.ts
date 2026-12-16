@@ -47,6 +47,8 @@ export interface OrganizationFilter {
   organization?: string;
   /** With `organization`: also its sub-organizations (the default). */
   subOrganizations?: boolean;
+  /** The organization scope of the top bar (UX plan step U18); the API adds the shared organizations. */
+  scope?: readonly string[];
 }
 
 /** A query of the ranked list. */
@@ -83,8 +85,12 @@ export interface DecisionQuery {
   offset?: number;
 }
 
-function orgQuery(f: OrganizationFilter): { organization?: string; include_sub_organizations?: boolean } {
-  return f.organization ? { organization: f.organization, include_sub_organizations: f.subOrganizations ?? true } : {};
+/** The organization filter and the scope of the top bar as parameters of the API (also for the Patches pages). */
+export function orgQuery(f: OrganizationFilter): { organization?: string; include_sub_organizations?: boolean; scope?: string[] } {
+  return {
+    ...(f.organization ? { organization: f.organization, include_sub_organizations: f.subOrganizations ?? true } : {}),
+    ...(f.scope?.length ? { scope: [...f.scope] } : {}),
+  };
 }
 
 /**

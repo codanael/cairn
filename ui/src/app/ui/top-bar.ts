@@ -1,18 +1,22 @@
 import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Auth } from '../auth';
+import { OrgScope } from '../org-scope';
 import { Combobox } from './combobox';
 import { Icon } from './icon';
+import { building2 } from './icons/building-2';
 import { calendar } from './icons/calendar';
 import { chevronDown } from './icons/chevron-down';
 import { menu } from './icons/menu';
 import { panelLeft } from './icons/panel-left';
 import { search } from './icons/search';
 import { Prefs } from './prefs';
+import { ScopePanel } from './scope-panel';
 import { DisplayPanel, PastDatePanel } from './top-bar-panels';
 
 /** The controls of the toolbar of the top bar, in order. */
-type Tool = 'past' | 'display' | 'sign-out';
+type Tool = 'scope' | 'past' | 'display' | 'sign-out';
+type Panel = 'scope' | 'past' | 'display';
 
 /**
  * Where Enter in "Find an item" goes: a CVE id opens the page of that vulnerability (UX plan step U8), other words go
@@ -30,7 +34,8 @@ export function findUrl(text: string): string | null {
 
 /**
  * The top bar of the shell (docs/design-system/layout.md): the navigation button, "Find an item" (with suggestions,
- * loaded on its first use), then a toolbar with the past-date control, the Display menu and the person who is signed
+ * loaded on its first use), then a toolbar with the organization scope (only for a person who reads more than one
+ * organization, UX plan step U18; its panel is loaded on first use), the past-date control, the Display menu and the person who is signed
  * in with "Sign out", as visible text. Names here avoid the words pages use (docs/ui-design.md).
  *
  * The toolbar is one stop of the Tab key (WAI-ARIA APG toolbar): Left and Right move between its buttons, Home and
@@ -42,7 +47,7 @@ export function findUrl(text: string): string | null {
 @Component({
   // On the native element, so it keeps its landmark role (docs/ui-design.md, shared components).
   selector: 'header[appTopBar]',
-  imports: [Combobox, DisplayPanel, Icon, PastDatePanel],
+  imports: [Combobox, DisplayPanel, Icon, PastDatePanel, ScopePanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '(keydown)': 'toolKey($event)', '(document:keydown)': 'findKey($event)', '(document:click)': 'outside($event)' },
@@ -70,7 +75,22 @@ export function findUrl(text: string): string | null {
         Cairn
       </span>
     }
-    <div class="c-topbar__end" [attr.role]="nav() ? 'toolbar' : null" [attr.aria-label]="nav() ? 'Date, display and account' : null">
+    <div class="c-topbar__end" [attr.role]="nav() ? 'toolbar' : null" [attr.aria-label]="nav() ? (scope.visible() ? 'Scope, date, display and account' : 'Date, display and account') : null">
+      @if (nav() && scope.visible()) {
+        <div class="c-topbar__pop" (focusout)="leave($event)">
+          <button type="button" class="c-topbar__scope c-topbar__tool" data-tool="scope" [attr.tabindex]="tab('scope')" aria-controls="c-scope" [attr.aria-expanded]="panel() === 'scope'" (click)="togglePanel('scope')" (focus)="current.set('scope')">
+            <app-icon [icon]="scopeIcon" /><span class="u-sr-only">Organizations: </span><span class="c-topbar__scope-text">{{ scope.label() }}</span>
+            <app-icon class="c-topbar__scope-more" [icon]="chevronIcon" size="sm" />
+          </button>
+          @if (panel() === 'scope') {
+            <div id="c-scope" class="c-topbar__panel" role="group" aria-label="Scope">
+              @defer (on immediate) {
+                <app-scope-panel (done)="closePanel()" />
+              }
+            </div>
+          }
+        </div>
+      }
       @if (nav()) {
         <div class="c-topbar__pop" (focusout)="leave($event)">
           <button type="button" class="c-topbar__icon-btn c-topbar__tool" data-tool="past" [attr.tabindex]="tab('past')" aria-controls="c-past" [attr.aria-expanded]="panel() === 'past'" (click)="togglePanel('past')" (focus)="current.set('past')">
@@ -129,7 +149,17 @@ export function findUrl(text: string): string | null {
     `,
     `
     .c-topbar__pop { position: relative; display: flex; flex: none; }
-    .c-topbar__display { display: inline-flex; align-items: center; gap: var(--space-1); }
+    .c-topbar__display, .c-topbar__scope { display: inline-flex; align-items: center; gap: var(--space-1); }
+    .c-topbar__scope-text { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 1023px) {
+      .c-topbar__scope { justify-content: center; width: var(--control-md); padding: 0; }
+      .c-topbar__scope-more { display: none; }
+      .c-topbar__scope-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    }
+    /* The scope is one more button: at 320 px (WCAG 1.4.10) the toolbar keeps every button with smaller gaps. */
+    @media (max-width: 400px) {
+      .c-topbar, .c-topbar__end { gap: var(--space-1); }
+    }
     .c-topbar__panel { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: var(--z-dropdown); box-sizing: border-box; width: 288px; max-width: calc(100vw - 2 * var(--space-2)); padding: var(--space-3); background: var(--bg-raised); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); white-space: normal; }
     `,
   ],
@@ -145,6 +175,7 @@ export class TopBar {
 
   protected readonly auth = inject(Auth);
   protected readonly prefs = inject(Prefs);
+  protected readonly scope = inject(OrgScope);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly find = viewChild<ElementRef<HTMLInputElement>>('find');
@@ -153,9 +184,10 @@ export class TopBar {
   protected readonly panelIcon = panelLeft;
   protected readonly searchIcon = search;
   protected readonly calendarIcon = calendar;
+  protected readonly scopeIcon = building2;
   protected readonly chevronIcon = chevronDown;
   /** The panel open under a button of the toolbar. */
-  protected readonly panel = signal<'past' | 'display' | null>(null);
+  protected readonly panel = signal<Panel | null>(null);
   /** The button of the toolbar that the Tab key reaches (the last one used; "Sign out" at first). */
   protected readonly current = signal<Tool | null>(null);
   private readonly stop = computed<Tool>(() => this.current() ?? (this.auth.user() ? 'sign-out' : 'past'));
@@ -180,7 +212,7 @@ export class TopBar {
     }
   }
 
-  protected togglePanel(which: 'past' | 'display'): void {
+  protected togglePanel(which: Panel): void {
     const open = this.panel() !== which;
     this.panel.set(open ? which : null);
   }
@@ -258,7 +290,8 @@ export class TopBar {
     }
   }
 
-  private closePanel(): void {
+  /** Closes the open panel and puts the focus back on its button. */
+  protected closePanel(): void {
     const which = this.panel();
     this.panel.set(null);
     this.host.querySelector<HTMLElement>(`[data-tool="${which}"]`)?.focus();

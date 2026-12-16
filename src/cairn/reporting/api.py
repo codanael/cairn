@@ -60,6 +60,7 @@ from cairn.cmdb.api import (
     Actor,
     Condition,
     Criticality,
+    OrganizationScope,
     Origin,
     Reason,
     SearchItem,
@@ -631,8 +632,8 @@ def _rule_found(row: object | None) -> object:
     return row
 
 
-def _orgs(organization: uuid.UUID | None, subtree: bool) -> dict[str, object]:
-    return {"organization": organization, "subtree": subtree}
+def _orgs(organization: uuid.UUID | None, subtree: bool, scope: list[uuid.UUID] | None) -> dict[str, object]:
+    return {"organization": organization, "subtree": subtree, "scope": scope}
 
 
 @router.get("/quality-rules", operation_id="list_quality_rules")
@@ -640,11 +641,14 @@ async def list_quality_rules(
     request: Request,
     organization: QualityOrganization = None,
     include_sub_organizations: QualitySubOrganizations = True,
+    scope: OrganizationScope = None,
 ) -> QualityRuleList:
     """Every data quality rule, by category and name, with the items it checked and those in error at the last run,
     among the items you may read. Every role reads the rules."""
     async with session(request) as s:
-        row = await s.fetch("list quality rules", store.QUALITY_RULES, _orgs(organization, include_sub_organizations))
+        row = await s.fetch(
+            "list quality rules", store.QUALITY_RULES, _orgs(organization, include_sub_organizations, scope)
+        )
     return QualityRuleList.model_validate(row)
 
 
@@ -696,9 +700,10 @@ async def get_quality_rule(
     request: Request,
     organization: QualityOrganization = None,
     include_sub_organizations: QualitySubOrganizations = True,
+    scope: OrganizationScope = None,
 ) -> QualityRule:
     """One data quality rule, with its counts at the last run among the items you may read."""
-    params = {"code": code, **_orgs(organization, include_sub_organizations)}
+    params = {"code": code, **_orgs(organization, include_sub_organizations, scope)}
     async with session(request) as s:
         row = await s.fetch("get quality rule", store.QUALITY_RULE, params)
     return QualityRule.model_validate(_rule_found(row))
@@ -757,6 +762,7 @@ async def quality_summary(
     request: Request,
     organization: QualityOrganization = None,
     include_sub_organizations: QualitySubOrganizations = True,
+    scope: OrganizationScope = None,
     group: Annotated[
         Literal["rule", "organization"],
         Query(description="rule (default): counts per rule; organization: also the counts per organization"),
@@ -767,7 +773,7 @@ async def quality_summary(
 ) -> QualitySummary:
     """The data quality at the last run, among the items you may read: the counts in total and per rule, per
     organization with `group=organization`, and the trend of the last `days` days."""
-    params = {**_orgs(organization, include_sub_organizations), "by_org": group == "organization", "days": days}
+    params = {**_orgs(organization, include_sub_organizations, scope), "by_org": group == "organization", "days": days}
     async with session(request) as s:
         row = await s.fetch("quality summary", store.QUALITY_SUMMARY, params)
     return QualitySummary.model_validate(row)
@@ -841,12 +847,13 @@ async def quality_rule_items(
     request: Request,
     organization: FindingOrganizationFilter = None,
     include_sub_organizations: QualitySubOrganizations = True,
+    scope: OrganizationScope = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> QualityFindingPage:
     """The error list of a rule: a page of the items that broke it at the last run, by name, with since when they are
     wrong. Only the items you may read (one statement, as you): a unit sees only its own findings."""
-    params = {"code": code, **_orgs(organization, include_sub_organizations), "limit": limit, "offset": offset}
+    params = {"code": code, **_orgs(organization, include_sub_organizations, scope), "limit": limit, "offset": offset}
     async with session(request) as s:
         row = await s.fetch("quality rule items", store.QUALITY_ITEMS, params)
     return QualityFindingPage.model_validate(_rule_found(row))
@@ -863,6 +870,7 @@ async def export_quality_rule(
     request: Request,
     organization: FindingOrganizationFilter = None,
     include_sub_organizations: QualitySubOrganizations = True,
+    scope: OrganizationScope = None,
     file_format: Annotated[
         Literal["csv", "xlsx"], Query(alias="format", description="csv (default) or xlsx (Excel)")
     ] = "csv",
@@ -882,7 +890,7 @@ async def export_quality_rule(
     lifecycle, since when it is wrong (UTC) and the id of the item. At most 100,000 items, with the limits of every
     export (ADR 0054). The log of API calls keeps who exported which rule, and when (not the content)."""
     options = export_options(file_format, separator, headers, raw)
-    params = {"code": code, **_orgs(organization, include_sub_organizations), "max": EXPORT_MAX_ROWS}
+    params = {"code": code, **_orgs(organization, include_sub_organizations, scope), "max": EXPORT_MAX_ROWS}
     name = f"cairn-quality-{code}-{datetime.now(UTC).date().isoformat()}.{file_format}"
     return await export_file(request, "export quality rule", store.QUALITY_ROWS, params, options, name)
 

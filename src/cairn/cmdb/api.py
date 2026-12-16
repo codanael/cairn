@@ -882,6 +882,19 @@ async def create_ci(
     return CI.model_validate(_or_422(row, "class"))
 
 
+# The organization scope of the top bar (UX plan step U18), on the lists that have the filter `organization`.
+SCOPE_MAX = 200
+OrganizationScope = Annotated[
+    list[uuid.UUID] | None,
+    Query(
+        description="The organization scope of the top bar: only the items of these organizations and of the "
+        "organizations under them, and always those of the shared organizations (`shared_read`). With "
+        "`organization` too, both hold. The organizations you may read only",
+        max_length=SCOPE_MAX,
+    ),
+]
+
+
 @router.get("/cis", operation_id="list_cis", responses={422: _ERRORS[422]})
 async def list_cis(
     request: Request,
@@ -902,6 +915,7 @@ async def list_cis(
     include_sub_organizations: Annotated[
         bool, Query(description="With `organization`: also the CIs of its sub-organizations, at any depth")
     ] = False,
+    scope: OrganizationScope = None,
     criticality: Annotated[
         list[Criticality] | None, Query(description="Only the CIs with one of these business criticalities")
     ] = None,
@@ -935,8 +949,11 @@ async def list_cis(
         params["eol"] = eol_status
     if organization is not None:
         params |= {"organization": organization, "subtree": include_sub_organizations}
+    if scope is not None:
+        params["scope"] = scope
     sql = store.list_cis_sql(
         organization=organization is not None,
+        scope=scope is not None,
         criticality=bool(criticality),
         model=product_model is not None,
         eol=bool(eol_status),

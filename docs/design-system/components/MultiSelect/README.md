@@ -7,3 +7,5 @@ Pick several values (organizations, classes, teams) shown as chips inside the fi
 **Keyboard.** As Combobox; Enter toggles the active option; Backspace in the empty input removes the last chip; chips' remove buttons are in the tab order.
 
 **Many values.** After 5 chips show "+ 7 more" as a chip that expands the list. The organization scope uses this with "All my organizations" first.
+
+**In Cairn today.** `ui/src/app/ui/multi-select.ts` builds the tick-box form of the organization scope (design board `Topbar-menus.dc.html`): a `fieldset` with its `legend`, "All …" first (ticked when every value is, half ticked when some are), then one native tick box per value. The chip form above is not built yet.

@@ -91,12 +91,11 @@ REFRESH_REACH = "select vuln.refresh_reach(%(before)s::timestamptz, %(limit)s::i
 DATABASE_NOW = "select now()"
 
 # The ranked list (with the filters of the triage list, migration 0074); `orgs` is null for every organization the
-# caller reads, else the ids of the organization and, with its subtree, of the organizations under it.
+# caller reads, else the ids of the organization and, with its subtree, of the organizations under it, narrowed by the
+# organization scope of the top bar (`party.organization_filter`, migration 0077).
 VULNERABILITIES = """
 select vuln.vulnerabilities_json(
-    case when %(organization)s::uuid is null then null
-         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
-         else array[%(organization)s::uuid] end,
+    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[]),
     %(severity)s, %(kev)s::boolean, %(criticality)s, %(class)s, %(status)s, %(q)s, %(limit)s::int, %(offset)s::int,
     %(decision)s, %(service)s, %(undecided)s::boolean, %(opened_since)s::date, %(mine)s::boolean,
     %(epss_min)s::double precision, %(epss_max)s::double precision, %(feed)s)
@@ -106,18 +105,14 @@ select vuln.vulnerabilities_json(
 VULNERABILITY_DETAIL = """
 select vuln.vulnerability_detail_json(
     %(code)s,
-    case when %(organization)s::uuid is null then null
-         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
-         else array[%(organization)s::uuid] end)
+    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[]))
 """
 
 # Null when there is no such vulnerability. The organizations as for VULNERABILITIES.
 VULNERABILITY_EXPOSED = """
 select vuln.vulnerability_exposed_json(
     %(code)s,
-    case when %(organization)s::uuid is null then null
-         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
-         else array[%(organization)s::uuid] end,
+    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[]),
     %(class)s, %(status)s, %(limit)s::int, %(offset)s::int, %(decision)s)
 """
 
@@ -137,18 +132,14 @@ REVOKE_DECISIONS = "select vuln.revoke_decisions(%(ids)s::bigint[])"
 DECISIONS = """
 select vuln.decisions_json(
     %(code)s, %(ci)s::uuid,
-    case when %(organization)s::uuid is null then null
-         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
-         else array[%(organization)s::uuid] end,
+    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[]),
     %(limit)s::int, %(offset)s::int)
 """
 
 # The open exposures per day. The organizations as for VULNERABILITIES.
 TREND = """
 select vuln.trend_json(
-    case when %(organization)s::uuid is null then null
-         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
-         else array[%(organization)s::uuid] end,
+    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[]),
     %(days)s::int)
 """
 
@@ -160,9 +151,7 @@ CI_FIXES = "select vuln.ci_fixes_json(%(ci)s::uuid)"
 # The organizations as for VULNERABILITIES.
 PATCHES = """
 select vuln.patches_json(
-    case when %(organization)s::uuid is null then null
-         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
-         else array[%(organization)s::uuid] end,
+    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[]),
     %(vulnerability)s, %(q)s, %(limit)s::int, %(offset)s::int)
 """
 
@@ -170,8 +159,6 @@ select vuln.patches_json(
 PATCH_ITEMS = """
 select vuln.patch_items_json(
     %(code)s,
-    case when %(organization)s::uuid is null then null
-         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
-         else array[%(organization)s::uuid] end,
+    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[]),
     %(limit)s::int, %(offset)s::int)
 """

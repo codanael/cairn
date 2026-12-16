@@ -42,11 +42,10 @@ SET_FAVOURITE = "select reporting.set_favourite(%(code)s, %(me)s, %(on)s::boolea
 # --- Data quality rules (migration 0061, ADR 0058) -------------------------------------------------------------------
 
 # The organizations of a read: null for every organization the caller reads, else the organization and, with
-# `subtree`, the organizations under it (as the vulnerability pages).
+# `subtree`, the organizations under it, narrowed by the organization scope of the top bar (as the vulnerability
+# pages, migration 0077).
 _ORGS = """
-    case when %(organization)s::uuid is null then null
-         when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
-         else array[%(organization)s::uuid] end"""
+    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[])"""
 
 # `{day, items}`: every rule with its counts of the day of the last run, among the items the caller reads.
 QUALITY_RULES = f"select reporting.quality_rules_json({_ORGS})"  # noqa: S608 (constant fragments only)

@@ -8,6 +8,7 @@ import { PatchItem, PatchItems, PatchPage, PatchSummary } from './api';
 import { ApiError, ApiService } from './api.service';
 import { feedsLine, upgradeLine, vulnerabilities } from './ci-fixes';
 import { errorText } from './format';
+import { OrgScope, withinScope } from './org-scope';
 import { OrganizationChoice, organizationChoices } from './party';
 import { PatchesApi } from './patches-api';
 import { DetailLayout } from './ui/detail-layout';
@@ -70,11 +71,11 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
           Search
           <input type="search" #search [value]="q()" (input)="onSearch(search.value)" placeholder="Advisory id" />
         </label>
-        @if (orgChoices().length > 1 || organization()) {
+        @if (filterChoices().length > 1 || organization()) {
           <label>
             Organization
             <select #org (change)="go({ organization: org.value || null, sub: null })">
-              <option value="" [selected]="!organization()">All organizations</option>
+              <option value="" [selected]="!organization()">{{ orgScope.ids().length ? 'All organizations shown' : 'All organizations' }}</option>
               @for (o of filterChoices(); track o.id) {
                 <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
               }
@@ -149,6 +150,8 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
 export class Patches {
   private readonly api = inject(PatchesApi);
   private readonly cmdb = inject(ApiService);
+  /** The organization scope of the top bar (UX plan step U18): the list and its filter follow it. */
+  protected readonly orgScope = inject(OrgScope);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -161,7 +164,7 @@ export class Patches {
   protected readonly orgChoices = signal<OrganizationChoice[]>([]);
   /** A filter in the URL is always shown, even when it names an organization that is not in the list. */
   protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
-    const choices = this.orgChoices();
+    const choices = withinScope(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds());
     const current = this.organization();
     if (!current || choices.some((c) => c.id === current)) return choices;
     return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
@@ -203,6 +206,7 @@ export class Patches {
       const page = await this.api.patches({
         organization: this.organization() || undefined,
         subOrganizations: this.withSubs(),
+        scope: this.orgScope.query(),
         vulnerability: this.vulnerability() || undefined,
         q: this.q(),
         limit: PAGE_SIZE,
@@ -327,6 +331,7 @@ export class Patches {
 })
 export class PatchDetail {
   private readonly api = inject(PatchesApi);
+  private readonly orgScope = inject(OrgScope);
   private readonly route = inject(ActivatedRoute);
   private readonly title = inject(Title);
 
@@ -347,7 +352,7 @@ export class PatchDetail {
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.code.set(params.get('code') ?? '');
-      this.filter.set(filterOf(this.route.snapshot.queryParamMap));
+      this.filter.set({ ...filterOf(this.route.snapshot.queryParamMap), ...(this.orgScope.ids().length ? { scope: this.orgScope.ids() } : {}) });
       void this.load();
     });
   }

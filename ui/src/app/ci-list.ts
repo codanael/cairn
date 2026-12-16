@@ -10,6 +10,7 @@ import { ItemsMore } from './items-more';
 import { ItemsTools } from './items-tools';
 import { ItemsViewPicker } from './items-view-picker';
 import { ListPage, ListRow, MORE_PARAM, RunView, VIEW_HOST, VIEW_PARAM, ViewHost, defaultView, namesNoList, viewOf } from './items-view';
+import { OrgScope, withinScope } from './org-scope';
 import { profilesOf } from './profile';
 import { Rights } from './rights';
 import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, errorText, words } from './format';
@@ -107,11 +108,11 @@ function searchWords(text: string): number {
           }
         </select>
       </label>
-      @if (orgChoices().length > 1 || organization()) {
+      @if (filterChoices().length > 1 || organization()) {
         <label>
           Organization
           <select #org (change)="onOrganization(org.value)">
-            <option value="" [selected]="!organization()">All organizations</option>
+            <option value="" [selected]="!organization()">{{ orgScope.ids().length ? 'All organizations shown' : 'All organizations' }}</option>
             @for (o of filterChoices(); track o.id) {
               <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
             }
@@ -249,6 +250,8 @@ function searchWords(text: string): number {
 })
 export class CiList implements ViewHost {
   protected readonly rights = inject(Rights);
+  /** The organization scope of the top bar (UX plan step U18): the list and its organization filter follow it. */
+  protected readonly orgScope = inject(OrgScope);
   protected readonly auth = inject(Auth);
   private readonly api = inject(ApiService);
   private readonly injector = inject(Injector);
@@ -300,7 +303,7 @@ export class CiList implements ViewHost {
    * even when it names an organization that is not in the list (inactive or unknown): a filter is never invisible.
    */
   protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
-    const choices = this.orgChoices();
+    const choices = withinScope(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds());
     const current = this.organization();
     if (!current || choices.some((c) => c.id === current)) {
       return choices;
@@ -434,6 +437,7 @@ export class CiList implements ViewHost {
         class: this.cls() || undefined,
         organization: this.organization() || undefined,
         include_sub_organizations: this.organization() ? this.withSubs() : undefined,
+        scope: this.orgScope.query(),
         criticality: level ? [level] : undefined,
         product_model: this.productModel() || undefined,
         eol_status: eol ? [eol] : undefined,

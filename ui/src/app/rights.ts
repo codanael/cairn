@@ -42,6 +42,15 @@ export class Rights {
     return current.mine.organizations.filter((o) => writes(o.level));
   });
 
+  /**
+   * The active organizations the user reads (`GET /me/organizations`), shared ones included (`shared_read`); empty
+   * with sign-in off, while they load, or when they cannot be read.
+   */
+  readonly readOrganizations = computed<readonly MyOrganization[]>(() => {
+    const current = this.scope();
+    return current.state === 'ready' ? current.mine.organizations : [];
+  });
+
   /** The organization a new item gets when the user does not choose: their only write grant. */
   readonly defaultOrganization = computed(() => {
     const current = this.scope();

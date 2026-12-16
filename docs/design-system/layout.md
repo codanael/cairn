@@ -5,7 +5,7 @@ Desktop first, designed for 1280 to 1920 px, fully usable at 1024 px, simplified
 ## App shell
 
 - **Side navigation** (`c-sidenav`, `sidenav-width` 248 px, `bg-app`): the mark and "Cairn" at the top, aligned with the top bar; groups below; nothing at the bottom but the link "Administration" (see below), the switch "All pages" (when the navigation follows a profile) and rare links (Help, About). The button "Navigation" (`panel-left`) in the top bar hides it until the page is reloaded.
-- **Top bar** (`c-topbar`, `topbar-height` 48 px, sticky, keeps the class `top`): the button "Navigation", "Find an item" (suggestions in groups: items, vulnerabilities, people and teams, pages and actions the person may open; Ctrl+K or Cmd+K goes to it; Enter opens the chosen suggestion, or the one exact match, a CVE id opens its page, other words open the item list searched everywhere, `/?in=everywhere&q=<words>`), then on the right a toolbar (one stop of the Tab key, arrow keys inside): "Past date" (`calendar`, opens Search at the end of a day), "Display" (theme Light, Dark or System; row height; the "/" key), the person's name and roles, and "Sign out" as visible text. The organization scope comes later.
+- **Top bar** (`c-topbar`, `topbar-height` 48 px, sticky, keeps the class `top`): the button "Navigation", "Find an item" (suggestions in groups: items, vulnerabilities, people and teams, pages and actions the person may open; Ctrl+K or Cmd+K goes to it; Enter opens the chosen suggestion, or the one exact match, a CVE id opens its page, other words open the item list searched everywhere, `/?in=everywhere&q=<words>`), then on the right a toolbar (one stop of the Tab key, arrow keys inside): "Past date" (`calendar`, opens Search at the end of a day), "Display" (theme Light, Dark or System; row height; the "/" key), the person's name and roles, and "Sign out" as visible text. The organization scope (below) is the first button of that toolbar, for a person who reads more than one organization.
 - **Page** (`c-main`): an optional banner, then `c-page` with the page header and content.
 
 ### Navigation groups
@@ -57,6 +57,15 @@ New pages join an existing group; a new group needs at least three pages.
 ### Organization scope
 
 A multi select in the top bar: the person's organizations, "All my organizations" first, chosen names on the button ("Retail Banking, Insurance", then "3 organizations"). Shared IT infrastructure is always included, read only, marked by `c-org` with `lock`. Changing the scope reloads the page's data and is kept in the URL so links share the same view.
+
+As built (UX plan step U18, `ui/src/app/org-scope.ts`, `ui/src/app/ui/scope-panel.ts`):
+
+- The button "Organizations" (`building-2`) shows "All organizations", the chosen names, or "3 organizations". It is drawn only for a person who reads more than one organization (`GET /me/organizations`, shared ones not counted); with sign-in off there is none.
+- Its panel "Scope" (loaded on first use) is the MultiSelect part in its tick-box form (`ui/src/app/ui/multi-select.ts`): "All my organizations" first, then the organizations; the line "Shared IT is always shown:" with the names of the shared organizations; with `lock`; "Show 2 organizations" and "Cancel". Nothing changes before "Show".
+- The scope is kept in the address as `?org=<id>,<id>`. The router's serializer adds it to every internal address that has none (links, page changes, the address bar), so it stays from page to page and in links opened from a page.
+- The API keeps the items of the chosen organizations, of the organizations under them, and always of the shared organizations (`scope` of the list operations, `party.organization_filter`).
+- Pages that follow it: the item list (and its views and export), Vulnerabilities and the page of a CVE, Patches and the page of an advisory, Data quality and the page of a rule. Their own "Organization" filter follows the scope: it offers only the organizations of the scope, those under them and the shared ones ("All organizations shown"), and a new scope clears it. The key `organization` stays the filter of a page (one organization, exactly).
+- Pages that do not follow it yet: Home (its blocks), To do, Sync runs and Jobs (their APIs have no organization filter), Search, Dashboards, Saved searches, End of support, Locations, Software, Organizations, Teams and People (their `organization` is another question: the people of an organization).
 
 ## Page header
 

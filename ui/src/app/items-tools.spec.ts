@@ -53,7 +53,7 @@ async function open(url: string, setup: Setup = {}) {
   TestBed.configureTestingModule({
     providers: [
       ...providers(api),
-      ...(setup.reader ? [{ provide: Rights, useValue: { can: () => false, canWriteOrg: () => false, isAdmin: () => false } }] : []),
+      ...(setup.reader ? [{ provide: Rights, useValue: { can: () => false, canWriteOrg: () => false, isAdmin: () => false, readOrganizations: () => [] } }] : []),
       ...(saved
         ? [
             {
