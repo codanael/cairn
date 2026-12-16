@@ -44,7 +44,7 @@ fi
 # of the same architecture together (ADR 0056): keep the two lines next to each other.
 # An exception to ADR 0005 until the owner approves it or swaps it for the Red Hat build of Keycloak.
 KEYCLOAK_VERSION=26.8.2
-KEYCLOAK_SOURCE_DEFAULT="quay.io/keycloak/keycloak@sha256:410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51"
+KEYCLOAK_SOURCE_DEFAULT="quay.io/keycloak/keycloak@sha256:0b4b4b816b16e81ffaac5d1db0860e8ec41a490e8d28b1a0a8493d8dd34e8ab4"
 # Red Hat hardened PostgreSQL 18 (hi/postgresql:18), pinned by the digest of its linux/amd64 image, run unchanged.
 # The multi-arch index of the tag 18 was sha256:82b9a369f748c0658d12ff565fd2480bebf7c00b259282c91e93cc13935e3158
 # on 2026-12-11. To update: `docker buildx imagetools inspect registry.access.redhat.com/hi/postgresql:18`, then
