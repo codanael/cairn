@@ -7,7 +7,7 @@
 # exported from uv.lock.
 FROM registry.access.redhat.com/hi/postgresql:18@sha256:0915f0316a2faa2d51a9738376309b13bd175272dd414ed7e2dd2dcbb0eb4796 AS pg
 
-FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:b5e2f3aed97006f666aaa88cea1fc2e85d8f3dfde36e375911085bd99cca90c0 AS node
+FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:0e261abd16151ad41499a99e2a38a1c884f959e90334a60fd5a2997751db8ae9 AS node
 # The binary is named after the major (/usr/bin/node-24) and libnode after its ABI: copy them under fixed names,
 # so a new Node.js major needs no change below.
 USER 0
