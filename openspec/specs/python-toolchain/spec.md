@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change intent-6-python-toolchain-and-project-check-image. Update Purpose after archive.
+The Python toolchain and the check image: one `make check` that runs lint, strict types and tests the same way on a laptop and in CI.
 
 ## Requirements
 

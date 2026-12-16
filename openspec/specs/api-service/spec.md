@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change intent-7-stateless-api-service-skeleton. Update Purpose after archive.
+The API service of Cairn: a stateless FastAPI process with health probes, configuration from the environment, and OpenTelemetry traces, metrics and logs for every call.
 
 ## Requirements
 
@@ -59,3 +59,276 @@ The container image SHALL use an approved hardened base and run as a non-root us
 
 - **WHEN** the image is built and run with `--read-only`
 - **THEN** it starts and answers `/healthz` as a non-zero uid
+
+### Requirement: Bearer tokens open the API
+
+With `CAIRN_AUTH_MODE=oidc`, every endpoint except `/healthz`, `/readyz`, `/config` and the web UI files SHALL need
+a bearer access token of the configured Keycloak realm, checked by the API itself with no call to Keycloak per
+request. `GET /me` SHALL give the subject, preferred username, name, roles and auth mode of the caller.
+The OpenAPI document SHALL list every such operation with the bearer scheme and a 401 answer, and each of them SHALL
+answer 401 to a request without a token.
+
+#### Scenario: AC1 valid token and /me
+
+- **WHEN** a client calls `GET /me` with a valid token several times
+- **THEN** it gets 200 with its subject, preferred username, name and Cairn roles (realm roles and client roles of
+  Cairn's clients, other roles dropped), and the issuer is called only once for its keys
+
+### Requirement: Token rules
+
+The API SHALL refuse with 401 and `WWW-Authenticate: Bearer` a missing token, a token whose `alg` is not RS256
+(`none` and `HS*` included), a bad signature, a wrong `iss`, an `aud` without the audience (unless `azp` is the
+audience), an expired or not yet valid token (30 s leeway), a token without `sub`, a token whose `typ` is missing or not
+`Bearer` (case ignored; Keycloak ID and refresh tokens), and a malformed one (JSON with duplicate keys or with `NaN`
+or `Infinity` included). Keys under 2048 bits SHALL NOT be used. Tokens SHALL never be logged.
+
+#### Scenario: AC2 refused tokens
+
+- **WHEN** a client sends each of these tokens, or none
+- **THEN** it gets 401 with a Bearer challenge, and the logs hold the reason but no token
+
+### Requirement: Key rotation
+
+The keys SHALL come from the `jwks_uri` of the issuer's discovery document, whose `issuer` must match; the
+`jwks_uri` SHALL have the same scheme, host and port as the issuer. They SHALL be
+cached and fetched again on an unknown key id, at most once every 30 seconds. When the issuer cannot be reached the
+known keys stay in use; with no key at all the API SHALL answer 503.
+
+#### Scenario: AC3 unknown key id
+
+- **WHEN** Keycloak rotates its key, and then tokens with made-up key ids arrive
+- **THEN** the token with the new key is accepted after one refresh, and the made-up ones are refused without new
+  calls to the issuer until 30 seconds have passed
+
+### Requirement: Roles
+
+A read SHALL need one of Cairn's six roles (`product-owner`, `risk-manager`, `rssi`, `it-manager`, `admin`,
+`importer`), else 403 (ADR 0007). `GET /me` SHALL need no role, so the web UI can show "no access". A write (any
+method but GET, HEAD, OPTIONS) SHALL need `admin`, `importer` or `product-owner`, else 403. Machine clients SHALL get
+roles the same way. The server span SHALL carry the subject as
+`enduser.id` and no name or email.
+
+#### Scenario: AC4 a reader cannot write
+
+- **WHEN** a user with only `risk-manager`, `rssi` or `it-manager`, or no role, creates, changes or deletes a CI or a
+  relationship, imports a CSV file, or runs or turns off a schedule; and a user with none of Cairn's roles reads
+- **THEN** the API answers 403, except on `GET /me`, which answers 200 with no roles; a user with any one of the
+  six roles reads; and every operation of the OpenAPI document but `/config`, `/healthz` and `/readyz` has the
+  bearer scheme and answers 401 without a token
+
+### Requirement: Public client configuration and open mode
+
+`GET /config` SHALL answer without a token with the auth mode, the issuer and the UI client id. With
+`CAIRN_AUTH_MODE=open`, no token SHALL be needed and the API SHALL log a warning at start.
+
+#### Scenario: AC5 /config and open mode
+
+- **WHEN** a client calls `/config`, and when the app runs in `open` mode
+- **THEN** `/config` gives the mode, issuer and client id, and in `open` mode `/me` answers without a token and a
+  warning is logged
+
+### Requirement: Explicit auth mode
+
+The server entry point SHALL refuse to start unless `CAIRN_AUTH_MODE` is `oidc` or `open`; `oidc` SHALL need
+`CAIRN_OIDC_ISSUER` (https, or http on loopback) and `CAIRN_OIDC_AUDIENCE`. The Helm chart SHALL have no default
+mode, so an install that does not choose fails. The OpenShift deploy script SHALL choose `open` explicitly until
+that environment has a Keycloak URL.
+
+#### Scenario: AC6 configuration
+
+- **WHEN** the server starts without `CAIRN_AUTH_MODE`, or with `oidc` and no issuer or audience
+- **THEN** it exits with an error that names the variable; the chart has `auth.mode: ""` (required), issuer,
+  audience and client id values, and the OpenShift deploy script passes `auth.mode=open`
+
+### Requirement: Actor and origin of a change
+
+A change set SHALL record the actor and, when signed in, the token's subject (`actor_subject`). With sign-in on, the
+actor SHALL be the token's preferred username, else the client id for a machine (a token with a `client_id` claim
+or a `service-account-` username), else the subject; never `azp` for a person, never `X-Actor`. A change set SHALL
+record its `origin`: `ui` when the client sends `X-Cairn-Origin: ui`, `csv` for CSV imports, `api` otherwise; the
+database SHALL also allow `sync` and `job` and refuse other values or none. Schedule changes and runs SHALL record
+the signed-in actor.
+
+#### Scenario: AC7 actor and origin recorded
+
+- **WHEN** a signed-in user creates a CI from the UI, changes it through the API and imports a CSV file
+- **THEN** the change sets hold the user, the subject and the origins `ui`, `api`, `csv`, the history shows them,
+  and a jobs run or switch records the user; a person's token without a username records the subject, a machine's
+  token without one records its client id
+
+### Requirement: Contract
+
+The OpenAPI document SHALL describe the bearer security scheme on every protected operation, with 401, 403 and 503
+answers (401 and 503 only on `GET /me`), and the UI client SHALL be regenerated from it.
+
+#### Scenario: AC8 contract
+
+- **WHEN** the OpenAPI document is generated
+- **THEN** it equals the committed `openapi.json`, which has the `bearer` scheme
+
+### Requirement: Rights as data
+
+The database SHALL hold rights as rows (role, class, action, allowed) for the actions `create`, `update`,
+`delete`, `link` and `import`. A right on a class SHALL count for its subclasses; for one role the right on the
+deepest class SHALL win; no right SHALL mean not allowed; a user SHALL be allowed when any of their roles is. The
+read-only roles (`risk-manager`, `rssi`, `it-manager`) SHALL have no rights. The defaults SHALL be: `admin` every
+action on every class; `importer` create, update, link and import on every class; `product-owner` create, update,
+delete and link on `application`, `application_instance`, `business_service`, `database_instance` and `software`
+(and, until the owner decides, create, update, link and import on every class, as in roadmap 1.1).
+
+#### Scenario: AC1 defaults
+
+- **WHEN** the migrations have run
+- **THEN** `GET /rights` shows these defaults, the six roles of ADR 0007 (writers are `admin`, `importer` and
+  `product-owner`), and a product owner may delete an application but not a server
+
+### Requirement: Checked in the database
+
+With sign-in on, the API SHALL give the caller's roles to the database in the transaction of every write. Triggers
+SHALL check every insert, update and delete of a CI (`create`, `update`, `delete`) and of a relationship (`link` on
+the class of either end; a change of the ends needs it on the old and the new ends), and raise SQLSTATE `CMD03` with a
+plain message when the roles do not allow it. Writes made by another trigger (deleting a CI deletes its relationships)
+SHALL NOT be checked again. A transaction without roles (sign-in off, migrations, the worker) SHALL NOT be checked.
+
+#### Scenario: AC2 per role, class and action
+
+- **WHEN** a reader writes anything, an importer deletes a server, a product owner deletes a server, or a role
+  with a "no" on `host` and a "yes" on `ci` changes a server
+- **THEN** the database refuses with `CMD03`; an admin, a product owner deleting an application, and a transaction
+  without roles succeed
+
+### Requirement: 403 for refused writes
+
+The API SHALL answer `CMD03` with 403 and the database's message. The CSV import SHALL report, per row, a class the
+caller may not import, create or change (or link, for relationships), and write nothing then.
+
+#### Scenario: AC3 refused write
+
+- **WHEN** a product owner deletes a server through the API, or checks a CSV file with servers after an admin took
+  away their import right
+- **THEN** the API answers 403 "your roles do not allow deleting items of class Server", and the check lists
+  "your roles do not allow importing items of class Server" for the row; an importer imports CIs and relationships
+
+### Requirement: Changing the rights
+
+`GET /rights` SHALL give the actions, roles, classes, stored rights and effective rights, to any role. `PUT /rights`
+SHALL replace the stored rights, for administrators only (403 otherwise, checked in the database), refusing unknown
+roles, classes or actions, duplicates and rights for read-only roles (422). Each changed right SHALL be kept with its
+change set (actor, subject, time, reason) and shown by `GET /rights/history`, newest first. `GET /rights` SHALL give a
+`version`; `PUT /rights` SHALL require it and answer 409, writing nothing, when the rights changed since. Two changes
+at the same time SHALL run one after the other, so the stored rights never mix two lists.
+
+#### Scenario: AC4 admin edits the matrix
+
+- **WHEN** an importer or a product owner sends `PUT /rights`, then an admin gives the importer `delete` on
+  `server`
+- **THEN** the first get 403; after the admin's change the importer deletes a server but not a VM, and the history
+  holds one change by the admin with the reason
+
+#### Scenario: AC4b changes from an old version
+
+- **WHEN** two admins read the rights and both save, one after the other or at the same time
+- **THEN** the first change is saved and the second gets 409 (`CMD04` in the database) and writes nothing
+
+### Requirement: The caller's rights
+
+`GET /me/rights` SHALL give, for every class, the actions the caller's roles allow; with sign-in off, every action.
+
+#### Scenario: AC5 my rights
+
+- **WHEN** a product owner, a risk manager and a user with both `importer` and `product-owner` call it
+- **THEN** the product owner may delete applications and not servers, the risk manager may do nothing, and the
+  third may do every action on applications
+
+#### Scenario: AC6 sign-in off
+
+- **WHEN** sign-in is off
+- **THEN** every write is allowed, `PUT /rights` works, and the existing tests pass unchanged
+
+### Requirement: Log of write calls
+
+The API SHALL keep one entry for every call of a known route that is a write (`POST`, `PUT`, `PATCH`, `DELETE`,
+whatever its status). An entry SHALL hold the time, method, route template, path parameters, status, actor, Keycloak
+subject, roles, origin (`ui` or `api`), client id (`azp`), a request id, the trace id, the duration, and the id of the
+change set the call committed, if any. The request id SHALL also be the `request_id` of that change set. With sign-in
+off the actor SHALL be the declared `X-Actor`. Calls to unknown paths SHALL NOT be logged, nor calls of a known path
+with a method its route does not take (405). Control characters in stored texts SHALL be replaced by U+FFFD.
+
+#### Scenario: AC1 a write is logged
+
+- **WHEN** an admin creates a CI from the web UI and changes it through the API, and runs a job schedule
+- **THEN** the log holds `POST /cis` 201 and `PATCH /cis/{ci_id}` 200 with the CI id as path parameter, the
+  admin's username, subject, roles and client id, the origins `ui` and `api`, and the change set of each call;
+  `POST /jobs/schedules/{name}/run` is logged without a change set, and a `DELETE` answered 404 without one
+
+#### Scenario: AC1b wrong methods and control characters
+
+- **WHEN** a caller sends `POST /ui/x`, `POST /healthz` or `POST /config` (405), and a write whose path parameter
+  and `X-Actor` hold a NUL
+- **THEN** the 405 calls leave no entry, and the write is logged with U+FFFD in place of the control characters
+
+### Requirement: Log of refused calls
+
+The API SHALL also keep an entry for every call answered 401 or 403, reads included. A call without a valid token
+SHALL have no actor. Successful reads SHALL NOT be logged.
+
+#### Scenario: AC2 refused calls are logged, reads are not
+
+- **WHEN** a risk manager tries to create a CI, a user without a role lists CIs, a product owner deletes a server
+  (refused by the rights in the database), and calls come without a token or with a bad one
+- **THEN** each is logged with its status (403 or 401) and its actor when known; reads by the RSSI that succeed
+  leave no entry
+
+### Requirement: No secrets or bodies in the log
+
+The log SHALL NOT hold the request body, the token, other headers or the query string.
+
+#### Scenario: AC3 nothing secret
+
+- **WHEN** an importer imports a CSV file and creates a CI with a marker text in the body
+- **THEN** no entry holds the marker, the token or the query string, and the table has no column for them
+
+### Requirement: The log never fails a request
+
+The log SHALL be written after the response, outside the transaction of the request. A call that cannot be queued
+(full queue, `CAIRN_API_LOG_BUFFER`, default 10000) or written SHALL be dropped, counted by the metric
+`cairn.api_log.dropped` with its reason, and reported by an error log line; the request SHALL keep its answer.
+Once the queue is half full, calls without a known caller SHALL be dropped (reason `full_anonymous`). A batch the
+database refuses for its data SHALL be split and tried again, so one bad call costs at most one entry. On a normal
+stop the queued calls SHALL be written for up to 3 seconds (not when the database was never reached); the rest SHALL
+be counted with reason `shutdown`.
+
+#### Scenario: AC4 failure to log
+
+- **WHEN** the table of the log cannot be written, or the queue is full
+- **THEN** the write still answers 201 and is stored, and `cairn.api_log.dropped` counts the lost calls (reason
+  `error` or `full`) with the log line `api log entries lost`
+
+#### Scenario: AC4b bad rows, floods and stop
+
+- **WHEN** a batch holds one call the database cannot store, anonymous calls come while the queue is half full,
+  or the process stops with calls in the queue
+- **THEN** only the bad call is lost (`error`), the anonymous calls are dropped (`full_anonymous`) while known
+  callers are still queued, and the queued calls are written at stop, or counted as `shutdown` when time runs out
+
+### Requirement: Retention
+
+A daily job (schedule `cleanup_api_log`, kind `audit.cleanup_api_log`) SHALL delete the entries older than the
+`days` of its payload, 365 by default.
+
+#### Scenario: AC5 old entries are deleted
+
+- **WHEN** the job runs with entries 400, 366, 364 and 1 days old
+- **THEN** the first two are deleted and the job's result says `{"deleted": 2}`; with `days` 2 only the newest stays
+
+### Requirement: Reading the log
+
+`GET /audit/calls` SHALL give the entries newest first, filtered by actor, statuses (repeatable), route template and
+a time range (`from` included, `to` excluded, with a time zone), paged with `limit` and `offset`, and say whether
+older entries match (`more`). Only `admin` and `rssi` SHALL read it (403 for the other roles); with sign-in off,
+everyone.
+
+#### Scenario: AC6 access and filters
+
+- **WHEN** each role reads the log, and an admin filters by actor, by 401 and 403, by route, by time and by page
+- **THEN** admin and RSSI get 200, the other roles 403 (also logged), and each filter returns only matching entries
