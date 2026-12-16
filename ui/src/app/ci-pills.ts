@@ -44,12 +44,12 @@ export function exploitedText(n: number): string {
     }
   `,
   styles: `
-    .c-ci-pills { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-    .c-ci-pills:empty { display: none; }
-    .c-ci-pills a.c-pill { text-decoration: none; }
-    .c-ci-pills a.c-pill:hover, .c-ci-pills button.c-pill:hover { text-decoration: underline; }
-    .c-ci-pills button.c-pill { font-family: inherit; cursor: pointer; }
-    @media print { .c-ci-pills { display: none !important; } }
+    :host { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    :host:empty { display: none; }
+    :host a.c-pill { text-decoration: none; }
+    :host a.c-pill:hover, :host button.c-pill:hover { text-decoration: underline; }
+    :host button.c-pill { font-family: inherit; cursor: pointer; }
+    @media print { :host { display: none !important; } }
   `,
 })
 export class CiPills {

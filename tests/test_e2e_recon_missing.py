@@ -131,6 +131,9 @@ def test_e2e_a_person_reads_the_plan_of_a_held_run_and_approves_it(
 
 def test_e2e_a_person_changes_the_limits_of_a_source(page: Page, base_url: str, demo_database: str) -> None:
     page.goto(f"/ui/sources/{CODE}/edit")
+    # Changed for UX plan step U16: the limits are in folded groups; "Missing records" is open (it holds "retire").
+    expect(page.locator("#fold-missing")).to_have_attribute("open", "")
+    page.locator("#fold-stop summary").click()
     page.get_by_label("Missing records above (%)").fill("20")
     page.get_by_label("Items to create above (%)").fill("5")
     page.get_by_label("Hours not seen before it counts").fill("0")

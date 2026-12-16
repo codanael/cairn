@@ -74,7 +74,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Which source wins', route: 'recon-rules', group: 'Sources', profiles: [AD] },
   // A set-up page (UX plan step U14): with the sources, as in the Administration area; not a daily Security page.
   { label: 'Feeds', route: 'feeds', group: 'Sources', profiles: [AD] },
-  { label: 'Import', route: 'import', group: 'Sources', profiles: [ED, DC, AD], maySee: (auth) => auth.canWrite() },
+  // One entry (UX plan step U16): its first step asks what the file is; the two imports keep their addresses.
+  { label: 'Import', route: 'import/start', group: 'Sources', profiles: [ED, DC, AD], maySee: (auth) => auth.canWrite(), also: ['import'] },
   { label: 'Data model', route: 'data-model', group: 'Administration', profiles: [AD] },
   { label: 'Lists', route: 'lists', group: 'Administration', profiles: [AD] },
   { label: 'Uniqueness rules', route: 'uniqueness-rules', group: 'Administration', profiles: [AD] },

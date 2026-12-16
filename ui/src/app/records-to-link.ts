@@ -26,7 +26,7 @@ function failure(e: unknown, what: string): string {
   imports: [Loading, Message, PageHeader, Table, TableScroll],
   host: { class: 'c-page--list c-rtl' },
   styles: `
-    .c-rtl > .filters { margin: 0 0 var(--space-2); }
+    :host > .filters { margin: 0 0 var(--space-2); }
     .c-rtl__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
     .c-rtl__form { display: grid; gap: var(--space-3); max-width: 28rem; padding: var(--space-2) 0; }
     .c-rtl__form p, .c-rtl__form fieldset { margin: 0; }

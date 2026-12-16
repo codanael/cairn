@@ -182,19 +182,20 @@ def test_e2e_more_works_from_the_keyboard(page: Page, base_url: str, estate: Non
     sign_in_as(page, base_url, "iv-eda")
     open_item_list(page, view=None)
     more = page.get_by_role("button", name="More", exact=True)
-    expect(page.get_by_role("link", name="Import from a CSV file")).to_have_count(0)  # folded
+    # Changed for UX plan step U16: one entry "Import" (its first step asks what the file is), then "Deleted items".
+    expect(page.get_by_role("menuitem", name="Import", exact=True)).to_have_count(0)  # folded
     more.focus()
     page.keyboard.press("Enter")
     expect(more).to_have_attribute("aria-expanded", "true")
-    expect(page.get_by_role("menuitem", name="Import from a CSV file")).to_be_focused()
+    expect(page.get_by_role("menuitem", name="Import", exact=True)).to_be_focused()
     page.keyboard.press("ArrowDown")
-    expect(page.get_by_role("menuitem", name="Import with a column mapping")).to_be_focused()
+    expect(page.get_by_role("menuitem", name="Deleted items")).to_be_focused()
     page.keyboard.press("Escape")
     expect(more).to_be_focused()
     expect(more).to_have_attribute("aria-expanded", "false")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
-    expect(page.get_by_role("heading", level=1, name="Import from a CSV file")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="Import", exact=True)).to_be_visible()
 
 
 def test_e2e_the_view_picker_works_from_the_keyboard_and_a_reader_has_no_more(

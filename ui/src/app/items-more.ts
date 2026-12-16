@@ -13,8 +13,7 @@ import { Menu, MenuItem } from './ui/menu';
   template: `
     <app-menu label="More">
       @if (rights.canWriteOrg() && rights.can('import')) {
-        <a appMenuItem routerLink="/import">Import from a CSV file</a>
-        <a appMenuItem routerLink="/import/file">Import with a column mapping</a>
+        <a appMenuItem routerLink="/import/start">Import</a>
       }
       @if (rights.can('delete')) {
         <a appMenuItem routerLink="/deleted">Deleted items</a>
