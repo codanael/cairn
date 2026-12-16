@@ -13,8 +13,11 @@ import { Field, FieldControl } from './ui/field';
 import { focusWhenDrawn } from './ui/later';
 import { OpenForm } from './ui/open-form';
 
-/** The notes asked at a time; "Show older notes" asks as many more. */
+/** The notes asked at a time; "Show older notes" asks the next page. */
 export const NOTES_PAGE = 50;
+
+/** The most notes the server gives in one answer (`limit` of `GET /cis/{ci_id}/notes`). */
+export const NOTES_MOST = 200;
 
 /** The line of a removed note: who removed it and when, never its text. */
 export function removedText(note: Note, date: (at: string) => string): string {
@@ -37,7 +40,7 @@ export function removedText(note: Note, date: (at: string) => string): string {
     :host .c-notes__meta { margin: 0; color: var(--text-muted); }
   `,
   template: `
-    <h2>Notes</h2>
+    <h2 id="notes-title" tabindex="-1">Notes</h2>
     @if (loadError(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (page(); as p) {
@@ -66,7 +69,7 @@ export function removedText(note: Note, date: (at: string) => string): string {
       @if (p.items.length === 0) {
         <p class="muted" id="notes-none">No notes yet.</p>
       } @else {
-        <ol class="c-notes" id="notes-list" aria-label="Notes, newest first">
+        <ol class="c-notes" id="notes-list" tabindex="-1" aria-label="Notes, newest first">
           @for (n of p.items; track n.id) {
             <li class="c-notes__item">
               <p class="c-notes__meta">{{ n.author }} · {{ n.created_at | date: 'yyyy-MM-dd HH:mm' }}</p>
@@ -123,7 +126,8 @@ export class CiNotes {
   protected readonly busy = signal(false);
   protected readonly body = signal('');
   protected readonly author = signal(this.writer.name());
-  /** The notes shown: one page, then one more for each "Show older notes". */
+  /** The notes shown: one page, then one more for each "Show older notes". A reload (after an add or a removal)
+   * asks as many again. */
   private readonly shown = signal(NOTES_PAGE);
   /** The number of the last query asked: an answer for another item, or an older one, is dropped. */
   private asked = 0;
@@ -143,9 +147,29 @@ export class CiNotes {
     return removedText(note, (at) => this.dates.transform(at, 'yyyy-MM-dd HH:mm') ?? at);
   }
 
-  protected older(): void {
-    this.shown.update((n) => n + NOTES_PAGE);
-    void this.load(this.ciId());
+  /** Asks the next page only (offset: the notes shown) and adds it at the end of the list. */
+  protected async older(): Promise<void> {
+    const shown = this.page();
+    if (!shown) {
+      return;
+    }
+    const id = this.ciId();
+    const asked = ++this.asked;
+    try {
+      const next = await this.collab.notes(id, NOTES_PAGE, shown.items.length);
+      if (asked === this.asked) {
+        // A note added since may push a shown one into this page: keep each note once.
+        const seen = new Set(shown.items.map((n) => n.id));
+        const items = [...shown.items, ...next.items.filter((n) => !seen.has(n.id))];
+        this.page.set({ ...next, offset: 0, limit: items.length, items });
+        this.shown.set(Math.max(items.length, NOTES_PAGE));
+      }
+    } catch (e) {
+      if (asked === this.asked) {
+        this.page.set(null);
+        this.loadError.set(errorText(e instanceof ApiError ? e.status : null, 'The notes'));
+      }
+    }
   }
 
   protected askRemove(id: string): void {
@@ -181,7 +205,8 @@ export class CiNotes {
     event.preventDefault();
     if (await this.run(this.removeError, 'The removal', () => this.collab.removeNote(note.id, this.change()))) {
       this.removing.set(null);
-      focusWhenDrawn('note-add-open');
+      // "Add a note" is missing when the person may not add one: then the list, or the heading.
+      focusWhenDrawn(() => ['note-add-open', 'notes-list', 'notes-title'].map((id) => document.getElementById(id)).find((e) => e));
     }
   }
 
@@ -206,7 +231,7 @@ export class CiNotes {
   private async load(id: string): Promise<void> {
     const asked = ++this.asked;
     try {
-      const found = await this.collab.notes(id, this.shown());
+      const found = await this.pages(id, this.shown());
       if (asked === this.asked) {
         this.page.set(found);
         this.loadError.set(null);
@@ -217,5 +242,20 @@ export class CiNotes {
         this.loadError.set(errorText(e instanceof ApiError ? e.status : null, 'The notes'));
       }
     }
+  }
+
+  /** The first `count` notes, newest first, in pages of at most NOTES_MOST (the server refuses more in one answer). */
+  private async pages(id: string, count: number): Promise<NotePage> {
+    let page = await this.collab.notes(id, Math.min(count, NOTES_MOST), 0);
+    const items = [...page.items];
+    let grew = page.items.length > 0;
+    while (grew && items.length < count && items.length < page.total) {
+      page = await this.collab.notes(id, Math.min(count - items.length, NOTES_MOST), items.length);
+      const seen = new Set(items.map((n) => n.id));
+      const before = items.length;
+      items.push(...page.items.filter((n) => !seen.has(n.id)));
+      grew = items.length > before;
+    }
+    return { ...page, offset: 0, limit: count, items };
   }
 }

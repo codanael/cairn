@@ -20,7 +20,26 @@ export function addressProblem(url: string): string | null {
     return 'Give the address.';
   }
   if (value.length > 2000 || !/^https?:\/\//i.test(value) || !safeHref(value)) {
-    return 'The address must start with http:// or https://, name a host without a user name and hold no space.';
+    return 'The address must start with http:// or https://, name a host without a user name and hold no space or invisible character.';
+  }
+  return null;
+}
+
+/**
+ * The characters a link label never holds: the control characters (U+0000-U+001F, U+007F-U+009F) and the invisible
+ * format characters (zero-width ones, bidi marks such as U+202E, line and paragraph separators, U+FEFF). Spaces,
+ * also the no-break ones, are fine. The same list as `collab.label_ok` of migration 0079.
+ */
+// eslint-disable-next-line no-control-regex
+export const NOT_IN_LABEL = /[\u0000-\u001f\u007f-\u009f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
+/** Why a label cannot be used, in words; null when it can (the rule of the server, ADR 0067). */
+export function labelProblem(label: string): string | null {
+  if (!label.trim()) {
+    return 'Give the label.';
+  }
+  if (NOT_IN_LABEL.test(label)) {
+    return 'The label must be on one line and hold no invisible character.';
   }
   return null;
 }
@@ -182,10 +201,7 @@ export class CiFiles {
 
   /** The words of the problem with the fields, or null. */
   private problem(): string | null {
-    if (!this.label().trim()) {
-      return 'Give the label.';
-    }
-    return addressProblem(this.url());
+    return labelProblem(this.label()) ?? addressProblem(this.url());
   }
 
   protected askChange(link: Link): void {

@@ -69,12 +69,28 @@ create schema collab;
 grant usage on schema collab to cairn_scoped;
 set local search_path = collab, public;
 
--- An address a link may hold: http or https, a host with no user name or password, no space or control character, at
--- most 2,000 characters. The rule of `safeHref` of the web UI (ui/src/app/markdown.ts) for http and https.
+-- An address a link may hold: http or https, a host with no user name or password, at most 2,000 characters, and none
+-- of these characters: the space, the control characters (U+0001-U+001F, U+007F-U+009F; a text never holds U+0000),
+-- the other Unicode spaces and the invisible format characters (zero-width ones, bidi marks such as U+202E, U+FEFF).
+-- An invisible character can make an address look like another one. The characters are written as code points, not
+-- as [:space:] or [:cntrl:], whose meaning depends on the locale of the database; and no case-insensitive match (~*),
+-- for the same reason. The rule of `safeHref` of the web UI (`NOT_IN_ADDRESS` of ui/src/app/markdown.ts) for http
+-- and https: keep the two lists the same.
 create function collab.url_ok(p_url text) returns boolean
 language sql immutable as $$
     select p_url is not null and length(p_url) <= 2000
-           and p_url ~* '^https?://[^/?#@[:space:][:cntrl:]]+([/?#][^[:space:][:cntrl:]]*)?$'
+           and p_url ~ '^[hH][tT][tT][pP][sS]?://[^/?#@]+([/?#].*)?$'
+           and p_url !~ '[ \u0001-\u001f\u007f-\u00a0\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]'
+$$;
+
+-- A label a link may hold: 1 to 200 characters once trimmed, and no control character (U+0001-U+001F, U+007F-U+009F)
+-- nor invisible format character (U+180E, U+200B-U+200F, U+2028-U+202E, U+2060-U+206F, U+FEFF). Spaces, also the
+-- no-break ones, are fine. Code points, not [:cntrl:], as for collab.url_ok. The same list as `NOT_IN_LABEL` of
+-- ui/src/app/ci-files.ts and `_LABEL` of src/cairn/collab/api.py.
+create function collab.label_ok(p_label text) returns boolean
+language sql immutable as $$
+    select p_label is not null and length(btrim(p_label)) between 1 and 200
+           and p_label !~ '[\u0001-\u001f\u007f-\u009f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]'
 $$;
 
 create table note (
@@ -103,7 +119,7 @@ create index note_ci on note (ci_id, created_at desc, id desc);
 create table link (
     id            uuid primary key default uuidv7(),
     ci_id         uuid not null,  -- a cmdb.ci_info; no foreign key across modules, checked by link_0_rules
-    label         text not null check (length(btrim(label)) between 1 and 200 and label !~ '[[:cntrl:]]'),
+    label         text not null check (collab.label_ok(label)),
     url           text not null check (collab.url_ok(url)),
     created_by    text not null,
     created_at    timestamptz not null default now(),
@@ -224,10 +240,11 @@ begin
     end if;
     if not collab.url_ok(new.url) then
         raise exception 'the address must start with http:// or https://, name a host without a user name, hold no '
-                        'space and have at most 2,000 characters' using errcode = 'CMD01';
+                        'space or invisible character and have at most 2,000 characters' using errcode = 'CMD01';
     end if;
-    if new.label is null or length(btrim(new.label)) not between 1 and 200 or new.label ~ '[[:cntrl:]]' then
-        raise exception 'the label holds 1 to 200 characters, on one line' using errcode = 'CMD01';
+    if not collab.label_ok(new.label) then
+        raise exception 'the label holds 1 to 200 characters, on one line, and no invisible character'
+            using errcode = 'CMD01';
     end if;
     if tg_op = 'INSERT' then
         new.created_by := who.actor;

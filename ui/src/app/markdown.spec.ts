@@ -49,6 +49,16 @@ describe('Markdown of attribute values', () => {
     }
   });
 
+  it('refuses an address with a Unicode space, a control or an invisible format character, whatever the locale', () => {
+    const bad = ['\u0001', '\u001f', '\u007f', '\u0085', '\u009f', '\u00a0', '\u1680', '\u180e', '\u2000', '\u200b', '\u200f', '\u2028', '\u202e', '\u202f', '\u205f', '\u2066', '\u206f', '\u3000', '\ufeff', ' '];
+    for (const c of bad) {
+      expect(safeHref(`https://x${c}y/`), c.codePointAt(0)!.toString(16)).toBeNull();
+    }
+    expect(safeHref('https://x\u202Emoc.evil/')).toBeNull();
+    expect(safeHref('https://x\u200B')).toBeNull();
+    expect(safeHref('https://xn--caf-dma.example/é')).toBe('https://xn--caf-dma.example/é');
+  });
+
   it('reads paragraphs, headings, lists, quotes, code blocks and inline marks', () => {
     const blocks = parseMarkdown('# Runbook\n\nRestart **the service**, then *check* `systemctl`.\nSee [wiki](https://wiki.example.org).\n\n- one\n- two\n\n1. first\n2. second\n\n> note\n\n```\nsudo reboot\n```');
     expect(blocks.map((b) => b.kind)).toEqual(['heading', 'paragraph', 'list', 'list', 'quote', 'code']);

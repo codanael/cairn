@@ -35,13 +35,16 @@ answer 422.
 
 ### Requirement: Web links on an item
 
-An item SHALL have web links: a label (1 to 200 characters, one line) and
-an address. The address SHALL be http or https, with a host and no user
-name, no space and no control character, at most 2,000 characters; the
-database SHALL refuse any other (422). Only who may change the item (the
-class right `update` and write access to its organization) SHALL add,
-change or remove a link; a read-only role SHALL get 403. Every write of a
-link SHALL write a version in `collab.history`.
+An item SHALL have web links: a label (1 to 200 characters, one line, no
+invisible format character) and an address. The address SHALL be http or
+https, with a host and no user name, no space, no control character and
+no other Unicode space or invisible format character (zero-width or bidi
+characters such as U+202E), at most 2,000 characters; the database SHALL
+refuse any other (422). Only who may change the item (the class right
+`update` and write access to its organization) SHALL add, change or
+remove a link; a read-only role SHALL get 403. Every write of a link
+SHALL write a version in `collab.history`. A change of a link that names
+neither the label nor the address SHALL be refused (422).
 
 #### Scenario: AC3 a javascript address is refused
 
