@@ -129,12 +129,15 @@ def test_e2e_saving_without_a_change_says_so(page: Page, demo_database: str) -> 
 def test_e2e_delete_an_item_after_confirming(page: Page, demo_database: str) -> None:
     ci_id = _make_vm(demo_database, "e2e-delete-vm")
     page.goto(f"/ui/cis/{ci_id}")
-    page.get_by_role("button", name="Delete").click()
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Delete").click()
     expect(page.get_by_role("heading", name="Delete e2e-delete-vm?")).to_be_visible()
     page.get_by_role("button", name="Cancel").click()
     expect(page.get_by_role("heading", name="Delete e2e-delete-vm?")).to_have_count(0)
     assert _count(demo_database, "e2e-delete-vm") == 1
-    page.get_by_role("button", name="Delete").click()
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Delete").click()
     page.get_by_role("form").get_by_role("button", name="Delete").click()
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
     page.get_by_label("Name", exact=True).fill("e2e-delete")

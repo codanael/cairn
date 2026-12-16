@@ -137,6 +137,8 @@ def test_e2e_deleting_one_item_shows_what_the_delete_does_first(page: Page, demo
     # The application needs its instance: deleting the instance impacts it.
     page.goto(f"/ui/cis/{inst}")
     expect(page.get_by_role("heading", level=1, name="e2e-bulk-d1-inst", exact=True)).to_be_visible()
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
     page.locator("#delete-ci").click()
     expect(page.locator("#delete-rels")).to_contain_text("is contained in (1): e2e-bulk-d1")
     expect(page.locator("#delete-impact")).to_contain_text("1 item depends on it")

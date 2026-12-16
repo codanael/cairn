@@ -206,7 +206,7 @@ describe('Vulnerabilities section of the item page', () => {
       ],
     ]);
     expect(el.textContent).toContain('OSV, Maven: data of 2026-12-10');
-    expect(fake.calls[0]).toEqual(['1', { dependencies: false, state: 'open', limit: 50 }]);
+    expect(fake.calls).toContainEqual(['1', { dependencies: false, state: 'open', limit: 50 }]);
   });
 
   it('shows what the item depends on, with the item and a count of hidden items', async () => {

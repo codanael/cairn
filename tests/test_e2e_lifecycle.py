@@ -70,7 +70,9 @@ def test_e2e_a_retired_item_is_hidden_until_asked_for(page: Page, demo_database:
 def test_e2e_a_deleted_item_is_listed_and_restored(page: Page, demo_database: str) -> None:
     gone = _make_vm(demo_database, "e2e-life-gone", "active")
     page.goto(f"/ui/cis/{gone}")
-    page.get_by_role("button", name="Delete").click()
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Delete").click()
     page.locator("form.confirm").get_by_label("Reason").fill("e2e: no longer used")
     page.locator("form.confirm").get_by_role("button", name="Delete").click()
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
@@ -89,7 +91,9 @@ def test_e2e_a_deleted_item_is_listed_and_restored(page: Page, demo_database: st
     page.locator("form.confirm").get_by_label("Reason").fill("e2e: needed again")
     page.locator("form.confirm").get_by_role("button", name="Restore").click()
     expect(page.locator("#restore-result")).to_contain_text("The item is restored.")
-    expect(page.get_by_role("button", name="Delete")).to_be_visible()
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
+    expect(page.get_by_role("menuitem", name="Delete")).to_be_visible()
     expect(page.locator("table").last).to_contain_text("Restored: CI")
     assert _scalar(demo_database, "select deleted_at is null from cmdb.ci where id = %s", gone) is True
 

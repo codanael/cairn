@@ -1454,13 +1454,14 @@ the tokens.
 
 The item page SHALL show a page header with the name of the item alone in
 the `h1`, a meta line with the class, the organization and the
-criticality, and the actions the person may use. Below it, a section
-navigation named "Sections" SHALL link to each section of the page that
-shows a heading. The key facts (organization, location, criticality,
-effective criticality, end of support, lifecycle, created, last update)
-SHALL be in a side column named "Key facts"; every section SHALL be in
-the main column, in the same order as before, with the same headings,
-and the history last. All sections SHALL be visible at once (no tabs).
+criticality, and the actions the person may use. Below it, the tabs of the
+page. In the tab "All sections", a section navigation named "Sections"
+SHALL link to each section of the page that shows a heading, and every
+section SHALL be in the main column, in the same order as before, with the
+same headings, and the history last. In the tabs Overview and All sections
+the key facts (organization, location, criticality, effective criticality,
+end of support, lifecycle, created, last update) SHALL be in a side column
+named "Key facts".
 
 #### Scenario: AC1 the side facts beside the main column, or above it
 
@@ -1483,11 +1484,12 @@ and the history last. All sections SHALL be visible at once (no tabs).
 
 #### Scenario: AC3 the printed page
 
-- **WHEN** the item page is printed
-- **THEN** every section prints, in one column with the side facts first,
-  under the line "Printed from Cairn on (date and time) by (name)"
-- **AND** the side navigation, the top bar, the section navigation, the
-  back link and the buttons do not print
+- **WHEN** the item page is printed with its Print action
+- **THEN** the page shows the tab "All sections" and every section prints,
+  in one column with the side facts first, under the line "Printed from
+  Cairn on (date and time) by (name)"
+- **AND** the side navigation, the top bar, the tabs, the section
+  navigation, the back link and the buttons do not print
 
 #### Scenario: AC4 the item at a date
 
@@ -2270,3 +2272,69 @@ was. A click on the name SHALL still open the item.
   item"
 - **AND** Escape or "Close" takes the Drawer away; the address and the
   list are as before
+
+### Requirement: The item page opens on a summary, with tabs
+
+The item page SHALL have the tabs Overview, Relations, Security, Sources,
+Activity and All sections, as links named "Views of this item". Each
+section of the page SHALL be in one tab, and "All sections" SHALL hold
+them all. The tab SHALL be in the address (`?tab=relations`), so a link, a
+reload and the back and forward buttons open it. The page SHALL open on
+the Overview, and on "All sections" when sign-in is off (open mode). A
+link to a section of before (`#contacts`, `#history`, `?view=impact`)
+SHALL open the tab that holds the section and bring the section into view.
+Security SHALL show when the class can hold software or the item has an
+open exposure; Sources SHALL show always for a person who may change the
+item, and for a reader when the item has identifiers. Relations and
+Security SHALL show their count only when it is more than 0.
+
+#### Scenario: AC1 each tab is an address
+
+- **WHEN** a person signed in opens an item and clicks Relations, then
+  Activity
+- **THEN** the address has `tab=relations`, then `tab=activity`, and the
+  tab shows only its sections
+- **WHEN** the person presses the back button
+- **THEN** the Relations tab shows again
+
+#### Scenario: AC2 the Overview
+
+- **WHEN** a person signed in opens an item
+- **THEN** the Overview shows the key facts, the first attributes, the
+  contacts, the first relationships and the last changes, with links to
+  the tabs that have them all
+
+#### Scenario: AC3 old section links
+
+- **WHEN** a person signed in opens `/cis/<id>#history`
+- **THEN** the tab Activity shows, with the history in view
+
+#### Scenario: AC4 open mode
+
+- **WHEN** sign-in is off and a person opens an item
+- **THEN** the tab "All sections" shows, with every section and the section
+  navigation, as before the tabs
+
+### Requirement: The item page has one primary action, a More menu and action pills
+
+The header of the item page SHALL have "Edit" as its one primary action,
+for a person who may change the item, and SHALL put the other actions in a
+menu "More": Copy, Save as template, See at a date, Print, then Delete
+after a line, each only for a person who may use it. Under the header,
+pills SHALL show only what needs action, each a link to its place: the
+open exposures to a known exploited vulnerability ("1 exploited CVE"), and
+an item with no owner ("No owner").
+
+#### Scenario: AC1 the More menu
+
+- **WHEN** a person who may change and delete the item opens "More"
+- **THEN** it lists Copy, Save as template, See at a date, Print and
+  Delete, Delete last; each action works as before
+- **WHEN** a reader opens the item
+- **THEN** there is no Edit, and "More" has only See at a date and Print
+
+#### Scenario: AC2 a pill opens its place
+
+- **WHEN** an item has an open exposure to a CVE of the CISA list of known
+  exploited vulnerabilities and a person clicks the pill "1 exploited CVE"
+- **THEN** the Security tab shows, at the vulnerabilities of the item

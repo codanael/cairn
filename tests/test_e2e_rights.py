@@ -94,7 +94,9 @@ def test_e2e_a_product_owner_edits_an_application_but_not_a_server(
     page.get_by_label("Reason").fill("e2e rights: product owner")
     page.get_by_role("button", name="Save").click()
     expect(page.get_by_role("heading", level=1, name="demo-app-portal-renamed", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Delete")).to_be_visible()
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
+    expect(page.get_by_role("menuitem", name="Delete")).to_be_visible()
 
 
 def test_e2e_a_risk_manager_sees_no_edit_buttons(page: Page, base_url: str) -> None:

@@ -21,6 +21,7 @@ import { ChangeDetectionStrategy, Component, ViewEncapsulation } from '@angular/
   template: '<ng-content />',
   styles: `
     .c-detail { display: grid; grid-template-columns: minmax(0, 1fr) var(--side-column); gap: var(--space-10); align-items: start; }
+    .c-detail:not(:has(> .c-detail__side)) { grid-template-columns: minmax(0, 1fr); }
     .c-detail__main { grid-column: 1; grid-row: 1; min-width: 0; }
     .c-detail__side { grid-column: 2; grid-row: 1; min-width: 0; padding-left: var(--space-6); border-left: var(--stroke-1) solid var(--border); }
     .c-detail__side > .c-facts { margin: 0; }

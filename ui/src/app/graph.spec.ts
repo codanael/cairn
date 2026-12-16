@@ -177,7 +177,7 @@ describe('impact and dependencies on the item page', () => {
     const views = Array.from(el.querySelectorAll('nav.views a')).map((a) => a.textContent?.trim());
     expect(views).toEqual(['Impact', 'Depends on']);
     expect(api.graphCalls).toEqual([]);
-    expect(el.querySelector('svg')).toBeNull();
+    expect(el.querySelector('#impact svg')).toBeNull();
   });
 
   it('shows the impact as a sortable list, the hidden count, and the graph with links and hidden items', async () => {

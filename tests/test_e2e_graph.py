@@ -100,7 +100,9 @@ def test_e2e_the_print_layout_shows_the_content_without_the_controls(page: Page,
 
     # The Print button opens the browser's print dialog (here replaced by a counter).
     page.evaluate("() => { window.printed = 0; window.print = () => { window.printed += 1; }; }")
-    page.get_by_role("button", name="Print").click()
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Print").click()
     assert page.evaluate("() => window.printed") == 1
 
     page.emulate_media(media="print")
@@ -116,7 +118,7 @@ def test_e2e_the_print_layout_shows_the_content_without_the_controls(page: Page,
     # No controls on paper.
     for hidden in (
         page.locator("header.top"),
-        page.get_by_role("button", name="Print"),
+        page.get_by_role("button", name="More", exact=True),  # holds Print (UX plan U11)
         page.get_by_role("button", name="Zoom in"),
         page.get_by_role("navigation", name="Impact and dependencies"),
         page.get_by_role("form", name="Add a relationship"),
@@ -125,4 +127,4 @@ def test_e2e_the_print_layout_shows_the_content_without_the_controls(page: Page,
         expect(hidden).to_be_hidden()
 
     page.emulate_media(media="screen")
-    expect(page.get_by_role("button", name="Print")).to_be_visible()
+    expect(page.get_by_role("button", name="More", exact=True)).to_be_visible()  # holds Print (UX plan U11)

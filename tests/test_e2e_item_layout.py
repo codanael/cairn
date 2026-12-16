@@ -77,8 +77,11 @@ def test_e2e_the_side_facts_are_beside_the_main_column_and_above_it_below_1024_p
     expect(header.get_by_role("heading", level=1)).to_have_text(ITEM)
     expect(header.locator(".c-page-header__meta")).to_contain_text("Application")
     expect(header.locator(".c-page-header__meta .c-crit")).to_be_visible()
+    # Changed for UX plan U11: Print and Delete are in "More" now (idea 5); Edit is the one primary action.
+    header.get_by_role("button", name="More", exact=True).click()
     for action in ("Print", "Delete"):
-        expect(header.get_by_role("button", name=action, exact=True)).to_be_visible()
+        expect(header.get_by_role("menuitem", name=action, exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
     expect(header.get_by_role("link", name="Edit", exact=True)).to_be_visible()
 
     side = page.get_by_role("complementary", name="Key facts")

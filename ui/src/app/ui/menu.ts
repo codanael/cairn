@@ -56,6 +56,7 @@ export class MenuItem {
     .c-menu__item:hover, .c-menu__item:focus-visible { background: var(--bg-hover); color: var(--text-strong); text-decoration: none; }
     .c-menu__item:focus-visible { outline-offset: -2px; }
     .c-menu__item--danger, .c-menu__item--danger:hover { color: var(--error-text); }
+    .c-menu__line { width: 100%; margin: var(--space-1) 0; border: 0; border-top: var(--stroke-1) solid var(--border); }
     .c-menu__item[aria-disabled="true"] { color: var(--text-disabled); cursor: not-allowed; background: none; }
     @media print { .c-menu-anchor { display: none !important; } }
   `,
