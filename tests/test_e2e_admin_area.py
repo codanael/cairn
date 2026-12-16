@@ -30,7 +30,7 @@ import test_e2e_sign_in
 from cairn.app import create_app
 from cairn.config import Settings
 from test_e2e_shell import NAV
-from test_e2e_sign_in import USERS, User, sign_in_as
+from test_e2e_sign_in import USERS, User, open_item_list, sign_in_as
 
 demo_database = test_e2e_sign_in.demo_database
 built_ui = test_e2e_sign_in.built_ui
@@ -115,7 +115,7 @@ def _area_links(page: Page) -> list[str]:
 def _signed_in(page: Page, base_url: str, user: str) -> None:
     sign_in_as(page, base_url, user)
     expect(page.get_by_role("banner")).to_contain_text(USERS[user].name)
-    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    open_item_list(page)  # (UX plan U5: sign-in lands on Home)
 
 
 def _open_area(page: Page) -> None:

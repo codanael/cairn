@@ -22,7 +22,7 @@ import psycopg
 from playwright.sync_api import Page, expect
 
 import test_e2e_sign_in
-from test_e2e_sign_in import USERS, User, sign_in_as
+from test_e2e_sign_in import USERS, User, open_item_list, sign_in_as
 
 demo_database = test_e2e_sign_in.demo_database
 built_ui = test_e2e_sign_in.built_ui
@@ -69,6 +69,7 @@ def test_e2e_a_product_owner_edits_an_application_but_not_a_server(
     page: Page, base_url: str, product_owners_change_no_hosts: None
 ) -> None:
     sign_in_as(page, base_url, "ana")
+    open_item_list(page)  # (UX plan U5: sign-in lands on Home)
     expect(page.get_by_role("banner")).to_contain_text("Ana Example")
     page.get_by_role("link", name="demo-srv-db-01", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="demo-srv-db-01")).to_be_visible()
@@ -95,6 +96,7 @@ def test_e2e_a_product_owner_edits_an_application_but_not_a_server(
 
 def test_e2e_a_risk_manager_sees_no_edit_buttons(page: Page, base_url: str) -> None:
     sign_in_as(page, base_url, "rita")
+    open_item_list(page)  # (UX plan U5: sign-in lands on Home)
     expect(page.get_by_role("banner")).to_contain_text("Rita Reader")
     expect(page.get_by_role("link", name="New configuration item")).to_have_count(0)
     page.get_by_role("link", name="demo-app-billing", exact=True).click()

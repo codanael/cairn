@@ -23,7 +23,7 @@ import psycopg
 from playwright.sync_api import Page, expect
 
 import test_e2e_sign_in
-from test_e2e_sign_in import USERS, User, sign_in_as
+from test_e2e_sign_in import USERS, User, open_item_list, sign_in_as
 
 demo_database = test_e2e_sign_in.demo_database
 built_ui = test_e2e_sign_in.built_ui
@@ -68,6 +68,7 @@ def _id(url: str, name: str) -> str:
 
 def test_e2e_a_unit_user_sees_only_their_items_and_the_shared_ones(page: Page, base_url: str) -> None:
     sign_in_as(page, base_url, "ula")
+    open_item_list(page)  # (UX plan U5: sign-in lands on Home)
     expect(page.get_by_role("banner")).to_contain_text("Ula Unit")
     expect(page.get_by_role("link", name="demo-app-billing", exact=True)).to_be_visible()  # Demo Finance
     expect(page.get_by_role("link", name="demo-esx-01", exact=True)).to_be_visible()  # shared infrastructure
@@ -77,6 +78,7 @@ def test_e2e_a_unit_user_sees_only_their_items_and_the_shared_ones(page: Page, b
 
 def test_e2e_the_search_does_not_find_the_items_of_another_unit(page: Page, base_url: str) -> None:
     sign_in_as(page, base_url, "ula")
+    open_item_list(page)  # (UX plan U5: sign-in lands on Home)
     page.get_by_label("Name").fill("portal")
     expect(page).to_have_url(re.compile(r"[?&]q=portal"))
     expect(page.get_by_text("No configuration items match.")).to_be_visible()

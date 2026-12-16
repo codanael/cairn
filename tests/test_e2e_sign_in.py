@@ -368,6 +368,17 @@ def sign_in_as(page: Page, base_url: str, user: str, ttl: int = 300) -> None:
     expect(done.first).to_be_visible(timeout=15_000)
 
 
+def open_item_list(page: Page) -> None:
+    """(UX plan U5: sign-in lands on Home) Wait for Home after `sign_in_as`, then open the item list in the app.
+
+    Not `page.goto("/ui/")`: the tokens live in memory only, so a new page load signs in again, and lands on Home."""
+    expect(page.get_by_role("heading", level=1, name="Home")).to_be_visible()
+    page.evaluate(
+        "() => { history.pushState(null, '', document.baseURI); dispatchEvent(new PopStateEvent('popstate')); }"
+    )
+    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+
+
 def _scalar(url: str, sql: str, *params: object) -> object:
     with psycopg.connect(url) as conn:
         row = conn.execute(sql.encode(), params).fetchone()
@@ -383,8 +394,9 @@ def test_e2e_sign_in_shows_the_user_and_keeps_no_token_in_storage(
 ) -> None:
     before = issuer.count("token:authorization_code")
     sign_in_as(page, base_url, "ana")
-    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
-    expect(page).to_have_url(f"{base_url}/ui/")
+    # (UX plan U5: sign-in lands on Home)
+    expect(page.get_by_role("heading", level=1, name="Home")).to_be_visible()
+    expect(page).to_have_url(f"{base_url}/ui/home")
     header = page.get_by_role("banner")
     expect(header).to_contain_text("Ana Example")
     expect(header).to_contain_text("product-owner")
@@ -403,6 +415,7 @@ def test_e2e_sign_in_comes_back_to_the_page_asked_for(page: Page, base_url: str,
 
 def test_e2e_a_reader_does_not_see_the_write_actions(page: Page, base_url: str) -> None:
     sign_in_as(page, base_url, "rita")
+    open_item_list(page)
     expect(page.get_by_role("banner")).to_contain_text("Rita Reader")
     expect(page.get_by_role("link", name="demo-app-billing", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="New configuration item")).to_have_count(0)
@@ -425,6 +438,7 @@ def test_e2e_a_writer_creates_an_item_and_the_history_shows_their_username(
     page: Page, base_url: str, demo_database: str
 ) -> None:
     sign_in_as(page, base_url, "ana")
+    open_item_list(page)
     page.get_by_role("link", name="New configuration item").click()
     expect(page.get_by_role("heading", level=1, name="New configuration item")).to_be_visible()
     expect(page.get_by_label("Your name")).to_have_count(0)
@@ -473,7 +487,8 @@ def test_e2e_sign_out_ends_the_session_at_the_issuer(page: Page, base_url: str, 
     assert issuer.id_tokens.get(ended.get("id_token_hint", "")) == "ana"
     assert ended["post_logout_redirect_uri"] == f"{base_url}/ui/signed-out"
     page.get_by_role("button", name="Sign in").click()
-    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    # (UX plan U5: sign-in lands on Home)
+    expect(page.get_by_role("heading", level=1, name="Home")).to_be_visible()
     expect(page.get_by_role("banner")).to_contain_text("Ana Example")
 
 
@@ -488,7 +503,7 @@ def test_e2e_a_user_without_a_role_sees_the_no_role_page(page: Page, base_url: s
 
 def test_e2e_a_401_from_the_api_starts_the_sign_in_again(page: Page, base_url: str, issuer: StubIssuer) -> None:
     sign_in_as(page, base_url, "ana")
-    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    open_item_list(page)
     before = issuer.count("authorize")
     # The API refuses the token once, as after a key rotation or a revoked session.
     page.route(
@@ -510,7 +525,7 @@ def test_e2e_a_second_401_right_after_signing_in_again_shows_an_error(
     page: Page, base_url: str, issuer: StubIssuer
 ) -> None:
     sign_in_as(page, base_url, "ana")
-    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    open_item_list(page)
     before = issuer.count("authorize")
     # The API keeps refusing the token: one new sign-in, then an error, not a loop of redirects.
     page.route(
