@@ -55,3 +55,5 @@ person may do.
   Ctrl+K or Cmd+K
 - **THEN** the focus is on "Find an item" (`aria-keyshortcuts="Control+K
   Meta+K"`); "k" alone is typed
+- **AND** on a Mac, Ctrl+K in a text field stays with the field (it
+  deletes to the end of the line there); Cmd+K still goes to "Find an item"

@@ -255,6 +255,80 @@ describe('Find an item, with groups', () => {
     }
   });
 
+  it('asks each kind once per pause in typing, and drops an answer that comes after a newer one', async () => {
+    const calls: string[] = [];
+    let late: ((page: TeamPage) => void) | undefined;
+    class CountingApi extends FakeApi {
+      override listCis(query: unknown): Promise<CiPage> {
+        calls.push(`cis:${(query as { q: string }).q}`);
+        return Promise.resolve(cis([]));
+      }
+      listPeople(query: { q?: string }): Promise<PersonPage> {
+        calls.push(`people:${query.q}`);
+        return Promise.resolve({ items: [], total: 0, limit: 3, offset: 0 });
+      }
+      listTeams(query: { q?: string }): Promise<TeamPage> {
+        calls.push(`teams:${query.q}`);
+        // The first answer for the teams is slow: it comes after the answer for the next words.
+        return late === undefined ? new Promise<TeamPage>((done) => (late = done)) : Promise.resolve(team('Team Bill'));
+      }
+    }
+    const team = (name: string): TeamPage => ({ items: [{ id: `t-${name}`, name }] as never, total: 1, limit: 3, offset: 0 });
+    const api = new CountingApi();
+    const { el, fixture } = await open(api);
+    try {
+      const input = el.querySelector('#c-find') as HTMLInputElement;
+      input.focus();
+      key(input, 'b');
+      await settled(fixture);
+      // Three keys in a row: one request of each kind, for the last words.
+      for (const words of ['b', 'bi', 'bil']) {
+        input.value = words;
+        input.dispatchEvent(new Event('input'));
+      }
+      await wait(260);
+      await settled(fixture);
+      expect(calls).toEqual(['cis:bil', 'people:bil', 'teams:bil']);
+      // The words change while the teams of "bil" are still on their way.
+      input.value = 'bill';
+      input.dispatchEvent(new Event('input'));
+      await wait(260);
+      await settled(fixture);
+      expect(calls.slice(3)).toEqual(['cis:bill', 'people:bill', 'teams:bill']);
+      expect(groups(el)['People and teams']).toEqual(['Team Bill']);
+      late!(team('Old team'));
+      await wait(0);
+      await settled(fixture);
+      expect(groups(el)['People and teams']).toEqual(['Team Bill']);
+    } finally {
+      el.remove();
+    }
+  });
+
+  it('leaves Ctrl+K to a text field on a Mac (it deletes to the end of the line there); Cmd+K still goes to the field', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)');
+    const api = new PaletteApi();
+    const { el } = await open(api);
+    try {
+      const input = el.querySelector('#c-find') as HTMLInputElement;
+      const main = el.querySelector('main') as HTMLElement;
+      const field = document.createElement('textarea');
+      main.appendChild(field);
+      field.focus();
+      expect(key(field, 'k', { ctrlKey: true }).defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(field);
+      expect(key(field, 'k', { metaKey: true }).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input);
+      // Out of a text field, Ctrl+K goes to "Find an item" on a Mac too.
+      main.focus();
+      expect(key(main, 'k', { ctrlKey: true }).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(input);
+    } finally {
+      agent.mockRestore();
+      el.remove();
+    }
+  });
+
   it('puts the focus on "Find an item" with Ctrl+K and Cmd+K, from a field too', async () => {
     const api = new PaletteApi();
     const { el } = await open(api);

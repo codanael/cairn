@@ -228,15 +228,19 @@ export class TopBar {
     if (e.defaultPrevented || !this.nav()) {
       return;
     }
+    const target = e.target as HTMLElement | null;
+    const inField = !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
-      this.focusFind(e);
+      // On a Mac, Ctrl+K in a text field deletes to the end of the line: it stays with the field there.
+      if (!(e.ctrlKey && !e.metaKey && inField && /Macintosh|iPhone|iPad/.test(navigator.userAgent))) {
+        this.focusFind(e);
+      }
       return;
     }
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || !this.prefs.slashKey()) {
       return;
     }
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
+    if (inField) {
       return; // the key types a "/"
     }
     this.focusFind(e);

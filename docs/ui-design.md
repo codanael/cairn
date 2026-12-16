@@ -70,7 +70,9 @@ Do not change its words here. To change a rule for Cairn, add it to
   everywhere. "Past date" opens Search at the end of the chosen day.
   "Display" holds the theme, the row height of tables and the "/" key.
   Ctrl+K (Cmd+K) puts the focus on "Find an item" from anywhere (a key
-  with a modifier, so WCAG 2.1.4 allows it). The "/" key does the same
+  with a modifier, so WCAG 2.1.4 allows it), but on a Mac Ctrl+K in a
+  text field stays with the field (it deletes to the end of the line
+  there). The "/" key does the same
   only when the person turns it on in "Display" (off by default, WCAG
   2.1.4): a key of one character must not move the focus by surprise.
 - Views by role ([ADR 0064](adr/0064-views-by-role.md)): the UI takes a
