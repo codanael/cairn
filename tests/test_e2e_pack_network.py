@@ -89,6 +89,8 @@ def test_e2e_the_page_of_a_subnet_lists_its_addresses_by_address(page: Page, net
 
 def test_e2e_an_address_outside_the_network_is_refused_and_a_new_one_is_listed(page: Page, network: str) -> None:
     page.goto(f"/ui/cis/{_ci(network, 'e2e-ip-out')}")
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.locator("app-rel-add form")
     form.get_by_label("Relationship").select_option(label="is in subnet · Subnet")
     form.get_by_role("searchbox", name="Subnet").fill("e2e-lan")
@@ -97,6 +99,8 @@ def test_e2e_an_address_outside_the_network_is_refused_and_a_new_one_is_listed(p
     expect(form.get_by_role("alert")).to_contain_text("10.8.0.1 is not inside the network 10.7.0.0/24")
 
     page.goto(f"/ui/cis/{_ci(network, 'e2e-ip-c')}")
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.locator("app-rel-add form")
     form.get_by_label("Relationship").select_option(label="is in subnet · Subnet")
     form.get_by_role("searchbox", name="Subnet").fill("e2e-lan")

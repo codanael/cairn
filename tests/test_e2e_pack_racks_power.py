@@ -81,6 +81,8 @@ def test_e2e_the_page_of_a_rack_shows_its_units_from_the_top(page: Page, rack: s
 
 def test_e2e_an_item_goes_to_free_units_and_taken_units_are_refused(page: Page, rack: str) -> None:
     page.goto(f"/ui/cis/{_ci(rack, 'e2e-sw')}")
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.locator("app-rel-add form")
     form.get_by_label("Relationship").select_option(label="is located in · Location")
     form.get_by_role("searchbox", name="Location").fill("e2e-rack")

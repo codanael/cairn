@@ -68,6 +68,8 @@ def _identify(url: str, ci: str, kind: str, value: str) -> None:
 
 def _add_link(page: Page, choice: str, other: str) -> None:
     # The form "Add a relationship" of the item page: an application page also has the form of its APIs.
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.locator("app-rel-add form").filter(
         has=page.get_by_role("heading", name="Add a relationship", exact=True)
     )

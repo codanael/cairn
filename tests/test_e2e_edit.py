@@ -186,6 +186,8 @@ def test_e2e_add_and_remove_a_relationship(page: Page) -> None:
     page.get_by_role("button", name="Create").click()
     expect(page.get_by_role("heading", level=1, name="e2e-link-vm", exact=True)).to_be_visible()
     expect(page.get_by_text("This item has no relationships.")).to_be_visible()
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.get_by_role("form", name="Add a relationship")
     form.get_by_label("Relationship", exact=True).select_option(label="runs on · Server")
     form.get_by_role("searchbox").fill("demo-esx-02")

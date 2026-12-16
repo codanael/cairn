@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Contact, ContactRole } from './api';
 import { ApiError, ApiService } from './api.service';
@@ -9,14 +9,17 @@ import { errorText } from './format';
 import { partySaveError } from './party';
 import { Dialog } from './ui/dialog';
 import { focusWhenDrawn } from './ui/later';
+import { OpenForm } from './ui/open-form';
 
 /**
  * The contacts of an item: the people and teams with a role on it (owner, support team...). With `canWrite`, add a
- * contact and remove one. `changed` fires after a change, so the page can show the new history.
+ * contact and remove one. The form to add a contact stays closed until "Add a contact" is clicked (UX plan U12).
+ * `changed` fires after a change, so the page can show the new history; `reload` reads the contacts again after a
+ * change made elsewhere on the page (a quick edit of the owner).
  */
 @Component({
   selector: 'app-ci-contacts',
-  imports: [Dialog, RouterLink, ChangeFields, ContactPicker],
+  imports: [Dialog, RouterLink, ChangeFields, ContactPicker, OpenForm],
   template: `
     <h2>Contacts</h2>
     @if (loadError(); as message) {
@@ -73,6 +76,8 @@ import { focusWhenDrawn } from './ui/later';
         </table>
       }
       @if (canWrite()) {
+        <app-open-form label="Add a contact" buttonId="contact-add-open">
+        <ng-template>
         <form class="edit" (submit)="add($event)" novalidate aria-labelledby="contact-add-title">
           <h3 id="contact-add-title">Add a contact</h3>
           <div class="field">
@@ -91,8 +96,11 @@ import { focusWhenDrawn } from './ui/later';
           }
           <div class="actions">
             <button type="submit" class="primary" [disabled]="busy()">Add contact</button>
+            <button type="button" (click)="cancelAdd()">Cancel</button>
           </div>
         </form>
+        </ng-template>
+        </app-open-form>
       }
     } @else {
       <p class="message" role="status">Loading…</p>
@@ -102,7 +110,10 @@ import { focusWhenDrawn } from './ui/later';
 export class CiContacts {
   readonly ciId = input.required<string>();
   readonly canWrite = input(false);
+  /** Goes up after a change of the item made elsewhere on the page: the contacts are read again. */
+  readonly reload = input(0);
   readonly changed = output<void>();
+  private readonly adder = viewChild(OpenForm);
 
   private readonly api = inject(ApiService);
   private readonly writer = inject(Author);
@@ -129,6 +140,7 @@ export class CiContacts {
     );
     effect(() => {
       const id = this.ciId();
+      this.reload();
       untracked(() => void this.load(id));
     });
   }
@@ -161,7 +173,13 @@ export class CiContacts {
     if (done) {
       this.party.set(null);
       this.role.set('');
+      this.adder()?.close();
     }
+  }
+
+  protected cancelAdd(): void {
+    this.addError.set(null);
+    this.adder()?.close();
   }
 
   protected async remove(event: Event, c: Contact): Promise<void> {

@@ -21,9 +21,10 @@ const PILL_ICONS: Record<PillKind, IconNode> = { error: circleAlert, warning: tr
  * no "Active", "Synced" or "OK". When nothing needs action, show nothing.
  *
  * `<span appPill>Matches a CVE</span>`, `<a appPill kind="warning" routerLink="…">Sync failed</a>`
+ * A `<button appPill>` opens a panel to act at once ("No owner" opens the quick edit of the owner).
  */
 @Component({
-  selector: 'span[appPill], a[appPill]',
+  selector: 'span[appPill], a[appPill], button[appPill]',
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,

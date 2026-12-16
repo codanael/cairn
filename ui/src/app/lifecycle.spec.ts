@@ -10,7 +10,7 @@ import { describeMetaChange } from './data-model-logic';
 import { DeletedItems } from './deleted-items';
 import { describeChange } from './format';
 import { effectiveRules, ruleLines } from './lifecycle-rules';
-import { FakeApi, ci, providers, settled } from './testing';
+import { FakeApi, ci, openForms, providers, settled } from './testing';
 
 const STATES: LifecycleState[] = [
   { code: 'planned', label: 'Planned', is_operational: false, is_obsolete: false },
@@ -105,6 +105,8 @@ describe('retired items in the relationship picker', () => {
     api.page = { items: [item('7', 'srv-live', 'active')], total: 1, limit: 50, offset: 0 };
     const harness = await open(api, '/cis/1', CiDetail);
     const el = harness.routeNativeElement as HTMLElement;
+    // Changed for UX plan U12: the form stays closed until its button is clicked.
+    await openForms(el, harness.fixture);
     const type = el.querySelector('#r-type') as HTMLSelectElement;
     type.value = '0';
     type.dispatchEvent(new Event('change'));

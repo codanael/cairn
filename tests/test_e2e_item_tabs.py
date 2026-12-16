@@ -231,7 +231,9 @@ def test_e2e_edit_and_the_actions_of_more_still_work(page: Page, base_url: str, 
 def test_e2e_the_pill_of_an_item_with_no_owner_opens_its_contacts(
     page: Page, base_url: str, estate: dict[str, str]
 ) -> None:
-    _open(page, base_url, "ana", f"/ui/cis/{estate['app']}?tab=activity", "e2e-it-app")
+    # Changed for UX plan U12: for a person who may change the item, the pill opens the quick edit of the owner
+    # (tests/test_e2e_item_quick_edit.py); for a reader it still opens the contacts.
+    _open(page, base_url, "rita", f"/ui/cis/{estate['app']}?tab=activity", "e2e-it-app")
     pill = page.get_by_role("link", name="No owner")
     expect(pill).to_be_visible()
     pill.click()

@@ -57,6 +57,21 @@ def _make_vm(url: str, name: str) -> str:
     return str(row[0])
 
 
+def _feed_from_source(url: str, ci_id: str) -> None:
+    """A source says 4 CPUs too: the field gets "Where does the value come from" (UX plan U12)."""
+    with psycopg.connect(url) as conn:
+        conn.execute(b"select cmdb.begin_change('e2e setup')")
+        conn.execute(
+            b"insert into recon.source (code, label, kind, org_id) select 'e2e-dlg-vc', 'E2E vCenter', 'push', p.id"
+            b" from party.party p where p.kind = 'organization' and p.name = 'Demo IT'"
+        )
+        conn.execute(
+            b"insert into recon.ci_attr_claim (ci_id, attr, source_id, value, observed_at)"
+            b" select %s, 'attr:cpu_count', s.id, '4', now() from recon.source s where s.code = 'e2e-dlg-vc'",
+            (ci_id,),
+        )
+
+
 def _count(url: str, name: str) -> int:
     value = _scalar(url, "select count(*) from cmdb.ci where name = %s and deleted_at is null", name)
     assert isinstance(value, int)
@@ -132,6 +147,8 @@ def test_e2e_a_click_on_the_backdrop_does_nothing(page: Page, demo_database: str
 def test_e2e_removing_a_relationship_asks_in_a_dialog(page: Page, demo_database: str) -> None:
     ci_id = _make_vm(demo_database, "e2e-dlg-rel")
     page.goto(f"/ui/cis/{ci_id}")
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.get_by_role("form", name="Add a relationship")
     form.get_by_label("Relationship", exact=True).select_option(label="runs on · Server")
     form.get_by_role("searchbox").fill("demo-esx-02")
@@ -160,6 +177,8 @@ def test_e2e_removing_a_relationship_asks_in_a_dialog(page: Page, demo_database:
 
 def test_e2e_where_a_value_comes_from_opens_in_a_side_panel(page: Page, demo_database: str) -> None:
     ci_id = _make_vm(demo_database, "e2e-dlg-origin")
+    # Changed for UX plan U12: only a field that a source feeds has the button.
+    _feed_from_source(demo_database, ci_id)
     label = _cpu_label(demo_database)
     page.goto(f"/ui/cis/{ci_id}")
     expect(page.get_by_role("heading", level=1, name="e2e-dlg-origin", exact=True)).to_be_visible()
@@ -171,7 +190,9 @@ def test_e2e_where_a_value_comes_from_opens_in_a_side_panel(page: Page, demo_dat
     expect(panel).to_be_visible()
     expect(panel).to_have_accessible_description("Where this value comes from")
     expect(panel).to_contain_text("On the item: 4")
-    expect(panel).to_contain_text("To change the value, edit the item")
+    # Changed for UX plan U12: the field is set by hand over a source now, so the panel says how to give it back.
+    expect(panel).to_contain_text("E2E vCenter")
+    expect(panel).to_contain_text("To give the field back to the sources, unlock it")
     assert page.evaluate(FOCUS_IN_OPEN_DIALOG)
     # The panel is beside the page, on the right edge of the window, once it has slid in.
     panel.evaluate("d => Promise.all(d.getAnimations().map((a) => a.finished))")

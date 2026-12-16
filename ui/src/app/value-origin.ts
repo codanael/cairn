@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { Ci, Claim, FieldSources } from './api';
+import { ChangeDetectionStrategy, Component, Injector, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Ci, CiSources, Claim, FieldSources } from './api';
 import { ApiError } from './api.service';
 import { handText, itemNames, marked, valueText } from './ci-sources';
 import { errorText } from './format';
@@ -16,6 +16,19 @@ export function claimSource(c: Claim): string {
     return c.actor ? `Set by hand by ${c.actor}` : 'Set by hand';
   }
   return c.run_id === null ? c.source_label : `${c.source_label} · run ${c.run_id}`;
+}
+
+/**
+ * The fields whose value a source gives, or that are set by hand over a source: those with a claim of a source that
+ * is not "by hand". A field only ever set by hand has nothing to explain: it gets no "Where does this value come from".
+ */
+export function fedBySources(panel: Pick<CiSources, 'fields'>): Set<string> {
+  return new Set(panel.fields.filter((f) => f.claims.some((c) => c.kind !== 'manual')).map((f) => f.field));
+}
+
+/** The fields of item `id` fed by a source (see `fedBySources`); none when the sources cannot be read. */
+export function sourceFields(injector: Injector, id: string): Promise<Set<string>> {
+  return injector.get(ReconApi).ciSources(id).then(fedBySources, () => new Set<string>());
 }
 
 /** What to do to change the value, in words: unlock a field set by hand that a source claims too, else edit. */

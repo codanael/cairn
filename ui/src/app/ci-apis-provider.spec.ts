@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ApiLink, ApiLinks, RelationshipRule } from './api';
 import { ApisApi, CiApisPanel } from './ci-apis';
-import { FakeApi, providers, settled } from './testing';
+import { FakeApi, openForms, providers, settled } from './testing';
 
 // An application as a fallback provider, and "Add a provider" on an API (migration 0072, ADR 0065).
 
@@ -43,6 +43,8 @@ async function render(answer: ApiLinks, inputs: { isApi?: boolean; isApplication
   await settled(fixture);
   await new Promise((resolve) => setTimeout(resolve));
   await settled(fixture);
+  // Changed for UX plan U12: the forms stay closed until their button is clicked.
+  await openForms(fixture.nativeElement as HTMLElement, fixture);
   return fixture.nativeElement as HTMLElement;
 }
 

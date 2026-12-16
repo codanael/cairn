@@ -181,6 +181,17 @@ Do not change its words here. To change a rule for Cairn, add it to
   open mode (sign-in off) use "All sections". The header has one primary
   action (Edit) and the others in "More" (`ui/menu.ts`), Delete last; the
   action pills under it show only what needs action.
+- A form that adds something to a page (a contact, a relationship) is
+  closed until asked: `app-open-form` (`ui/open-form.ts`) shows a button
+  with the words of the form title, opens the form in place with the
+  focus on its first field, and `close()` after Save or Cancel gives the
+  focus back to the button (UX plan step U12). One to four fields a person
+  changes often (owner, support team, criticality, lifecycle on the item
+  page) have a quick edit: a pencil button after the fact
+  (`c-facts__action`) opens the one field with the reason fields in a
+  Drawer (`ci-quick-edit.ts`); the full form stays behind "Edit".
+  "Where does the value come from" (`c-facts__origin`) is only on a field
+  that a source feeds.
 - A chart is plain SVG in `div[appChart]` (`ui/chart.ts`): bars and lines
   in the data tokens (`--data-1`, a second series `--data-2` and dashed),
   grid lines in `--data-grid`, words in `c-chart__label` and
