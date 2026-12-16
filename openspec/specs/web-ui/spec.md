@@ -211,7 +211,7 @@ them to ask a Cairn administrator, with no navigation, and "Sign out".
 ### Requirement: Writes by role
 
 With sign-in on, the change forms SHALL NOT ask for a name (the API takes it from the token). Users without
-`admin`, `importer` or `product-owner` SHALL NOT see the write actions (new item, CSV import, edit, delete, add or
+`admin`, `importer`, `product-owner` or `operator` SHALL NOT see the write actions (new item, CSV import, edit, delete, add or
 remove a relationship, run or turn a schedule on or off), and the write pages SHALL send them to the list. With
 sign-in off, everything SHALL stay as before.
 
@@ -1875,8 +1875,8 @@ colour. `ui/src/styles.css` SHALL be under 24 kB.
 ### Requirement: The navigation follows the profile of the person
 
 The UI SHALL derive profiles from the roles of the person who signed in
-(`product-owner`: Editor; `rssi`, `risk-manager`: Security; `it-manager`:
-Reader; `importer`: Data care; `admin`: Administrator) and show in the side
+(`product-owner`, `operator`: Editor; `rssi`, `risk-manager`: Security;
+`it-manager`: Reader; `importer`: Data care; `admin`: Administrator) and show in the side
 navigation only the links of these profiles, in the groups and order of
 the full navigation, among the links the person may see. With sign-in off,
 or with no known role, the profile SHALL be "Everything": every link, as
@@ -2870,3 +2870,15 @@ the panel of the scope, outside the first download.
 
 - **WHEN** one value of three is ticked
 - **THEN** "All …" is half ticked, and ticking it ticks the three
+
+### Requirement: An operator signs in as an Editor
+
+A person with the role `operator` SHALL get the Editor profile: Home with the Editor blocks first and the links of
+the Editor navigation. The item page SHALL offer "Edit" and "Delete" on an infrastructure item, and SHALL NOT offer
+them on an application.
+
+#### Scenario: AC1 an operator edits a server, not an application
+
+- **WHEN** a person with only the role `operator` signs in, opens a server and an application
+- **THEN** they land on Home with "Needs your action", the navigation is the one of a product owner, they rename
+  the server, and the application has no "Edit" link and no "Delete"

@@ -53,8 +53,8 @@ __all__ = [
 
 log = logging.getLogger(f"{LOGGER_NAME}.auth")
 
-ROLES = frozenset({"product-owner", "risk-manager", "rssi", "it-manager", "admin", "importer"})
-WRITER_ROLES = frozenset({"admin", "importer", "product-owner"})
+ROLES = frozenset({"product-owner", "operator", "risk-manager", "rssi", "it-manager", "admin", "importer"})
+WRITER_ROLES = frozenset({"admin", "importer", "product-owner", "operator"})
 LEEWAY_SECONDS = 30.0
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _READ_ONLY_KEY = "x-cairn-read-only"

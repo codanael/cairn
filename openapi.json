@@ -18882,6 +18882,7 @@
               "enum": [
                 "importer",
                 "product-owner",
+                "operator",
                 "risk-manager",
                 "rssi",
                 "it-manager"
@@ -19121,6 +19122,7 @@
                   "enum": [
                     "importer",
                     "product-owner",
+                    "operator",
                     "risk-manager",
                     "rssi",
                     "it-manager"

@@ -89,8 +89,9 @@ def test_a_writer_saves_templates_of_its_organization_and_an_admin_those_for_eve
     database: str, key: TestKey
 ) -> None:
     e = build(database)
-    alma = token(key, "alma", "product-owner")
-    zelda = token(key, "zelda", "product-owner")
+    # Templates of virtual machines: operators make those since ADR 0066.
+    alma = token(key, "alma", "operator")
+    zelda = token(key, "zelda", "operator")
     rita = token(key, "rita", "rssi")
     admin = token(key, "ada", "admin")
 
@@ -162,15 +163,15 @@ def test_a_writer_saves_templates_of_its_organization_and_an_admin_those_for_eve
 
 def test_the_right_to_create_items_of_the_class_is_needed(database: str, key: TestKey) -> None:
     e = build(database)
-    alma = token(key, "alma", "product-owner")
+    alma = token(key, "alma", "product-owner", "operator")  # VMs through operator, applications (ADR 0066)
 
     async def scenario(api: Api) -> None:
         ok(await api("POST", "/templates", token=alma, body=_vm("Retail VM", e.retail)), 201)
         with psycopg.connect(database) as conn:
-            conn.execute(b"select cmdb.begin_change('olga', 'no more VMs by product owners')")
+            conn.execute(b"select cmdb.begin_change('olga', 'no more VMs by operators')")
             conn.execute(
                 b"insert into rights.class_right (role, class_id, action, allowed) "
-                b"select 'product-owner', id, 'create', false from cmdb.ci_class where code = 'virtual_machine'"
+                b"select 'operator', id, 'create', false from cmdb.ci_class where code = 'virtual_machine'"
             )
         refused(await api("POST", "/templates", token=alma, body=_vm("Other VM", e.retail)), 403, "Virtual machine")
         assert ok(await api("GET", "/templates/retail-vm", token=alma))["may_change"] is False
@@ -318,8 +319,9 @@ def test_every_write_keeps_a_version_with_its_change_set_and_versions_follow_the
     database: str, key: TestKey
 ) -> None:
     e = build(database)
-    alma = token(key, "alma", "product-owner")
-    zelda = token(key, "zelda", "product-owner")
+    # Templates of virtual machines: operators make those since ADR 0066.
+    alma = token(key, "alma", "operator")
+    zelda = token(key, "zelda", "operator")
 
     async def scenario(api: Api) -> None:
         ok(await api("POST", "/templates", token=alma, body=_vm("Alpha VM", e.retail), headers=WHY), 201)
