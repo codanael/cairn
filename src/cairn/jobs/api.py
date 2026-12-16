@@ -57,7 +57,10 @@ class Job(BaseModel):
     schedule: str | None = Field(description="The schedule that made the job")
     created_by: str = Field(description="`scheduler`, or who asked to run it")
     created_at: datetime
-    late: bool = Field(description="Waiting 10 minutes past `run_after`, or `running` with no heartbeat for 2 minutes")
+    late: bool = Field(
+        description="Waiting 10 minutes past `run_after`, or `running` with no heartbeat for 2 minutes."
+        " A late job is always in `GET /jobs?attention=true`"
+    )
 
 
 class LastJob(BaseModel):
@@ -164,7 +167,14 @@ async def list_jobs(
     state: Annotated[JobState | None, Query(description="Only jobs in this state")] = None,
     kind: Annotated[str | None, Query(description="Only jobs of this kind", max_length=100)] = None,
     attention: Annotated[
-        bool, Query(description="Only the jobs that failed or are late (see `late`); `state` is not used then")
+        bool,
+        Query(
+            description=(
+                "Only the jobs that are late (see `late`) or that failed and still need a look: a failed job is"
+                " given for 7 days after `finished_at`, and not once a later job of the same schedule is `done`."
+                " `state` is not used then"
+            )
+        ),
     ] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[Job]:

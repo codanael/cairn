@@ -59,6 +59,32 @@ export function branches(classes: readonly { parent: string | null; depth: numbe
   return new Set(classes.filter((c) => c.parent !== null && c.depth >= 2).map((c) => c.parent as string));
 }
 
+/**
+ * How many rights of `role` are set on the classes under `cls` (not on `cls` itself), so a folded branch can say that
+ * a subclass has rights of its own (review of U17).
+ */
+export function ownRightsBelow(draft: ReadonlyMap<string, boolean>, parents: ReadonlyMap<string, string | null>, role: string, cls: string): number {
+  let count = 0;
+  for (const k of draft.keys()) {
+    const [r, c] = k.split('|');
+    if (r !== role) {
+      continue;
+    }
+    for (let p = parents.get(c) ?? null; p !== null; p = parents.get(p) ?? null) {
+      if (p === cls) {
+        count++;
+        break;
+      }
+    }
+  }
+  return count;
+}
+
+/** "1 own right below", "2 own rights below". */
+export function ownRightsText(count: number): string {
+  return count === 1 ? '1 own right below' : `${count} own rights below`;
+}
+
 /** A change of the history, in words: "No → Yes", "Inherited → No". */
 export function changeText(change: RightChange): string {
   const word = (v: boolean | null) => (v === null ? 'Inherited' : v ? 'Yes' : 'No');
@@ -85,6 +111,7 @@ export function changeText(change: RightChange): string {
     form + .c-section { margin-top: var(--space-10); }
     .c-rights__saved { margin: 0; color: var(--success-text); }
     .c-rights__tools { margin: 0 0 var(--space-4); max-width: var(--content-prose); color: var(--text-muted); }
+    .c-rights__below { margin-left: var(--space-2); color: var(--text-muted); font-weight: normal; }
     .c-rights__fold { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: inherit; color: var(--text); text-align: left; }
     /* A cell that keeps the right of the class above says so quietly; a right of its own stands out. */
     .c-rights select.c-rights__inherited { color: var(--text-muted); border-color: var(--border-subtle); }
@@ -134,10 +161,13 @@ export function changeText(change: RightChange): string {
                             type="button"
                             class="link c-rights__fold"
                             [attr.aria-expanded]="isOpen(c.code)"
-                            [attr.aria-label]="'Classes under ' + c.label + ', ' + role.label"
+                            [attr.aria-label]="'Classes under ' + c.label + ', ' + role.label + (belowText(role.code, c.code) ? ', ' + belowText(role.code, c.code) : '')"
                             (click)="toggleBranch(c.code)"
                           >
                             <app-icon [icon]="isOpen(c.code) ? chevronDown : chevronRight" size="sm" />{{ c.label }}
+                            @if (belowText(role.code, c.code); as below) {
+                              <span class="c-rights__below t-small">{{ below }}</span>
+                            }
                           </button>
                         } @else {
                           {{ c.label }}
@@ -286,6 +316,15 @@ export class RightsPage {
 
   protected openAll(open: boolean): void {
     this.open.set(open ? new Set(this.withBranch()) : new Set());
+  }
+
+  /** On a folded branch, how many rights of the role its subclasses have of their own; empty when open or none. */
+  protected belowText(role: string, cls: string): string {
+    if (this.isOpen(cls)) {
+      return '';
+    }
+    const count = ownRightsBelow(this.draft(), this.parents(), role, cls);
+    return count > 0 ? ownRightsText(count) : '';
   }
 
   protected own(role: string, cls: string, action: string): boolean | undefined {

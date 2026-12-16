@@ -10,7 +10,7 @@ import { Auth, WRITER_ROLES } from './auth';
 import { isClassTab, modelTabToShow } from './data-model-logic';
 import { switchesOff } from './home-platform';
 import { ATTENTION, defaultJobState, jobStateOf, stateText } from './jobs';
-import { branches, shownClasses } from './rights-page';
+import { branches, ownRightsBelow, ownRightsText, shownClasses } from './rights-page';
 import { FakeApi, providers, settled } from './testing';
 
 // The Administration pages (UX plan step U17): Access as a task, Rights folded, Data model tabs, Jobs "failed or
@@ -72,6 +72,23 @@ describe('Rights by role: folded classes', () => {
 
   it('knows the classes that have subclasses to open', () => {
     expect([...branches(classes)].sort()).toEqual(['host', 'server']);
+  });
+
+  it('counts the own rights of a role under a folded branch, not on the class itself', () => {
+    const parents = new Map(classes.map((c) => [c.code, c.parent]));
+    const draft = new Map([
+      ['importer|host|update', true],
+      ['importer|server|update', false],
+      ['importer|blade|create', true],
+      ['admin|blade|create', true],
+      ['importer|application|create', true],
+    ]);
+    expect(ownRightsBelow(draft, parents, 'importer', 'host')).toBe(2);
+    expect(ownRightsBelow(draft, parents, 'importer', 'server')).toBe(1);
+    expect(ownRightsBelow(draft, parents, 'admin', 'host')).toBe(1);
+    expect(ownRightsBelow(draft, parents, 'importer', 'blade')).toBe(0);
+    expect(ownRightsText(1)).toBe('1 own right below');
+    expect(ownRightsText(2)).toBe('2 own rights below');
   });
 });
 
@@ -183,6 +200,11 @@ describe('Access by organization: give access in 3 picks', () => {
       this.created.push(body);
       return Promise.reject(new Error('not needed'));
     }
+    switches: [string, boolean, Change][] = [];
+    setWriteScope(checked: boolean, change: Change): Promise<WriteScope> {
+      this.switches.push(['write', checked, change]);
+      return Promise.resolve({ checked });
+    }
   }
 
   it('opens on the task, the levels each with one line, and the set-up last with the state of each switch', async () => {
@@ -218,5 +240,32 @@ describe('Access by organization: give access in 3 picks', () => {
     page.querySelector<HTMLFormElement>('#give-access form')!.dispatchEvent(new Event('submit'));
     await settled(fixture);
     expect(api.created).toEqual([{ subject: 'sub-importer', organization_id: 'r', level: 'read' }]);
+  });
+
+  it('gives the switches of the set-up their own reason and ticket, not those of "Give access"', async () => {
+    const api = new GrantApi();
+    TestBed.configureTestingModule({ providers: [...providers(api), { provide: Auth, useValue: fakeAuth(['admin']) }] });
+    const fixture = TestBed.createComponent(AccessPage);
+    await settled(fixture);
+    await settled(fixture);
+    const page = fixture.nativeElement as HTMLElement;
+    const setUp = page.querySelector('#set-up')!;
+    const type = (selector: string, value: string) => {
+      const input = page.querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('#g-reason', 'for the grant');
+    type('#su-reason', 'grants are ready');
+    type('#su-ticket', 'CHG-9');
+    await settled(fixture);
+    expect(setUp.querySelector('#su-reason')).not.toBeNull();
+    expect(text(setUp)).toContain('The reason and the ticket go with the next switch you turn');
+    Array.from(setUp.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Turn the check on')!.click();
+    await settled(fixture);
+    expect(api.switches).toEqual([['write', true, expect.objectContaining({ reason: 'grants are ready', ticket: 'CHG-9' })]]);
+    // The set-up fields are emptied; the form "Give access" keeps its own.
+    expect(page.querySelector<HTMLInputElement>('#su-reason')!.value).toBe('');
+    expect(page.querySelector<HTMLInputElement>('#g-reason')!.value).toBe('for the grant');
   });
 });

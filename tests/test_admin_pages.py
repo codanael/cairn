@@ -76,6 +76,41 @@ def test_attention_lists_the_failed_and_late_jobs_newest_first(database: str) ->
     with_app(database, scenario)
 
 
+def test_attention_leaves_out_old_and_fixed_failures(database: str) -> None:
+    """The clean-up deletes only done jobs, so failed jobs stay: "Failed or late" shows a failure for 7 days, and not
+    once a later run of the same schedule is done (review of U17)."""
+    schedule = "cleanup_old_jobs"  # a built-in schedule
+    old = enqueue(
+        database, "test.boom", state="failed", attempts=3, error="old", created_at=NOW - timedelta(days=8, hours=1),
+        finished_at=NOW - timedelta(days=8),
+    )  # fmt: skip
+    fixed = enqueue(
+        database, "cleanup_old_jobs", schedule_name=schedule, state="failed", attempts=3, error="fixed",
+        created_at=NOW - timedelta(hours=3), finished_at=NOW - timedelta(hours=3),
+    )  # fmt: skip
+    enqueue(
+        database, "cleanup_old_jobs", schedule_name=schedule, state="done", result=Jsonb({}),
+        created_at=NOW - timedelta(hours=2), finished_at=NOW - timedelta(hours=2),
+    )  # fmt: skip
+    recent = enqueue(
+        database, "cleanup_old_jobs", schedule_name=schedule, state="failed", attempts=3, error="recent",
+        created_at=NOW - timedelta(hours=1), finished_at=NOW - timedelta(hours=1),
+    )  # fmt: skip
+    alone = enqueue(
+        database, "test.boom", state="failed", attempts=3, error="alone", created_at=NOW - timedelta(days=6),
+        finished_at=NOW - timedelta(days=6),
+    )  # fmt: skip
+
+    async def scenario(api: Api) -> None:
+        shown = [j["id"] for j in as_list(await api("GET", "/jobs", query="attention=true"))]
+        assert shown == [recent, alone], (old, fixed, shown)
+        # They are still in the list of every job, and of the failed jobs.
+        failed = {j["id"] for j in as_list(await api("GET", "/jobs", query="state=failed"))}
+        assert {old, fixed, recent, alone} <= failed
+
+    with_app(database, scenario)
+
+
 def test_attention_reads_only_the_jobs_that_are_not_done(database: str) -> None:
     plan = _plan(database, jobs_store.LIST_ATTENTION_JOBS.encode(), {"kind": None, "limit": 50})
     assert "job_attention_idx" in plan, plan
@@ -127,6 +162,26 @@ def test_the_api_log_lists_the_calls_on_one_item(database: str, key: TestKey) ->
     assert len(logged(database, f"path_params ->> 'ci_id' = '{two}'")) == 1
 
 
+def test_the_calls_on_one_item_find_an_id_typed_in_upper_case(database: str, key: TestKey) -> None:
+    """The address keeps the id as typed; the filter compares it in lower case (review of U17)."""
+    ada = token(key, "admin", user="ada")
+
+    async def scenario(api: Client) -> None:
+        reply = await api("POST", "/cis", token=ada, body={"class": "server", "name": "log-upper"})
+        assert reply.status == 201, reply.body
+        one = str(as_dict(reply.body)["id"])
+        reply = await api("PATCH", f"/cis/{one.upper()}", token=ada, body={"name": "log-upper-b"})
+        assert reply.status == 200, reply.body
+        await api.flush()
+        for asked in (one, one.upper()):
+            reply = await api("GET", f"/audit/calls?ci_id={asked}", token=ada)
+            assert reply.status == 200, reply.body
+            items = [as_dict(i) for i in as_dict(reply.body)["items"]]  # type: ignore[union-attr]
+            assert [(i["method"], as_dict(i["path_params"])["ci_id"]) for i in items] == [("PATCH", one.upper())]
+
+    run_app(oidc(database), scenario, key)
+
+
 def test_the_calls_on_one_item_use_their_index(database: str) -> None:
     query, params = audit_store.list_calls(
         actor=None, statuses=None, route=None, ci_id="0193b6e0-0000-7000-8000-000000000001", since=None, until=None,
@@ -160,3 +215,20 @@ def test_every_link_to_the_jobs_page_names_its_state() -> None:
         "A link to /jobs with no state opens 'Failed or late' for an administrator: add "
         "[queryParams]=\"{ state: 'all' }\" (or `state: 'attention'`, `state: 'failed'`):\n" + "\n".join(found)
     )
+
+
+SRC = Path(__file__).resolve().parent.parent / "src" / "cairn"
+RAW_PATH_PARAM = re.compile(r"(?<!lower\()(?<![\w.])(?:\w+\.)?path_params\s*->>")
+
+
+def test_every_filter_on_an_address_value_is_in_lower_case() -> None:
+    """The API log keeps the values of the address as typed: an id in upper case is a valid id. A filter on
+    `path_params ->> '...'` that is not in lower case misses those calls, and the index api_call_ci_idx of migration
+    0076 is on the lower-case value (review of U17)."""
+    found = [
+        f"{path.relative_to(SRC)}:{n}: {line.strip()}"
+        for path in sorted(SRC.rglob("*.py"))
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if RAW_PATH_PARAM.search(line) and not line.lstrip().startswith("#")
+    ]
+    assert not found, "Compare lower(path_params ->> '...'):\n" + "\n".join(found)

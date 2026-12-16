@@ -238,6 +238,26 @@ describe('the rights page', () => {
     expect(text(page)).toContain('The rights are saved.');
   });
 
+  it('marks a folded branch whose subclasses have rights of their own', async () => {
+    const api = new RightsApi();
+    api.matrix = { ...api.matrix, rules: [...api.matrix.rules, { role: 'product-owner', class: 'server', action: 'update', allowed: false }] };
+    setUp(['admin'], api);
+    const fixture = TestBed.createComponent(RightsPage);
+    await settled(fixture);
+    const page = fixture.nativeElement as HTMLElement;
+    const marked = page.querySelector<HTMLButtonElement>('button[aria-label="Classes under Host, Product owner, 1 own right below"]');
+    expect(marked).not.toBeNull();
+    expect(text(marked)).toContain('1 own right below');
+    // The other role has no right under Host: no mark.
+    expect(page.querySelector('button[aria-label="Classes under Host, Administrator"]')).not.toBeNull();
+    // Open, the rows show the rights themselves: the mark goes.
+    marked!.click();
+    await settled(fixture);
+    const open = page.querySelector<HTMLButtonElement>('button[aria-label="Classes under Host, Product owner"]');
+    expect(open?.getAttribute('aria-expanded')).toBe('true');
+    expect(text(open)).not.toContain('own right');
+  });
+
   it('says plainly when someone else changed the rights in the meantime', async () => {
     const api = new RightsApi();
     api.saveError = new ApiError(409, 'the rights were changed by someone else: read them again');

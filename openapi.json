@@ -9074,7 +9074,7 @@
             "type": "string"
           },
           "late": {
-            "description": "Waiting 10 minutes past `run_after`, or `running` with no heartbeat for 2 minutes",
+            "description": "Waiting 10 minutes past `run_after`, or `running` with no heartbeat for 2 minutes. A late job is always in `GET /jobs?attention=true`",
             "title": "Late",
             "type": "boolean"
           },
@@ -30127,13 +30127,13 @@
             }
           },
           {
-            "description": "Only the jobs that failed or are late (see `late`); `state` is not used then",
+            "description": "Only the jobs that are late (see `late`) or that failed and still need a look: a failed job is given for 7 days after `finished_at`, and not once a later job of the same schedule is `done`. `state` is not used then",
             "in": "query",
             "name": "attention",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Only the jobs that failed or are late (see `late`); `state` is not used then",
+              "description": "Only the jobs that are late (see `late`) or that failed and still need a look: a failed job is given for 7 days after `finished_at`, and not once a later job of the same schedule is `done`. `state` is not used then",
               "title": "Attention",
               "type": "boolean"
             }

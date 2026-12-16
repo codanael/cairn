@@ -154,8 +154,13 @@ without the `admin` role, before any change (ADR 0010). With sign-in off, everyo
 `GET /jobs?attention=true` SHALL give, newest first, only the jobs that
 failed or are late, optionally of one kind. A job SHALL be late when it waits
 10 minutes past its `run_after`, or when it runs with no heartbeat for 2
-minutes; every job of the API SHALL say so in `late`. The statement SHALL not
-read the done jobs (index `job_attention_idx` of migration 0076).
+minutes; every job of the API SHALL say so in `late`. A failed job SHALL be
+given only while it needs a look: it ended (`finished_at`) in the last 7 days,
+and no later job of the same schedule ended `done` (that run fixed it). The
+clean-up deletes only done jobs, so without this rule every old failure would
+stay on top. The statement SHALL not scan the done jobs (index
+`job_attention_idx` of migration 0076); for a failed job of a schedule it reads
+only the newer jobs of that schedule.
 
 #### Scenario: AC1 only the failed and late jobs
 
@@ -165,6 +170,12 @@ read the done jobs (index `job_attention_idx` of migration 0076).
 - **THEN** `GET /jobs?attention=true` gives the stuck running job, the late
   waiting job and the failed job, newest first
 - **AND** only the stuck and the waiting job have `late` true
+
+#### Scenario: AC1b old and fixed failures are left out
+
+- **WHEN** a job failed 8 days ago, a job of a schedule failed and a later job
+  of the same schedule is done, and a job failed an hour ago
+- **THEN** `GET /jobs?attention=true` gives only the failure of an hour ago
 
 #### Scenario: AC2 the done jobs are not read
 

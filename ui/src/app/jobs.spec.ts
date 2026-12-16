@@ -161,6 +161,28 @@ describe('Jobs page', () => {
     expect(el.querySelectorAll('table')[1].textContent).toContain('Waiting');
   });
 
+  it('after "Run now" on "Failed or late", says the new job is not in the list and links to every job', async () => {
+    const api = new FakeJobsApi();
+    const { harness, el } = await open(api, '/jobs?state=attention');
+    button(el, 'Run cleanup_old_jobs now').click();
+    await settled(harness.fixture);
+    const notice = el.querySelector('[role=status]');
+    expect(notice?.textContent).toContain('It is not in this list of jobs.');
+    const link = notice?.querySelector('a#notice-all-jobs-link');
+    expect(link?.textContent?.trim()).toBe('Show all jobs');
+    expect(link?.getAttribute('href')).toBe('/jobs?state=all');
+  });
+
+  it('after "Run now" on every job, gives no link: the new job is in the list', async () => {
+    const api = new FakeJobsApi();
+    const { harness, el } = await open(api, '/jobs?state=all');
+    api.jobList = [job(42, { state: 'queued', finished_at: null })];
+    button(el, 'Run cleanup_old_jobs now').click();
+    await settled(harness.fixture);
+    expect(el.querySelector('[role=status]')?.textContent).toContain('Job 42');
+    expect(el.querySelector('#notice-all-jobs-link')).toBeNull();
+  });
+
   it('says when a change fails', async () => {
     const api = new FakeJobsApi();
     const { harness, el } = await open(api);

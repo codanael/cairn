@@ -57,6 +57,8 @@ export const LEVEL_HELP: Readonly<Record<Level, string>> = {
     .c-access__intro { margin: 0; max-width: var(--content-prose); color: var(--text-muted); }
     .c-access__levels .c-check > span { display: grid; }
     .c-access__level-help { color: var(--text-muted); font-weight: 400; }
+    .c-access__setup-change { display: grid; gap: var(--space-2); max-width: var(--content-form); margin: var(--space-4) 0; }
+    .c-access__setup-change app-change-fields { display: grid; gap: var(--space-4); }
     .c-access #set-up h3 { margin: var(--space-4) 0 var(--space-1); font-size: 14px; }
   `,
   template: `
@@ -321,6 +323,12 @@ export const LEVEL_HELP: Readonly<Record<Level, string>> = {
         @if (switchError(); as message) {
           <p appMessage kind="error" role="alert">{{ message }}</p>
         }
+        @if (rights.isAdmin()) {
+          <div class="c-access__setup-change" role="group" aria-labelledby="setup-change-title">
+            <p id="setup-change-title" class="c-access__intro">The reason and the ticket go with the next switch you turn, in the history.</p>
+            <app-change-fields prefix="su" [(author)]="author" [(reason)]="setupReason" [(ticket)]="setupTicket" />
+          </div>
+        }
         <h3 id="check">Check of changes: {{ checked() ? 'on' : 'off' }}</h3>
         @if (checked()) {
           <p>On: people change only the items of the organizations they have access to. Administrators change everything.</p>
@@ -394,6 +402,9 @@ export class AccessPage {
   protected readonly addError = signal<string | null>(null);
   /** A failure of one of the two switches of the set-up. */
   protected readonly switchError = signal<string | null>(null);
+  /** The reason and ticket of the switches of the set-up: their own, not those of the form "Give access". */
+  protected readonly setupReason = signal('');
+  protected readonly setupTicket = signal('');
   /** The level change waiting for its confirmation, and its own reason and ticket. */
   protected readonly changing = signal<{ id: string; level: Level } | null>(null);
   protected readonly levelReason = signal('');
@@ -430,24 +441,24 @@ export class AccessPage {
 
   protected async toggle(): Promise<void> {
     const ok = await this.run(this.switchError, async () => {
-      const scope = await this.access.setWriteScope(!this.checked(), this.change());
+      const scope = await this.access.setWriteScope(!this.checked(), this.change(this.setupReason(), this.setupTicket()));
       this.checked.set(scope.checked);
       this.rights.reload();
     }, 'The check');
     if (ok) {
-      this.reason.set('');
-      this.ticket.set('');
+      this.setupReason.set('');
+      this.setupTicket.set('');
     }
   }
 
   protected async toggleRead(): Promise<void> {
     const ok = await this.run(this.switchError, async () => {
-      const scope = await this.access.setReadScope(!this.readChecked(), this.change());
+      const scope = await this.access.setReadScope(!this.readChecked(), this.change(this.setupReason(), this.setupTicket()));
       this.readChecked.set(scope.checked);
     }, 'Reading by organization');
     if (ok) {
-      this.reason.set('');
-      this.ticket.set('');
+      this.setupReason.set('');
+      this.setupTicket.set('');
     }
   }
 

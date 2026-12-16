@@ -5506,7 +5506,7 @@ export type Job = {
     /**
      * Late
      *
-     * Waiting 10 minutes past `run_after`, or `running` with no heartbeat for 2 minutes
+     * Waiting 10 minutes past `run_after`, or `running` with no heartbeat for 2 minutes. A late job is always in `GET /jobs?attention=true`
      */
     late: boolean;
     /**
@@ -17656,7 +17656,7 @@ export type ListJobsData = {
         /**
          * Attention
          *
-         * Only the jobs that failed or are late (see `late`); `state` is not used then
+         * Only the jobs that are late (see `late`) or that failed and still need a look: a failed job is given for 7 days after `finished_at`, and not once a later job of the same schedule is `done`. `state` is not used then
          */
         attention?: boolean;
         /**

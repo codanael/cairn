@@ -87,7 +87,13 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
     <header appPageHeader heading="Jobs"></header>
 
     @if (notice(); as text) {
-      <p appMessage kind="success" role="status">{{ text }}</p>
+      <p appMessage kind="success" role="status">
+        {{ text }}
+        @if (noticeHidden() && stateFilter() !== 'all') {
+          It is not in this list of jobs.
+          <a routerLink="/jobs" [queryParams]="{ state: 'all', kind: null }" id="notice-all-jobs-link">Show all jobs</a>
+        }
+      </p>
     }
     @if (actionError(); as message) {
       <p appMessage kind="error" role="alert">{{ message }}</p>
@@ -264,6 +270,8 @@ export class Jobs {
   protected readonly stateFilter = signal<JobStateFilter>('all');
   protected readonly kindFilter = signal('');
   protected readonly notice = signal<string | null>(null);
+  /** The job of the notice ("Run now") is not in the list of the current filter, e.g. "Failed or late". */
+  protected readonly noticeHidden = signal(false);
   protected readonly actionError = signal<string | null>(null);
   protected readonly busy = signal(false);
   /** The kinds of the schedules, and the one in the filter even if no schedule has it. */
@@ -337,6 +345,7 @@ export class Jobs {
     await this.act(async () => {
       const job = await this.api.runSchedule(s.name, { actor: this.author.name() });
       await Promise.all([this.loadSchedules(), this.loadJobs()]);
+      this.noticeHidden.set(!(this.jobs() ?? []).some((j) => j.id === job.id));
       return `Job ${job.id} (${s.name}) will start shortly.`;
     }, s.name);
   }
@@ -347,6 +356,7 @@ export class Jobs {
     }
     this.busy.set(true);
     this.notice.set(null);
+    this.noticeHidden.set(false);
     this.actionError.set(null);
     try {
       this.notice.set(await change());

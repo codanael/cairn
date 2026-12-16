@@ -105,7 +105,7 @@ async def list_api_calls(
             actor=actor or None,
             statuses=status_ or None,
             route=route or None,
-            ci_id=str(ci_id) if ci_id else None,
+            ci_id=str(ci_id) if ci_id else None,  # lower case; the store lowers the address too
             since=since,
             until=until,
             limit=limit,
