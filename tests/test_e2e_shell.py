@@ -57,7 +57,7 @@ NAV = {
         ("Identification rules", "Identification rules"),
         ("Which source wins", "Which source wins"),
         ("Feeds", "Feeds"),
-        ("Import", "Import from a CSV file"),
+        ("Import", "Import"),  # (UX plan U16: one entry, whose first step asks what the file is)
     ],
     "Administration": [
         ("Data model", "Data model"),

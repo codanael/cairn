@@ -238,7 +238,8 @@ describe('the views of the item list: the page', () => {
     const header = el.querySelector('header.c-page-header') as HTMLElement;
     expect(text(header.querySelector('.c-page-header__actions a'))).toBe('New configuration item');
     expect(text(header.querySelector('app-items-more .c-menu__trigger'))).toBe('More');
-    expect(menuItems(el, 'More')).toEqual(['Import from a CSV file', 'Import with a column mapping', 'Deleted items']);
+    // UX plan step U16: one entry "Import", whose first step asks what the file is.
+    expect(menuItems(el, 'More')).toEqual(['Import', 'Deleted items']);
   });
 
   it('folds "Search in" under "Search options", open when it holds a choice', async () => {

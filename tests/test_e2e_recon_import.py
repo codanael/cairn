@@ -60,7 +60,9 @@ def test_e2e_a_file_in_the_old_format_is_checked_then_imported_all_or_nothing(pa
     page.goto("/ui/")
     # Changed for UX plan step U9: the action is in "More" now (idea 5), with the same name.
     page.get_by_role("button", name="More", exact=True).click()
-    page.get_by_role("menuitem", name="Import with a column mapping").click()
+    # Changed for UX plan step U16: one entry "Import", whose first step asks what the file is.
+    page.get_by_role("menuitem", name="Import", exact=True).click()
+    page.get_by_role("link", name="A file with other columns").click()
     expect(page.get_by_role("heading", level=1, name="Import a CSV file with a column mapping")).to_be_visible()
     _send(page, csv)
     # The columns named as in the old import need no mapping.

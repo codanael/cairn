@@ -12,12 +12,14 @@ import { classOptions, errorText } from './format';
 import { organizationOptions } from './party';
 import { ReconApi } from './recon-api';
 import { mayChangeSources } from './sources-access';
+import { SourceSteps } from './source-steps';
 import { Field, FieldControl } from './ui/field';
 import { Form } from './ui/form';
 import { FormActions } from './ui/form-actions';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
+import { PageIntro } from './ui/page-intro';
 import { Section } from './ui/section';
 import { Table, TableScroll } from './ui/table';
 
@@ -163,10 +165,10 @@ function failure(e: unknown, what: string): string {
 /** The mapping and the owner rules of one source (`/sources/:code/mapping`). Administrators change them. */
 @Component({
   selector: 'app-source-mapping',
-  imports: [RouterLink, ChangeFields, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
+  imports: [RouterLink, ChangeFields, FormActions, Loading, Message, PageHeader, Section, SourceSteps, Table, TableScroll],
   host: { class: 'c-page--list c-recon' },
   styles: `
-    .c-recon .c-table :is(input:not([type='checkbox']), select) { width: 100%; min-width: 9rem; box-sizing: border-box; }
+    :host .c-table :is(input:not([type='checkbox']), select) { width: 100%; min-width: 9rem; box-sizing: border-box; }
     .c-recon__note { max-width: 80ch; }
     .c-recon__form { display: grid; gap: var(--space-4); max-width: none; }
     .c-recon__form > app-change-fields { max-width: var(--content-form); }
@@ -175,6 +177,13 @@ function failure(e: unknown, what: string): string {
   template: `
     <p class="c-back"><a [routerLink]="['/sources', code()]">← Back to the source</a></p>
     <header appPageHeader [heading]="'Mapping of ' + (source()?.label ?? code())"></header>
+    @if (guide()) {
+      <app-source-steps [current]="1" [code]="code()" />
+      <p class="c-recon__note">
+        The mapping says which field of the item each field of a record fills. A connector brings its own mapping at its first run: you can go to the next
+        step without one.
+      </p>
+    }
     @if (loadError(); as message) {
       <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (ready()) {
@@ -408,6 +417,9 @@ function failure(e: unknown, what: string): string {
           }
         }
       </section>
+      @if (guide()) {
+        <app-source-steps [current]="1" [code]="code()" [next]="true" />
+      }
     } @else {
       <p appLoading>Loading…</p>
     }
@@ -415,6 +427,8 @@ function failure(e: unknown, what: string): string {
 })
 export class SourceMapping {
   readonly code = input.required<string>();
+  /** `?guide=1`: the page is the step "Mapping" of "Add a source" (UX plan step U16), with the Steps line and "Next". */
+  readonly guide = input<string>();
   private readonly recon = inject(ReconApi);
   private readonly api = inject(ApiService);
   private readonly auth = inject(Auth);
@@ -617,7 +631,7 @@ interface RuleDraft {
 /** How records find their items (`/identification-rules`). Administrators change the rules of a class. */
 @Component({
   selector: 'app-identification-rules',
-  imports: [ChangeFields, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table],
+  imports: [ChangeFields, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, PageIntro, Section, Table],
   host: { class: 'c-page--list' },
   styles: `
     .c-ident__rule { display: grid; gap: var(--space-4); padding: var(--space-3) 0 0; border: 0; border-top: var(--stroke-1) solid var(--border); margin: 0; min-width: 0; }
@@ -633,6 +647,11 @@ interface RuleDraft {
         </span>
       </ng-container>
     </header>
+    <div
+      appPageIntro
+      decides="Which item of Cairn a record of a source is, so that two sources that see the same server update one item, not two."
+      example="A server is found first by its serial number; a record with no serial number is found by its host name, among the items of the same organization."
+    ></div>
     @if (loadError(); as message) {
       <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (rules(); as list) {

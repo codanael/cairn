@@ -35,7 +35,7 @@ interface Action {
 /** The actions, in their order. The check is the one of the route (`app.routes.ts`); the API still decides. */
 const ACTIONS: readonly Action[] = [
   { label: 'New item', also: 'configuration item create add', url: '/cis/new', may: (auth) => auth.canWrite() },
-  { label: 'Import a CSV file', also: 'upload', url: '/import', may: (auth) => auth.canWrite() },
+  { label: 'Import a CSV file', also: 'upload', url: '/import/start', may: (auth) => auth.canWrite() },
   { label: 'New dashboard', also: 'create add', url: '/dashboards/new', may: () => true },
   { label: 'New person', also: 'people create add', url: '/people/new', may: mayChangeParties },
   { label: 'New team', also: 'create add', url: '/teams/new', may: mayChangeParties },

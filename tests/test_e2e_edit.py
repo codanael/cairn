@@ -154,7 +154,9 @@ def test_e2e_import_a_csv_file_after_checking_it(page: Page, demo_database: str)
     page.goto("/ui/")
     # Changed for UX plan step U9: the action is in "More" now (idea 5), with the same name.
     page.get_by_role("button", name="More", exact=True).click()
-    page.get_by_role("menuitem", name="Import from a CSV file").click()
+    # Changed for UX plan step U16: one entry "Import", whose first step asks what the file is.
+    page.get_by_role("menuitem", name="Import", exact=True).click()
+    page.get_by_role("link", name="A file with our column names").click()
     page.get_by_label("File").set_input_files({"name": "items.csv", "mimeType": "text/csv", "buffer": csv.encode()})
     page.get_by_role("button", name="Check the file").click()
     expect(page.get_by_role("status")).to_contain_text("2 rows: 2 new")

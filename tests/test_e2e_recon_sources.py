@@ -74,12 +74,17 @@ def test_e2e_an_administrator_adds_a_source(page: Page, demo_database: str) -> N
     form.get_by_label("Name", exact=True).fill("E2E vCenter")
     form.get_by_label("Connector").select_option("vcenter")
     form.get_by_label("Owner organization").select_option(org)
+    # Changed for UX plan step U16: the client subject is in the folded group "Roles of its runs".
+    form.locator("#fold-roles summary").click()
     form.get_by_label("Client subject").fill("sub-e2e-feeder")
     form.get_by_label("Secret name").fill("e2e-vcenter")
     form.get_by_label("Settings").fill('{"url": "https://vcenter.e2e.test"}')
     form.get_by_label("Reason").fill("e2e: new source")
     form.get_by_role("button", name="Add the source").click()
 
+    # Changed for UX plan step U16: "Add a source" goes on with its next step, the mapping; the source page is one link.
+    expect(page.get_by_role("heading", level=1, name="Mapping of E2E vCenter")).to_be_visible()
+    page.get_by_role("link", name="Back to the source").click()
     expect(page.get_by_role("heading", level=1, name="E2E vCenter")).to_be_visible()
     facts = page.locator("dl.facts")
     expect(facts).to_contain_text("Connector: vCenter")

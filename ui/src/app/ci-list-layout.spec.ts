@@ -33,7 +33,8 @@ describe('CI list layout', () => {
     const links = Array.from(header.querySelectorAll('.c-page-header__actions a:not([role=menuitem])')).map((a) => text(a));
     expect(links).toEqual(['New configuration item']);
     const more = Array.from(header.querySelectorAll('.c-page-header__actions [role=menuitem]')).map((a) => text(a));
-    expect(more).toEqual(['Import from a CSV file', 'Import with a column mapping', 'Deleted items']);
+    // UX plan step U16: one entry "Import", whose first step asks what the file is.
+    expect(more).toEqual(['Import', 'Deleted items']);
     expect(header.querySelector('.c-page-header__actions a')?.classList).toContain('c-btn--primary');
   });
 

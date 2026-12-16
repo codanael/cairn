@@ -1,8 +1,8 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, formatDate } from '@angular/common';
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { Run, Source, SourceChange, SourceIn, SourcePatch } from './api';
+import { Run, Schedule, Source, SourceChange, SourceIn, SourcePatch } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { Author } from './author';
@@ -25,6 +25,7 @@ import { Section } from './ui/section';
 import { Pill } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { whenDrawn } from './ui/later';
+import { SourceSteps, stepLink } from './source-steps';
 
 // The guard and the check live in a small file, for the routes (see app.routes.ts); kept here for older imports.
 export { mayChangeSources, sourceAdmins } from './sources-access';
@@ -77,6 +78,34 @@ export function kindText(s: Pick<Source, 'kind' | 'connector'>): string {
   return s.kind === 'connector' && s.connector ? `${KINDS.connector}: ${CONNECTORS[s.connector] ?? s.connector}` : KINDS[s.kind];
 }
 
+/** The name of the schedule of a connector source (`recon_collect_<code>`, a `-` of the code becomes `_`). */
+export function scheduleName(code: string): string {
+  return 'recon_collect_' + code.replaceAll('-', '_');
+}
+
+/** When the source runs next, in words: the time of its schedule, or who starts its runs. */
+export function nextRunText(s: Pick<Source, 'kind' | 'enabled'>, schedule: Pick<Schedule, 'enabled' | 'cron' | 'next_run_at'> | undefined): string {
+  if (s.kind === 'manual') {
+    return '—';
+  }
+  if (!s.enabled) {
+    return 'None: the source is off';
+  }
+  if (s.kind === 'push') {
+    return 'When its client sends';
+  }
+  if (s.kind === 'file') {
+    return 'When a person imports a file';
+  }
+  if (!schedule) {
+    return 'No schedule';
+  }
+  if (!schedule.enabled) {
+    return 'None: the schedule is off';
+  }
+  return schedule.next_run_at ? formatDate(schedule.next_run_at, 'yyyy-MM-dd HH:mm', 'en-US', 'UTC') : `${schedule.cron ?? ''} (cron)`.trim();
+}
+
 const CANCELLABLE: Run['state'][] = ['open', 'loaded', 'matching', 'planned', 'applying', 'held'];
 
 /** A whole number typed in a form, or null when empty; NaN when it is not a whole number from min to max. */
@@ -87,6 +116,13 @@ export function wholeNumber(text: string, min: number, max: number): number | nu
   }
   const n = Number(value);
   return Number.isInteger(n) && n >= min && n <= max ? n : NaN;
+}
+
+/** JSON with the keys of every object in order: two values with the same keys and values give the same text. */
+export function sortedJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v,
+  );
 }
 
 /** When a run of the source waits for a person, in words (the first run always waits). */
@@ -227,6 +263,9 @@ export class HeldRun {
   selector: 'app-sources',
   imports: [RouterLink, DatePipe, HeldRun, Loading, Message, PageHeader, Pill, Table],
   host: { class: 'c-page--list' },
+  styles: `
+    .c-table td.c-sources__wrap, .c-table th.c-sources__wrap { white-space: normal; min-width: 12ch; }
+  `,
   template: `
     <header appPageHeader heading="Sources">
       <ng-container ngProjectAs="[pageMeta]">
@@ -249,39 +288,50 @@ export class HeldRun {
           <tr>
             <th scope="col">Source</th>
             <th scope="col">Kind</th>
-            <th scope="col">Owner organization</th>
-            <th scope="col">On</th>
             <th scope="col">Last run (UTC)</th>
+            <th scope="col">State</th>
+            <th scope="col">Next run (UTC)</th>
           </tr>
         </thead>
         <tbody>
           @for (s of list; track s.code) {
             <tr>
-              <th scope="row">
+              <th scope="row" class="c-sources__wrap">
                 <a class="c-table__primary" [routerLink]="['/sources', s.code]">{{ s.label }}</a>
                 <div class="muted">{{ s.code }}</div>
+                @if (s.organization; as o) {
+                  <div class="muted">{{ o.name }}</div>
+                }
               </th>
-              <td>{{ kind(s) }}</td>
-              <td>{{ s.organization?.name ?? '—' }}</td>
-              <td>{{ s.enabled ? 'On' : 'Off' }}</td>
-              <td class="is-wrap">
+              <td class="c-sources__wrap">{{ kind(s) }}</td>
+              <td>
+                @if (s.last_run; as r) {
+                  {{ r.started_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}
+                } @else {
+                  —
+                }
+              </td>
+              <td class="c-sources__wrap">
+                @if (!s.enabled && s.kind !== 'manual') {
+                  <div>Off</div>
+                }
                 @if (s.last_run; as r) {
                   @if (r.state === 'failed') {
                     <span appPill class="field-error">{{ state(r.state) }}</span>
                   } @else {
                     <span>{{ state(r.state) }}</span>
                   }
-                  <div class="muted">{{ r.started_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</div>
                   @if (r.state === 'planned') {
                     <app-held-run [source]="s.code" [label]="s.label" [mayApprove]="s.first_run_approved || admin()" (changed)="changed($event)" />
                   }
-                } @else {
-                  —
+                } @else if (s.enabled || s.kind === 'manual') {
+                  No run yet
                 }
                 @if (s.silent_since) {
                   <div class="muted">No successful run since {{ s.silent_since | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</div>
                 }
               </td>
+              <td class="c-sources__wrap">{{ nextRun(s) }}</td>
             </tr>
           }
         </tbody>
@@ -296,7 +346,10 @@ export class HeldRun {
 })
 export class Sources {
   private readonly recon = inject(ReconApi);
+  private readonly api = inject(ApiService);
   private readonly auth = inject(Auth);
+  /** The schedules of the connector sources, by the code of their source (empty when they cannot be read). */
+  private readonly schedules = signal<Map<string, Schedule> | null>(null);
   protected readonly admin = computed(() => mayChangeSources(this.auth));
   protected readonly sources = signal<Source[] | null>(null);
   protected readonly error = signal<string | null>(null);
@@ -306,6 +359,12 @@ export class Sources {
 
   constructor() {
     void this.load();
+    void this.loadSchedules();
+  }
+
+  protected nextRun(s: Source): string {
+    const known = this.schedules();
+    return known === null && s.kind === 'connector' && s.enabled ? '—' : nextRunText(s, known?.get(s.code));
   }
 
   /** A run was approved or cancelled: say so, and read the sources again. */
@@ -319,6 +378,23 @@ export class Sources {
       this.sources.set(await this.recon.sources());
     } catch (e) {
       this.error.set(errorText(e instanceof ApiError ? e.status : null, 'The sources'));
+    }
+  }
+
+  /** Only for the column "Next run": when the schedules cannot be read, it shows "—" for a connector source. */
+  private async loadSchedules(): Promise<void> {
+    try {
+      const list = await this.api.schedules();
+      const byCode = new Map<string, Schedule>();
+      for (const one of list) {
+        const code = one.payload['source'];
+        if (one.kind === 'recon.collect' && typeof code === 'string') {
+          byCode.set(code, one);
+        }
+      }
+      this.schedules.set(byCode);
+    } catch {
+      this.schedules.set(null);
     }
   }
 }
@@ -650,8 +726,15 @@ export class SourceDetail {
 /** Add a source (`/sources/new`) or change one (`/sources/:code/edit`). Administrators only. */
 @Component({
   selector: 'app-source-form',
-  imports: [RouterLink, ChangeFields, Field, FieldError, Form, FormActions, Loading, Message, PageHeader],
+  imports: [RouterLink, ChangeFields, Field, FieldError, Form, FormActions, Loading, Message, PageHeader, SourceSteps],
   host: { class: 'c-page--form' },
+  styles: `
+    .c-source-fold { border: var(--stroke-1) solid var(--border); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
+    .c-source-fold > summary { cursor: pointer; }
+    .c-source-fold__title { font-weight: 600; color: var(--text-strong); }
+    .c-source-fold__line { display: block; margin: var(--space-1) 0 0; color: var(--text-muted); font-size: 13px; }
+    .c-source-fold__body { display: grid; gap: var(--space-4); margin: var(--space-4) 0 0; }
+  `,
   template: `
     @if (code(); as c) {
       <p class="c-back"><a [routerLink]="['/sources', c]">← Back to the source</a></p>
@@ -659,6 +742,7 @@ export class SourceDetail {
     } @else {
       <p class="c-back"><a routerLink="/sources">← All sources</a></p>
       <header appPageHeader heading="New source"></header>
+      <app-source-steps [current]="0" />
     }
     @if (loadError(); as message) {
       <p appMessage kind="error" role="alert">{{ message }}</p>
@@ -730,20 +814,13 @@ export class SourceDetail {
             <p appFieldError id="e-s-org">{{ e }}</p>
           }
         </div>
-        <div appField>
-          <label class="c-field__label" for="s-subject">Client subject <span class="c-field__opt">(optional)</span></label>
-          <input id="s-subject" #sj [value]="subject()" (input)="subject.set(sj.value)" aria-describedby="h-s-subject" />
-          <p class="c-field__hint" id="h-s-subject">The sign-in subject of the client that sends the records of this source.</p>
-        </div>
-        <fieldset class="c-choices">
-          <legend>Roles of its runs</legend>
-          @for (r of roles; track r) {
-            <label class="check c-check">
-              <input type="checkbox" [checked]="chosenRoles().has(r)" (change)="toggleRole(r)" />
-              {{ r }}
-            </label>
-          }
-        </fieldset>
+        @if (kindValue() === 'connector' && code()) {
+          <div appField>
+            <label class="c-field__label" for="s-schedule">Schedule <span class="c-field__opt">(optional, cron, UTC)</span></label>
+            <input id="s-schedule" #sh class="u-mono" [value]="schedule()" (input)="schedule.set(sh.value)" aria-describedby="h-s-schedule" />
+            <p class="c-field__hint" id="h-s-schedule">Five fields: minute, hour, day, month, day of the week. "0 2 * * *" runs every day at 02:00. Empty: no schedule.</p>
+          </div>
+        }
         <div appField>
           <label class="check c-check">
             <input type="checkbox" id="s-enabled" [checked]="enabled()" (change)="enabled.set(!enabled())" />
@@ -754,124 +831,6 @@ export class SourceDetail {
           <label class="c-field__label" for="s-priority">Priority <span class="c-field__opt">(optional, lower wins)</span></label>
           <input id="s-priority" #pr type="number" min="0" max="1000" [value]="priority()" (input)="priority.set(pr.value)" />
         </div>
-        <fieldset class="c-form__section">
-          <legend>Records that are missing</legend>
-          <div appField>
-            <label class="c-field__label" for="s-missing">When a record is missing</label>
-            <select id="s-missing" #ms (change)="onMissing.set(asMissing(ms.value))" aria-describedby="h-s-missing">
-              @for (o of missingChoices; track o.value) {
-                <option [value]="o.value" [selected]="o.value === onMissing()">{{ o.label }}</option>
-              }
-            </select>
-            <p class="c-field__hint" id="h-s-missing">For items this source made that no other source sees. Other items only lose the values of this source.</p>
-          </div>
-          <div appField>
-            <label class="c-field__label" for="s-grace">Full runs without the record before it counts <span class="c-field__opt">(1 to 100)</span></label>
-            <input
-              id="s-grace"
-              #gr
-              type="number"
-              min="1"
-              max="100"
-              [value]="grace()"
-              (input)="grace.set(gr.value)"
-              [attr.aria-invalid]="!!numberErrors()['grace']"
-              [attr.aria-describedby]="numberErrors()['grace'] ? 'e-s-grace' : null"
-            />
-            @if (numberErrors()['grace']; as e) {
-              <p appFieldError id="e-s-grace">{{ e }}</p>
-            }
-          </div>
-          <div appField>
-            <label class="c-field__label" for="s-stale">Hours not seen before it counts <span class="c-field__opt">(optional, for a source that never sends its whole list)</span></label>
-            <input
-              id="s-stale"
-              #sa
-              type="number"
-              min="1"
-              max="87600"
-              [value]="stale()"
-              (input)="stale.set(sa.value)"
-              [attr.aria-invalid]="!!numberErrors()['stale']"
-              [attr.aria-describedby]="numberErrors()['stale'] ? 'e-s-stale' : null"
-            />
-            @if (numberErrors()['stale']; as e) {
-              <p appFieldError id="e-s-stale">{{ e }}</p>
-            }
-          </div>
-        </fieldset>
-        <fieldset class="c-form__section">
-          <legend>Safety stop</legend>
-          <p class="c-form__note">A run that goes over a limit waits for approval. Leave a limit empty to turn it off. The first run always waits.</p>
-          <div appField>
-            <label class="c-field__label" for="s-stop-missing">Missing records above (%) <span class="c-field__opt">(optional)</span></label>
-            <input
-              id="s-stop-missing"
-              #smi
-              type="number"
-              min="0"
-              max="100"
-              [value]="stopMissing()"
-              (input)="stopMissing.set(smi.value)"
-              [attr.aria-invalid]="!!numberErrors()['stop-missing']"
-              [attr.aria-describedby]="numberErrors()['stop-missing'] ? 'e-s-stop-missing' : null"
-            />
-            @if (numberErrors()['stop-missing']; as e) {
-              <p appFieldError id="e-s-stop-missing">{{ e }}</p>
-            }
-          </div>
-          <div appField>
-            <label class="c-field__label" for="s-stop-create">Items to create above (%) <span class="c-field__opt">(optional)</span></label>
-            <input
-              id="s-stop-create"
-              #scr
-              type="number"
-              min="0"
-              max="100"
-              [value]="stopCreate()"
-              (input)="stopCreate.set(scr.value)"
-              [attr.aria-invalid]="!!numberErrors()['stop-create']"
-              [attr.aria-describedby]="numberErrors()['stop-create'] ? 'e-s-stop-create' : null"
-            />
-            @if (numberErrors()['stop-create']; as e) {
-              <p appFieldError id="e-s-stop-create">{{ e }}</p>
-            }
-          </div>
-          <div appField>
-            <label class="c-field__label" for="s-stop-update">Items to update above (%) <span class="c-field__opt">(optional)</span></label>
-            <input
-              id="s-stop-update"
-              #sup
-              type="number"
-              min="0"
-              max="100"
-              [value]="stopUpdate()"
-              (input)="stopUpdate.set(sup.value)"
-              [attr.aria-invalid]="!!numberErrors()['stop-update']"
-              [attr.aria-describedby]="numberErrors()['stop-update'] ? 'e-s-stop-update' : null"
-            />
-            @if (numberErrors()['stop-update']; as e) {
-              <p appFieldError id="e-s-stop-update">{{ e }}</p>
-            }
-          </div>
-          <div appField>
-            <label class="c-field__label" for="s-stop-min">Full run below the records of the last one (%) <span class="c-field__opt">(optional)</span></label>
-            <input
-              id="s-stop-min"
-              #smn
-              type="number"
-              min="0"
-              max="100"
-              [value]="stopMin()"
-              (input)="stopMin.set(smn.value)"
-              [attr.aria-invalid]="!!numberErrors()['stop-min']"
-              [attr.aria-describedby]="numberErrors()['stop-min'] ? 'e-s-stop-min' : null"
-            />
-            @if (numberErrors()['stop-min']; as e) {
-              <p appFieldError id="e-s-stop-min">{{ e }}</p>
-            }
-          </div>
-        </fieldset>
         @if (kindValue() === 'connector') {
           <div appField>
             <label class="c-field__label" for="s-secret">Secret name <span class="c-field__opt">(optional)</span></label>
@@ -893,6 +852,162 @@ export class SourceDetail {
             }
           </div>
         }
+
+        <details class="c-source-fold" id="fold-stop" [open]="openStop()" (toggle)="openStop.set($any($event.target).open)">
+          <summary>
+            <span class="c-source-fold__title">Safety stop</span>
+            <span class="c-source-fold__line">{{ stopDefault() ? 'Defaults' : 'Changed. The defaults' }}: wait above 10% missing, or below 50% of the records of the last run.</span>
+            <span class="c-source-fold__line">A run that goes over a limit waits for approval. The first run always waits.</span>
+          </summary>
+          <div class="c-source-fold__body">
+            <p class="c-form__note">Leave a limit empty to turn it off.</p>
+            <div appField>
+              <label class="c-field__label" for="s-stop-missing">Missing records above (%) <span class="c-field__opt">(optional)</span></label>
+              <input
+                id="s-stop-missing"
+                #smi
+                type="number"
+                min="0"
+                max="100"
+                [value]="stopMissing()"
+                (input)="stopMissing.set(smi.value)"
+                [attr.aria-invalid]="!!numberErrors()['stop-missing']"
+                [attr.aria-describedby]="numberErrors()['stop-missing'] ? 'e-s-stop-missing' : null"
+              />
+              @if (numberErrors()['stop-missing']; as e) {
+                <p appFieldError id="e-s-stop-missing">{{ e }}</p>
+              }
+            </div>
+            <div appField>
+              <label class="c-field__label" for="s-stop-create">Items to create above (%) <span class="c-field__opt">(optional)</span></label>
+              <input
+                id="s-stop-create"
+                #scr
+                type="number"
+                min="0"
+                max="100"
+                [value]="stopCreate()"
+                (input)="stopCreate.set(scr.value)"
+                [attr.aria-invalid]="!!numberErrors()['stop-create']"
+                [attr.aria-describedby]="numberErrors()['stop-create'] ? 'e-s-stop-create' : null"
+              />
+              @if (numberErrors()['stop-create']; as e) {
+                <p appFieldError id="e-s-stop-create">{{ e }}</p>
+              }
+            </div>
+            <div appField>
+              <label class="c-field__label" for="s-stop-update">Items to update above (%) <span class="c-field__opt">(optional)</span></label>
+              <input
+                id="s-stop-update"
+                #sup
+                type="number"
+                min="0"
+                max="100"
+                [value]="stopUpdate()"
+                (input)="stopUpdate.set(sup.value)"
+                [attr.aria-invalid]="!!numberErrors()['stop-update']"
+                [attr.aria-describedby]="numberErrors()['stop-update'] ? 'e-s-stop-update' : null"
+              />
+              @if (numberErrors()['stop-update']; as e) {
+                <p appFieldError id="e-s-stop-update">{{ e }}</p>
+              }
+            </div>
+            <div appField>
+              <label class="c-field__label" for="s-stop-min">Full run below the records of the last one (%) <span class="c-field__opt">(optional)</span></label>
+              <input
+                id="s-stop-min"
+                #smn
+                type="number"
+                min="0"
+                max="100"
+                [value]="stopMin()"
+                (input)="stopMin.set(smn.value)"
+                [attr.aria-invalid]="!!numberErrors()['stop-min']"
+                [attr.aria-describedby]="numberErrors()['stop-min'] ? 'e-s-stop-min' : null"
+              />
+              @if (numberErrors()['stop-min']; as e) {
+                <p appFieldError id="e-s-stop-min">{{ e }}</p>
+              }
+            </div>
+          </div>
+        </details>
+
+        <details class="c-source-fold" id="fold-missing" [open]="openMissing()" (toggle)="openMissing.set($any($event.target).open)">
+          <summary>
+            <span class="c-source-fold__title">Missing records</span>
+            <span class="c-source-fold__line">{{ missingDefault() ? 'Defaults' : 'Changed. The defaults' }}: mark the item as not seen, after 2 full runs without its record.</span>
+            <span class="c-source-fold__line">What happens to an item of this source when the source no longer sends its record.</span>
+          </summary>
+          <div class="c-source-fold__body">
+            <div appField>
+              <label class="c-field__label" for="s-missing">When a record is missing</label>
+              <select id="s-missing" #ms (change)="onMissing.set(asMissing(ms.value))" aria-describedby="h-s-missing">
+                @for (o of missingChoices; track o.value) {
+                  <option [value]="o.value" [selected]="o.value === onMissing()">{{ o.label }}</option>
+                }
+              </select>
+              <p class="c-field__hint" id="h-s-missing">For items this source made that no other source sees. Other items only lose the values of this source.</p>
+            </div>
+            <div appField>
+              <label class="c-field__label" for="s-grace">Full runs without the record before it counts <span class="c-field__opt">(1 to 100)</span></label>
+              <input
+                id="s-grace"
+                #gr
+                type="number"
+                min="1"
+                max="100"
+                [value]="grace()"
+                (input)="grace.set(gr.value)"
+                [attr.aria-invalid]="!!numberErrors()['grace']"
+                [attr.aria-describedby]="numberErrors()['grace'] ? 'e-s-grace' : null"
+              />
+              @if (numberErrors()['grace']; as e) {
+                <p appFieldError id="e-s-grace">{{ e }}</p>
+              }
+            </div>
+            <div appField>
+              <label class="c-field__label" for="s-stale">Hours not seen before it counts <span class="c-field__opt">(optional, for a source that never sends its whole list)</span></label>
+              <input
+                id="s-stale"
+                #sa
+                type="number"
+                min="1"
+                max="87600"
+                [value]="stale()"
+                (input)="stale.set(sa.value)"
+                [attr.aria-invalid]="!!numberErrors()['stale']"
+                [attr.aria-describedby]="numberErrors()['stale'] ? 'e-s-stale' : null"
+              />
+              @if (numberErrors()['stale']; as e) {
+                <p appFieldError id="e-s-stale">{{ e }}</p>
+              }
+            </div>
+          </div>
+        </details>
+
+        <details class="c-source-fold" id="fold-roles" [open]="openRoles()" (toggle)="openRoles.set($any($event.target).open)">
+          <summary>
+            <span class="c-source-fold__title">Roles of its runs</span>
+            <span class="c-source-fold__line">{{ rolesDefault() ? 'Defaults' : 'Changed. The defaults' }}: the role importer, and no client subject.</span>
+            <span class="c-source-fold__line">The rights its runs write with, and the client that sends its records.</span>
+          </summary>
+          <div class="c-source-fold__body">
+            <fieldset class="c-choices">
+              <legend>Roles</legend>
+              @for (r of roles; track r) {
+                <label class="check c-check">
+                  <input type="checkbox" [checked]="chosenRoles().has(r)" (change)="toggleRole(r)" />
+                  {{ r }}
+                </label>
+              }
+            </fieldset>
+            <div appField>
+              <label class="c-field__label" for="s-subject">Client subject <span class="c-field__opt">(optional)</span></label>
+              <input id="s-subject" #sj [value]="subject()" (input)="subject.set(sj.value)" aria-describedby="h-s-subject" />
+              <p class="c-field__hint" id="h-s-subject">The sign-in subject of the client that sends the records of this source.</p>
+            </div>
+          </div>
+        </details>
         <app-change-fields prefix="s" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
         <div appFormActions [sticky]="true">
           <button type="submit" class="primary" [disabled]="saving()">{{ code() ? 'Save' : 'Add the source' }}</button>
@@ -945,6 +1060,20 @@ export class SourceForm {
   /** Errors of the number fields, by the id of the field. */
   protected readonly numberErrors = signal<Record<string, string>>({});
   protected readonly secretName = signal('');
+  /** The schedule of a connector source (the setting `schedule`), on its edit form; a new source gets it at the last step. */
+  protected readonly schedule = signal('');
+  /** The folded groups: open when they hold a value that is not the default (set when the form is read), or an error. */
+  protected readonly openStop = signal(false);
+  protected readonly openMissing = signal(false);
+  protected readonly openRoles = signal(false);
+  protected readonly stopDefault = computed(
+    () => this.stopMissing().trim() === '10' && this.stopCreate().trim() === '' && this.stopUpdate().trim() === '' && this.stopMin().trim() === '50',
+  );
+  protected readonly missingDefault = computed(() => this.onMissing() === 'mark' && this.grace().trim() === '2' && this.stale().trim() === '');
+  protected readonly rolesDefault = computed(() => {
+    const roles = this.chosenRoles();
+    return roles.size === 1 && roles.has('importer') && this.subject().trim() === '';
+  });
   protected readonly settingsText = signal('{}');
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
@@ -1011,8 +1140,13 @@ export class SourceForm {
         this.stopUpdate.set(s.stop_update_pct === null ? '' : String(s.stop_update_pct));
         this.stopMin.set(s.stop_min_records_pct === null ? '' : String(s.stop_min_records_pct));
         this.secretName.set(s.config?.secret_name ?? '');
-        this.settingsText.set(JSON.stringify(s.config?.settings ?? {}, null, 2));
+        const { schedule, ...settings } = s.config?.settings ?? {};
+        this.schedule.set(typeof schedule === 'string' ? schedule : '');
+        this.settingsText.set(JSON.stringify(settings, null, 2));
       }
+      this.openStop.set(!this.stopDefault());
+      this.openMissing.set(!this.missingDefault());
+      this.openRoles.set(!this.rolesDefault());
       this.ready.set(true);
     } catch (e) {
       this.loadError.set(errorText(e instanceof ApiError ? e.status : null, code ? 'This source' : 'The form'));
@@ -1071,6 +1205,9 @@ export class SourceForm {
       }
     }
     this.numberErrors.set(errors);
+    // A folded group with an error opens, so the focus can go to its field.
+    if (Object.keys(errors).some((id) => id.startsWith('stop-'))) this.openStop.set(true);
+    if (errors['grace'] || errors['stale']) this.openMissing.set(true);
     return ok && Object.keys(errors).length === 0;
   }
 
@@ -1100,6 +1237,11 @@ export class SourceForm {
     if (settings === null) {
       whenDrawn(() => focusFirstError(form));
       return;
+    }
+    if (connector && this.code()) {
+      // The schedule has its own field on the edit form: it wins over a `schedule` typed in the settings.
+      delete settings['schedule'];
+      if (this.schedule().trim()) settings['schedule'] = this.schedule().trim();
     }
     const priority = this.priority().trim() === '' ? null : Number(this.priority());
     const config = connector ? { settings, secret_name: this.secretName().trim() || null } : undefined;
@@ -1135,6 +1277,10 @@ export class SourceForm {
           config: config ?? null,
         };
         saved = await this.recon.createSource(body, change);
+        // "Add a source" goes on with its next step: the mapping (UX plan step U16).
+        const next = stepLink(saved.code, 1);
+        await this.router.navigate(next.path, { queryParams: next.query });
+        return;
       }
       await this.router.navigate(['/sources', saved.code]);
     } catch (e) {
@@ -1170,7 +1316,7 @@ export class SourceForm {
     }
     if (priority !== null && priority !== s.priority) patch.priority = priority;
     if (s.kind === 'connector' && this.connector() !== s.connector) patch.connector = this.connector() as SourcePatch['connector'];
-    if (config && JSON.stringify(config) !== JSON.stringify({ settings: s.config?.settings ?? {}, secret_name: s.config?.secret_name ?? null })) {
+    if (config && sortedJson(config) !== sortedJson({ settings: s.config?.settings ?? {}, secret_name: s.config?.secret_name ?? null })) {
       patch.config = config;
     }
     if (Object.keys(patch).length === 0) {

@@ -257,6 +257,25 @@ Do not change its words here. To change a rule for Cairn, add it to
   shows its steps as a numbered line, `ol[appSteps]` (`ui/steps.ts`): the current step has
   `aria-current="step"`, the steps before it are done. It is not a
   navigation: it has no link, and the buttons keep their words.
+- "Add a source" is a guided path over the pages of before (UX plan step
+  U16, `source-steps.ts`): Source (the source form), Mapping (the mapping
+  page with `?guide=1`), Test run and Schedule (`source-guide.ts`). Each
+  step shows the Steps line and ends with "Next: " and the name of the next step. The source form
+  has a basic part, then folded groups (`<details>`): "Safety stop",
+  "Missing records", "Roles of its runs". Each summary shows the defaults
+  and one line of help; a group is open when it holds a value that is not
+  the default, or an error.
+- "Import" is one entry (navigation and "More" of the item list,
+  `import-start.ts`): its first step asks what the file is, then opens one
+  of the two imports at their addresses of before (`/import`,
+  `/import/file`).
+- A set-up page that most teams never change (Identification rules, Which
+  source wins) starts with `div[appPageIntro]` (`ui/page-intro.ts`): what
+  it decides, an example, and "Most teams never change this."
+- The styles of a component reach its own host element with `:host`, never
+  with its host class: `.c-x .c-table` in a component with
+  `host: { class: 'c-x' }` matches nothing (checked by
+  `tests/test_ui_host_class_styles.py`).
 - Status pills and badges only for states that need action (for example a
   CI that failed to reconcile, or a CVE match). Never for normal states.
 - End of support of an item is plain text ("Supported", "Ends soon",

@@ -19,6 +19,7 @@ const party = () => import('./party-pages');
 const catalog = () => import('./catalog-pages');
 const sources = () => import('./sources');
 const reconRules = () => import('./recon-rules');
+const sourceGuide = () => import('./source-guide');
 const syncRuns = () => import('./sync-runs');
 const vulnerabilities = () => import('./vulnerabilities');
 const patches = () => import('./patches');
@@ -60,6 +61,8 @@ export const routes: Routes = [
   { path: 'templates/new', loadComponent: () => templates().then((m) => m.TemplateForm), canActivate: [writersOnly], title: 'New template · Cairn' },
   { path: 'templates/:code/edit', loadComponent: () => templates().then((m) => m.TemplateForm), canActivate: [writersOnly], title: 'Edit a template · Cairn' },
   { path: 'deleted', loadComponent: () => import('./deleted-items').then((m) => m.DeletedItems), title: 'Deleted items · Cairn' },
+  // One entry "Import" (UX plan step U16): its first step asks what the file is, then opens one of the two imports below.
+  { path: 'import/start', loadComponent: () => import('./import-start').then((m) => m.ImportStart), canActivate: [writersOnly], title: 'Import · Cairn' },
   { path: 'import', loadComponent: () => import('./csv-import').then((m) => m.CsvImport), canActivate: [writersOnly], title: 'Import from a CSV file · Cairn' },
   {
     path: 'import/file',
@@ -108,6 +111,9 @@ export const routes: Routes = [
   { path: 'sources', loadComponent: () => sources().then((m) => m.Sources), title: 'Sources · Cairn' },
   { path: 'sources/new', loadComponent: () => sources().then((m) => m.SourceForm), canActivate: [sourceAdmins], title: 'New source · Cairn' },
   { path: 'sources/:code/mapping', loadComponent: () => reconRules().then((m) => m.SourceMapping), title: 'Mapping of a source · Cairn' },
+  // The last two steps of "Add a source" (UX plan step U16): Source, Mapping (the mapping page with ?guide=1), Test run, Schedule.
+  { path: 'sources/:code/test-run', loadComponent: () => sourceGuide().then((m) => m.SourceTestRun), canActivate: [sourceAdmins], title: 'Test run of a source · Cairn' },
+  { path: 'sources/:code/schedule', loadComponent: () => sourceGuide().then((m) => m.SourceSchedule), canActivate: [sourceAdmins], title: 'Schedule of a source · Cairn' },
   { path: 'sources/:code', loadComponent: () => sources().then((m) => m.SourceDetail), title: 'Source · Cairn' },
   { path: 'sources/:code/edit', loadComponent: () => sources().then((m) => m.SourceForm), canActivate: [sourceAdmins], title: 'Edit source · Cairn' },
   // Mapping, identification rules and the review queue of the reconciliation: one download for their pages.

@@ -13,6 +13,7 @@ import { FormActions } from './ui/form-actions';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
+import { PageIntro } from './ui/page-intro';
 import { Section } from './ui/section';
 import { Table } from './ui/table';
 
@@ -82,7 +83,7 @@ export function fromWinnerDrafts(drafts: WinnerDraft[]): ReconRuleIn[] | string 
 /** Which source wins (`/recon-rules`): the priorities of the sources and the rules; administrators change the rules. */
 @Component({
   selector: 'app-winner-rules',
-  imports: [ChangeFields, Form, FormActions, Loading, Message, PageHeader, Section, Table],
+  imports: [ChangeFields, Form, FormActions, Loading, Message, PageHeader, PageIntro, Section, Table],
   host: { class: 'c-page--list' },
   styles: `
     .c-winner__table { max-width: var(--content-detail); }
@@ -99,6 +100,11 @@ export function fromWinnerDrafts(drafts: WinnerDraft[]): ReconRuleIn[] | string 
         </span>
       </ng-container>
     </header>
+    <div
+      appPageIntro
+      decides="Which value an item shows when several sources give a different value for the same field."
+      example="vCenter and the endpoint agent both give the memory of a VM: with a rule, the value of vCenter wins for the memory, and the agent still wins for the operating system."
+    ></div>
     @if (loadError(); as message) {
       <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (rules(); as list) {
