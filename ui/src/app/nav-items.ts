@@ -26,6 +26,11 @@ export interface NavItem {
   readonly profiles: readonly Profile[];
   /** Only some people see the link; the route has the same check. */
   readonly maySee?: (auth: Pick<Auth, 'mode' | 'user' | 'canWrite'>) => boolean;
+  /**
+   * Another group in the short navigation of a profile (UX plan step U14: Software is under Security for the
+   * Security profile). The full navigation ("Everything", "All pages") keeps `group`.
+   */
+  readonly groupFor?: Readonly<Partial<Record<Profile, NavGroup>>>;
 }
 
 // Short names for the table below.
@@ -44,13 +49,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Configuration items', route: '', group: null, profiles: [ED, SE, RE, DC, AD], also: ['cis', 'bulk', 'deleted'] },
   { label: 'Search', route: 'search', group: null, profiles: [ED, SE, RE, DC, AD] },
   { label: 'Locations', route: 'locations', group: 'Inventory', profiles: [ED, RE, DC, AD] },
-  { label: 'Software', route: 'software', group: 'Inventory', profiles: [SE, DC, AD] },
+  { label: 'Software', route: 'software', group: 'Inventory', profiles: [SE, DC, AD], groupFor: { security: 'Security' } },
   { label: 'Product models', route: 'product-models', group: 'Inventory', profiles: [DC, AD] },
   { label: 'Duplicates', route: 'duplicates', group: 'Inventory', profiles: [DC, AD] },
   { label: 'Templates', route: 'templates', group: 'Inventory', profiles: [ED, DC, AD] },
   { label: 'Vulnerabilities', route: 'vulnerabilities', group: 'Security', profiles: [ED, SE, RE] },
   { label: 'Patches', route: 'patches', group: 'Security', profiles: [ED, SE] },
-  { label: 'Feeds', route: 'feeds', group: 'Security', profiles: [AD] },
   { label: 'Organizations', route: 'organizations', group: 'People', profiles: [ED, SE, RE, DC, AD] },
   { label: 'Teams', route: 'teams', group: 'People', profiles: [ED, SE, RE, DC, AD] },
   { label: 'People', route: 'people', group: 'People', profiles: [ED, SE, RE, DC, AD] },
@@ -64,6 +68,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Records to link', route: 'records-to-link', group: 'Sources', profiles: [DC, AD] },
   { label: 'Identification rules', route: 'identification-rules', group: 'Sources', profiles: [AD] },
   { label: 'Which source wins', route: 'recon-rules', group: 'Sources', profiles: [AD] },
+  // A set-up page (UX plan step U14): with the sources, as in the Administration area; not a daily Security page.
+  { label: 'Feeds', route: 'feeds', group: 'Sources', profiles: [AD] },
   { label: 'Import', route: 'import', group: 'Sources', profiles: [ED, DC, AD], maySee: (auth) => auth.canWrite() },
   { label: 'Data model', route: 'data-model', group: 'Administration', profiles: [AD] },
   { label: 'Lists', route: 'lists', group: 'Administration', profiles: [AD] },
@@ -106,6 +112,19 @@ export function workLinks(
     return links;
   }
   return links.filter((i) => i === current || !isSetUpRoute(i.route));
+}
+
+/**
+ * The group of a link in the navigation of these profiles: `groupFor` when every profile of the person that has the
+ * link puts it in the same other group (a person with Security and Data care keeps Software under Inventory), else
+ * `group`. The full navigation ("Everything", "All pages") always uses `group`.
+ */
+export function groupOf(item: NavItem, profiles: readonly Profile[], allPages: boolean): NavGroup | null {
+  if (allPages || profiles.includes('everything') || !item.groupFor) {
+    return item.group;
+  }
+  const groups = new Set(profiles.filter((p) => item.profiles.includes(p)).map((p) => item.groupFor?.[p] ?? item.group));
+  return groups.size === 1 ? [...groups][0] : item.group;
 }
 
 /**

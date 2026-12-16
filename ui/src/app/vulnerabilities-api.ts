@@ -57,6 +57,19 @@ export interface RankedQuery extends OrganizationFilter {
   cls?: string;
   status?: ExposureStatus;
   decision?: DecisionFilter;
+  /** Only those that reach a business service of at least this criticality. */
+  service?: Level;
+  /** Only the exposures with no decision in force. */
+  undecided?: boolean;
+  /** Only the exposures found on or after this day (UTC), `YYYY-MM-DD`. */
+  openedSince?: string;
+  /** Only the person's items (owner, business owner, technical owner or support team). */
+  mine?: boolean;
+  /** The EPSS score in this range, from 0 to 1. */
+  epssMin?: number;
+  epssMax?: number;
+  /** Only those this feed names (its code). */
+  feed?: string;
   q?: string;
   limit?: number;
   offset?: number;
@@ -100,7 +113,7 @@ export class VulnerabilitiesApi {
 
   /** The vulnerabilities of the items the user may read, ranked by business impact. */
   ranked(query: RankedQuery = {}): Promise<VulnerabilityPage> {
-    const { severity, kev, criticality, cls, status, decision, q, limit = 50, offset = 0 } = query;
+    const { severity, kev, criticality, cls, status, decision, service, undecided, openedSince, mine, epssMin, epssMax, feed, q, limit = 50, offset = 0 } = query;
     return unwrap(() =>
       listVulnerabilities({
         query: {
@@ -111,6 +124,13 @@ export class VulnerabilitiesApi {
           ...(cls ? { class: cls } : {}),
           ...(status && status !== 'all' ? { status } : {}),
           ...(decision && decision !== 'open' ? { decision } : {}),
+          ...(service ? { service } : {}),
+          ...(undecided ? { undecided: true } : {}),
+          ...(openedSince ? { opened_since: openedSince } : {}),
+          ...(mine ? { mine: true } : {}),
+          ...(epssMin === undefined ? {} : { epss_min: epssMin }),
+          ...(epssMax === undefined ? {} : { epss_max: epssMax }),
+          ...(feed ? { feed } : {}),
           ...(q?.trim() ? { q: q.trim() } : {}),
           limit,
           offset,

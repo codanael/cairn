@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, comp
 import { RouterLink } from '@angular/router';
 import { AREA_GROUPS, AREA_ROUTE, AreaGroup, AreaItem, areaItemAt, areaLinks, hasArea, pathOf } from '../admin-items';
 import { Auth, HOME_PAGE } from '../auth';
-import { NAV_GROUPS, NavGroup, NavItem, currentItem, isCurrent, workLinks } from '../nav-items';
+import { NAV_GROUPS, NavGroup, NavItem, currentItem, groupOf, isCurrent, workLinks } from '../nav-items';
 import { profilesOf } from '../profile';
 import { Icon } from './icon';
 import { chevronDown } from './icons/chevron-down';
@@ -165,6 +165,11 @@ export class SideNav {
   protected readonly current = computed(() => currentItem(this.url()));
 
   private readonly profiles = computed(() => profilesOf(this.auth.mode(), this.auth.user()?.roles));
+  /** The group that holds the link of the page shown, in this navigation. */
+  private readonly currentGroup = computed(() => {
+    const item = this.current();
+    return item ? groupOf(item, this.profiles(), this.prefs.allPages()) : undefined;
+  });
   /**
    * "Home" (UX plan step U5) at the top of the work navigation, for a person who signed in. It is not one of
    * `NAV_ITEMS`: it has no group and no profile, and with sign-in off the navigation stays the one of before.
@@ -199,9 +204,14 @@ export class SideNav {
   );
 
   protected readonly shown = computed<readonly Shown[]>(() => {
-    const visible = workLinks(this.auth, this.profiles(), this.prefs.allPages(), this.current());
+    const profiles = this.profiles();
+    const all = this.prefs.allPages();
+    const visible = workLinks(this.auth, profiles, all, this.current());
+    // A link moved to another group for this profile (`groupOf`) comes after the links of that group.
+    const own = (group: NavGroup | null) => visible.filter((i) => i.group === group && groupOf(i, profiles, all) === group);
+    const moved = (group: NavGroup | null) => visible.filter((i) => i.group !== group && groupOf(i, profiles, all) === group);
     return [null, ...NAV_GROUPS]
-      .map((group) => ({ group, items: visible.filter((i) => i.group === group) }))
+      .map((group) => ({ group, items: [...own(group), ...moved(group)] }))
       .filter((g) => g.items.length > 0);
   });
 
@@ -234,7 +244,7 @@ export class SideNav {
   }
 
   protected isOpen(group: NavGroup): boolean {
-    if (group === this.current()?.group) {
+    if (group === this.currentGroup()) {
       const shut = this.shutHere();
       return !(shut && shut.group === group && shut.url === this.url());
     }
@@ -244,6 +254,6 @@ export class SideNav {
   protected toggle(group: NavGroup): void {
     const open = this.isOpen(group);
     this.prefs.setGroupOpen(group, !open);
-    this.shutHere.set(open && group === this.current()?.group ? { group, url: this.url() } : null);
+    this.shutHere.set(open && group === this.currentGroup() ? { group, url: this.url() } : null);
   }
 }

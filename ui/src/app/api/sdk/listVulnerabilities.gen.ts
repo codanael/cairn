@@ -12,7 +12,8 @@ import type { ListVulnerabilitiesData, ListVulnerabilitiesErrors, ListVulnerabil
  * highest business criticality the exposed items reach (themselves and what their failure impacts, among the items
  * you may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank. The
  * exposures decided not affected or false positive are left out unless `decision` asks for them; a vulnerability
- * whose every exposure is an accepted risk or a mitigation comes after the others.
+ * whose every exposure is an accepted risk or a mitigation comes after the others. The filters of the triage list
+ * (`service`, `undecided`, `opened_since`, `mine`, the EPSS range, `feed`) narrow the list and its counts.
  */
 export const listVulnerabilities = <ThrowOnError extends boolean = false>(options?: Options<ListVulnerabilitiesData, ThrowOnError>): RequestResult<ListVulnerabilitiesResponses, ListVulnerabilitiesErrors, ThrowOnError> => (options?.client ?? client).get<ListVulnerabilitiesResponses, ListVulnerabilitiesErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

@@ -192,6 +192,14 @@ Do not change its words here. To change a rule for Cairn, add it to
   Drawer (`ci-quick-edit.ts`); the full form stays behind "Edit".
   "Where does the value come from" (`c-facts__origin`) is only on a field
   that a source feeds.
+- The Vulnerabilities page is a triage list (UX plan step U14,
+  `vuln-filters.ts`): four quick filters as plain check boxes, the other
+  filters folded in "More filters" (a `<details>`, open when it holds a
+  choice), every filter in the address. The security pages
+  (Vulnerabilities, a CVE, Patches) show the line of the feeds in their
+  page header (`feed-line.ts`); it becomes a warning banner only when a
+  feed is late or in error. A part of a page that is folded opens on
+  paper.
 - The impact of an item is a list first (UX plan step U13,
   `ci-impact.ts`): two questions in the words of the person ("What breaks
   if this stops?", "What does this need?") as links that keep the view in

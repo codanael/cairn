@@ -80,6 +80,7 @@ def test_e2e_a_cpe_match_of_nvd_is_listed_marked_less_exact_and_can_be_left_out(
     # The Vulnerabilities page lists the CVE; the filter leaves the less exact matches out.
     page.goto("/ui/vulnerabilities")
     expect(page.locator("#vulnerability-list")).to_contain_text(CVE)
+    page.get_by_text("More filters", exact=True).click()  # (UX plan U14: the rare filters are folded)
     page.get_by_label("Show").select_option("exact")
     expect(page).to_have_url(re.compile(r"status=exact"))
     expect(page.get_by_text("No vulnerability matches on the items you may read.")).to_be_visible()

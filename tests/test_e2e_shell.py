@@ -39,7 +39,8 @@ NAV = {
         ("Duplicates", "Possible duplicates"),
         ("Templates", "Templates"),
     ],
-    "Security": [("Vulnerabilities", "Vulnerabilities"), ("Patches", "Patches"), ("Feeds", "Feeds")],
+    # (UX plan U14: Feeds is a set-up page, with the sources)
+    "Security": [("Vulnerabilities", "Vulnerabilities"), ("Patches", "Patches")],
     "People": [("Organizations", "Organizations"), ("Teams", "Teams"), ("People", "People")],
     "Reports": [
         ("Dashboards", "Dashboards"),
@@ -54,6 +55,7 @@ NAV = {
         ("Records to link", "Records to link"),
         ("Identification rules", "Identification rules"),
         ("Which source wins", "Which source wins"),
+        ("Feeds", "Feeds"),
         ("Import", "Import from a CSV file"),
     ],
     "Administration": [

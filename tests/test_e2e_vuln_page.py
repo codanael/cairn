@@ -100,7 +100,8 @@ def test_e2e_log4shell_ranks_first_and_its_page_shows_the_application_its_owner_
     expect(page.get_by_text("What each item reaches was computed on")).to_be_visible()
 
     # Filters: known exploited only; a reach of at least "high"; a text.
-    page.get_by_label("Known exploited only").check()
+    # (UX plan U14: the quick filter is named "Known exploited")
+    page.get_by_label("Known exploited", exact=True).check()
     expect(page).to_have_url(re.compile(r"kev=yes"))
     expect(page.locator("#vulnerability-list")).to_contain_text("CVE-2021-44228")
     page.get_by_label("Search").fill("no such words")

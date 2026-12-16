@@ -90,15 +90,16 @@ REFRESH_REACH = "select vuln.refresh_reach(%(before)s::timestamptz, %(limit)s::i
 # The time of the database (the start of the job vuln.reach).
 DATABASE_NOW = "select now()"
 
-# The ranked list; `orgs` is null for every organization the caller reads, else the ids of the organization and,
-# with its subtree, of the organizations under it.
+# The ranked list (with the filters of the triage list, migration 0074); `orgs` is null for every organization the
+# caller reads, else the ids of the organization and, with its subtree, of the organizations under it.
 VULNERABILITIES = """
 select vuln.vulnerabilities_json(
     case when %(organization)s::uuid is null then null
          when %(subtree)s::boolean then array(select party.organization_subtree(%(organization)s::uuid))
          else array[%(organization)s::uuid] end,
     %(severity)s, %(kev)s::boolean, %(criticality)s, %(class)s, %(status)s, %(q)s, %(limit)s::int, %(offset)s::int,
-    %(decision)s)
+    %(decision)s, %(service)s, %(undecided)s::boolean, %(opened_since)s::date, %(mine)s::boolean,
+    %(epss_min)s::double precision, %(epss_max)s::double precision, %(feed)s)
 """
 
 # Null when there is no such vulnerability. The organizations as for VULNERABILITIES.

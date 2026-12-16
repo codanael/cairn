@@ -40,6 +40,15 @@ export function purlWithVersion(purl: string, version: string): string {
 }
 
 /** The message when the installs cannot be loaded. */
+/**
+ * The worked example in the field "Below version" (UX plan step U14): "For example 2.17.0: the items with log4j-core
+ * before 2.17.0". The name is the last part of the package URL.
+ */
+export function belowPlaceholder(purl: string): string {
+  const name = purl.replace(/^pkg:[^/]+\//, '').replace(/^.*\//, '').replace(/[@?#].*$/, '') || 'this package';
+  return `For example 2.17.0: the items with ${name} before 2.17.0`;
+}
+
 export function installsErrorText(status: number | null, below: string): string {
   if (status === 422 && below) {
     return `"${below}" cannot be read as a version of this package. Write a version such as 2.15.0.`;
@@ -122,7 +131,7 @@ export function installsErrorText(status: number | null, below: string): string 
       <form class="filters" role="search" aria-label="Items below a version" (submit)="onBelow($event, bl.value)">
         <div class="field">
           <label for="sw-below">Below version</label>
-          <input id="sw-below" #bl [value]="below()" placeholder="e.g. 2.15.0" />
+          <input id="sw-below" #bl [value]="below()" [placeholder]="belowExample(p)" />
         </div>
         <button type="submit" class="c-sw-show">Show</button>
         @if (below() || version()) {
@@ -296,6 +305,7 @@ export class Software {
   protected readonly licence = signal('');
   protected readonly knownLicences = signal<LicenceCount[]>([]);
   protected readonly purl = signal('');
+  protected readonly belowExample = belowPlaceholder;
   protected readonly below = signal('');
   protected readonly version = signal('');
   protected readonly packages = signal<PackagePage | null>(null);

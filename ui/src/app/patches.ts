@@ -1,3 +1,4 @@
+import { FeedLine } from './feed-line';
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -48,7 +49,7 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
  */
 @Component({
   selector: 'app-patches',
-  imports: [DatePipe, RouterLink, Loading, Message, PageHeader, Pagination, Table, TableScroll, TableToolbar],
+  imports: [DatePipe, RouterLink, FeedLine, Loading, Message, PageHeader, Pagination, Table, TableScroll, TableToolbar],
   host: { class: 'c-page--list' },
   styles: `
     .c-patches .filters { margin: 0 0 var(--space-2); }
@@ -61,6 +62,7 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
       <ng-container ngProjectAs="[pageMeta]">
         <span>Advisories of vendors that items you may read miss. Those that fix a known exploited vulnerability first, then by severity and the number of items.</span>
       </ng-container>
+      <app-feed-line prefix="patches-feeds" />
     </header>
     <div class="c-patches">
       <div class="filters" role="search" aria-label="Filter the patches">

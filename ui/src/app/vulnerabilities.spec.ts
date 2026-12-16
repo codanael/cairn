@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { ExposedItem, ExposedPage, FeedStatement, OrganizationNode, RankedVulnerability, VulnerabilityDetail, VulnerabilityPage as Page } from './api';
 import { client } from './api/client.gen';
+import { FeedsApi } from './feeds-api';
 import { ApiError } from './api.service';
 import { FakeApi, providers, settled } from './testing';
 import {
@@ -169,7 +170,9 @@ class Api extends FakeApi {
 }
 
 async function open(url: string, fake: FakeVulnerabilities, api = new Api()) {
-  TestBed.configureTestingModule({ providers: [...providers(api), { provide: VulnerabilitiesApi, useValue: fake }] });
+  // (UX plan U14) The pages show the line of the feeds: no feed answers here.
+  const feeds = { feeds: () => Promise.resolve([]) };
+  TestBed.configureTestingModule({ providers: [...providers(api), { provide: VulnerabilitiesApi, useValue: fake }, { provide: FeedsApi, useValue: feeds }] });
   const harness = await RouterTestingHarness.create();
   if (url.startsWith('/vulnerabilities/')) {
     await harness.navigateByUrl(url, CveDetail);

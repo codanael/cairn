@@ -830,6 +830,27 @@ async def list_vulnerabilities(
         str | None, Query(min_length=1, max_length=200, description="A part of the id, of an alias or of the summary")
     ] = None,
     decision: DecisionFilter = "open",
+    service: Annotated[
+        Criticality | None,
+        Query(description="Only those that reach a business service of at least this criticality"),
+    ] = None,
+    undecided: Annotated[bool, Query(description="Only the exposures with no decision in force")] = False,
+    opened_since: Annotated[
+        date | None, Query(description="Only the exposures found on or after this day (UTC): `New this week`")
+    ] = None,
+    mine: Annotated[
+        bool,
+        Query(
+            description="Only your items: you or one of your teams are the owner, the business owner, the technical"
+            " owner or the support team. None with sign-in off, or when you are no person of Cairn"
+        ),
+    ] = False,
+    epss_min: Annotated[float | None, Query(ge=0, le=1, description="Only an EPSS score of at least this")] = None,
+    epss_max: Annotated[float | None, Query(ge=0, le=1, description="Only an EPSS score of at most this")] = None,
+    feed: Annotated[
+        str | None,
+        Query(max_length=50, pattern=r"^[a-z][a-z0-9-]{1,49}$", description="Only those this feed names (its code)"),
+    ] = None,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> VulnerabilityPage:
@@ -837,10 +858,13 @@ async def list_vulnerabilities(
     highest business criticality the exposed items reach (themselves and what their failure impacts, among the items
     you may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank. The
     exposures decided not affected or false positive are left out unless `decision` asks for them; a vulnerability
-    whose every exposure is an accepted risk or a mitigation comes after the others."""
+    whose every exposure is an accepted risk or a mitigation comes after the others. The filters of the triage list
+    (`service`, `undecided`, `opened_since`, `mine`, the EPSS range, `feed`) narrow the list and its counts."""
     params = {"organization": organization, "subtree": include_sub_organizations, "severity": severity, "kev": kev,
               "criticality": criticality, "class": class_, "status": status, "q": q, "limit": limit,
-              "offset": offset, "decision": decision}  # fmt: skip
+              "offset": offset, "decision": decision, "service": service, "undecided": undecided,
+              "opened_since": opened_since, "mine": mine, "epss_min": epss_min, "epss_max": epss_max,
+              "feed": feed}  # fmt: skip
     async with session(request) as s:
         row = await s.fetch("list vulnerabilities", store.VULNERABILITIES, params)
     return VulnerabilityPage.model_validate(row)
