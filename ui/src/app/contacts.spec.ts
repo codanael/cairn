@@ -7,7 +7,7 @@ import { Contact, PersonPage, TeamPage } from './api';
 import { ApiError, PartyQuery } from './api.service';
 import { describeContactChange } from './format';
 import { PartyContacts } from './party-contacts';
-import { FakeApi, ci, providers, settled } from './testing';
+import { FakeApi, ci, openForms, providers, settled } from './testing';
 
 /** Contacts with a role on an item, and business criticality (roadmap 2.3). */
 
@@ -69,8 +69,11 @@ describe('Contacts on the item page', () => {
 
   it('says when there are none, and offers only the active roles', async () => {
     const api = new ContactApi();
-    const el = (await openDetail(api)).routeNativeElement as HTMLElement;
+    const harness = await openDetail(api);
+    const el = harness.routeNativeElement as HTMLElement;
     expect(section(el).textContent).toContain('No contacts are recorded.');
+    // Changed for UX plan U12: the form stays closed until its button is clicked.
+    await openForms(el, harness.fixture);
     const roles = Array.from((el.querySelector('#c-role') as HTMLSelectElement).options).map((o) => o.textContent?.trim());
     expect(roles).toEqual(['Choose a role', 'Owner', 'Support team']);
   });
@@ -81,6 +84,8 @@ describe('Contacts on the item page', () => {
       const api = new ContactApi();
       const harness = await openDetail(api);
       const el = harness.routeNativeElement as HTMLElement;
+      // Changed for UX plan U12: the form stays closed until its button is clicked.
+      await openForms(el, harness.fixture);
       const form = section(el).querySelector('form') as HTMLFormElement;
       form.dispatchEvent(new Event('submit', { cancelable: true }));
       await settled(harness.fixture);

@@ -8,7 +8,7 @@ import { CiDetail } from './ci-detail';
 import { describeMetaChange } from './data-model-logic';
 import { edgeAttributes, mergeGraph } from './ci-graph';
 import { relAttributeText } from './format';
-import { FakeApi, providers, settled } from './testing';
+import { FakeApi, openForms, providers, settled } from './testing';
 
 /** The fake API, with the change of the attributes of a relationship (ADR 0025). */
 class LinkApi extends FakeApi {
@@ -146,6 +146,8 @@ describe('Attributes on relationships', () => {
     api.rules = [flowRule];
     api.page = { items: [{ id: '9', class: 'application', name: 'billing', lifecycle: 'active', created_at: '', updated_at: '' }], total: 1, limit: 21, offset: 0 };
     const { harness, el } = await open(api);
+    // Changed for UX plan U12: the form stays closed until its button is clicked.
+    await openForms(el, harness.fixture);
     type(el, '#r-type', '0');
     await settled(harness.fixture);
     const radio = el.querySelector('input[name=r-other]') as HTMLInputElement;

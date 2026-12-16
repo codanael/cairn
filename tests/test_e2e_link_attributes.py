@@ -92,6 +92,8 @@ def test_e2e_the_attributes_of_a_relationship_are_shown_and_changed_on_the_item_
 
 def test_e2e_a_new_relationship_gets_its_attributes_from_the_add_form(page: Page, demo_database: str) -> None:
     page.goto(f"/ui/cis/{_ci_id(demo_database, 'demo-app-crm-prod')}")
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.locator("app-rel-add form")
     form.get_by_label("Relationship").select_option(label="sends data to · Database instance")
     form.get_by_role("searchbox", name="Database instance").fill("demo-db-crm")

@@ -117,6 +117,8 @@ def test_e2e_link_an_item_to_a_room_and_see_its_location(page: Page, places: str
     page.get_by_role("button", name="Create").click()
     expect(page.get_by_role("heading", level=1, name="e2e-loc-vm", exact=True)).to_be_visible()
     expect(page.locator("dd.location-path")).to_have_count(0)
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.get_by_role("form", name="Add a relationship")
     form.get_by_label("Relationship", exact=True).select_option(label="is located in · Location")
     form.get_by_role("searchbox").fill("e2e-room")

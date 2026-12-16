@@ -67,6 +67,8 @@ def test_e2e_add_and_remove_a_contact(page: Page, demo_database: str) -> None:
     page.goto(f"/ui/cis/{_ci(demo_database, 'demo-app-crm')}")
     contacts = page.locator("app-ci-contacts")
     expect(contacts.get_by_text("No contacts are recorded.")).to_be_visible()
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    contacts.get_by_role("button", name="Add a contact").click()
     contacts.get_by_label("Role").select_option(label="Technical owner")
     contacts.get_by_label("Find a person or a team by name").fill("Dan Test")
     contacts.get_by_role("radio", name=re.compile("Dan Testcase")).check()

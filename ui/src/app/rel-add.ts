@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { CiSummary, RelationshipRule } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
@@ -10,17 +10,23 @@ import { Field } from './ui/field';
 import { Form, focusFirstError } from './ui/form';
 import { FormActions } from './ui/form-actions';
 import { debounced, whenDrawn } from './ui/later';
+import { OpenForm } from './ui/open-form';
 
 const MATCHES = 20;
 
-/** The form that links a CI to another one, with the relationship types its class allows. */
+/**
+ * The form that links a CI to another one, with the relationship types its class allows. It stays closed behind a
+ * button with the words of its title until asked (UX plan U12); Add or Cancel closes it again.
+ */
 @Component({
   selector: 'app-rel-add',
-  imports: [ChangeFields, AttrFields, Field, Form, FormActions],
+  imports: [ChangeFields, AttrFields, Field, Form, FormActions, OpenForm],
   template: `
     @if (rulesError(); as message) {
       <p class="message error" role="alert">{{ message }}</p>
     } @else if (rules().length > 0) {
+      <app-open-form [label]="heading()" [buttonId]="ids('open')">
+      <ng-template>
       <form appForm (submit)="add($event)" novalidate [attr.aria-labelledby]="ids('title')">
         <h3 [id]="ids('title')">{{ heading() }}</h3>
         @if (failure(); as message) {
@@ -76,9 +82,16 @@ const MATCHES = 20;
           <app-change-fields [prefix]="prefix()" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
           <div appFormActions>
             <button type="submit" class="primary" [disabled]="!picked() || saving()">Add</button>
+            <button type="button" (click)="cancel()">Cancel</button>
+          </div>
+        } @else {
+          <div appFormActions>
+            <button type="button" (click)="cancel()">Cancel</button>
           </div>
         }
       </form>
+      </ng-template>
+      </app-open-form>
     }
   `,
 })
@@ -121,6 +134,7 @@ export class RelAdd {
   protected readonly errors = signal<Record<string, string>>({});
   private latest = 0;
   private readonly typing = debounced(250);
+  private readonly opener = viewChild(OpenForm);
 
   constructor() {
     effect(() => {
@@ -129,10 +143,10 @@ export class RelAdd {
     });
   }
 
-  /** The id of a field: `r-type` for the form of the item page, `rel-add-title` for its title. */
+  /** The id of a field: `r-type` for the form of the item page, `rel-add-title` for its title, `rel-add-open` for its button. */
   protected ids(part: string): string {
     const p = this.prefix();
-    return part === 'title' ? (p === 'r' ? 'rel-add-title' : `${p}-add-title`) : `${p}-${part}`;
+    return part === 'title' || part === 'open' ? (p === 'r' ? `rel-add-${part}` : `${p}-add-${part}`) : `${p}-${part}`;
   }
 
   protected classLabel(code: string): string {
@@ -149,6 +163,22 @@ export class RelAdd {
     } catch (e) {
       this.rulesError.set(errorText(e instanceof ApiError ? e.status : null, 'The relationships this item can have'));
     }
+  }
+
+  protected cancel(): void {
+    this.failure.set(null);
+    this.errors.set({});
+    this.close();
+  }
+
+  /** Closes the form; the next time it opens, it starts with no relationship chosen. */
+  private close(): void {
+    this.typing.cancel();
+    this.rule.set(null);
+    this.picked.set(null);
+    this.query.set('');
+    this.matches.set(null);
+    this.opener()?.close();
   }
 
   protected chooseRule(index: string): void {
@@ -234,6 +264,7 @@ export class RelAdd {
       this.ticket.set('');
       this.picked.set(null);
       this.texts.set({});
+      this.close();
       this.added.emit();
     } catch (e) {
       const status = e instanceof ApiError ? e.status : null;

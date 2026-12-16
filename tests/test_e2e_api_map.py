@@ -78,6 +78,8 @@ def test_e2e_a_person_declares_an_api_a_component_consumes_and_removes_it(page: 
     expect(section.locator("#apis-provides-none")).to_contain_text("provides no API")
     expect(section.locator("#apis-consumes-none")).to_contain_text("consumes no API")
 
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add an API it provides or consumes", exact=True).click()
     form = section.locator("app-rel-add form")
     expect(form.get_by_role("heading", name="Add an API it provides or consumes")).to_be_visible()
     form.get_by_label("Relationship").select_option(label="consumes · API")

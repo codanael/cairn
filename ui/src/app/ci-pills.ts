@@ -36,7 +36,10 @@ export function exploitedText(n: number): string {
     @if (exploited() > 0) {
       <a appPill id="pill-exploited" [routerLink]="[]" [queryParams]="{ tab: 'security' }" queryParamsHandling="merge" fragment="ci-vulnerabilities" (click)="scroll('ci-vulnerabilities')">{{ exploitedText(exploited()) }}</a>
     }
-    @if (noOwner()) {
+    @if (noOwner() && mayEdit()) {
+      <!-- A person who may change the item sets the owner at once: the quick edit (UX plan U12). -->
+      <button appPill kind="warning" type="button" id="pill-owner" (click)="editOwner.emit()">No owner</button>
+    } @else if (noOwner()) {
       <a appPill kind="warning" id="pill-owner" [routerLink]="[]" [queryParams]="{ tab: 'overview' }" queryParamsHandling="merge" fragment="contacts" (click)="scroll('contacts')">No owner</a>
     }
   `,
@@ -44,7 +47,8 @@ export function exploitedText(n: number): string {
     .c-ci-pills { display: flex; flex-wrap: wrap; gap: var(--space-2); }
     .c-ci-pills:empty { display: none; }
     .c-ci-pills a.c-pill { text-decoration: none; }
-    .c-ci-pills a.c-pill:hover { text-decoration: underline; }
+    .c-ci-pills a.c-pill:hover, .c-ci-pills button.c-pill:hover { text-decoration: underline; }
+    .c-ci-pills button.c-pill { font-family: inherit; cursor: pointer; }
     @media print { .c-ci-pills { display: none !important; } }
   `,
 })
@@ -54,8 +58,12 @@ export class CiPills {
   readonly deleted = input(false);
   /** Changes after a change of the item (a contact added): the pills are read again. */
   readonly reload = input(0);
+  /** May the person change the item? Then "No owner" opens the quick edit of the owner. */
+  readonly mayEdit = input(false);
   /** The number of open exposures, once read. */
   readonly exposures = output<number>();
+  /** "No owner" was clicked by a person who may change the item. */
+  readonly editOwner = output<void>();
 
   private readonly api = inject(ApiService);
   private readonly vulns = inject(VulnerabilitiesApi);

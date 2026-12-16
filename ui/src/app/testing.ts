@@ -268,3 +268,9 @@ export async function settled(fixture: { whenStable(): Promise<unknown>; detectC
     fixture.detectChanges();
   }
 }
+
+/** Opens the forms of the page that stay closed until asked ("Add a contact", UX plan U12): clicks each button. */
+export async function openForms(el: HTMLElement, fixture: { whenStable(): Promise<unknown>; detectChanges(): void }): Promise<void> {
+  el.querySelectorAll<HTMLButtonElement>('.c-open-form > .actions > button').forEach((b) => b.click());
+  await settled(fixture);
+}

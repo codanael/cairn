@@ -4,7 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Version } from './api';
 import { ApiError } from './api.service';
 import { CiDetail } from './ci-detail';
-import { FakeApi, ci, providers, settled } from './testing';
+import { FakeApi, ci, openForms, providers, settled } from './testing';
 
 async function open(api: FakeApi, id = '1') {
   TestBed.configureTestingModule({ providers: providers(api) });
@@ -156,6 +156,8 @@ describe('CI detail changes', () => {
     await harness.navigateByUrl('/cis/1', CiDetail);
     await settled(harness.fixture);
     const el = harness.routeNativeElement as HTMLElement;
+    // Changed for UX plan U12: the form stays closed until its button is clicked.
+    await openForms(el, harness.fixture);
     const type = el.querySelector('#r-type') as HTMLSelectElement;
     type.value = '0';
     type.dispatchEvent(new Event('change'));
@@ -183,6 +185,8 @@ describe('CI detail changes', () => {
     await harness.navigateByUrl('/cis/1', CiDetail);
     await settled(harness.fixture);
     const el = harness.routeNativeElement as HTMLElement;
+    // Changed for UX plan U12: the form stays closed until its button is clicked.
+    await openForms(el, harness.fixture);
     const type = el.querySelector('#r-type') as HTMLSelectElement;
     expect(Array.from(type.options).map((o) => o.textContent?.trim())).toContain('depends on · Database instance');
     type.value = '0';

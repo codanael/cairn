@@ -76,6 +76,8 @@ def test_e2e_the_page_of_a_group_shows_its_members_by_class(page: Page, group: s
 
 def test_e2e_a_ci_joins_a_group_from_its_page(page: Page, group: str) -> None:
     page.goto(f"/ui/cis/{_ci(group, 'e2e-vm-c')}")
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.locator("app-rel-add form")
     form.get_by_label("Relationship").select_option(label="is in group · CI group")
     form.get_by_role("searchbox", name="CI group").fill("e2e-wave")

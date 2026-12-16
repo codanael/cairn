@@ -1,16 +1,18 @@
 import { DatePipe } from '@angular/common';
-import { ApplicationRef, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ApplicationRef, Component, DestroyRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AttributeDefinition, ChangeSet, Ci, CiCriticality, CiRelationship, ContactVersion, RestoreResult, Version } from './api';
+import { AttributeDefinition, ChangeSet, Ci, CiRelationship, ContactVersion, RestoreResult, Version } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
 import { Auth } from './auth';
 import { CiHistory } from './ci-history';
 import { CiMore } from './ci-more';
 import { CiOverview } from './ci-overview';
+import { CiKeyFacts } from './ci-key-facts';
 import { CiPills } from './ci-pills';
+import { CiQuickEdit, type QuickField } from './ci-quick-edit';
 import { ItemTab, NO_SOFTWARE_CLASSES, itemTabs, tabHolds, tabLabel, tabToShow } from './ci-tabs';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
@@ -91,7 +93,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 @Component({
   selector: 'app-ci-detail',
   host: { class: 'c-page--detail' },
-  imports: [DatePipe, RouterLink, Crit, Dialog, Icon, CiMore, Tabs, CiPills, CiOverview, CiHistory, ValueOrigin, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, Crit, Dialog, Icon, CiMore, Tabs, CiPills, CiKeyFacts, CiQuickEdit, CiOverview, CiHistory, ValueOrigin, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p class="c-back"><a routerLink="/">← All configuration items</a></p>
 
@@ -124,7 +126,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
               (remove)="askDelete()"
             />
           }
-          @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && rights.can('update', c.class)) {
+          @if (mayEdit(c)) {
             <a class="c-btn c-btn--primary" [routerLink]="['/cis', c.id, 'edit']">Edit</a>
           }
           @if (c.deleted_at && !confirmRestore() && mayRestore(c)) {
@@ -133,7 +135,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         </ng-container>
         <!-- A chunk of its own: the pills read the vulnerabilities and the contacts. -->
         @defer (on immediate) {
-          <app-ci-pills [ciId]="c.id" [deleted]="!!c.deleted_at" [reload]="reloads()" (exposures)="exposures.set($event)" />
+          <app-ci-pills [ciId]="c.id" [deleted]="!!c.deleted_at" [reload]="reloads()" [mayEdit]="mayEdit(c)" (exposures)="exposures.set($event)" (editOwner)="openQuick('owner', true)" />
         }
       </header>
       @if (restored(); as r) {
@@ -187,6 +189,12 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           </dialog>
         }
       }
+      @if (quick(); as f) {
+        <!-- A chunk of its own, read when the person asks for a quick edit (UX plan U12). -->
+        @defer (on immediate) {
+          <app-ci-quick-edit [ci]="c" [field]="f" (saved)="quickSaved(c.id, $event)" (changed)="refresh(c.id)" (closed)="quick.set(null)" />
+        }
+      }
       <nav appTabs label="Views of this item" [tabs]="tabs()" [current]="shownTab()"></nav>
       @if (shownTab() !== 'all') {
         <!-- Ctrl+P prints the tab shown; "Print" of More prints every section. -->
@@ -198,6 +206,10 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
       <div appDetailLayout>
         @if (shownTab() === 'overview' || shownTab() === 'all') {
         <aside class="c-detail__side" aria-label="Key facts">
+          <!-- A chunk of its own: the facts a person changes most, with their quick edit, and the contacts they read. -->
+          @defer (on immediate) {
+            <app-ci-key-facts [ci]="c" [mayEdit]="mayEdit(c)" [reload]="reloads()" (edit)="openQuick($event)" />
+          }
           <dl appFacts [stack]="true">
             @if (c.organization_id) {
               <dt>Organization</dt>
@@ -216,26 +228,6 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                 }
               </dd>
             }
-            <dt>Criticality</dt>
-            <dd><span [appCrit]="c.criticality"></span></dd>
-            @if (effective(); as e) {
-              @if ((e.source && e.effective_criticality) || e.hidden_impacted > 0) {
-                <dt>Effective criticality</dt>
-                <dd>
-                  <span [appCrit]="e.effective_criticality"></span>
-                  @if (e.source) {
-                    <span class="muted">
-                      · from <a [routerLink]="['/cis', e.source.id]">{{ e.source.name }}</a>, which its failure impacts
-                    </span>
-                  }
-                  @if (e.hidden_impacted > 0) {
-                    <span class="muted">
-                      · Items of other organizations are not counted ({{ e.hidden_impacted }})
-                    </span>
-                  }
-                </dd>
-              }
-            }
             @for (m of [{ label: 'Product model', ref: c.product_model }, { label: 'Operating system', ref: c.os_model }]; track m.label) {
               @if (m.ref; as ref) {
                 <dt>{{ m.label }}</dt>
@@ -251,8 +243,6 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
               <dt>End of support</dt>
               <dd id="eol-status" [class.eol-ended]="c.eol_status === 'ended'">{{ eolText(c.eol_status, c.end_of_support) }}</dd>
             }
-            <dt>Lifecycle</dt>
-            <dd>{{ words(c.lifecycle) }}</dd>
             <dt>Created</dt>
             <dd>{{ c.created_at | date: 'yyyy-MM-dd HH:mm' }}</dd>
             <dt>Last update</dt>
@@ -286,6 +276,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                         {{ a.value }}
                       }
                     }
+                    @if (fromSources().has('attr:' + a.key)) {
                     <button
                       type="button"
                       class="c-facts__origin"
@@ -293,6 +284,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                       [attr.aria-label]="'Where does the value of ' + a.label + ' come from'"
                       (click)="origin.set(a)"
                     ><app-icon [icon]="infoIcon" size="sm" /></button>
+                    }
                   </dd>
                 }
               </dl>
@@ -452,7 +444,8 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             @defer (on immediate) {
               <app-ci-contacts
                 [ciId]="c.id"
-                [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
+                [canWrite]="mayEdit(c)"
+                [reload]="reloads()"
                 (changed)="refresh(c.id)"
               />
             }
@@ -490,7 +483,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             @defer (on immediate) {
               <app-ci-software
                 [ciId]="c.id"
-                [canWrite]="!c.deleted_at && rights.can('update', c.class) && rights.canWriteOrg(c.organization_id)"
+                [canWrite]="mayEdit(c)"
               />
             }
           </section>
@@ -614,7 +607,7 @@ export class CiDetail {
         relations: this.currentRels().length,
         exposures: this.exposures(),
         holdsSoftware: !c || !NO_SOFTWARE_CLASSES.some((k) => this.isUnder(c.class, k)),
-        writer: !!c && !c.deleted_at && this.rights.can('update', c.class) && this.rights.canWriteOrg(c.organization_id),
+        writer: !!c && this.mayEdit(c),
         hasSources: !!c?.identifiers?.length,
       },
       this.shownTab(),
@@ -625,8 +618,6 @@ export class CiDetail {
   protected readonly failure = signal<string | null>(null);
   protected readonly relationships = signal<Loadable<CiRelationship[]>>({ state: 'loading' });
   protected readonly history = signal<Loadable<HistoryRow[]>>({ state: 'loading' });
-  /** The effective criticality; null while loading or when it cannot be read (the own value is still shown). */
-  protected readonly effective = signal<CiCriticality | null>(null);
   protected readonly groups = signal<RelationshipGroup[]>([]);
   protected readonly versions = signal<HistoryRow[]>([]);
   protected readonly attributes = signal<AttributeRow[]>([]);
@@ -648,6 +639,15 @@ export class CiDetail {
   protected readonly unlinking = signal<string | null>(null);
   /** The attribute whose sources the side panel shows ("Where does this value come from"), if any. */
   protected readonly origin = signal<AttributeRow | null>(null);
+  /** The fields a source claims (or that are set by hand over a source): they have "Where does this value come from". */
+  protected readonly fromSources = signal<ReadonlySet<string>>(new Set());
+  /** The field of the quick edit open, if any (UX plan U12). */
+  protected readonly quick = signal<QuickField | null>(null);
+  /** Was the quick edit of the owner opened from the pill "No owner"? The pill goes once an owner is set. */
+  private quickFromPill = false;
+  private readonly injector = inject(Injector);
+  /** Is the page still shown? A dynamic import that ends later must not use the injector of a destroyed page. */
+  private alive = true;
   protected readonly infoIcon = info;
   protected readonly unlinkError = signal<string | null>(null);
   /** The relationship whose attributes are being changed, if any. */
@@ -664,6 +664,7 @@ export class CiDetail {
   private latest = 0;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.alive = false));
     this.api.classes().then(
       (classes) => {
         this.labelMap.set(new Map(classes.map((c) => [c.code, c.label])));
@@ -685,6 +686,35 @@ export class CiDetail {
         untracked(() => void this.scrollTo(fragment));
       }
     });
+  }
+
+  /** May the person change the item: Edit, the quick edits, the forms of the contacts and the software. */
+  protected mayEdit(c: Ci): boolean {
+    return !c.deleted_at && this.rights.can('update', c.class) && this.rights.canWriteOrg(c.organization_id);
+  }
+
+  /** Opens the quick edit of one field; `fromPill` when the pill "No owner" opened it. */
+  protected openQuick(field: QuickField, fromPill = false): void {
+    this.quickFromPill = fromPill;
+    this.quick.set(field);
+  }
+
+  /**
+   * A quick edit is saved: the panel closes (the focus goes back to its button) and the page shows the change. The
+   * item the server returned is shown at once, so a second quick edit sends its new version. The pill "No owner"
+   * goes once the owner is set: the focus goes to the button "Change the owner" of the key facts.
+   */
+  protected quickSaved(id: string, updated: Ci | null): void {
+    this.quick.set(null);
+    if (updated) {
+      this.ci.set(updated);
+      this.attributes.set(attributeRows(updated.attrs, this.attrDefs));
+    }
+    if (this.quickFromPill) {
+      this.quickFromPill = false;
+      focusWhenDrawn('quick-owner');
+    }
+    this.refresh(id);
   }
 
   /** Does the tab shown draw this section? */
@@ -909,12 +939,13 @@ export class CiDetail {
     this.unlinking.set(null);
     this.unlinkError.set(null);
     this.origin.set(null);
+    this.quick.set(null);
+    this.fromSources.set(new Set());
     this.allAttributes.set(false);
     this.exposures.set(0);
     this.changingRel.set(null);
     this.relationships.set({ state: 'loading' });
     this.history.set({ state: 'loading' });
-    this.effective.set(null);
     this.title.setTitle('Configuration item · Cairn');
 
     const failed = (e: unknown, what: string) => errorText(e instanceof ApiError ? e.status : null, what);
@@ -957,6 +988,12 @@ export class CiDetail {
   private loadSections(id: string, ticket: number): void {
     const current = () => ticket === this.latest;
     const failed = (e: unknown, what: string) => errorText(e instanceof ApiError ? e.status : null, what);
+    // In the chunk of the side panel: the first download does not grow. A read that fails shows no link.
+    // The page may be gone, or show another item, when the chunk arrives: then nothing is read.
+    import('./value-origin')
+      .then((m) => (this.alive && current() ? m.sourceFields(this.injector, id) : null))
+      .then((fields) => fields && this.alive && current() && this.fromSources.set(fields))
+      .catch(() => undefined);
     this.api.relationships(id).then(
       (rels) => {
         if (current()) {
@@ -966,10 +1003,6 @@ export class CiDetail {
         }
       },
       (e: unknown) => current() && this.relationships.set({ state: 'error', message: failed(e, 'The relationships') }),
-    );
-    this.api.criticality(id).then(
-      (value) => current() && this.effective.set(value),
-      () => undefined,
     );
     Promise.all([this.api.history(id), this.api.contactHistory(id)]).then(
       ([versions, contacts]) => {

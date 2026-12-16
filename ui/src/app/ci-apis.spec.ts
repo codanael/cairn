@@ -3,7 +3,7 @@ import { ApiLink, ApiLinks, ApiMap, RelationshipRule } from './api';
 import { ApiError } from './api.service';
 import { ApisApi, CiApisPanel, apiName, criticalityText, mapAsGraph } from './ci-apis';
 import { apiEdgeText, mergeGraph } from './ci-graph';
-import { FakeApi, providers, settled } from './testing';
+import { FakeApi, openForms, providers, settled } from './testing';
 
 // The "APIs" section of the item page and the API map (roadmap 8.10, ADR 0051).
 
@@ -113,6 +113,8 @@ describe('APIs section', () => {
     await settled(fixture);
     await new Promise((resolve) => setTimeout(resolve));
     await settled(fixture);
+    // Changed for UX plan U12: the forms stay closed until their button is clicked.
+    await openForms(fixture.nativeElement as HTMLElement, fixture);
     return fixture.nativeElement as HTMLElement;
   }
 

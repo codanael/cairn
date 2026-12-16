@@ -86,6 +86,8 @@ def test_e2e_a_licence_is_linked_to_an_item_and_shows_on_its_page(page: Page, de
     page.goto(f"/ui/cis/{licence}")
     expect(page.get_by_role("heading", level=1, name="e2e-lic-m365", exact=True)).to_be_visible()
     expect(page.get_by_text("Microsoft", exact=True)).to_be_visible()
+    # Changed for UX plan U12: the form stays closed until its button is clicked.
+    page.get_by_role("button", name="Add a relationship", exact=True).click()
     form = page.locator("app-rel-add form")
     form.get_by_label("Relationship").select_option(label="covers · Host")
     form.get_by_role("searchbox", name="Host").fill("e2e-lic-vm")
