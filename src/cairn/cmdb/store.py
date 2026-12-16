@@ -936,7 +936,8 @@ where a.id = %(id)s
 # the caller may not read are left out. Empty lists for an item that is neither. Null when the CI does not exist.
 # For an application: in `provides` and `consumes`, after its own links, the links of the components it `contains`,
 # each with the component (`via_id`, `via_name`). For an API: `runs_at`, where it runs: the live instances of each
-# provider (the items that are an `instance_of` it), by provider, environment and name, each with what it `runs_on`.
+# provider (the items that are an `instance_of` a component; the application instances an application `contains`), by
+# provider, environment and name, each with what it `runs_on`.
 _REL_LABEL = """coalesce((select v.label from catalog.lookup_value v
                        join catalog.lookup_list l on l.id = v.list_id and l.code = '{list}'
                        where v.code = r.attrs ->> '{attr}'), r.attrs ->> '{attr}')"""
@@ -979,7 +980,7 @@ _APP_API_LINKS = """(select coalesce(jsonb_agg(jsonb_build_object(
     join cmdb.ci o on o.id = r.target_ci_id and o.deleted_at is null
     join cmdb.ci_class ok on ok.id = o.class_id
     where cr.source_ci_id = a.id and cr.deleted_at is null and cmdb.class_under(a.class_id, 'application'))"""
-# Where an API runs: the live instances of its providers, each with what it runs on.
+# Where an API runs: the live instances of its providers (components or applications), each with what it runs on.
 _RUNS_AT = """(select coalesce(jsonb_agg(jsonb_build_object(
         'id', i.id, 'name', i.name, 'class', ik.code, 'lifecycle', i.lifecycle,
         'environment', i.attrs ->> 'environment',
@@ -997,9 +998,21 @@ _RUNS_AT = """(select coalesce(jsonb_agg(jsonb_build_object(
     from cmdb.ci_rel pr
     join cmdb.rel_type pt on pt.id = pr.rel_type_id and pt.code = 'provides'
     join cmdb.ci p on p.id = pr.source_ci_id and p.deleted_at is null
-    join cmdb.ci_rel ir on ir.target_ci_id = p.id and ir.deleted_at is null
-    join cmdb.rel_type it on it.id = ir.rel_type_id and it.code = 'instance_of'
-    join cmdb.ci i on i.id = ir.source_ci_id and i.deleted_at is null
+    cross join lateral (
+        -- a component: the items that are an instance of it
+        select ir.source_ci_id as id
+        from cmdb.ci_rel ir
+        join cmdb.rel_type it on it.id = ir.rel_type_id and it.code = 'instance_of'
+        where ir.target_ci_id = p.id and ir.deleted_at is null
+        union
+        -- an application (migration 0072): the application instances it contains
+        select ar.target_ci_id
+        from cmdb.ci_rel ar
+        join cmdb.rel_type art on art.id = ar.rel_type_id and art.code = 'contains'
+        join cmdb.ci ai on ai.id = ar.target_ci_id and cmdb.class_under(ai.class_id, 'application_instance')
+        where ar.source_ci_id = p.id and ar.deleted_at is null and cmdb.class_under(p.class_id, 'application')
+    ) ins
+    join cmdb.ci i on i.id = ins.id and i.deleted_at is null
     join cmdb.ci_class ik on ik.id = i.class_id
     where pr.target_ci_id = a.id and pr.deleted_at is null and cmdb.class_under(a.class_id, 'api'))"""
 

@@ -532,7 +532,7 @@
             "type": "string"
           },
           "consumers": {
-            "description": "An API: the components that consume it, by name",
+            "description": "An API: the components (or applications) that consume it, by name",
             "items": {
               "$ref": "#/components/schemas/ApiLink"
             },
@@ -548,7 +548,7 @@
             "type": "array"
           },
           "providers": {
-            "description": "An API: the components that provide it, by name",
+            "description": "An API: the components (or applications) that provide it, by name",
             "items": {
               "$ref": "#/components/schemas/ApiLink"
             },
@@ -726,7 +726,7 @@
         "type": "object"
       },
       "ApiRunsAt": {
-        "description": "A live instance of a provider of an API: an item that is an `instance_of` the provider.",
+        "description": "A live instance of a provider of an API: an item that is an `instance_of` the provider (a component), or an\napplication instance it `contains` (an application).",
         "properties": {
           "class": {
             "title": "Class",

@@ -127,7 +127,7 @@ def test_ac1_the_class_its_lists_the_types_and_the_rules_are_data(database: str)
         refused(await link(api, "consumes", provider, pay, criticality="sometimes"), 422)
         refused(await link(api, "consumes", provider, pay, colour="red"), 422)
         refused(await link(api, "provides", pay, provider), 422, "no rule")
-        refused(await link(api, "consumes", app, pay), 422, "no rule")
+        refused(await link(api, "consumes", pay, app), 422, "no rule")
 
         mine = [r for r in rows(await api("GET", f"/cis/{pay}/relationships"))]
         labels = {(r["label"], as_dict(r["ci"])["name"]) for r in mine}
