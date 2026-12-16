@@ -41,6 +41,9 @@ person may do.
 
 ### Requirement: A CVE id opens the CVE page
 
+A CVE id typed in "Find an item" SHALL open the page of that CVE on Enter,
+in any case of letters, with or without waiting for the suggestions.
+
 #### Scenario: AC4 a CVE id
 
 - **WHEN** a person types "cve-2099-7101" in "Find an item" and presses
@@ -48,6 +51,9 @@ person may do.
 - **THEN** `/vulnerabilities/CVE-2099-7101` opens, with the id as heading
 
 ### Requirement: Ctrl+K goes to Find an item
+
+Ctrl+K and Cmd+K SHALL put the focus on "Find an item" from anywhere on the
+page, except Ctrl+K in a text field on a Mac, which stays with the field.
 
 #### Scenario: AC5 Ctrl+K and Cmd+K
 
