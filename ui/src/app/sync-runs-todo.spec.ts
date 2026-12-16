@@ -124,4 +124,9 @@ describe('the page of a run', () => {
       '1,204 records: 12 to create, 40 to change, 3 missing. Held: more than 10% of the records are missing.',
     );
   });
+
+  it('links back to every run, not to the runs that need action (review of U15)', async () => {
+    const { el } = await open(new FakeRecon(), '/sync-runs/12', ['importer']);
+    expect(el.querySelector('.c-back a')?.getAttribute('href')).toBe('/sync-runs?state=all');
+  });
 });

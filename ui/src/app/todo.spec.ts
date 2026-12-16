@@ -12,7 +12,13 @@ import { failedLastDay, failedText } from './home-platform';
 import { needText, runSummary } from './run-text';
 import { settled } from './testing';
 import { Todo } from './todo';
-import { nothingToDo, qualityText, runsText, todoRows } from './todo-rows';
+import { boundedText, nothingToDo, qualityText, runsText, todoRows } from './todo-rows';
+
+/** The accessible name of an element named by `aria-labelledby` (the ids in order, their text joined by a space). */
+function labelledName(el: Element): string {
+  const ids = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter((id) => id);
+  return ids.map((id) => el.ownerDocument.getElementById(id)?.textContent?.trim() ?? '').join(' ');
+}
 
 // UX plan step U15: "To do" of Data care, its blocks on Home, "Platform" on the Home of an administrator, and the
 // sentence of a run.
@@ -20,6 +26,7 @@ import { nothingToDo, qualityText, runsText, todoRows } from './todo-rows';
 function todo(extra: Partial<HomeTodo> = {}): HomeTodo {
   return {
     runs: { waiting: 2, held: 1, failed: 1 },
+    bound: 1000,
     to_review: 7,
     to_link: 12,
     duplicates: 4,
@@ -103,8 +110,16 @@ describe('the rows of To do', () => {
     expect(rows[4].detail).toBe('In 6 rules. The most: Application without owner (48).');
   });
 
-  it('says it when nothing waits, and before the first data quality run', () => {
-    const none = todo({ runs: { waiting: 0, held: 0, failed: 0 }, to_review: 0, to_link: 0, duplicates: 0, quality: { day: '2026-12-16', errors: 0, rules: 0, worst: null } });
+  it('stops the counts of records at the bound: "1,000+"', () => {
+    expect(boundedText(1001, 1000)).toBe('1,000+');
+    expect(boundedText(1000, 1000)).toBe('1,000');
+    expect(boundedText(7, 1000)).toBe('7');
+    const rows = todoRows(todo({ to_review: 1001, to_link: 3, duplicates: 2000 }));
+    expect(rows.map((r) => r.text)).toEqual(['4', '1,000+', '3', '2,000', '131']);
+  });
+
+    it('says it when nothing waits, and before the first data quality run', () => {
+    const none = todo({ runs: { waiting: 0, held: 0, failed: 0 }, bound: 1000, to_review: 0, to_link: 0, duplicates: 0, quality: { day: '2026-12-16', errors: 0, rules: 0, worst: null } });
     expect(nothingToDo(none)).toBe(true);
     expect(nothingToDo(todo())).toBe(false);
     expect(runsText(none.runs)).toBe('');
@@ -200,6 +215,14 @@ describe('the page To do', () => {
     expect(silent).not.toContain('VC:');
   });
 
+  it('shows "1,000+" above the bound of the counts of records', async () => {
+    const home = new FakeHome();
+    home.answer = todo({ to_link: 1001 });
+    const el = await openTodo(home);
+    expect(el.querySelector('#todo-table tr[data-kind=link] td.number')?.textContent?.trim()).toBe('1,000+');
+    expect(el.querySelector('#todo-table tr[data-kind=review] td.number')?.textContent?.trim()).toBe('7');
+  });
+
   it('shows the error of the counts in their part only', async () => {
     const home = new FakeHome();
     home.answer = new ApiError(500, 'boom');
@@ -246,6 +269,15 @@ describe('the Home of Data care and of an administrator', () => {
     ]);
     const review = tiles[1].querySelector('a') as HTMLAnchorElement;
     expect(review.textContent).toBe('7');
+    // The name of each number link holds what it counts (review of U15): "Records to review 7", not "7".
+    expect(labelledName(review)).toBe('Records to review 7');
+    expect(tiles.map((t) => labelledName(t.querySelector('a') as HTMLAnchorElement))).toEqual([
+      'Runs that need you 4',
+      'Records to review 7',
+      'Records to link 12',
+      'Possible duplicates 4',
+      'Data quality errors 131',
+    ]);
     expect(review.getAttribute('href')).toBe('/sync-review');
     expect(tiles[0].querySelector('a')?.getAttribute('href')).toBe('/sync-runs?state=needs_action');
     expect(el.querySelector('#home-run-list')?.textContent).toContain('Run 12 of vcenter-paris');
@@ -253,9 +285,19 @@ describe('the Home of Data care and of an administrator', () => {
     expect(el.querySelector('#home-platform-section')).toBeNull();
   });
 
+  it('shows "1,000+" above the bound of the counts of records', async () => {
+    const home = new FakeHome();
+    home.answer = todo({ to_review: 1001, to_link: 1000 });
+    const el = await openHome(['importer'], home);
+    const review = el.querySelector('#home-todo-tiles [data-tile=review] a') as HTMLAnchorElement;
+    expect(review.textContent).toBe('1,000+');
+    expect(labelledName(review)).toBe('Records to review 1,000+');
+    expect(el.querySelector('#home-todo-tiles [data-tile=link] a')?.textContent).toBe('1,000');
+  });
+
   it('says when nothing waits', async () => {
     const home = new FakeHome();
-    home.answer = todo({ runs: { waiting: 0, held: 0, failed: 0 }, to_review: 0, to_link: 0, duplicates: 0, quality: { day: null, errors: 0, rules: 0, worst: null } });
+    home.answer = todo({ runs: { waiting: 0, held: 0, failed: 0 }, bound: 1000, to_review: 0, to_link: 0, duplicates: 0, quality: { day: null, errors: 0, rules: 0, worst: null } });
     const el = await openHome(['importer'], home);
     expect(el.querySelector('#home-todo-section')?.textContent).toContain('Nothing waits for you');
     expect(el.querySelector('#home-todo-tiles')).toBeNull();

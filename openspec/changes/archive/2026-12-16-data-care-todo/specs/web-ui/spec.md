@@ -22,9 +22,12 @@ it stands for SHALL keep their address.
 
 The Home of Data care SHALL start with the "To do" counts as a row of
 number links, then "Runs that need you" and "Sources with no recent
-successful run", each its own request with its own error. The Home of an
-administrator SHALL show the same blocks, then "Platform" with the jobs that
-failed in the last 24 hours and the feeds late or in error.
+successful run", each its own request with its own error. Each number link
+SHALL be named by what it counts and its number ("Records to review 5"), not
+by the number alone. A count of records above the bound of `GET /home/todo`
+SHALL show as "1,000+", on Home and on To do. The Home of an administrator
+SHALL show the same blocks, then "Platform" with the jobs that failed in the
+last 24 hours and the feeds late or in error.
 
 #### Scenario: AC5 the numbers of Home
 
@@ -36,13 +39,22 @@ failed in the last 24 hours and the feeds late or in error.
 
 The Sync runs page SHALL open on the filter "Needs action" for Data care and
 an administrator, SHALL keep the filter in the address, and SHALL offer every
-run in one click. The page of a run SHALL start with one sentence that says
+run in one click. A link that means every run (the runs of a source on its
+page, the way back from the page of a run) SHALL name `state=all`. The page
+of a run SHALL start with one sentence that says
 its records, what its plan or its result does, and why it waits.
 
 #### Scenario: AC6 all runs in one click
 
 - **WHEN** a person of Data care opens Sync runs and follows "Show all runs"
 - **THEN** the address has `state=all` and every run is listed
+
+#### Scenario: AC10 the runs of a source are all its runs
+
+- **WHEN** a person of Data care opens a source and follows "All runs of
+  this source, with their records"
+- **THEN** the address has `source=<code>&state=all` and every run of the
+  source is listed, done ones too
 
 #### Scenario: AC7 the sentence of a held run
 

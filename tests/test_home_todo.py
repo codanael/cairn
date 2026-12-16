@@ -15,8 +15,10 @@ records and the counts of the data quality run are written in SQL, as the jobs l
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
 import datetime
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -30,11 +32,12 @@ import psycopg
 
 from cairn import demo
 from cairn.config import Settings
+from cairn.recon.api import RUN_NEEDS_ACTION
 from cairn.reporting import store
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, oidc, run
 from test_tenancy_rls import ACTOR, ZETA_ACTOR, Estate, _new_database, assert_no_leak, build, token
 
-# The tests share one estate and the last one adds a run: the file is one group, on one worker, in file order.
+# The tests share one estate and the last ones add runs: the file is one group, on one worker, in file order.
 pytestmark = pytest.mark.xdist_group("home_todo")
 
 
@@ -238,6 +241,7 @@ def test_with_sign_in_off_everything_counts(estate: Setup) -> None:
         todo = ok(await api("GET", "/home/todo"))
         assert todo["runs"] == {"waiting": 1, "held": 2, "failed": 2}
         assert (todo["to_review"], todo["to_link"], todo["duplicates"]) == (7, 6, 2)
+        assert todo["bound"] == 1000
         assert as_dict(todo["quality"])["errors"] == 11
         assert worst_of(todo) == ("application-without-owner", 10)
         assert counts(todo) == await old_pages(api, None)
@@ -283,6 +287,126 @@ def test_a_failed_run_needs_action_only_while_it_is_the_newest_of_its_source(est
     run(Settings(database_url=estate.url), scenario)
 
 
+# The estate of the review of U15, written in SQL: one source with 5,000 runs (one in 50 failed, the last one done) and
+# 300,000 records (one in 50 with no item, unmatched; the others linked to one item), and 2,000 file imports of two
+# people (one in 10 failed, the last of each done).
+BIG_RECON = (
+    b"insert into recon.source (code, label, kind, org_id, roles) "
+    b"select 'big-vcenter', 'Big vCenter', 'push', p.id, '{importer}' from party.party p "
+    b"where p.name = 'Big Retail'",
+    b"insert into recon.run (source_id, state, run_as_roles, started_by) "
+    b"select s.id, case when g % 50 = 25 then 'failed' else 'done' end, '{importer}', 'test' "
+    b"from recon.source s, generate_series(1, 5000) g where s.code = 'big-vcenter' order by g",
+    b"insert into recon.run (source_id, state, own_records, run_as_subject, run_as_roles, started_by) "
+    b"select s.id, case when g % 10 = 5 then 'failed' else 'done' end, true, 'person-' || g % 2, '{importer}', 'test' "
+    b"from recon.source s, generate_series(1, 2000) g where s.code = 'manual-import' order by g",
+    b"insert into recon.source_record (source_id, record_type, external_key, payload, payload_hash, first_seen_run, "
+    b"last_seen_run, last_changed_run, status, ci_id) "
+    b"select s.id, 'vm', 'vm-' || g, '{}'::jsonb, '\\x00'::bytea, m.id, m.id, m.id, "
+    b"case when g % 50 = 0 then 'unmatched' else 'matched' end, "
+    b"case when g % 50 <> 0 then (select c.id from cmdb.ci c where c.name = 'big-host') end "
+    b"from recon.source s, (select max(r.id) as id from recon.run r join recon.source o on o.id = r.source_id "
+    b"where o.code = 'big-vcenter') m, generate_series(1, 300000) g where s.code = 'big-vcenter'",
+)
+
+
+def test_the_counts_stay_cheap_on_a_source_with_many_records_and_runs(postgres: Postgres) -> None:
+    """The review of U15: one source with 300,000 records and 5,000 runs. As a scoped caller (who checks the policy of
+    each run and record it counts) and as the owner, the estimated cost of the statement stays under `jit_above_cost`
+    (the indexes of migration 0075 and the bound). The records to review and to link stop at the bound (1,001 for
+    1,000)."""
+    url = _new_database(postgres, "home_todo_recon")
+    with psycopg.connect(url) as conn:
+        conn.execute(b"select cmdb.begin_change('setup', 'home todo test')")
+        conn.execute(b"insert into party.party (kind, name) values ('organization', 'Big Retail')")
+        conn.execute(
+            b"insert into cmdb.ci (class_id, name, lifecycle, org_id) "
+            b"select k.id, 'big-host', 'active', p.id from cmdb.ci_class k, party.party p "
+            b"where k.code = 'server' and p.name = 'Big Retail'"
+        )
+        for statement in BIG_RECON:
+            conn.execute(statement)
+        conn.execute(b"analyze")
+        row = conn.execute(b"select current_setting('jit_above_cost')::float").fetchone()
+        assert row is not None
+        limit = float(str(row[0]))
+        orgs = conn.execute(b"select array_agg(id)::text from party.party where kind = 'organization'").fetchone()
+        assert orgs is not None
+        for who in ("owner", "scoped"):
+            with conn.transaction():
+                if who == "scoped":
+                    conn.execute(b"select set_config('cairn.read_orgs', %s, true)", (orgs[0],))
+                    conn.execute(b"select set_config('cairn.write_orgs', %s, true)", (orgs[0],))
+                    conn.execute(b"select set_config('cairn.read_isolated', 'on', true)")
+                    conn.execute(b"select set_config('cairn.subject', 'person-1', true)")
+                    conn.execute(b"set local role cairn_scoped")
+                plan = conn.execute(b"explain (format json) " + store.HOME_TODO.encode(), {"class": None}).fetchone()
+                assert plan is not None
+                cost = float(plan[0][0]["Plan"]["Total Cost"])
+                assert cost < limit, (who, cost, limit)
+                answer = conn.execute(store.HOME_TODO.encode(), {"class": None}).fetchone()
+                assert answer is not None
+                todo = as_dict(answer[0])
+                # 6,000 records with no item: the counts stop at the bound.
+                assert (todo["bound"], todo["to_review"], todo["to_link"]) == (1000, 1001, 1001), who
+                # The newest run of the big source is done; so is the last import of person-1 (and of person-0, whom
+                # the scoped caller does not see).
+                assert as_dict(todo["runs"])["failed"] == 0, who
+
+
+def test_the_types_of_the_index_to_link_are_those_of_recon(estate: Setup) -> None:
+    """Migration 0075 writes out the types that are never to link in the predicate of the index source_record_to_link:
+    they must be the value of recon.party_types() || recon.software_types(), or the counts of "To do" read every
+    record again."""
+    with psycopg.connect(estate.url) as conn:
+        row = conn.execute(
+            b"select pg_get_expr(i.indpred, i.indrelid), recon.party_types() || recon.software_types() "
+            b"from pg_index i where i.indexrelid = 'recon.source_record_to_link'::regclass"
+        ).fetchone()
+        assert row is not None
+        predicate, types = str(row[0]), row[1]
+        assert isinstance(types, list)
+        written = predicate.split("ARRAY[", 1)[1].split("]", 1)[0]
+        assert sorted(t.strip().split("'")[1] for t in written.split(",")) == sorted(types), (
+            "A type was added to recon.party_types() or recon.software_types(): write a new migration that creates "
+            "the index source_record_to_link again with the new list (migration 0075)"
+        )
+
+
+def test_a_failed_file_import_needs_action_until_the_same_person_imports_again(estate: Setup) -> None:
+    """The import by hand (`manual-import`, `own_records`): a failed import of a person is compared only with that
+    person's later imports. Neither someone else's later import (which the person cannot see) nor who reads changes the
+    answer: the person and an administrator (sign-in off) both see it."""
+    with psycopg.connect(estate.url) as conn:
+        ids: dict[str, int] = {}
+        for name, subject, state in (
+            ("ann-failed", "ann", "failed"),
+            ("bob-done", "bob", "done"),
+            ("bob-failed", "bob", "failed"),
+            ("bob-again", "bob", "done"),
+        ):
+            row = conn.execute(
+                b"insert into recon.run (source_id, state, own_records, run_as_subject, run_as_roles, started_by) "
+                b"select s.id, %s, true, %s, '{importer}', 'test' from recon.source s where s.code = 'manual-import' "
+                b"returning id",
+                (state, subject),
+            ).fetchone()
+            assert row is not None
+            ids[name] = int(str(row[0]))
+        needs = b"select array_agg(r.id order by r.id) from recon.run r where r.own_records and " + (
+            RUN_NEEDS_ACTION.encode()
+        )
+        for who in (None, "ann", "bob"):
+            with conn.transaction():
+                if who is not None:
+                    conn.execute(b"select set_config('cairn.subject', %s, true)", (who,))
+                    conn.execute(b"set local role cairn_scoped")
+                row = conn.execute(needs).fetchone()
+                assert row is not None
+                expected = {None: [ids["ann-failed"]], "ann": [ids["ann-failed"]], "bob": None}[who]
+                assert row[0] == expected, who
+
+
 def test_the_counts_on_the_large_seed_are_cheap_enough_never_to_be_compiled(postgres: Postgres) -> None:
     """docs/data-access.md rule 7: on the large seed (about 5,000 items), the estimated cost of the statement stays
     under `jit_above_cost` (a compiled plan costs more time than the statement), as the owner and as a scoped caller."""
@@ -308,3 +432,24 @@ def test_the_counts_on_the_large_seed_are_cheap_enough_never_to_be_compiled(post
                 assert cost < limit, (who, cost, limit)
                 answer = conn.execute(store.HOME_TODO.encode(), {"class": None}).fetchone()
                 assert answer is not None and int(str(as_dict(answer[0])["duplicates"])) >= 0
+
+
+UI_APP = Path(__file__).resolve().parent.parent / "ui" / "src" / "app"
+SYNC_RUNS_LINK = re.compile(r"""<a\b[^>]*routerLink="/sync-runs"[^>]*>|route: '/sync-runs'[^}]*\}""")
+
+
+def test_every_link_to_the_list_of_sync_runs_names_its_state() -> None:
+    """Sync runs opens on "Needs action" for Data care and an administrator when the address has no `state` (review
+    of U15: "All runs of this source" showed only the runs that need action). So a link to the list names its state."""
+    links = [
+        (path.name, match.group(0))
+        for path in sorted(UI_APP.glob("*.ts"))
+        if not path.name.endswith(".spec.ts")
+        for match in SYNC_RUNS_LINK.finditer(path.read_text(encoding="utf-8"))
+    ]
+    assert len(links) >= 5, "the links to /sync-runs are not found: the pattern of this check is out of date"
+    found = [f"ui/src/app/{name}: {text[:100]}" for name, text in links if "state:" not in text]
+    assert not found, (
+        "A link to /sync-runs with no state opens 'Needs action' for Data care: add "
+        "[queryParams]=\"{ state: 'all' }\" (or `state: needsAction`):\n" + "\n".join(found)
+    )

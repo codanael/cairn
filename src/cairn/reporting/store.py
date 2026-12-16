@@ -319,10 +319,14 @@ select jsonb_build_object(
 #   approval with no safety stop, `held` by the safety stop (a `stop_reason`), `failed` and the newest of their source;
 # - to_review: the records of "Records to review" (the test of recon.review_page, migration 0037);
 # - to_link: the records of "Records to link" (the filter `to_link` of recon.source_records_json, migration 0054);
+#   these two counts stop at TODO_BOUND + 1 (`bound` in the answer): a first import can leave many thousands of
+#   records, and a scoped caller checks the policy of each record it counts. Above the bound the page says "1,000+".
+#   The indexes of migration 0075 (and 0033, 0037) read only the records that can count;
 # - duplicates: the pairs of "Possible duplicates" with its defaults (`DUPLICATE_COUNT` of the cmdb module);
 # - quality: the errors of the last data quality run in total (as the summary of "Data quality"), the rules with an
 #   error, and the rule with the most errors.
 # One statement; it writes nothing. `class` is the parameter of DUPLICATE_COUNT (null: every class).
+TODO_BOUND = 1000
 HOME_TODO = f"""
 with runs as materialized (
     select r.state, r.stop_reason from recon.run r where {RUN_NEEDS_ACTION}),
@@ -337,13 +341,18 @@ select jsonb_build_object(
         'waiting', (select count(*) from runs r where r.state <> 'failed' and r.stop_reason is null),
         'held', (select count(*) from runs r where r.state <> 'failed' and r.stop_reason is not null),
         'failed', (select count(*) from runs r where r.state = 'failed')),
-    'to_review', (select count(*) from recon.source_record x
-                  where x.status in ('ambiguous', 'conflict', 'unmatched')
-                     or (x.status = 'suppressed' and x.decision is null)),
-    'to_link', (select count(*) from recon.source_record x
-                where not x.record_type = any (recon.party_types() || recon.software_types())
-                  and x.ci_id is null and x.decision is distinct from 'ignore'
-                  and not exists (select 1 from recon.record_link l where l.record_id = x.id)),
+    'bound', {TODO_BOUND},
+    'to_review', (select count(*) from (
+                      select from recon.source_record x
+                      where x.status in ('ambiguous', 'conflict', 'unmatched')
+                         or (x.status = 'suppressed' and x.decision is null)
+                      limit {TODO_BOUND} + 1) b),
+    'to_link', (select count(*) from (
+                    select from recon.source_record x
+                    where not x.record_type = any (recon.party_types() || recon.software_types())
+                      and x.ci_id is null and x.decision is distinct from 'ignore'
+                      and not exists (select 1 from recon.record_link l where l.record_id = x.id)
+                    limit {TODO_BOUND} + 1) b),
     'duplicates', {DUPLICATE_COUNT},
     'quality', jsonb_build_object(
         'day', (select reporting.quality_day()),

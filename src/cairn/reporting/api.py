@@ -1472,8 +1472,12 @@ class HomeTodo(BaseModel):
     """What waits for a person in the data: each count is the number of the page of today that lists it, as you."""
 
     runs: TodoRuns
-    to_review: int = Field(description="Records to review (`GET /sync-review`)")
-    to_link: int = Field(description="Records to link (`GET /source-records?filter=to_link`)")
+    bound: int = Field(
+        description="Where the counts `to_review` and `to_link` stop: a count above it (`bound` + 1) means more than "
+        '`bound` records (the page shows "1,000+")'
+    )
+    to_review: int = Field(description="Records to review (`GET /sync-review`), at most `bound` + 1")
+    to_link: int = Field(description="Records to link (`GET /source-records?filter=to_link`), at most `bound` + 1")
     duplicates: int = Field(description="Pairs of possible duplicates (`GET /reports/duplicates`, its defaults)")
     quality: TodoQuality
 

@@ -328,7 +328,7 @@ export class SyncRuns {
     @media print { .c-run__more { display: none; } }
   `,
   template: `
-    <p class="c-back"><a routerLink="/sync-runs">← All sync runs</a></p>
+    <p class="c-back"><a routerLink="/sync-runs" [queryParams]="{ state: 'all' }">← All sync runs</a></p>
     @if (error(); as message) {
       <header appPageHeader heading="Sync run"></header>
       <p appMessage kind="error" role="alert">{{ message }}</p>

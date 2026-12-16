@@ -57,7 +57,7 @@ export const RUN_ROWS = 10;
               <div class="c-tile" [attr.data-tile]="r.kind">
                 <p class="c-tile__label" [id]="'home-todo-' + r.kind">{{ r.label }}</p>
                 <p class="number c-tile__value">
-                  <a [routerLink]="r.route" [queryParams]="r.query" [attr.aria-describedby]="'home-todo-' + r.kind">{{ count(r.count) }}</a>
+                  <a [routerLink]="r.route" [queryParams]="r.query" [id]="'home-todo-' + r.kind + '-count'" [attr.aria-labelledby]="'home-todo-' + r.kind + ' home-todo-' + r.kind + '-count'">{{ r.text }}</a>
                 </p>
               </div>
             }
@@ -82,7 +82,6 @@ export class TodoCounts {
     const t = this.todo();
     return t !== null && nothingToDo(t);
   });
-  protected readonly count = n;
 
   constructor() {
     this.home.todo().then(
@@ -248,7 +247,7 @@ export class SilentSources {
               @for (r of list; track r.kind) {
                 <tr [attr.data-kind]="r.kind">
                   <th scope="row"><a [routerLink]="r.route" [queryParams]="r.query">{{ r.label }}</a></th>
-                  <td class="number">{{ count(r.count) }}</td>
+                  <td class="number">{{ r.text }}</td>
                   <td class="is-wrap">{{ r.detail }}</td>
                 </tr>
               }
@@ -275,7 +274,6 @@ export class Todo {
   private readonly home = inject(HomeApi);
   protected readonly rows = signal<TodoRow[] | null>(null);
   protected readonly error = signal<string | null>(null);
-  protected readonly count = n;
 
   constructor() {
     this.home.todo().then(

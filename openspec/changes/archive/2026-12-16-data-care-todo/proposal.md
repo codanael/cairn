@@ -11,12 +11,16 @@ with what the run would do.
 
 ## What changes
 
-- `GET /home/todo` (reporting module, one statement, as the caller, no
-  migration): the runs that need a person (waiting for approval, held by
-  the safety stop, failed and the newest of their source), the records to
+- `GET /home/todo` (reporting module, one statement, as the caller;
+  migration 0075 adds the partial indexes of its counts): the runs that need
+  a person (waiting for approval, held by the safety stop, failed and the
+  newest of their source; for a file import, the newest import of the same
+  person), the records to
   review, the records to link, the pairs of possible duplicates and the
   errors of the last data quality run (with the number of rules in error and
-  the worst one). Each count is the number of the page of today for the same
+  the worst one). The records to review and to link stop at 1,001 (`bound`
+  is 1,000; the page shows "1,000+"), so a scoped caller never checks the
+  policy of many thousands of records. Each count is the number of the page of today for the same
   caller; a unit counts only the runs and records of its own sources and the
   items it reads. The duplicates count reuses the pairs of the duplicates
   report (`DUPLICATE_COUNT` of `cairn.cmdb.api`); the runs use the test of

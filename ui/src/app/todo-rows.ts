@@ -14,6 +14,8 @@ export interface TodoRow {
   /** The name of the row, also the words of its link. */
   readonly label: string;
   readonly count: number;
+  /** The count as the page shows it: "1,000+" above the bound of `GET /home/todo`, else the number. */
+  readonly text: string;
   /** The page that lists the same things, and its filter. */
   readonly route: string;
   readonly query: Readonly<Record<string, string>>;
@@ -42,15 +44,20 @@ export function qualityText(quality: HomeTodo['quality']): string {
   return quality.worst ? `${rules} The most: ${quality.worst.name} (${n(quality.worst.errors)}).` : rules;
 }
 
+/** A count of records: "1,000+" above the bound (the API stops counting at `bound` + 1), else the number. */
+export function boundedText(count: number, bound: number): string {
+  return count > bound ? `${n(bound)}+` : n(count);
+}
+
 /** The rows of "To do", in the order of the work (UX plan section 5.6). */
 export function todoRows(todo: HomeTodo): TodoRow[] {
   const runs = todo.runs.waiting + todo.runs.held + todo.runs.failed;
   return [
-    { kind: 'runs', label: 'Runs that need you', count: runs, route: '/sync-runs', query: { state: NEEDS_ACTION }, detail: runsText(todo.runs) },
-    { kind: 'review', label: 'Records to review', count: todo.to_review, route: '/sync-review', query: {}, detail: '' },
-    { kind: 'link', label: 'Records to link', count: todo.to_link, route: '/records-to-link', query: {}, detail: '' },
-    { kind: 'duplicates', label: 'Possible duplicates', count: todo.duplicates, route: '/duplicates', query: {}, detail: '' },
-    { kind: 'quality', label: 'Data quality errors', count: todo.quality.errors, route: '/quality', query: {}, detail: qualityText(todo.quality) },
+    { kind: 'runs', label: 'Runs that need you', count: runs, text: n(runs), route: '/sync-runs', query: { state: NEEDS_ACTION }, detail: runsText(todo.runs) },
+    { kind: 'review', label: 'Records to review', count: todo.to_review, text: boundedText(todo.to_review, todo.bound), route: '/sync-review', query: {}, detail: '' },
+    { kind: 'link', label: 'Records to link', count: todo.to_link, text: boundedText(todo.to_link, todo.bound), route: '/records-to-link', query: {}, detail: '' },
+    { kind: 'duplicates', label: 'Possible duplicates', count: todo.duplicates, text: n(todo.duplicates), route: '/duplicates', query: {}, detail: '' },
+    { kind: 'quality', label: 'Data quality errors', count: todo.quality.errors, text: n(todo.quality.errors), route: '/quality', query: {}, detail: qualityText(todo.quality) },
   ];
 }
 

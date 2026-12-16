@@ -8231,6 +8231,11 @@
       "HomeTodo": {
         "description": "What waits for a person in the data: each count is the number of the page of today that lists it, as you.",
         "properties": {
+          "bound": {
+            "description": "Where the counts `to_review` and `to_link` stop: a count above it (`bound` + 1) means more than `bound` records (the page shows \"1,000+\")",
+            "title": "Bound",
+            "type": "integer"
+          },
           "duplicates": {
             "description": "Pairs of possible duplicates (`GET /reports/duplicates`, its defaults)",
             "title": "Duplicates",
@@ -8243,18 +8248,19 @@
             "$ref": "#/components/schemas/TodoRuns"
           },
           "to_link": {
-            "description": "Records to link (`GET /source-records?filter=to_link`)",
+            "description": "Records to link (`GET /source-records?filter=to_link`), at most `bound` + 1",
             "title": "To Link",
             "type": "integer"
           },
           "to_review": {
-            "description": "Records to review (`GET /sync-review`)",
+            "description": "Records to review (`GET /sync-review`), at most `bound` + 1",
             "title": "To Review",
             "type": "integer"
           }
         },
         "required": [
           "runs",
+          "bound",
           "to_review",
           "to_link",
           "duplicates",

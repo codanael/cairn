@@ -40,11 +40,20 @@ ABORT_RUN = "select recon.abort_run(%(code)s, %(run)s::bigint)"
 
 # The runs that need a person (UX plan step U15, "needs action"), on a run `r` of recon.run: a run that waits for
 # approval (`planned`, with a `stop_reason` when the safety stop holds it; `held` is not used, ADR 0032), and a failed
-# run that is the newest run of its source (once the source runs again, the failure no longer needs anyone). The page
-# Sync runs and the "To do" counts of Home (`cairn.reporting`) use this one text, so their numbers agree.
+# run that is the newest run of its source (once the source runs again, the failure no longer needs anyone). A file
+# import (`own_records`, migration 0038: the shared source of files, where each person sees only their own runs) is
+# compared only with the later imports of the same person (`run_as_subject`), so the answer does not depend on who
+# reads: the person keeps their failed import until they import again, and an administrator sees it too, even after
+# someone else's import. The index run_needs_action (migration 0075) holds the runs that can match; the newest run of
+# a source is read backwards on an index (one row, even for a source with thousands of runs). The page Sync runs and
+# the "To do" counts of Home (`cairn.reporting`) use this one text, so their numbers agree.
 NEEDS_ACTION = """(r.state in ('planned', 'held')
        or (r.state = 'failed'
-           and not exists (select 1 from recon.run n where n.source_id = r.source_id and n.id > r.id)))"""
+           and r.id = (select n.id from recon.run n
+                       where n.source_id = r.source_id
+                         and (not r.own_records
+                              or (n.own_records and n.run_as_subject is not distinct from r.run_as_subject))
+                       order by n.id desc limit 1)))"""
 
 # A page of runs the caller may read (row level security), newest first. A filter left null holds every run: the
 # filters are few and the runs of one source are found through the index run_source. One row more than `limit` is read

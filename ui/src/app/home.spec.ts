@@ -157,7 +157,7 @@ class FakeHome implements Partial<HomeApi> {
   }
   // The Data care blocks (step U15, todo.spec.ts), with nothing to show.
   todo(): Promise<HomeTodo> {
-    return Promise.resolve({ runs: { waiting: 0, held: 0, failed: 0 }, to_review: 0, to_link: 0, duplicates: 0, quality: { day: null, errors: 0, rules: 0, worst: null } });
+    return Promise.resolve({ runs: { waiting: 0, held: 0, failed: 0 }, bound: 1000, to_review: 0, to_link: 0, duplicates: 0, quality: { day: null, errors: 0, rules: 0, worst: null } });
   }
   runsToDo(limit: number): Promise<RunPage> {
     return Promise.resolve({ limit, offset: 0, more: false, items: [] });

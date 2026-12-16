@@ -401,7 +401,7 @@ export class Sources {
           @if (s.kind !== 'manual') {
             <section appSection id="source-runs">
               <h2>Runs</h2>
-              <p class="see-also"><a routerLink="/sync-runs" [queryParams]="{ source: s.code }">All runs of this source, with their records</a></p>
+              <p class="see-also"><a routerLink="/sync-runs" [queryParams]="{ source: s.code, state: 'all' }" id="source-all-runs">All runs of this source, with their records</a></p>
               @if (runError(); as message) {
                 <p appMessage kind="error" role="alert">{{ message }}</p>
               } @else if (runs(); as list) {

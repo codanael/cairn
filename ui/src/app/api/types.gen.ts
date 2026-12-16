@@ -4972,6 +4972,12 @@ export type HomeChanges = {
  */
 export type HomeTodo = {
     /**
+     * Bound
+     *
+     * Where the counts `to_review` and `to_link` stop: a count above it (`bound` + 1) means more than `bound` records (the page shows "1,000+")
+     */
+    bound: number;
+    /**
      * Duplicates
      *
      * Pairs of possible duplicates (`GET /reports/duplicates`, its defaults)
@@ -4982,13 +4988,13 @@ export type HomeTodo = {
     /**
      * To Link
      *
-     * Records to link (`GET /source-records?filter=to_link`)
+     * Records to link (`GET /source-records?filter=to_link`), at most `bound` + 1
      */
     to_link: number;
     /**
      * To Review
      *
-     * Records to review (`GET /sync-review`)
+     * Records to review (`GET /sync-review`), at most `bound` + 1
      */
     to_review: number;
 };

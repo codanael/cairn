@@ -207,6 +207,37 @@ def test_e2e_sync_runs_opens_on_needs_action_and_all_is_one_click_away(
     expect(page.get_by_role("button", name=f"Cancel run {estate['held']}")).to_be_visible()
 
 
+def test_e2e_the_links_to_every_run_keep_every_run(page: Page, base_url: str, estate: dict[str, int]) -> None:
+    """Review of U15: a link that means "all runs" (the page of a source, the way back from a run) names `state=all`,
+    or Sync runs would open on "Needs action" for Data care."""
+    _home(page, base_url, "td-ivy")
+    page.goto(f"{base_url}/ui/sources/e2e-td-fail")
+    expect(page.get_by_role("heading", level=1, name="E2E Servers CSV")).to_be_visible()
+    page.get_by_role("link", name="All runs of this source, with their records").click()
+    expect(page.get_by_role("heading", level=1, name="Sync runs")).to_be_visible()
+    expect(page).to_have_url(re.compile(r"/ui/sync-runs\?source=e2e-td-fail&state=all$"))
+    expect(page.get_by_label("State")).to_have_value("all")
+    table = page.locator("#sync-runs")
+    expect(table.locator("tbody tr")).to_have_count(3)
+    for name in ("failed", "done", "old-failed"):
+        expect(table.get_by_role("link", name=f"Run {estate[name]}", exact=True)).to_be_visible()
+    table.get_by_role("link", name=f"Run {estate['done']}", exact=True).click()
+    expect(page.get_by_role("heading", level=1, name=f"Run {estate['done']} of E2E Servers CSV")).to_be_visible()
+    page.get_by_role("link", name="← All sync runs").click()
+    expect(page).to_have_url(re.compile(r"/ui/sync-runs\?state=all$"))
+    expect(page.get_by_label("State")).to_have_value("all")
+    expect(table.get_by_role("link", name=f"Run {estate['old-failed']}", exact=True)).to_be_visible()
+
+
+def test_e2e_each_number_link_is_named_by_what_it_counts(page: Page, base_url: str, estate: dict[str, int]) -> None:
+    """Review of U15: a number link of Home is named by its label and its number ("Records to review 3"), not by the
+    number alone."""
+    _home(page, base_url, "td-ivy")
+    review = _count(_tile(page, "review"))
+    expect(page.get_by_role("link", name=f"Records to review {review:,}", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name=re.compile(r"^Runs that need you \d+$"))).to_have_count(1)
+
+
 def test_e2e_an_administrator_gets_platform_after_the_data_care_blocks(
     page: Page, base_url: str, estate: dict[str, int]
 ) -> None:
