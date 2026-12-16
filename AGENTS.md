@@ -37,6 +37,24 @@ Project rules on top of it:
 - Specs live in `openspec/` (living specs in `openspec/specs/`, work in
   progress in `openspec/changes/`).
 
+## Every correction becomes a check
+
+Agents copy what they see in the code, and they do not remember a review.
+A rule written only in prose is easy to miss; a check runs on every change.
+
+- When the owner corrects you, add a test or a lint rule in the same pull
+  request that would have caught the mistake. If it cannot be checked, say why
+  in the pull request.
+- The error message of a check says what to do instead, for example "import
+  `cairn.<module>.api` instead". The agent that breaks it reads only this
+  message.
+- Prefer a check, or an API that makes the mistake impossible, to a comment.
+  A comment that explains a workaround makes the next agent copy it.
+- Do not leave a workaround in the code "for now". The next agent takes it as
+  the pattern. Fix the cause, or say in the pull request what is left.
+- Each step of a design document names its proof (which test, or which
+  screenshot) and any new check it adds.
+
 ## Tech stack
 
 Python 3.14 and FastAPI as a modular monolith, PostgreSQL 18, Angular,
