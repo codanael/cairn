@@ -121,7 +121,8 @@ def test_typescript_stays_in_the_range_that_angular_supports() -> None:
     )
 
 
-def test_the_playwright_image_waits_as_long_as_the_python_package() -> None:
+def test_the_playwright_image_and_package_do_not_wait_so_they_come_together() -> None:
+    # The image has no release date that Renovate reads: with a wait it never came (2026-12-15).
     group = next(r for r in CONFIG["packageRules"] if r.get("groupName") == "Playwright")
-    supply = rule("Supply chain: a new package release waits")
-    assert group["minimumReleaseAge"] == supply["minimumReleaseAge"]
+    supply = CONFIG["packageRules"].index(rule("Supply chain: a new package release waits"))
+    assert group["minimumReleaseAge"] is None and CONFIG["packageRules"].index(group) > supply  # the later rule wins
