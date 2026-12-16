@@ -95,7 +95,11 @@ class FakeDashboards implements Partial<DashboardsApi> {
 class FakeSearches implements Partial<SavedQueriesApi> {
   starred: SavedQuery[] = [];
   list(favourites = false, limit = 200): Promise<SavedQueryList> {
-    expect(favourites).toBe(true);
+    // Changed for UX plan step U9: the view picker of the item list (a page these tests open too) reads all the
+    // searches of the person; Home still reads only the starred ones.
+    if (!favourites) {
+      return Promise.resolve({ total: 0, limit, offset: 0, items: [] });
+    }
     return Promise.resolve({ total: this.starred.length, limit, offset: 0, items: this.starred });
   }
 }

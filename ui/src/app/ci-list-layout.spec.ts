@@ -28,8 +28,12 @@ describe('CI list layout', () => {
     const header = el.querySelector('header.c-page-header') as HTMLElement;
     expect(text(header.querySelector('h1'))).toBe('Configuration items');
     expect(el.querySelectorAll('h1').length).toBe(1);
-    const links = Array.from(header.querySelectorAll('.c-page-header__actions a')).map((a) => text(a));
-    expect(links).toEqual(['New configuration item', 'Import from a CSV file', 'Import with a column mapping', 'Deleted items']);
+    // Changed for UX plan step U9: the other actions moved into "More" (idea 5), so only "New configuration item" is a
+    // link of the actions row; the three others are menu items with the same names.
+    const links = Array.from(header.querySelectorAll('.c-page-header__actions a:not([role=menuitem])')).map((a) => text(a));
+    expect(links).toEqual(['New configuration item']);
+    const more = Array.from(header.querySelectorAll('.c-page-header__actions [role=menuitem]')).map((a) => text(a));
+    expect(more).toEqual(['Import from a CSV file', 'Import with a column mapping', 'Deleted items']);
     expect(header.querySelector('.c-page-header__actions a')?.classList).toContain('c-btn--primary');
   });
 

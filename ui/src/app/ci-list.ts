@@ -1,9 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, Injector, computed, forwardRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, CiPage } from './api';
 import { ApiError, ApiService } from './api.service';
+import { Auth } from './auth';
+import { ItemsMore } from './items-more';
+import { ItemsViewPicker } from './items-view-picker';
+import { RunView, VIEW_HOST, VIEW_PARAM, ViewHost, defaultView, namesNoList, viewOf } from './items-view';
+import { profilesOf } from './profile';
 import { Rights } from './rights';
 import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, errorText, modelText, words } from './format';
 import { MyDashboards } from './my-dashboards';
@@ -30,8 +35,9 @@ function searchWords(text: string): number {
 
 @Component({
   selector: 'app-ci-list',
-  imports: [Crit, DatePipe, Empty, Eos, Loading, Message, MyDashboards, MySearches, OrgTag, PageHeader, Pagination, RouterLink, Table, TableScroll, TableToolbar],
+  imports: [Crit, DatePipe, Empty, Eos, ItemsMore, ItemsViewPicker, Loading, Message, MyDashboards, MySearches, OrgTag, PageHeader, Pagination, RouterLink, Table, TableScroll, TableToolbar],
   host: { class: 'c-page--list' },
+  providers: [{ provide: VIEW_HOST, useExisting: forwardRef(() => CiList) }],
   template: `
     <header appPageHeader heading="Configuration items">
       <ng-container ngProjectAs="[pageActions]">
@@ -39,15 +45,18 @@ function searchWords(text: string): number {
         @if (rights.canWriteOrg() && rights.can('create')) {
           <a class="c-btn c-btn--primary" routerLink="/cis/new" [queryParams]="cls() ? { class: cls() } : {}">New configuration item</a>
         }
-        @if (rights.canWriteOrg() && rights.can('import')) {
-          <a routerLink="/import">Import from a CSV file</a>
-          <a routerLink="/import/file">Import with a column mapping</a>
-        }
-        @if (rights.can('delete')) {
-          <a routerLink="/deleted">Deleted items</a>
+        <!-- The other actions in "More" (UX plan idea 5), with the names they had; loaded after the list. -->
+        @if ((rights.canWriteOrg() && rights.can('import')) || rights.can('delete')) {
+          @defer (on immediate) {
+            <app-items-more />
+          }
         }
       </ng-container>
     </header>
+    <!-- The views (UX plan idea 8): loaded after the list, in its own download. -->
+    @defer (on immediate) {
+      <app-items-view-picker [view]="view()" [viewName]="viewName()" [signedIn]="auth.mode() === 'oidc'" />
+    }
     <div class="filters" role="search">
       <label>
         {{ everywhere() ? 'Name, attributes or identifiers' : 'Name' }}
@@ -59,14 +68,17 @@ function searchWords(text: string): number {
           [placeholder]="everywhere() ? 'Parts of a name, an address, a serial number' : 'Part of a name'"
         />
       </label>
-      <!-- Not a wrapping label: its name would include the option "Name". -->
-      <div class="field">
+      <!-- Folded (UX plan idea 4); open when it holds a choice, so nothing is hidden by surprise. -->
+      <!-- A choice made inside it keeps it open, so the focus stays in it when "Name" is chosen. -->
+      <details [open]="everywhere() || whereChosen()">
+        <summary>Search options{{ everywhere() ? ' (1)' : '' }}</summary>
+        <!-- Not a wrapping label: its name would include the option "Name". -->
         <label for="ci-list-in">Search in</label>
         <select id="ci-list-in" #where (change)="onWhere(where.value)">
           <option value="name" [selected]="!everywhere()">Name</option>
           <option value="everywhere" [selected]="everywhere()">Everywhere</option>
         </select>
-      </div>
+      </details>
       <!-- Not a wrapping label: its name would include every class, so "Name" would match a class like "Namespace". -->
       <div class="field">
         <label for="ci-list-class">Class</label>
@@ -208,7 +220,7 @@ function searchWords(text: string): number {
       } @else if (filtered()) {
         <div appEmpty>
           <p class="c-empty__text">Change the words of the search, or the filters.</p>
-          <a routerLink="/">Clear the search and the filters</a>
+          <a routerLink="/" [queryParams]="clearView()">Clear the search and the filters</a>
         </div>
       }
       @if (p.total > 0) {
@@ -219,15 +231,34 @@ function searchWords(text: string): number {
     }
   `,
 })
-export class CiList {
+export class CiList implements ViewHost {
   protected readonly rights = inject(Rights);
+  protected readonly auth = inject(Auth);
   private readonly api = inject(ApiService);
+  private readonly injector = inject(Injector);
+  private gotRunner: (run: RunView) => void = () => undefined;
+  /** The run of the views: the view picker brings it (`useRunner`). */
+  private readonly runner = new Promise<RunView>((resolve) => (this.gotRunner = resolve));
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
+  /** `?view=`: a built-in view (`mine`, `changed`) or a saved search (`saved:<code>`); null for "All items". */
+  protected readonly view = signal<string | null>(null);
+  /**
+   * The view kept by "Clear the search and the filters": the bare address would open the default view of the
+   * person, not "All items".
+   */
+  protected readonly clearView = computed(() => {
+    const view = this.view() ?? (defaultView(profilesOf(this.auth.mode(), this.auth.user()?.roles)) === 'all' ? null : 'all');
+    return view ? { [VIEW_PARAM]: view } : {};
+  });
+  /** The name of the view shown, once its saved search is read. */
+  protected readonly viewName = signal('');
   protected readonly q = signal('');
   /** `?in=everywhere`: the words of the search are found in the name, the attribute values and the identifiers. */
   protected readonly everywhere = signal(false);
+  /** "Search in" was changed on this page: "Search options" stays open. */
+  protected readonly whereChosen = signal(false);
   protected readonly cls = signal('');
   protected readonly organization = signal('');
   protected readonly withSubs = signal(true);
@@ -292,6 +323,18 @@ export class CiList {
     );
     void organizationChoices(this.api).then((choices) => this.orgChoices.set(choices));
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      // A bare address opens the default view of the person (UX plan section 5.2); an address with a key of the
+      // list is a link to a list already chosen, and opens as before.
+      const preset = defaultView(profilesOf(this.auth.mode(), this.auth.user()?.roles));
+      if (preset !== 'all' && namesNoList(params.keys)) {
+        void this.router.navigate([], { relativeTo: this.route, queryParams: { [VIEW_PARAM]: preset }, queryParamsHandling: 'merge', replaceUrl: true });
+        return;
+      }
+      const view = viewOf(params.get(VIEW_PARAM));
+      if (view !== this.view()) {
+        this.view.set(view);
+        this.viewName.set('');
+      }
       this.q.set(params.get('q') ?? '');
       this.everywhere.set(params.get('in') === 'everywhere');
       this.cls.set(params.get('class') ?? '');
@@ -315,6 +358,7 @@ export class CiList {
   }
 
   protected onWhere(value: string): void {
+    this.whereChosen.set(true);
     void this.go({ in: value === 'everywhere' ? 'everywhere' : null, offset: null });
   }
 
@@ -376,7 +420,8 @@ export class CiList {
       return;
     }
     try {
-      const page = await this.api.listCis({
+      const view = this.view();
+      const page = view ? await this.viewPage(view, ticket, offset) : await this.api.listCis({
         q: this.q() || undefined,
         everywhere: everywhere || undefined,
         class: this.cls() || undefined,
@@ -398,9 +443,43 @@ export class CiList {
         const status = e instanceof ApiError ? e.status : null;
         this.page.set(null);
         this.error.set(
-          status === 422 ? 'This class, organization or product model is not known. Choose another one.' : errorText(status, 'The list of configuration items'),
+          this.view() && status === 404
+            ? 'This saved search is not found: it was deleted, or it is not shared with you. Choose another view.'
+            : this.view() && status === 422
+              ? 'This view cannot run with these filters. Change the filters, or choose another view.'
+              : status === 422 ? 'This class, organization or product model is not known. Choose another one.' : errorText(status, 'The list of configuration items'),
         );
       }
     }
+  }
+
+  useRunner(run: RunView): void {
+    this.gotRunner(run);
+  }
+
+  /** A page of the items of a view (code loaded on first use), narrowed by the filters of the list. */
+  private async viewPage(view: string, ticket: number, offset: number): Promise<CiPage> {
+    const runView = await this.runner;
+    const shown = await runView(
+      view,
+      {
+        q: this.q(),
+        everywhere: this.everywhere(),
+        cls: this.cls(),
+        organization: this.organization(),
+        withSubs: this.withSubs(),
+        criticality: this.criticality(),
+        eolStatus: this.eolStatus(),
+        productModel: this.productModel(),
+        showRetired: this.showRetired(),
+      },
+      PAGE_SIZE,
+      offset,
+      this.injector,
+    );
+    if (ticket === this.latest) {
+      this.viewName.set(shown.name);
+    }
+    return shown.page;
   }
 }

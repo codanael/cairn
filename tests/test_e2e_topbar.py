@@ -107,7 +107,9 @@ def test_e2e_the_theme_applies_and_is_kept_only_after_a_choice(page: Page, base_
     assert _prefs(page).get("theme") == "dark"
     background = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
     page.reload()
-    open_item_list(page)  # (UX plan U5: sign-in lands on Home) a new page load signs in again
+    # Changed for UX plan U9: the list is at `/ui/?view=all` (see `open_item_list`), not the bare address, so the new
+    # sign-in of the reload comes back to it, not to Home.
+    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     assert page.evaluate("() => getComputedStyle(document.body).backgroundColor") == background
     # A printed page is light: dark text on white paper.

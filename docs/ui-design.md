@@ -148,6 +148,13 @@ Do not change its words here. To change a rule for Cairn, add it to
 - "More actions" (`app-menu`, `ui/menu.ts`) only when a page has more
   than two secondary actions; the primary action and the actions people
   use most stay visible.
+- A list page with views (the item list, `ci-list.ts`, UX plan step U9)
+  has a view picker ("View: All items", `app-menu` of links) above the
+  filters. The view is in the address (`?view=`), and the filters narrow
+  it. A bare address opens the default view of the profile
+  (`items-view.ts`); an address with a key of the list opens as before.
+  A rare choice of the filters is folded in a `<details>` whose summary
+  shows "(1)" when it holds a choice, and it is open then.
 - The item page shows all its sections, with a section navigation that
   links to them. No tabs that hide sections.
 - A chart is plain SVG in `div[appChart]` (`ui/chart.ts`): bars and lines

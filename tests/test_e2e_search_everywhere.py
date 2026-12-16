@@ -51,6 +51,8 @@ def test_e2e_search_everywhere_finds_attribute_values_and_identifiers(page: Page
     expect(page.get_by_label("Search in")).to_have_value("name")
     expect(page.get_by_text("No configuration items match.")).to_be_visible()
     # Everywhere: the engine of the database instances is an attribute value.
+    # Changed for UX plan step U9: "Search in" is folded under "Search options" (idea 4); open it first.
+    page.get_by_text("Search options").click()
     page.get_by_label("Search in").select_option(label="Everywhere")
     expect(page).to_have_url(re.compile(r"[?&]in=everywhere"))
     expect(page.get_by_role("link", name="demo-db-crm", exact=True)).to_be_visible()
