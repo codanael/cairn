@@ -19,11 +19,12 @@ import { SearchExport } from './search-export';
 import { toAddress } from './search-query';
 
 /**
- * The parts of the item list loaded after it: the line of the product model filter, and the folded tools (UX plan idea 4, step U10): "More filters" (the condition builder of the search
- * page), "Columns", "As of a date" and "Export", the same parts as on the search page. Each puts its choice in the
- * address (`?query=`, a query of the engine with the conditions, the columns and the date); the list then runs on
- * the filter engine. It also holds the bulk bar of the ticked items (`ticked`) and the Drawer of "Peek" (`peek`). The
- * item list loads this part after itself (`@defer`).
+ * The parts of the item list loaded after it: the line of the product model filter, and the folded tools (UX plan
+ * idea 4, step U10): "More filters" (the condition builder of the search page), "Columns", "As of a date" and
+ * "Export", the same parts as on the search page. Each puts its choice in the address (`?query=`, a query of the
+ * engine with the conditions, the columns and the date); the list then runs on the filter engine. It also holds the
+ * bulk bar of the ticked items (`ticked`) and the Drawer of "Peek" (`peek`). The item list loads this part after
+ * itself (`@defer`).
  */
 @Component({
   selector: 'app-items-tools',

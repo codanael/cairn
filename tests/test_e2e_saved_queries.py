@@ -2,9 +2,9 @@
 
 Plan: docs/e2e-ui-test-plan.md. Same harness as tests/test_e2e_ui.py (sign-in off, the demo estate); the
 module-scoped fixtures give this file its own database. A person runs a search, saves it with "Save this search",
-opens it from the link, stars it, finds it under "My searches" on the item list, downloads its file, renames and
-deletes it. A search that names an attribute that is gone shows "Needs a fix" in the list and says what is wrong on
-its page. `ci/e2e` runs this file.
+opens it from the link, stars it, finds it under "Starred searches" on Home (the item list has no block "My searches"
+since UX plan U19), downloads its file, renames and deletes it. A search that names an attribute that is gone shows
+"Needs a fix" in the list and says what is wrong on its page. `ci/e2e` runs this file.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)

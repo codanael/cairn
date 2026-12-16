@@ -12,9 +12,16 @@
 --     subclasses (migration 0011).
 --   - The rights of product owners on the root class `ci` (create, change, link and import on every class, kept "until
 --     the owner decides" by migration 0011) are removed.
--- - Rights an administrator changed by hand are kept: a right (role, class, action) that has a row in
+-- - Rights an administrator changed by hand are kept. A right (role, class, action) that has a row in
 --   rights.class_right_history was set through the Rights page (the seeds of migrations 0011, 0025 and 0030 wrote no
---   history), and this migration neither adds nor removes it.
+--   history). A right on a class covers its subclasses, so the rule is: for a role and an action, this migration never
+--   changes the effective right (rights.roles_allow) on a class where that class or one of its ancestors has a hand
+--   edit. So it adds no default on a class with a hand edit on itself, an ancestor or a subclass, and it removes a
+--   right of product owners on `ci` only when no class under a hand edit takes its right from that row. Example: an
+--   administrator removed product owners' import on `ci` (ADR 0013 told them to): they get no import anywhere after
+--   this migration either.
+--   Spotting hand edits relies on rights.class_right_history being complete: nothing prunes it, but a change made by
+--   a DBA with the trigger off would go unseen and be treated as a default.
 -- - A database in use (it has change sets) gets these changes in the rights history, in a change set of this
 --   migration, so the Rights page shows what changed and why. A new database gets them as a seed, without history,
 --   as migration 0011 did.
@@ -51,15 +58,27 @@ end $$;
 create temp table hand_set_0078 on commit drop as
 select distinct role, class_id, action from class_right_history;
 
--- Product owners lose their rights on the root class, unless set by hand.
+-- Product owners lose their rights on the root class, unless a class under a hand edit (for the same action) takes its
+-- right from that row: then removing it would change a right set by hand. A hand edit on `ci` itself is such a case.
 delete from class_right cr
 using ci_class k
 where k.id = cr.class_id and k.code = 'ci' and cr.role = 'product-owner'
-  and not exists (select 1 from hand_set_0078 h
-                  where h.role = cr.role and h.class_id = cr.class_id and h.action = cr.action);
+  and not exists (
+      select 1
+      from hand_set_0078 h
+      join ci_class edited on edited.id = h.class_id
+      join ci_class c on edited.path @> c.path
+      where h.role = cr.role and h.action = cr.action
+        and (select nearest.class_id
+             from class_right nearest
+             join ci_class anc on anc.id = nearest.class_id
+             where nearest.role = cr.role and nearest.action = cr.action and anc.path @> c.path
+             order by nlevel(anc.path) desc
+             limit 1) = cr.class_id);
 
--- The new defaults. A right that exists already, or that was set by hand, stays as it is. Classes an administrator
--- deleted are skipped.
+-- The new defaults. A right that exists already stays as it is. No default goes on a class with a hand edit (same role
+-- and action) on itself, an ancestor (the right there covers this class) or a subclass (the new row would change what
+-- the subclass inherits). Classes an administrator deleted are skipped.
 insert into class_right (role, class_id, action, allowed)
 select v.role, k.id, a.code, true
 from (values
@@ -73,7 +92,11 @@ from (values
 join ci_class k on k.code = any (v.classes)
 cross join right_action a
 where a.code in ('create', 'update', 'delete', 'link', 'import')
-  and not exists (select 1 from hand_set_0078 h where h.role = v.role and h.class_id = k.id and h.action = a.code)
+  and not exists (select 1
+                  from hand_set_0078 h
+                  join ci_class edited on edited.id = h.class_id
+                  where h.role = v.role and h.action = a.code
+                    and (edited.path @> k.path or k.path @> edited.path))
 on conflict (role, class_id, action) do nothing;
 
 alter table class_right enable trigger class_right_history;

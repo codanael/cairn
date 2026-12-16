@@ -228,3 +228,97 @@ def test_ac3_the_upgrade_narrows_product_owners_and_keeps_rights_set_by_hand(
         "select count(*) from rights.class_right_history h join cmdb.change_set cs on cs.id = h.change_set_id "
         "where cs.actor = 'cairn-migrate' and h.role = 'operator'",
     ) == 14 * len(ACTIONS)
+
+
+def _database_at_0077(postgres: Postgres, tmp_path: Path) -> str:
+    before = tmp_path / "migrations"
+    before.mkdir()
+    for version, path in migrate.discover():
+        if version < "0078":
+            (before / path.name).symlink_to(path)
+    url = _new_database(postgres, "operator_upgrade")
+    assert migrate.migrate(url, before)
+    return url
+
+
+def _hand_edit(url: str, *statements: bytes) -> None:
+    """Change rights in one change set of an administrator, as the Rights page does: each change has history."""
+    with psycopg.connect(url) as conn:
+        conn.execute(b"select cmdb.begin_change('ada', 'hand edits', null, null, 'ui', null, '{admin}'::text[])")
+        for statement in statements:
+            conn.execute(statement)
+
+
+def _allowed(url: str, role: str, cls: str, action: str) -> bool:
+    value = scalar(
+        url, "select rights.roles_allow(array[%s], id, %s) from cmdb.ci_class where code = %s", role, action, cls
+    )
+    assert isinstance(value, bool)
+    return value
+
+
+def _rights_under_hand_edits(url: str) -> dict[tuple[str, str, str], bool]:
+    """The effective right of each (role, class, action) where the class or an ancestor has a hand edit."""
+    with psycopg.connect(url) as conn:
+        rows = conn.execute(
+            b"select distinct h.role, c.code, h.action, rights.roles_allow(array[h.role], c.id, h.action) "
+            b"from rights.class_right_history h "
+            b"join cmdb.ci_class edited on edited.id = h.class_id "
+            b"join cmdb.ci_class c on edited.path @> c.path"
+        ).fetchall()
+    return {(role, cls, action): allowed for role, cls, action, allowed in rows}
+
+
+def test_ac3_a_right_removed_by_hand_on_ci_does_not_come_back_on_the_subclasses(
+    postgres: Postgres, tmp_path: Path
+) -> None:
+    # ADR 0013 told administrators to narrow product owners by removing their rights on `ci` in the Rights page.
+    url = _database_at_0077(postgres, tmp_path)
+    _hand_edit(
+        url,
+        b"delete from rights.class_right where role = 'product-owner' and action in ('import', 'create') "
+        b"and class_id = (select id from cmdb.ci_class where code = 'ci')",
+    )
+    assert not _allowed(url, "product-owner", "application", "import")
+    assert not _allowed(url, "product-owner", "api", "create")
+    assert not _allowed(url, "product-owner", "api", "delete")
+    kept = _rights_under_hand_edits(url)
+    assert len(kept) > 2 * len(APPLICATION_SIDE)
+
+    assert migrate.migrate(url) == ["0078"]
+
+    after = _rights_under_hand_edits(url)  # with the migration's own changes now
+    assert {right: after[right] for right in kept} == kept
+    assert not _allowed(url, "product-owner", "application", "import")
+    assert not _allowed(url, "product-owner", "api", "create")
+    assert _allowed(url, "product-owner", "api", "delete")  # a new default: delete was never edited by hand
+    assert _allowed(url, "product-owner", "api", "update")
+    assert not _allowed(url, "product-owner", "server", "update")  # the rest of the narrowing still happens
+    assert _allowed(url, "operator", "server", "create")
+
+
+@pytest.mark.parametrize("allowed", [True, False], ids=["given", "refused"])
+def test_ac3_a_right_added_by_hand_on_ci_stays(postgres: Postgres, tmp_path: Path, allowed: bool) -> None:
+    # Product owners had no right to delete on `ci`: an administrator gave it, or refused it, there by hand.
+    url = _database_at_0077(postgres, tmp_path)
+    _hand_edit(
+        url,
+        b"insert into rights.class_right (role, class_id, action, allowed) "
+        b"select 'product-owner', id, 'delete', %s from cmdb.ci_class where code = 'ci'"
+        % (b"true" if allowed else b"false"),
+    )
+    server = make_ci(url, "server", "srv-1")
+    kept = _rights_under_hand_edits(url)
+    assert kept[("product-owner", "server", "delete")] is allowed
+    assert kept[("product-owner", "api", "delete")] is allowed
+
+    assert migrate.migrate(url) == ["0078"]
+
+    after = _rights_under_hand_edits(url)  # with the migration's own changes now
+    assert {right: after[right] for right in kept} == kept
+    assert _allowed(url, "product-owner", "api", "delete") is allowed  # no new default over the hand edit
+    if allowed:
+        write_as(url, ["product-owner"], DELETE, server)  # kept: added by hand
+    else:
+        refused(url, ["product-owner"], DELETE, server)
+    refused(url, ["product-owner"], CREATE, "srv-2", "server")  # removed: the default of migration 0011
