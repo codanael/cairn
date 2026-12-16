@@ -382,6 +382,9 @@ def open_item_list(page: Page, view: str | None = "all") -> None:
         view,
     )
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    # Wait for the list itself, not only its heading: a test that presses Tab while the list still loads can see a
+    # part drawn late take or drop the focus (test_e2e_shell failed so in CI).
+    expect(page.locator("main .c-loading")).to_have_count(0)
 
 
 def _scalar(url: str, sql: str, *params: object) -> object:
