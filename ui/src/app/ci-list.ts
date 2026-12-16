@@ -69,7 +69,8 @@ function searchWords(text: string): number {
         />
       </label>
       <!-- Folded (UX plan idea 4); open when it holds a choice, so nothing is hidden by surprise. -->
-      <details [open]="everywhere()">
+      <!-- A choice made inside it keeps it open, so the focus stays in it when "Name" is chosen. -->
+      <details [open]="everywhere() || whereChosen()">
         <summary>Search options{{ everywhere() ? ' (1)' : '' }}</summary>
         <!-- Not a wrapping label: its name would include the option "Name". -->
         <label for="ci-list-in">Search in</label>
@@ -219,7 +220,7 @@ function searchWords(text: string): number {
       } @else if (filtered()) {
         <div appEmpty>
           <p class="c-empty__text">Change the words of the search, or the filters.</p>
-          <a routerLink="/" [queryParams]="view() ? { view: view() } : {}">Clear the search and the filters</a>
+          <a routerLink="/" [queryParams]="clearView()">Clear the search and the filters</a>
         </div>
       }
       @if (p.total > 0) {
@@ -243,11 +244,21 @@ export class CiList implements ViewHost {
 
   /** `?view=`: a built-in view (`mine`, `changed`) or a saved search (`saved:<code>`); null for "All items". */
   protected readonly view = signal<string | null>(null);
+  /**
+   * The view kept by "Clear the search and the filters": the bare address would open the default view of the
+   * person, not "All items".
+   */
+  protected readonly clearView = computed(() => {
+    const view = this.view() ?? (defaultView(profilesOf(this.auth.mode(), this.auth.user()?.roles)) === 'all' ? null : 'all');
+    return view ? { [VIEW_PARAM]: view } : {};
+  });
   /** The name of the view shown, once its saved search is read. */
   protected readonly viewName = signal('');
   protected readonly q = signal('');
   /** `?in=everywhere`: the words of the search are found in the name, the attribute values and the identifiers. */
   protected readonly everywhere = signal(false);
+  /** "Search in" was changed on this page: "Search options" stays open. */
+  protected readonly whereChosen = signal(false);
   protected readonly cls = signal('');
   protected readonly organization = signal('');
   protected readonly withSubs = signal(true);
@@ -347,6 +358,7 @@ export class CiList implements ViewHost {
   }
 
   protected onWhere(value: string): void {
+    this.whereChosen.set(true);
     void this.go({ in: value === 'everywhere' ? 'everywhere' : null, offset: null });
   }
 

@@ -252,4 +252,26 @@ describe('the views of the item list: the page', () => {
     expect(open2.open).toBe(true);
     expect(text(open2.querySelector('summary'))).toBe('Search options (1)');
   });
+
+  it('keeps "Search options" open when "Name" is chosen in it, so the focus stays in it', async () => {
+    const { harness, el } = await open('/?q=web&in=everywhere');
+    const where = el.querySelector('#ci-list-in') as HTMLSelectElement;
+    where.value = 'name';
+    where.dispatchEvent(new Event('change'));
+    await settled(harness.fixture);
+    expect(TestBed.inject(Router).url).toBe('/?q=web');
+    const details = el.querySelector('#ci-list-in')?.closest('details') as HTMLDetailsElement;
+    expect(text(details.querySelector('summary'))).toBe('Search options');
+    expect(details.open).toBe(true);
+  });
+
+  it('"Clear the search and the filters" keeps "All items" for a person whose default view is another', async () => {
+    const editor = await open('/?view=all&q=nothing', { roles: ['product-owner'] });
+    const clear = Array.from(editor.el.querySelectorAll('.c-empty a')).find((a) => text(a) === 'Clear the search and the filters');
+    expect(clear?.getAttribute('href')).toBe('/?view=all');
+    TestBed.resetTestingModule();
+    const mine = await open('/?view=mine&q=nothing', { roles: ['product-owner'] });
+    const again = Array.from(mine.el.querySelectorAll('.c-empty a')).find((a) => text(a) === 'Clear the search and the filters');
+    expect(again?.getAttribute('href')).toBe('/?view=mine');
+  });
 });
