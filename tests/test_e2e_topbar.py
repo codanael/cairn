@@ -66,7 +66,9 @@ def test_e2e_suggestions_are_chosen_with_the_keyboard(page: Page, base_url: str)
     find.press_sequentially("demo-app-bill")
     combobox = page.get_by_role("combobox", name="Find an item")
     expect(combobox).to_have_attribute("aria-expanded", "true")
-    listbox = page.get_by_role("listbox", name="Items")
+    # UX plan step U8: the list holds groups (items, vulnerabilities, people and teams, pages, actions), so it is
+    # named "Suggestions"; the items are its group "Items".
+    listbox = page.get_by_role("listbox", name="Suggestions").get_by_role("group", name="Items")
     expect(listbox.get_by_role("option").first).to_contain_text("demo-app-billing")
     combobox.press("ArrowDown")
     first = listbox.get_by_role("option").first

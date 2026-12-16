@@ -14,8 +14,16 @@ import { DisplayPanel, PastDatePanel } from './top-bar-panels';
 /** The controls of the toolbar of the top bar, in order. */
 type Tool = 'past' | 'display' | 'sign-out';
 
-/** The words of "Find an item" go to the item list, searched everywhere (name, attributes, identifiers). */
+/**
+ * Where Enter in "Find an item" goes: a CVE id opens the page of that vulnerability (UX plan step U8), other words go
+ * to the item list, searched everywhere (name, attributes, identifiers). Here, not in the suggestions, so that it works
+ * before they are loaded.
+ */
 export function findUrl(text: string): string | null {
+  const cve = /^\s*cve-(\d{4})-(\d{4,7})\s*$/i.exec(text);
+  if (cve) {
+    return `/vulnerabilities/CVE-${cve[1]}-${cve[2]}`;
+  }
   const words = text.trim().replace(/\s+/g, ' ');
   return words ? `/?in=everywhere&q=${encodeURIComponent(words)}` : null;
 }
@@ -37,7 +45,7 @@ export function findUrl(text: string): string | null {
   imports: [Combobox, DisplayPanel, Icon, PastDatePanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  host: { '(keydown)': 'toolKey($event)', '(document:keydown)': 'slash($event)', '(document:click)': 'outside($event)' },
+  host: { '(keydown)': 'toolKey($event)', '(document:keydown)': 'findKey($event)', '(document:click)': 'outside($event)' },
   template: `
     @if (nav()) {
       <button #toggle type="button" class="c-topbar__icon-btn" [attr.aria-expanded]="navExpanded()" aria-controls="c-sidenav" (click)="navToggle.emit()">
@@ -46,7 +54,7 @@ export function findUrl(text: string): string | null {
       <div class="c-topbar__search" role="search" aria-label="Find an item">
         <app-icon [icon]="searchIcon" />
         <label class="u-sr-only" for="c-find">Find an item</label>
-        <input #find id="c-find" type="search" class="c-topbar__input" autocomplete="off" placeholder="Find an item" (keydown.enter)="go($event, find)" />
+        <input #find id="c-find" type="search" class="c-topbar__input" autocomplete="off" placeholder="Find an item, a CVE, a page…" aria-keyshortcuts="Control+K Meta+K" (keydown.enter)="go($event, find)" />
         @defer (on interaction(find); prefetch on idle) {
           <app-combobox [input]="find" />
         }
@@ -212,15 +220,36 @@ export class TopBar {
     }
   }
 
-  /** "/" puts the focus on "Find an item", when the person turned the key on in the Display menu (WCAG 2.1.4). */
-  protected slash(e: KeyboardEvent): void {
-    if (e.key !== '/' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !this.nav() || !this.prefs.slashKey()) {
+  /**
+   * Ctrl+K (Cmd+K on a Mac) puts the focus on "Find an item", from anywhere (UX plan step U8): a key with a modifier
+   * is not a key of one character (WCAG 2.1.4). "/" does too, only when the person turned it on in the Display menu.
+   */
+  protected findKey(e: KeyboardEvent): void {
+    if (e.defaultPrevented || !this.nav()) {
       return;
     }
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
+    // The target is the document itself when no element has the focus: it has no closest().
+    const target = e.target;
+    const inField =
+      target instanceof Element &&
+      !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+      // On a Mac, Ctrl+K in a text field deletes to the end of the line: it stays with the field there.
+      if (!(e.ctrlKey && !e.metaKey && inField && /Macintosh|iPhone|iPad/.test(navigator.userAgent))) {
+        this.focusFind(e);
+      }
+      return;
+    }
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || !this.prefs.slashKey()) {
+      return;
+    }
+    if (inField) {
       return; // the key types a "/"
     }
+    this.focusFind(e);
+  }
+
+  private focusFind(e: KeyboardEvent): void {
     const find = this.find()?.nativeElement;
     if (find) {
       e.preventDefault();
