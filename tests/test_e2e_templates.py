@@ -50,7 +50,9 @@ def test_e2e_save_an_item_as_a_template_then_make_a_new_item_from_it(page: Page,
 
     # "Save as template" on the item page: the form starts from the values of the item.
     page.goto(f"/ui/cis/{source_id}")
-    page.get_by_role("link", name="Save as template").click()
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Save as template").click()
     expect(page.get_by_role("heading", level=1, name="New template")).to_be_visible()
     expect(page.get_by_text("The values come from demo-esx-01.")).to_be_visible()
     expect(page.get_by_label("CPU count")).to_have_value(str(cpu))

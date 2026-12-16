@@ -70,8 +70,10 @@ def _cpu_label(url: str) -> str:
 def test_e2e_the_focus_goes_into_the_dialog_stays_there_and_escape_cancels(page: Page, demo_database: str) -> None:
     ci_id = _make_vm(demo_database, "e2e-dlg-escape")
     page.goto(f"/ui/cis/{ci_id}")
-    opener = page.locator("#delete-ci")
-    opener.click()
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    more = page.get_by_role("button", name="More", exact=True)
+    more.click()
+    page.locator("#delete-ci").click()
     dialog = page.get_by_role("dialog", name="Delete e2e-dlg-escape?")
     expect(dialog).to_be_visible()
     # The same form as before the dialog, with its title, fields and buttons.
@@ -93,11 +95,12 @@ def test_e2e_the_focus_goes_into_the_dialog_stays_there_and_escape_cancels(page:
         page.keyboard.press("Shift+Tab")
         assert page.evaluate(FOCUS_IN_OPEN_DIALOG), "Shift+Tab left the dialog"
 
-    # Escape cancels: the dialog goes, nothing is deleted, and the focus is back on Delete.
+    # Escape cancels: the dialog goes, nothing is deleted, and the focus is back on "More", the button that holds
+    # Delete (changed for UX plan U11).
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog")).to_have_count(0)
     expect(page.locator("form.confirm")).to_have_count(0)
-    expect(opener).to_be_focused()
+    expect(more).to_be_focused()
     assert _count(demo_database, "e2e-dlg-escape") == 1
 
 
@@ -105,6 +108,8 @@ def test_e2e_a_click_on_the_backdrop_does_nothing(page: Page, demo_database: str
     ci_id = _make_vm(demo_database, "e2e-dlg-backdrop")
     page.goto(f"/ui/cis/{ci_id}")
     url = page.url
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
     page.locator("#delete-ci").click()
     dialog = page.get_by_role("dialog", name="Delete e2e-dlg-backdrop?")
     expect(dialog).to_be_visible()
@@ -120,7 +125,7 @@ def test_e2e_a_click_on_the_backdrop_does_nothing(page: Page, demo_database: str
     # Cancel closes it, and the focus goes back to the button that opened it.
     dialog.get_by_role("button", name="Cancel").click()
     expect(page.get_by_role("dialog")).to_have_count(0)
-    expect(page.locator("#delete-ci")).to_be_focused()
+    expect(page.get_by_role("button", name="More", exact=True)).to_be_focused()  # holds Delete (UX plan U11)
     assert _count(demo_database, "e2e-dlg-backdrop") == 1
 
 

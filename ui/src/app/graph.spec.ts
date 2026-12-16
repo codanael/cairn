@@ -177,7 +177,7 @@ describe('impact and dependencies on the item page', () => {
     const views = Array.from(el.querySelectorAll('nav.views a')).map((a) => a.textContent?.trim());
     expect(views).toEqual(['Impact', 'Depends on']);
     expect(api.graphCalls).toEqual([]);
-    expect(el.querySelector('svg')).toBeNull();
+    expect(el.querySelector('#impact svg')).toBeNull();
   });
 
   it('shows the impact as a sortable list, the hidden count, and the graph with links and hidden items', async () => {
@@ -270,7 +270,8 @@ describe('impact and dependencies on the item page', () => {
     const { el } = await openDetail(api, '/cis/1');
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     (el.querySelector('#print-ci') as HTMLButtonElement).click();
-    expect(print).toHaveBeenCalledOnce();
+    // Print waits until the page is complete (every section with its data).
+    await vi.waitFor(() => expect(print).toHaveBeenCalledOnce());
     print.mockRestore();
   });
 });

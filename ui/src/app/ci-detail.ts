@@ -1,10 +1,17 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { ApplicationRef, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AttributeDefinition, ChangeSet, Ci, CiCriticality, CiRelationship, ContactVersion, RestoreResult, Version } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
+import { Auth } from './auth';
+import { CiHistory } from './ci-history';
+import { CiMore } from './ci-more';
+import { CiOverview } from './ci-overview';
+import { CiPills } from './ci-pills';
+import { ItemTab, NO_SOFTWARE_CLASSES, itemTabs, tabHolds, tabLabel, tabToShow } from './ci-tabs';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
@@ -33,6 +40,7 @@ import { Section } from './ui/section';
 import { SectionNav } from './ui/section-nav';
 import { Crit, OrgTag, Pill } from './ui/status';
 import { Dialog } from './ui/dialog';
+import { Tabs } from './ui/tabs';
 import { Icon } from './ui/icon';
 import { info } from './ui/icons/info';
 import { ValueOrigin } from './value-origin';
@@ -49,17 +57,20 @@ import {
   relAttributeText,
   words,
 } from './format';
-import { focusWhenDrawn } from './ui/later';
+import { focusWhenDrawn, whenSettled } from './ui/later';
 
 /** One line of the history table: a version of the item, of a relationship, or of a contact. */
-interface HistoryRow {
+export interface HistoryRow {
   key: string;
   at: string;
   lines: string[];
   change_set: ChangeSet;
 }
 
-type Loadable<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; value: T };
+export type Loadable<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; value: T };
+
+/** The attributes the Overview shows before "Show … more attributes"; the other tabs show them all. */
+export const OVERVIEW_ATTRIBUTES = 6;
 
 /**
  * Is class `code` the class `ancestor` or under it? Follows the parents of the class tree of the metamodel (`parents`:
@@ -80,7 +91,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 @Component({
   selector: 'app-ci-detail',
   host: { class: 'c-page--detail' },
-  imports: [DatePipe, RouterLink, Crit, Dialog, Icon, ValueOrigin, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, Crit, Dialog, Icon, CiMore, Tabs, CiPills, CiOverview, CiHistory, ValueOrigin, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p class="c-back"><a routerLink="/">← All configuration items</a></p>
 
@@ -101,25 +112,29 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           }
         </ng-container>
         <ng-container ngProjectAs="[pageActions]">
-          <button type="button" id="print-ci" (click)="print()">Print</button>
-          @if (!c.deleted_at && rights.can('create', c.class)) {
-            <a id="copy-ci" [routerLink]="['/cis', c.id, 'copy']">Copy</a>
+          <!-- One primary action, Edit; the others in "More" (UX plan, idea 5), Delete last after a line. The menu is a
+               chunk of its own, loaded at once: it keeps the first download small. -->
+          @defer (on immediate) {
+            <app-ci-more
+              [ciId]="c.id"
+              [mayCopy]="!c.deleted_at && rights.can('create', c.class)"
+              [mayTemplate]="!c.deleted_at && rights.canWriteOrg(c.organization_id) && rights.can('create', c.class)"
+              [mayDelete]="!c.deleted_at && rights.canWriteOrg(c.organization_id) && !confirmDelete() && rights.can('delete', c.class)"
+              (print)="print()"
+              (remove)="askDelete()"
+            />
           }
-          @if (!c.deleted_at && rights.canWriteOrg(c.organization_id)) {
-            @if (rights.can('create', c.class)) {
-              <a routerLink="/templates/new" [queryParams]="{ from: c.id }">Save as template</a>
-            }
-            @if (!confirmDelete() && rights.can('delete', c.class)) {
-              <button type="button" id="delete-ci" class="danger" (click)="askDelete()">Delete</button>
-            }
-            @if (rights.can('update', c.class)) {
-              <a class="c-btn c-btn--primary" [routerLink]="['/cis', c.id, 'edit']">Edit</a>
-            }
+          @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && rights.can('update', c.class)) {
+            <a class="c-btn c-btn--primary" [routerLink]="['/cis', c.id, 'edit']">Edit</a>
           }
           @if (c.deleted_at && !confirmRestore() && mayRestore(c)) {
             <button type="button" id="restore-ci" (click)="askRestore()">Restore</button>
           }
         </ng-container>
+        <!-- A chunk of its own: the pills read the vulnerabilities and the contacts. -->
+        @defer (on immediate) {
+          <app-ci-pills [ciId]="c.id" [deleted]="!!c.deleted_at" [reload]="reloads()" (exposures)="exposures.set($event)" />
+        }
       </header>
       @if (restored(); as r) {
         <div class="message" role="status" id="restore-result">
@@ -172,8 +187,16 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           </dialog>
         }
       }
-      <nav appSectionNav [root]="main"></nav>
+      <nav appTabs label="Views of this item" [tabs]="tabs()" [current]="shownTab()"></nav>
+      @if (shownTab() !== 'all') {
+        <!-- Ctrl+P prints the tab shown; "Print" of More prints every section. -->
+        <p class="c-print-only" id="print-tab-note">This is the tab {{ tabLabel(shownTab()) }}. To print the whole item, use More &gt; Print.</p>
+      }
+      @if (shownTab() === 'all') {
+        <nav appSectionNav [root]="main"></nav>
+      }
       <div appDetailLayout>
+        @if (shownTab() === 'overview' || shownTab() === 'all') {
         <aside class="c-detail__side" aria-label="Key facts">
           <dl appFacts [stack]="true">
             @if (c.organization_id) {
@@ -240,14 +263,16 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             }
           </dl>
         </aside>
+        }
         <div class="c-detail__main" #main>
+          @if (holds('attributes')) {
           <section appSection id="attributes">
             <h2>Attributes</h2>
             @if (attributes().length === 0) {
               <p class="muted">No attributes are recorded.</p>
             } @else {
               <dl class="facts">
-                @for (a of attributes(); track a.key) {
+                @for (a of shownAttributes(); track a.key) {
                   <dt>{{ a.label }}</dt>
                   <dd>
                     @switch (a.kind) {
@@ -271,6 +296,11 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                   </dd>
                 }
               </dl>
+              @if (attributes().length > shownAttributes().length) {
+                <button type="button" class="link" id="more-attributes" (click)="allAttributes.set(true)">
+                  Show {{ attributes().length - shownAttributes().length }} more attributes
+                </button>
+              }
             }
             @if (origin(); as o) {
               <!-- A chunk of its own, read when the user asks where a value comes from. -->
@@ -279,6 +309,8 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
               }
             }
           </section>
+          }
+          @if (holds('ci-identifiers')) {
           <section appSection id="ci-identifiers">
             <h2>Identifiers</h2>
             @if (!c.identifiers?.length) {
@@ -305,6 +337,8 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
               </table>
             }
           </section>
+          }
+          @if (holds('relationships')) {
           <section appSection id="relationships">
             <h2>Relationships</h2>
             @switch (relationships().state) {
@@ -387,23 +421,24 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
               }
             }
           </section>
+          }
 
           <!-- Chunks of their own: only the pages of racks, subnets and groups need them. -->
-          @if (isUnder(c.class, 'rack')) {
+          @if (holds('units') && isUnder(c.class, 'rack')) {
             <section appSection id="units">
               @defer (on immediate) {
                 <app-rack-units [name]="c.name" [height]="rackHeight(c)" [rels]="currentRels()" />
               }
             </section>
           }
-          @if (isUnder(c.class, 'subnet')) {
+          @if (holds('addresses') && isUnder(c.class, 'subnet')) {
             <section appSection id="addresses">
               @defer (on immediate) {
                 <app-subnet-addresses [ciId]="c.id" [rels]="currentRels()" />
               }
             </section>
           }
-          @if (isUnder(c.class, 'ci_group')) {
+          @if (holds('members') && isUnder(c.class, 'ci_group')) {
             <section appSection id="members">
               @defer (on immediate) {
                 <app-group-members [name]="c.name" [rels]="currentRels()" [labels]="labelMap()" />
@@ -411,6 +446,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             </section>
           }
 
+          @if (holds('contacts')) {
           <section appSection id="contacts">
             <!-- A chunk of its own, like the panels below. -->
             @defer (on immediate) {
@@ -421,8 +457,16 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
               />
             }
           </section>
+          }
 
-          @if (!c.deleted_at) {
+          @if (shownTab() === 'overview') {
+            <!-- A chunk of its own: the short lists of the Overview, from what the page read already. -->
+            @defer (on immediate) {
+              <app-ci-overview [relationships]="relationships()" [groups]="groups()" [history]="history()" [versions]="versions()" [labels]="labelMap()" />
+            }
+          }
+
+          @if (holds('impact') && !c.deleted_at) {
             <section appSection id="impact">
               <!-- A chunk of its own: the graph is only needed on this page. -->
               @defer (on immediate) {
@@ -431,13 +475,16 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             </section>
           }
 
+          @if (holds('sources')) {
           <section appSection id="sources">
             <!-- A chunk of its own: what the sources say is only needed on this page. -->
             @defer (on immediate) {
               <app-ci-sources [ciId]="c.id" [ci]="c" [canChange]="!c.deleted_at" (changed)="refresh(c.id)" />
             }
           </section>
+          }
 
+          @if (holds('software')) {
           <section appSection id="software">
             <!-- A chunk of its own: the software lists are only needed on this page. -->
             @defer (on immediate) {
@@ -447,29 +494,36 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
               />
             }
           </section>
+          }
 
+          @if (holds('ci-vulnerabilities')) {
           <section appSection id="ci-vulnerabilities">
             <!-- A chunk of its own, like the software lists. -->
             @defer (on immediate) {
               <app-ci-vulnerabilities [ciId]="c.id" />
             }
           </section>
+          }
 
+          @if (holds('ci-fixes')) {
           <section appSection id="ci-fixes">
             <!-- A chunk of its own, like the vulnerabilities. -->
             @defer (on immediate) {
               <app-ci-fixes [ciId]="c.id" />
             }
           </section>
+          }
 
+          @if (holds('quality')) {
           <section appSection id="quality">
             <!-- A chunk of its own: shown only when the item breaks a data quality rule. -->
             @defer (on immediate) {
               <app-ci-quality [ciId]="c.id" />
             }
           </section>
+          }
 
-          @if (isUnder(c.class, 'application')) {
+          @if (holds('ci-components') && isUnder(c.class, 'application')) {
             <section appSection id="ci-components">
               <!-- A chunk of its own: only the page of an application needs it. -->
               @defer (on immediate) {
@@ -478,7 +532,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             </section>
           }
 
-          @if (hasApis(c.class)) {
+          @if (holds('apis') && hasApis(c.class)) {
             <section appSection id="apis">
               <!-- A chunk of its own: only the pages of applications, components and APIs need it. -->
               @defer (on immediate) {
@@ -498,7 +552,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             </section>
           }
 
-          @if (hasRecordLinks(c.class)) {
+          @if (holds('linked-records') && hasRecordLinks(c.class)) {
             <section appSection id="linked-records">
               <!-- A chunk of its own: only the pages of applications, components, instances and workloads need it. -->
               @defer (on immediate) {
@@ -507,60 +561,14 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             </section>
           }
 
+          @if (holds('history')) {
           <section appSection id="history">
-            <h2>History</h2>
-            @switch (history().state) {
-              @case ('loading') {
-                <p class="message" role="status">Loading…</p>
-              }
-              @case ('error') {
-                <p class="message error" role="alert">{{ sectionError(history()) }}</p>
-              }
-              @default {
-                @if (versions().length === 0) {
-                  <p class="muted">No history is recorded.</p>
-                } @else {
-                  <table>
-                    <caption class="visually-hidden">
-                      History of this item, newest first
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">When</th>
-                        <th scope="col">What changed</th>
-                        <th scope="col">By</th>
-                        <th scope="col">Reason</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (v of versions(); track v.key) {
-                        <tr>
-                          <td>
-                            {{ v.at | date: 'yyyy-MM-dd HH:mm:ss' }}
-                            <div>
-                              <a [routerLink]="['/cis', c.id, 'at']" [queryParams]="{ at: v.at }" [attr.aria-label]="'See the item at this date: ' + (v.at | date: 'yyyy-MM-dd HH:mm:ss')">See the item at this date</a>
-                            </div>
-                          </td>
-                          <td>
-                            @for (line of v.lines; track $index) {
-                              <div [class.change-head]="$first">{{ line }}</div>
-                            }
-                          </td>
-                          <td>{{ v.change_set.actor }}</td>
-                          <td>
-                            {{ v.change_set.reason ?? '—' }}
-                            @if (v.change_set.ticket_ref) {
-                              <span class="muted"> ({{ v.change_set.ticket_ref }})</span>
-                            }
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                }
-              }
+            <!-- A chunk of its own, like the panels above: the Activity tab and "All sections" show it. -->
+            @defer (on immediate) {
+              <app-ci-history [ciId]="c.id" [history]="history()" [versions]="versions()" />
             }
           </section>
+          }
         </div>
       </div>
     } @else {
@@ -573,12 +581,45 @@ export class CiDetail {
   readonly id = input.required<string>();
   /** The `view` query parameter: `impact` or `dependencies` opens that view (see CiImpact). */
   readonly view = input<string | undefined>(undefined);
+  /** The `tab` query parameter: the tab shown (see ci-tabs.ts). */
+  readonly tab = input<string | undefined>(undefined);
 
   private readonly api = inject(ApiService);
   private readonly title = inject(Title);
   private readonly router = inject(Router);
   private readonly writer = inject(Author);
+  private readonly auth = inject(Auth);
+  private readonly appRef = inject(ApplicationRef);
   protected readonly rights = inject(Rights);
+  /** The fragment of the address: an old link to a section (`#contacts`) opens its tab and scrolls to it. */
+  private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
+
+  /** The tab shown: from the address, else Overview ("All sections" with sign-in off). */
+  protected readonly shownTab = computed<ItemTab>(() => tabToShow({ tab: this.tab(), fragment: this.fragment(), view: this.view() }, this.auth.mode() === 'open'));
+  /** True once the item is read; a change of the item read again does not scroll to the fragment again. */
+  private readonly loaded = computed(() => this.ci() !== null);
+  /** The open exposures of the item, once the pills read them: the count of the Security tab. */
+  protected readonly exposures = signal(0);
+  /** Goes up after each change of the item, so the pills are read again. */
+  protected readonly reloads = signal(0);
+  /** The Overview shows the first attributes until the person asks for the others. */
+  protected readonly allAttributes = signal(false);
+  protected readonly shownAttributes = computed(() =>
+    this.shownTab() === 'overview' && !this.allAttributes() ? this.attributes().slice(0, OVERVIEW_ATTRIBUTES) : this.attributes(),
+  );
+  protected readonly tabs = computed(() => {
+    const c = this.ci();
+    return itemTabs(
+      {
+        relations: this.currentRels().length,
+        exposures: this.exposures(),
+        holdsSoftware: !c || !NO_SOFTWARE_CLASSES.some((k) => this.isUnder(c.class, k)),
+        writer: !!c && !c.deleted_at && this.rights.can('update', c.class) && this.rights.canWriteOrg(c.organization_id),
+        hasSources: !!c?.identifiers?.length,
+      },
+      this.shownTab(),
+    );
+  });
 
   protected readonly ci = signal<Ci | null>(null);
   protected readonly failure = signal<string | null>(null);
@@ -592,6 +633,7 @@ export class CiDetail {
   /** The attributes of the class of the item, once read: labels and types of the attribute list. */
   private attrDefs: AttributeDefinition[] = [];
   protected readonly words = words;
+  protected readonly tabLabel = tabLabel;
   protected readonly eolText = eolText;
   protected readonly modelText = modelText;
   protected readonly labelMap = signal(new Map<string, string>());
@@ -633,6 +675,21 @@ export class CiDetail {
       const id = this.id();
       untracked(() => void this.load(id));
     });
+    // A link to a section (`#contacts`, a pill): once the item and the tab are complete (the sections above have
+    // their data, so the place does not move), the section comes into view.
+    effect(() => {
+      const fragment = this.fragment();
+      const shown = this.loaded();
+      this.shownTab();
+      if (fragment && shown) {
+        untracked(() => void this.scrollTo(fragment));
+      }
+    });
+  }
+
+  /** Does the tab shown draw this section? */
+  protected holds(section: string): boolean {
+    return tabHolds(this.shownTab(), section);
   }
 
   protected isUnder(code: string, ancestor: string): boolean {
@@ -663,9 +720,25 @@ export class CiDetail {
     return section.state === 'error' ? section.message : '';
   }
 
-  /** Print the page as it is shown (the browser can also save it as a PDF file). */
-  protected print(): void {
+  /**
+   * Print the whole item: the tab "All sections" (the browser can also save it as a PDF file). From another tab, the
+   * page goes to "All sections" first, so the back button comes back to the tab.
+   */
+  protected async print(): Promise<void> {
+    if (this.shownTab() !== 'all') {
+      await this.router.navigate([], { queryParams: { tab: 'all' }, queryParamsHandling: 'merge' });
+    }
+    // Every section, with its data: the chunks of the sections and their API calls are done.
+    await whenSettled(this.appRef);
     window.print();
+  }
+
+  /** Brings the section `id` into view once the page is complete, if the address still asks for it. */
+  private async scrollTo(id: string): Promise<void> {
+    await whenSettled(this.appRef);
+    if (this.fragment() === id) {
+      document.getElementById(id)?.scrollIntoView();
+    }
   }
 
   protected askDelete(): void {
@@ -676,7 +749,8 @@ export class CiDetail {
   protected cancelDelete(): void {
     this.confirmDelete.set(false);
     this.deleteError.set(null);
-    focusSoon('delete-ci');
+    // Delete is in the "More" menu, closed now: the focus goes back to its button.
+    focusWhenDrawn(() => document.querySelector<HTMLElement>('#ci-more .c-menu__trigger'));
   }
 
   /** Restoring needs the right to delete items of the class, and write access to its organization (ADR 0027). */
@@ -806,6 +880,7 @@ export class CiDetail {
   /** Load the relationships and the history again, after a change. */
   protected refresh(id: string): void {
     const ticket = this.latest;
+    this.reloads.update((n) => n + 1);
     this.loadSections(id, ticket);
     // A relationship added or removed may change the location of the item.
     this.api.getCi(id).then(
@@ -834,6 +909,8 @@ export class CiDetail {
     this.unlinking.set(null);
     this.unlinkError.set(null);
     this.origin.set(null);
+    this.allAttributes.set(false);
+    this.exposures.set(0);
     this.changingRel.set(null);
     this.relationships.set({ state: 'loading' });
     this.history.set({ state: 'loading' });

@@ -79,6 +79,10 @@ choose the best of these, in this order:
   (`pytestmark = pytest.mark.xdist_group("<file>")`): with `--dist
   loadgroup`, tests with no group go to any worker, each with its own copy of
   the fixture.
+- **Each end-to-end test runs in the group of its file.** tests/conftest.py
+  gives every test of a `tests/test_e2e_*.py` file with no group of its own
+  the group `<file name>` (for example `test_e2e_recon_apply`), and
+  tests/test_xdist_groups.py checks it. A file may still set its own group.
 
 ## 6. Flaky tests
 

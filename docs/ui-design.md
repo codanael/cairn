@@ -170,8 +170,17 @@ Do not change its words here. To change a rule for Cairn, add it to
   them, do not copy their markup. Their choices are in the address
   (`?query=`, the format of `/search?query=`); the list then runs on the
   filter engine.
-- The item page shows all its sections, with a section navigation that
-  links to them. No tabs that hide sections.
+- The item page opens on a summary. Tabs give the depth. The tab "All
+  sections" shows everything on one page (owner's answer to question 1 of
+  the UX plan). The tabs are Overview, Relations, Security, Sources,
+  Activity and All sections (`ci-tabs.ts` says which tab holds which
+  section). A tab is an address (`?tab=security`, `nav[appTabs]` of
+  `ui/tabs.ts`), so links and the back button work, and an old link to a
+  section (`#contacts`) opens the tab that holds it. A tab shows a count
+  only when it calls for action or helps to decide, never 0. Print and
+  open mode (sign-in off) use "All sections". The header has one primary
+  action (Edit) and the others in "More" (`ui/menu.ts`), Delete last; the
+  action pills under it show only what needs action.
 - A chart is plain SVG in `div[appChart]` (`ui/chart.ts`): bars and lines
   in the data tokens (`--data-1`, a second series `--data-2` and dashed),
   grid lines in `--data-grid`, words in `c-chart__label` and
@@ -184,7 +193,8 @@ Do not change its words here. To change a rule for Cairn, add it to
   to go back to today.
 - A detail page has: the page header (name alone in the `h1`, a meta line,
   the actions, the primary one last), the section navigation
-  (`ui/section-nav.ts`), then the two columns of `ui/detail-layout.ts`:
+  (`ui/section-nav.ts`; on the item page, in the tab "All sections"), then
+  the two columns of `ui/detail-layout.ts`:
   the side column with the key facts first in the page, the main column
   with one `section[appSection]` (`ui/section.ts`) per `h2`. The item page
   (`ci-detail.ts`) is the example. A printed page has the line of

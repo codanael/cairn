@@ -179,7 +179,7 @@ def test_e2e_an_administrator_edits_a_rule_with_the_condition_builder_runs_it_an
     assert logged == ("ada", 200, {"code": RULE}), logged
 
     # The item page shows the rule its item breaks, with a link back to the rule.
-    page.goto(f"/ui/cis/{found[0][1]}")
+    page.goto(f"/ui/cis/{found[0][1]}?tab=all")  # changed for UX plan U11: the tab "All sections"
     section = page.get_by_role("region", name="Data quality")
     expect(section.get_by_role("link", name=RULE_NAME)).to_be_visible()
     section.get_by_role("link", name=RULE_NAME).click()

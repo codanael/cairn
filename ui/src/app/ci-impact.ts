@@ -51,10 +51,10 @@ type Loaded = { state: 'loading' } | { state: 'error'; message: string } | { sta
   template: `
     <h2>Impact and dependencies</h2>
     <nav class="views" aria-label="Impact and dependencies">
-      <a [routerLink]="[]" [queryParams]="{ view: 'impact' }" [attr.aria-current]="view() === 'impact' ? 'true' : null">Impact</a>
-      <a [routerLink]="[]" [queryParams]="{ view: 'dependencies' }" [attr.aria-current]="view() === 'dependencies' ? 'true' : null">Depends on</a>
+      <a [routerLink]="[]" [queryParams]="{ view: 'impact' }" queryParamsHandling="merge" [attr.aria-current]="view() === 'impact' ? 'true' : null">Impact</a>
+      <a [routerLink]="[]" [queryParams]="{ view: 'dependencies' }" queryParamsHandling="merge" [attr.aria-current]="view() === 'dependencies' ? 'true' : null">Depends on</a>
       @if (view()) {
-        <a [routerLink]="[]" [queryParams]="{ view: null }">Hide</a>
+        <a [routerLink]="[]" [queryParams]="{ view: null }" queryParamsHandling="merge">Hide</a>
       }
     </nav>
     @if (view(); as v) {

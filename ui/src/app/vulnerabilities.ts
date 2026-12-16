@@ -546,7 +546,7 @@ export class Vulnerabilities {
                     <tbody>
                       @for (s of d.services; track s.id) {
                         <tr>
-                          <th scope="row"><a [routerLink]="['/cis', s.id]">{{ s.name }}</a></th>
+                          <th scope="row"><a [routerLink]="['/cis', s.id]" [queryParams]="{ tab: 'security' }">{{ s.name }}</a></th>
                           <td><span [appCrit]="s.criticality"></span></td>
                           <td>{{ s.organization_name ?? '—' }}</td>
                           <td class="is-num">{{ s.depth === 0 ? 'Exposed itself' : s.depth }}</td>
@@ -621,7 +621,7 @@ export class Vulnerabilities {
                           }
                         </td>
                       }
-                      <th scope="row"><a [routerLink]="['/cis', e.ci.id]">{{ e.ci.name }}</a></th>
+                      <th scope="row"><a [routerLink]="['/cis', e.ci.id]" [queryParams]="{ tab: 'security' }">{{ e.ci.name }}</a></th>
                       <td>{{ e.ci.class_label }}</td>
                       <td class="c-cve__wrap">{{ e.ci.organization_name ?? '—' }}</td>
                       <td class="c-cve__wrap">{{ contact(e) }}</td>

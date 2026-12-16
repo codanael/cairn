@@ -325,6 +325,15 @@ describe('Page of a vulnerability', () => {
     expect(reference?.getAttribute('target')).toBe('_blank');
   });
 
+  it('opens an exposed item and a service at risk on their Security tab (UX plan 5.3)', async () => {
+    const { el } = await open('/vulnerabilities/CVE-2021-44228', new FakeVulnerabilities());
+    const hrefs = Array.from(el.querySelectorAll('#exposed-items a[href^="/cis/"], #services-at-risk a[href^="/cis/"]')).map((a) => a.getAttribute('href'));
+    expect(hrefs.length).toBeGreaterThanOrEqual(2);
+    for (const href of hrefs) {
+      expect(href).toMatch(/^\/cis\/[^?]+\?tab=security$/);
+    }
+  });
+
   it('loads more exposed items, and keeps the organization filter', async () => {
     const fake = new FakeVulnerabilities();
     const { harness, el } = await open('/vulnerabilities/CVE-2021-44228?organization=o-1', fake);

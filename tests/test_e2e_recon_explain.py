@@ -106,7 +106,7 @@ def test_e2e_a_field_shows_its_source_and_the_claims_that_lost(
     page: Page, base_url: str, demo_database: str, vm: str
 ) -> None:
     sign_in_as(page, base_url, "ada")
-    page.goto(f"/ui/cis/{vm}")
+    page.goto(f"/ui/cis/{vm}?tab=all")  # changed for UX plan U11: the page of before is the tab "All sections"
     expect(page.get_by_role("heading", level=1, name=VM)).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="Sources")).to_be_visible()
     fields = page.locator("#field-sources")
@@ -136,7 +136,7 @@ def test_e2e_unlock_gives_the_field_the_value_of_the_source(
     page: Page, base_url: str, demo_database: str, vm: str
 ) -> None:
     sign_in_as(page, base_url, "ada")
-    page.goto(f"/ui/cis/{vm}")
+    page.goto(f"/ui/cis/{vm}?tab=all")  # changed for UX plan U11: the page of before is the tab "All sections"
     label = _cpu_label(demo_database)
     page.locator("#src-attr-cpu_count").get_by_role("button", name=f"Unlock {label}").click()
     form = page.get_by_role("form", name=f"Unlock {label}?")
@@ -156,7 +156,7 @@ def test_e2e_unlock_gives_the_field_the_value_of_the_source(
 def test_e2e_a_reader_sees_no_unlock_and_no_raw_record(page: Page, base_url: str, vm: str) -> None:
     sign_in_as(page, base_url, "rita")
     expect(page.get_by_role("banner")).to_contain_text("Rita Reader")
-    page.goto(f"/ui/cis/{vm}")
+    page.goto(f"/ui/cis/{vm}?tab=all")  # changed for UX plan U11: the page of before is the tab "All sections"
     expect(page.get_by_role("heading", level=2, name="Sources")).to_be_visible()
     name = page.locator("#src-name")
     expect(name).to_contain_text("Set by hand by olga")

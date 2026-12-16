@@ -72,7 +72,9 @@ def _vm_on_a_server(url: str) -> str:
 def test_e2e_copy_an_item_with_its_links_then_edit_the_copy(page: Page, demo_database: str) -> None:
     vm = _vm_on_a_server(demo_database)
     page.goto(f"/ui/cis/{vm}")
-    page.get_by_role("link", name="Copy", exact=True).click()
+    # Changed for UX plan U11: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Copy", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="Copy e2e-copy-vm")).to_be_visible()
     expect(page.get_by_label("Name", exact=True)).to_have_value("e2e-copy-vm (copy)")
     expect(page.get_by_label("Reason")).to_have_value("Copy of e2e-copy-vm")
