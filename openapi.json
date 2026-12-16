@@ -45344,7 +45344,7 @@
             }
           },
           {
-            "description": "Only an EPSS score of at most this",
+            "description": "Only an EPSS score of at most this (422 below `epss_min`)",
             "in": "query",
             "name": "epss_max",
             "required": false,
@@ -45359,12 +45359,12 @@
                   "type": "null"
                 }
               ],
-              "description": "Only an EPSS score of at most this",
+              "description": "Only an EPSS score of at most this (422 below `epss_min`)",
               "title": "Epss Max"
             }
           },
           {
-            "description": "Only those this feed names (its code)",
+            "description": "Only those this feed names (its code): it says they affect a package",
             "in": "query",
             "name": "feed",
             "required": false,
@@ -45379,7 +45379,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Only those this feed names (its code)",
+              "description": "Only those this feed names (its code): it says they affect a package",
               "title": "Feed"
             }
           },

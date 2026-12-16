@@ -8,9 +8,10 @@
 `service` (reaches a business service of at least this criticality),
 `undecided` (exposures with no decision in force), `opened_since` (exposures
 found on or after this UTC day), `epss_min` and `epss_max` (the EPSS score
-in this range) and `feed` (named by this feed). The counts `total` and
-`items_exposed` SHALL follow every filter. A value out of range SHALL answer
-422.
+in this range) and `feed` (named by this feed: a statement of the feed that
+the vulnerability affects a package, not one that it does not). The counts
+`total` and `items_exposed` SHALL follow every filter. A value out of range,
+or `epss_min` above `epss_max`, SHALL answer 422.
 
 #### Scenario: AC1 the quick filters
 

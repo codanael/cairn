@@ -170,3 +170,27 @@ def test_the_print_rule_pattern_finds_what_it_guards() -> None:
     assert READS_PRINT_AT_ONCE.search('assert page.evaluate("() => window.printed") == 1')
     assert READS_PRINT_AT_ONCE.search('assert page.evaluate("() => window.__printed") == 1')
     assert not READS_PRINT_AT_ONCE.search('page.wait_for_function("() => window.printed === 1")')
+
+
+# Review of U14: an e2e helper waited for "the heading is no longer Home", then read the page once. The heading of the
+# page before, or of a page still without its data, passes that wait, and the read raced the page (the order of the
+# CVE page). Wait for the heading of the page itself, and for a part that shows its data.
+WAITS_FOR_A_HEADING_TO_GO = re.compile(r"(?:h1|heading)[^\n]*\.not_to_have_text\(")
+
+
+def test_e2e_tests_wait_for_the_page_itself() -> None:
+    found = [
+        f"{path.relative_to(ROOT)}:{path.read_text()[: m.start()].count(chr(10)) + 1}: wait for the heading of the page"
+        ' itself (`expect(page.get_by_role("heading", level=1, name=...)).to_be_visible()`) and for a part that'
+        " shows its data, not for a heading that is no longer another one"
+        for path in _test_files()
+        for m in WAITS_FOR_A_HEADING_TO_GO.finditer(path.read_text())
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_the_page_wait_rule_pattern_finds_what_it_guards() -> None:
+    assert WAITS_FOR_A_HEADING_TO_GO.search('expect(page.locator("main header h1")).not_to_have_text("Home")')
+    assert WAITS_FOR_A_HEADING_TO_GO.search('expect(page.get_by_role("heading", level=1)).not_to_have_text("Home")')
+    assert not WAITS_FOR_A_HEADING_TO_GO.search('expect(page.get_by_role("heading", name="Feeds")).to_be_visible()')
+    assert not WAITS_FOR_A_HEADING_TO_GO.search('expect(page.locator("#count")).not_to_have_text("0")')

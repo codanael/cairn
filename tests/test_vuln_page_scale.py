@@ -10,9 +10,11 @@ most items. Set CAIRN_VULN_PAGE_EXPLAIN to a file name to keep the times and the
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
+import json
 import os
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -132,8 +134,43 @@ def test_the_ranked_list_and_the_cve_page_answer_within_the_limits(postgres: Pos
                     scoped=True)  # fmt: skip
     assert isinstance(exposed, dict) and exposed["total"] >= 1
 
+    # Review of U14: the filters of the triage list lowered the estimate of the open exposures, and the plan of the
+    # default list joined the 200,000 exposures to their items by one index scan each (0.28 s -> 0.45 s).
+    for label, as_scoped in (("owner", False), ("scoped", True)):
+        joins = _item_joins_of_the_open_exposures(url, every, org[0] if as_scoped else None)
+        assert joins and "Nested Loop" not in joins, (label, joins)
+
     if explain:
         lines = [f"{k}: {v:.3f} s" for k, v in times.items()]
         Path(explain).write_text("\n".join(lines) + "\n\n" + "\n\n".join(notes), encoding="utf-8")
     for step, limit in LIMITS.items():
         assert times[step] < limit, (step, times)
+
+
+def _item_joins_of_the_open_exposures(url: str, sql: bytes, org: object) -> list[str]:
+    """The joins of the step `open_exposure` of vuln.vulnerabilities_json (its estimated plan, by auto_explain) that
+    read the items (cmdb.ci) below them."""
+    notes: list[str] = []
+    with psycopg.connect(url) as conn:
+        conn.add_notice_handler(lambda d: notes.append(d.message_primary or ""))
+        conn.execute(b"load 'auto_explain'")
+        for setting in (b"log_min_duration = 0", b"log_nested_statements = on", b"log_format = json",
+                        b"log_level = notice"):  # fmt: skip
+            conn.execute(b"set auto_explain." + setting)
+        if org is not None:
+            conn.execute(b"select set_config('cairn.read_orgs', %s, true)", ("{" + str(org) + "}",))
+            conn.execute(b"set local role cairn_scoped")
+        conn.execute(sql)
+    plans = [json.loads(n[n.index("{") :]) for n in notes if "open_exposure as materialized" in n]
+    assert len(plans) == 1, notes
+
+    def nodes(node: dict[str, Any]) -> list[dict[str, Any]]:
+        return [node, *(n for child in node.get("Plans", []) for n in nodes(child))]
+
+    def reads_items(node: dict[str, Any]) -> bool:
+        return any(n.get("Relation Name") == "ci" for n in nodes(node))
+
+    steps = [n for n in nodes(plans[0]["Plan"]) if n.get("Subplan Name") == "CTE open_exposure"]
+    assert len(steps) == 1, plans
+    joins = [n for n in nodes(steps[0]) if n["Node Type"] in ("Hash Join", "Merge Join", "Nested Loop")]
+    return [str(n["Node Type"]) for n in joins if reads_items(n)]

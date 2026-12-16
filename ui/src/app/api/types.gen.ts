@@ -26209,13 +26209,13 @@ export type ListVulnerabilitiesData = {
         /**
          * Epss Max
          *
-         * Only an EPSS score of at most this
+         * Only an EPSS score of at most this (422 below `epss_min`)
          */
         epss_max?: number | null;
         /**
          * Feed
          *
-         * Only those this feed names (its code)
+         * Only those this feed names (its code): it says they affect a package
          */
         feed?: string | null;
         /**

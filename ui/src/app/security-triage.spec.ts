@@ -250,6 +250,16 @@ describe('Vulnerabilities page as a triage list', () => {
     expect(page.el.querySelector('#vuln-clear')?.getAttribute('href')).toBe('/vulnerabilities');
   });
 
+  it('clears the filters and goes back to the first page', async () => {
+    const page = await open('/vulnerabilities?severity=high&kev=yes&offset=50', ['rssi']);
+    expect(page.vulns.queries.at(-1)).toEqual(expect.objectContaining({ severity: 'high', offset: 50 }));
+    expect(page.el.querySelector('#vuln-clear')?.getAttribute('href')).toBe('/vulnerabilities');
+    page.el.querySelector<HTMLAnchorElement>('#vuln-clear')?.click();
+    await settled(page.harness.fixture);
+    expect(TestBed.inject(Router).url).toBe('/vulnerabilities');
+    expect(page.vulns.queries.at(-1)).toEqual(expect.objectContaining({ severity: undefined, offset: 0 }));
+  });
+
   it('opens on "My items" for an editor and on every item for Security; the choice is in the address', async () => {
     let page = await open('/vulnerabilities', ['product-owner']);
     expect(page.vulns.queries.at(-1)).toEqual(expect.objectContaining({ mine: true }));

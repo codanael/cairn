@@ -439,8 +439,9 @@ export class Vulnerabilities {
   }
 
   /** Every filter off; the items of the list stay. */
+  /** "Clear the filters": every filter, and the page, back to the first one. */
   protected cleared(): Record<string, null> {
-    return Object.fromEntries(FILTER_KEYS.map((k) => [k, null]));
+    return { ...Object.fromEntries(FILTER_KEYS.map((k) => [k, null])), offset: null };
   }
 
   protected onSearch(value: string): void {

@@ -39,7 +39,6 @@ export function purlWithVersion(purl: string, version: string): string {
   return `${base}@${encodeURIComponent(version)}${rest}`;
 }
 
-/** The message when the installs cannot be loaded. */
 /**
  * The worked example in the field "Below version" (UX plan step U14): "For example 2.17.0: the items with log4j-core
  * before 2.17.0". The name is the last part of the package URL.
@@ -49,6 +48,7 @@ export function belowPlaceholder(purl: string): string {
   return `For example 2.17.0: the items with ${name} before 2.17.0`;
 }
 
+/** The message when the installs cannot be loaded. */
 export function installsErrorText(status: number | null, below: string): string {
   if (status === 422 && below) {
     return `"${below}" cannot be read as a version of this package. Write a version such as 2.15.0.`;

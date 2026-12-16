@@ -7,7 +7,8 @@
 - `mine`: only the caller's items (owner, business owner, technical owner or support team, through a team too), as
   "My items" of Home; read as the caller, so an item of another unit never comes in, even through a shared team. A
   caller with no person, and sign-in off, get an empty list, not an error.
-- `epss_min`, `epss_max`: the EPSS score in this range; `feed`: only those this feed names.
+- `epss_min`, `epss_max`: the EPSS score in this range (422 when `epss_min` is above `epss_max`); `feed`: only those
+  this feed names, by a statement that they affect a package (not one that they do not).
 - Each filter changes the counts (`total`, `items_exposed`) too; bad values answer 422.
 
 The estate of tests/test_tenancy_rls.py: Alma (unit A, Alpha Retail, in Alpha Team), Zelda (unit B, Zeta Health, in
@@ -134,6 +135,15 @@ def estate(postgres: Postgres) -> Iterator[Setup]:
         from vuln.vulnerability v where v.code = 'CVE-2099-1003'
         """,
     )
+    # A statement that the known exploited one does not affect a package: osv-pypi does not name it then.
+    _sql(
+        url,
+        """
+        insert into vuln.affected (vuln_id, feed, doc_key, entry_no, ecosystem, name, scheme, status)
+        select v.id, 'osv-pypi', 'PYSEC-test-1001', 1, 'pypi', 'example-lib', 'pep440', 'not_affected'
+        from vuln.vulnerability v where v.code = 'CVE-2099-1001'
+        """,
+    )
     yield Setup(url, e, alpha_srv)
 
 
@@ -184,9 +194,13 @@ def test_more_filters_epss_range_and_feed(estate: Setup) -> None:
         assert codes(ok(await api("GET", "/vulnerabilities?epss_max=0.1"))) == [SERVICE]
         assert set(codes(ok(await api("GET", "/vulnerabilities?epss_min=0&epss_max=1")))) == {KEV, SERVICE}
         assert codes(ok(await api("GET", "/vulnerabilities?feed=osv-maven&decision=all"))) == [DECIDED]
-        assert codes(ok(await api("GET", "/vulnerabilities?feed=osv-pypi"))) == []
-        for bad in ("epss_min=2", "epss_max=-1", "feed=No%20Such", "service=urgent", "opened_since=yesterday"):
+        # osv-pypi only says the known exploited one does not affect its package: it does not name it.
+        assert codes(ok(await api("GET", "/vulnerabilities?feed=osv-pypi&decision=all"))) == []
+        for bad in ("epss_min=2", "epss_max=-1", "feed=No%20Such", "service=urgent", "opened_since=yesterday",
+                    "epss_min=0.6&epss_max=0.5"):  # fmt: skip
             assert (await api("GET", f"/vulnerabilities?{bad}")).status == 422, bad
+        # A range of one value is no error.
+        assert codes(ok(await api("GET", "/vulnerabilities?epss_min=0.9&epss_max=0.9"))) == [KEV]
 
     run(Settings(database_url=estate.url), scenario)
 

@@ -144,10 +144,23 @@ def _go(page: Page, address: str) -> None:
 
 
 def _open(page: Page, base_url: str, user: str, address: str = "vulnerabilities") -> None:
+    """Sign in, open the address, and wait for its page with its data (review of U14: a heading that is no longer
+    "Home" can still be the page before, or a page without its data)."""
     sign_in_as(page, base_url, user)
     expect(page.get_by_role("heading", level=1, name="Home")).to_be_visible()
     _go(page, address)
-    expect(page.locator("main header.c-page-header h1")).not_to_have_text("Home")
+    path = address.split("?")[0]
+    if path == "vulnerabilities":
+        expect(page.get_by_role("heading", level=1, name="Vulnerabilities", exact=True)).to_be_visible()
+        expect(page.locator(".c-table-toolbar__count")).to_be_visible()
+    else:
+        code = path.removeprefix("vulnerabilities/")
+        assert code != path, address
+        expect(page.get_by_role("heading", level=1, name=code, exact=True)).to_be_visible()
+        expect(page.locator("#vulnerability-why")).to_be_visible()
+        # The exposed items come by a call of their own: every CVE page of this file has one (the fixture exposure).
+        expect(page.locator("#exposed-items").get_by_role("row").filter(has_text=APP)).to_be_visible()
+    expect(page.locator("main .c-loading")).to_have_count(0)
 
 
 def _counts(page: Page) -> tuple[int, int]:
@@ -281,6 +294,8 @@ def test_e2e_a_late_feed_shows_the_banner_on_the_pages(page: Page, base_url: str
 
 def test_e2e_the_cve_page_answers_in_the_order_of_the_question(page: Page, base_url: str, exposure: None) -> None:
     _open(page, base_url, "st-ros", f"vulnerabilities/{CVE}")
+    expect(page.locator("#services-at-risk").get_by_role("row").filter(has_text=SERVICE)).to_be_visible()
+    expect(page.locator("#fixed-versions")).to_be_visible()
     order = page.evaluate(
         "() => [...document.querySelectorAll('#vulnerability-why, #at-risk, #exposed, #fix, #patches,"
         " #feeds-fold, #references-fold')].map(e => e.id)"

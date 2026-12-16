@@ -31,6 +31,7 @@ __all__ = ["router"]
 
 router = APIRouter(tags=["software"])
 
+_UNPROCESSABLE = status.HTTP_422_UNPROCESSABLE_CONTENT  # the parameter `status` of a route hides the module
 _NO_ITEM = "No such item, or one outside the organizations you may read"
 _NO_PACKAGE = "No such package on the items you may read"
 _UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
@@ -846,10 +847,16 @@ async def list_vulnerabilities(
         ),
     ] = False,
     epss_min: Annotated[float | None, Query(ge=0, le=1, description="Only an EPSS score of at least this")] = None,
-    epss_max: Annotated[float | None, Query(ge=0, le=1, description="Only an EPSS score of at most this")] = None,
+    epss_max: Annotated[
+        float | None, Query(ge=0, le=1, description="Only an EPSS score of at most this (422 below `epss_min`)")
+    ] = None,
     feed: Annotated[
         str | None,
-        Query(max_length=50, pattern=r"^[a-z][a-z0-9-]{1,49}$", description="Only those this feed names (its code)"),
+        Query(
+            max_length=50,
+            pattern=r"^[a-z][a-z0-9-]{1,49}$",
+            description="Only those this feed names (its code): it says they affect a package",
+        ),
     ] = None,
     limit: Limit = 50,
     offset: Offset = 0,
@@ -860,6 +867,8 @@ async def list_vulnerabilities(
     exposures decided not affected or false positive are left out unless `decision` asks for them; a vulnerability
     whose every exposure is an accepted risk or a mitigation comes after the others. The filters of the triage list
     (`service`, `undecided`, `opened_since`, `mine`, the EPSS range, `feed`) narrow the list and its counts."""
+    if epss_min is not None and epss_max is not None and epss_min > epss_max:
+        raise HTTPException(_UNPROCESSABLE, "epss_min is above epss_max")
     params = {"organization": organization, "subtree": include_sub_organizations, "severity": severity, "kev": kev,
               "criticality": criticality, "class": class_, "status": status, "q": q, "limit": limit,
               "offset": offset, "decision": decision, "service": service, "undecided": undecided,
