@@ -39,7 +39,7 @@ if not in_project_image():
 
 import psycopg
 from pyVim.connect import Disconnect, SmartConnect
-from pyVim.task import WaitForTask
+from pyVim.task import CreateFilter, DestroyFilter
 from pyVmomi import vim
 
 from cairn import migrate
@@ -52,6 +52,27 @@ from test_recon_match import new_org, ok, process
 ACTOR = {"X-Actor": "ada", "X-Change-Reason": "recon vcenter test"}
 USER = "cairn-reader"  # vcsim takes no `@` in a user name
 PASSWORD = "vc-pw-canary-93d1"  # noqa: S105 (a made-up password)
+
+
+def finish(task: vim.Task) -> None:
+    """Wait for a vcsim task to end, and check that it worked.
+
+    Not pyVim's WaitForTask: while a task is still running, it reads `info.name.info.name`, and with vcsim `info.name`
+    can be a method that pyVmomi does not know (no `info`), so it fails at random (CI, 2026-12-16). This waits as it
+    does, on the property collector (no sleep), without that check.
+    """
+    pc = vim.ServiceInstance("ServiceInstance", task._stub).content.propertyCollector  # type: ignore[attr-defined]
+    watch = CreateFilter(pc, task)
+    try:
+        version = None
+        for _ in range(1000):  # an outer limit only: each call returns when the task changes
+            state = task.info.state
+            if state in (vim.TaskInfo.State.success, vim.TaskInfo.State.error):
+                break
+            version = pc.WaitForUpdates(version).version
+        assert state == vim.TaskInfo.State.success, task.info.error
+    finally:
+        DestroyFilter(watch)
 
 
 # --- vcsim ------------------------------------------------------------------------------------------------------------
@@ -382,9 +403,9 @@ def test_ac_items_identifiers_links_a_moved_vm_a_removed_vm_and_a_vm_made_by_han
             hview = content.viewManager.CreateContainerView(content.rootFolder, [vim.HostSystem], True)
             target = next(h for h in hview.view if h.name.startswith("DC0_C0_H") and h.name != moved_from)
             moved_to = str(target.name)
-            WaitForTask(vms_now["DC0_C0_RP1_VM0"].RelocateVM_Task(vim.vm.RelocateSpec(host=target)))
+            finish(vms_now["DC0_C0_RP1_VM0"].RelocateVM_Task(vim.vm.RelocateSpec(host=target)))
             gone = vms_now["DC0_H0_VM1"]
-            WaitForTask(gone.PowerOffVM_Task())
+            finish(gone.PowerOffVM_Task())
             gone.Destroy_Task()  # vcsim: waiting on this task fails once the VM is gone; wait for the VM instead
             for _ in range(100):
                 if "DC0_H0_VM1" not in {v.name for v in view.view}:
