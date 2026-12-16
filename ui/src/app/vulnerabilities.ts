@@ -1,18 +1,26 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, ElementRef, computed, inject, linkedSignal, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Decision, ExposedItem, FeedDate, FeedRange, FeedStatement, RankedVulnerability, Trend, VulnerabilityDetail, VulnerabilityPage } from './api';
+import { Decision, ExposedItem, Feed, FeedDate, FeedRange, FeedStatement, RankedVulnerability, Trend, VulnerabilityDetail, VulnerabilityPage } from './api';
 import { ApiError, ApiService } from './api.service';
+import { Auth } from './auth';
+import { FeedLine } from './feed-line';
+import { FeedsApi } from './feeds-api';
+import { profilesOf } from './profile';
+import { FILTER_KEYS, ItemsScope, Params, QUICK_FILTERS, QuickFilter, defaultScope, moreCount, moreOf, quickOn, rankedQueryOf, scopeOf } from './vuln-filters';
 import { LESS_EXACT, errorText } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
 import { CvePatches } from './cve-patches';
+import { exportFileName, exposedCsv, fixLines, fixText, ownersCsv } from './cve-export';
+import { saveFile } from './search-api';
 import { DecisionForm, DecisionHistory, decisionText } from './vuln-decisions';
 import { VulnTrend } from './vuln-trend';
 import { DetailLayout } from './ui/detail-layout';
 import { Facts } from './ui/facts';
 import { Loading } from './ui/loading';
+import { Menu, MenuItem } from './ui/menu';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Pagination } from './ui/pagination';
@@ -21,14 +29,16 @@ import { Section } from './ui/section';
 import { Crit, Pill } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
-import { DecisionFilter, ExposureStatus, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi } from './vulnerabilities-api';
-import { debounced } from './ui/later';
+import { DecisionFilter, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi } from './vulnerabilities-api';
+import { debounced, whenDrawn } from './ui/later';
 
 // The CVE pages (ADR 0043): the vulnerabilities of the items the user may read, ranked by business impact, with the
 // open exposures over time, and the page of one vulnerability, with the decisions on it (ADR 0045). Both are loaded
 // on first use, from this one file.
 
 const PAGE_SIZE = 50;
+/** The page size of an export: the most the API gives. */
+const EXPORT_PAGE = 500;
 const LEVELS: readonly Level[] = ['critical', 'high', 'medium', 'low'];
 const SEVERITIES: readonly SeverityLevel[] = ['critical', 'high', 'medium', 'low', 'none'];
 
@@ -126,21 +136,9 @@ export function feedDates(feeds: FeedDate[]): string {
   return feeds.map((f) => `${f.label}: ${f.data_date ? `data of ${f.data_date.slice(0, 10)}` : 'no data yet'}`).join('; ');
 }
 
-function levelOf(value: string | null): Level | undefined {
-  return LEVELS.find((l) => l === value);
-}
 
-function severityOf(value: string | null): SeverityLevel | undefined {
-  return SEVERITIES.find((l) => l === value);
-}
 
-function statusOf(value: string | null): ExposureStatus {
-  return value === 'affected' || value === 'to_check' || value === 'exact' ? value : 'all';
-}
 
-function decisionOf(value: string | null): DecisionFilter {
-  return value === 'dismissed' || value === 'all' ? value : 'open';
-}
 
 /** The decision of an exposed item in words, or "" when none applies. */
 export function exposedDecision(e: ExposedItem): string {
@@ -160,24 +158,31 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
 }
 
 /**
- * The Vulnerabilities page (`/vulnerabilities`): the vulnerabilities of the items the user may read, most urgent
- * first: known exploited, then the business criticality they reach, then EPSS, CVSS and the number of items. Each row
- * says why. An overseer chooses an organization.
+ * The Vulnerabilities page (`/vulnerabilities`), a triage list (UX plan step U14): the vulnerabilities of the items the
+ * user may read (an editor: their own items first), most urgent first: known exploited, then the business
+ * criticality they reach, then EPSS, CVSS and the number of items. Each row says why. Four quick filters are plain
+ * toggles; the others are behind "More filters". Every filter is in the address (`vuln-filters.ts`).
  */
 @Component({
   selector: 'app-vulnerabilities',
-  imports: [DatePipe, RouterLink, Loading, Message, PageHeader, Pagination, Section, Table, TableScroll, TableToolbar, VulnTrend],
+  imports: [DatePipe, RouterLink, FeedLine, Loading, Message, PageHeader, Pagination, Section, Table, TableScroll, TableToolbar, VulnTrend],
   host: { class: 'c-page--list' },
   styles: `
     .c-vulns .filters { margin: 0 0 var(--space-2); }
+    .c-vulns__quick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-2); }
+    .c-vulns__more { margin: 0 0 var(--space-3); }
+    .c-vulns__more > summary { cursor: pointer; width: max-content; }
+    .c-vulns__more .filters { margin: var(--space-2) 0 0; }
+    .c-vulns__more input[type='number'] { width: 8ch; }
     .c-vulns__summary { display: block; max-width: 60ch; white-space: normal; font-weight: 400; }
     .c-vulns__note { margin: var(--space-2) 0 0; }
   `,
   template: `
     <header appPageHeader heading="Vulnerabilities">
       <ng-container ngProjectAs="[pageMeta]">
-        <span>On the items you may read. Known exploited first, then by the business criticality they reach, the EPSS score, the CVSS score and the number of items.</span>
+        <span>{{ scope() === 'mine' ? 'On your items' : 'On the items you may read' }}. Known exploited first, then by the business criticality they reach, the EPSS score, the CVSS score and the number of items.</span>
       </ng-container>
+      <app-feed-line prefix="vulns-feeds" />
     </header>
     <div class="c-vulns">
       <div class="filters" role="search" aria-label="Filter the vulnerabilities">
@@ -185,74 +190,113 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
           Search
           <input type="search" #search [value]="q()" (input)="onSearch(search.value)" placeholder="CVE id or words" />
         </label>
-        @if (orgChoices().length > 1 || organization()) {
+        @if (signedIn()) {
           <label>
-            Organization
-            <select #org (change)="go({ organization: org.value || null, sub: null })">
-              <option value="" [selected]="!organization()">All organizations</option>
-              @for (o of filterChoices(); track o.id) {
-                <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
+            Items
+            <select id="vuln-items" #scopeChoice (change)="setScope(scopeChoice.value)">
+              <option value="all" [selected]="scope() === 'all'">All the items you may read</option>
+              <option value="mine" [selected]="scope() === 'mine'">My items</option>
+            </select>
+          </label>
+        }
+      </div>
+      <div class="c-vulns__quick" role="group" aria-label="Quick filters" id="vuln-quick">
+        @for (f of quick; track f.id) {
+          <label class="check" [title]="f.about">
+            <input type="checkbox" [id]="'quick-' + f.id" [checked]="quickOn(f)" (change)="toggle(f, $any($event.target).checked)" />
+            {{ f.label }}
+          </label>
+        }
+      </div>
+      <details class="c-vulns__more" id="vuln-more" [open]="moreOpen()" (toggle)="onMoreToggle($any($event.target).open)">
+        <summary>More filters{{ moreCount() ? ' (' + moreCount() + ')' : '' }}</summary>
+        <div class="filters" role="group" aria-label="More filters">
+          @if (orgChoices().length > 1 || more().organization) {
+            <label>
+              Organization
+              <select #org (change)="go({ organization: org.value || null, sub: null })">
+                <option value="" [selected]="!more().organization">All organizations</option>
+                @for (o of filterChoices(); track o.id) {
+                  <option [value]="o.id" [selected]="o.id === more().organization">{{ o.label }}</option>
+                }
+              </select>
+            </label>
+            @if (more().organization) {
+              <label class="check">
+                <input type="checkbox" #sub [checked]="more().withSubs" (change)="go({ sub: sub.checked ? null : 'no' })" />
+                Include sub-organizations
+              </label>
+            }
+          }
+          <label>
+            Severity
+            <select #sev (change)="go({ severity: sev.value || null })">
+              <option value="" [selected]="!more().severity">Any severity</option>
+              @for (s of severities; track s) {
+                <option [value]="s" [selected]="s === more().severity">{{ word(s) }}</option>
               }
             </select>
           </label>
-          @if (organization()) {
-            <label class="check">
-              <input type="checkbox" #sub [checked]="withSubs()" (change)="go({ sub: sub.checked ? null : 'no' })" />
-              Include sub-organizations
-            </label>
-          }
-        }
-        <label>
-          Severity
-          <select #sev (change)="go({ severity: sev.value || null })">
-            <option value="" [selected]="!severity()">Any severity</option>
-            @for (s of severities; track s) {
-              <option [value]="s" [selected]="s === severity()">{{ word(s) }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          Reaches at least
-          <select #crit (change)="go({ criticality: crit.value || null })">
-            <option value="" [selected]="!criticality()">Any criticality</option>
-            @for (c of levels; track c) {
-              <option [value]="c" [selected]="c === criticality()">{{ word(c) }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          Show
-          <select #st (change)="go({ status: st.value === 'all' ? null : st.value })">
-            <option value="all" [selected]="status() === 'all'">All exposures</option>
-            <option value="affected" [selected]="status() === 'affected'">Affected versions only</option>
-            <option value="to_check" [selected]="status() === 'to_check'">Versions to check only</option>
-            <option value="exact" [selected]="status() === 'exact'">Without less exact matches (CPE)</option>
-          </select>
-        </label>
-        <label>
-          Decisions
-          <select #dc (change)="go({ decision: dc.value === 'open' ? null : dc.value })">
-            <option value="open" [selected]="decision() === 'open'">Without not affected and false positives</option>
-            <option value="dismissed" [selected]="decision() === 'dismissed'">Only not affected and false positives</option>
-            <option value="all" [selected]="decision() === 'all'">All</option>
-          </select>
-        </label>
-        <label class="check">
-          <input type="checkbox" #kev [checked]="kevOnly()" (change)="go({ kev: kev.checked ? 'yes' : null })" />
-          Known exploited only
-        </label>
-      </div>
+          <label>
+            Reaches at least
+            <select #crit (change)="go({ criticality: crit.value || null })">
+              <option value="" [selected]="!more().criticality">Any criticality</option>
+              @for (c of levels; track c) {
+                <option [value]="c" [selected]="c === more().criticality">{{ word(c) }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            EPSS from (%)
+            <input type="number" min="0" max="100" step="1" id="vuln-epss-min" #emin [value]="more().epssMin ?? ''" (change)="go({ epss_min: emin.value || null })" />
+          </label>
+          <label>
+            EPSS to (%)
+            <input type="number" min="0" max="100" step="1" id="vuln-epss-max" #emax [value]="more().epssMax ?? ''" (change)="go({ epss_max: emax.value || null })" />
+          </label>
+          <label>
+            Feed
+            <select id="vuln-feed" #fd (change)="go({ feed: fd.value || null })">
+              <option value="" [selected]="!more().feed">Any feed</option>
+              @for (f of feedChoices(); track f.code) {
+                <option [value]="f.code" [selected]="f.code === more().feed">{{ f.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Show
+            <select #st (change)="go({ status: st.value === 'all' ? null : st.value })">
+              <option value="all" [selected]="more().status === 'all'">All exposures</option>
+              <option value="affected" [selected]="more().status === 'affected'">Affected versions only</option>
+              <option value="to_check" [selected]="more().status === 'to_check'">Versions to check only</option>
+              <option value="exact" [selected]="more().status === 'exact'">Without less exact matches (CPE)</option>
+            </select>
+          </label>
+          <label>
+            Decisions
+            <select #dc (change)="go({ decision: dc.value === 'open' ? null : dc.value })">
+              <option value="open" [selected]="more().decision === 'open'">Without not affected and false positives</option>
+              <option value="dismissed" [selected]="more().decision === 'dismissed'">Only not affected and false positives</option>
+              <option value="all" [selected]="more().decision === 'all'">All</option>
+            </select>
+          </label>
+        </div>
+        <p class="muted">To find the items that have a package (for example log4j-core below 2.17.0), use <a routerLink="/software">Software</a>.</p>
+      </details>
       @if (error(); as message) {
         <p appMessage kind="error" role="alert">{{ message }}</p>
       } @else if (page(); as p) {
         <div appTableToolbar [density]="p.items.length > 0">
           <p class="c-table-toolbar__count" aria-live="polite">
             @if (p.total === 0) {
-              No vulnerability matches on the items you may read.
+              {{ scope() === 'mine' ? 'No vulnerability matches on your items.' : 'No vulnerability matches on the items you may read.' }}
             } @else {
               Showing {{ p.offset + 1 }}–{{ p.offset + p.items.length }} of {{ p.total }}, on {{ p.items_exposed }} item{{ p.items_exposed === 1 ? '' : 's' }}
             }
           </p>
+          @if (anyFilter()) {
+            <a [routerLink]="[]" [queryParams]="cleared()" queryParamsHandling="merge" id="vuln-clear">Clear the filters</a>
+          }
         </div>
         @if (p.items.length > 0) {
           <div appTableScroll label="Ranked vulnerabilities" [top]="p.offset">
@@ -297,7 +341,7 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
     </div>
     <section appSection id="trend">
       <h2>Open exposures over time</h2>
-      <p class="muted">Pairs of item and vulnerability open at the end of each day (UTC), for the organization chosen above. Not affected and false positives are not counted.</p>
+      <p class="muted">Pairs of item and vulnerability open at the end of each day (UTC), for the organization chosen in the filters, on every item you may read. Not affected and false positives are not counted.</p>
       @if (trendError(); as message) {
         <p appMessage kind="error" role="alert">{{ message }}</p>
       } @else if (trend(); as t) {
@@ -310,34 +354,46 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
 })
 export class Vulnerabilities {
   private readonly api = inject(VulnerabilitiesApi);
+  private readonly feedsApi = inject(FeedsApi);
   private readonly cmdb = inject(ApiService);
+  private readonly auth = inject(Auth);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly q = signal('');
-  protected readonly organization = signal('');
-  protected readonly withSubs = signal(true);
-  protected readonly severity = signal<SeverityLevel | ''>('');
-  protected readonly criticality = signal<Level | ''>('');
-  protected readonly status = signal<ExposureStatus>('all');
-  protected readonly kevOnly = signal(false);
-  protected readonly decision = signal<DecisionFilter>('open');
+  private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
+  private readonly profiles = computed(() => profilesOf(this.auth.mode(), this.auth.user()?.roles));
+  /** With sign-in off there is no person, so no "My items". */
+  protected readonly signedIn = computed(() => this.auth.mode() === 'oidc');
+  protected readonly q = computed(() => this.params().get('q') ?? '');
+  protected readonly scope = computed<ItemsScope>(() => (this.signedIn() ? scopeOf(this.params(), this.profiles()) : 'all'));
+  protected readonly more = computed(() => moreOf(this.params()));
+  protected readonly moreCount = computed(() => moreCount(this.more()));
+  /** "More filters" is open when it holds a choice, and stays as the person leaves it. */
+  protected readonly moreOpen = linkedSignal<number, boolean>({
+    source: () => this.moreCount(),
+    computation: (count, previous) => count > 0 || previous?.value === true,
+  });
+  protected readonly anyFilter = computed(() => FILTER_KEYS.some((k) => this.params().get(k) !== null));
+  protected readonly quick = QUICK_FILTERS;
   protected readonly page = signal<VulnerabilityPage | null>(null);
   protected readonly trend = signal<Trend | null>(null);
   protected readonly trendError = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly orgChoices = signal<OrganizationChoice[]>([]);
+  /** The feeds that name packages (not the lists of known exploited CVEs and of EPSS scores), for the filter "Feed". */
+  protected readonly feedChoices = signal<Feed[]>([]);
   /** A filter in the URL is always shown, even when it names an organization that is not in the list. */
   protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
     const choices = this.orgChoices();
-    const current = this.organization();
+    const current = this.more().organization;
     if (!current || choices.some((c) => c.id === current)) return choices;
     return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
   });
   /** The organization filter, carried to the page of a vulnerability. */
-  protected readonly orgParams = computed(() =>
-    this.organization() ? { organization: this.organization(), sub: this.withSubs() ? null : 'no' } : {},
-  );
+  protected readonly orgParams = computed(() => {
+    const m = this.more();
+    return m.organization ? { organization: m.organization, sub: m.withSubs ? null : 'no' } : {};
+  });
   protected readonly levels = LEVELS;
   protected readonly severities = SEVERITIES;
   protected readonly word = levelWord;
@@ -353,20 +409,39 @@ export class Vulnerabilities {
 
   constructor() {
     void organizationChoices(this.cmdb).then((choices) => this.orgChoices.set(choices));
+    this.feedsApi.feeds().then(
+      (list) => this.feedChoices.set(list.filter((f) => f.kind !== 'kev' && f.kind !== 'epss')),
+      () => this.feedChoices.set([]),
+    );
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      this.q.set(params.get('q') ?? '');
-      const filter = filterOf(params);
-      this.organization.set(filter.organization ?? '');
-      this.withSubs.set(filter.subOrganizations ?? true);
-      this.severity.set(severityOf(params.get('severity')) ?? '');
-      this.criticality.set(levelOf(params.get('criticality')) ?? '');
-      this.status.set(statusOf(params.get('status')));
-      this.kevOnly.set(params.get('kev') === 'yes');
-      this.decision.set(decisionOf(params.get('decision')));
       const offset = Number(params.get('offset') ?? 0);
-      void this.load(Number.isInteger(offset) && offset > 0 ? offset : 0);
+      void this.load(params, Number.isInteger(offset) && offset > 0 ? offset : 0);
       void this.loadTrend();
     });
+  }
+
+  protected quickOn(f: QuickFilter): boolean {
+    return quickOn(this.params(), f);
+  }
+
+  protected toggle(f: QuickFilter, on: boolean): void {
+    void this.go({ [f.key]: on ? f.on : null });
+  }
+
+  /** The items of the list; the default of the profile leaves the address bare. */
+  protected setScope(value: string): void {
+    const scope: ItemsScope = value === 'mine' ? 'mine' : 'all';
+    void this.go({ items: scope === defaultScope(this.profiles()) ? null : scope });
+  }
+
+  protected onMoreToggle(open: boolean): void {
+    this.moreOpen.set(open);
+  }
+
+  /** Every filter off; the items of the list stay. */
+  /** "Clear the filters": every filter, and the page, back to the first one. */
+  protected cleared(): Record<string, null> {
+    return { ...Object.fromEntries(FILTER_KEYS.map((k) => [k, null])), offset: null };
   }
 
   protected onSearch(value: string): void {
@@ -378,18 +453,12 @@ export class Vulnerabilities {
     return this.router.navigate([], { relativeTo: this.route, queryParams: { ...params, offset: null }, queryParamsHandling: 'merge' });
   }
 
-  private async load(offset: number): Promise<void> {
+  private async load(params: Params, offset: number): Promise<void> {
     const ticket = ++this.latest;
     try {
       const page = await this.api.ranked({
-        organization: this.organization() || undefined,
-        subOrganizations: this.withSubs(),
-        severity: this.severity() || undefined,
-        criticality: this.criticality() || undefined,
-        status: this.status(),
-        ...(this.decision() === 'open' ? {} : { decision: this.decision() }),
-        kev: this.kevOnly(),
-        q: this.q(),
+        ...rankedQueryOf(params, this.profiles(), new Date(), this.signedIn()),
+        q: params.get('q') ?? '',
         limit: PAGE_SIZE,
         offset,
       });
@@ -405,7 +474,8 @@ export class Vulnerabilities {
 
   /** The trend of the organization filter; loaded again only when that filter changes. */
   private async loadTrend(): Promise<void> {
-    const filter: OrganizationFilter = { organization: this.organization() || undefined, subOrganizations: this.withSubs() };
+    const m = moreOf(this.route.snapshot.queryParamMap);
+    const filter: OrganizationFilter = { organization: m.organization || undefined, subOrganizations: m.withSubs };
     const key = `${filter.organization ?? ''}|${filter.subOrganizations}`;
     if (key === this.trendKey) return;
     this.trendKey = key;
@@ -430,7 +500,7 @@ export class Vulnerabilities {
  */
 @Component({
   selector: 'app-cve-detail',
-  imports: [DatePipe, RouterLink, Crit, DetailLayout, Facts, Loading, Message, PageHeader, Pill, PrintLine, Section, Table, TableScroll, DecisionForm, DecisionHistory, CvePatches],
+  imports: [DatePipe, RouterLink, Crit, DetailLayout, Facts, FeedLine, Loading, Menu, MenuItem, Message, PageHeader, Pill, PrintLine, Section, Table, TableScroll, DecisionForm, DecisionHistory, CvePatches],
   host: { class: 'c-page--detail' },
   styles: `
     .c-cve__summary { margin: 0 0 var(--space-2); max-width: 80ch; }
@@ -443,7 +513,12 @@ export class Vulnerabilities {
     .c-cve .c-table td.c-cve__wrap { white-space: normal; min-width: 12ch; }
     .c-cve__choose input { min-width: 0; }
     .c-cve > .c-detail + .c-section { margin-top: var(--space-8); }
+    .c-cve__fixes { margin: 0 0 var(--space-2); padding-left: var(--space-5); }
+    .c-cve__fold { margin: var(--space-4) 0 0; }
+    .c-cve__fold > summary { cursor: pointer; width: max-content; font-weight: 600; color: var(--text-strong); }
+    .c-cve__fold > .c-section { margin-top: var(--space-2); }
     @media print {
+      .c-cve__fold > summary { list-style: none; }
       .c-cve__choose, .c-cve__show, .c-cve__more, .c-cve__filter a { display: none !important; }
       .c-cve__why { margin-bottom: var(--space-4); }
       .c-cve > .c-detail + .c-section { margin-top: var(--space-6); }
@@ -468,8 +543,16 @@ export class Vulnerabilities {
         </ng-container>
         <ng-container ngProjectAs="[pageActions]">
           <button type="button" id="print-cve" (click)="print()">Print</button>
+          <app-menu id="cve-more" label="More">
+            <button appMenuItem type="button" id="export-exposed" (click)="exportExposed()">Export the exposed items</button>
+            <button appMenuItem type="button" id="export-owners" (click)="exportOwners()">Export the owners</button>
+          </app-menu>
         </ng-container>
+        <app-feed-line prefix="cve-feeds" />
       </header>
+      @if (exportError(); as message) {
+        <p appMessage kind="error" role="alert" id="export-error">{{ message }}</p>
+      }
       <div class="c-cve">
         @if (d.summary) {
           <p class="c-cve__summary">{{ d.summary }}</p>
@@ -666,55 +749,75 @@ export class Vulnerabilities {
           }
         </section>
 
-        <section appSection id="patches">
-          <app-cve-patches [code]="d.code" [filter]="filter()" />
-        </section>
-
         <section appSection id="decisions">
           <h2>Decisions</h2>
           <app-decision-history [code]="d.code" [version]="historyVersion()" (revoked)="reload()" />
         </section>
 
-        <section appSection id="feeds">
-          <h2>What the feeds say</h2>
-          @if (d.statements.length === 0) {
-            <p class="muted">No feed names a package for it.</p>
+        <section appSection id="fix">
+          <h2>What to do</h2>
+          @if (fixes().length === 0) {
+            <p class="muted" id="fixed-versions-none">No exposed item listed, so there is no version to fix.</p>
           } @else {
-            <div appTableScroll label="What the feeds say">
-              <table appTable id="feed-statements">
-                <caption class="visually-hidden">What each feed says this vulnerability affects</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Feed</th>
-                    <th scope="col">Package</th>
-                    <th scope="col">Versions</th>
-                    <th scope="col">Data of</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (s of d.statements; track $index) {
-                    <tr>
-                      <td>{{ s.feed_label ?? s.feed }}<br /><span class="muted u-mono">{{ s.doc_key }}</span></td>
-                      <td class="is-wrap">{{ statementPackage(s) }}</td>
-                      <td class="is-wrap">{{ statementVersions(s) }}</td>
-                      <td>{{ s.data_date ? s.data_date.slice(0, 10) : 'Not known' }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
-          <p class="muted">{{ feeds(d.feeds) }}.</p>
-        </section>
-        @if (d.links.length > 0) {
-          <section appSection id="references">
-            <h2>References</h2>
-            <ul>
-              @for (l of d.links; track $index) {
-                <li><a [href]="l.url" rel="noopener noreferrer" target="_blank">{{ l.url }}</a></li>
+            <ul id="fixed-versions" class="c-cve__fixes">
+              @for (f of fixes(); track f.package) {
+                <li>{{ fixText(f) }}</li>
               }
             </ul>
+            <p class="muted">From the {{ items().length === 1 ? 'exposed item' : items().length + ' exposed items' }} listed above.</p>
+          }
+        </section>
+
+        <section appSection id="patches">
+          <app-cve-patches [code]="d.code" [filter]="filter()" />
+        </section>
+
+        <details class="c-cve__fold" id="feeds-fold">
+          <summary>What the feeds say</summary>
+          <section appSection id="feeds">
+            <h2 class="visually-hidden">What the feeds say</h2>
+            @if (d.statements.length === 0) {
+              <p class="muted">No feed names a package for it.</p>
+            } @else {
+              <div appTableScroll label="What the feeds say">
+                <table appTable id="feed-statements">
+                  <caption class="visually-hidden">What each feed says this vulnerability affects</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Feed</th>
+                      <th scope="col">Package</th>
+                      <th scope="col">Versions</th>
+                      <th scope="col">Data of</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (s of d.statements; track $index) {
+                      <tr>
+                        <td>{{ s.feed_label ?? s.feed }}<br /><span class="muted u-mono">{{ s.doc_key }}</span></td>
+                        <td class="is-wrap">{{ statementPackage(s) }}</td>
+                        <td class="is-wrap">{{ statementVersions(s) }}</td>
+                        <td>{{ s.data_date ? s.data_date.slice(0, 10) : 'Not known' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+            <p class="muted">{{ feeds(d.feeds) }}.</p>
           </section>
+        </details>
+        @if (d.links.length > 0) {
+          <details class="c-cve__fold" id="references-fold">
+            <summary>References</summary>
+            <section appSection id="references">
+              <h2 class="visually-hidden">References</h2>
+              <ul>
+                @for (l of d.links; track $index) {
+                  <li><a [href]="l.url" rel="noopener noreferrer" target="_blank">{{ l.url }}</a></li>
+                }
+              </ul>
+            </section>
+          </details>
         }
       </div>
     } @else {
@@ -759,9 +862,33 @@ export class CveDetail {
   protected readonly versions = exposedVersions;
   protected readonly statementPackage = statementPackage;
   protected readonly statementVersions = statementVersions;
+  /** "What to do": the fixed versions of the packages of the exposed items listed. */
+  protected readonly fixes = computed(() => fixLines(this.items()));
+  protected readonly fixText = fixText;
+  protected readonly exportError = signal<string | null>(null);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** The folded parts this page opened for paper; they close again after the print. */
+  private openedForPrint: HTMLDetailsElement[] = [];
   private latest = 0;
 
   constructor() {
+    // Paper shows the folded parts open: the print media (a print preview, a test) and the print events.
+    if (typeof matchMedia === 'function') {
+      const query = matchMedia('print');
+      const change = (e: MediaQueryListEvent) => (e.matches ? this.openFolds() : this.closeFolds());
+      const before = () => this.openFolds();
+      const after = () => {
+        if (!query.matches) this.closeFolds();
+      };
+      query.addEventListener('change', change);
+      window.addEventListener('beforeprint', before);
+      window.addEventListener('afterprint', after);
+      inject(DestroyRef).onDestroy(() => {
+        query.removeEventListener('change', change);
+        window.removeEventListener('beforeprint', before);
+        window.removeEventListener('afterprint', after);
+      });
+    }
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.code.set(params.get('code') ?? '');
       this.filter.set(filterOf(this.route.snapshot.queryParamMap));
@@ -790,8 +917,54 @@ export class CveDetail {
   /** The owners of the exposed items listed, each once, in the order of the list (highest reach first). */
   protected readonly owners = computed(() => [...new Set(this.items().map(contactText).filter((o) => o))]);
 
+  /** Prints with the folded parts open; they close again after. */
   protected print(): void {
+    this.openFolds();
     window.print();
+    if (typeof matchMedia !== 'function' || !matchMedia('print').matches) this.closeFolds();
+  }
+
+  /** Opens the folded parts that are closed, for paper. */
+  private openFolds(): void {
+    for (const d of this.host.nativeElement.querySelectorAll<HTMLDetailsElement>('details.c-cve__fold:not([open])')) {
+      d.open = true;
+      this.openedForPrint.push(d);
+    }
+  }
+
+  private closeFolds(): void {
+    for (const d of this.openedForPrint) d.open = false;
+    this.openedForPrint = [];
+  }
+
+  /** Every exposed item the person may read (with the filter of the decisions shown), page by page. */
+  private async allExposed(): Promise<ExposedItem[]> {
+    const all: ExposedItem[] = [];
+    for (;;) {
+      const next = await this.api.exposed(this.code(), this.filter(), EXPORT_PAGE, all.length, this.decision());
+      all.push(...next.items);
+      if (next.items.length === 0 || all.length >= next.total) return all;
+    }
+  }
+
+  protected exportExposed(): Promise<void> {
+    return this.export('exposed');
+  }
+
+  protected exportOwners(): Promise<void> {
+    return this.export('owners');
+  }
+
+  private async export(what: 'exposed' | 'owners'): Promise<void> {
+    this.exportError.set(null);
+    const code = this.detail()?.code ?? this.code();
+    try {
+      const items = await this.allExposed();
+      const text = what === 'exposed' ? exposedCsv(code, items) : ownersCsv(code, items);
+      saveFile(new Blob([text], { type: 'text/csv;charset=utf-8' }), exportFileName(what, code));
+    } catch (e) {
+      this.exportError.set(errorText(e instanceof ApiError ? e.status : null, 'The exposed items'));
+    }
   }
 
   protected reachOf(e: ExposedItem): string {
@@ -853,6 +1026,8 @@ export class CveDetail {
       this.detail.set(detail);
       this.items.set(exposed.items);
       this.exposedTotal.set(exposed.total);
+      // Loaded while on paper (a print preview): the folded parts, once drawn, open.
+      if (typeof matchMedia === 'function' && matchMedia('print').matches) whenDrawn(() => this.openFolds());
     } catch (e) {
       if (ticket !== this.latest) return;
       const status = e instanceof ApiError ? e.status : null;

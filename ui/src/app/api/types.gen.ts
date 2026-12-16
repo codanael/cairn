@@ -26177,6 +26177,48 @@ export type ListVulnerabilitiesData = {
          */
         decision?: 'open' | 'dismissed' | 'all';
         /**
+         * Service
+         *
+         * Only those that reach a business service of at least this criticality
+         */
+        service?: 'critical' | 'high' | 'medium' | 'low' | null;
+        /**
+         * Undecided
+         *
+         * Only the exposures with no decision in force
+         */
+        undecided?: boolean;
+        /**
+         * Opened Since
+         *
+         * Only the exposures found on or after this day (UTC): `New this week`
+         */
+        opened_since?: string | null;
+        /**
+         * Mine
+         *
+         * Only your items: you or one of your teams are the owner, the business owner, the technical owner or the support team. None with sign-in off, or when you are no person of Cairn
+         */
+        mine?: boolean;
+        /**
+         * Epss Min
+         *
+         * Only an EPSS score of at least this
+         */
+        epss_min?: number | null;
+        /**
+         * Epss Max
+         *
+         * Only an EPSS score of at most this (422 below `epss_min`)
+         */
+        epss_max?: number | null;
+        /**
+         * Feed
+         *
+         * Only those this feed names (its code): it says they affect a package
+         */
+        feed?: string | null;
+        /**
          * Limit
          */
         limit?: number;

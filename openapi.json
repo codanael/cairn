@@ -45087,7 +45087,7 @@
     },
     "/vulnerabilities": {
       "get": {
-        "description": "The vulnerabilities of the items you may read, ranked by business impact: known exploited first, then the\nhighest business criticality the exposed items reach (themselves and what their failure impacts, among the items\nyou may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank. The\nexposures decided not affected or false positive are left out unless `decision` asks for them; a vulnerability\nwhose every exposure is an accepted risk or a mitigation comes after the others.",
+        "description": "The vulnerabilities of the items you may read, ranked by business impact: known exploited first, then the\nhighest business criticality the exposed items reach (themselves and what their failure impacts, among the items\nyou may read), then the EPSS score, the CVSS score and the number of items. Each row has what gives its rank. The\nexposures decided not affected or false positive are left out unless `decision` asks for them; a vulnerability\nwhose every exposure is an accepted risk or a mitigation comes after the others. The filters of the triage list\n(`service`, `undecided`, `opened_since`, `mine`, the EPSS range, `feed`) narrow the list and its counts.",
         "operationId": "list_vulnerabilities",
         "parameters": [
           {
@@ -45254,6 +45254,133 @@
               ],
               "title": "Decision",
               "type": "string"
+            }
+          },
+          {
+            "description": "Only those that reach a business service of at least this criticality",
+            "in": "query",
+            "name": "service",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only those that reach a business service of at least this criticality",
+              "title": "Service"
+            }
+          },
+          {
+            "description": "Only the exposures with no decision in force",
+            "in": "query",
+            "name": "undecided",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the exposures with no decision in force",
+              "title": "Undecided",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the exposures found on or after this day (UTC): `New this week`",
+            "in": "query",
+            "name": "opened_since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the exposures found on or after this day (UTC): `New this week`",
+              "title": "Opened Since"
+            }
+          },
+          {
+            "description": "Only your items: you or one of your teams are the owner, the business owner, the technical owner or the support team. None with sign-in off, or when you are no person of Cairn",
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only your items: you or one of your teams are the owner, the business owner, the technical owner or the support team. None with sign-in off, or when you are no person of Cairn",
+              "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only an EPSS score of at least this",
+            "in": "query",
+            "name": "epss_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only an EPSS score of at least this",
+              "title": "Epss Min"
+            }
+          },
+          {
+            "description": "Only an EPSS score of at most this (422 below `epss_min`)",
+            "in": "query",
+            "name": "epss_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only an EPSS score of at most this (422 below `epss_min`)",
+              "title": "Epss Max"
+            }
+          },
+          {
+            "description": "Only those this feed names (its code): it says they affect a package",
+            "in": "query",
+            "name": "feed",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 50,
+                  "pattern": "^[a-z][a-z0-9-]{1,49}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only those this feed names (its code): it says they affect a package",
+              "title": "Feed"
             }
           },
           {

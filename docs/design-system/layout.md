@@ -16,15 +16,15 @@ Group names are nouns people use; pages inside are sorted by how often they are 
 | --- | --- | --- |
 | (no heading) | Configuration items, Search | `/` (also `/cis/*`, `/bulk/*`, `/deleted`), `/search` |
 | Inventory | Locations, Software, Product models, Duplicates, Templates | `/locations`, `/software`, `/product-models`, `/duplicates`, `/templates` |
-| Security | Vulnerabilities, Patches, Feeds | `/vulnerabilities`, `/patches`, `/feeds` |
+| Security | Vulnerabilities, Patches | `/vulnerabilities`, `/patches` |
 | People | Organizations, Teams, People | `/organizations`, `/teams`, `/people` |
 | Reports | Dashboards, Saved searches, Data quality, End of support | `/dashboards`, `/saved-searches`, `/quality`, `/end-of-support` |
-| Sources | Sources, Sync runs, Records to review, Records to link, Identification rules, Which source wins, Import | `/sources`, `/sync-runs`, `/sync-review`, `/records-to-link`, `/identification-rules`, `/recon-rules`, `/import` |
+| Sources | Sources, Sync runs, Records to review, Records to link, Identification rules, Which source wins, Feeds, Import | `/sources`, `/sync-runs`, `/sync-review`, `/records-to-link`, `/identification-rules`, `/recon-rules`, `/feeds`, `/import` |
 | Administration | Data model, Lists, Uniqueness rules, Rights, Access, Jobs, API log | `/data-model`, `/lists`, `/uniqueness-rules`, `/rights`, `/access`, `/jobs`, `/api-log` |
 
 "Import" shows only to people who may write items; "API log" only to people who may read it. A link that moves into the navigation leaves the page that had it, so a page never shows the same link twice. "Deleted items" stays a link of the item list (its tests find it there), so it is not in the navigation: the list is the current page there. The app shell keeps this list in one file, `ui/src/app/nav-items.ts`.
 
-The table above is the full navigation: the profile "Everything" (sign-in off) and the switch "All pages". A person who signs in sees the links of their profile ([ADR 0064](../adr/0064-views-by-role.md)), in the same groups and order. Until later steps, "Search" goes with "Configuration items", and the set-up pages (Feeds, Identification rules, Which source wins, the Administration group) are only for the Administrator profile. The link of the page shown is always there.
+The table above is the full navigation: the profile "Everything" (sign-in off) and the switch "All pages". A person who signs in sees the links of their profile ([ADR 0064](../adr/0064-views-by-role.md)), in the same groups and order, except that a link may sit in another group for one profile (`groupFor` in `nav-items.ts`: Software is under Security, after Patches, for the Security profile, UX plan step U14). Until later steps, "Search" goes with "Configuration items", and the set-up pages (Feeds, Identification rules, Which source wins, the Administration group) are only for the Administrator profile. The link of the page shown is always there.
 
 | Profile (roles) | Links |
 | --- | --- |

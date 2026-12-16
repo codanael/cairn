@@ -130,6 +130,9 @@ def test_e2e_each_role_sees_the_links_of_its_profile(page: Page, base_url: str, 
     _signed_in(page, base_url, user)
     expect(_switch(page)).to_have_attribute("aria-checked", "false")
     expected = [label for label in ALL if label in SHORT[user]]
+    if user == "nb-ros":  # (UX plan U14: Software is under Security for the Security profile, after Patches)
+        expected.remove("Software")
+        expected.insert(expected.index("Patches") + 1, "Software")
     if "admin" not in USERS[user].roles and "rssi" not in USERS[user].roles:
         expected = [label for label in expected if label != "API log"]
     expect(_nav(page).locator("a.c-nav__link")).to_have_count(len(expected))

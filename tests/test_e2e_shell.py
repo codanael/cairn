@@ -39,7 +39,8 @@ NAV = {
         ("Duplicates", "Possible duplicates"),
         ("Templates", "Templates"),
     ],
-    "Security": [("Vulnerabilities", "Vulnerabilities"), ("Patches", "Patches"), ("Feeds", "Feeds")],
+    # (UX plan U14: Feeds is a set-up page, with the sources)
+    "Security": [("Vulnerabilities", "Vulnerabilities"), ("Patches", "Patches")],
     "People": [("Organizations", "Organizations"), ("Teams", "Teams"), ("People", "People")],
     "Reports": [
         ("Dashboards", "Dashboards"),
@@ -54,6 +55,7 @@ NAV = {
         ("Records to link", "Records to link"),
         ("Identification rules", "Identification rules"),
         ("Which source wins", "Which source wins"),
+        ("Feeds", "Feeds"),
         ("Import", "Import from a CSV file"),
     ],
     "Administration": [
@@ -175,6 +177,9 @@ def test_e2e_find_an_item_opens_the_list_searched_everywhere(page: Page, base_ur
 
 def test_e2e_the_keyboard_goes_skip_link_navigation_top_bar_page(page: Page, base_url: str) -> None:
     _signed_in(page, base_url, "ana", "Ana Example")
+    # Wait until the page is drawn: the link that follows "Sign out" shows once the rights are read, and a Tab
+    # pressed before it took the focus elsewhere (a race seen in CI).
+    expect(page.get_by_role("main").get_by_role("link", name="New configuration item")).to_be_visible()
     page.locator("body").focus()
     page.keyboard.press("Tab")
     expect(page.get_by_role("link", name="Skip to the content")).to_be_focused()
