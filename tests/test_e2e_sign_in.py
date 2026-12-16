@@ -368,13 +368,18 @@ def sign_in_as(page: Page, base_url: str, user: str, ttl: int = 300) -> None:
     expect(done.first).to_be_visible(timeout=15_000)
 
 
-def open_item_list(page: Page) -> None:
+def open_item_list(page: Page, view: str | None = "all") -> None:
     """(UX plan U5: sign-in lands on Home) Wait for Home after `sign_in_as`, then open the item list in the app.
 
-    Not `page.goto("/ui/")`: the tokens live in memory only, so a new page load signs in again, and lands on Home."""
+    Not `page.goto("/ui/")`: the tokens live in memory only, so a new page load signs in again, and lands on Home.
+    (Changed for UX plan U9: a bare address opens the default view of the profile, "My items" for an editor. The
+    tests of before expect every item, so the list opens with `?view=all` unless `view` says another view; with
+    None, the bare address.)"""
     expect(page.get_by_role("heading", level=1, name="Home")).to_be_visible()
     page.evaluate(
-        "() => { history.pushState(null, '', document.baseURI); dispatchEvent(new PopStateEvent('popstate')); }"
+        "(view) => { history.pushState(null, '', view ? `${document.baseURI}?view=${view}` : document.baseURI);"
+        " dispatchEvent(new PopStateEvent('popstate')); }",
+        view,
     )
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
 

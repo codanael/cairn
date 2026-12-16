@@ -80,7 +80,8 @@ def test_e2e_a_product_owner_has_no_api_log(page: Page, base_url: str) -> None:
     expect(nav.get_by_role("link", name="Jobs")).to_be_visible()
     expect(nav.get_by_role("link", name="API log")).to_have_count(0)
     page.goto("/ui/api-log")
-    expect(page.get_by_role("link", name="demo-app-billing", exact=True)).to_be_visible()
+    # Changed for UX plan step U9: the item list opens "My items" for an editor, so Ana's list shows no demo item.
+    expect(page.get_by_role("button", name="View: My items")).to_be_visible()
     expect(page.get_by_role("heading", level=1, name="API log")).to_have_count(0)
 
 

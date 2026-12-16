@@ -89,6 +89,9 @@ def test_e2e_a_unit_user_changes_only_the_items_of_their_unit(page: Page, base_u
     expect(page.get_by_role("button", name="Delete")).to_have_count(0)
 
     page.get_by_role("link", name="All configuration items").click()
+    # Changed for UX plan U9: the list opens "My items" for an editor; this test needs every item.
+    page.get_by_role("button", name="View: My items").click()
+    page.get_by_role("menuitem", name="All items").click()
     page.get_by_role("link", name="demo-app-billing", exact=True).click()  # Demo Finance
     expect(page.get_by_role("heading", level=1, name="demo-app-billing")).to_be_visible()
     expect(page.get_by_role("link", name="Edit", exact=True)).to_be_visible()

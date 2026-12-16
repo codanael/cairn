@@ -194,7 +194,8 @@ def test_e2e_the_keyboard_goes_skip_link_navigation_top_bar_page(page: Page, bas
     page.get_by_role("link", name="Skip to the content").focus()
     page.keyboard.press("Enter")
     expect(page.get_by_role("main")).to_be_focused()
-    expect(page).to_have_url(f"{base_url}/ui/")
+    # Changed for UX plan U9: `open_item_list` opens the list at `?view=all` ("All items").
+    expect(page).to_have_url(f"{base_url}/ui/?view=all")
 
 
 def test_e2e_a_narrow_window_has_the_navigation_behind_a_button(page: Page, base_url: str) -> None:
@@ -258,4 +259,5 @@ def test_e2e_the_shell_is_not_printed_and_an_unknown_page_says_so(page: Page, ba
     page.emulate_media(media="screen")
     page.get_by_role("link", name="Go to the list of configuration items.").click()
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
-    expect(page).to_have_url(re.compile(r"/ui/$"))
+    # Changed for UX plan U9: the bare list address opens the default view of an editor, "My items".
+    expect(page).to_have_url(re.compile(r"/ui/\?view=mine$"))

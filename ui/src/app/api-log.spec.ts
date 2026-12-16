@@ -145,7 +145,8 @@ describe('API log page', () => {
     setUp(['product-owner']);
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/api-log');
-    expect(TestBed.inject(Router).url).toBe('/');
+    // Changed for UX plan step U9: the item list at "/" then opens the default view of an editor, "My items".
+    expect(TestBed.inject(Router).url).toBe('/?view=mine');
   });
 });
 

@@ -79,6 +79,7 @@ describe('CI list', () => {
     const api = new FakeApi();
     api.page = { items: [item('1', 'a', 'server')], total: 1, limit: 50, offset: 0 };
     const el = (await open(api)).routeNativeElement as HTMLElement;
-    expect(el.querySelectorAll('form, button, input[type=submit]').length).toBe(0);
+    // Changed for UX plan step U9: the buttons of the menus "View" and "More" open a list of links; they send nothing.
+    expect(el.querySelectorAll('form, button:not(.c-menu__trigger), input[type=submit]').length).toBe(0);
   });
 });

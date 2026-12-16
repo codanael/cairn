@@ -75,7 +75,9 @@ def test_e2e_a_deleted_item_is_listed_and_restored(page: Page, demo_database: st
     page.locator("form.confirm").get_by_role("button", name="Delete").click()
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
 
-    page.get_by_role("link", name="Deleted items").click()
+    # Changed for UX plan step U9: the action is in "More" now (idea 5), with the same name.
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Deleted items").click()
     expect(page.get_by_role("heading", level=1, name="Deleted items")).to_be_visible()
     row = page.get_by_role("row", name=re.compile("e2e-life-gone"))
     expect(row).to_contain_text("e2e: no longer used")

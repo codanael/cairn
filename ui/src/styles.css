@@ -73,6 +73,10 @@ html { scroll-padding-top: calc(var(--topbar-height) + var(--section-nav-offset)
 .filters label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 13px; color: var(--text-muted); }
 .filters .field { display: flex; flex-direction: column; gap: 0.25rem; }
 .filters .field label { font-weight: 600; font-size: 13px; }
+/* A folded choice of the filters (UX plan idea 4): its summary in the size of a label. */
+.filters details { align-self: flex-end; }
+.filters details[open] { display: flex; flex-direction: column; gap: 0.25rem; align-self: auto; }
+.filters summary, .filters details label { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 /* The value in a field reads as a value, not as its label. */
 .filters label > input, .filters label > select { font-weight: 400; color: var(--text); }
 /* Inputs: 32 px high, the control border, the focus ring of the base. */

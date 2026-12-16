@@ -83,6 +83,9 @@ def test_e2e_a_product_owner_edits_an_application_but_not_a_server(
     expect(page.get_by_role("heading", level=1, name="demo-srv-db-01")).to_be_visible()
 
     page.get_by_role("link", name="All configuration items").click()
+    # Changed for UX plan U9: the list opens "My items" for an editor; this test needs every item.
+    page.get_by_role("button", name="View: My items").click()
+    page.get_by_role("menuitem", name="All items").click()
     page.get_by_role("link", name="demo-app-portal", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="demo-app-portal")).to_be_visible()
     page.get_by_role("link", name="Edit", exact=True).click()
