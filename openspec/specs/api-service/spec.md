@@ -332,3 +332,93 @@ everyone.
 
 - **WHEN** each role reads the log, and an admin filters by actor, by 401 and 403, by route, by time and by page
 - **THEN** admin and RSSI get 200, the other roles 403 (also logged), and each filter returns only matching entries
+
+### Requirement: The caller is a person
+
+`GET /me/person` SHALL give `person_id`, the active person whose Keycloak
+subject is the caller's, read in one statement as the caller (read
+isolation and tenancy apply), and null when there is none, with sign-in
+off and for a machine client. Like every data route it SHALL need a role
+(403 without one). A contact test of a search
+SHALL take the value `me` for `party`: the caller's person and the active
+teams they are in. It SHALL follow the read scope of the caller, and a
+caller with no person SHALL get an empty answer, not an error. `members`
+with `me` SHALL be refused (422). `GET /me` SHALL read no database and
+SHALL not give `person_id`.
+
+#### Scenario: AC1 the signed-in user is a person
+
+- **WHEN** a user whose Keycloak subject is that of an active person calls
+  `GET /me/person`
+- **THEN** `person_id` is the id of that person; for a user that no
+  person has, an inactive person, a machine client and with sign-in off,
+  it is null; a user with no role gets 403
+
+#### Scenario: AC2 `me` finds the items of the person and of their teams
+
+- **WHEN** a person searches with `{"contact": "owner", "party": "me"}`
+- **THEN** the answer has the items they own, or one of their teams owns,
+  among the items they may read, and no item of another unit
+
+#### Scenario: AC3 no person, no items
+
+- **WHEN** a caller with no person, or sign-in off, searches with `me`
+- **THEN** the answer is 200 with no item
+
+#### Scenario: AC4 the search of "My items"
+
+- **WHEN** two people search with `me` as owner, business owner,
+  technical owner or support team (the query of the block "My items" of
+  Home)
+- **THEN** each gets the items they or their teams own or support, among
+  the items they may read
+
+#### Scenario: AC5 the sign-in never waits on the database
+
+- **WHEN** a person calls `GET /me` and the database does not answer
+- **THEN** the answer is 200 at once, with the token's facts only and no
+  `person_id`; `GET /me/person` answers null without the database for a
+  caller who cannot be a person (sign-in off, machine client),
+  and 503 for a person
+
+### Requirement: What needs the caller on their items
+
+`GET /home/attention` and `GET /home/changes` SHALL each run one SQL
+statement as the caller, so that row level security and tenancy apply.
+The caller's items SHALL be the items where the caller's person or one
+of their teams is the owner, the business owner, the technical owner or
+the support team, among the items the caller may read. An item of
+another unit SHALL never show, even when a team of the caller is its
+contact. A caller with no person, and sign-in off, SHALL get an empty
+answer with `person: false`, not an error.
+
+#### Scenario: AC1 the owner sees the counts and the items that need them
+
+- **WHEN** a person who owns items calls `GET /home/attention`
+- **THEN** the answer gives the number of their items, of those with an
+  open vulnerability, past end of support and with a data error, and the
+  items with at least one reason (exploited or critical CVE with no
+  decision in force, ended support, no owner, no support team or no
+  criticality for an application or business service, data error), the
+  most critical first, each reason with a detail and since when
+
+#### Scenario: AC2 another unit's items never show
+
+- **WHEN** a person of unit B is in a team that is a contact of items of
+  unit A, and reads only unit B
+- **THEN** neither read names, counts or leaks an item of unit A, and a
+  person of unit A never sees an item, a CVE or a rule finding of unit B
+
+#### Scenario: AC3 recent changes
+
+- **WHEN** a person calls `GET /home/changes`
+- **THEN** the newest versions of their items come first, with the
+  actor, the origin, the reason and the labels of the fields changed,
+  and a version written while the item was in an organization the
+  caller cannot read is not given
+
+#### Scenario: AC4 no person
+
+- **WHEN** a signed-in user who is no person of Cairn, or anyone with
+  sign-in off, calls either read
+- **THEN** the answer is 200 with `person: false` and nothing in it

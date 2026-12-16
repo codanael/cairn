@@ -1966,3 +1966,124 @@ image or an internal object dump (`[object Object]`).
 
 - **WHEN** the walk runs twice over the read-only actions with the same seed
 - **THEN** it performs the same actions in the same order
+
+### Requirement: Home per profile
+
+The UI SHALL have a page `/home`, loaded on first use, with the blocks of
+the profile of the person: "My items" (for a person who signed in),
+starred dashboards ("Overview" when none is starred), starred searches,
+and data quality by organization, as the UX plan section 5.1 gives them per profile. Each
+block SHALL be its own request, show its own error, and say the next step
+when it is empty. A person with a role who signs in on the start page
+SHALL land on Home; a sign-in that started on another page SHALL go back
+to it. With sign-in off, the item list SHALL stay the start page. A person
+who signed in SHALL have a link "Home" at the top of the work navigation.
+
+#### Scenario: AC1 each role lands on Home
+
+- **WHEN** a person with a role signs in on the start page
+- **THEN** Home opens with the blocks of their profile, and the link
+  "Home" is the first link of the navigation and the current one
+
+#### Scenario: AC2 open mode keeps the item list
+
+- **WHEN** a person opens the UI with sign-in off
+- **THEN** the item list opens, and there is no link "Home"
+
+#### Scenario: AC3 empty blocks say the next step
+
+- **WHEN** a person has starred no dashboard and no search, or their
+  sign-in is linked to no person
+- **THEN** each block says so with one link to the page where they can
+  act, and "My items" says why it finds nothing
+
+#### Scenario: AC5 "My items"
+
+- **WHEN** a person whose sign-in is linked to a person of Cairn opens Home
+- **THEN** the block "My items" asks `GET /me/person` (Home only, so the
+  sign-in never waits on it), then runs the search where they or one of their
+  teams is owner, business owner, technical owner or support team, lists
+  the first items with their number, and links to the search screen with
+  that query; with sign-in off there is no such block
+
+#### Scenario: AC4 keyboard
+
+- **WHEN** a person uses only the keyboard
+- **THEN** "Home" comes right after the brand link, and every link of the
+  blocks opens its page with Enter
+
+### Requirement: Home for the Security profile
+
+Home SHALL show to a person with the role `rssi` or `risk-manager`,
+before the other blocks: the line of the feeds, the counts of the
+Vulnerabilities page as tiles, the business services at risk, and the
+open exposures over time, and a "Print" button. It SHALL use existing
+APIs only. Each block SHALL be its own request, show its own error, and
+say the next step when it is empty. Other profiles SHALL not show them.
+
+#### Scenario: AC1 the numbers equal the Vulnerabilities page
+
+- **WHEN** the person opens a tile
+- **THEN** the Vulnerabilities page opens with the filter of the tile,
+  and shows the same number
+
+#### Scenario: AC2 a late feed shows the banner
+
+- **WHEN** a feed that is on is late (no successful import for 48 hours)
+  or its last import failed
+- **THEN** a warning Banner names the feed and why, with a link to the
+  Feeds page; when every feed is fresh only the line of the dates shows
+
+#### Scenario: AC3 business services at risk
+
+- **WHEN** the most urgent vulnerabilities reach business services
+- **THEN** a table with a caption lists each service once, the most
+  critical first, with its criticality in words and its most urgent
+  vulnerability, each a link
+
+#### Scenario: AC4 print
+
+- **WHEN** the person prints Home
+- **THEN** the tiles, the services and the line of the feeds print,
+  with the line of who printed it and when, without the controls, the
+  navigation or the top bar
+
+#### Scenario: AC5 empty states
+
+- **WHEN** no vulnerability is open, no service is at risk, or no feed
+  is on
+- **THEN** the block says so with one link to the page where to look
+
+### Requirement: Home for the Editor profile
+
+Home SHALL show to a person with the role `product-owner`, before the
+other blocks: "Needs your action" (number tiles of their items, then a
+table of the items that need an action, with why, criticality and since)
+and "Recent changes to your items" (a table of the newest changes). Each
+block SHALL be its own request, show its own error, and say the next
+step when it is empty. Other profiles, and sign-in off, SHALL not show
+them. The tables SHALL have a caption, column headers and the item as
+the row header.
+
+#### Scenario: AC1 the owner sees only their own items
+
+- **WHEN** an owner opens Home
+- **THEN** the tiles and the table count and list their items only; the
+  items of another person never show
+
+#### Scenario: AC2 the tiles open the search
+
+- **WHEN** the owner opens the tile "Your items" or "Past end of
+  support"
+- **THEN** the search opens with the same items
+
+#### Scenario: AC3 recent changes open the history
+
+- **WHEN** the owner opens an item of "Recent changes to your items"
+- **THEN** the item page opens on its history
+
+#### Scenario: AC4 empty states
+
+- **WHEN** the sign-in is no person of Cairn, the person has no item,
+  nothing needs an action, or no change is there
+- **THEN** the block says so and gives the next step
