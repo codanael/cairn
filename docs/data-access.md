@@ -508,6 +508,14 @@ values change. On the large seed, the preview of 2,000 items takes about
 0.5 second and their change about 3.2 seconds as the owner on PostgreSQL
 16. `tests/test_bulk_update.py` keeps each under 20 seconds.
 
+The notes and the web links of an item (`GET /cis/{ci_id}/notes`,
+`GET /cis/{ci_id}/links`, migration 0079, ADR 0067) are read by `ci_id`
+through the indexes `note_ci` and `link_ci`, also as a scoped caller: the
+policy of each table asks that the item is visible (`cmdb.ci_info`), and
+uuid equality is LEAKPROOF, so row level security keeps the index.
+`tests/test_collab_tenancy.py` checks the plan with 3,000 notes on other
+items.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
