@@ -7,7 +7,7 @@
 # exported from uv.lock.
 FROM registry.access.redhat.com/hi/postgresql:18@sha256:a7ad96e266b816dbcbc184ec29b405e0428b53bd2b007b890cd659715f3cca09 AS pg
 
-FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:1acb1f0f27caabb4114dd310fcf242dadb586fa8b3a769d62fb34173ee21e312 AS node
+FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:7fdc332e59e97be8650fe1c8bc472da9033bba5068981befc8614e9d7b318587 AS node
 # The binary is named after the major (/usr/bin/node-24) and libnode after its ABI: copy them under fixed names,
 # so a new Node.js major needs no change below.
 USER 0
@@ -21,7 +21,7 @@ RUN mkdir -p /tmp/node/bin /tmp/node/lib64 \
 # SHA-256 below (fetch_checked.py), the Go modules they need by Go itself against the go.sum of vcsim and the checksum
 # database, and the binary against its pinned SHA-256 (the build is reproducible). Only the binary is copied over.
 # The Go module proxy is configurable for an internal mirror: --build-arg GOPROXY=https://goproxy.example.internal
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:9b8a19c7b82281f363f12ad1c32603e29b9795dfc11d80df1b9c66713ab9b90b AS vcsim
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:07f583d4bc8fe8da33fe6a102b8a1e79c4d414ab86e535600500233997f3b3ba AS vcsim
 ARG GOPROXY=https://proxy.golang.org
 ARG GO_TOOLCHAIN=v0.0.1-go1.26.12.linux-amd64
 ARG GO_TOOLCHAIN_SHA256=b4dfe500903d8957b1fe31e1aafe907dca15443ade3e95219005614fda43c386
@@ -45,7 +45,7 @@ RUN set -eu; cd /tmp \
        "${GOROOT_DIR}/bin/go" build -trimpath -o /tmp/vcsim . \
     && echo "${VCSIM_BINARY_SHA256}  /tmp/vcsim" | sha256sum -c -
 
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:9b8a19c7b82281f363f12ad1c32603e29b9795dfc11d80df1b9c66713ab9b90b
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:07f583d4bc8fe8da33fe6a102b8a1e79c4d414ab86e535600500233997f3b3ba
 # Node.js and npm for the Angular UI (ui/), copied from the hardened Node.js builder the same way as PostgreSQL.
 COPY --from=node /tmp/node/bin/node /usr/bin/node
 COPY --from=node /tmp/node/lib64/ /usr/lib64/
