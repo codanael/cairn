@@ -170,14 +170,17 @@ async function openDetail(api: FakeApi, url: string) {
 }
 
 describe('impact and dependencies on the item page', () => {
-  it('loads nothing until a view is chosen', async () => {
+  // Changed for UX plan U13: the impact list shows at once (the two questions), the graph only on demand.
+  it('opens on the impact list, and draws no graph until asked', async () => {
     const api = new FakeApi();
     const { el } = await openDetail(api, '/cis/1');
     expect(el.querySelector('h2:not([id])')).toBeTruthy();
     const views = Array.from(el.querySelectorAll('nav.views a')).map((a) => a.textContent?.trim());
-    expect(views).toEqual(['Impact', 'Depends on']);
+    expect(views).toEqual(['What breaks if this stops?', 'What does this need?']);
+    expect(el.querySelector('nav.views a[aria-current]')?.textContent?.trim()).toBe('What breaks if this stops?');
     expect(api.graphCalls).toEqual([]);
     expect(el.querySelector('#impact svg')).toBeNull();
+    expect(el.querySelector('#impact-graph')?.textContent?.trim()).toBe('Show the graph');
   });
 
   it('shows the impact as a sortable list, the hidden count, and the graph with links and hidden items', async () => {
@@ -197,7 +200,8 @@ describe('impact and dependencies on the item page', () => {
       graph('1', [node('1', 0, { name: 'demo-esx-01' }), node('2', 1, { name: 'vm-b' }), node('hidden-1', 1, { id: null, name: null, class: null, hidden: true })], [['1', '2'], ['1', 'hidden-1']], { truncated: true, total: 40 }),
     );
     const { el, harness } = await openDetail(api, '/cis/1?view=impact');
-    expect(el.querySelector('nav.views a[aria-current]')?.textContent?.trim()).toBe('Impact');
+    // Changed for UX plan U13: the question words, and the graph behind "Show the graph".
+    expect(el.querySelector('nav.views a[aria-current]')?.textContent?.trim()).toBe('What breaks if this stops?');
     expect(el.textContent).toContain('2 hidden items of other organizations');
     const names = () => Array.from(el.querySelectorAll('table.walk tbody th')).map((t) => t.textContent?.trim());
     expect(names()).toEqual(['vm-b', 'app-a']);
@@ -206,8 +210,13 @@ describe('impact and dependencies on the item page', () => {
     const sortName = Array.from(el.querySelectorAll('button.sort')).find((b) => b.textContent === 'Name') as HTMLButtonElement;
     sortName.click();
     await settled(harness.fixture);
-    expect(names()).toEqual(['app-a', 'vm-b']);
+    // Changed for UX plan U13: one table by class, so the order shows inside each table.
+    expect(names()).toEqual(['vm-b', 'app-a']);
     expect(sortName.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+    expect(api.graphCalls).toEqual([]);
+    (el.querySelector('#impact-graph') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    await settled(harness.fixture);
     expect(api.graphCalls[0]).toEqual(['1', 'impact', 3, 150]);
 
     const svg = el.querySelector('svg.graph-canvas') as SVGSVGElement;
@@ -227,6 +236,10 @@ describe('impact and dependencies on the item page', () => {
     api.graphs.set('1', graph('1', [node('1', 0), node('2', 1)], [['1', '2']]));
     api.graphs.set('2', graph('2', [node('2', 0), node('5', 1)], [['2', '5']]));
     const { el, harness } = await openDetail(api, '/cis/1?view=impact');
+    // Changed for UX plan U13: the graph is drawn on demand.
+    (el.querySelector('#impact-graph') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    await settled(harness.fixture);
     const svg = () => el.querySelector('svg.graph-canvas') as SVGSVGElement;
     const more = svg().querySelector('g.expand') as SVGGElement;
     expect(more.getAttribute('aria-label')).toBe('Show more around name-2');
@@ -250,10 +263,14 @@ describe('impact and dependencies on the item page', () => {
       max_depth: 10,
       dependencies: [{ id: '9', name: 'db-1', class: 'database_instance', depth: 1, path: ['1', '9'], via: ['depends_on'] }],
     };
-    const { el } = await openDetail(api, '/cis/1?view=dependencies');
-    expect(el.querySelector('nav.views a[aria-current]')?.textContent?.trim()).toBe('Depends on');
+    const { el, harness } = await openDetail(api, '/cis/1?view=dependencies');
+    // Changed for UX plan U13: the question words, and the graph behind "Show the graph".
+    expect(el.querySelector('nav.views a[aria-current]')?.textContent?.trim()).toBe('What does this need?');
     expect(el.querySelector('table.walk tbody th a')?.getAttribute('href')).toBe('/cis/9');
     expect(el.querySelector('table.walk thead')?.textContent).not.toContain('Effect');
+    (el.querySelector('#impact-graph') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    await settled(harness.fixture);
     expect(api.graphCalls[0]).toEqual(['1', 'dependencies', 3, 150]);
     expect(el.textContent).toContain('This item depends on no other item.');
   });

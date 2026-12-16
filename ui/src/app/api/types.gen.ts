@@ -3519,6 +3519,12 @@ export type DependencyCi = {
      */
     class: string;
     /**
+     * Criticality
+     *
+     * Business criticality (ADR 0018); null: not set
+     */
+    criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
      * Depth
      *
      * Number of relationships between this CI and the one it serves (shortest route)
@@ -3532,6 +3538,12 @@ export type DependencyCi = {
      * Name
      */
     name: string;
+    /**
+     * Owners
+     *
+     * The owners of the CI you may read, by name: for the mail before a maintenance (UX plan U13)
+     */
+    owners?: Array<ItemOwner>;
     /**
      * Path
      *
@@ -5138,6 +5150,12 @@ export type ImpactedCi = {
      */
     class: string;
     /**
+     * Criticality
+     *
+     * Business criticality (ADR 0018); null: not set
+     */
+    criticality?: 'critical' | 'high' | 'medium' | 'low' | null;
+    /**
      * Depth
      *
      * Number of relationships between the failing CI and this one (shortest route)
@@ -5157,6 +5175,12 @@ export type ImpactedCi = {
      * For applications, instances and business services: from the stored HA data only. `unknown` when that data is missing, never safe. Null for other classes
      */
     outcome?: 'stops' | 'keeps_working' | 'unknown' | null;
+    /**
+     * Owners
+     *
+     * The owners of the CI you may read, by name: for the mail before a maintenance (UX plan U13)
+     */
+    owners?: Array<ItemOwner>;
     /**
      * Path
      *
@@ -5353,6 +5377,26 @@ export type InstallPage = {
      * Without `below`: the version of the package URL, if it gives one
      */
     version: string | null;
+};
+
+/**
+ * ItemOwner
+ *
+ * A person or a team with the role `owner` on an item (party.ci_contact_info, as the caller).
+ */
+export type ItemOwner = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'person' | 'team';
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**

@@ -42,17 +42,18 @@ def test_e2e_open_the_impact_graph_and_click_an_item_to_open_it(page: Page, demo
     page.goto(f"/ui/cis/{_ci(demo_database, 'demo-esx-01')}")
     expect(page.get_by_role("heading", level=1, name="demo-esx-01")).to_be_visible()
     views = page.get_by_role("navigation", name="Impact and dependencies")
-    views.get_by_role("link", name="Impact", exact=True).click()
+    # Changed for UX plan U13: the views are two questions, and the graph shows on demand.
+    views.get_by_role("link", name="What breaks if this stops?", exact=True).click()
     expect(page).to_have_url(re.compile(r"view=impact"))
+    page.get_by_role("button", name="Show the graph").click()
 
     graph = page.get_by_role("group", name="Impact of demo-esx-01, as a graph")
     expect(graph).to_be_visible()
     expect(graph.get_by_role("link", name="demo-vm-billing-01", exact=True)).to_be_visible()
     expect(graph.get_by_role("link", name="demo-app-billing-prod", exact=True)).to_be_visible()
-    impacted = page.get_by_role("table", name="Items impacted if this item fails")
-    expect(
-        impacted.get_by_role("row", name=re.compile(r"demo-vm-billing-01\s+Virtual machine\s+1\s+Down"))
-    ).to_be_visible()
+    # Changed for UX plan U13: one table by class, with criticality and owner instead of the class column.
+    impacted = page.get_by_role("table", name="Virtual machine: impacted if this item fails")
+    expect(impacted.get_by_role("row", name=re.compile(r"demo-vm-billing-01\b.*\s1\s+Down"))).to_be_visible()
 
     # Show more around an item: the business service, beyond the first 3 steps, appears.
     expect(graph.get_by_role("link", name="demo-svc-invoicing", exact=True)).to_have_count(0)
@@ -66,24 +67,28 @@ def test_e2e_open_the_impact_graph_and_click_an_item_to_open_it(page: Page, demo
 
 def test_e2e_the_dependencies_list_is_sorted_by_depth_and_links_to_each_item(page: Page, demo_database: str) -> None:
     page.goto(f"/ui/cis/{_ci(demo_database, 'demo-svc-invoicing')}")
-    page.get_by_role("navigation", name="Impact and dependencies").get_by_role("link", name="Depends on").click()
-    table = page.get_by_role("table", name="Items this item depends on")
-    expect(table).to_be_visible()
-    rows = table.locator("tbody tr")
-    expect(rows.first.get_by_role("link")).to_have_text("demo-app-billing")
+    # Changed for UX plan U13: the question "What does this need?", one table by class (the nearest class first),
+    # each sorted by depth; the graph shows on demand.
+    page.get_by_role("navigation", name="Impact and dependencies").get_by_role(
+        "link", name="What does this need?"
+    ).click()
+    table = page.locator("#impact table.walk")
+    expect(table.first).to_be_visible()
+    expect(table.first.locator("tbody tr").first.get_by_role("link")).to_have_text("demo-app-billing")
     for name in ("demo-app-billing-prod", "demo-db-billing", "demo-vm-billing-01", "demo-esx-01", "demo-dc-north"):
         expect(table.get_by_role("link", name=name, exact=True)).to_be_visible()
     # The path names the items in between.
     expect(table.get_by_role("row", name=re.compile(r"^demo-db-billing\b"))).to_contain_text(
         "demo-app-billing → demo-app-billing-prod"
     )
-    depth = table.get_by_role("columnheader", name="Depth")
+    servers = page.get_by_role("table", name="Server: needed by this item")
+    depth = servers.get_by_role("columnheader", name="Depth")
     expect(depth).to_have_attribute("aria-sort", "ascending")
     depth.get_by_role("button").click()
     expect(depth).to_have_attribute("aria-sort", "descending")
-    expect(rows.first).to_contain_text("demo-dc-")  # the deepest: a datacenter, 5 steps away
-    expect(rows.last.get_by_role("link")).to_have_text("demo-app-billing")
+    expect(table.last.locator("tbody tr").first).to_contain_text("demo-dc-")  # the deepest: a datacenter, 5 steps
 
+    page.get_by_role("button", name="Show the graph").click()
     graph = page.get_by_role("group", name="What demo-svc-invoicing depends on, as a graph")
     expect(graph.get_by_role("link", name="demo-app-billing", exact=True)).to_be_visible()
     table.get_by_role("link", name="demo-db-billing", exact=True).click()
@@ -92,6 +97,7 @@ def test_e2e_the_dependencies_list_is_sorted_by_depth_and_links_to_each_item(pag
 
 def test_e2e_the_print_layout_shows_the_content_without_the_controls(page: Page, demo_database: str) -> None:
     page.goto(f"/ui/cis/{_ci(demo_database, 'demo-app-billing')}?view=impact")
+    page.get_by_role("button", name="Show the graph").click()  # changed for UX plan U13: the graph on demand
     graph = page.get_by_role("group", name="Impact of demo-app-billing, as a graph")
     expect(graph).to_be_visible()
     page.get_by_role("button", name="Zoom in").click()
@@ -111,7 +117,8 @@ def test_e2e_the_print_layout_shows_the_content_without_the_controls(page: Page,
     for heading in ("Attributes", "Relationships", "Contacts", "Impact and dependencies", "History"):
         expect(page.get_by_role("heading", level=2, name=heading)).to_be_visible()
     expect(page.locator("dl.facts").first).to_be_visible()
-    expect(page.get_by_role("table", name="Items impacted if this item fails")).to_be_visible()
+    # Changed for UX plan U13: one table by class.
+    expect(page.get_by_role("table", name="Business service: impacted if this item fails")).to_be_visible()
     expect(page.get_by_role("link", name="demo-svc-invoicing", exact=True).first).to_be_visible()
     # The graph prints whole, as drawn (SVG), whatever was zoomed on screen.
     expect(graph).to_be_visible()

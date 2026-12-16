@@ -455,7 +455,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           @if (shownTab() === 'overview') {
             <!-- A chunk of its own: the short lists of the Overview, from what the page read already. -->
             @defer (on immediate) {
-              <app-ci-overview [relationships]="relationships()" [groups]="groups()" [history]="history()" [versions]="versions()" [labels]="labelMap()" />
+              <app-ci-overview [ciId]="c.deleted_at ? null : c.id" [isService]="isService()" [relationships]="relationships()" [groups]="groups()" [history]="history()" [versions]="versions()" [labels]="labelMap()" />
             }
           }
 
@@ -463,7 +463,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             <section appSection id="impact">
               <!-- A chunk of its own: the graph is only needed on this page. -->
               @defer (on immediate) {
-                <app-ci-impact [ciId]="c.id" [ciName]="c.name" [view]="view()" />
+                <app-ci-impact [ciId]="c.id" [ciName]="c.name" [view]="view()" [labels]="labelMap()" [isService]="isService()" />
               }
             </section>
           }
@@ -572,7 +572,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 export class CiDetail {
   /** The `:id` of the route. */
   readonly id = input.required<string>();
-  /** The `view` query parameter: `impact` or `dependencies` opens that view (see CiImpact). */
+  /** The `view` query parameter: `dependencies` shows what the item needs, else its impact (see CiImpact). */
   readonly view = input<string | undefined>(undefined);
   /** The `tab` query parameter: the tab shown (see ci-tabs.ts). */
   readonly tab = input<string | undefined>(undefined);
@@ -630,6 +630,11 @@ export class CiDetail {
   protected readonly labelMap = signal(new Map<string, string>());
   /** The parent of each class (class tree of the metamodel), to show the tables of a class and of its subclasses. */
   private readonly classParents = signal(new Map<string, string | null>());
+  /** Is a class the business service or under it? The impact lists their items first (UX plan U13). */
+  protected readonly isService = computed(() => {
+    const parents = this.classParents();
+    return (code: string) => classUnder(parents, code, 'business_service');
+  });
   protected readonly confirmDelete = signal(false);
   protected readonly confirmRestore = signal(false);
   protected readonly restoreError = signal<string | null>(null);

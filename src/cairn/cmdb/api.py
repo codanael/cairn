@@ -225,11 +225,24 @@ class Relationship(BaseModel):
     deleted_at: datetime | None
 
 
+class ItemOwner(BaseModel):
+    """A person or a team with the role `owner` on an item (party.ci_contact_info, as the caller)."""
+
+    id: uuid.UUID
+    kind: Literal["person", "team"]
+    name: str
+
+
 class ImpactedCI(BaseModel):
     id: uuid.UUID
     name: str
     class_: str = Field(alias="class")
     depth: int = Field(description="Number of relationships between the failing CI and this one (shortest route)")
+    criticality: Criticality | None = Field(default=None, description="Business criticality (ADR 0018); null: not set")
+    owners: list[ItemOwner] = Field(
+        default_factory=list,
+        description="The owners of the CI you may read, by name: for the mail before a maintenance (UX plan U13)",
+    )
     severity: Literal["down", "degraded"] = Field(
         description="`down`: no working provider is left; `degraded`: a redundant provider still works"
     )
@@ -265,6 +278,11 @@ class DependencyCI(BaseModel):
     name: str
     class_: str = Field(alias="class")
     depth: int = Field(description="Number of relationships between this CI and the one it serves (shortest route)")
+    criticality: Criticality | None = Field(default=None, description="Business criticality (ADR 0018); null: not set")
+    owners: list[ItemOwner] = Field(
+        default_factory=list,
+        description="The owners of the CI you may read, by name: for the mail before a maintenance (UX plan U13)",
+    )
     path: list[uuid.UUID | None] = Field(
         description="CI ids from the CI asked about to this one, both included; null for a CI of an organization you "
         "may not read"

@@ -192,6 +192,14 @@ Do not change its words here. To change a rule for Cairn, add it to
   Drawer (`ci-quick-edit.ts`); the full form stays behind "Edit".
   "Where does the value come from" (`c-facts__origin`) is only on a field
   that a source feeds.
+- The impact of an item is a list first (UX plan step U13,
+  `ci-impact.ts`): two questions in the words of the person ("What breaks
+  if this stops?", "What does this need?") as links that keep the view in
+  the address, one table by class with the business services first, and a
+  sentence with the numbers. A graph is drawn only behind a button ("Show
+  the graph"): it is good for 20 items and poor for 200. A file the page
+  builds from what it shows (the owners of the impacted items) is a CSV
+  saved with `saveFile`, its cells safe from spreadsheet formulas.
 - A chart is plain SVG in `div[appChart]` (`ui/chart.ts`): bars and lines
   in the data tokens (`--data-1`, a second series `--data-2` and dashed),
   grid lines in `--data-grid`, words in `c-chart__label` and
