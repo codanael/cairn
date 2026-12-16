@@ -122,3 +122,30 @@ def test_the_testing_rule_patterns_find_what_they_guard() -> None:
     assert not SLOW_IMPORT.search("from cairn import demo, migrate")
     assert TEMPLATES.search('create database "cairn_large"')
     assert not TEMPLATES.search("cairn_migrated_copy")
+
+
+# AGENTS.md: a finished OpenSpec change is archived in the pull request that finishes it. Otherwise
+# `openspec/changes/` reads as work in progress, and `openspec/specs/` misses what was built.
+CHANGES = ROOT / "openspec" / "changes"
+OPEN_TASK = re.compile(r"^\s*- \[ \]", re.M)
+DONE_TASK = re.compile(r"^\s*- \[[xX]\]", re.M)
+
+
+def _finished(tasks: str) -> bool:
+    return bool(DONE_TASK.search(tasks)) and not OPEN_TASK.search(tasks)
+
+
+def test_a_finished_openspec_change_is_archived() -> None:
+    found = [
+        f"openspec/changes/{path.parent.name}: every task is done; run `openspec archive -y {path.parent.name}`"
+        " in this pull request, so its specs join openspec/specs/"
+        for path in sorted(CHANGES.glob("*/tasks.md"))
+        if path.parent.name != "archive" and _finished(path.read_text())
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_the_archive_check_reads_the_tasks() -> None:
+    assert _finished("- [x] 1.1 Add the table\n- [X] 1.2 Test it\n")
+    assert not _finished("- [x] 1.1 Add the table\n- [ ] 1.2 Test it\n")
+    assert not _finished("## 1. Tasks\n\nNothing yet.\n")

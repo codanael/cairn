@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change intent-2-use-redhat-s-hardened-images. Update Purpose after archive.
+How Cairn's container images are built: only from Red Hat hardened base images on an approved list, with a CVE gate.
 
 ## Requirements
 

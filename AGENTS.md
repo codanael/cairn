@@ -34,8 +34,12 @@ Project rules on top of it:
 
 - Check everything: `make check` (runs in a container, same as CI).
 - Faster loop while coding: `make check-native` if your machine has the tools.
-- Specs live in `openspec/` (living specs in `openspec/specs/`, work in
-  progress in `openspec/changes/`).
+- Specs live in `openspec/`: what Cairn does today in `openspec/specs/`, work
+  in progress in `openspec/changes/`. Read the living spec of an area before
+  you change it. The pull request that finishes the last task of a change
+  also archives it (`openspec archive -y <change>`, with
+  `OPENSPEC_TELEMETRY=0`), so its requirements join `openspec/specs/`. A test
+  checks it.
 
 ## Every correction becomes a check
 
