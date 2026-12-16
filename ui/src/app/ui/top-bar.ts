@@ -228,8 +228,11 @@ export class TopBar {
     if (e.defaultPrevented || !this.nav()) {
       return;
     }
-    const target = e.target as HTMLElement | null;
-    const inField = !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    // The target is the document itself when no element has the focus: it has no closest().
+    const target = e.target;
+    const inField =
+      target instanceof Element &&
+      !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
       // On a Mac, Ctrl+K in a text field deletes to the end of the line: it stays with the field there.
       if (!(e.ctrlKey && !e.metaKey && inField && /Macintosh|iPhone|iPad/.test(navigator.userAgent))) {

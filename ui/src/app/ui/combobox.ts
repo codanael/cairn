@@ -265,7 +265,7 @@ export class Combobox implements OnInit {
     this.close();
     if (s.url === null) {
       // "Print this page": once the list is gone.
-      setTimeout(() => field.ownerDocument.defaultView?.print());
+      whenDrawn(() => field.ownerDocument.defaultView?.print());
       return;
     }
     void this.router.navigateByUrl(s.url);
