@@ -1,5 +1,5 @@
 import { Component, Injector, computed, effect, inject, input, model, signal } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { Condition, FilterField, SearchQuery } from './api';
@@ -44,7 +44,7 @@ import { toAddress } from './search-query';
         <button type="button" class="link" (click)="showAllModels()">Show all items</button>
       </p>
     }
-    @if (more()?.at; as at) {
+    @if (at(); as at) {
       <app-as-of-banner bannerId="l-as-of" [at]="at" (today)="setAt(null)" />
     }
     <div class="tools">
@@ -59,10 +59,10 @@ import { toAddress } from './search-query';
       }
     </div>
     @if (showFilters() || conditions()) {
-      <app-items-filters [where]="more()?.where ?? null" [cls]="filters().cls" [open]="showFilters()" (applied)="setWhere($event)" />
+      <app-items-filters [where]="more()?.where ?? null" [cls]="cls()" [open]="showFilters()" (applied)="setWhere($event)" />
     }
     @if (ticked().size > 0) {
-      <app-items-bulk [ids]="ticked()" (cleared)="ticked.set(none)" />
+      <app-items-bulk [ids]="ticked()" [query]="exportQuery()" (cleared)="ticked.set(none)" />
     }
     @if (peek(); as one) {
       <app-items-peek [id]="one.id" [classLabel]="classLabel()" (closed)="peek.set(null)" />
@@ -82,11 +82,17 @@ export class ItemsTools {
   private readonly injector = inject(Injector);
   private readonly api = inject(SearchApi);
   private readonly items = inject(ApiService);
-  /** The list of the address: its view, its filters and `?query=`. */
-  private readonly list = toSignal(this.route.queryParamMap.pipe(map(listOf)), { requireSync: true });
+  /** The list of the address: its view, its filters and `?query=`; another page of it is the same list. */
+  private readonly address = toSignal(this.route.queryParamMap.pipe(map(listOf)), { requireSync: true });
+  private readonly list = computed(() => this.address(), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
   protected readonly filters = computed(() => this.list().filters);
+  private readonly view = computed(() => this.list().view);
   private readonly productModel = computed(() => this.filters().productModel);
-  /** The ticked items belong to one list: the address without its page. */
+  /** The query of the view (null while it loads, or when it cannot): a saved search can name a class and a date. */
+  private readonly base = signal<SearchQuery | null>(null);
+  /** The ticket of the last read of the view: an older answer that comes later is dropped. */
+  private latest = 0;
+  /** The ticked items belong to one list: the address without its page and without its columns. */
   private tickedFor = '';
 
   protected readonly atOfInput = atOfInput;
@@ -111,29 +117,50 @@ export class ItemsTools {
   });
   /** The columns of the table: the chosen ones, or those of the list. */
   protected readonly columns = computed(() => this.more()?.columns ?? LIST_COLUMNS);
-  protected readonly atInput = computed(() => {
+  /** The class of the list: that of the view (a saved search), else that of the filter; its fields are those shown. */
+  protected readonly cls = computed(() => this.base()?.class || this.filters().cls);
+  /** The date of the list: that of `?query=` (null: today), else that of the view; null for today. */
+  protected readonly at = computed(() => {
     const at = this.more()?.at;
+    return at !== undefined ? at : (this.base()?.at ?? null);
+  });
+  protected readonly atInput = computed(() => {
+    const at = this.at();
     return at ? localInput(at) : '';
   });
   /** The query of the list as the table shows it: the file of "Export" holds these items and columns. */
-  protected readonly exportQuery = signal<SearchQuery | null>(null);
+  protected readonly exportQuery = computed<SearchQuery | null>(() => {
+    const base = this.base();
+    return base ? { ...listQuery(base, this.filters(), this.more()), columns: [...this.columns()] } : null;
+  });
 
   constructor() {
-    // A new list (other filters, another view): the ticks go.
-    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      const list = params.keys.filter((k) => k !== 'offset').map((k) => `${k}=${params.get(k)}`).join('&');
+    // A new list (other filters, another view): the ticks go. Another page, or other columns, keep them.
+    effect(() => {
+      const { view, filters, more } = this.list();
+      let where: unknown = more;
+      try {
+        const parts = moreOf(more);
+        where = [parts?.where ?? null, parts?.at === undefined ? 'no date' : parts.at];
+      } catch {
+        // Not a query: the text itself.
+      }
+      const list = JSON.stringify({ view, filters, where });
       if (list !== this.tickedFor) {
+        if (this.tickedFor) {
+          this.ticked.set(this.none);
+        }
         this.tickedFor = list;
-        this.ticked.set(this.none);
       }
     });
+    // The query of the view, read again only when the view changes.
     effect(() => {
-      const { view, filters } = this.list();
-      const more = this.more();
-      const columns = [...this.columns()];
+      const view = this.view();
+      const ticket = ++this.latest;
+      this.base.set(null);
       void baseOf(view, this.injector).then(
-        ({ query }) => this.exportQuery.set({ ...listQuery(query, filters, more), columns }),
-        () => this.exportQuery.set(null),
+        ({ query }) => ticket === this.latest && this.base.set(query),
+        () => ticket === this.latest && this.base.set(null),
       );
     });
     // The name of the model of the filter (only to show it).
@@ -157,7 +184,7 @@ export class ItemsTools {
 
   /** The fields of the class of the list: the labels and the choices of "Columns". */
   protected loadFields(): void {
-    const cls = this.filters().cls || 'ci';
+    const cls = this.cls() || 'ci';
     if (cls === this.fieldsOf) {
       return;
     }
@@ -176,10 +203,11 @@ export class ItemsTools {
     this.go({ ...this.more(), columns });
   }
 
+  /** Show the list as of this date; null for today (also when the view is a saved search with a date). */
   protected setAt(at: string | null): void {
     const next: MoreQuery = { ...this.more() };
     delete next.at;
-    this.go(at ? { ...next, at } : next);
+    this.go(at ? { ...next, at } : this.base()?.at ? { ...next, at: null } : next);
   }
 
   protected setWhere(where: Condition | null): void {
@@ -190,7 +218,7 @@ export class ItemsTools {
 
   /** Put the parts in the address (none: no `?query=`), back to the first page. */
   private go(more: MoreQuery): void {
-    const empty = !more.where && !more.columns?.length && !more.at;
+    const empty = !more.where && !more.columns?.length && more.at === undefined;
     const text = empty ? null : toAddress({ v: 1, ...more });
     void this.router.navigate([], { relativeTo: this.route, queryParams: { [MORE_PARAM]: text, offset: null }, queryParamsHandling: 'merge' });
   }

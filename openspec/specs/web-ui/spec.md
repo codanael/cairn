@@ -2211,8 +2211,9 @@ them. "Search in" SHALL be folded under "Search options", open when
 The item list SHALL show a tick box on each row, and a bulk bar once a
 row is ticked, to a person who may change or delete items, and to nobody
 else. The bulk bar SHALL open the 3-step pages "Change items" and "Delete
-items" with the ticked items, as the search page does. The code of the bar
-SHALL not be in the first download.
+items" with the ticked items, as the search page does, and "Export" SHALL
+download the ticked items only, with the columns of the list. The code of
+the bar SHALL not be in the first download.
 
 #### Scenario: AC1 a writer changes two ticked items
 
@@ -2226,6 +2227,12 @@ SHALL not be in the first download.
 - **WHEN** a person who may not change or delete items opens the list
 - **THEN** no row has a tick box, and there is no bulk bar and no "New
   configuration item"
+
+#### Scenario: AC2b a writer exports the ticked items
+
+- **WHEN** a person who may change items ticks two rows of the list and
+  chooses "Export" then "Download" in the bulk bar
+- **THEN** the file holds these two items and no other
 
 ### Requirement: The tools of the search page on the item list
 

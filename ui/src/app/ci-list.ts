@@ -3,6 +3,7 @@ import { Component, Injector, computed, forwardRef, inject, signal } from '@angu
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass } from './api';
+import { AddressError } from './address-error';
 import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { ItemsMore } from './items-more';
@@ -449,7 +450,7 @@ export class CiList implements ViewHost {
         const status = e instanceof ApiError ? e.status : null;
         this.page.set(null);
         this.error.set(
-          !(e instanceof ApiError) && e instanceof Error
+          e instanceof AddressError
             ? e.message
             : this.view() && status === 404
             ? 'This saved search is not found: it was deleted, or it is not shared with you. Choose another view.'

@@ -159,7 +159,8 @@ Do not change its words here. To change a rule for Cairn, add it to
   items gets a tick box before each name (and one in the "Name" header
   for the page). Once one is ticked, a bulk bar (`items-bulk.ts`) says
   how many and opens the 3-step pages "Change items" and "Delete items"
-  with them (`openBulk` of `bulk-target.ts`, as the search page does).
+  with them (`openBulk` of `bulk-target.ts`, as the search page does);
+  its "Export" downloads the ticked items (a test on the field `id`).
   A reader sees no tick box. A quiet "Peek" after the name (shown on
   hover and focus) opens the summary of the item in a Drawer
   (`items-peek.ts`); the list stays. The tools of the search page are

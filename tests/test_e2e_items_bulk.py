@@ -3,8 +3,8 @@
 A person who may change or delete items gets tick boxes on the rows; once one is ticked, a bulk bar says how many
 are, and opens the 3-step pages "Change items" and "Delete items" with them, as the search page does. A reader sees
 no tick box. The folded tools of the search page are on the list too: "More filters" opens the condition builder,
-"Columns" chooses the columns, "As of" and "Export". A quiet "Peek" on each row opens the summary of the item in a
-Drawer, and the list stays.
+"Columns" chooses the columns, "As of" and "Export"; "Export" in the bulk bar downloads the ticked items only. A
+quiet "Peek" on each row opens the summary of the item in a Drawer, and the list stays.
 
 The harness is the one of tests/test_e2e_sign_in.py (a stub issuer, real sign-in). The data is written in SQL on the
 demo database; every item it writes has a name that starts with `e2e-ib`.
@@ -12,7 +12,10 @@ demo database; every item it writes has a name that starts with `e2e-ib`.
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
+import csv
+import io
 import re
+from pathlib import Path
 
 import pytest
 
@@ -167,3 +170,26 @@ def test_e2e_more_filters_narrow_the_list(page: Page, base_url: str, estate: Non
     filters.get_by_role("button", name="Remove these filters").click()
     expect(page.get_by_text("Showing 1–3 of 3")).to_be_visible()
     expect(page).not_to_have_url(re.compile(r"[?&]query="))
+
+
+def test_e2e_export_in_the_bulk_bar_downloads_the_ticked_items_only(
+    page: Page, base_url: str, estate: None, tmp_path: Path
+) -> None:
+    sign_in_as(page, base_url, "ana")
+    _list(page)
+    page.get_by_role("checkbox", name="Tick e2e-ib-a1", exact=True).check()
+    page.get_by_role("checkbox", name="Tick e2e-ib-a3", exact=True).check()
+    bar = page.get_by_role("region", name="Ticked items")
+    expect(bar).to_contain_text("2 ticked")
+    bar.get_by_role("button", name="Export", exact=True).click()
+    form = bar.get_by_role("form", name="Export the items")
+    expect(form).to_contain_text("the ticked items")
+    with page.expect_download() as info:
+        form.get_by_role("button", name="Download").click()
+    download = info.value
+    saved = tmp_path / download.suggested_filename
+    download.save_as(saved)
+    expect(form.get_by_role("status")).to_have_text(f"Downloaded {download.suggested_filename}.")
+    rows = list(csv.reader(io.StringIO(saved.read_bytes().decode("utf-8").lstrip("\ufeff"), newline="")))
+    assert rows[0][0] == "name"
+    assert sorted(r[0] for r in rows[1:]) == ["e2e-ib-a1", "e2e-ib-a3"], "the ticked items, and only them"

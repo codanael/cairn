@@ -1,4 +1,5 @@
 import { Condition, FieldTest, FilterField, LinkCount, LinkTest, Metamodel, SearchQuery, SortKey } from './api';
+import { AddressError } from './address-error';
 import { atDate } from './at-time';
 
 // The search screen (roadmap 6.1, design section 2.9): the form as a tree of nodes, the query JSON of the filter engine
@@ -308,25 +309,26 @@ const MAX_ADDRESS_DEPTH = 12;
 const NOT_VALID = 'The search in the address of the page is not valid.';
 
 /**
- * The query of the address parameter, or null when it is missing; throws a plain message when it is not a query. The
- * address can hold anything (a link from someone else), so the shape the form reads is checked here: the right types
- * of the keys and a bounded size. The engine checks the rest (fields, operators, values) and says what is wrong.
+ * The query of the address parameter, or null when it is missing; throws an `AddressError` with a plain message when
+ * it is not a query. The address can hold anything (a link from someone else), so the shape the form reads is checked
+ * here: the right types of the keys and a bounded size. The engine checks the rest (fields, operators, values) and
+ * says what is wrong.
  */
 export function fromAddress(text: string | null): SearchQuery | null {
   if (text === null || text === '') {
     return null;
   }
   if (text.length > MAX_ADDRESS_READ) {
-    throw new Error(NOT_VALID);
+    throw new AddressError(NOT_VALID);
   }
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error(NOT_VALID);
+    throw new AddressError(NOT_VALID);
   }
   if (!isQuery(value)) {
-    throw new Error(NOT_VALID);
+    throw new AddressError(NOT_VALID);
   }
   return value;
 }

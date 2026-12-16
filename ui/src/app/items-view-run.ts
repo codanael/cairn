@@ -103,10 +103,13 @@ export async function viewQuery(view: string, injector: Injector): Promise<{ nam
   return { name: VIEW_NAMES[key], saved: null, query: VIEW_QUERIES[key] };
 }
 
-/** The parts of the list that only the engine knows (`?query=`): the conditions, the columns and the date. */
+/**
+ * The parts of the list that only the engine knows (`?query=`): the conditions, the columns and the date. A date of
+ * null is "today", also for a view that is a saved search with a date.
+ */
 export type MoreQuery = Pick<SearchQuery, 'where' | 'columns' | 'at'>;
 
-/** The parts of `?query=` the list uses, or null for none; throws a plain message when the value is not a query. */
+/** The parts of `?query=` the list uses, or null for none; throws an `AddressError` when the value is not a query. */
 export function moreOf(text: string | null): MoreQuery | null {
   const query = fromAddress(text);
   if (!query) {
@@ -119,8 +122,8 @@ export function moreOf(text: string | null): MoreQuery | null {
   if (query.columns?.length) {
     out.columns = query.columns;
   }
-  if (query.at) {
-    out.at = query.at;
+  if (query.at !== undefined) {
+    out.at = query.at || null;
   }
   return Object.keys(out).length > 0 ? out : null;
 }
@@ -139,7 +142,7 @@ export function listQuery(base: SearchQuery, filters: ListFilters, more: MoreQue
     ...query,
     where,
     columns: more.columns ? [...new Set([...more.columns, ...COLUMNS])] : COLUMNS,
-    ...(more.at ? { at: more.at } : {}),
+    ...(more.at !== undefined ? { at: more.at } : {}),
   };
 }
 
@@ -174,7 +177,7 @@ export async function runView(params: ParamMap, limit: number, offset: number, i
   const { name, saved, query: base } = await baseOf(view, injector);
   const query = listQuery(base, filters, more);
   const found = await injector.get(SearchApi).search(query, limit, offset);
-  const page: ListPage = { items: found.items.map((i) => rowOf(i.id, i.cells)), total: found.total, limit: found.limit, offset: found.offset, at: more?.at ?? null };
+  const page: ListPage = { items: found.items.map((i) => rowOf(i.id, i.cells)), total: found.total, limit: found.limit, offset: found.offset, at: query.at ?? null };
   const chosen = more?.columns;
   if (chosen) {
     // The labels and the texts of the chosen columns: from the fields of the class of the query.
