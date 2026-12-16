@@ -1,7 +1,8 @@
-import { Component, DestroyRef, computed, inject, input, model, signal } from '@angular/core';
+import { Component, computed, inject, input, model, signal } from '@angular/core';
 import { PartyRef, PersonSummary } from './api';
 import { ApiService } from './api.service';
 import { Field } from './ui/field';
+import { debounced } from './ui/later';
 
 const RESULTS = 10;
 
@@ -53,7 +54,7 @@ export class PersonPicker {
   /** The last person picked from a search, kept as a choice while it is the value. */
   private readonly picked = signal<Choice | null>(null);
   protected readonly status = signal('');
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly typing = debounced(250);
   private latest = 0;
 
   protected readonly choices = computed(() => {
@@ -75,18 +76,13 @@ export class PersonPicker {
     return out;
   });
 
-  constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
-  }
-
   protected pick(choice: Choice): void {
     this.picked.set(choice);
     this.value.set(choice.id);
   }
 
   protected onSearch(text: string): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.search(text.trim()), 250);
+    this.typing.run(() => void this.search(text.trim()));
   }
 
   private async search(text: string): Promise<void> {

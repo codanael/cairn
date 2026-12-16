@@ -15,6 +15,7 @@ import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Dialog } from './ui/dialog';
+import { whenDrawn } from './ui/later';
 
 /** The date fields of a model, in the order of its life. */
 const DATES = [
@@ -241,7 +242,7 @@ export class ProductModelForm {
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
       const form = event.target as HTMLElement;
-      setTimeout(() => focusFirstError(form)); // once the errors are on the page
+      whenDrawn(() => focusFirstError(form));
       return;
     }
     const fields = {

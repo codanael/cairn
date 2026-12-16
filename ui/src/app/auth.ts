@@ -20,6 +20,7 @@ import {
   refreshDelay,
   safeReturn,
 } from './oidc';
+import { after } from './ui/later';
 
 /** Roles that may change data (ADR 0011). The API checks them too; the UI only hides what would be refused. */
 export const WRITER_ROLES: readonly string[] = ['admin', 'importer', 'product-owner'];
@@ -71,10 +72,7 @@ export const AUTH_BROWSER = new InjectionToken<AuthBrowser>('AUTH_BROWSER', {
         }
       },
       now: () => Date.now(),
-      later: (run, ms) => {
-        const id = win.setTimeout(run, ms);
-        return () => win.clearTimeout(id);
-      },
+      later: (run, ms) => after(ms, run),
     };
   },
 });

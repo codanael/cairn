@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, input, output } from '@angular/core';
+import { Component, computed, effect, inject, input, output } from '@angular/core';
 import { FilterField, LinkCount } from './api';
 import { ContactPicker } from './contact-picker';
 import { Choice, FilterData, GroupContext, MAX_INNER_GROUPS } from './filter-data';
@@ -24,6 +24,7 @@ import {
   pickerOps,
   startValue,
 } from './search-query';
+import { debounced } from './ui/later';
 
 /**
  * The condition builder of the filter engine (ADR 0052): the conditions of a group, with groups, linked items and
@@ -321,7 +322,7 @@ export class ConditionBuilder {
     { code: 'lt', label: 'Fewer than' },
     { code: 'ne', label: 'Not exactly' },
   ];
-  private focusTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly focusing = debounced(0);
 
   /** The context of every group, by the key of the group. */
   private readonly contexts = computed(() => {
@@ -336,7 +337,6 @@ export class ConditionBuilder {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.focusTimer));
     // The fields of every class a group uses, and the names of the people and teams the conditions name.
     effect(() => {
       for (const ctx of this.contexts().values()) {
@@ -485,8 +485,7 @@ export class ConditionBuilder {
 
   /** Focus a control once the page shows the change (the change detection runs first: it was scheduled before). */
   private focus(id: string): void {
-    clearTimeout(this.focusTimer);
-    this.focusTimer = setTimeout(() => document.getElementById(id)?.focus());
+    this.focusing.run(() => document.getElementById(id)?.focus());
   }
 
   protected onField(node: FieldNode, value: string): void {

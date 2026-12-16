@@ -17,6 +17,7 @@ import { Field, FieldControl } from './ui/field';
 import { Form, focusFirstError } from './ui/form';
 import { FormActions } from './ui/form-actions';
 import { PageHeader } from './ui/page-header';
+import { whenDrawn } from './ui/later';
 
 type ModelField = 'product_model' | 'os_model';
 
@@ -639,7 +640,7 @@ export class CiForm {
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
       const form = event.target as HTMLElement;
-      setTimeout(() => focusFirstError(form)); // once the errors are on the page
+      whenDrawn(() => focusFirstError(form));
       return;
     }
     const change = { actor: this.author(), reason: this.reason(), ticket: this.ticket() };

@@ -10,6 +10,7 @@ import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Steps } from './ui/steps';
 import { Table, TableScroll } from './ui/table';
+import { focusWhenDrawn } from './ui/later';
 
 type Kind = 'cis' | 'relationships';
 
@@ -229,7 +230,7 @@ export class CsvImport {
         ticket: this.ticket(),
       });
       this.result.set(result);
-      setTimeout(() => document.getElementById('i-result')?.focus());
+      focusWhenDrawn('i-result');
     } catch (e) {
       this.failure.set(importErrorText(e));
     } finally {

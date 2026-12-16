@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Condition, QualityRule, QualityRuleIn, QualityRulePatch, SearchQuery } from './api';
 import { ApiError } from './api.service';
@@ -29,6 +29,7 @@ import { FormActions } from './ui/form-actions';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
+import { debounced } from './ui/later';
 
 // The editor of a data quality rule (roadmap 6.4, design section 3.3): the items the rule checks and when an item is
 // wrong, built with the condition builder of the search screen, with a live count of the items that would be errors
@@ -230,7 +231,7 @@ export class QualityRuleEditor {
   protected readonly saving = signal(false);
   protected readonly confirmDelete = signal(false);
   protected readonly countLine = signal('');
-  private countTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly countTimer = debounced(COUNT_DELAY_MS);
   private counted = 0;
 
   protected readonly scopeWords = computed(() => {
@@ -251,7 +252,6 @@ export class QualityRuleEditor {
 
   constructor() {
     const route = inject(ActivatedRoute);
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.countTimer));
     const code = route.snapshot.paramMap.get('code');
     void this.quality.rules(null).then(
       (list) => this.categories.set([...new Set(list.items.map((r) => r.category))].sort()),
@@ -376,9 +376,8 @@ export class QualityRuleEditor {
   // --- The live count ------------------------------------------------------------------------------------------------
 
   private countLater(): void {
-    clearTimeout(this.countTimer);
     const ticket = ++this.counted;
-    this.countTimer = setTimeout(() => void this.count(ticket), COUNT_DELAY_MS);
+    this.countTimer.run(() => void this.count(ticket));
   }
 
   /** "12 of 340 items would be errors", as the user may read them: two searches with a page of one item. */

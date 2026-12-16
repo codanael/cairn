@@ -6,6 +6,7 @@ import { filterFields } from './api/sdk/filterFields.gen';
 import { getMetamodel } from './api/sdk/getMetamodel.gen';
 import { searchCis } from './api/sdk/searchCis.gen';
 import { unwrap } from './api.service';
+import { after } from './ui/later';
 
 /** The options of an export: format, separator and headers (see `POST /exports/cis`). */
 export type ExportOptions = NonNullable<ExportCisData['query']>;
@@ -68,5 +69,5 @@ export function saveFile(blob: Blob, name: string): void {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  after(60_000, () => URL.revokeObjectURL(url));
 }

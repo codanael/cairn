@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -20,6 +20,7 @@ import { Crit } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
 import { OrganizationFilter } from './vulnerabilities-api';
+import { debounced } from './ui/later';
 
 const PAGE_SIZE = 50;
 
@@ -170,10 +171,9 @@ export class Patches {
   protected readonly fixes = patchFixesText;
   protected readonly feeds = feedsLine;
   private latest = 0;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly typing = debounced(250);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     void organizationChoices(this.cmdb).then((choices) => this.orgChoices.set(choices));
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.q.set(params.get('q') ?? '');
@@ -187,8 +187,7 @@ export class Patches {
   }
 
   protected onSearch(value: string): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.go({ q: value.trim() || null }), 250);
+    this.typing.run(() => void this.go({ q: value.trim() || null }));
   }
 
   /** A new filter: back to the first page. */

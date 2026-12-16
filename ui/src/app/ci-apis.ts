@@ -13,6 +13,7 @@ import { errorText, words } from './format';
 import { RelAdd } from './rel-add';
 import { Rights } from './rights';
 import { Dialog } from './ui/dialog';
+import { focusWhenDrawn } from './ui/later';
 
 // The "APIs" section of the item page (roadmap 8.10, ADR 0051): on a component, the APIs it provides and consumes,
 // with add and remove; on an application, the APIs that its components provide and consume; on an API, its providers,
@@ -472,7 +473,7 @@ export class CiApisPanel {
   protected askUnlink(id: string): void {
     this.unlinking.set(id);
     this.unlinkError.set(null);
-    setTimeout(() => document.getElementById(`api-unlink-${id}`)?.focus());
+    focusWhenDrawn(`api-unlink-${id}`);
   }
 
   protected async unlink(event: Event, l: ApiLink): Promise<void> {

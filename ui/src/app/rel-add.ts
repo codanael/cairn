@@ -1,4 +1,4 @@
-import { Component, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CiSummary, RelationshipRule } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
@@ -9,6 +9,7 @@ import { errorText, words } from './format';
 import { Field } from './ui/field';
 import { Form, focusFirstError } from './ui/form';
 import { FormActions } from './ui/form-actions';
+import { debounced, whenDrawn } from './ui/later';
 
 const MATCHES = 20;
 
@@ -119,10 +120,9 @@ export class RelAdd {
   protected readonly texts = signal<Record<string, string>>({});
   protected readonly errors = signal<Record<string, string>>({});
   private latest = 0;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly typing = debounced(250);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     effect(() => {
       const code = this.classCode();
       untracked(() => void this.loadRules(code));
@@ -152,7 +152,7 @@ export class RelAdd {
   }
 
   protected chooseRule(index: string): void {
-    clearTimeout(this.timer);
+    this.typing.cancel();
     this.rule.set(index === '' ? null : (this.rules()[Number(index)] ?? null));
     this.picked.set(null);
     this.failure.set(null);
@@ -168,11 +168,10 @@ export class RelAdd {
   }
 
   protected search(text: string): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
+    this.typing.run(() => {
       this.query.set(text.trim());
       void this.find();
-    }, 250);
+    });
   }
 
   private async find(): Promise<void> {
@@ -220,7 +219,7 @@ export class RelAdd {
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
       const form = event.target as HTMLElement;
-      setTimeout(() => focusFirstError(form)); // once the errors are on the page
+      whenDrawn(() => focusFirstError(form));
       return;
     }
     this.writer.remember(this.author());

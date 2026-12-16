@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, Directive, ElementRef, ViewEncapsulation, inject, input, signal } from '@angular/core';
 import { Icon } from './icon';
 import { chevronDown } from './icons/chevron-down';
+import { whenDrawn } from './later';
 
 let next = 0;
 
@@ -112,7 +113,7 @@ export class Menu {
     const item = (event.target as HTMLElement).closest('[role="menuitem"]');
     if (item && item.getAttribute('aria-disabled') !== 'true') {
       this.close(false);
-      setTimeout(() => {
+      whenDrawn(() => {
         const active = this.host.ownerDocument.activeElement;
         if (!active || active === this.host.ownerDocument.body || this.host.contains(active)) {
           this.trigger()?.focus();
