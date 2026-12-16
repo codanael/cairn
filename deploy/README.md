@@ -133,7 +133,7 @@ The sandbox has no company Keycloak, so the deploy runs its own
 ([ADR 0016](../docs/adr/0016-keycloak-on-the-sandbox.md)), for prototyping
 only:
 
-- Keycloak: the upstream image `quay.io/keycloak/keycloak` (version 26.8.2,
+- Keycloak: the upstream image `quay.io/keycloak/keycloak` (version 26.8.3,
   pinned by the digest of its linux/amd64 image; waits for the owner's
   approval, see the ADR), copied to the cluster as
   `cairn-keycloak:<version>-<first 8 characters of the digest>`, chart

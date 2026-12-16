@@ -5,4 +5,4 @@ description: >-
   Developer Sandbox). Not for production: there, Cairn uses the company's Keycloak (ADR 0007).
 type: application
 version: 0.1.0
-appVersion: "26.8.2"
+appVersion: "26.8.3"
