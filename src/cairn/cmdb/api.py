@@ -530,7 +530,8 @@ class ApiHost(BaseModel):
 
 
 class ApiRunsAt(BaseModel):
-    """A live instance of a provider of an API: an item that is an `instance_of` the provider."""
+    """A live instance of a provider of an API: an item that is an `instance_of` the provider (a component), or an
+    application instance it `contains` (an application)."""
 
     id: uuid.UUID
     name: str
@@ -567,8 +568,8 @@ class ApiLinks(BaseModel):
         description="A component: the APIs it consumes, by name. An application: the same, then the APIs that its "
         "components consume, each with the component (`via_id`)"
     )
-    providers: list[ApiLink] = Field(description="An API: the components that provide it, by name")
-    consumers: list[ApiLink] = Field(description="An API: the components that consume it, by name")
+    providers: list[ApiLink] = Field(description="An API: the components (or applications) that provide it, by name")
+    consumers: list[ApiLink] = Field(description="An API: the components (or applications) that consume it, by name")
     versions: list[ApiVersion] = Field(
         description="An API: the other APIs with one of its `api_id` identifiers, by major version, then name"
     )

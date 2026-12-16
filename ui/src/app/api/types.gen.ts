@@ -307,7 +307,7 @@ export type ApiLinks = {
     /**
      * Consumers
      *
-     * An API: the components that consume it, by name
+     * An API: the components (or applications) that consume it, by name
      */
     consumers: Array<ApiLink>;
     /**
@@ -319,7 +319,7 @@ export type ApiLinks = {
     /**
      * Providers
      *
-     * An API: the components that provide it, by name
+     * An API: the components (or applications) that provide it, by name
      */
     providers: Array<ApiLink>;
     /**
@@ -449,7 +449,8 @@ export type ApiMapNode = {
 /**
  * ApiRunsAt
  *
- * A live instance of a provider of an API: an item that is an `instance_of` the provider.
+ * A live instance of a provider of an API: an item that is an `instance_of` the provider (a component), or an
+ * application instance it `contains` (an application).
  */
 export type ApiRunsAt = {
     /**

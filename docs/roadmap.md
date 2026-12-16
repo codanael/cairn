@@ -465,7 +465,10 @@ after phase 7.
   class, the two types with the attributes of a consumer, the criticality
   of a consumer in the impact walk
   ([ADR 0051](adr/0051-apis-provides-consumes-and-optional-consumers.md)),
-  and the "APIs" section of the item page with the API map.
+  and the "APIs" section of the item page with the API map. Then (owner,
+  2026-12-16): where an API runs, the APIs of an application, an
+  application as a fallback provider and two quality rules (migration 0072,
+  [ADR 0065](adr/0065-an-application-may-provide-an-api.md)).
 - 8.11 API declarations from `.cairn.yaml`, and instance links per
   environment.
 - 8.12 Observed flows and an "API map gaps" report.

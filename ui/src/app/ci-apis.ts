@@ -87,6 +87,7 @@ export function criticalityText(l: ApiLink): string {
                     <th scope="col">API</th>
                     <th scope="col">Through</th>
                     <th scope="col">Organization</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -101,6 +102,11 @@ export function criticalityText(l: ApiLink): string {
                         }
                       </td>
                       <td>{{ l.organization_name ?? '—' }}</td>
+                      <td>
+                        @if (!l.via_id) {
+                          <ng-container *ngTemplateOutlet="remove; context: { $implicit: l, what: 'provides ' + l.name }" />
+                        }
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -116,6 +122,7 @@ export function criticalityText(l: ApiLink): string {
                     <th scope="col">API</th>
                     <th scope="col">Through</th>
                     <th scope="col">Criticality</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -130,12 +137,32 @@ export function criticalityText(l: ApiLink): string {
                         }
                       </td>
                       <td>{{ criticality(l) }}</td>
+                      <td>
+                        @if (!l.via_id) {
+                          <ng-container *ngTemplateOutlet="remove; context: { $implicit: l, what: 'consumes ' + l.name }" />
+                        }
+                      </td>
                     </tr>
                   }
                 </tbody>
               </table>
             }
-            <p class="muted">To add or remove an API, open the component that provides or consumes it.</p>
+            <p class="muted">
+              The links of a component are changed on the page of the component. Link an API to the application itself
+              only when its components are not in Cairn, for example for bought software.
+            </p>
+            @if (canLink()) {
+              <app-rel-add
+                [ciId]="ciId()"
+                [classCode]="classCode()"
+                [labels]="labels()"
+                [existing]="existing()"
+                prefix="api"
+                [only]="apiTypes"
+                heading="Add an API this application provides or consumes"
+                (added)="afterChange()"
+              />
+            }
           } @else if (isComponent()) {
             <h3 id="apis-provides-title">Provides</h3>
             @if (d.provides.length === 0) {
@@ -210,18 +237,35 @@ export function criticalityText(l: ApiLink): string {
           } @else {
             <h3 id="apis-providers-title">Providers</h3>
             @if (d.providers.length === 0) {
-              <p class="muted" id="apis-providers-none">No component is recorded as providing this API.</p>
+              <p class="message" id="apis-providers-none">
+                No component or application is recorded as providing this API. Add the one that exposes it.
+              </p>
             } @else {
               <ul id="apis-providers" aria-labelledby="apis-providers-title">
                 @for (l of d.providers; track l.relationship_id) {
                   <li>
                     <a [routerLink]="['/cis', l.id]">{{ l.name }}</a>
+                    @if (l.class !== 'component') {
+                      <span class="muted"> · {{ labels().get(l.class) ?? l.class }}</span>
+                    }
                     @if (l.organization_id && l.organization_id !== organizationId()) {
                       <span class="muted"> · {{ l.organization_name ?? 'Another organization' }}</span>
                     }
                   </li>
                 }
               </ul>
+            }
+            @if (canLink()) {
+              <app-rel-add
+                [ciId]="ciId()"
+                [classCode]="classCode()"
+                [labels]="labels()"
+                [existing]="existing()"
+                prefix="apip"
+                [only]="providerTypes"
+                heading="Add a provider"
+                (added)="afterChange()"
+              />
             }
             <h3 id="apis-runs-title">Where it runs</h3>
             @if (d.runs_at.length === 0) {
@@ -376,6 +420,7 @@ export class CiApisPanel {
   readonly changed = output();
 
   protected readonly apiTypes = ['provides', 'consumes'];
+  protected readonly providerTypes = ['provides'];
   protected readonly data = signal<ApiLinks | null>(null);
   protected readonly loadError = signal<string | null>(null);
   protected readonly showMap = signal(false);
@@ -416,7 +461,11 @@ export class CiApisPanel {
   protected existing(): { rel_type: string; ci: { id: string } }[] {
     const d = this.data();
     return d
-      ? [...d.provides.map((l) => ({ rel_type: 'provides', ci: { id: l.id } })), ...d.consumes.map((l) => ({ rel_type: 'consumes', ci: { id: l.id } }))]
+      ? [
+          ...d.provides.filter((l) => !l.via_id).map((l) => ({ rel_type: 'provides', ci: { id: l.id } })),
+          ...d.consumes.filter((l) => !l.via_id).map((l) => ({ rel_type: 'consumes', ci: { id: l.id } })),
+          ...d.providers.map((l) => ({ rel_type: 'provides', ci: { id: l.id } })),
+        ]
       : [];
   }
 
