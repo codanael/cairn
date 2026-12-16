@@ -337,7 +337,9 @@ def test_e2e_the_cve_page_prints_with_its_folded_parts_open(page: Page, base_url
     expect(page.locator("#feed-statements")).to_be_hidden()
 
 
-def test_e2e_more_exports_the_exposed_items_and_the_owners(page: Page, base_url: str, exposure: None) -> None:
+def test_e2e_more_exports_the_exposed_items_and_the_owners(
+    page: Page, base_url: str, exposure: None, tmp_path: Path
+) -> None:
     _open(page, base_url, "st-ros", f"vulnerabilities/{CVE}")
     expect(page.locator("#exposed-items").get_by_role("row").filter(has_text=APP)).to_be_visible()
     for name, file, words in (
@@ -349,9 +351,10 @@ def test_e2e_more_exports_the_exposed_items_and_the_owners(page: Page, base_url:
             page.get_by_role("menuitem", name=name).click()
         download = info.value
         assert download.suggested_filename == file
-        path = download.path()
-        assert path is not None
-        text = Path(path).read_text(encoding="utf-8-sig")
+        # save_as, not path(): in CI the browser runs remotely and has no local path (tests/test_code_rules.py).
+        saved = tmp_path / file
+        download.save_as(saved)
+        text = saved.read_text(encoding="utf-8-sig")
         for word in words:
             assert word in text, (name, word, text)
 

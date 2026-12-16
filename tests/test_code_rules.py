@@ -194,3 +194,24 @@ def test_the_page_wait_rule_pattern_finds_what_it_guards() -> None:
     assert WAITS_FOR_A_HEADING_TO_GO.search('expect(page.get_by_role("heading", level=1)).not_to_have_text("Home")')
     assert not WAITS_FOR_A_HEADING_TO_GO.search('expect(page.get_by_role("heading", name="Feeds")).to_be_visible()')
     assert not WAITS_FOR_A_HEADING_TO_GO.search('expect(page.locator("#count")).not_to_have_text("0")')
+
+
+# In CI the e2e browser runs remotely, so a download has no local path: Download.path() raises there and passes on
+# a laptop (test_e2e_security_triage failed so in CI). Download.save_as(<tmp_path file>) works in both.
+DOWNLOAD_PATH = re.compile(r"\bdownload\.path\(\)|\.value\.path\(\)")
+
+
+def test_e2e_tests_save_downloads_with_save_as() -> None:
+    found = [
+        f"{path.relative_to(ROOT)}: write `download.save_as(tmp_path / name)` and read that file,"
+        " because the CI browser runs remotely and a download has no local path there"
+        for path in _test_files()
+        for _ in DOWNLOAD_PATH.finditer(path.read_text())
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_the_download_rule_pattern_finds_what_it_guards() -> None:
+    assert DOWNLOAD_PATH.search("path = download.path()")
+    assert DOWNLOAD_PATH.search("p = info.value.path()")
+    assert not DOWNLOAD_PATH.search("download.save_as(saved)")
