@@ -8,13 +8,13 @@
 # The service writes nothing to disk (bytecode writing is off, no temp files, no state).
 # Migrations run from the same image as a one-off job: `python -m cairn.migrate`.
 # The runtime base has no shell, so dependencies are installed in the builder stage and copied over.
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:cac964575041019b69886233fd3d2cd3408630793309bc30c03565e9fdeebc6b AS build
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:9b8a19c7b82281f363f12ad1c32603e29b9795dfc11d80df1b9c66713ab9b90b AS build
 COPY deploy/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes --target /tmp/deps -r /tmp/requirements.txt
 
 # The web UI is built here and only its static files are copied over: the runtime image has no Node.js.
 # The npm registry is configurable for an internal mirror: --build-arg npm_config_registry=https://npm.example.internal/
-FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:0e261abd16151ad41499a99e2a38a1c884f959e90334a60fd5a2997751db8ae9 AS ui
+FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:1acb1f0f27caabb4114dd310fcf242dadb586fa8b3a769d62fb34173ee21e312 AS ui
 ARG npm_config_registry
 USER 0
 WORKDIR /build
@@ -23,7 +23,7 @@ RUN cd ui && npm ci --no-audit --no-fund
 COPY ui/ /build/ui/
 RUN cd ui && npm run build
 
-FROM registry.access.redhat.com/hi/python:3.14@sha256:017355d0d5f1283fc21e13ce83e8052d887e0edb5125e899d5683de335727c62
+FROM registry.access.redhat.com/hi/python:3.14@sha256:582faaa33278353a411a5123f77ae9324cda84333b1073f8de5e72a2f9ec54cd
 COPY --from=build /tmp/deps /deps
 WORKDIR /app
 COPY src/ /app/src/
