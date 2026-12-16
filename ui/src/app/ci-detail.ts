@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AttributeDefinition, ChangeSet, Ci, CiRelationship, ContactVersion, Version } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
+import { mayReadApiLog } from './api-log-access';
 import { Auth } from './auth';
 import { CiHistory } from './ci-history';
 import { CiMore } from './ci-more';
@@ -511,6 +512,9 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             @defer (on immediate) {
               <app-ci-history [ciId]="c.id" [history]="history()" [versions]="versions()" />
             }
+            @if (mayReadApiLog()) {
+              <p class="muted"><a routerLink="/api-log" [queryParams]="{ ci: c.id }" id="api-calls-link">API calls on this item</a></p>
+            }
           </section>
           }
         </div>
@@ -532,6 +536,8 @@ export class CiDetail {
   private readonly title = inject(Title);
   private readonly router = inject(Router);
   private readonly auth = inject(Auth);
+  /** The link "API calls on this item" of the Activity tab, for those who may read the API log. */
+  protected readonly mayReadApiLog = computed(() => mayReadApiLog(this.auth));
   private readonly appRef = inject(ApplicationRef);
   protected readonly rights = inject(Rights);
   /** The fragment of the address: an old link to a section (`#contacts`) opens its tab and scrolls to it. */

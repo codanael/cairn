@@ -83,6 +83,8 @@ _FILTERS = {
     "actor": sql.SQL("c.actor = %(actor)s::text"),
     "statuses": sql.SQL("c.status = any (%(statuses)s::smallint[])"),
     "route": sql.SQL("c.route = %(route)s::text"),
+    # The calls whose address names this item; the index api_call_ci_idx of migration 0076 holds them.
+    "ci_id": sql.SQL("c.path_params ? 'ci_id' and c.path_params ->> 'ci_id' = %(ci_id)s::text"),
     "since": sql.SQL("c.at >= %(since)s::timestamptz"),
     "until": sql.SQL("c.at < %(until)s::timestamptz"),
 }
@@ -112,6 +114,7 @@ def list_calls(
     actor: str | None,
     statuses: list[int] | None,
     route: str | None,
+    ci_id: str | None,
     since: datetime | None,
     until: datetime | None,
     limit: int,
@@ -123,6 +126,7 @@ def list_calls(
         "actor": actor,
         "statuses": statuses,
         "route": route,
+        "ci_id": ci_id,
         "since": since,
         "until": until,
     }

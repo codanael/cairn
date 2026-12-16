@@ -57,6 +57,7 @@ class Job(BaseModel):
     schedule: str | None = Field(description="The schedule that made the job")
     created_by: str = Field(description="`scheduler`, or who asked to run it")
     created_at: datetime
+    late: bool = Field(description="Waiting 10 minutes past `run_after`, or `running` with no heartbeat for 2 minutes")
 
 
 class LastJob(BaseModel):
@@ -162,11 +163,17 @@ async def list_jobs(
     request: Request,
     state: Annotated[JobState | None, Query(description="Only jobs in this state")] = None,
     kind: Annotated[str | None, Query(description="Only jobs of this kind", max_length=100)] = None,
+    attention: Annotated[
+        bool, Query(description="Only the jobs that failed or are late (see `late`); `state` is not used then")
+    ] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[Job]:
     """The most recent jobs, newest first."""
     async with _db(request) as db:
-        row = await db.fetch("list jobs", store.LIST_JOBS, {"state": state, "kind": kind or None, "limit": limit})
+        if attention:
+            row = await db.fetch("list jobs", store.LIST_ATTENTION_JOBS, {"kind": kind or None, "limit": limit})
+        else:
+            row = await db.fetch("list jobs", store.LIST_JOBS, {"state": state, "kind": kind or None, "limit": limit})
     return [Job.model_validate(v) for v in _as_list(row)]
 
 

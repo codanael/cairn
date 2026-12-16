@@ -111,6 +111,8 @@ def test_e2e_lifecycle_rules_limit_the_states_of_the_form(page: Page, demo_datab
     expect(page.get_by_role("status")).to_contain_text("The lifecycle rules are saved.")
     rules = page.locator("#lifecycle-rules")
     expect(rules.get_by_role("row", name=re.compile("Active"))).to_contain_text("Maintenance, Retired")
+    # (UX plan U17: the history of the data model is in its tab Recent changes)
+    page.get_by_role("navigation", name="Parts of the data model").get_by_role("link", name="Recent changes").click()
     expect(page.get_by_text("Lifecycle transition added: virtual_machine: active to retired")).to_be_visible()
 
     new = str(_scalar(demo_database, "select id from cmdb.ci where name = 'e2e-life-new'"))

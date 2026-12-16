@@ -9073,6 +9073,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "late": {
+            "description": "Waiting 10 minutes past `run_after`, or `running` with no heartbeat for 2 minutes",
+            "title": "Late",
+            "type": "boolean"
+          },
           "locked_by": {
             "anyOf": [
               {
@@ -9159,7 +9164,8 @@
           "error",
           "schedule",
           "created_by",
-          "created_at"
+          "created_at",
+          "late"
         ],
         "title": "Job",
         "type": "object"
@@ -22214,6 +22220,25 @@
             }
           },
           {
+            "description": "Only the calls whose address names this item (`ci_id`)",
+            "in": "query",
+            "name": "ci_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the calls whose address names this item (`ci_id`)",
+              "title": "Ci Id"
+            }
+          },
+          {
             "description": "From this time on (included)",
             "in": "query",
             "name": "from",
@@ -30099,6 +30124,18 @@
               ],
               "description": "Only jobs of this kind",
               "title": "Kind"
+            }
+          },
+          {
+            "description": "Only the jobs that failed or are late (see `late`); `state` is not used then",
+            "in": "query",
+            "name": "attention",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the jobs that failed or are late (see `late`); `state` is not used then",
+              "title": "Attention",
+              "type": "boolean"
             }
           },
           {

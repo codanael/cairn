@@ -37,7 +37,7 @@ const DC: Profile = 'data-care';
 const AD: Profile = 'administrator';
 
 export const AREA_ITEMS: readonly AreaItem[] = [
-  { label: 'Data model', route: 'data-model', group: 'Data model', profiles: [AD, DC], about: 'The classes of items, their attributes and the relationship types.' },
+  { label: 'Data model', route: 'data-model', group: 'Data model', profiles: [AD, DC], about: 'The classes of items, their attributes, and the relationship types and rules.' },
   { label: 'Lists', route: 'lists', group: 'Data model', profiles: [AD, DC], about: 'The values a list attribute may take.' },
   { label: 'Uniqueness rules', route: 'uniqueness-rules', group: 'Data model', profiles: [AD, DC], about: 'Attributes that two items of a class may not share.' },
   { label: 'Sources', route: 'sources', group: 'Sources', profiles: [AD, DC], work: true, about: 'The tools that send items to Cairn: add one, map its fields, plan its runs.' },
@@ -45,10 +45,10 @@ export const AREA_ITEMS: readonly AreaItem[] = [
   { label: 'Which source wins', route: 'recon-rules', group: 'Sources', profiles: [AD, DC], about: 'Which source sets a field when sources give different values.' },
   { label: 'Feeds', route: 'feeds', group: 'Sources', profiles: [AD, DC], about: 'The vulnerability feeds: on or off, and their last imports.' },
   { label: 'Data quality rules', route: 'quality', group: 'Quality', profiles: [AD, DC], work: true, about: 'The checks that find missing or wrong data.' },
-  { label: 'Access by organization', route: 'access', group: 'Access', profiles: [AD], about: 'Who may change the items of which organization.' },
+  { label: 'Access by organization', route: 'access', group: 'Access', profiles: [AD], about: 'Give a person or a team access: who may change the items of which organization.' },
   { label: 'Rights by role', route: 'rights', group: 'Access', profiles: [AD], about: 'What each role may do on the items of each class.' },
   { label: 'API log', route: 'api-log', group: 'Access', profiles: [AD], maySee: mayReadApiLog, about: 'Every call of the API: who made it, when, and its result.' },
-  { label: 'Jobs', route: 'jobs', group: 'System', profiles: [AD, DC], about: 'The work Cairn does in the background, and its schedules.' },
+  { label: 'Jobs', route: 'jobs', group: 'System', profiles: [AD, DC], about: 'The work Cairn does in the background and its schedules; the jobs that failed or are late first.' },
 ];
 
 /** Profiles that have the area: the link "Administration" is in their navigation. */

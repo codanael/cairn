@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MetaAttribute, MetaClass, MetaRelRule, MetaRelType, Metamodel, MetamodelChange } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
@@ -9,7 +10,7 @@ import { MetamodelApi } from './metamodel-api';
 import { ChangeFields } from './change-fields';
 import { AttributeForm, ClassForm, RelTypeForm, RuleForm } from './data-model-forms';
 import { LifecycleRules } from './lifecycle-rules';
-import { ancestors, childrenOf, describeMetaChange, impactLabel, inheritedAttributes, rulesOf, typeLabel } from './data-model-logic';
+import { MODEL_TABS, ModelTab, ancestors, childrenOf, describeMetaChange, impactLabel, inheritedAttributes, isClassTab, modelTabToShow, rulesOf, typeLabel } from './data-model-logic';
 import { saveErrorText } from './edit';
 import { errorText } from './format';
 import { Rights } from './rights';
@@ -20,6 +21,7 @@ import { PageHeader } from './ui/page-header';
 import { Section } from './ui/section';
 import { Table, TableScroll } from './ui/table';
 import { Dialog } from './ui/dialog';
+import { Tabs } from './ui/tabs';
 
 /** The form open on the page, if any: only one at a time. */
 type Editing =
@@ -34,13 +36,14 @@ type Editing =
   | { kind: 'delete-class' };
 
 /**
- * The data model (`/data-model?class=`): the class tree, a class with its own and inherited attributes and the
- * relationship rules that concern it, the relationship types, and the latest changes. Administrators change them here;
- * others read them.
+ * The data model (`/data-model?tab=&class=`), in five tabs (UX plan step U17): Classes (the class tree left, the chosen
+ * class right), Attributes and Relationship rules (of the chosen class, with the tree), Relationship types, and Recent
+ * changes. Each "Add" button is in its tab. Old links keep working: `?class=` opens Classes, and an old fragment
+ * (`#rel-types`, `#changes`) opens its tab. Administrators change the data model here; others read it.
  */
 @Component({
   selector: 'app-data-model',
-  imports: [Dialog, DatePipe, RouterLink, ChangeFields, ClassForm, AttributeForm, RuleForm, RelTypeForm, LifecycleRules, Facts, Loading, Message, PageHeader, Section, Table, TableScroll],
+  imports: [Dialog, Tabs, DatePipe, RouterLink, ChangeFields, ClassForm, AttributeForm, RuleForm, RelTypeForm, LifecycleRules, Facts, Loading, Message, PageHeader, Section, Table, TableScroll],
   host: { class: 'c-page--detail' },
   styles: `
     .c-model { display: grid; grid-template-columns: minmax(200px, 248px) minmax(0, 1fr); gap: var(--space-10); align-items: start; }
@@ -82,13 +85,15 @@ type Editing =
       @if (done(); as message) {
         <p appMessage kind="success" role="status">{{ message }}</p>
       }
+      <nav appTabs label="Parts of the data model" [tabs]="tabs" [current]="shownTab()"></nav>
+      @if (classTab()) {
       <div class="c-model">
         <nav aria-label="Classes" class="c-model__tree">
           <h2>Classes</h2>
           <ul class="c-class-tree">
             @for (c of m.classes; track c.code) {
               <li>
-                <a [routerLink]="[]" [queryParams]="{ class: c.code }" [style.padding-left.px]="4 + c.depth * 16" [attr.aria-current]="c.code === selected()?.code ? 'page' : null">{{ c.label }}</a>
+                <a [routerLink]="[]" [queryParams]="{ class: c.code }" queryParamsHandling="merge" [style.padding-left.px]="4 + c.depth * 16" [attr.aria-current]="c.code === selected()?.code ? 'page' : null">{{ c.label }}</a>
                 @if (c.deprecated) {
                   <span class="muted">&nbsp;(deprecated)</span>
                 }
@@ -100,63 +105,8 @@ type Editing =
         @if (selected(); as c) {
           <section class="c-model__class" aria-labelledby="class-title">
             <h2 id="class-title">{{ c.label }}</h2>
-            <dl appFacts>
-              <dt>Code</dt>
-              <dd>{{ c.code }}</dd>
-              <dt>Under</dt>
-              <dd>
-                @for (a of line(); track a.code; let last = $last) {
-                  <a [routerLink]="[]" [queryParams]="{ class: a.code }">{{ a.label }}</a>{{ last ? '' : ' > ' }}
-                } @empty {
-                  Nothing: the root class
-                }
-              </dd>
-              <dt>Kind</dt>
-              <dd>{{ c.is_abstract ? 'Abstract: groups other classes, has no items of its own' : 'Holds items' }}</dd>
-              @if (c.deprecated) {
-                <dt>Deprecated</dt>
-                <dd>No new items in this class and the classes under it</dd>
-              }
-              <dt>Items</dt>
-              <dd>{{ c.items }}</dd>
-              @if (c.description) {
-                <dt>Description</dt>
-                <dd>{{ c.description }}</dd>
-              }
-            </dl>
-            @if (rights.isAdmin() && editing().kind === 'none') {
-              <div class="actions">
-                <button type="button" (click)="open({ kind: 'class' })">Change the class</button>
-                <button type="button" (click)="open({ kind: 'subclass' })">Add a class under it</button>
-                @if (c.items === 0 && children().length === 0 && c.parent) {
-                  <button type="button" id="delete-class" class="danger" (click)="open({ kind: 'delete-class' })">Delete the class</button>
-                }
-              </div>
-            }
-            @switch (editing().kind) {
-              @case ('class') {
-                <app-class-form [existing]="c" (saved)="afterSave('The class is saved.')" (cancelled)="close()" />
-              }
-              @case ('subclass') {
-                <app-class-form [parent]="c.code" (saved)="afterSave('The class is added.')" (cancelled)="close()" />
-              }
-              @case ('delete-class') {
-                <dialog appDialog label="Delete the class" (cancelled)="close()">
-                  <form class="confirm edit" (submit)="deleteClass($event, c)" aria-label="Delete the class">
-                    <p>Delete the class {{ c.label }}, its attributes and its relationship rules? A class that was used cannot be deleted: deprecate it instead.</p>
-                    @if (deleteError(); as message) {
-                      <p appMessage kind="error" role="alert">{{ message }}</p>
-                    }
-                    <app-change-fields prefix="dc" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                    <div class="actions">
-                      <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-                      <button type="button" (click)="close()">Cancel</button>
-                    </div>
-                  </form>
-                </dialog>
-              }
-            }
-
+            @switch (shownTab()) {
+              @case ('attributes') {
             <section appSection id="attributes">
               <h2>Attributes</h2>
               @if (c.attributes.length === 0) {
@@ -227,7 +177,7 @@ type Editing =
                           <td>{{ i.attribute.code }}</td>
                           <td class="is-wrap">{{ typeText(i.attribute) }}</td>
                           <td>{{ i.attribute.is_required ? 'Yes' : 'No' }}</td>
-                          <td><a [routerLink]="[]" [queryParams]="{ class: i.from.code }">{{ i.from.label }}</a></td>
+                          <td><a [routerLink]="[]" [queryParams]="{ class: i.from.code }" queryParamsHandling="merge">{{ i.from.label }}</a></td>
                         </tr>
                       }
                     </tbody>
@@ -236,6 +186,8 @@ type Editing =
               }
             </section>
 
+              }
+              @case ('rules') {
             <section appSection id="rules">
               <h2>Relationship rules</h2>
               @if (rules().length === 0) {
@@ -303,13 +255,76 @@ type Editing =
               }
             </section>
 
+              }
+              @default {
+            <dl appFacts>
+              <dt>Code</dt>
+              <dd>{{ c.code }}</dd>
+              <dt>Under</dt>
+              <dd>
+                @for (a of line(); track a.code; let last = $last) {
+                  <a [routerLink]="[]" [queryParams]="{ class: a.code }" queryParamsHandling="merge">{{ a.label }}</a>{{ last ? '' : ' > ' }}
+                } @empty {
+                  Nothing: the root class
+                }
+              </dd>
+              <dt>Kind</dt>
+              <dd>{{ c.is_abstract ? 'Abstract: groups other classes, has no items of its own' : 'Holds items' }}</dd>
+              @if (c.deprecated) {
+                <dt>Deprecated</dt>
+                <dd>No new items in this class and the classes under it</dd>
+              }
+              <dt>Items</dt>
+              <dd>{{ c.items }}</dd>
+              @if (c.description) {
+                <dt>Description</dt>
+                <dd>{{ c.description }}</dd>
+              }
+            </dl>
+            @if (rights.isAdmin() && editing().kind === 'none') {
+              <div class="actions">
+                <button type="button" (click)="open({ kind: 'class' })">Change the class</button>
+                <button type="button" (click)="open({ kind: 'subclass' })">Add a class under it</button>
+                @if (c.items === 0 && children().length === 0 && c.parent) {
+                  <button type="button" id="delete-class" class="danger" (click)="open({ kind: 'delete-class' })">Delete the class</button>
+                }
+              </div>
+            }
+            @switch (editing().kind) {
+              @case ('class') {
+                <app-class-form [existing]="c" (saved)="afterSave('The class is saved.')" (cancelled)="close()" />
+              }
+              @case ('subclass') {
+                <app-class-form [parent]="c.code" (saved)="afterSave('The class is added.')" (cancelled)="close()" />
+              }
+              @case ('delete-class') {
+                <dialog appDialog label="Delete the class" (cancelled)="close()">
+                  <form class="confirm edit" (submit)="deleteClass($event, c)" aria-label="Delete the class">
+                    <p>Delete the class {{ c.label }}, its attributes and its relationship rules? A class that was used cannot be deleted: deprecate it instead.</p>
+                    @if (deleteError(); as message) {
+                      <p appMessage kind="error" role="alert">{{ message }}</p>
+                    }
+                    <app-change-fields prefix="dc" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+                    <div class="actions">
+                      <button type="submit" class="danger" [disabled]="busy()">Delete</button>
+                      <button type="button" (click)="close()">Cancel</button>
+                    </div>
+                  </form>
+                </dialog>
+              }
+            }
+
             <section appSection id="lifecycle">
               <app-lifecycle-rules [model]="m" [classCode]="c.code" [admin]="rights.isAdmin()" (saved)="afterRulesChange($event)" />
             </section>
+              }
+            }
           </section>
         }
       </div>
+      }
 
+      @if (shownTab() === 'types') {
       <section appSection id="relationship-types">
         <h2 id="rel-types">Relationship types</h2>
         <table appTable class="c-model__types">
@@ -370,7 +385,9 @@ type Editing =
           }
         }
       </section>
+      }
 
+      @if (shownTab() === 'changes') {
       <section appSection id="changes">
         <h2>Recent changes</h2>
         @if (history().length === 0) {
@@ -405,6 +422,7 @@ type Editing =
           </div>
         }
       </section>
+      }
     } @else {
       <p appLoading>Loading…</p>
     }
@@ -413,6 +431,8 @@ type Editing =
 export class DataModel {
   /** `?class=`: the class shown; the root class when missing or unknown. */
   readonly class = input<string>();
+  /** `?tab=`: the part shown (UX plan step U17); an old fragment link (`#rel-types`) opens its tab; else Classes. */
+  readonly tab = input<string>();
 
   private readonly api = inject(ApiService);
 
@@ -421,6 +441,11 @@ export class DataModel {
   private readonly router = inject(Router);
   private readonly title = inject(Title);
   protected readonly rights = inject(Rights);
+  private readonly fragment = toSignal(inject(ActivatedRoute).fragment);
+
+  protected readonly tabs = MODEL_TABS;
+  protected readonly shownTab = computed<ModelTab>(() => modelTabToShow(this.tab(), this.fragment()));
+  protected readonly classTab = computed(() => isClassTab(this.shownTab()));
 
   protected readonly model = signal<Metamodel | null>(null);
   protected readonly history = signal<MetamodelChange[]>([]);
@@ -469,6 +494,7 @@ export class DataModel {
   constructor() {
     void this.load();
     effect(() => {
+      this.shownTab();
       const c = this.selected();
       this.title.setTitle(c ? `${c.label} · Data model · Cairn` : 'Data model · Cairn');
       untracked(() => this.close());

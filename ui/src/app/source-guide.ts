@@ -85,7 +85,7 @@ function scheduleOf(s: Source): string | null {
               @if (j.state === 'failed') {
                 {{ j.error ?? 'It gave no error.' }} Fix the source, then start the test run again.
               } @else if (j.state === 'done') {
-                It sent no run: see the job on the <a routerLink="/jobs">Jobs page</a>.
+                It sent no run: see the job on the <a routerLink="/jobs" [queryParams]="{ state: 'all' }">Jobs page</a>.
               }
             </p>
           }

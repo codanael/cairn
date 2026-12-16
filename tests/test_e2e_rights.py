@@ -133,6 +133,8 @@ def test_e2e_an_admin_edits_the_matrix(page: Page, base_url: str, demo_database:
     # (UX plan U3: set-up pages in the Administration area)
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Administration", exact=True).click()
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Rights by role").click()
+    # (UX plan U17: the classes are folded to the top level; Server is under Host)
+    page.get_by_role("button", name="Classes under Host, Importer").click()
     cell = page.get_by_label("Importer, Server, Delete")
     expect(cell).to_have_value("")
     expect(cell).to_contain_text("Inherited: no")

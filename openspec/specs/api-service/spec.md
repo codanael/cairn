@@ -457,3 +457,18 @@ cheap for a scoped caller on a source with many thousands of records.
 - **THEN** `to_review` and `to_link` are 1,001 and `bound` is 1,000
 - **AND** the estimated cost of the statement, for a scoped caller, stays
   under `jit_above_cost`
+
+### Requirement: The API log of one item
+
+`GET /audit/calls?ci_id=` SHALL give only the calls whose address names this
+item (`path_params.ci_id`), with the other filters, to the same readers as
+the rest of the log (administrators and the RSSI). The statement SHALL use
+the index `api_call_ci_idx` of migration 0076.
+
+#### Scenario: AC1 the calls on one item
+
+- **WHEN** an administrator changes two items and a product owner is refused
+  a delete of the first one
+- **THEN** `GET /audit/calls?ci_id=<first>` gives the refused delete and the
+  change of the first item only
+- **AND** a product owner gets 403, and an id that is not a UUID gets 422

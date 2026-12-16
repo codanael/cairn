@@ -245,7 +245,7 @@ describe('Attributes of relationship types on the data model page', () => {
   it('lists them and adds one, without the type "link to an item"', async () => {
     const api = new AdminApi();
     TestBed.configureTestingModule({ providers: [...providers(api), { provide: Auth, useValue: adminAuth() }] });
-    const harness = await RouterTestingHarness.create('/data-model');
+    const harness = await RouterTestingHarness.create('/data-model?tab=types');
     await settled(harness.fixture);
     await settled(harness.fixture);
     const page = harness.routeNativeElement as HTMLElement;

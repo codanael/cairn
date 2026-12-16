@@ -122,6 +122,18 @@ Do not change its words here. To change a rule for Cairn, add it to
   same number (`todo-rows.ts`). Sync runs opens on "Needs action" for them
   (`?state=needs_action`, "Show all runs" one click away), and a run page
   starts with one sentence (`runSummary` of `run-text.ts`).
+- The Administration pages (UX plan step U17): Access by organization opens
+  on the task "Give access" (who, organization, level, each level with one
+  line), then the grants and their history, then "Set-up" with the two
+  switches and their state. Rights by role folds the classes to the top
+  level; a cell that keeps the right of the class above is quiet. The data
+  model is in five tabs (`?tab=`, `MODEL_TABS` of `data-model-logic.ts`);
+  an old fragment link opens its tab. Jobs opens on "Failed or late" for an
+  administrator and Data care (`?state=attention`, "Show all jobs" one click
+  away): a link to `/jobs` names its state (a test checks it). The Activity
+  tab of an item links to its API log (`/api-log?ci=`) for those who may
+  read the log. "Platform" on the Home names the switches of access that
+  are off.
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never
   finds two of them. No shell label or `aria-label` contains: Name, Class,

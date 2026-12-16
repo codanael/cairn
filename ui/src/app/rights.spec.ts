@@ -220,6 +220,10 @@ describe('the rights page', () => {
     expect(headings).toContain('Product owner');
     expect(headings).not.toContain('RSSI');
 
+    // The classes are folded to the top level (UX plan step U17): Server shows once Host is open.
+    expect(page.querySelector('select[aria-label="Product owner, Server, Change"]')).toBeNull();
+    page.querySelector<HTMLButtonElement>('button[aria-label="Classes under Host, Product owner"]')!.click();
+    await settled(fixture);
     const cell = page.querySelector<HTMLSelectElement>('select[aria-label="Product owner, Server, Change"]');
     expect(cell).not.toBeNull();
     expect(cell?.selectedOptions[0].textContent?.trim()).toBe('Inherited: yes'); // from the right on ci

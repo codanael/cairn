@@ -44,6 +44,7 @@ function job(id: number, extra: Partial<Job> = {}): Job {
     schedule: 'cleanup_old_jobs',
     created_by: 'scheduler',
     created_at: '2026-12-08T10:00:00Z',
+    late: false,
     ...extra,
   };
 }

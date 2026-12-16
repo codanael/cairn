@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, ParamMap, Router } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { ApiCall } from './api';
 import { ApiCallQuery, ApiError, ApiService } from './api.service';
 import { errorText } from './format';
@@ -23,6 +23,8 @@ export const RESULTS: { value: string; label: string; statuses: number[] }[] = [
 
 export interface ApiLogFilters {
   actor: string;
+  /** `?ci=`: only the calls on this item (the link "API calls on this item" of the item page). */
+  ci?: string;
   route: string;
   result: string;
   /** Days, `yyyy-mm-dd`, UTC, both included. */
@@ -32,6 +34,7 @@ export interface ApiLogFilters {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function filtersOf(params: ParamMap): ApiLogFilters {
   const day = (name: string) => {
@@ -42,6 +45,7 @@ export function filtersOf(params: ParamMap): ApiLogFilters {
   const offset = Number(params.get('offset') ?? '0');
   return {
     actor: params.get('actor') ?? '',
+    ...(UUID.test(params.get('ci') ?? '') ? { ci: params.get('ci') ?? '' } : {}),
     route: params.get('route') ?? '',
     result: RESULTS.some((r) => r.value === result) ? result : '',
     from: day('from'),
@@ -55,6 +59,9 @@ export function queryOf(f: ApiLogFilters): ApiCallQuery {
   const query: ApiCallQuery = { limit: LIMIT, offset: f.offset };
   if (f.actor.trim()) {
     query.actor = f.actor.trim();
+  }
+  if (f.ci) {
+    query.ci_id = f.ci;
   }
   if (f.route.trim()) {
     query.route = f.route.trim();
@@ -84,11 +91,12 @@ export function paramsText(call: Pick<ApiCall, 'path_params'>): string {
 /** The log of changes made through the API and of refused calls (`/api-log`), for administrators and the RSSI. */
 @Component({
   selector: 'app-api-log',
-  imports: [DatePipe, Loading, Message, PageHeader, Table, TableScroll, TableToolbar],
+  imports: [DatePipe, RouterLink, Loading, Message, PageHeader, Table, TableScroll, TableToolbar],
   host: { class: 'c-page--list' },
   styles: `
     .c-api-log__filters { align-items: flex-end; }
     .c-api-log__filters .actions { margin: 0; }
+    .c-api-log__item { margin: 0 0 var(--space-3); }
     .c-api-log__pages { display: flex; gap: var(--space-4); padding: var(--space-3) 0; }
   `,
   template: `
@@ -127,6 +135,12 @@ export function paramsText(call: Pick<ApiCall, 'path_params'>): string {
       <div class="actions"><button type="submit" class="primary">Show</button></div>
     </form>
 
+    @if (filters().ci; as ci) {
+      <p class="c-api-log__item" id="api-log-item">
+        Only the calls on one item. <a [routerLink]="['/cis', ci]">Back to the item</a> ·
+        <a routerLink="/api-log" [queryParams]="{ ci: null, offset: null }" queryParamsHandling="merge">Calls on every item</a>
+      </p>
+    }
     @if (failure(); as message) {
       <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (calls(); as list) {

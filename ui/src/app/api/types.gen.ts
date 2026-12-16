@@ -5504,6 +5504,12 @@ export type Job = {
      */
     kind: string;
     /**
+     * Late
+     *
+     * Waiting 10 minutes past `run_after`, or `running` with no heartbeat for 2 minutes
+     */
+    late: boolean;
+    /**
      * Locked By
      *
      * The worker that runs it, while `running`
@@ -12996,6 +13002,12 @@ export type ListApiCallsData = {
          */
         route?: string | null;
         /**
+         * Ci Id
+         *
+         * Only the calls whose address names this item (`ci_id`)
+         */
+        ci_id?: string | null;
+        /**
          * From
          *
          * From this time on (included)
@@ -17641,6 +17653,12 @@ export type ListJobsData = {
          * Only jobs of this kind
          */
         kind?: string | null;
+        /**
+         * Attention
+         *
+         * Only the jobs that failed or are late (see `late`); `state` is not used then
+         */
+        attention?: boolean;
         /**
          * Limit
          */

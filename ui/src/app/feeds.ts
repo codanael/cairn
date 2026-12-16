@@ -136,7 +136,7 @@ export function feedStateText(f: Pick<Feed, 'enabled' | 'stale_since' | 'last_su
             </tbody>
           </table>
         </div>
-        <p class="muted">Imports run on a schedule (<a routerLink="/jobs" [queryParams]="{ kind: 'vuln.feed_import' }">Jobs</a>).</p>
+        <p class="muted">Imports run on a schedule (<a routerLink="/jobs" [queryParams]="{ state: 'all', kind: 'vuln.feed_import' }">Jobs</a>).</p>
       } @else {
         <p appLoading>Loading…</p>
       }

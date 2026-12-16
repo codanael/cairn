@@ -91,12 +91,18 @@ class Db:
             return await tx.fetch(name, sql, params, quiet=quiet)
 
 
-JOB_COLUMNS = """
+# A late job: waiting 10 minutes past its start time (no worker takes it), or running with no heartbeat for 2 minutes
+# (its worker may be gone; the worker takes such a job back after `stale_seconds`, 120 s by default).
+LATE = """(
+    (j.state = 'queued' and j.run_after < now() - interval '10 minutes')
+    or (j.state = 'running' and coalesce(j.heartbeat_at, j.started_at) < now() - interval '2 minutes'))"""
+
+JOB_COLUMNS = f"""
     jsonb_build_object('id', j.id, 'kind', j.kind, 'payload', j.payload, 'state', j.state, 'attempts', j.attempts,
                        'max_attempts', j.max_attempts, 'run_after', j.run_after, 'locked_by', j.locked_by,
                        'started_at', j.started_at, 'heartbeat_at', j.heartbeat_at, 'finished_at', j.finished_at,
                        'result', j.result, 'error', j.error, 'schedule', j.schedule_name, 'created_by', j.created_by,
-                       'created_at', j.created_at)
+                       'created_at', j.created_at, 'late', {LATE})
 """
 
 SCHEDULE_COLUMNS = """
@@ -118,6 +124,20 @@ select coalesce(jsonb_agg(x.doc order by x.created_at desc, x.id desc), '[]'::js
     select j.id, j.created_at, {JOB_COLUMNS} as doc
     from jobs.job j
     where (%(state)s::text is null or j.state = %(state)s::text)
+      and (%(kind)s::text is null or j.kind = %(kind)s::text)
+    order by j.created_at desc, j.id desc
+    limit %(limit)s) x
+"""  # noqa: S608 (constant fragments only, no values)
+
+# The jobs that failed or are late, newest first, optionally of one kind (the default of the Jobs page for an
+# administrator). The done jobs, nearly all of them, are not read: the index job_attention_idx of migration 0076 has
+# the same condition on the state.
+LIST_ATTENTION_JOBS = f"""
+select coalesce(jsonb_agg(x.doc order by x.created_at desc, x.id desc), '[]'::jsonb) from (
+    select j.id, j.created_at, {JOB_COLUMNS} as doc
+    from jobs.job j
+    where j.state in ('queued', 'running', 'failed')
+      and (j.state = 'failed' or {LATE})
       and (%(kind)s::text is null or j.kind = %(kind)s::text)
     order by j.created_at desc, j.id desc
     limit %(limit)s) x
