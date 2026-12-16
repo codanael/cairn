@@ -50,7 +50,7 @@ KEYCLOAK_SOURCE_DEFAULT="quay.io/keycloak/keycloak@sha256:95de2c5998d1992acdaea8
 # on 2026-12-11. To update: `docker buildx imagetools inspect registry.access.redhat.com/hi/postgresql:18`, then
 # copy the linux/amd64 digest here. A new pin is a new cluster tag, so PostgreSQL rolls out once.
 POSTGRES_VERSION=18
-POSTGRES_SOURCE_DEFAULT="registry.access.redhat.com/hi/postgresql@sha256:100f92c95254f7e25ce9c7bd178de45083ba2aec3568f89af7946f0284015697"
+POSTGRES_SOURCE_DEFAULT="registry.access.redhat.com/hi/postgresql@sha256:0145db821916670144c9254ada58ad049a29ac58bba3ca73b2447b5fb2b54475"
 postgres_source="${CAIRN_POSTGRES_SOURCE:-$POSTGRES_SOURCE_DEFAULT}"
 sign_in="${CAIRN_SIGN_IN:-on}"
 case "$sign_in" in
