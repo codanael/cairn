@@ -149,3 +149,24 @@ def test_the_archive_check_reads_the_tasks() -> None:
     assert _finished("- [x] 1.1 Add the table\n- [X] 1.2 Test it\n")
     assert not _finished("- [x] 1.1 Add the table\n- [ ] 1.2 Test it\n")
     assert not _finished("## 1. Tasks\n\nNothing yet.\n")
+
+
+# A Print button may wait until the page has loaded before it calls window.print() (the item page does, UX plan U11).
+# A test that reads its print counter at once then fails when the page is slow (test_e2e_graph failed so in CI).
+READS_PRINT_AT_ONCE = re.compile(r"assert page\.evaluate\(\"\(\) => window\.\w*print\w*")
+
+
+def test_e2e_tests_wait_for_the_print_call() -> None:
+    found = [
+        f'{path.relative_to(ROOT)}: write `page.wait_for_function("() => window.<counter> === 1")`,'
+        " because Print may wait until the page has loaded"
+        for path in _test_files()
+        for _ in READS_PRINT_AT_ONCE.finditer(path.read_text())
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_the_print_rule_pattern_finds_what_it_guards() -> None:
+    assert READS_PRINT_AT_ONCE.search('assert page.evaluate("() => window.printed") == 1')
+    assert READS_PRINT_AT_ONCE.search('assert page.evaluate("() => window.__printed") == 1')
+    assert not READS_PRINT_AT_ONCE.search('page.wait_for_function("() => window.printed === 1")')

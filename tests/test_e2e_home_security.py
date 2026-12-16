@@ -203,7 +203,8 @@ def test_e2e_home_prints_without_its_controls(page: Page, base_url: str, exposur
     _home(page, base_url, "hs-ros")
     page.evaluate("() => { window.__printed = 0; window.print = () => { window.__printed++; }; }")
     page.get_by_role("button", name="Print").click()
-    assert page.evaluate("() => window.__printed") == 1
+    # Wait for the call: a page may print only once it has loaded (tests/test_code_rules.py).
+    page.wait_for_function("() => window.__printed === 1")
 
     page.emulate_media(media="print")
     main = page.locator("main#content")
