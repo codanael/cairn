@@ -1,0 +1,151 @@
+"""Rules of AGENTS.md and docs/testing.md, checked on the code instead of trusted to prose.
+
+Each check fails with a message that says what to do instead: the agent that breaks a rule reads only that message.
+"""
+
+import ast
+import re
+from collections.abc import Iterator
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = ROOT / "src" / "cairn"
+TESTS = ROOT / "tests"
+# A module is a package under cairn (AGENTS.md, "Modules have hard boundaries"). Top-level files such as app.py or
+# demo_showcase.py put the modules together and may import any part of them.
+MODULES = sorted(p.parent.name for p in PACKAGE.glob("*/__init__.py"))
+
+
+def _imported(tree: ast.AST, package: str) -> Iterator[tuple[int, str]]:
+    """Every dotted name that `tree` imports, with its line. `package` resolves relative imports."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                parts = package.split(".")[: len(package.split(".")) - node.level + 1]
+                base = ".".join([*parts, base] if base else parts)
+            for alias in node.names:
+                yield node.lineno, f"{base}.{alias.name}" if base else alias.name
+
+
+def _boundary_breaks(path: Path, source: str) -> list[str]:
+    own = path.relative_to(PACKAGE).parts[0]
+    package = ".".join(("cairn", *path.relative_to(PACKAGE).parent.parts))
+    breaks = []
+    for line, name in _imported(ast.parse(source), package):
+        parts = name.split(".")
+        if len(parts) < 3 or parts[0] != "cairn" or parts[1] not in MODULES or parts[1] == own:
+            continue
+        if parts[2] != "api":
+            where = f"{path.relative_to(ROOT)}:{line}"
+            breaks.append(f"{where} imports {name}: import cairn.{parts[1]}.api instead, and add what you need there")
+    return breaks
+
+
+def test_the_modules_are_found() -> None:
+    assert {"cmdb", "recon", "vuln", "party"} <= set(MODULES)
+
+
+def test_a_module_imports_only_the_api_of_another_module() -> None:
+    """AGENTS.md: import only another module's `api`, never its internals, so a module can move to its own service."""
+    breaks = [
+        found
+        for path in sorted(PACKAGE.glob("*/**/*.py"))
+        if path.relative_to(PACKAGE).parts[0] in MODULES
+        for found in _boundary_breaks(path, path.read_text())
+    ]
+    assert not breaks, "\n".join(breaks)
+
+
+def test_the_boundary_check_finds_every_form_of_import() -> None:
+    path = PACKAGE / "recon" / "example.py"
+    source = "\n".join(
+        (
+            "import cairn.cmdb.store",
+            "from cairn.cmdb import store",
+            "from cairn.cmdb.store import read",
+            "from ..cmdb import store",
+            "def later():",
+            "    from cairn.vuln.feeds import load",
+        )
+    )
+    assert len(_boundary_breaks(path, source)) == 5
+    allowed = "\n".join(
+        (
+            "from cairn.cmdb import api",
+            "from cairn.cmdb.api import read",
+            "import cairn.party.api",
+            "from cairn.recon import store",
+            "from . import store",
+            "from cairn import db, config",
+        )
+    )
+    assert _boundary_breaks(path, allowed) == []
+
+
+# docs/testing.md, section 1. The conftest patches the attributes of the modules `migrate` and `demo`: a name imported
+# from them skips the fast copy of the template database.
+SLOW_IMPORT = re.compile(r"^\s*from cairn\.(migrate|demo) import ", re.M)
+TEMPLATES = re.compile(r"\bcairn_(migrated|large)\b")
+
+
+def _test_files() -> list[Path]:
+    return sorted(p for p in TESTS.rglob("*.py") if p.name not in ("conftest.py", Path(__file__).name))
+
+
+def test_tests_call_migrate_and_demo_through_the_module() -> None:
+    found = [
+        f"{path.relative_to(ROOT)}: write `from cairn import {match.group(1)}` and call `{match.group(1)}.<name>(...)`,"
+        " or the test skips the fast template copy (docs/testing.md, section 1)"
+        for path in _test_files()
+        for match in SLOW_IMPORT.finditer(path.read_text())
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_no_test_names_a_template_database() -> None:
+    found = [
+        f"{path.relative_to(ROOT)}: cairn_{match.group(1)} is a template database of tests/conftest.py;"
+        " choose another name (docs/testing.md, section 1)"
+        for path in _test_files()
+        for match in TEMPLATES.finditer(path.read_text())
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_the_testing_rule_patterns_find_what_they_guard() -> None:
+    assert SLOW_IMPORT.search("from cairn.migrate import migrate")
+    assert SLOW_IMPORT.search("    from cairn.demo import load")
+    assert not SLOW_IMPORT.search("from cairn import demo, migrate")
+    assert TEMPLATES.search('create database "cairn_large"')
+    assert not TEMPLATES.search("cairn_migrated_copy")
+
+
+# AGENTS.md: a finished OpenSpec change is archived in the pull request that finishes it. Otherwise
+# `openspec/changes/` reads as work in progress, and `openspec/specs/` misses what was built.
+CHANGES = ROOT / "openspec" / "changes"
+OPEN_TASK = re.compile(r"^\s*- \[ \]", re.M)
+DONE_TASK = re.compile(r"^\s*- \[[xX]\]", re.M)
+
+
+def _finished(tasks: str) -> bool:
+    return bool(DONE_TASK.search(tasks)) and not OPEN_TASK.search(tasks)
+
+
+def test_a_finished_openspec_change_is_archived() -> None:
+    found = [
+        f"openspec/changes/{path.parent.name}: every task is done; run `openspec archive -y {path.parent.name}`"
+        " in this pull request, so its specs join openspec/specs/"
+        for path in sorted(CHANGES.glob("*/tasks.md"))
+        if path.parent.name != "archive" and _finished(path.read_text())
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_the_archive_check_reads_the_tasks() -> None:
+    assert _finished("- [x] 1.1 Add the table\n- [X] 1.2 Test it\n")
+    assert not _finished("- [x] 1.1 Add the table\n- [ ] 1.2 Test it\n")
+    assert not _finished("## 1. Tasks\n\nNothing yet.\n")

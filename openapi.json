@@ -333,6 +333,30 @@
         "title": "ApiCallPage",
         "type": "object"
       },
+      "ApiHost": {
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class"
+        ],
+        "title": "ApiHost",
+        "type": "object"
+      },
       "ApiLink": {
         "properties": {
           "auth": {
@@ -463,6 +487,30 @@
             ],
             "description": "The major version, when the other end is an API",
             "title": "Version Major"
+          },
+          "via_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An application: the component it contains that has this link; null for a link of the item itself",
+            "title": "Via Id"
+          },
+          "via_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via Name"
           }
         },
         "required": [
@@ -484,7 +532,7 @@
             "type": "string"
           },
           "consumers": {
-            "description": "An API: the components that consume it, by name",
+            "description": "An API: the components (or applications) that consume it, by name",
             "items": {
               "$ref": "#/components/schemas/ApiLink"
             },
@@ -492,7 +540,7 @@
             "type": "array"
           },
           "consumes": {
-            "description": "A component: the APIs it consumes, by name",
+            "description": "A component: the APIs it consumes, by name. An application: the same, then the APIs that its components consume, each with the component (`via_id`)",
             "items": {
               "$ref": "#/components/schemas/ApiLink"
             },
@@ -500,7 +548,7 @@
             "type": "array"
           },
           "providers": {
-            "description": "An API: the components that provide it, by name",
+            "description": "An API: the components (or applications) that provide it, by name",
             "items": {
               "$ref": "#/components/schemas/ApiLink"
             },
@@ -508,11 +556,19 @@
             "type": "array"
           },
           "provides": {
-            "description": "A component: the APIs it provides, by name",
+            "description": "A component: the APIs it provides, by name. An application: the same, then the APIs that its components provide, each with the component (`via_id`)",
             "items": {
               "$ref": "#/components/schemas/ApiLink"
             },
             "title": "Provides",
+            "type": "array"
+          },
+          "runs_at": {
+            "description": "An API: where it runs, the live instances of its providers, by provider, environment and name",
+            "items": {
+              "$ref": "#/components/schemas/ApiRunsAt"
+            },
+            "title": "Runs At",
             "type": "array"
           },
           "versions": {
@@ -530,7 +586,8 @@
           "consumes",
           "providers",
           "consumers",
-          "versions"
+          "versions",
+          "runs_at"
         ],
         "title": "ApiLinks",
         "type": "object"
@@ -666,6 +723,92 @@
           "depth"
         ],
         "title": "ApiMapNode",
+        "type": "object"
+      },
+      "ApiRunsAt": {
+        "description": "A live instance of a provider of an API: an item that is an `instance_of` the provider (a component), or an\napplication instance it `contains` (an application).",
+        "properties": {
+          "class": {
+            "title": "Class",
+            "type": "string"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The attribute `environment` of the instance",
+            "title": "Environment"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "title": "Lifecycle",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
+          },
+          "provider_id": {
+            "description": "The provider it is an instance of",
+            "format": "uuid",
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "provider_name": {
+            "title": "Provider Name",
+            "type": "string"
+          },
+          "runs_on": {
+            "description": "What the instance runs on (servers, VMs, clusters), by name",
+            "items": {
+              "$ref": "#/components/schemas/ApiHost"
+            },
+            "title": "Runs On",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class",
+          "lifecycle",
+          "provider_id",
+          "provider_name",
+          "runs_on"
+        ],
+        "title": "ApiRunsAt",
         "type": "object"
       },
       "ApiVersion": {
@@ -22818,7 +22961,7 @@
     },
     "/cis/{ci_id}/apis": {
       "get": {
-        "description": "The API links of an item (ADR 0051). A component: the APIs it provides and consumes. An API: the components\nthat provide it and consume it (with the criticality, protocol and authentication of each consumer), and its other\nmajor versions (same `api_id`). Items of organizations you may not read are left out. Empty lists for other\nitems.",
+        "description": "The API links of an item (ADR 0051). A component: the APIs it provides and consumes. An application: the APIs\nits components provide and consume, each with the component. An API: the components that provide it and consume it\n(with the criticality, protocol and authentication of each consumer), its other major versions (same `api_id`),\nand where it runs (the instances of its providers, each with what it runs on). Items of organizations you may not\nread are left out. Empty lists for other items.",
         "operationId": "ci_apis",
         "parameters": [
           {

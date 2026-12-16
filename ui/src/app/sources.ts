@@ -24,6 +24,7 @@ import { PageHeader } from './ui/page-header';
 import { Section } from './ui/section';
 import { Pill } from './ui/status';
 import { Table, TableScroll } from './ui/table';
+import { whenDrawn } from './ui/later';
 
 // The guard and the check live in a small file, for the routes (see app.routes.ts); kept here for older imports.
 export { mayChangeSources, sourceAdmins } from './sources-access';
@@ -1091,13 +1092,13 @@ export class SourceForm {
     this.failure.set(null);
     const form = event.target as HTMLElement;
     if (!this.check() || this.saving()) {
-      setTimeout(() => focusFirstError(form));
+      whenDrawn(() => focusFirstError(form));
       return;
     }
     const connector = this.kindValue() === 'connector';
     const settings = connector ? this.settings() : {};
     if (settings === null) {
-      setTimeout(() => focusFirstError(form));
+      whenDrawn(() => focusFirstError(form));
       return;
     }
     const priority = this.priority().trim() === '' ? null : Number(this.priority());

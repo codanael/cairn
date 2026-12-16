@@ -15,6 +15,7 @@ import { readText } from './csv-import';
 import { ReconApi } from './recon-api';
 import { mayChangeSources } from './sources-access';
 import { Auth } from './auth';
+import { focusWhenDrawn, pause } from './ui/later';
 
 /** The source of a file sent by hand (ADR 0033). */
 export const BY_HAND = 'manual-import';
@@ -538,13 +539,13 @@ export class FileImport {
       this.file.set(f);
       const state = f.run.state;
       if (state === 'open' || state === 'planned' || FINAL.has(state)) break;
-      await new Promise((r) => setTimeout(r, this.pollMs));
+      await pause(this.pollMs);
     }
     const f = this.file();
     if (f && f.run.state !== 'open') {
       await this.readItems(f.run.id);
     }
-    setTimeout(() => document.getElementById('f-state')?.focus());
+    focusWhenDrawn('f-state');
   }
 
   private async readItems(id: number): Promise<void> {

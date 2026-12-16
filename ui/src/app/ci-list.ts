@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CiClass, CiPage } from './api';
@@ -17,6 +17,7 @@ import { Pagination } from './ui/pagination';
 import { Crit, Eos, OrgTag } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
+import { debounced } from './ui/later';
 
 const PAGE_SIZE = 50;
 /** The words of a search everywhere, at most (the API refuses more). */
@@ -277,11 +278,10 @@ export class CiList {
   protected readonly options = signal<{ code: string; label: string; depth: number }[]>([]);
   private labels = new Map<string, string>();
   private latest = 0;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly typing = debounced(250);
   protected readonly words = words;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     // The class list only feeds the filter and the class labels: a failure here must not hide the table.
     this.api.classes().then(
       (classes: CiClass[]) => {
@@ -311,8 +311,7 @@ export class CiList {
   }
 
   protected onSearch(value: string): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.go({ q: value.trim() || null, offset: null }), 250);
+    this.typing.run(() => void this.go({ q: value.trim() || null, offset: null }));
   }
 
   protected onWhere(value: string): void {

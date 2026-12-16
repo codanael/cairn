@@ -19,6 +19,7 @@ import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Steps } from './ui/steps';
 import { Table, TableScroll } from './ui/table';
+import { focusWhenDrawn } from './ui/later';
 
 /** The fields of an item that change in bulk, apart from the attributes. */
 export type ItemField = 'lifecycle' | 'organization' | 'criticality' | 'product_model' | 'os_model';
@@ -664,5 +665,5 @@ export class BulkUpdate {
 }
 
 function focusSoon(id: string): void {
-  setTimeout(() => document.getElementById(id)?.focus());
+  focusWhenDrawn(id);
 }

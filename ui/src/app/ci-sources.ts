@@ -9,6 +9,7 @@ import { saveErrorText } from './edit';
 import { criticalityText, errorText, modelText, show, words } from './format';
 import { ReconApi } from './recon-api';
 import { Dialog } from './ui/dialog';
+import { focusWhenDrawn } from './ui/later';
 
 // Where the values of an item come from (ADR 0030): the "Sources" section of the item page, and the helpers of the
 // "set by hand" marks of the edit form. The item page loads this file on first use (`@defer`), so the first download
@@ -438,14 +439,14 @@ export class CiSourcesPanel {
     this.unlocking.set(field);
     this.unlockError.set(null);
     this.unlocked.set(null);
-    setTimeout(() => document.getElementById(`unlock-${fieldId(field)}`)?.focus());
+    focusWhenDrawn(`unlock-${fieldId(field)}`);
   }
 
   protected cancelUnlock(): void {
     const field = this.unlocking();
     this.unlocking.set(null);
     if (field) {
-      setTimeout(() => (document.querySelector(`#src-${fieldId(field)} button.unlock`) as HTMLElement | null)?.focus());
+      focusWhenDrawn(() => document.querySelector<HTMLElement>(`#src-${fieldId(field)} button.unlock`));
     }
   }
 

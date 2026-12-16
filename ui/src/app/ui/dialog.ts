@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Directive, ElementRef, ViewEncapsulation, afterNextRender, inject, input, output } from '@angular/core';
+import { whenDrawn } from './later';
 
 /** The elements Tab stops on, in a dialog or a side panel. */
 const TABBABLE =
@@ -121,7 +122,7 @@ export class Modal {
     const opener = this.opener;
     const id = this.openerId;
     // After the page has drawn its new state: the button that opened the dialog may come back only then.
-    setTimeout(() => {
+    whenDrawn(() => {
       const active = doc.activeElement;
       if (active && active !== doc.body && active.isConnected) {
         return; // the page moved the focus itself

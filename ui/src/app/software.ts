@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Install, InstallPage, LicenceCount, PackagePage, PackageVersions } from './api';
@@ -13,6 +13,7 @@ import { Pagination } from './ui/pagination';
 import { OrgTag } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
+import { debounced } from './ui/later';
 
 const PAGE_SIZE = 50;
 
@@ -310,10 +311,9 @@ export class Software {
   private licencesAsked = false;
   private latest = 0;
   private shownPurl = '';
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly typing = debounced(250);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.q.set(params.get('q') ?? '');
       this.licence.set((params.get('licence') ?? '').trim());
@@ -327,8 +327,7 @@ export class Software {
   }
 
   protected onSearch(value: string): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.go({ q: value.trim() || null, offset: null }), 250);
+    this.typing.run(() => void this.go({ q: value.trim() || null, offset: null }));
   }
 
   protected onLicence(value: string): void {

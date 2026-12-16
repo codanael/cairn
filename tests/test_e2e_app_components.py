@@ -67,7 +67,10 @@ def _identify(url: str, ci: str, kind: str, value: str) -> None:
 
 
 def _add_link(page: Page, choice: str, other: str) -> None:
-    form = page.locator("app-rel-add form")
+    # The form "Add a relationship" of the item page: an application page also has the form of its APIs.
+    form = page.locator("app-rel-add form").filter(
+        has=page.get_by_role("heading", name="Add a relationship", exact=True)
+    )
     form.get_by_label("Relationship").select_option(label=choice)
     form.get_by_role("searchbox").fill(other)
     form.get_by_role("radio", name=re.compile(other)).check()

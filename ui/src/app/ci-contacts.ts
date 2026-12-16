@@ -8,6 +8,7 @@ import { ContactPicker } from './contact-picker';
 import { errorText } from './format';
 import { partySaveError } from './party';
 import { Dialog } from './ui/dialog';
+import { focusWhenDrawn } from './ui/later';
 
 /**
  * The contacts of an item: the people and teams with a role on it (owner, support team...). With `canWrite`, add a
@@ -135,7 +136,7 @@ export class CiContacts {
   protected askRemove(id: string): void {
     this.removing.set(id);
     this.removeError.set(null);
-    setTimeout(() => document.getElementById(`uncontact-${id}`)?.focus());
+    focusWhenDrawn(`uncontact-${id}`);
   }
 
   private change() {

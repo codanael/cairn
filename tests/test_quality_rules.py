@@ -59,6 +59,9 @@ SEEDED = {
     "active-past-end-of-support",
     "not-seen-for-30-days",
     "virtual-machine-without-host",
+    # migration 0072
+    "api-without-provider",
+    "api-with-several-providers",
 }
 
 

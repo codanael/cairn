@@ -512,6 +512,37 @@ class ApiLink(BaseModel):
     auth: str | None = Field(default=None, description="`consumes` only: the label of the authentication")
     since_version: str | None = Field(default=None, description="`consumes` only: the consumer version that began")
     notes: str | None = None
+    via_id: uuid.UUID | None = Field(
+        default=None,
+        description="An application: the component it contains that has this link; null for a link of the item itself",
+    )
+    via_name: str | None = None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ApiHost(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class ApiRunsAt(BaseModel):
+    """A live instance of a provider of an API: an item that is an `instance_of` the provider (a component), or an
+    application instance it `contains` (an application)."""
+
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class")
+    lifecycle: str
+    environment: str | None = Field(default=None, description="The attribute `environment` of the instance")
+    organization_id: uuid.UUID | None = None
+    organization_name: str | None = None
+    provider_id: uuid.UUID = Field(description="The provider it is an instance of")
+    provider_name: str
+    runs_on: list[ApiHost] = Field(description="What the instance runs on (servers, VMs, clusters), by name")
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -529,12 +560,21 @@ class ApiLinks(BaseModel):
     """The APIs of a component, or the providers, consumers and other versions of an API (ADR 0051)."""
 
     ci_id: uuid.UUID
-    provides: list[ApiLink] = Field(description="A component: the APIs it provides, by name")
-    consumes: list[ApiLink] = Field(description="A component: the APIs it consumes, by name")
-    providers: list[ApiLink] = Field(description="An API: the components that provide it, by name")
-    consumers: list[ApiLink] = Field(description="An API: the components that consume it, by name")
+    provides: list[ApiLink] = Field(
+        description="A component: the APIs it provides, by name. An application: the same, then the APIs that its "
+        "components provide, each with the component (`via_id`)"
+    )
+    consumes: list[ApiLink] = Field(
+        description="A component: the APIs it consumes, by name. An application: the same, then the APIs that its "
+        "components consume, each with the component (`via_id`)"
+    )
+    providers: list[ApiLink] = Field(description="An API: the components (or applications) that provide it, by name")
+    consumers: list[ApiLink] = Field(description="An API: the components (or applications) that consume it, by name")
     versions: list[ApiVersion] = Field(
         description="An API: the other APIs with one of its `api_id` identifiers, by major version, then name"
+    )
+    runs_at: list[ApiRunsAt] = Field(
+        description="An API: where it runs, the live instances of its providers, by provider, environment and name"
     )
 
 
@@ -1237,10 +1277,11 @@ async def app_components(ci_id: uuid.UUID, request: Request) -> AppComponents:
 
 @router.get("/cis/{ci_id}/apis", operation_id="ci_apis", responses={404: _ERRORS[404]})
 async def ci_apis(ci_id: uuid.UUID, request: Request) -> ApiLinks:
-    """The API links of an item (ADR 0051). A component: the APIs it provides and consumes. An API: the components
-    that provide it and consume it (with the criticality, protocol and authentication of each consumer), and its other
-    major versions (same `api_id`). Items of organizations you may not read are left out. Empty lists for other
-    items."""
+    """The API links of an item (ADR 0051). A component: the APIs it provides and consumes. An application: the APIs
+    its components provide and consume, each with the component. An API: the components that provide it and consume it
+    (with the criticality, protocol and authentication of each consumer), its other major versions (same `api_id`),
+    and where it runs (the instances of its providers, each with what it runs on). Items of organizations you may not
+    read are left out. Empty lists for other items."""
     async with store.session(request) as s:
         row = await s.fetch("ci apis", store.API_LINKS, {"id": ci_id})
     return ApiLinks.model_validate(_or_404(row, "CI"))

@@ -34,8 +34,30 @@ Project rules on top of it:
 
 - Check everything: `make check` (runs in a container, same as CI).
 - Faster loop while coding: `make check-native` if your machine has the tools.
-- Specs live in `openspec/` (living specs in `openspec/specs/`, work in
-  progress in `openspec/changes/`).
+- Specs live in `openspec/`: what Cairn does today in `openspec/specs/`, work
+  in progress in `openspec/changes/`. Read the living spec of an area before
+  you change it. The pull request that finishes the last task of a change
+  also archives it (`openspec archive -y <change>`, with
+  `OPENSPEC_TELEMETRY=0`), so its requirements join `openspec/specs/`. A test
+  checks it.
+
+## Every correction becomes a check
+
+Agents copy what they see in the code, and they do not remember a review.
+A rule written only in prose is easy to miss; a check runs on every change.
+
+- When the owner corrects you, add a test or a lint rule in the same pull
+  request that would have caught the mistake. If it cannot be checked, say why
+  in the pull request.
+- The error message of a check says what to do instead, for example "import
+  `cairn.<module>.api` instead". The agent that breaks it reads only this
+  message.
+- Prefer a check, or an API that makes the mistake impossible, to a comment.
+  A comment that explains a workaround makes the next agent copy it.
+- Do not leave a workaround in the code "for now". The next agent takes it as
+  the pattern. Fix the cause, or say in the pull request what is left.
+- Each step of a design document names its proof (which test, or which
+  screenshot) and any new check it adds.
 
 ## Tech stack
 

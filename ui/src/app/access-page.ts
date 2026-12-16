@@ -21,6 +21,7 @@ import { Section } from './ui/section';
 import { Table, TableScroll } from './ui/table';
 import { LEVELS, Level, Overseer, accessChangeText, granteeKind, levelLabel, overseers } from './access';
 import { Dialog } from './ui/dialog';
+import { focusWhenDrawn } from './ui/later';
 
 // Kept here too for the older imports (tests).
 export { LEVELS, accessChangeText, granteeKind, levelLabel, overseers };
@@ -593,5 +594,5 @@ export class AccessPage {
 
 /** Move the focus to an element once the view has drawn it. */
 function focusSoon(id: string): void {
-  setTimeout(() => document.getElementById(id)?.focus());
+  focusWhenDrawn(id);
 }

@@ -8,6 +8,7 @@ import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Tree, TreeToggle } from './ui/tree';
+import { focusWhenDrawn } from './ui/later';
 
 /**
  * The places (sites, buildings, floors, rooms, datacenters) as a tree, each under the place it is located in
@@ -142,7 +143,7 @@ export class Locations {
 
   private focus(id: string): void {
     this.focused.set(id);
-    setTimeout(() => document.getElementById(`loc-${id}`)?.focus());
+    focusWhenDrawn(`loc-${id}`);
   }
 
   private async load(): Promise<void> {

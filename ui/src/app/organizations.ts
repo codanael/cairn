@@ -9,6 +9,7 @@ import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Tree, TreeToggle } from './ui/tree';
+import { focusWhenDrawn } from './ui/later';
 
 /**
  * The organizations as a tree (WAI-ARIA tree view): arrow keys move and open or close a branch, Home and End go to
@@ -181,7 +182,7 @@ export class Organizations {
 
   private focus(id: string): void {
     this.focused.set(id);
-    setTimeout(() => document.getElementById(`org-${id}`)?.focus());
+    focusWhenDrawn(`org-${id}`);
   }
 
   private async load(first: boolean): Promise<void> {

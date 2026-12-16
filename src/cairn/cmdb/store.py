@@ -934,6 +934,10 @@ where a.id = %(id)s
 # has its attributes: the criticality (code and label), the labels of the protocol and of the authentication, the
 # version of the consumer and the notes. Each list by name. As the caller: the items and relationships of organizations
 # the caller may not read are left out. Empty lists for an item that is neither. Null when the CI does not exist.
+# For an application: in `provides` and `consumes`, after its own links, the links of the components it `contains`,
+# each with the component (`via_id`, `via_name`). For an API: `runs_at`, where it runs: the live instances of each
+# provider (the items that are an `instance_of` a component; the application instances an application `contains`), by
+# provider, environment and name, each with what it `runs_on`.
 _REL_LABEL = """coalesce((select v.label from catalog.lookup_value v
                        join catalog.lookup_list l on l.id = v.list_id and l.code = '{list}'
                        where v.code = r.attrs ->> '{attr}'), r.attrs ->> '{attr}')"""
@@ -947,17 +951,74 @@ _API_LINKS = """(select coalesce(jsonb_agg(jsonb_build_object(
         'protocol', {protocol},
         'auth', {auth},
         'since_version', r.attrs ->> 'since_version',
-        'notes', r.attrs ->> 'notes')
+        'notes', r.attrs ->> 'notes',
+        'via_id', null, 'via_name', null)
         order by o.name, o.id), '[]'::jsonb)
     from cmdb.ci_rel r
     join cmdb.rel_type t on t.id = r.rel_type_id and t.code = '{rel}'
     join cmdb.ci o on o.id = r.{other}_ci_id and o.deleted_at is null
     join cmdb.ci_class ok on ok.id = o.class_id
     where r.{own}_ci_id = a.id and r.deleted_at is null)"""
+# The same, for an application: the APIs that the components it `contains` provide or consume, with the component.
+_APP_API_LINKS = """(select coalesce(jsonb_agg(jsonb_build_object(
+        'relationship_id', r.id, 'id', o.id, 'name', o.name, 'class', ok.code, 'lifecycle', o.lifecycle,
+        'organization_id', o.org_id, 'organization_name', party.organization_name(o.org_id),
+        'version_major', {version_major},
+        'criticality', r.attrs ->> 'criticality',
+        'criticality_label', {criticality},
+        'protocol', {protocol},
+        'auth', {auth},
+        'since_version', r.attrs ->> 'since_version',
+        'notes', r.attrs ->> 'notes',
+        'via_id', m.id, 'via_name', m.name)
+        order by o.name, m.name, o.id, m.id), '[]'::jsonb)
+    from cmdb.ci_rel cr
+    join cmdb.rel_type ct on ct.id = cr.rel_type_id and ct.code = 'contains'
+    join cmdb.ci m on m.id = cr.target_ci_id and m.deleted_at is null and cmdb.class_under(m.class_id, 'component')
+    join cmdb.ci_rel r on r.source_ci_id = m.id and r.deleted_at is null
+    join cmdb.rel_type t on t.id = r.rel_type_id and t.code = '{rel}'
+    join cmdb.ci o on o.id = r.target_ci_id and o.deleted_at is null
+    join cmdb.ci_class ok on ok.id = o.class_id
+    where cr.source_ci_id = a.id and cr.deleted_at is null and cmdb.class_under(a.class_id, 'application'))"""
+# Where an API runs: the live instances of its providers (components or applications), each with what it runs on.
+_RUNS_AT = """(select coalesce(jsonb_agg(jsonb_build_object(
+        'id', i.id, 'name', i.name, 'class', ik.code, 'lifecycle', i.lifecycle,
+        'environment', i.attrs ->> 'environment',
+        'organization_id', i.org_id, 'organization_name', party.organization_name(i.org_id),
+        'provider_id', p.id, 'provider_name', p.name,
+        'runs_on', (
+            select coalesce(jsonb_agg(jsonb_build_object('id', h.id, 'name', h.name, 'class', hk.code)
+                                      order by h.name, h.id), '[]'::jsonb)
+            from cmdb.ci_rel hr
+            join cmdb.rel_type ht on ht.id = hr.rel_type_id and ht.code = 'runs_on'
+            join cmdb.ci h on h.id = hr.target_ci_id and h.deleted_at is null
+            join cmdb.ci_class hk on hk.id = h.class_id
+            where hr.source_ci_id = i.id and hr.deleted_at is null))
+        order by p.name, p.id, i.attrs ->> 'environment' nulls last, i.name, i.id), '[]'::jsonb)
+    from cmdb.ci_rel pr
+    join cmdb.rel_type pt on pt.id = pr.rel_type_id and pt.code = 'provides'
+    join cmdb.ci p on p.id = pr.source_ci_id and p.deleted_at is null
+    cross join lateral (
+        -- a component: the items that are an instance of it
+        select ir.source_ci_id as id
+        from cmdb.ci_rel ir
+        join cmdb.rel_type it on it.id = ir.rel_type_id and it.code = 'instance_of'
+        where ir.target_ci_id = p.id and ir.deleted_at is null
+        union
+        -- an application (migration 0072): the application instances it contains
+        select ar.target_ci_id
+        from cmdb.ci_rel ar
+        join cmdb.rel_type art on art.id = ar.rel_type_id and art.code = 'contains'
+        join cmdb.ci ai on ai.id = ar.target_ci_id and cmdb.class_under(ai.class_id, 'application_instance')
+        where ar.source_ci_id = p.id and ar.deleted_at is null and cmdb.class_under(p.class_id, 'application')
+    ) ins
+    join cmdb.ci i on i.id = ins.id and i.deleted_at is null
+    join cmdb.ci_class ik on ik.id = i.class_id
+    where pr.target_ci_id = a.id and pr.deleted_at is null and cmdb.class_under(a.class_id, 'api'))"""
 
 
-def _api_links(rel: str, own: str, other: str) -> str:
-    return _API_LINKS.format(
+def _api_links(rel: str, own: str, other: str, template: str = _API_LINKS) -> str:
+    return template.format(
         rel=rel,
         own=own,
         other=other,
@@ -971,8 +1032,11 @@ def _api_links(rel: str, own: str, other: str) -> str:
 API_LINKS = f"""
 select jsonb_build_object(
     'ci_id', a.id,
-    'provides', {_api_links("provides", "source", "target")},
-    'consumes', {_api_links("consumes", "source", "target")},
+    'provides', {_api_links("provides", "source", "target")}
+                || {_api_links("provides", "source", "target", _APP_API_LINKS)},
+    'consumes', {_api_links("consumes", "source", "target")}
+                || {_api_links("consumes", "source", "target", _APP_API_LINKS)},
+    'runs_at', {_RUNS_AT},
     'providers', {_api_links("provides", "target", "source")},
     'consumers', {_api_links("consumes", "target", "source")},
     'versions', (

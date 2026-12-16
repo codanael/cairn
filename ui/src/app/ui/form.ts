@@ -37,7 +37,7 @@ export class Form {}
 /**
  * After a submit with errors, moves the focus to the first field with an error, so its label and its error are read
  * and the field is in view; when no control is marked invalid, to the control that names the first error, else to
- * the message of the form (`role="alert"`). Call it once the errors are on the page (`setTimeout`).
+ * the message of the form (`role="alert"`). Call it once the errors are on the page (`whenDrawn` in `later.ts`).
  */
 export function focusFirstError(form: HTMLElement): void {
   const first = form.querySelector<HTMLElement>('[aria-invalid="true"], .field-error');

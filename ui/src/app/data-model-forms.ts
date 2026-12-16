@@ -22,6 +22,7 @@ import { Field, FieldControl } from './ui/field';
 import { Form, focusFirstError } from './ui/form';
 import { FormActions } from './ui/form-actions';
 import { Message } from './ui/message';
+import { whenDrawn } from './ui/later';
 
 /** The types of an attribute of a relationship: every type of an attribute of a class but a link to an item. */
 type RelDataType = RelAttributeIn['data_type'];
@@ -53,7 +54,7 @@ abstract class MetaForm {
   protected async run(what: string, write: () => Promise<unknown>): Promise<void> {
     if (Object.keys(this.errors()).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
-      setTimeout(() => focusFirstError(this.host.nativeElement));
+      whenDrawn(() => focusFirstError(this.host.nativeElement));
       return;
     }
     this.failure.set(null);

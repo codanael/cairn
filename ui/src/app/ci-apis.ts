@@ -13,10 +13,13 @@ import { errorText, words } from './format';
 import { RelAdd } from './rel-add';
 import { Rights } from './rights';
 import { Dialog } from './ui/dialog';
+import { focusWhenDrawn } from './ui/later';
 
 // The "APIs" section of the item page (roadmap 8.10, ADR 0051): on a component, the APIs it provides and consumes,
-// with add and remove; on an API, its providers, its consumers (with the attributes of each link) and its other major
-// versions; on an application, a component or an API, the API map: the graph of `provides` and `consumes` around it.
+// with add and remove; on an application, the APIs that its components provide and consume; on an API, its providers,
+// where it runs (the instances of its providers and what they run on), its consumers (with the attributes of each
+// link) and its other major versions; on an application, a component or an API, the API map: the graph of `provides`
+// and `consumes` around it.
 // The item page loads this file on first use (`@defer`), so the first download does not grow.
 
 /** The calls of the section. Only this section uses them; writes go through ApiService, as everywhere. */
@@ -70,11 +73,98 @@ export function criticalityText(l: ApiLink): string {
   template: `
     <section aria-labelledby="apis-title">
       <h2 id="apis-title">APIs</h2>
-      @if (isComponent() || isApi()) {
+      @if (isComponent() || isApi() || isApplication()) {
         @if (loadError(); as message) {
           <p class="message error" role="alert">{{ message }}</p>
         } @else if (data(); as d) {
-          @if (isComponent()) {
+          @if (isApplication()) {
+            <h3 id="apis-app-provides-title">Provides</h3>
+            @if (d.provides.length === 0) {
+              <p class="muted" id="apis-app-provides-none">No component of this application provides an API.</p>
+            } @else {
+              <table id="apis-app-provides" aria-labelledby="apis-app-provides-title">
+                <thead>
+                  <tr>
+                    <th scope="col">API</th>
+                    <th scope="col">Through</th>
+                    <th scope="col">Organization</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (l of d.provides; track l.relationship_id) {
+                    <tr>
+                      <th scope="row"><a [routerLink]="['/cis', l.id]">{{ name(l) }}</a></th>
+                      <td>
+                        @if (l.via_id) {
+                          <a [routerLink]="['/cis', l.via_id]">{{ l.via_name }}</a>
+                        } @else {
+                          This application
+                        }
+                      </td>
+                      <td>{{ l.organization_name ?? '—' }}</td>
+                      <td>
+                        @if (!l.via_id) {
+                          <ng-container *ngTemplateOutlet="remove; context: { $implicit: l, what: 'provides ' + l.name }" />
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            <h3 id="apis-app-consumes-title">Consumes</h3>
+            @if (d.consumes.length === 0) {
+              <p class="muted" id="apis-app-consumes-none">No component of this application consumes an API.</p>
+            } @else {
+              <table id="apis-app-consumes" aria-labelledby="apis-app-consumes-title">
+                <thead>
+                  <tr>
+                    <th scope="col">API</th>
+                    <th scope="col">Through</th>
+                    <th scope="col">Criticality</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (l of d.consumes; track l.relationship_id) {
+                    <tr>
+                      <th scope="row"><a [routerLink]="['/cis', l.id]">{{ name(l) }}</a></th>
+                      <td>
+                        @if (l.via_id) {
+                          <a [routerLink]="['/cis', l.via_id]">{{ l.via_name }}</a>
+                        } @else {
+                          This application
+                        }
+                      </td>
+                      <td>{{ criticality(l) }}</td>
+                      <td>
+                        @if (!l.via_id) {
+                          <ng-container *ngTemplateOutlet="remove; context: { $implicit: l, what: 'consumes ' + l.name }" />
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            <p class="muted">
+              The links of a component are changed on the page of the component. Link an API to the application itself
+              only when its components are not in Cairn, for example for bought software.
+            </p>
+            @if (canLink()) {
+              <app-rel-add
+                [ciId]="ciId()"
+                [classCode]="classCode()"
+                [labels]="labels()"
+                [existing]="existing()"
+                prefix="api"
+                [only]="apiTypes"
+                heading="Add an API this application provides or consumes"
+                (added)="afterChange()"
+              />
+            }
+          } @else if (isComponent()) {
             <h3 id="apis-provides-title">Provides</h3>
             @if (d.provides.length === 0) {
               <p class="muted" id="apis-provides-none">This component provides no API.</p>
@@ -148,18 +238,74 @@ export function criticalityText(l: ApiLink): string {
           } @else {
             <h3 id="apis-providers-title">Providers</h3>
             @if (d.providers.length === 0) {
-              <p class="muted" id="apis-providers-none">No component is recorded as providing this API.</p>
+              <p class="message" id="apis-providers-none">
+                No component or application is recorded as providing this API. Add the one that exposes it.
+              </p>
             } @else {
               <ul id="apis-providers" aria-labelledby="apis-providers-title">
                 @for (l of d.providers; track l.relationship_id) {
                   <li>
                     <a [routerLink]="['/cis', l.id]">{{ l.name }}</a>
+                    @if (l.class !== 'component') {
+                      <span class="muted"> · {{ labels().get(l.class) ?? l.class }}</span>
+                    }
                     @if (l.organization_id && l.organization_id !== organizationId()) {
                       <span class="muted"> · {{ l.organization_name ?? 'Another organization' }}</span>
                     }
                   </li>
                 }
               </ul>
+            }
+            @if (canLink()) {
+              <app-rel-add
+                [ciId]="ciId()"
+                [classCode]="classCode()"
+                [labels]="labels()"
+                [existing]="existing()"
+                prefix="apip"
+                [only]="providerTypes"
+                heading="Add a provider"
+                (added)="afterChange()"
+              />
+            }
+            <h3 id="apis-runs-title">Where it runs</h3>
+            @if (d.runs_at.length === 0) {
+              <p class="muted" id="apis-runs-none">
+                No instance of a provider is recorded. Link an instance or a workload to the provider with "is an
+                instance of".
+              </p>
+            } @else {
+              <table id="apis-runs" aria-labelledby="apis-runs-title">
+                <thead>
+                  <tr>
+                    <th scope="col">Instance</th>
+                    <th scope="col">Environment</th>
+                    <th scope="col">Runs on</th>
+                    <th scope="col">Provider</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of d.runs_at; track r.provider_id + r.id) {
+                    <tr>
+                      <th scope="row">
+                        <a [routerLink]="['/cis', r.id]">{{ r.name }}</a>
+                        @if (r.lifecycle !== 'active') {
+                          <span class="muted"> ({{ state(r.lifecycle) }})</span>
+                        }
+                      </th>
+                      <td>{{ r.environment ?? '—' }}</td>
+                      <td>
+                        @for (h of r.runs_on; track h.id; let last = $last) {
+                          <a [routerLink]="['/cis', h.id]">{{ h.name }}</a>@if (!last) {, }
+                        } @empty {
+                          —
+                        }
+                      </td>
+                      <td><a [routerLink]="['/cis', r.provider_id]">{{ r.provider_name }}</a></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             }
             <h3 id="apis-consumers-title">Consumers</h3>
             @if (d.consumers.length === 0) {
@@ -264,6 +410,7 @@ export class CiApisPanel {
   readonly classCode = input.required<string>();
   readonly isComponent = input(false);
   readonly isApi = input(false);
+  readonly isApplication = input(false);
   /** The owner organization of the item: an item of another organization says whose it is. */
   readonly organizationId = input<string | null | undefined>(null);
   /** The labels of the classes, by code. */
@@ -274,6 +421,7 @@ export class CiApisPanel {
   readonly changed = output();
 
   protected readonly apiTypes = ['provides', 'consumes'];
+  protected readonly providerTypes = ['provides'];
   protected readonly data = signal<ApiLinks | null>(null);
   protected readonly loadError = signal<string | null>(null);
   protected readonly showMap = signal(false);
@@ -285,6 +433,7 @@ export class CiApisPanel {
   protected readonly ticket = signal('');
   protected readonly name = apiName;
   protected readonly criticality = criticalityText;
+  protected readonly state = (lifecycle: string): string => words(lifecycle).toLowerCase();
   protected readonly readMap: GraphFetch = (id, depth, maxNodes) => this.api.map(id, depth, maxNodes).then(mapAsGraph);
   /** The number of the last query asked: an answer for another item is dropped. */
   private asked = 0;
@@ -292,7 +441,7 @@ export class CiApisPanel {
   constructor() {
     effect(() => {
       const id = this.ciId();
-      const wanted = this.isComponent() || this.isApi();
+      const wanted = this.isComponent() || this.isApi() || this.isApplication();
       untracked(() => {
         this.data.set(null);
         this.loadError.set(null);
@@ -313,14 +462,18 @@ export class CiApisPanel {
   protected existing(): { rel_type: string; ci: { id: string } }[] {
     const d = this.data();
     return d
-      ? [...d.provides.map((l) => ({ rel_type: 'provides', ci: { id: l.id } })), ...d.consumes.map((l) => ({ rel_type: 'consumes', ci: { id: l.id } }))]
+      ? [
+          ...d.provides.filter((l) => !l.via_id).map((l) => ({ rel_type: 'provides', ci: { id: l.id } })),
+          ...d.consumes.filter((l) => !l.via_id).map((l) => ({ rel_type: 'consumes', ci: { id: l.id } })),
+          ...d.providers.map((l) => ({ rel_type: 'provides', ci: { id: l.id } })),
+        ]
       : [];
   }
 
   protected askUnlink(id: string): void {
     this.unlinking.set(id);
     this.unlinkError.set(null);
-    setTimeout(() => document.getElementById(`api-unlink-${id}`)?.focus());
+    focusWhenDrawn(`api-unlink-${id}`);
   }
 
   protected async unlink(event: Event, l: ApiLink): Promise<void> {

@@ -13,6 +13,7 @@ import { Field, FieldControl } from './ui/field';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
 import { Steps } from './ui/steps';
+import { focusWhenDrawn } from './ui/later';
 
 // The ids pasted and the items chosen on the search page are read the same way by "Change items".
 export { chosenOf, idsOf } from './bulk-target';
@@ -288,5 +289,5 @@ export class BulkDelete {
 }
 
 function focusSoon(id: string): void {
-  setTimeout(() => document.getElementById(id)?.focus());
+  focusWhenDrawn(id);
 }
