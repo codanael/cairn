@@ -76,6 +76,32 @@ Do not change its words here. To change a rule for Cairn, add it to
   navigation opened from the link "Administration" at the bottom of the
   work navigation (`ui/src/app/admin-items.ts`,
   `docs/design-system/layout.md`).
+- Home (`/home`, UX plan step U5): a person with a role who signs in on
+  the start page lands there; with sign-in off the item list stays the
+  start page. A person who signed in has the link "Home" at the top of
+  the work navigation. Home is a short stack of blocks chosen by the
+  profile (`ui/src/app/home-blocks.ts`); the person adds to it by
+  starring dashboards and saved searches, and there is no page editor.
+  Each block is one question, its own request in a `@defer` block, its
+  own error, and one link to the full page; an empty block says the next
+  step (`div[appEmpty]`, one action). Only the block "My items" asks
+  `GET /me/person` (the person of the sign-in); `GET /me` reads no
+  database, so the sign-in never waits on it.
+- Home for the Security profile (UX plan step U6,
+  `ui/src/app/home-security.ts`): the line of the feeds under the header
+  (a warning Banner that names the feed when one is late or its last
+  import failed), the counts of the Vulnerabilities page as number tiles
+  (each a link to that page with the filter that gives the same number),
+  "Business services at risk", "Open exposures over time", and "Print".
+  Existing APIs only; the services come from the pages of the most urgent
+  vulnerabilities that reach a business service.
+- Home for the Editor profile (UX plan step U7,
+  `ui/src/app/home-editor.ts`): "Needs your action" (number tiles of the
+  person's items, then a table of the items that need an action, with
+  why, criticality and since; from `GET /home/attention`) and "Recent
+  changes to your items" (a table; each item links to its page, whose
+  history has the values; from `GET /home/changes`), before "My items". A tile links to the search
+  only when the search gives the same number.
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never
   finds two of them. No shell label or `aria-label` contains: Name, Class,

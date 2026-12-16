@@ -5,7 +5,7 @@ import { classOptions, words } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
 import { PartyApi } from './party-api';
 import { SearchApi } from './search-api';
-import { GroupNode, LinkNode, LinkOption, MAX_LINK_DEPTH, Names, commonClass, linkOptions } from './search-query';
+import { GroupNode, LinkNode, LinkOption, ME, ME_WORDS, MAX_LINK_DEPTH, Names, commonClass, linkOptions } from './search-query';
 
 // What the conditions of a filter need to show themselves: the classes, the data model, the fields of each class, the
 // roles, the organizations and the names of the people and teams they name. Shared by the search screen and the editor
@@ -184,7 +184,7 @@ export class FilterData {
         this.loadParties(node);
       } else if (node.kind === 'link') {
         this.loadParties(node.inner);
-      } else if (node.kind === 'contact' && node.party && !this.partiesAsked.has(node.party)) {
+      } else if (node.kind === 'contact' && node.party && node.party !== ME && !this.partiesAsked.has(node.party)) {
         const id = node.party;
         this.partiesAsked.add(id);
         this.party
@@ -202,6 +202,9 @@ export class FilterData {
   }
 
   partyName(id: string): string {
+    if (id === ME) {
+      return ME_WORDS;
+    }
     return this.parties()[id] ?? 'the person or team chosen';
   }
 

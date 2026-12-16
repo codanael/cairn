@@ -138,3 +138,171 @@ PREVIEW_DASHBOARD = "select reporting.dashboard_preview_json(%(widgets)s::jsonb,
 
 # Whether the dashboard has the caller's star now; null when they may not open it.
 SET_DASHBOARD_FAVOURITE = "select reporting.set_dashboard_favourite(%(code)s, %(me)s, %(on)s::boolean)"
+
+# --- Home of the Editor profile (UX plan step U7) --------------------------------------------------------------------
+
+# The items of the caller: the live items, not in an obsolete lifecycle state, where the caller's person or one of
+# their teams (`rights.caller_parties()`, set by rights.set_caller, migration 0073) is the owner, the business owner,
+# the technical owner or the support team: the search "My items" of Home (`me` in a contact test). Read as the caller
+# (row level security on cmdb.ci): an item of another unit never comes in, even with a contact of the caller's team.
+# None with sign-in off or for a caller who is no person of Cairn.
+_MINE = """
+mine as materialized (
+    select c.id, c.name, c.class_id, c.criticality, c.created_at,
+           cmdb.ci_end_of_support(c.product_model_id, c.os_model_id) as end_of_support,
+           c.product_model_id, c.os_model_id
+    from cmdb.ci c
+    where c.deleted_at is null{obsolete}
+      and c.id in (select ct.ci_id from party.ci_contact ct
+                   where ct.party_id = any ((select rights.caller_parties())::uuid[])
+                     and ct.role in ('owner', 'business_owner', 'technical_owner', 'support_team')
+                     and ct.deleted_at is null))"""
+_NOT_OBSOLETE = """
+      and c.lifecycle not in (select s.code from cmdb.lifecycle_state s where s.is_obsolete)"""
+
+# `{person, items, vulnerable, ended, data_errors, total, limit, rows}`: what needs the caller on their items (UX plan
+# section 5.1, "Needs your action"). The counts are of every item of the caller: `vulnerable` has an open exposure not
+# decided not affected or false positive (as the Vulnerabilities page counts), `ended` is past its end of support
+# (`cmdb.eol_status` 'ended', as the filter `eol_status`), `data_errors` breaks a data quality rule at the last run.
+# `rows` are the first `limit` of the `total` items with at least one reason, the most critical first; each reason has
+# its kind, a detail (a CVE, a product model, a rule) and since when (a UTC day):
+# - exploited_vulnerability / critical_vulnerability: an open exposure to a CVE in the CISA KEV list, or of critical
+#   severity, with no decision in force (a risk accepted or mitigated until a date needs no action until then);
+# - end_of_support: the earliest end of support of its product model and operating system is past;
+# - no_owner, no_support_team, no_criticality: an application or a business service with no contact of that role,
+#   or no business criticality (only these classes: on every server or disk these reasons would fill the list);
+# - data_error: it breaks a data quality rule (the most severe one is named).
+# One statement, as the caller: the exposures, decisions and findings follow their policies too.
+HOME_ATTENTION = f"""
+with{_MINE.format(obsolete=_NOT_OBSOLETE)},
+exposed as materialized (
+    select e.ci_id, e.opened_at, v.code, v.severity, v.kev_added, v.cvss_score, d.status
+    from mine m
+    join vuln.exposure e on e.ci_id = m.id and e.closed_at is null
+    join vuln.vulnerability v on v.id = e.vuln_id
+    left join vuln.current_decision d on d.ci_id = e.ci_id and d.vuln_id = e.vuln_id
+    where d.status is null or d.status not in ('not_affected', 'false_positive')),
+urgent as (
+    select distinct on (x.ci_id) x.ci_id, x.code, x.kev_added is not null as exploited,
+           count(*) over (partition by x.ci_id) as n,
+           min(x.opened_at) over (partition by x.ci_id) as since
+    from exposed x
+    where (x.kev_added is not null or x.severity = 'critical')
+      and (x.status is null or x.status not in ('risk_accepted', 'mitigated'))
+    order by x.ci_id, x.kev_added is null, x.cvss_score desc nulls last, x.code),
+findings as (
+    select distinct on (f.ci_id) f.ci_id, r.name,
+           count(*) over (partition by f.ci_id) as n,
+           min(f.since) over (partition by f.ci_id) as since
+    from mine m
+    join reporting.quality_finding f on f.ci_id = m.id
+    join reporting.quality_rule r on r.id = f.rule_id
+    order by f.ci_id, case r.severity when 'high' then 0 when 'medium' then 1 else 2 end, lower(r.name), r.code),
+apps as (
+    select k.id from cmdb.ci_class k
+    where cmdb.class_under(k.id, 'application') or cmdb.class_under(k.id, 'business_service')),
+contacts as (
+    select m.id,
+           exists (select 1 from party.ci_contact ct where ct.ci_id = m.id and ct.role = 'owner'
+                   and ct.deleted_at is null) as has_owner,
+           exists (select 1 from party.ci_contact ct where ct.ci_id = m.id and ct.role = 'support_team'
+                   and ct.deleted_at is null) as has_support
+    from mine m where m.class_id in (select a.id from apps a)),
+reasons as (
+    select u.ci_id, case when u.exploited then 1 else 2 end as prio,
+           case when u.exploited then 'exploited_vulnerability' else 'critical_vulnerability' end as kind,
+           u.code as detail, u.n::int as n, (u.since at time zone 'UTC')::date as since
+    from urgent u
+    union all
+    select m.id, 3, 'end_of_support',
+           (select concat_ws(' ', f.name, p.name, nullif(p.version, ''))
+            from catalog.product_model p join catalog.manufacturer f on f.id = p.manufacturer_id
+            where p.id in (m.product_model_id, m.os_model_id) and p.end_of_support = m.end_of_support
+            order by p.name, p.id limit 1),
+           1, m.end_of_support
+    from mine m where cmdb.eol_status(m.end_of_support) = 'ended'
+    union all
+    select m.id, 4, 'no_owner', null, 1, (m.created_at at time zone 'UTC')::date
+    from mine m join contacts k on k.id = m.id where not k.has_owner
+    union all
+    select m.id, 5, 'no_support_team', null, 1, (m.created_at at time zone 'UTC')::date
+    from mine m join contacts k on k.id = m.id where not k.has_support
+    union all
+    select m.id, 6, 'no_criticality', null, 1, (m.created_at at time zone 'UTC')::date
+    from mine m
+    where m.criticality is null and m.class_id in (select a.id from apps a)
+    union all
+    select f.ci_id, 7, 'data_error', f.name, f.n::int, (f.since at time zone 'UTC')::date
+    from findings f),
+needing as (
+    select m.id, m.name, m.class_id, m.criticality, min(r.prio) as prio,
+           jsonb_agg(jsonb_build_object('kind', r.kind, 'detail', r.detail, 'count', r.n, 'since', r.since)
+                     order by r.prio) as reasons,
+           (array_agg(r.since order by r.prio))[1] as since
+    from mine m join reasons r on r.ci_id = m.id
+    group by m.id, m.name, m.class_id, m.criticality),
+page as (
+    select n.* from needing n
+    order by cmdb.criticality_rank(n.criticality) desc nulls last, n.prio, lower(n.name), n.id
+    limit %(limit)s)
+select jsonb_build_object(
+    'person', cardinality((select rights.caller_parties())::uuid[]) > 0,
+    'items', (select count(*) from mine),
+    'vulnerable', (select count(distinct x.ci_id) from exposed x),
+    'ended', (select count(*) from mine m where cmdb.eol_status(m.end_of_support) = 'ended'),
+    'data_errors', (select count(distinct f.ci_id) from findings f),
+    'total', (select count(*) from needing),
+    'limit', %(limit)s::int,
+    'rows', (select coalesce(jsonb_agg(jsonb_build_object(
+                 'id', p.id, 'name', p.name, 'class', k.code, 'class_label', k.label, 'criticality', p.criticality,
+                 'since', p.since, 'reasons', p.reasons)
+                 order by cmdb.criticality_rank(p.criticality) desc nulls last, p.prio, lower(p.name), p.id),
+                 '[]'::jsonb)
+             from page p join cmdb.ci_class k on k.id = p.class_id))
+"""  # noqa: S608 (constant fragments only)
+
+# `{person, limit, items}`: the newest versions of the caller's items (any lifecycle state: retiring an item is a
+# change to show), newest first, with who made them, from where and why, and the fields they changed (a label for
+# people: the label of the attribute for `attrs.<code>`). No value is given: the item page has the history. Read as
+# the caller: the policy of cmdb.ci_history keeps only the versions written while the item was in an organization the
+# caller reads. A version with no field changed (only its identifiers) is left out.
+HOME_CHANGES = f"""
+with{_MINE.format(obsolete="")},
+versions as (
+    select h.ci_id, h.row_version, h.valid_from, h.op, h.diff, h.change_set_id
+    from mine m
+    cross join lateral (
+        select h.* from cmdb.ci_history h
+        where h.ci_id = m.id and not (h.op = 'U' and h.diff = '{{}}'::jsonb)
+        order by h.row_version desc limit %(limit)s) h
+    order by h.valid_from desc, h.ci_id, h.row_version desc
+    limit %(limit)s)
+select jsonb_build_object(
+    'person', cardinality((select rights.caller_parties())::uuid[]) > 0,
+    'limit', %(limit)s::int,
+    'items', (select coalesce(jsonb_agg(jsonb_build_object(
+                  'ci_id', v.ci_id, 'name', m.name, 'class_label', k.label, 'version', v.row_version, 'op', v.op,
+                  'at', v.valid_from, 'actor', cs.actor, 'origin', cs.origin, 'reason', cs.reason,
+                  'fields', case when v.op = 'U' then (
+                      select coalesce(jsonb_agg(jsonb_build_object('code', d.key, 'label', d.label)
+                                                order by d.label, d.key), '[]'::jsonb)
+                      from (select e.key, coalesce(
+                                       (select a.label from cmdb.class_attr_effective a
+                                        where a.class_id = m.class_id and 'attrs.' || a.code = e.key),
+                                       case e.key when 'name' then 'Name' when 'lifecycle' then 'Lifecycle'
+                                                  when 'criticality' then 'Criticality'
+                                                  when 'org_id' then 'Organization'
+                                                  when 'product_model_id' then 'Product model'
+                                                  when 'os_model_id' then 'Operating system'
+                                                  when 'location_id' then 'Location'
+                                                  when 'deleted_at' then 'Deleted'
+                                                  else initcap(replace(replace(e.key, 'attrs.', ''), '_', ' '))
+                                       end) as label
+                            from jsonb_object_keys(v.diff) e(key)) d)
+                  else '[]'::jsonb end)
+                  order by v.valid_from desc, v.ci_id, v.row_version desc), '[]'::jsonb)
+              from versions v
+              join mine m on m.id = v.ci_id
+              join cmdb.ci_class k on k.id = m.class_id
+              join cmdb.change_set cs on cs.id = v.change_set_id))
+"""  # noqa: S608 (constant fragments only)

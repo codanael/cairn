@@ -28,7 +28,7 @@ import test_e2e_sign_in
 from cairn.app import create_app
 from cairn.config import Settings
 from test_e2e_shell import NAV
-from test_e2e_sign_in import USERS, User, sign_in_as
+from test_e2e_sign_in import USERS, User, open_item_list, sign_in_as
 
 demo_database = test_e2e_sign_in.demo_database
 built_ui = test_e2e_sign_in.built_ui
@@ -122,7 +122,7 @@ def _switch(page: Page) -> Locator:
 def _signed_in(page: Page, base_url: str, user: str) -> None:
     sign_in_as(page, base_url, user)
     expect(page.get_by_role("banner")).to_contain_text(USERS[user].name)
-    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    open_item_list(page)  # (UX plan U5: sign-in lands on Home)
 
 
 @pytest.mark.parametrize("user", sorted(SHORT))
@@ -184,6 +184,8 @@ def test_e2e_every_page_still_opens_by_its_address(page: Page, base_url: str) ->
     for label, href in hrefs.items():
         assert href is not None
         page.goto(href)
+        if label == "Configuration items":
+            open_item_list(page)  # (UX plan U5: sign-in lands on Home) its address signs in again, on Home
         expect(page).to_have_title(re.compile(rf"(^|· ){re.escape(TITLES[label])} · Cairn$"))
         expect(_nav(page).get_by_role("link", name=label, exact=True)).to_have_attribute("aria-current", "page")
         expect(_nav(page).locator("[aria-current]")).to_have_count(1)

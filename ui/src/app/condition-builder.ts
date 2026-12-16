@@ -11,6 +11,7 @@ import {
   LinkNode,
   LinkOption,
   MAX_LINK_DEPTH,
+  ME,
   Match,
   Node,
   daysOf,
@@ -101,7 +102,7 @@ import { debounced } from './ui/later';
                     <button type="button" (click)="onParty(node, null)">Any person or team</button>
                   }
                 </div>
-                @if (node.party) {
+                @if (node.party && node.party !== me) {
                   <label class="check c-check">
                     <input type="checkbox" #members [checked]="node.members" (change)="onMembers(node, members.checked)" />
                     Also the members of the team
@@ -302,6 +303,7 @@ export class ConditionBuilder {
   readonly removed = output<number>();
 
   protected readonly words = words;
+  protected readonly me = ME;
   protected readonly opLabel = opLabel;
   protected readonly needsValue = needsValue;
   protected readonly daysOf = daysOf;

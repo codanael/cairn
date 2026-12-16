@@ -33,10 +33,16 @@ The dashboard editor (phase 6 step 12): `POST /dashboards`, `PATCH` and `DELETE 
 `DELETE /dashboards/{code}/favourite`. Every role may make private dashboards and stars; the triggers of the database
 check the owner and the rights of sharing (CMD03, 403) and that each widget runs (CMD01, 422). These calls carry the
 mark `OWN_DASHBOARDS`, so the read-only roles pass the role check; they stay in the log of API calls.
+
+Home of the Editor profile (UX plan step U7): `GET /home/attention` ("Needs your action": counts and the items that
+need the caller, with why) and `GET /home/changes` (the newest changes to the caller's items). The caller's items are
+those of the search "My items" of Home: their person or one of their teams is the owner, the business owner, the
+technical owner or the support team. Each is one statement, as the caller: row level security keeps the items, the
+exposures, the findings and the versions of other units out.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response, status
@@ -49,6 +55,7 @@ from cairn.cmdb.api import (
     EXPORT_RESPONSES,
     Actor,
     Condition,
+    Criticality,
     Origin,
     Reason,
     SearchItem,
@@ -1320,3 +1327,112 @@ async def remove_dashboard_favourite(
 ) -> DashboardFavourite:
     """Remove your star from a dashboard."""
     return await _dashboard_star(request, code, False, (x_actor, x_reason, x_ticket, x_origin))
+
+
+# --- Home of the Editor profile (UX plan step U7) --------------------------------------------------------------------
+
+AttentionKind = Literal[
+    "exploited_vulnerability",
+    "critical_vulnerability",
+    "end_of_support",
+    "no_owner",
+    "no_support_team",
+    "no_criticality",
+    "data_error",
+]
+
+
+class AttentionReason(BaseModel):
+    """Why an item needs its owner."""
+
+    kind: AttentionKind = Field(
+        description="exploited_vulnerability: an open CVE of the CISA KEV list; critical_vulnerability: an open CVE of "
+        "critical severity (both with no decision in force); end_of_support: its support has ended; no_owner, "
+        "no_support_team: no contact with that role; no_criticality: an application or a business service with no "
+        "criticality; data_error: it breaks a data quality rule"
+    )
+    detail: str | None = Field(
+        description="The worst CVE, the product model whose support ended, or the most severe rule broken; null for a "
+        "missing contact or criticality"
+    )
+    count: int = Field(description="How many: CVEs of this kind, or rules broken; 1 for the others")
+    since: date = Field(
+        description="Since when (UTC day): the CVE was found on the item, the support ended, the rule first found it "
+        "wrong; for a missing contact or criticality, the day the item was created"
+    )
+
+
+class AttentionItem(BaseModel):
+    id: uuid.UUID
+    name: str
+    class_: str = Field(alias="class", description="The class code of the item")
+    class_label: str
+    criticality: Criticality | None
+    since: date = Field(description="The `since` of its first reason")
+    reasons: list[AttentionReason] = Field(description="The most urgent first; at least one")
+
+
+class HomeAttention(BaseModel):
+    """What needs you on your items: the items where your person or one of your teams is the owner, the business
+    owner, the technical owner or the support team (as the search "My items" of Home), among those you may read."""
+
+    person: bool = Field(description="False when your sign-in is no person of Cairn (then nothing is yours)")
+    items: int = Field(description="Your items (not retired or disposed)")
+    vulnerable: int = Field(description="Of them, the items with an open vulnerability (not decided not affected)")
+    ended: int = Field(description="Of them, the items past their end of support")
+    data_errors: int = Field(description="Of them, the items that break a data quality rule at the last run")
+    total: int = Field(description="Your items that need an action")
+    limit: int
+    rows: list[AttentionItem] = Field(description="The first of them: the most critical first, then the most urgent")
+
+
+class ChangedField(BaseModel):
+    code: str = Field(description="`name`, `lifecycle`, `attrs.<code>`...")
+    label: str = Field(description="For people")
+
+
+class HomeChange(BaseModel):
+    ci_id: uuid.UUID
+    name: str = Field(description="The name of the item now")
+    class_label: str
+    version: int
+    op: Literal["I", "U", "D"] = Field(description="I: created; U: changed; D: deleted")
+    at: datetime
+    actor: str
+    origin: Literal["ui", "api", "csv", "sync", "job"] | None = Field(
+        description="ui, api, csv, sync or job; null for very old changes"
+    )
+    reason: str | None
+    fields: list[ChangedField] = Field(description="For a change (U): the fields it changed; empty otherwise")
+
+
+class HomeChanges(BaseModel):
+    """The newest changes to your items (as "My items" of Home, retired ones too), newest first."""
+
+    person: bool = Field(description="False when your sign-in is no person of Cairn (then nothing is yours)")
+    limit: int
+    items: list[HomeChange]
+
+
+@router.get("/home/attention", operation_id="home_attention", tags=["home"])
+async def home_attention(
+    request: Request, limit: Annotated[int, Query(ge=1, le=50, description="The rows to give")] = 10
+) -> HomeAttention:
+    """ "Needs your action" of Home: on your items, the counts (your items, with an open vulnerability, past end of
+    support, with a data error) and the items that need you, with why. One statement, as you: an item of another
+    unit never shows, even when one of your teams is its contact. Empty with sign-in off."""
+    async with session(request) as s:
+        row = await s.fetch("home attention", store.HOME_ATTENTION, {"limit": limit})
+    return HomeAttention.model_validate(row)
+
+
+@router.get("/home/changes", operation_id="home_changes", tags=["home"])
+async def home_changes(
+    request: Request, limit: Annotated[int, Query(ge=1, le=50, description="The changes to give")] = 10
+) -> HomeChanges:
+    """ "Recent changes to your items" of Home: the newest versions of your items, with who, from where, why and the
+    fields changed (no value: the history of the item has them). One statement, as you: only the versions written
+    while the item was in an organization you read. Empty with sign-in off."""
+    async with session(request) as s:
+        row = await s.fetch("home changes", store.HOME_CHANGES, {"limit": limit})
+    return HomeChanges.model_validate(row)

@@ -24,7 +24,7 @@ import psycopg
 from playwright.sync_api import Page, expect
 
 import test_e2e_sign_in
-from test_e2e_sign_in import USERS, User, sign_in_as
+from test_e2e_sign_in import USERS, User, open_item_list, sign_in_as
 
 demo_database = test_e2e_sign_in.demo_database
 built_ui = test_e2e_sign_in.built_ui
@@ -86,6 +86,7 @@ def test_e2e_a_product_owner_has_no_api_log(page: Page, base_url: str) -> None:
 
 def test_e2e_an_admin_sees_their_change_and_a_refused_call(page: Page, base_url: str, demo_database: str) -> None:
     sign_in_as(page, base_url, "ada")
+    open_item_list(page)  # (UX plan U5: sign-in lands on Home)
     expect(page.get_by_role("banner")).to_contain_text("Ada Admin")
     page.get_by_role("link", name="New configuration item").click()
     label = _label(demo_database)

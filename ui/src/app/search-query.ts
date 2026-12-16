@@ -183,7 +183,7 @@ function nodeCondition(node: Node, place: string, places?: Places): Condition {
       return {
         contact: node.role,
         ...(node.party ? { party: node.party } : {}),
-        ...(node.party && node.members ? { members: true } : {}),
+        ...(node.party && node.party !== ME && node.members ? { members: true } : {}),
       };
     }
     case 'link': {
@@ -637,6 +637,14 @@ export function commonClass(mm: Pick<Metamodel, 'classes'>, classes: string[]): 
   const first = chain(classes[0]);
   return first.find((c) => classes.every((x) => chain(x).includes(c))) ?? root;
 }
+
+/**
+ * The value of `party` in a contact test that stands for the signed-in person and their teams (UX plan step U4): one
+ * saved search ("My items") gives each person their own items. Not with `members`.
+ */
+export const ME = 'me';
+/** How a sentence and the condition builder name `me`. */
+export const ME_WORDS = 'you or one of your teams';
 
 // --- The sentence that reads the query back --------------------------------------------------------------------------
 

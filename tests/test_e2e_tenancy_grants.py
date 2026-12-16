@@ -24,7 +24,7 @@ import psycopg
 from playwright.sync_api import Page, expect
 
 import test_e2e_sign_in
-from test_e2e_sign_in import USERS, User, sign_in_as
+from test_e2e_sign_in import USERS, User, open_item_list, sign_in_as
 
 demo_database = test_e2e_sign_in.demo_database
 built_ui = test_e2e_sign_in.built_ui
@@ -80,6 +80,7 @@ def grants(demo_database: str) -> Iterator[None]:
 
 def test_e2e_a_unit_user_changes_only_the_items_of_their_unit(page: Page, base_url: str, demo_database: str) -> None:
     sign_in_as(page, base_url, "una")
+    open_item_list(page)  # (UX plan U5: sign-in lands on Home)
     expect(page.get_by_role("banner")).to_contain_text("Una Unit")
     page.get_by_role("link", name="demo-app-portal", exact=True).click()  # Demo Commerce
     expect(page.get_by_role("heading", level=1, name="demo-app-portal")).to_be_visible()
@@ -110,6 +111,7 @@ def test_e2e_a_unit_user_changes_only_the_items_of_their_unit(page: Page, base_u
 
 def test_e2e_an_overseer_chooses_among_the_units_they_oversee(page: Page, base_url: str, demo_database: str) -> None:
     sign_in_as(page, base_url, "otto")
+    open_item_list(page)  # (UX plan U5: sign-in lands on Home)
     expect(page.get_by_role("banner")).to_contain_text("Otto Overseer")
     page.get_by_role("link", name="demo-app-portal", exact=True).click()
     expect(page.get_by_role("link", name="Edit", exact=True)).to_be_visible()

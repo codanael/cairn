@@ -370,3 +370,12 @@ select case when exists (select 1 from me) then
      where %(role)s::text is null or k.role = %(role)s::text)
 end
 """
+
+# The person of the signed-in user (UX plan step U4): the active person whose Keycloak subject is theirs, the same rule
+# as the grants (`party.parties_of_subject`, migration 0015). Null when there is none. With read isolation on, the
+# caller sees their own person through the policy of migration 0016 (`rights.caller_parties`).
+MY_PERSON = """
+select jsonb_build_object('person_id', (
+    select p.id from party.party p
+    where p.keycloak_subject = %(subject)s and p.kind = 'person' and p.active))
+"""

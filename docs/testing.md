@@ -74,6 +74,11 @@ choose the best of these, in this order:
 - **Tests that share files in the repository** (for example
   `ui/node_modules` or `ui/dist`) must share an xdist group (`ui`), or they
   break each other.
+- **Tests that build on each other's changes** to a `module` fixture (a test
+  reads what an earlier test of the file changed) must share an xdist group
+  (`pytestmark = pytest.mark.xdist_group("<file>")`): with `--dist
+  loadgroup`, tests with no group go to any worker, each with its own copy of
+  the fixture.
 
 ## 6. Flaky tests
 

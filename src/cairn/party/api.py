@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from cairn.auth.api import identity
 from cairn.cmdb.api import (
     Actor,
     Change,
@@ -862,3 +863,26 @@ async def team_contacts(team_id: uuid.UUID, request: Request, role: ContactRoleF
     params: dict[str, object] = {"id": team_id, "kind": "team", "teams": False, "role": role or None}
     row = await _read(request, "team contacts", store.PARTY_CONTACTS, params)
     return [PartyContact.model_validate(v) for v in _as_list(_or_404(row, "team"))]
+
+
+# --- The caller ------------------------------------------------------------------------------------------------------
+
+
+class MyPerson(BaseModel):
+    """The person of Cairn the caller is."""
+
+    person_id: uuid.UUID | None = Field(
+        description="The active person whose Keycloak subject is the caller's (the person `me` names in a contact "
+        "test of a search). Null with sign-in off, for a machine client, or when no person has this subject"
+    )
+
+
+@router.get("/me/person", operation_id="my_person")
+async def my_person(request: Request) -> MyPerson:
+    """The person of Cairn the caller is, read as the caller (read isolation applies). `GET /me` does not read the
+    database, so the sign-in never waits on it; the web UI asks this on Home only."""
+    who = identity(request)
+    if who.mode == "open" or who.machine or who.subject is None:
+        return MyPerson(person_id=None)
+    row = await _read(request, "my person", store.MY_PERSON, {"subject": who.subject})
+    return MyPerson.model_validate(row)

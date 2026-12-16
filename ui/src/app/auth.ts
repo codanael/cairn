@@ -28,6 +28,12 @@ export const WRITER_ROLES: readonly string[] = ['admin', 'importer', 'product-ow
 /** The pages of the sign-in, under the base path of the UI. */
 export const CALLBACK_PAGE = 'signed-in';
 export const SIGNED_OUT_PAGE = 'signed-out';
+/**
+ * The Home page (UX plan step U5), under the base path of the UI. A person with a role who signs in on the start page
+ * of the UI lands there; a sign-in that started on another page goes back to that page. Sign-in off: the item list
+ * stays the start page.
+ */
+export const HOME_PAGE = 'home';
 
 /** The sessionStorage key of the sign-in in progress (PKCE verifier, state, nonce), removed on return. */
 export const PENDING_KEY = 'cairn.sign-in';
@@ -285,8 +291,13 @@ export class Auth {
       return;
     }
     this.retryUntil = pending.retry ? this.browser.now() + RETRY_WINDOW_MS : 0;
-    this.browser.replace(safeReturn(pending.returnTo, this.browser.base()));
+    const base = this.browser.base();
+    const back = safeReturn(pending.returnTo, base);
+    this.browser.replace(back);
     await this.loadUser();
+    if (back === base && this.status() === 'ready') {
+      this.browser.replace(base + HOME_PAGE);
+    }
   }
 
   private async loadUser(): Promise<void> {
