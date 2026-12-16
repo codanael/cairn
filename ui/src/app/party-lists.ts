@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PartyRef } from './api';
@@ -12,6 +12,7 @@ import { PageHeader } from './ui/page-header';
 import { Pagination } from './ui/pagination';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
+import { debounced } from './ui/later';
 
 const PAGE_SIZE = 50;
 
@@ -48,10 +49,9 @@ abstract class PartyList {
   protected readonly page = signal<Page | null>(null);
   protected readonly error = signal<string | null>(null);
   private latest = 0;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly typing = debounced(250);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.q.set(params.get('q') ?? '');
       this.organization.set(params.get('organization') ?? '');
@@ -62,8 +62,7 @@ abstract class PartyList {
   }
 
   protected onSearch(value: string): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.go({ q: value.trim() || null, offset: null }), 250);
+    this.typing.run(() => void this.go({ q: value.trim() || null, offset: null }));
   }
 
   protected onInactive(value: boolean): void {

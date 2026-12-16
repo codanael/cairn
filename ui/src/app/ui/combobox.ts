@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, ViewEncapsulati
 import { NavigationStart, Router } from '@angular/router';
 import { ApiService } from '../api.service';
 import { words as classWords } from '../format';
+import { debounced, whenDrawn } from './later';
 
 /** One suggestion: an item found by its name. */
 export interface Suggestion {
@@ -70,7 +71,7 @@ export class Combobox implements OnInit {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly typing = debounced(WAIT_MS);
   /** The number of the last request: an older answer that comes late is dropped. */
   private asked = 0;
 
@@ -94,7 +95,6 @@ export class Combobox implements OnInit {
       }
     });
     this.destroyRef.onDestroy(() => {
-      clearTimeout(this.timer);
       sub.unsubscribe();
       field.removeEventListener('input', onInput);
       field.removeEventListener('keydown', onKey, true);
@@ -156,7 +156,7 @@ export class Combobox implements OnInit {
   }
 
   private schedule(): void {
-    clearTimeout(this.timer);
+    this.typing.cancel();
     const words = this.input().value.trim();
     if (!words) {
       this.forget();
@@ -164,7 +164,7 @@ export class Combobox implements OnInit {
       this.close();
       return;
     }
-    this.timer = setTimeout(() => void this.lookUp(words), WAIT_MS);
+    this.typing.run(() => void this.lookUp(words));
   }
 
   private async lookUp(words: string): Promise<void> {
@@ -192,7 +192,7 @@ export class Combobox implements OnInit {
 
   /** Drops the request waiting for the end of typing and any answer still on its way. */
   private forget(): void {
-    clearTimeout(this.timer);
+    this.typing.cancel();
     this.asked++;
   }
 
@@ -201,7 +201,7 @@ export class Combobox implements OnInit {
     const id = `${this.listId}-${index}`;
     this.input().setAttribute('aria-activedescendant', id);
     // Once drawn: keep the chosen option in view.
-    setTimeout(() => this.input().ownerDocument.getElementById(id)?.scrollIntoView?.({ block: 'nearest' }));
+    whenDrawn(() => this.input().ownerDocument.getElementById(id)?.scrollIntoView?.({ block: 'nearest' }));
   }
 
   private show(on: boolean): void {

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CiClass, Manufacturer, ModelRule, ProductModel } from './api';
 import { ApiError, ApiService, Change, ProductModelQuery } from './api.service';
@@ -16,6 +16,7 @@ import { Eos } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
 import { Dialog } from './ui/dialog';
+import { debounced } from './ui/later';
 
 type Editing = { kind: 'none' } | { kind: 'manufacturer' } | { kind: 'delete-manufacturer'; item: Manufacturer } | { kind: 'rule' } | { kind: 'delete-rule'; item: ModelRule };
 
@@ -349,10 +350,9 @@ export class ProductModels {
   protected readonly eolStatusText = eolStatusText;
   protected readonly modelKindText = modelKindText;
   private latest = 0;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly typing = debounced(250);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     void this.loadModels();
     void this.loadOthers();
     this.api.classes().then(
@@ -366,8 +366,7 @@ export class ProductModels {
   }
 
   protected onSearch(value: string): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.setFilter({ q: value.trim() || undefined }), 250);
+    this.typing.run(() => this.setFilter({ q: value.trim() || undefined }));
   }
 
   protected setKind(value: string): void {

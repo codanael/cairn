@@ -15,6 +15,7 @@ import { FormActions } from './ui/form-actions';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
+import { whenDrawn } from './ui/later';
 
 const EMAIL = /^[^@\s]+@[^@\s]+$/;
 
@@ -185,7 +186,7 @@ export class PersonForm {
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
       const form = event.target as HTMLElement;
-      setTimeout(() => focusFirstError(form)); // once the errors are on the page
+      whenDrawn(() => focusFirstError(form));
       return;
     }
     const body = {

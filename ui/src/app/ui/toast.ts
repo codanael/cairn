@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, Injectable, ViewEncapsulation, inje
 import { Icon } from './icon';
 import { circleCheck } from './icons/circle-check';
 import { x } from './icons/x';
+import { after } from './later';
 
 /** One toast: its number and its words. */
 export interface Toast {
@@ -25,7 +26,7 @@ export const TOAST_MAX = 3;
 export class Toasts {
   private readonly list = signal<readonly Toast[]>([]);
   private last = 0;
-  private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
+  private readonly timers = new Map<number, () => void>();
   readonly toasts = this.list.asReadonly();
 
   show(text: string): number {
@@ -56,11 +57,11 @@ export class Toasts {
 
   private start(id: number): void {
     this.stop(id);
-    this.timers.set(id, setTimeout(() => this.dismiss(id), TOAST_MS));
+    this.timers.set(id, after(TOAST_MS, () => this.dismiss(id)));
   }
 
   private stop(id: number): void {
-    clearTimeout(this.timers.get(id));
+    this.timers.get(id)?.();
     this.timers.delete(id);
   }
 }

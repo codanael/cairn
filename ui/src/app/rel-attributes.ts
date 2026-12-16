@@ -7,6 +7,7 @@ import { attributeChanges, choicesFor, controlFor, exampleFor, fieldText, inputT
 import { Field, FieldControl } from './ui/field';
 import { Form, focusFirstError } from './ui/form';
 import { FormActions } from './ui/form-actions';
+import { focusWhenDrawn, whenDrawn } from './ui/later';
 
 /**
  * The fields of the attributes of a relationship (ADR 0025), one per definition, with the controls and checks of the
@@ -113,7 +114,7 @@ export class RelEdit implements OnInit {
   ngOnInit(): void {
     const attrs = this.rel().attrs ?? {};
     this.texts.set(Object.fromEntries(this.defs().map((d) => [d.code, fieldText(d, attrs[d.code])])));
-    setTimeout(() => document.getElementById(`rel-edit-${this.rel().id}`)?.focus());
+    focusWhenDrawn(`rel-edit-${this.rel().id}`);
   }
 
   protected async save(event: Event): Promise<void> {
@@ -128,7 +129,7 @@ export class RelEdit implements OnInit {
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
       const form = event.target as HTMLElement;
-      setTimeout(() => focusFirstError(form)); // once the errors are on the page
+      whenDrawn(() => focusFirstError(form));
       return;
     }
     if (Object.keys(attrs).length === 0) {

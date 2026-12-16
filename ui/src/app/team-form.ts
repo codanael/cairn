@@ -14,6 +14,7 @@ import { FormActions } from './ui/form-actions';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
+import { whenDrawn } from './ui/later';
 
 /** Create a team (`/teams/new`, `?organization=` preselects it) or edit one (`/teams/:id/edit`). */
 @Component({
@@ -146,7 +147,7 @@ export class TeamForm {
     if (Object.keys(errors).length > 0) {
       this.failure.set('Some fields need a fix before saving.');
       const form = event.target as HTMLElement;
-      setTimeout(() => focusFirstError(form)); // once the errors are on the page
+      whenDrawn(() => focusFirstError(form));
       return;
     }
     const externalId = this.externalId().trim() || null;

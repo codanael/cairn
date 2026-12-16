@@ -14,6 +14,7 @@ import { FormActions } from './ui/form-actions';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
+import { whenDrawn } from './ui/later';
 
 /** The organization and every organization under it, in a depth-first list: they cannot become its parent. */
 export function subtree(nodes: OrganizationNode[], id: string): Set<string> {
@@ -155,7 +156,7 @@ export class OrganizationForm {
     if (!name) {
       this.failure.set('Some fields need a fix before saving.');
       const form = event.target as HTMLElement;
-      setTimeout(() => focusFirstError(form)); // once the errors are on the page
+      whenDrawn(() => focusFirstError(form));
       return;
     }
     const parent = this.parentChoice() || null;

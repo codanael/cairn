@@ -17,6 +17,7 @@ import { statusTitle } from './title';
 import { SideNav } from './ui/side-nav';
 import { Prefs, THEME_CHOICE, themeAttribute } from './ui/prefs';
 import { TopBar } from './ui/top-bar';
+import { whenDrawn } from './ui/later';
 
 @Component({
   selector: 'app-root',
@@ -174,7 +175,7 @@ export class App {
     this.overlayOpen.set(open);
     if (open) {
       // Into the overlay, once it is drawn: its first link.
-      setTimeout(() => {
+      whenDrawn(() => {
         if (this.overlayOpen()) {
           this.sideNav()?.nativeElement.querySelector<HTMLElement>('a, button')?.focus();
         }

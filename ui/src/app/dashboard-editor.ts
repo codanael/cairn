@@ -33,6 +33,7 @@ import { FormActions } from './ui/form-actions';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
+import { focusWhenDrawn } from './ui/later';
 
 // The editor of a dashboard (roadmap 6.6, design section 3.4): its name, who sees it, and its widgets: add, change,
 // move and remove them. A widget counts the items of a saved search or of conditions defined here (the condition builder
@@ -354,7 +355,7 @@ export class DashboardEditor {
     this.drafts.push(d);
     this.openForm(d);
     this.changed();
-    setTimeout(() => document.getElementById('w-title')?.focus());
+    focusWhenDrawn('w-title');
   }
 
   protected toggle(d: WidgetDraft): void {
@@ -379,7 +380,7 @@ export class DashboardEditor {
     if (d) {
       this.setWidgetError(d, draftProblem(d));
       const i = this.drafts.indexOf(d);
-      setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="Edit widget ${i + 1}"]`)?.focus());
+      focusWhenDrawn(() => document.querySelector<HTMLElement>(`[aria-label="Edit widget ${i + 1}"]`));
     }
   }
 
@@ -392,7 +393,7 @@ export class DashboardEditor {
     this.changed();
     // Keep the focus on the button that moved, unless it is now at an end.
     const label = by < 0 ? (j === 0 ? 'Move down' : 'Move up') : j === this.drafts.length - 1 ? 'Move up' : 'Move down';
-    setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="${label} widget ${j + 1}"]`)?.focus());
+    focusWhenDrawn(() => document.querySelector<HTMLElement>(`[aria-label="${label} widget ${j + 1}"]`));
   }
 
   protected removeWidget(i: number): void {
@@ -530,7 +531,7 @@ export class DashboardEditor {
     try {
       const answer = await this.api.preview(this.drafts.map(widgetOf));
       this.preview.set(answer.widgets);
-      setTimeout(() => document.getElementById('preview')?.focus());
+      focusWhenDrawn('preview');
     } catch (e) {
       this.formError.set(refusal(e, 'The numbers'));
     } finally {

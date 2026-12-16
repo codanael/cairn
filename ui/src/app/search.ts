@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FilterField, SearchPage, SearchQuery } from './api';
@@ -43,6 +43,7 @@ import {
   toAddress,
   toQuery,
 } from './search-query';
+import { debounced } from './ui/later';
 
 const PAGE_SIZE = 50;
 /** The engine pages up to an offset of 10,000. */
@@ -363,7 +364,7 @@ export class Search {
   private submitted = 0;
   /** The address this page itself is going to: reaching it keeps the form as it is. Read once, then cleared. */
   private own: string | null = null;
-  private focusTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly focusing = debounced(0);
 
   protected readonly classChoices = this.data.classChoices;
   private readonly rootClass = this.data.rootClass;
@@ -389,7 +390,6 @@ export class Search {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.focusTimer));
     // The fields of the class of the search: the columns, and the cells of the results.
     effect(() => {
       this.rev();
@@ -501,8 +501,7 @@ export class Search {
 
   /** Focus a control once the page shows the change (the change detection runs first: it was scheduled before). */
   private focus(id: string): void {
-    clearTimeout(this.focusTimer);
-    this.focusTimer = setTimeout(() => document.getElementById(id)?.focus());
+    this.focusing.run(() => document.getElementById(id)?.focus());
   }
 
   // --- Columns and sort: they change the search at once ------------------------------------------------------------

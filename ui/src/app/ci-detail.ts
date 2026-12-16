@@ -49,6 +49,7 @@ import {
   relAttributeText,
   words,
 } from './format';
+import { focusWhenDrawn } from './ui/later';
 
 /** One line of the history table: a version of the item, of a relationship, or of a contact. */
 interface HistoryRow {
@@ -922,5 +923,5 @@ export function restoreErrorText(status: number | null, detail: string): string 
 
 /** Move the focus to an element once the view has drawn it. */
 function focusSoon(id: string): void {
-  setTimeout(() => document.getElementById(id)?.focus());
+  focusWhenDrawn(id);
 }

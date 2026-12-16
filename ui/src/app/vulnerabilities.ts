@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -22,6 +22,7 @@ import { Crit, Pill } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
 import { DecisionFilter, ExposureStatus, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi } from './vulnerabilities-api';
+import { debounced } from './ui/later';
 
 // The CVE pages (ADR 0043): the vulnerabilities of the items the user may read, ranked by business impact, with the
 // open exposures over time, and the page of one vulnerability, with the decisions on it (ADR 0045). Both are loaded
@@ -348,10 +349,9 @@ export class Vulnerabilities {
   private trendTicket = 0;
   /** The organization filter the trend was loaded for: the trend follows only that filter. */
   private trendKey: string | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly typing = debounced(250);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
     void organizationChoices(this.cmdb).then((choices) => this.orgChoices.set(choices));
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.q.set(params.get('q') ?? '');
@@ -370,8 +370,7 @@ export class Vulnerabilities {
   }
 
   protected onSearch(value: string): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.go({ q: value.trim() || null }), 250);
+    this.typing.run(() => void this.go({ q: value.trim() || null }));
   }
 
   /** A new filter: back to the first page. */

@@ -9,6 +9,7 @@ import { chevronDown } from './icons/chevron-down';
 import { chevronLeft } from './icons/chevron-left';
 import { chevronRight } from './icons/chevron-right';
 import { Prefs } from './prefs';
+import { whenDrawn } from './later';
 
 interface Shown {
   readonly group: NavGroup | null;
@@ -203,7 +204,7 @@ export class SideNav {
       }
       this.refocus = false;
       // Once the new navigation is drawn.
-      setTimeout(() => {
+      whenDrawn(() => {
         const active = document.activeElement;
         if (active && active !== document.body && active.isConnected) {
           return;

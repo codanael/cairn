@@ -21,6 +21,7 @@ import { PageHeader } from './ui/page-header';
 import { Section } from './ui/section';
 import { SectionNav } from './ui/section-nav';
 import { Dialog } from './ui/dialog';
+import { focusWhenDrawn } from './ui/later';
 
 /** An organization: where it sits in the tree, its sub-organizations, teams and people, and its history. */
 @Component({
@@ -178,12 +179,12 @@ export class OrganizationDetail {
   protected ask(): void {
     this.confirming.set(true);
     this.actionError.set(null);
-    setTimeout(() => document.getElementById('deact-title')?.focus());
+    focusWhenDrawn('deact-title');
   }
 
   protected cancel(): void {
     this.confirming.set(false);
-    setTimeout(() => document.getElementById('deactivate')?.focus());
+    focusWhenDrawn('deactivate');
   }
 
   private change() {
