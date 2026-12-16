@@ -25,7 +25,7 @@ import { Section } from './ui/section';
 import { Pill } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { whenDrawn } from './ui/later';
-import { SourceSteps, stepLink } from './source-steps';
+import { SourceSteps, hasFinishedRun, isCron, stepLink } from './source-steps';
 
 // The guard and the check live in a small file, for the routes (see app.routes.ts); kept here for older imports.
 export { mayChangeSources, sourceAdmins } from './sources-access';
@@ -408,6 +408,8 @@ export class Sources {
     .c-source__settings { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .c-source__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); white-space: normal; }
     .c-source .c-table td.c-source__state { white-space: normal; min-width: 20ch; }
+    /* A change of the mapping is long JSON with no space: it wraps, so the table stays in its column. */
+    .c-source .c-table td.c-source__change { overflow-wrap: anywhere; min-width: 30ch; }
     @media print { .c-source__actions { display: none; } }
   `,
   template: `
@@ -426,6 +428,9 @@ export class Sources {
         <ng-container ngProjectAs="[pageActions]">
           @if (s.kind !== 'manual') {
             <a [routerLink]="['/sources', s.code, 'mapping']">Mapping and owner rules</a>
+          }
+          @if (admin() && s.kind === 'connector' && testRunDue()) {
+            <a [routerLink]="['/sources', s.code, 'test-run']" id="source-test-run">Test run</a>
           }
           @if (admin() && s.kind !== 'manual') {
             <a class="c-btn c-btn--primary" [routerLink]="['/sources', s.code, 'edit']">Edit</a>
@@ -448,6 +453,13 @@ export class Sources {
               <dd>{{ s.roles.join(', ') || '—' }}</dd>
               <dt>On</dt>
               <dd>{{ s.enabled ? 'Yes' : 'No' }}</dd>
+            }
+            @if (admin() && s.kind === 'connector' && schedule() !== undefined) {
+              <dt>Schedule</dt>
+              <dd id="source-schedule">
+                {{ scheduleText() }}
+                <a [routerLink]="['/sources', s.code, 'schedule']">{{ schedule()?.enabled ? 'Change the schedule' : 'Set the schedule' }}</a>
+              </dd>
             }
             <dt>Priority</dt>
             <dd>{{ s.priority }}</dd>
@@ -579,29 +591,31 @@ export class Sources {
                 @if (list.length === 0) {
                   <p class="muted">No changes.</p>
                 } @else {
-                  <table appTable id="source-history">
-                    <caption class="visually-hidden">
-                      Changes of {{ s.label }}, newest first
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">When (UTC)</th>
-                        <th scope="col">Who</th>
-                        <th scope="col">Change</th>
-                        <th scope="col">Reason</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (h of list; track h.id) {
+                  <div appTableScroll [label]="'Changes of ' + s.label">
+                    <table appTable id="source-history">
+                      <caption class="visually-hidden">
+                        Changes of {{ s.label }}, newest first
+                      </caption>
+                      <thead>
                         <tr>
-                          <td>{{ h.at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
-                          <td>{{ h.change_set?.actor ?? '—' }}</td>
-                          <td class="is-wrap">{{ change(h) }}</td>
-                          <td class="is-wrap">{{ h.change_set?.reason ?? '' }}</td>
+                          <th scope="col">When (UTC)</th>
+                          <th scope="col">Who</th>
+                          <th scope="col">Change</th>
+                          <th scope="col">Reason</th>
                         </tr>
-                      }
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        @for (h of list; track h.id) {
+                          <tr>
+                            <td>{{ h.at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
+                            <td>{{ h.change_set?.actor ?? '—' }}</td>
+                            <td class="is-wrap c-source__change">{{ change(h) }}</td>
+                            <td class="is-wrap">{{ h.change_set?.reason ?? '' }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
                 }
               }
             </section>
@@ -624,6 +638,14 @@ export class SourceDetail {
   protected readonly runs = signal<Run[] | null>(null);
   protected readonly runError = signal<string | null>(null);
   protected readonly history = signal<SourceChange[] | null>(null);
+  /** The schedule of a connector source, for administrators: null when it has none, undefined when not read. */
+  protected readonly schedule = signal<Schedule | null | undefined>(undefined);
+  /** A connector source whose runs are read and none is done: the link to the step "Test run" shows. */
+  protected readonly testRunDue = computed(() => {
+    const list = this.runs();
+    return list !== null && !hasFinishedRun(list);
+  });
+  private readonly api = inject(ApiService);
   private readonly writer = inject(Author);
   /** An administrator or an importer (or everyone with sign-in off) approves and cancels runs; the API checks it. */
   protected readonly manager = computed(() => mayManageRuns(this.auth));
@@ -699,11 +721,31 @@ export class SourceDetail {
     return JSON.stringify(value ?? {}, null, 2);
   }
 
+  /** "Off", "None", or the cron of the schedule and "on". */
+  protected scheduleText(): string {
+    const found = this.schedule();
+    if (!found) {
+      return 'None.';
+    }
+    return found.enabled ? `${found.cron ?? ''} (cron, UTC), on.`.trim() : 'Off.';
+  }
+
+  private async loadSchedule(code: string): Promise<void> {
+    try {
+      this.schedule.set((await this.api.schedules()).find((one) => one.name === scheduleName(code)) ?? null);
+    } catch {
+      this.schedule.set(undefined);
+    }
+  }
+
   private async load(code: string): Promise<void> {
     try {
       const s = await this.recon.source(code);
       this.source.set(s);
       this.title.setTitle(`${s.label} · Sources · Cairn`);
+      if (this.admin() && s.kind === 'connector') {
+        void this.loadSchedule(code);
+      }
     } catch (e) {
       this.error.set(errorText(e instanceof ApiError ? e.status : null, 'This source'));
       return;
@@ -817,8 +859,25 @@ export class SourceDetail {
         @if (kindValue() === 'connector' && code()) {
           <div appField>
             <label class="c-field__label" for="s-schedule">Schedule <span class="c-field__opt">(optional, cron, UTC)</span></label>
-            <input id="s-schedule" #sh class="u-mono" [value]="schedule()" (input)="schedule.set(sh.value)" aria-describedby="h-s-schedule" />
+            <input
+              id="s-schedule"
+              #sh
+              class="u-mono"
+              [value]="schedule()"
+              (input)="schedule.set(sh.value)"
+              [attr.aria-invalid]="!!scheduleError()"
+              [attr.aria-describedby]="scheduleError() ? 'e-s-schedule' : scheduleOff() ? 'h-s-schedule h-s-schedule-off' : 'h-s-schedule'"
+            />
             <p class="c-field__hint" id="h-s-schedule">Five fields: minute, hour, day, month, day of the week. "0 2 * * *" runs every day at 02:00. Empty: no schedule.</p>
+            @if (scheduleOff()) {
+              <p class="c-field__hint" id="h-s-schedule-off">
+                The schedule is off: the source does not run on it. Turn it on at the step
+                <a [routerLink]="['/sources', code(), 'schedule']">Schedule</a>.
+              </p>
+            }
+            @if (scheduleError(); as e) {
+              <p appFieldError id="e-s-schedule">{{ e }}</p>
+            }
           </div>
         }
         <div appField>
@@ -1062,6 +1121,9 @@ export class SourceForm {
   protected readonly secretName = signal('');
   /** The schedule of a connector source (the setting `schedule`), on its edit form; a new source gets it at the last step. */
   protected readonly schedule = signal('');
+  protected readonly scheduleError = signal<string | null>(null);
+  /** True when the source has a schedule and it is turned off (read from `/jobs/schedules`). */
+  protected readonly scheduleOff = signal(false);
   /** The folded groups: open when they hold a value that is not the default (set when the form is read), or an error. */
   protected readonly openStop = signal(false);
   protected readonly openMissing = signal(false);
@@ -1143,6 +1205,9 @@ export class SourceForm {
         const { schedule, ...settings } = s.config?.settings ?? {};
         this.schedule.set(typeof schedule === 'string' ? schedule : '');
         this.settingsText.set(JSON.stringify(settings, null, 2));
+        if (s.kind === 'connector') {
+          void this.loadScheduleOff(s.code);
+        }
       }
       this.openStop.set(!this.stopDefault());
       this.openMissing.set(!this.missingDefault());
@@ -1150,6 +1215,16 @@ export class SourceForm {
       this.ready.set(true);
     } catch (e) {
       this.loadError.set(errorText(e instanceof ApiError ? e.status : null, code ? 'This source' : 'The form'));
+    }
+  }
+
+  /** Only for the hint "The schedule is off": when the schedules cannot be read, the form says nothing. */
+  private async loadScheduleOff(code: string): Promise<void> {
+    try {
+      const found = (await this.api.schedules()).find((one) => one.name === scheduleName(code));
+      this.scheduleOff.set(found !== undefined && !found.enabled);
+    } catch {
+      this.scheduleOff.set(false);
     }
   }
 
@@ -1172,6 +1247,7 @@ export class SourceForm {
     this.labelError.set(null);
     this.orgError.set(null);
     this.settingsError.set(null);
+    this.scheduleError.set(null);
     let ok = true;
     if (!this.code() && !/^[a-z][a-z0-9_-]{1,62}$/.test(this.codeValue().trim())) {
       this.codeError.set('Give a code of 2 to 63 characters: lower case letters, digits, - and _, starting with a letter.');
@@ -1183,6 +1259,10 @@ export class SourceForm {
     }
     if (!this.organization()) {
       this.orgError.set('Choose the organization that owns the items of this source.');
+      ok = false;
+    }
+    if (this.kindValue() === 'connector' && this.code() && this.schedule().trim() && !isCron(this.schedule())) {
+      this.scheduleError.set('Give a cron expression of 5 fields, for example 0 2 * * *, or leave it empty.');
       ok = false;
     }
     const errors: Record<string, string> = {};

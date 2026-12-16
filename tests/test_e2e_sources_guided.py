@@ -114,7 +114,13 @@ def test_e2e_an_administrator_adds_a_source_through_the_steps(page: Page, demo_d
     mapping.get_by_label("Reason").fill("e2e: map the hosts")
     mapping.get_by_role("button", name="Save the mapping").click()
     expect(mapping.get_by_role("status")).to_contain_text("The mapping is saved")
-    page.get_by_role("link", name="Next: Test run").click()
+    expect(page.get_by_role("link", name="Next: Test run")).to_be_visible()
+
+    # A person who leaves here finds the next steps again on the page of the source.
+    page.goto(f"/ui/sources/{CODE}")
+    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter")).to_be_visible()
+    expect(page.locator("#source-schedule")).to_contain_text("None.")
+    page.get_by_role("link", name="Test run", exact=True).click()
 
     # Step 3: the test run. The schedule is added turned off, and run once.
     expect(page.get_by_role("heading", level=1, name="Test run of E2E guided vCenter")).to_be_visible()
@@ -136,7 +142,15 @@ def test_e2e_an_administrator_adds_a_source_through_the_steps(page: Page, demo_d
     page.get_by_role("button", name="Check again").click()
     expect(state).to_contain_text("Done")
     assert _scalar(demo_database, "select count(*) from cmdb.ci where name like 'e2e-guided-%%'") == 3
-    page.get_by_role("link", name="Next: Schedule").click()
+    expect(page.get_by_role("link", name="Next: Schedule")).to_be_visible()
+
+    # The person leaves after the test run, and comes back from the page of the source: the schedule is off, and
+    # the run is done, so the link to the test run is gone.
+    page.get_by_role("link", name="Back to the source").click()
+    expect(page.get_by_role("heading", level=1, name="E2E guided vCenter")).to_be_visible()
+    expect(page.locator("#source-schedule")).to_contain_text("Off.")
+    expect(page.get_by_role("link", name="Test run", exact=True)).to_have_count(0)
+    page.locator("#source-schedule").get_by_role("link", name="Set the schedule").click()
 
     # Step 4: the schedule, turned on.
     expect(page.get_by_role("heading", level=1, name="Schedule of E2E guided vCenter")).to_be_visible()
@@ -153,6 +167,7 @@ def test_e2e_an_administrator_adds_a_source_through_the_steps(page: Page, demo_d
     # The list shows its last run, its state and its next run.
     page.get_by_role("link", name="Done: open the source").click()
     expect(page.get_by_role("heading", level=1, name="E2E guided vCenter")).to_be_visible()
+    expect(page.locator("#source-schedule")).to_contain_text("0 3 * * * (cron, UTC), on.")
     page.get_by_role("link", name="All sources").click()
     row = page.locator("tbody tr", has=page.get_by_role("link", name="E2E guided vCenter"))
     expect(row).to_contain_text("Done")

@@ -12,7 +12,9 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent.parent / "ui" / "src" / "app"
 COMPONENT = re.compile(r"@Component\(\{(.*?)\n\}\)", re.S)
 HOST_CLASS = re.compile(r"host:\s*\{[^}]*?\bclass:\s*'([^']*)'")
-STYLES = re.compile(r"styles:\s*`(.*?)`", re.S)
+# `styles: \`...\`` or `styles: [\`...\`, \`...\`]`: the text of the array, whose template strings are read one by one.
+STYLES = re.compile(r"styles:\s*(`.*?`|\[.*?\])", re.S)
+TEMPLATE_STRING = re.compile(r"`(.*?)`", re.S)
 
 
 def _dead_selectors(source: str) -> list[str]:
@@ -24,8 +26,11 @@ def _dead_selectors(source: str) -> list[str]:
         host, styles = HOST_CLASS.search(block), STYLES.search(block)
         if host is None or styles is None:
             continue
+        css = "\n".join(TEMPLATE_STRING.findall(styles.group(1)))
         for name in host.group(1).split():
-            if re.search(r"(^|[\s,}>~+(])\." + re.escape(name) + r"(?![\w-])", styles.group(1)):
+            selector = re.compile(r"(^|[\s,}>~+])\." + re.escape(name) + r"(?![\w-])", re.M)
+            # `:host(.c-x)` (also with spaces in the brackets) is the right way to name the host class.
+            if any(not re.search(r":host\(\s*$", css[: m.start(0) + len(m.group(1))]) for m in selector.finditer(css)):
                 found.append(name)
     return found
 
@@ -42,6 +47,15 @@ def test_the_check_finds_a_host_class_in_the_styles() -> None:
     assert _dead_selectors(bad.replace(".c-x .c-table", ".c-x__row")) == []
     none = bad.replace("host:", "encapsulation: ViewEncapsulation.None,\n  host:")
     assert _dead_selectors(none) == []
+    # `:host(.c-x)` names the host with the class: right, also with spaces in the brackets.
+    assert _dead_selectors(bad.replace(".c-x .c-table", ":host(.c-x) .c-table")) == []
+    assert _dead_selectors(bad.replace(".c-x .c-table", ":host( .c-x) .c-table")) == []
+    # ... but a dead rule after it is still found.
+    assert _dead_selectors(bad.replace(".c-x .c-table", ":host(.c-x) a {} .c-x .c-table")) == ["c-x"]
+    # The styles may be an array of template strings.
+    array = bad.replace("styles: `", "styles: [`a { color: blue; }`, `").replace("  `,\n})", "  `],\n})")
+    assert _dead_selectors(array) == ["c-x"]
+    assert _dead_selectors(array.replace(".c-x .c-table", ":host .c-table")) == []
 
 
 def test_component_styles_reach_their_host_with_host() -> None:

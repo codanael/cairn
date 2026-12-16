@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Run } from './api';
 import { Steps } from './ui/steps';
 
 // "Add a source" (UX plan idea 6, step U16): the same pages as before, in this order, each with the Steps line and a
@@ -7,6 +8,16 @@ import { Steps } from './ui/steps';
 
 /** The steps of "Add a source", in order. */
 export const SOURCE_STEPS = ['Source', 'Mapping', 'Test run', 'Schedule'] as const;
+
+/** A 5-field cron expression, as the database checks it (the schedule of a connector source). */
+export function isCron(text: string): boolean {
+  return /^\S+(\s+\S+){4}$/.test(text.trim());
+}
+
+/** True when one of these runs is done: the test run of "Add a source" is behind the source. */
+export function hasFinishedRun(runs: readonly Pick<Run, 'state'>[]): boolean {
+  return runs.some((r) => r.state === 'done');
+}
 
 /** The pages of the steps after the first, under `/sources/:code/`. */
 const PAGES = ['', 'mapping', 'test-run', 'schedule'] as const;

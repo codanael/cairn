@@ -3,15 +3,17 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Job, Me, OrganizationNode, Run, RunPage, Schedule, Source, SourceIn, SourcePatch } from './api';
-import { ApiService, Change } from './api.service';
+import { ApiError, ApiService, Change } from './api.service';
 import { routes } from './app.routes';
 import { Auth } from './auth';
 import { ImportStart } from './import-start';
 import { currentItem } from './nav-items';
 import { ReconApi } from './recon-api';
 import { SourceMapping } from './recon-rules';
-import { SourceSchedule, SourceTestRun, isCron } from './source-guide';
-import { SourceForm, Sources, nextRunText, scheduleName, sortedJson } from './sources';
+import { SourceSchedule, SourceTestRun } from './source-guide';
+import { hasFinishedRun, isCron } from './source-steps';
+import { SourceDetail, SourceForm, Sources, nextRunText, scheduleName, sortedJson } from './sources';
+import { whenDrawn } from './ui/later';
 import { settled } from './testing';
 import { PageIntro } from './ui/page-intro';
 
@@ -120,6 +122,12 @@ class FakeRecon {
 class FakeJobs {
   list: Schedule[] = [];
   calls: unknown[][] = [];
+  jobList: Job[] = [];
+  /** How many calls of setScheduleEnabled fail before one works. */
+  failEnabled = 0;
+  jobs(): Promise<Job[]> {
+    return Promise.resolve(this.jobList);
+  }
   organizationTree(): Promise<OrganizationNode[]> {
     return Promise.resolve(TREE);
   }
@@ -128,10 +136,15 @@ class FakeJobs {
   }
   runSchedule(name: string): Promise<Job> {
     this.calls.push(['run', name]);
-    return Promise.resolve({ id: 9 } as Job);
+    return Promise.resolve({ id: 9, state: 'queued', error: null } as Job);
   }
   setScheduleEnabled(name: string, enabled: boolean): Promise<Schedule> {
     this.calls.push(['enabled', name, enabled]);
+    if (this.failEnabled > 0) {
+      this.failEnabled--;
+      return Promise.reject(new ApiError(503, 'The database is not reachable'));
+    }
+    this.list = this.list.map((one) => (one.name === name ? { ...one, enabled } : one));
     return Promise.resolve(schedule(name, { enabled }));
   }
 }
@@ -171,6 +184,15 @@ function input(el: HTMLElement, selector: string, value: string): void {
   const field = el.querySelector(selector) as HTMLInputElement | HTMLSelectElement;
   field.value = value;
   field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input'));
+}
+
+function button(el: HTMLElement, text: string): HTMLButtonElement | undefined {
+  return Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes(text));
+}
+
+/** Waits until `whenDrawn` of ui/later.ts has run what the page planned before. */
+function drawn(): Promise<void> {
+  return new Promise((resolve) => whenDrawn(resolve));
 }
 
 function fold(el: HTMLElement, id: string): HTMLDetailsElement {
@@ -362,5 +384,122 @@ describe('PageIntro', () => {
     expect(text).toContain('Which item a record is.');
     expect(text).toContain('A server by its serial number.');
     expect(text).toContain('Most teams never change this.');
+  });
+});
+
+describe('Add a source: review of U16', () => {
+  it('turns the schedule off on a second try when the first try added it and failed to turn it off', async () => {
+    const recon = new FakeRecon();
+    recon.one = source('vc', { subject: 'sub-vc' });
+    const jobs = new FakeJobs();
+    jobs.failEnabled = 1;
+    // The database adds the schedule, turned on, with the setting (migration 0040).
+    const update = recon.updateSource.bind(recon);
+    recon.updateSource = async (code, body, change) => {
+      jobs.list = [schedule(scheduleName(code), { enabled: true })];
+      recon.one = { ...(await update(code, body, change)), subject: 'sub-vc' };
+      return recon.one;
+    };
+    const { el, harness } = await open('/sources/vc/test-run', SourceTestRun, recon, jobs);
+    button(el, 'Start the test run')?.click();
+    await settled(harness.fixture);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('The test run');
+    expect(jobs.calls).toEqual([['enabled', 'recon_collect_vc', false]]);
+    // Second try: the setting is there now, but the schedule is still on: it is turned off before the run.
+    button(el, 'Start the test run')?.click();
+    await settled(harness.fixture);
+    expect(recon.writes.length).toBe(1);
+    expect(jobs.calls).toEqual([
+      ['enabled', 'recon_collect_vc', false],
+      ['enabled', 'recon_collect_vc', false],
+      ['run', 'recon_collect_vc'],
+    ]);
+    expect(jobs.list[0].enabled).toBe(false);
+  });
+
+  it('keeps the job of the test run: no second start while it waits, and its error once it failed', async () => {
+    const recon = new FakeRecon();
+    recon.one = source('vc', { subject: 'sub-vc', config: { settings: { url: 'https://vc', schedule: '0 2 * * *' }, secret_name: null } });
+    const jobs = new FakeJobs();
+    jobs.list = [schedule('recon_collect_vc', { enabled: false })];
+    const { el, harness } = await open('/sources/vc/test-run', SourceTestRun, recon, jobs);
+    button(el, 'Start the test run')?.click();
+    await settled(harness.fixture);
+    // The schedule is off already: it is not changed; the job is queued, and the button is gone.
+    expect(jobs.calls).toEqual([['run', 'recon_collect_vc']]);
+    expect(button(el, 'Start the test run')).toBeUndefined();
+    expect(el.querySelector('#test-run-job')?.textContent).toContain('The job 9 of the test run is in the queue');
+    jobs.jobList = [{ id: 9, state: 'failed', error: 'vCenter refused the sign-in' } as Job];
+    button(el, 'Check again')?.click();
+    await settled(harness.fixture);
+    const job = el.querySelector('#test-run-job');
+    expect(job?.getAttribute('role')).toBe('alert');
+    expect(job?.textContent).toContain('failed');
+    expect(job?.textContent).toContain('vCenter refused the sign-in');
+    expect(button(el, 'Start the test run')).not.toBeUndefined();
+  });
+
+  it('shows the latest job of the schedule when a person comes back, before any run', async () => {
+    const recon = new FakeRecon();
+    recon.one = source('vc', { subject: 'sub-vc', config: { settings: { url: 'https://vc', schedule: '0 2 * * *' }, secret_name: null } });
+    const jobs = new FakeJobs();
+    jobs.list = [schedule('recon_collect_vc', { enabled: false, last_job: { id: 4, state: 'running', error: null, created_at: '', finished_at: null } })];
+    const { el } = await open('/sources/vc/test-run', SourceTestRun, recon, jobs);
+    expect(el.querySelector('#test-run-job')?.textContent).toContain('The job 4 of the test run is running');
+    expect(button(el, 'Start the test run')).toBeUndefined();
+  });
+
+  it('warns, with no button, when the connector source is turned off', async () => {
+    const recon = new FakeRecon();
+    recon.one = source('vc', { subject: 'sub-vc', enabled: false });
+    const { el } = await open('/sources/vc/test-run', SourceTestRun, recon);
+    expect(el.querySelector('#test-run-off')?.textContent).toContain('turned off');
+    expect(el.querySelector('#test-run-off a')?.getAttribute('href')).toBe('/sources/vc/edit');
+    expect(button(el, 'Start the test run')).toBeUndefined();
+  });
+
+  it('leads back to the steps from the page of the source: its schedule, and the test run until a run is done', async () => {
+    const jobs = new FakeJobs();
+    jobs.list = [schedule('recon_collect_vc', { enabled: false })];
+    const { el } = await open('/sources/vc', SourceDetail, new FakeRecon(), jobs);
+    expect(el.querySelector('#source-schedule')?.textContent).toContain('Off.');
+    expect(el.querySelector('#source-schedule a')?.getAttribute('href')).toBe('/sources/vc/schedule');
+    expect(el.querySelector('#source-test-run')?.getAttribute('href')).toBe('/sources/vc/test-run');
+    TestBed.resetTestingModule();
+    const done = new FakeRecon();
+    done.runList = [run(7, { state: 'done' })];
+    const on = new FakeJobs();
+    on.list = [schedule('recon_collect_vc')];
+    const page = await open('/sources/vc', SourceDetail, done, on);
+    expect(page.el.querySelector('#source-schedule')?.textContent).toContain('0 2 * * * (cron, UTC), on.');
+    expect(page.el.querySelector('#source-schedule a')?.textContent).toContain('Change the schedule');
+    expect(page.el.querySelector('#source-test-run')).toBeNull();
+    expect(hasFinishedRun([run(1, { state: 'failed' })])).toBe(false);
+  });
+
+  it('checks the schedule of the edit form, and says when the schedule is off', async () => {
+    const recon = new FakeRecon();
+    recon.one = source('vc', { config: { settings: { url: 'https://vc', schedule: '0 3 * * *' }, secret_name: null } });
+    const jobs = new FakeJobs();
+    jobs.list = [schedule('recon_collect_vc', { enabled: false })];
+    const { el, harness } = await open('/sources/vc/edit', SourceForm, recon, jobs);
+    expect(el.querySelector('#h-s-schedule-off')?.textContent).toContain('The schedule is off');
+    expect(el.querySelector('#h-s-schedule-off a')?.getAttribute('href')).toBe('/sources/vc/schedule');
+    input(el, '#s-schedule', 'every night');
+    (el.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    await drawn();
+    const field = el.querySelector('#s-schedule') as HTMLInputElement;
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(field.getAttribute('aria-describedby')).toBe('e-s-schedule');
+    expect(el.querySelector('#e-s-schedule')?.textContent).toContain('5 fields');
+    expect(document.activeElement?.id).toBe('s-schedule');
+    expect(recon.writes).toEqual([]);
+    input(el, '#s-schedule', '');
+    (el.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    await settled(harness.fixture);
+    // An empty schedule is fine: the form is saved (and the page of the source opens).
+    const [, , patch] = recon.writes[0] as [string, string, SourcePatch];
+    expect(patch.config?.settings).toEqual({ url: 'https://vc' });
   });
 });
