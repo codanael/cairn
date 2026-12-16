@@ -8,10 +8,11 @@ import type { CiApisData, CiApisErrors, CiApisResponses } from '../types.gen';
 /**
  * Ci Apis
  *
- * The API links of an item (ADR 0051). A component: the APIs it provides and consumes. An API: the components
- * that provide it and consume it (with the criticality, protocol and authentication of each consumer), and its other
- * major versions (same `api_id`). Items of organizations you may not read are left out. Empty lists for other
- * items.
+ * The API links of an item (ADR 0051). A component: the APIs it provides and consumes. An application: the APIs
+ * its components provide and consume, each with the component. An API: the components that provide it and consume it
+ * (with the criticality, protocol and authentication of each consumer), its other major versions (same `api_id`),
+ * and where it runs (the instances of its providers, each with what it runs on). Items of organizations you may not
+ * read are left out. Empty lists for other items.
  */
 export const ciApis = <ThrowOnError extends boolean = false>(options: Options<CiApisData, ThrowOnError>): RequestResult<CiApisResponses, CiApisErrors, ThrowOnError> => (options.client ?? client).get<CiApisResponses, CiApisErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

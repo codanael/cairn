@@ -28,7 +28,7 @@ function link(extra: Partial<ApiLink> = {}): ApiLink {
 }
 
 function links(extra: Partial<ApiLinks> = {}): ApiLinks {
-  return { ci_id: 'c1', provides: [], consumes: [], providers: [], consumers: [], versions: [], ...extra };
+  return { ci_id: 'c1', provides: [], consumes: [], providers: [], consumers: [], versions: [], runs_at: [], ...extra };
 }
 
 const MAP: ApiMap = {

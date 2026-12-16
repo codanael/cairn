@@ -537,6 +537,11 @@ A report **"API map gaps"** compares declared and observed:
   graph stays bounded, as in ADR 0022.
 - **Component page**: "Provides" and "Consumes" lists with add and
   remove, and the "Sources" tab of section 4.1.
+- **Where an API runs** (added 2026-12-16): the API page lists the live
+  instances of its providers (`instance_of`), with their environment and
+  what they run on (`runs_on`). The application page lists the APIs that
+  its components provide and consume, with the component. Read from the
+  existing links, no new data.
 - **Reports**: "API map gaps" and "Consumers of deprecated APIs", as
   saved filters once 6.1 and 6.3 exist.
 
