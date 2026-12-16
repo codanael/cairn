@@ -63,7 +63,7 @@ export const QUALITY_ROWS = 5;
 /**
  * The search of the block "My items" (UX plan step U4): the items where the person who signed in, or one of their
  * teams, is the owner, the business owner, the technical owner or the support team (`me` in a contact test, migration
- * 0072). The block runs it through the search API and links to the search screen with it; it is no saved search.
+ * 0073). The block runs it through the search API and links to the search screen with it; it is no saved search.
  */
 export const MY_ITEMS_QUERY: SearchQuery = {
   v: 1,

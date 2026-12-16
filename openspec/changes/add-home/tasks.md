@@ -1,6 +1,6 @@
 # Tasks
 
-- [x] Migration 0072 (`rights.set_caller`, `cmdb.filter_contact`); no
+- [x] Migration 0073 (`rights.set_caller`, `cmdb.filter_contact`); no
   seeded search (the block "My items" of Home runs its query)
 - [x] `GET /me/person` (`cairn.party.api`); `GET /me` unchanged;
   `ContactTest.party` takes `me`; `openapi.json` and the UI client

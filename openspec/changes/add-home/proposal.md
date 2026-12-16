@@ -21,7 +21,7 @@ editor ([ADR 0064](../../../docs/adr/0064-views-by-role.md)).
   has this subject. `GET /me` does not change: it reads no database, so
   the sign-in never waits on it. Only Home asks `GET /me/person`, when it
   shows the block "My items".
-- Migration 0072: `rights.set_caller` sets the caller's person and teams
+- Migration 0073: `rights.set_caller` sets the caller's person and teams
   (`cairn.parties`) for every signed-in caller, not only with read
   isolation on. The value `me` in a contact test of the filter engine:
   `{"contact": "owner", "party": "me"}` is true when the caller's person

@@ -1,7 +1,7 @@
 """UX plan step U7: the Home of the Editor profile, `GET /home/attention` and `GET /home/changes`.
 
 - The caller's items are those of the search "My items" of Home: their person or one of their teams is the owner, the
-  business owner, the technical owner or the support team (`rights.caller_parties()`, migration 0072).
+  business owner, the technical owner or the support team (`rights.caller_parties()`, migration 0073).
 - `GET /home/attention` gives the counts (items, with an open vulnerability, past end of support, with a data error)
   and the items that need an action, with why: an exploited or critical CVE with no decision in force, an ended
   support, no owner, no support team, an application with no criticality, a broken data quality rule.

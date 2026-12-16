@@ -142,7 +142,7 @@ SET_DASHBOARD_FAVOURITE = "select reporting.set_dashboard_favourite(%(code)s, %(
 # --- Home of the Editor profile (UX plan step U7) --------------------------------------------------------------------
 
 # The items of the caller: the live items, not in an obsolete lifecycle state, where the caller's person or one of
-# their teams (`rights.caller_parties()`, set by rights.set_caller, migration 0072) is the owner, the business owner,
+# their teams (`rights.caller_parties()`, set by rights.set_caller, migration 0073) is the owner, the business owner,
 # the technical owner or the support team: the search "My items" of Home (`me` in a contact test). Read as the caller
 # (row level security on cmdb.ci): an item of another unit never comes in, even with a contact of the caller's team.
 # None with sign-in off or for a caller who is no person of Cairn.

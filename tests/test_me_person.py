@@ -1,4 +1,4 @@
-"""UX plan step U4: "me" as a person (migration 0072).
+"""UX plan step U4: "me" as a person (migration 0073).
 
 - `GET /me/person` gives `person_id`: the active person whose Keycloak subject is the caller's. Null for a signed-in
   user with no person, a machine client, and with sign-in off (the last two read no database). Like every data
