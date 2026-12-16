@@ -8,7 +8,7 @@ import type { AddFavouriteData, AddFavouriteErrors, AddFavouriteResponses } from
 /**
  * Add Favourite
  *
- * Star a saved search (yours or one shared with you): it shows under "My searches".
+ * Star a saved search (yours or one shared with you): it shows under "Starred searches" on Home.
  */
 export const addFavourite = <ThrowOnError extends boolean = false>(options: Options<AddFavouriteData, ThrowOnError>): RequestResult<AddFavouriteResponses, AddFavouriteErrors, ThrowOnError> => (options.client ?? client).put<AddFavouriteResponses, AddFavouriteErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

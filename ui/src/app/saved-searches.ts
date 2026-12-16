@@ -41,7 +41,7 @@ function classLabels(api: ApiService, into: (labels: Map<string, string>) => voi
   host: { class: 'c-page--list' },
   template: `
     <header appPageHeader heading="Saved searches">
-      <ng-container ngProjectAs="[pageMeta]"><span>Your searches and the searches shared with you. A star puts a search in "My searches" on the list of items.</span></ng-container>
+      <ng-container ngProjectAs="[pageMeta]"><span>Your searches and the searches shared with you. A star puts a search in "Starred searches" on Home.</span></ng-container>
       <ng-container ngProjectAs="[pageActions]"><a class="c-btn c-btn--primary" routerLink="/search">New search</a></ng-container>
     </header>
     @if (error(); as message) {

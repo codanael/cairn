@@ -84,11 +84,19 @@ def test_e2e_make_a_dashboard_see_its_numbers_star_change_and_delete_it(page: Pa
     expect(titles).to_have_text(["Servers per organization", "Servers"])
     expect(page.get_by_role("region", name="Servers", exact=True).locator(".number")).to_have_text(servers)
 
-    # A star puts it under "My dashboards" on the item list.
+    # A star puts it under "Starred dashboards" on Home. (Changed for UX plan U19: the item list no longer has the
+    # block "My dashboards".)
     page.get_by_role("button", name="Star", exact=True).click()
     expect(page.get_by_role("button", name="Remove the star")).to_be_visible()
     page.get_by_role("link", name="Configuration items").click()
-    mine = page.get_by_role("navigation", name="My dashboards")
+    expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    expect(page.get_by_role("navigation", name="My dashboards")).to_have_count(0)
+    page.goto("/ui/home")
+    mine = (
+        page.get_by_role("main")
+        .locator("section")
+        .filter(has=page.get_by_role("heading", level=2, name="Starred dashboards"))
+    )
     mine.get_by_role("link", name="E2E servers").click()
     expect(page).to_have_url(re.compile(r"/ui/dashboards/e2e-servers$"))
 
