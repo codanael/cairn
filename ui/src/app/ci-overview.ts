@@ -3,6 +3,8 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { HistoryRow, Loadable } from './ci-detail';
 import { RelationshipGroup, words } from './format';
+import { CiImpactLine } from './ci-impact-line';
+import { SERVICE_CLASS } from './impact-groups';
 import { Section } from './ui/section';
 
 /** How many relationships and history lines the Overview shows; the tabs show them all. */
@@ -10,13 +12,17 @@ export const OVERVIEW_ROWS = 5;
 
 /**
  * The short lists of the Overview tab of the item page (UX plan section 5.3): the first relationships and the last
- * changes, each with a link to its tab, which has them all. The page gives the data it read already. The page loads
- * this file on first use (`@defer`), so the first download does not grow.
+ * changes, each with a link to its tab, which has them all; above them, the impact in one sentence (UX plan U13).
+ * The page gives the data it read already. The page loads this file on first use (`@defer`), so the first download
+ * does not grow.
  */
 @Component({
   selector: 'app-ci-overview',
-  imports: [DatePipe, RouterLink, Section],
+  imports: [DatePipe, RouterLink, Section, CiImpactLine],
   template: `
+    @if (ciId(); as id) {
+      <app-ci-impact-line [ciId]="id" [isService]="isService()" />
+    }
     <section appSection id="overview-relationships">
       <h2>Relationships</h2>
       @if (relationships().state === 'loading') {
@@ -78,6 +84,10 @@ export const OVERVIEW_ROWS = 5;
   `,
 })
 export class CiOverview {
+  /** The item, for the sentence of its impact (UX plan U13); null for a deleted item, which impacts nothing. */
+  readonly ciId = input<string | null>(null);
+  /** Is a class the business service or under it (the class tree of the metamodel)? */
+  readonly isService = input<(code: string) => boolean>((code) => code === SERVICE_CLASS);
   /** The state of the read of the relationships: loading, error, or ready. */
   readonly relationships = input.required<Loadable<unknown>>();
   /** The state of the read of the history. */

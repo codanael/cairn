@@ -5785,6 +5785,24 @@
             "title": "Class",
             "type": "string"
           },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business criticality (ADR 0018); null: not set",
+            "title": "Criticality"
+          },
           "depth": {
             "description": "Number of relationships between this CI and the one it serves (shortest route)",
             "title": "Depth",
@@ -5798,6 +5816,14 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "owners": {
+            "description": "The owners of the CI you may read, by name: for the mail before a maintenance (UX plan U13)",
+            "items": {
+              "$ref": "#/components/schemas/ItemOwner"
+            },
+            "title": "Owners",
+            "type": "array"
           },
           "path": {
             "description": "CI ids from the CI asked about to this one, both included; null for a CI of an organization you may not read",
@@ -8482,6 +8508,24 @@
             "title": "Class",
             "type": "string"
           },
+          "criticality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Business criticality (ADR 0018); null: not set",
+            "title": "Criticality"
+          },
           "depth": {
             "description": "Number of relationships between the failing CI and this one (shortest route)",
             "title": "Depth",
@@ -8512,6 +8556,14 @@
             ],
             "description": "For applications, instances and business services: from the stored HA data only. `unknown` when that data is missing, never safe. Null for other classes",
             "title": "Outcome"
+          },
+          "owners": {
+            "description": "The owners of the CI you may read, by name: for the mail before a maintenance (UX plan U13)",
+            "items": {
+              "$ref": "#/components/schemas/ItemOwner"
+            },
+            "title": "Owners",
+            "type": "array"
           },
           "path": {
             "description": "CI ids from the failing CI to this one, both included; null for a CI of an organization you may not read",
@@ -8853,6 +8905,35 @@
           "items"
         ],
         "title": "InstallPage",
+        "type": "object"
+      },
+      "ItemOwner": {
+        "description": "A person or a team with the role `owner` on an item (party.ci_contact_info, as the caller).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "person",
+              "team"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "title": "ItemOwner",
         "type": "object"
       },
       "ItemRef": {

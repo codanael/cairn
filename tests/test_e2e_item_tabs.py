@@ -137,9 +137,12 @@ def test_e2e_an_old_section_link_opens_the_tab_that_holds_it(page: Page, base_ur
         f"cis/{estate['billing']}?view=impact",
     )
     _current(page, "Relations")
-    expect(page.get_by_role("table", name="Items impacted if this item fails")).to_be_visible()
+    # Changed for UX plan U13: one table by class, and the views are two questions.
+    expect(page.get_by_role("table", name="Business service: impacted if this item fails")).to_be_visible()
     # The views of the impact keep the tab.
-    page.get_by_role("navigation", name="Impact and dependencies").get_by_role("link", name="Depends on").click()
+    page.get_by_role("navigation", name="Impact and dependencies").get_by_role(
+        "link", name="What does this need?"
+    ).click()
     expect(page).to_have_url(re.compile(r"view=dependencies"))
     _current(page, "Relations")
 

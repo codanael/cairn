@@ -2,17 +2,12 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { RouterLink } from '@angular/router';
 import { ApiError, ApiService } from './api.service';
 import { CiGraph, GraphDirection } from './ci-graph';
-import { errorText, words } from './format';
+import { errorText, criticalityText, words } from './format';
+import { SERVICE_CLASS, WalkRow, countsText, groupRows, ownersCsv, ownersFileName, ownersText } from './impact-groups';
+import { saveFile } from './search-api';
 
-/** One row of the list: an impacted item, or an item this one depends on. */
-export interface WalkRow {
-  id: string;
-  name: string;
-  class: string;
-  depth: number;
-  path: (string | null)[];
-  severity?: 'down' | 'degraded';
-}
+export { hiddenText } from './impact-groups';
+export type { WalkRow } from './impact-groups';
 
 export type SortKey = 'depth' | 'name';
 
@@ -33,17 +28,20 @@ export function throughText(row: WalkRow, names: Map<string, string>): string {
   return between.map((id) => (id === null ? 'item of another organization' : (names.get(id) ?? 'item of another organization'))).join(' → ');
 }
 
-/** "1 hidden item of another organization", "3 hidden items of other organizations". */
-export function hiddenText(count: number): string {
-  return count === 1 ? '1 hidden item of another organization' : `${count} hidden items of other organizations`;
-}
+/** The question of each view, in the words of the person (UX plan section 5.4). */
+export const QUESTIONS: Readonly<Record<GraphDirection, string>> = {
+  impact: 'What breaks if this stops?',
+  dependencies: 'What does this need?',
+};
 
 type Loaded = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; rows: WalkRow[]; hidden: number };
 
 /**
- * The impact of an item (what fails or is degraded if it fails) and what it depends on, as a list and as a graph. The
- * view is in the address (`?view=impact` or `?view=dependencies`), so it survives a reload and is what gets printed;
- * without it, nothing is loaded: the walk can be large.
+ * The impact of an item (what fails or is degraded if it fails) and what it depends on (UX plan step U13). Two
+ * questions as a switch; the answer is a list by class, the business services first, with criticality and owners; the
+ * graph only when the person asks for it ("Show the graph"); the owners of the list as a CSV file. The question is in
+ * the address (`?view=impact` or `?view=dependencies`, the impact without it), so it survives a reload and old links
+ * keep working.
  */
 @Component({
   selector: 'app-ci-impact',
@@ -51,57 +49,72 @@ type Loaded = { state: 'loading' } | { state: 'error'; message: string } | { sta
   template: `
     <h2>Impact and dependencies</h2>
     <nav class="views" aria-label="Impact and dependencies">
-      <a [routerLink]="[]" [queryParams]="{ view: 'impact' }" queryParamsHandling="merge" [attr.aria-current]="view() === 'impact' ? 'true' : null">Impact</a>
-      <a [routerLink]="[]" [queryParams]="{ view: 'dependencies' }" queryParamsHandling="merge" [attr.aria-current]="view() === 'dependencies' ? 'true' : null">Depends on</a>
-      @if (view()) {
-        <a [routerLink]="[]" [queryParams]="{ view: null }" queryParamsHandling="merge">Hide</a>
+      @for (q of questions; track q.key) {
+        <a [routerLink]="[]" [queryParams]="{ view: q.key }" queryParamsHandling="merge" [attr.aria-current]="view() === q.key ? 'true' : null">{{ q.text }}</a>
       }
     </nav>
-    @if (view(); as v) {
-      <p class="muted">
-        {{ v === 'impact' ? 'The items that stop or are degraded if this item fails.' : 'The items this item needs to work: if one of them fails, this item is impacted.' }}
-      </p>
-      @switch (loaded().state) {
-        @case ('loading') {
-          <p class="message" role="status">Loading…</p>
+    <p class="muted">
+      {{ view() === 'impact' ? 'The items that stop or are degraded if this item fails.' : 'The items this item needs to work: if one of them fails, this item is impacted.' }}
+    </p>
+    @switch (loaded().state) {
+      @case ('loading') {
+        <p class="message" role="status">Loading…</p>
+      }
+      @case ('error') {
+        <p class="message error" role="alert">{{ errorMessage() }}</p>
+      }
+      @default {
+        @if (counts(); as text) {
+          <p id="impact-counts">{{ view() === 'impact' ? 'If this item stops: ' : 'This item needs: ' }}{{ text }}.</p>
+        } @else {
+          <p class="muted" id="impact-counts">{{ view() === 'impact' ? 'No item you may see is impacted.' : 'No item you may see is needed by this item.' }}</p>
         }
-        @case ('error') {
-          <p class="message error" role="alert">{{ errorMessage() }}</p>
-        }
-        @default {
-          @if (hidden() > 0) {
-            <p class="hidden-count">{{ hiddenText(hidden()) }}</p>
-          }
-          <app-ci-graph [ciId]="ciId()" [rootName]="ciName()" [direction]="v" />
-          @if (rows().length === 0) {
-            <p class="muted">{{ v === 'impact' ? 'No item you may see is impacted.' : 'No item you may see is needed by this item.' }}</p>
+        <p class="actions">
+          @if (graph()) {
+            <button type="button" id="impact-graph" (click)="graph.set(false)">Hide the graph</button>
           } @else {
+            <button type="button" id="impact-graph" (click)="graph.set(true)">Show the graph</button>
+          }
+          @if (rows().length > 0) {
+            <button type="button" id="impact-owners" (click)="exportOwners()">
+              {{ view() === 'impact' ? 'Export the owners of the impacted items' : 'Export the owners of the needed items' }}
+            </button>
+          }
+        </p>
+        @if (graph()) {
+          <app-ci-graph [ciId]="ciId()" [rootName]="ciName()" [direction]="view()" />
+        }
+        @for (g of groups(); track g.code) {
+          <section class="impact-group" [attr.aria-labelledby]="'impact-group-' + g.code">
+            <h3 [id]="'impact-group-' + g.code">{{ g.label }} ({{ g.rows.length }})</h3>
             <table class="walk">
               <caption class="visually-hidden">
-                {{ v === 'impact' ? 'Items impacted if this item fails' : 'Items this item depends on' }}
+                {{ g.label }}: {{ view() === 'impact' ? 'impacted if this item fails' : 'needed by this item' }}
               </caption>
               <thead>
                 <tr>
                   <th scope="col" [attr.aria-sort]="ariaSort('name')">
                     <button type="button" class="link sort" (click)="sortBy('name')">Name</button>
                   </th>
-                  <th scope="col">Class</th>
+                  <th scope="col">Criticality</th>
+                  <th scope="col">Owner</th>
                   <th scope="col" [attr.aria-sort]="ariaSort('depth')">
                     <button type="button" class="link sort" (click)="sortBy('depth')">Depth</button>
                   </th>
-                  @if (v === 'impact') {
+                  @if (view() === 'impact') {
                     <th scope="col">Effect</th>
                   }
                   <th scope="col">Through</th>
                 </tr>
               </thead>
               <tbody>
-                @for (r of rows(); track r.id) {
+                @for (r of g.rows; track r.id) {
                   <tr>
                     <th scope="row"><a [routerLink]="['/cis', r.id]">{{ r.name }}</a></th>
-                    <td>{{ words(r.class) }}</td>
+                    <td>{{ criticalityText(r.criticality) }}</td>
+                    <td>{{ ownersText(r) }}</td>
                     <td>{{ r.depth }}</td>
-                    @if (v === 'impact') {
+                    @if (view() === 'impact') {
                       <td>{{ r.severity === 'down' ? 'Down' : 'Degraded' }}</td>
                     }
                     <td>{{ through(r) }}</td>
@@ -109,7 +122,7 @@ type Loaded = { state: 'loading' } | { state: 'error'; message: string } | { sta
                 }
               </tbody>
             </table>
-          }
+          </section>
         }
       }
     }
@@ -118,18 +131,27 @@ type Loaded = { state: 'loading' } | { state: 'error'; message: string } | { sta
 export class CiImpact {
   readonly ciId = input.required<string>();
   readonly ciName = input('');
-  /** The view from the address; anything else than the two views shows none. */
-  readonly view = input<GraphDirection | null, string | null | undefined>(null, {
-    transform: (v) => (v === 'impact' || v === 'dependencies' ? v : null),
+  /** The question from the address: `dependencies`, else the impact (also for an old link without a view). */
+  readonly view = input<GraphDirection, string | null | undefined>('impact', {
+    transform: (v) => (v === 'dependencies' ? 'dependencies' : 'impact'),
   });
+  /** The words of each class, by code. */
+  readonly labels = input(new Map<string, string>());
+  /** Is a class the business service or under it (the class tree of the metamodel)? */
+  readonly isService = input<(code: string) => boolean>((code) => code === SERVICE_CLASS);
 
   private readonly api = inject(ApiService);
-  protected readonly words = words;
-  protected readonly hiddenText = hiddenText;
+  protected readonly questions = (['impact', 'dependencies'] as const).map((key) => ({ key, text: QUESTIONS[key] }));
+  protected readonly criticalityText = criticalityText;
+  protected readonly ownersText = ownersText;
   protected readonly loaded = signal<Loaded>({ state: 'loading' });
   protected readonly sortKey = signal<SortKey>('depth');
   protected readonly descending = signal(false);
+  /** The graph is drawn only on demand: it is good for 20 items and poor for 200; the list always works. */
+  protected readonly graph = signal(false);
   private latest = 0;
+  /** The item shown: another item starts without the graph. */
+  private shownId = '';
 
   protected readonly hidden = computed(() => {
     const l = this.loaded();
@@ -140,6 +162,10 @@ export class CiImpact {
     const l = this.loaded();
     return l.state === 'ready' ? sortRows(l.rows, this.sortKey(), this.descending()) : [];
   });
+
+  protected readonly groups = computed(() => groupRows(this.rows(), (c) => this.classLabel(c), this.isService()));
+
+  protected readonly counts = computed(() => countsText(this.rows(), this.hidden(), this.isService()));
 
   private readonly names = computed(() => {
     const l = this.loaded();
@@ -154,8 +180,18 @@ export class CiImpact {
     effect(() => {
       const id = this.ciId();
       const view = this.view();
-      untracked(() => void this.load(id, view));
+      untracked(() => {
+        if (id !== this.shownId) {
+          this.shownId = id;
+          this.graph.set(false);
+        }
+        void this.load(id, view);
+      });
     });
+  }
+
+  protected classLabel(code: string): string {
+    return this.labels().get(code) ?? words(code);
   }
 
   protected errorMessage(): string {
@@ -180,11 +216,14 @@ export class CiImpact {
     return this.sortKey() === key ? (this.descending() ? 'descending' : 'ascending') : null;
   }
 
-  private async load(id: string, view: GraphDirection | null): Promise<void> {
+  /** The owners of the items of the list as a CSV file, for the mail before a maintenance. */
+  protected exportOwners(): void {
+    const csv = ownersCsv(this.rows(), (c) => this.classLabel(c));
+    saveFile(new Blob([csv], { type: 'text/csv;charset=utf-8' }), ownersFileName(this.ciName(), this.view()));
+  }
+
+  private async load(id: string, view: GraphDirection): Promise<void> {
     const ticket = ++this.latest;
-    if (!view) {
-      return;
-    }
     this.loaded.set({ state: 'loading' });
     try {
       const answer =

@@ -3,7 +3,7 @@ import { ApplicationRef, Component, DestroyRef, Injector, computed, effect, inje
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AttributeDefinition, ChangeSet, Ci, CiRelationship, ContactVersion, RestoreResult, Version } from './api';
+import { AttributeDefinition, ChangeSet, Ci, CiRelationship, ContactVersion, Version } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Rights } from './rights';
 import { Auth } from './auth';
@@ -13,10 +13,8 @@ import { CiOverview } from './ci-overview';
 import { CiKeyFacts } from './ci-key-facts';
 import { CiPills } from './ci-pills';
 import { CiQuickEdit, type QuickField } from './ci-quick-edit';
+import { CiRestore } from './ci-restore';
 import { ItemTab, NO_SOFTWARE_CLASSES, itemTabs, tabHolds, tabLabel, tabToShow } from './ci-tabs';
-import { Author } from './author';
-import { ChangeFields } from './change-fields';
-import { saveErrorText } from './edit';
 import { CiContacts } from './ci-contacts';
 import { CiImpact } from './ci-impact';
 import { CiSourcesPanel } from './ci-sources';
@@ -28,7 +26,7 @@ import { AppComponentsPanel } from './app-components';
 import { RecordLinksPanel } from './record-links';
 import { CiApisPanel } from './ci-apis';
 import { RelAdd } from './rel-add';
-import { CiDeletePreview } from './delete-preview';
+import { CiDelete, RelRemove } from './ci-delete';
 import { RelEdit } from './rel-attributes';
 import { GroupMembers } from './group-members';
 import { RackUnits } from './rack-units';
@@ -41,7 +39,6 @@ import { PrintLine } from './ui/print-line';
 import { Section } from './ui/section';
 import { SectionNav } from './ui/section-nav';
 import { Crit, OrgTag, Pill } from './ui/status';
-import { Dialog } from './ui/dialog';
 import { Tabs } from './ui/tabs';
 import { Icon } from './ui/icon';
 import { info } from './ui/icons/info';
@@ -93,7 +90,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 @Component({
   selector: 'app-ci-detail',
   host: { class: 'c-page--detail' },
-  imports: [DatePipe, RouterLink, Crit, Dialog, Icon, CiMore, Tabs, CiPills, CiKeyFacts, CiQuickEdit, CiOverview, CiHistory, ValueOrigin, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, ChangeFields, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDeletePreview, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, Crit, Icon, CiMore, Tabs, CiPills, CiKeyFacts, CiQuickEdit, CiRestore, CiOverview, CiHistory, ValueOrigin, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDelete, RelRemove, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p class="c-back"><a routerLink="/">← All configuration items</a></p>
 
@@ -129,7 +126,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           @if (mayEdit(c)) {
             <a class="c-btn c-btn--primary" [routerLink]="['/cis', c.id, 'edit']">Edit</a>
           }
-          @if (c.deleted_at && !confirmRestore() && mayRestore(c)) {
+          @if (c.deleted_at && !restoring() && mayRestore(c)) {
             <button type="button" id="restore-ci" (click)="askRestore()">Restore</button>
           }
         </ng-container>
@@ -138,55 +135,18 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           <app-ci-pills [ciId]="c.id" [deleted]="!!c.deleted_at" [reload]="reloads()" [mayEdit]="mayEdit(c)" (exposures)="exposures.set($event)" (editOwner)="openQuick('owner', true)" />
         }
       </header>
-      @if (restored(); as r) {
-        <div class="message" role="status" id="restore-result">
-          <p>The item is restored.</p>
-          @if (r.relationships_not_restored.length > 0) {
-            <p>These relationships stay deleted for now; each can be restored later, once the reason is gone:</p>
-            <ul>
-              @for (n of r.relationships_not_restored; track n.id) {
-                <li>{{ relTypeText(n.rel_type, n.direction) }} <a [routerLink]="['/cis', n.ci.id]">{{ n.ci.name }}</a>: {{ n.reason }}</li>
-              }
-            </ul>
-          }
-        </div>
-      }
-      @if (c.deleted_at && confirmRestore() && mayRestore(c)) {
-        <dialog appDialog labelledby="restore-title" (cancelled)="cancelRestore()">
-          <form class="edit confirm" (submit)="restore($event, c)" novalidate aria-labelledby="restore-title">
-            <h2 id="restore-title" tabindex="-1">Restore {{ c.name }}?</h2>
-            <p>The item comes back with the relationships deleted with it, when the rules still allow them.</p>
-            @if (restoreError(); as message) {
-              <p class="message error" role="alert">{{ message }}</p>
-            }
-            <app-change-fields prefix="rs" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div class="actions">
-              <button type="submit" class="primary" [disabled]="busy()">Restore</button>
-              <button type="button" (click)="cancelRestore()">Cancel</button>
-            </div>
-          </form>
-        </dialog>
+      @if (restoring()) {
+        <!-- A chunk of its own, read when the person asks to restore: rarely used (ADR 0027). -->
+        @defer (on immediate) {
+          <app-ci-restore [ci]="c" [relLabels]="relLabels()" (restored)="refresh(c.id)" (cancelled)="cancelRestore()" />
+        }
       }
       @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && rights.can('delete', c.class)) {
         @if (confirmDelete()) {
-          <dialog appDialog labelledby="del-title" (cancelled)="cancelDelete()">
-            <form class="edit confirm" (submit)="remove($event, c)" novalidate aria-labelledby="del-title">
-              <h2 id="del-title" tabindex="-1">Delete {{ c.name }}?</h2>
-              <p>The item and its relationships are no longer shown. Their history is kept.</p>
-              <!-- A chunk of its own: what the delete does, read when the user asks to delete. -->
-              @defer (on immediate) {
-                <app-ci-delete-preview [ciId]="c.id" />
-              }
-              @if (deleteError(); as message) {
-                <p class="message error" role="alert">{{ message }}</p>
-              }
-              <app-change-fields prefix="d" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-              <div class="actions">
-                <button type="submit" class="danger" [disabled]="busy()">Delete</button>
-                <button type="button" (click)="cancelDelete()">Cancel</button>
-              </div>
-            </form>
-          </dialog>
+          <!-- A chunk of its own, read when the person asks to delete: rarely used. -->
+          @defer (on immediate) {
+            <app-ci-delete [ci]="c" (cancelled)="cancelDelete()" />
+          }
         }
       }
       @if (quick(); as f) {
@@ -362,19 +322,10 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                                 <app-rel-edit [rel]="r" [defs]="relDefs(r)" [title]="g.label + ' ' + r.ci.name" (saved)="afterRelChange(r.id)" (cancelled)="cancelRelChange(r.id)" />
                               }
                             } @else if (unlinking() === r.id) {
-                              <dialog appDialog [labelledby]="'unlink-' + r.id" (cancelled)="cancelUnlink(r.id)">
-                                <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">
-                                  <h3 [id]="'unlink-' + r.id" tabindex="-1">Remove "{{ g.label }} {{ r.ci.name }}"?</h3>
-                                  @if (unlinkError(); as message) {
-                                    <p class="message error" role="alert">{{ message }}</p>
-                                  }
-                                  <app-change-fields prefix="u" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                                  <div class="actions">
-                                    <button type="submit" class="danger" [disabled]="busy()">Remove</button>
-                                    <button type="button" (click)="cancelUnlink(r.id)">Cancel</button>
-                                  </div>
-                                </form>
-                              </dialog>
+                              <!-- In the chunk of the delete dialog: read when the person asks to remove. -->
+                              @defer (on immediate) {
+                                <app-rel-remove [rel]="r" [title]="g.label + ' ' + r.ci.name" (removed)="afterUnlink()" (cancelled)="cancelUnlink(r.id)" />
+                              }
                             } @else {
                               @if (relDefs(r).length > 0) {
                                 <button
@@ -455,7 +406,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           @if (shownTab() === 'overview') {
             <!-- A chunk of its own: the short lists of the Overview, from what the page read already. -->
             @defer (on immediate) {
-              <app-ci-overview [relationships]="relationships()" [groups]="groups()" [history]="history()" [versions]="versions()" [labels]="labelMap()" />
+              <app-ci-overview [ciId]="c.deleted_at ? null : c.id" [isService]="isService()" [relationships]="relationships()" [groups]="groups()" [history]="history()" [versions]="versions()" [labels]="labelMap()" />
             }
           }
 
@@ -463,7 +414,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
             <section appSection id="impact">
               <!-- A chunk of its own: the graph is only needed on this page. -->
               @defer (on immediate) {
-                <app-ci-impact [ciId]="c.id" [ciName]="c.name" [view]="view()" />
+                <app-ci-impact [ciId]="c.id" [ciName]="c.name" [view]="view()" [labels]="labelMap()" [isService]="isService()" />
               }
             </section>
           }
@@ -572,7 +523,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 export class CiDetail {
   /** The `:id` of the route. */
   readonly id = input.required<string>();
-  /** The `view` query parameter: `impact` or `dependencies` opens that view (see CiImpact). */
+  /** The `view` query parameter: `dependencies` shows what the item needs, else its impact (see CiImpact). */
   readonly view = input<string | undefined>(undefined);
   /** The `tab` query parameter: the tab shown (see ci-tabs.ts). */
   readonly tab = input<string | undefined>(undefined);
@@ -580,7 +531,6 @@ export class CiDetail {
   private readonly api = inject(ApiService);
   private readonly title = inject(Title);
   private readonly router = inject(Router);
-  private readonly writer = inject(Author);
   private readonly auth = inject(Auth);
   private readonly appRef = inject(ApplicationRef);
   protected readonly rights = inject(Rights);
@@ -630,12 +580,14 @@ export class CiDetail {
   protected readonly labelMap = signal(new Map<string, string>());
   /** The parent of each class (class tree of the metamodel), to show the tables of a class and of its subclasses. */
   private readonly classParents = signal(new Map<string, string | null>());
+  /** Is a class the business service or under it? The impact lists their items first (UX plan U13). */
+  protected readonly isService = computed(() => {
+    const parents = this.classParents();
+    return (code: string) => classUnder(parents, code, 'business_service');
+  });
   protected readonly confirmDelete = signal(false);
-  protected readonly confirmRestore = signal(false);
-  protected readonly restoreError = signal<string | null>(null);
-  /** The answer of the last restore, shown until another item is opened. */
-  protected readonly restored = signal<RestoreResult | null>(null);
-  protected readonly deleteError = signal<string | null>(null);
+  /** "Restore" was asked: the restore dialog, then its answer, until another item is opened. */
+  protected readonly restoring = signal(false);
   protected readonly unlinking = signal<string | null>(null);
   /** The attribute whose sources the side panel shows ("Where does this value come from"), if any. */
   protected readonly origin = signal<AttributeRow | null>(null);
@@ -649,17 +601,12 @@ export class CiDetail {
   /** Is the page still shown? A dynamic import that ends later must not use the injector of a destroyed page. */
   private alive = true;
   protected readonly infoIcon = info;
-  protected readonly unlinkError = signal<string | null>(null);
   /** The relationship whose attributes are being changed, if any. */
   protected readonly changingRel = signal<string | null>(null);
   /** The attributes of each relationship type this item may have (ADR 0025), by type code. */
   private readonly relAttributes = signal(new Map<string, AttributeDefinition[]>());
   /** The words of each relationship type read from this item, by `type|direction`. */
-  private readonly relLabels = signal(new Map<string, string>());
-  protected readonly busy = signal(false);
-  protected readonly author = signal(this.writer.name());
-  protected readonly reason = signal('');
-  protected readonly ticket = signal('');
+  protected readonly relLabels = signal(new Map<string, string>());
   protected readonly currentRels = signal<CiRelationship[]>([]);
   private latest = 0;
 
@@ -773,12 +720,10 @@ export class CiDetail {
 
   protected askDelete(): void {
     this.confirmDelete.set(true);
-    focusSoon('del-title');
   }
 
   protected cancelDelete(): void {
     this.confirmDelete.set(false);
-    this.deleteError.set(null);
     // Delete is in the "More" menu, closed now: the focus goes back to its button.
     focusWhenDrawn(() => document.querySelector<HTMLElement>('#ci-more .c-menu__trigger'));
   }
@@ -789,41 +734,12 @@ export class CiDetail {
   }
 
   protected askRestore(): void {
-    this.confirmRestore.set(true);
-    this.restoreError.set(null);
-    focusSoon('restore-title');
+    this.restoring.set(true);
   }
 
   protected cancelRestore(): void {
-    this.confirmRestore.set(false);
-    this.restoreError.set(null);
+    this.restoring.set(false);
     focusSoon('restore-ci');
-  }
-
-  /** `runs_on`, `outgoing` → `runs on`; the other way → `hosts` (the words of the relationship list). */
-  protected relTypeText(relType: string, direction: string): string {
-    return this.relLabels().get(`${relType}|${direction}`) ?? words(relType).toLowerCase();
-  }
-
-  protected async restore(event: Event, c: Ci): Promise<void> {
-    event.preventDefault();
-    if (this.busy()) {
-      return;
-    }
-    this.busy.set(true);
-    this.restoreError.set(null);
-    try {
-      const result = await this.api.restoreCi(c.id, this.change());
-      this.confirmRestore.set(false);
-      this.reason.set('');
-      this.ticket.set('');
-      this.restored.set(result);
-      this.refresh(c.id);
-    } catch (e) {
-      this.restoreError.set(restoreErrorText(e instanceof ApiError ? e.status : null, e instanceof ApiError ? e.message : ''));
-    } finally {
-      this.busy.set(false);
-    }
   }
 
   protected relDefs(r: CiRelationship): AttributeDefinition[] {
@@ -853,58 +769,17 @@ export class CiDetail {
   protected askUnlink(id: string): void {
     this.changingRel.set(null);
     this.unlinking.set(id);
-    this.unlinkError.set(null);
-    focusSoon(`unlink-${id}`);
   }
 
   protected cancelUnlink(id: string): void {
     this.unlinking.set(null);
-    this.unlinkError.set(null);
     focusSoon(`remove-${id}`);
   }
 
-  private change() {
-    this.writer.remember(this.author());
-    return { actor: this.author(), reason: this.reason(), ticket: this.ticket() };
-  }
-
-  protected async remove(event: Event, c: Ci): Promise<void> {
-    event.preventDefault();
-    if (this.busy()) {
-      return;
-    }
-    this.busy.set(true);
-    try {
-      await this.api.deleteCi(c.id, this.change());
-      await this.router.navigate(['/']);
-    } catch (e) {
-      const status = e instanceof ApiError ? e.status : null;
-      this.deleteError.set(saveErrorText(status, e instanceof ApiError ? e.message : '', 'The deletion'));
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  protected async unlink(event: Event, r: CiRelationship): Promise<void> {
-    event.preventDefault();
-    const id = this.id();
-    if (this.busy()) {
-      return;
-    }
-    this.busy.set(true);
-    this.unlinkError.set(null);
-    try {
-      await this.api.deleteRelationship(r.id, this.change());
-      this.unlinking.set(null);
-      this.reason.set('');
-      this.ticket.set('');
-      this.refresh(id);
-    } catch (e) {
-      const status = e instanceof ApiError ? e.status : null;
-      this.unlinkError.set(saveErrorText(status, e instanceof ApiError ? e.message : '', 'The removal'));
-    } finally {
-      this.busy.set(false);
-    }
+  /** The relationship is removed: the relationships and the history are read again. */
+  protected afterUnlink(): void {
+    this.unlinking.set(null);
+    this.refresh(this.id());
   }
 
   /** Load the relationships and the history again, after a change. */
@@ -932,12 +807,8 @@ export class CiDetail {
     this.attrDefs = [];
     this.failure.set(null);
     this.confirmDelete.set(false);
-    this.deleteError.set(null);
-    this.confirmRestore.set(false);
-    this.restoreError.set(null);
-    this.restored.set(null);
+    this.restoring.set(false);
     this.unlinking.set(null);
-    this.unlinkError.set(null);
     this.origin.set(null);
     this.quick.set(null);
     this.fromSources.set(new Set());
@@ -1024,14 +895,6 @@ function historyRows(versions: Version[], contacts: ContactVersion[]): HistoryRo
     ...contacts.map((v) => ({ key: `contact:${v.contact_id}:${v.version}`, at: v.at, lines: describeContactChange(v), change_set: v.change_set })),
   ];
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-}
-
-/** Why a restore failed, in words: a value another item holds now, or a rule, or the rights (ADR 0027). */
-export function restoreErrorText(status: number | null, detail: string): string {
-  if (status === 409 && !detail.includes('already')) {
-    return 'The item is not deleted any more. Open it again to see it.';
-  }
-  return saveErrorText(status, detail, 'The item').replace('could not be saved', 'could not be restored');
 }
 
 /** Move the focus to an element once the view has drawn it. */
