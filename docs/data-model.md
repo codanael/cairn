@@ -527,8 +527,9 @@ after a preview. A delete in bulk is the same soft delete as one by one:
 the items keep their history and can be restored. What else goes away
 with an item is counted by the module that holds it, through a function it
 publishes under one name, `<schema>.ci_delete_effects(uuid[])`:
-identifiers (`cmdb`), contacts (`party`), software lists and open
-vulnerabilities (`vuln`), linked records (`recon`). No table is added.
+identifiers (`cmdb`), notes and web links (`collab`), contacts
+(`party`), software lists and open vulnerabilities (`vuln`), linked
+records (`recon`). No table is added.
 
 Many items can also be changed in one change set, with a reason, all or
 none, after a preview (migration 0069): lifecycle, owner organization,
@@ -536,6 +537,18 @@ criticality, product models and attributes. A change in bulk is an edit
 by hand like any other: each item gets a version, and each changed field a
 claim of `manual`, which locks it against the sources (ADR 0030). A field
 a source manages is refused.
+
+## Notes and web links
+
+([ADR 0067](adr/0067-notes-links-and-files-live-in-a-module-of-their-own.md)).
+The module `collab` (schema `collab`) keeps the notes and the web links
+of an item. A row belongs to its item and holds no copy of its
+organization: whoever reads the item reads them (row level security
+through `cmdb.ci_info`). A note is Markdown and never changes; its author
+or an administrator removes it, and then its text is erased while who
+and when stay. Read-only roles may add notes to the items of their
+grants. Links (an http or https address and a label) need the right to
+change the item; their versions are in `collab.history`.
 
 ## Templates
 

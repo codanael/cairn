@@ -5724,6 +5724,48 @@ export type LifecycleTransitionsIn = {
 };
 
 /**
+ * Link
+ */
+export type Link = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
  * LinkChange
  */
 export type LinkChange = {
@@ -5791,6 +5833,62 @@ export type LinkCount = {
      * Value
      */
     value: number;
+};
+
+/**
+ * LinkIn
+ *
+ * A web link to add.
+ */
+export type LinkIn = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Url
+     *
+     * An http or https address, without a user name or a space, at most 2,000 characters
+     */
+    url: string;
+};
+
+/**
+ * LinkList
+ */
+export type LinkList = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Items
+     *
+     * By label
+     */
+    items: Array<Link>;
+};
+
+/**
+ * LinkPatch
+ *
+ * The fields to change; the others stay. `row_version` refuses the change when the link changed since.
+ */
+export type LinkPatch = {
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Url
+     *
+     * An http or https address, without a user name or a space, at most 2,000 characters
+     */
+    url?: string | null;
 };
 
 /**
@@ -6864,6 +6962,108 @@ export type MyPerson = {
  */
 export type NotGroup = {
     not: Condition;
+};
+
+/**
+ * Note
+ */
+export type Note = {
+    /**
+     * Author
+     *
+     * Who added it
+     */
+    author: string;
+    /**
+     * Body
+     *
+     * The text, in Markdown; null once the note is removed
+     */
+    body: string | null;
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * May Remove
+     *
+     * You may remove it (its author, or an administrator)
+     */
+    may_remove: boolean;
+    /**
+     * Mine
+     *
+     * You added it
+     */
+    mine: boolean;
+    /**
+     * Removed
+     *
+     * The note was removed: its text is erased
+     */
+    removed: boolean;
+    /**
+     * Removed At
+     */
+    removed_at: string | null;
+    /**
+     * Removed By
+     *
+     * Who removed it
+     */
+    removed_by: string | null;
+};
+
+/**
+ * NoteIn
+ *
+ * A note to add: Markdown, 1 to 20,000 characters.
+ */
+export type NoteIn = {
+    /**
+     * Body
+     *
+     * The text, in Markdown (shown without HTML)
+     */
+    body: string;
+};
+
+/**
+ * NotePage
+ */
+export type NotePage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<Note>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * May Add
+     *
+     * You may add a note to this item now
+     */
+    may_add: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
 };
 
 /**
@@ -14834,6 +15034,247 @@ export type ImpactResponses = {
 
 export type ImpactResponse = ImpactResponses[keyof ImpactResponses];
 
+export type CiLinksData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/links';
+};
+
+export type CiLinksErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiLinksError = CiLinksErrors[keyof CiLinksErrors];
+
+export type CiLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: LinkList;
+};
+
+export type CiLinksResponse = CiLinksResponses[keyof CiLinksResponses];
+
+export type AddLinkData = {
+    body: LinkIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/links';
+};
+
+export type AddLinkErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * An address or a label that is not valid, or a deleted item (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddLinkResponses = {
+    /**
+     * Successful Response
+     */
+    201: Link;
+};
+
+export type AddLinkResponse = AddLinkResponses[keyof AddLinkResponses];
+
+export type CiNotesData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/cis/{ci_id}/notes';
+};
+
+export type CiNotesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiNotesError = CiNotesErrors[keyof CiNotesErrors];
+
+export type CiNotesResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotePage;
+};
+
+export type CiNotesResponse = CiNotesResponses[keyof CiNotesResponses];
+
+export type AddNoteData = {
+    body: NoteIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/notes';
+};
+
+export type AddNoteErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * You may not add a note to this item: you need a grant on its organization
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The note is empty or too long, or the item is deleted
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddNoteResponses = {
+    /**
+     * Successful Response
+     */
+    201: Note;
+};
+
+export type AddNoteResponse = AddNoteResponses[keyof AddNoteResponses];
+
 export type CiQualityData = {
     body?: never;
     path: {
@@ -18035,6 +18476,150 @@ export type SetLifecycleTransitionsResponses = {
 
 export type SetLifecycleTransitionsResponse = SetLifecycleTransitionsResponses[keyof SetLifecycleTransitionsResponses];
 
+export type DeleteLinkData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Link Id
+         */
+        link_id: string;
+    };
+    query?: never;
+    url: '/links/{link_id}';
+};
+
+export type DeleteLinkErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such link, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The item is deleted
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteLinkResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteLinkResponse = DeleteLinkResponses[keyof DeleteLinkResponses];
+
+export type UpdateLinkData = {
+    body: LinkPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Link Id
+         */
+        link_id: string;
+    };
+    query?: never;
+    url: '/links/{link_id}';
+};
+
+export type UpdateLinkErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such link, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The link changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * An address or a label that is not valid, or a deleted item (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateLinkResponses = {
+    /**
+     * Successful Response
+     */
+    200: Link;
+};
+
+export type UpdateLinkResponse = UpdateLinkResponses[keyof UpdateLinkResponses];
+
 export type LocationTreeData = {
     body?: never;
     path?: never;
@@ -19785,6 +20370,76 @@ export type UpdateRelAttributeResponses = {
 };
 
 export type UpdateRelAttributeResponse = UpdateRelAttributeResponses[keyof UpdateRelAttributeResponses];
+
+export type RemoveNoteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Note Id
+         */
+        note_id: string;
+    };
+    query?: never;
+    url: '/notes/{note_id}';
+};
+
+export type RemoveNoteErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the author of a note or an administrator removes it
+     */
+    403: unknown;
+    /**
+     * No such note, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The note was removed already
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveNoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: Note;
+};
+
+export type RemoveNoteResponse = RemoveNoteResponses[keyof RemoveNoteResponses];
 
 export type CreateOrganizationData = {
     body: OrganizationIn;

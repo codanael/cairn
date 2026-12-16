@@ -371,13 +371,17 @@ def test_the_functions_run_as_the_caller_and_the_preview_is_stable(database: str
     assert found["cmdb.bulk_delete(uuid[],jsonb,integer,text)"][1] == "v"
     assert {
         "cmdb.ci_delete_effects(uuid[])",
+        "collab.ci_delete_effects(uuid[])",
         "party.ci_delete_effects(uuid[])",
         "recon.ci_delete_effects(uuid[])",
         "vuln.ci_delete_effects(uuid[])",
     } <= set(found)
     assert codes is not None
+    # Changed for phase 7 step 1: the module collab adds its notes and web links (schema `collab`, before `party`).
     assert [e["code"] for e in codes[0]] == [
         "identifiers",
+        "notes",
+        "links",
         "contacts",
         "record_links",
         "software_lists",
