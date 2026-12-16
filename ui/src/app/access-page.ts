@@ -27,7 +27,18 @@ import { focusWhenDrawn } from './ui/later';
 export { LEVELS, accessChangeText, granteeKind, levelLabel, overseers };
 export type { Level, Overseer };
 
-/** Who may change or read the items of which organization (`/access`). Administrators change it here. */
+/** One line on each level, in the form "Give access". */
+export const LEVEL_HELP: Readonly<Record<Level, string>> = {
+  read: 'Sees the items of the organization and may link their own items to them.',
+  write: 'Also changes the items of the organization, as far as the role allows.',
+  overseer: 'The same as write, and is named as an overseer of the organization.',
+};
+
+/**
+ * Who may change or read the items of which organization (`/access`). It opens on the task "Give access" (UX plan
+ * step U17): who, which organization, which level. The grants, the overseers and their history follow, then the
+ * set-up: the two switches with their state. Administrators change it here; others read it.
+ */
 @Component({
   selector: 'app-access-page',
   imports: [Dialog, DatePipe, RouterLink, ChangeFields, PersonPicker, Field, FieldControl, Form, FormActions, Loading, Message, PageHeader, Section, Table, TableScroll],
@@ -43,6 +54,12 @@ export type { Level, Overseer };
     .c-access__add.edit .field input:not([type=radio]), .c-access__add.edit .field select { max-width: none; }
     .c-access__add > h2 { margin: 0; }
     .c-access__done { margin: 0; color: var(--success-text); }
+    .c-access__intro { margin: 0; max-width: var(--content-prose); color: var(--text-muted); }
+    .c-access__levels .c-check > span { display: grid; }
+    .c-access__level-help { color: var(--text-muted); font-weight: 400; }
+    .c-access__setup-change { display: grid; gap: var(--space-2); max-width: var(--content-form); margin: var(--space-4) 0; }
+    .c-access__setup-change app-change-fields { display: grid; gap: var(--space-4); }
+    .c-access #set-up h3 { margin: var(--space-4) 0 var(--space-1); font-size: 14px; }
   `,
   template: `
     <header appPageHeader heading="Access by organization">
@@ -57,66 +74,68 @@ export type { Level, Overseer };
     @if (failure(); as message) {
       <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (loaded()) {
-      <section appSection id="check">
-        <h2>Check</h2>
-        @if (checked()) {
-          <p>On: people change only the items of the organizations they have access to. Administrators change everything.</p>
-        } @else {
-          <p>Off: everyone whose role allows a change may make it in every organization. Give access first, then turn the check on.</p>
-        }
-        @if (rights.isAdmin()) {
-          <p class="actions">
-            <button type="button" (click)="toggle()" [disabled]="busy()">{{ checked() ? 'Turn the check off' : 'Turn the check on' }}</button>
-          </p>
-        }
-      </section>
-      @if (readChecked() !== null) {
-        <section appSection id="reading">
-          <h2>Reading by organization</h2>
-          @if (readChecked()) {
-            <p>
-              On: people see only the items of the organizations they have access to, and of the shared organizations. Other items are not
-              found, and impact shows them only as a number. Administrators see everything.
-            </p>
-          } @else {
-            <p>Off: everyone sees every item. Turn the check of changes on first, then this.</p>
-          }
-          @if (rights.isAdmin()) {
-            <p class="actions">
-              <button type="button" (click)="toggleRead()" [disabled]="busy() || (!readChecked() && !checked())">
-                {{ readChecked() ? 'Turn reading by organization off' : 'Turn reading by organization on' }}
-              </button>
-            </p>
-          }
+      @if (rights.isAdmin()) {
+        <section appSection id="give-access">
+          <form appForm class="edit c-access__add" (submit)="add($event)" novalidate aria-labelledby="add-title">
+            <h2 id="add-title">Give access</h2>
+            <p class="c-access__intro">Pick who, then the organization, then the level.</p>
+            @if (addError(); as message) {
+              <p appMessage kind="error" role="alert">{{ message }}</p>
+            }
+            <div appField label="1. Who" for="g-kind">
+              <select id="g-kind" appControl #kd (change)="chooseKind(kd.value)">
+                <option value="person" [selected]="newKind() === 'person'">A person</option>
+                <option value="team" [selected]="newKind() === 'team'">A team</option>
+                <option value="machine" [selected]="newKind() === 'machine'">A machine client</option>
+              </select>
+            </div>
+            @switch (newKind()) {
+              @case ('person') {
+                <app-person-picker label="Person" prefix="g-person" [(value)]="newPerson" />
+              }
+              @case ('team') {
+                <div appField label="Team" for="g-team">
+                  <select id="g-team" appControl #tm (change)="newTeam.set(tm.value)">
+                    <option value="" [selected]="!newTeam()">Choose a team</option>
+                    @for (t of teams(); track t.id) {
+                      <option [value]="t.id" [selected]="t.id === newTeam()">{{ t.name }} ({{ t.organization.name }})</option>
+                    }
+                  </select>
+                </div>
+              }
+              @case ('machine') {
+                <div appField label="Sign-in subject of the machine client" for="g-subject">
+                  <input id="g-subject" appControl #sb [value]="newSubject()" (input)="newSubject.set(sb.value)" autocomplete="off" />
+                </div>
+              }
+            }
+            <div appField label="2. Organization" for="g-org">
+              <select id="g-org" appControl #og (change)="newOrg.set(og.value)">
+                <option value="" [selected]="!newOrg()">Choose an organization</option>
+                @for (o of orgChoices(); track o.id) {
+                  <option [value]="o.id" [selected]="o.id === newOrg()">{{ o.label }}</option>
+                }
+              </select>
+            </div>
+            <fieldset class="choices c-choices c-access__levels">
+              <legend class="label">3. Level</legend>
+              @for (l of levels; track l.code) {
+                <label class="c-check">
+                  <input type="radio" name="g-level" [id]="'g-level-' + l.code" [value]="l.code" [checked]="l.code === newLevel()" (change)="newLevel.set(l.code)" />
+                  <span><strong>{{ l.label }}</strong><span class="c-access__level-help">{{ levelHelp[l.code] }}</span></span>
+                </label>
+              }
+            </fieldset>
+            <app-change-fields prefix="g" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+            <div appFormActions>
+              <button type="submit" class="primary" [disabled]="busy()">Give access</button>
+              @if (done(); as message) {
+                <p class="c-access__done" role="status">{{ message }}</p>
+              }
+            </div>
+          </form>
         </section>
       }
-
-      <section appSection id="overseers">
-        <h2>Overseers</h2>
-        @if (overseerList().length === 0) {
-          <p class="muted">No one oversees organizations.</p>
-        } @else {
-          <table appTable class="c-access__overseers">
-            <caption class="visually-hidden">
-              Overseers
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Who</th>
-                <th scope="col">Overseer of</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (o of overseerList(); track o.grantee.id ?? o.grantee.name) {
-                <tr>
-                  <th scope="row">{{ o.grantee.name }}</th>
-                  <td class="is-wrap">{{ o.organizations.join(', ') }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        }
-      </section>
 
       <section appSection id="access">
         <h2>Access</h2>
@@ -235,65 +254,32 @@ export type { Level, Overseer };
         }
       </section>
 
-      @if (rights.isAdmin()) {
-        <section appSection id="give-access">
-          <form appForm class="edit c-access__add" (submit)="add($event)" novalidate aria-labelledby="add-title">
-            <h2 id="add-title">Give access</h2>
-            @if (addError(); as message) {
-              <p appMessage kind="error" role="alert">{{ message }}</p>
-            }
-            <div appField label="To" for="g-kind">
-              <select id="g-kind" appControl #kd (change)="chooseKind(kd.value)">
-                <option value="person" [selected]="newKind() === 'person'">A person</option>
-                <option value="team" [selected]="newKind() === 'team'">A team</option>
-                <option value="machine" [selected]="newKind() === 'machine'">A machine client</option>
-              </select>
-            </div>
-            @switch (newKind()) {
-              @case ('person') {
-                <app-person-picker label="Person" prefix="g-person" [(value)]="newPerson" />
+      <section appSection id="overseers">
+        <h2>Overseers</h2>
+        @if (overseerList().length === 0) {
+          <p class="muted">No one oversees organizations.</p>
+        } @else {
+          <table appTable class="c-access__overseers">
+            <caption class="visually-hidden">
+              Overseers
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Who</th>
+                <th scope="col">Overseer of</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (o of overseerList(); track o.grantee.id ?? o.grantee.name) {
+                <tr>
+                  <th scope="row">{{ o.grantee.name }}</th>
+                  <td class="is-wrap">{{ o.organizations.join(', ') }}</td>
+                </tr>
               }
-              @case ('team') {
-                <div appField label="Team" for="g-team">
-                  <select id="g-team" appControl #tm (change)="newTeam.set(tm.value)">
-                    <option value="" [selected]="!newTeam()">Choose a team</option>
-                    @for (t of teams(); track t.id) {
-                      <option [value]="t.id" [selected]="t.id === newTeam()">{{ t.name }} ({{ t.organization.name }})</option>
-                    }
-                  </select>
-                </div>
-              }
-              @case ('machine') {
-                <div appField label="Sign-in subject of the machine client" for="g-subject">
-                  <input id="g-subject" appControl #sb [value]="newSubject()" (input)="newSubject.set(sb.value)" autocomplete="off" />
-                </div>
-              }
-            }
-            <div appField label="Organization" for="g-org">
-              <select id="g-org" appControl #og (change)="newOrg.set(og.value)">
-                <option value="" [selected]="!newOrg()">Choose an organization</option>
-                @for (o of orgChoices(); track o.id) {
-                  <option [value]="o.id" [selected]="o.id === newOrg()">{{ o.label }}</option>
-                }
-              </select>
-            </div>
-            <div appField label="Access" for="g-level">
-              <select id="g-level" appControl #nl (change)="newLevel.set(asLevel(nl.value))">
-                @for (l of levels; track l.code) {
-                  <option [value]="l.code" [selected]="l.code === newLevel()">{{ l.label }}</option>
-                }
-              </select>
-            </div>
-            <app-change-fields prefix="g" [section]="true" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-            <div appFormActions>
-              <button type="submit" class="primary" [disabled]="busy()">Give access</button>
-              @if (done(); as message) {
-                <p class="c-access__done" role="status">{{ message }}</p>
-              }
-            </div>
-          </form>
-        </section>
-      }
+            </tbody>
+          </table>
+        }
+      </section>
 
       <section appSection id="changes">
         <h2>Recent changes</h2>
@@ -331,6 +317,49 @@ export type { Level, Overseer };
           </div>
         }
       </section>
+      <section appSection id="set-up">
+        <h2>Set-up</h2>
+        <p>Two switches turn access by organization on, one after the other.</p>
+        @if (switchError(); as message) {
+          <p appMessage kind="error" role="alert">{{ message }}</p>
+        }
+        @if (rights.isAdmin()) {
+          <div class="c-access__setup-change" role="group" aria-labelledby="setup-change-title">
+            <p id="setup-change-title" class="c-access__intro">The reason and the ticket go with the next switch you turn, in the history.</p>
+            <app-change-fields prefix="su" [(author)]="author" [(reason)]="setupReason" [(ticket)]="setupTicket" />
+          </div>
+        }
+        <h3 id="check">Check of changes: {{ checked() ? 'on' : 'off' }}</h3>
+        @if (checked()) {
+          <p>On: people change only the items of the organizations they have access to. Administrators change everything.</p>
+        } @else {
+          <p>Off: everyone whose role allows a change may make it in every organization. Give access first, then turn the check on.</p>
+        }
+        @if (rights.isAdmin()) {
+          <p class="actions c-access__switch">
+            <button type="button" (click)="toggle()" [disabled]="busy()">{{ checked() ? 'Turn the check off' : 'Turn the check on' }}</button>
+          </p>
+        }
+        @if (readChecked() !== null) {
+          <h3 id="reading">Reading by organization: {{ readChecked() ? 'on' : 'off' }}</h3>
+          @if (readChecked()) {
+            <p>
+              On: people see only the items of the organizations they have access to, and of the shared organizations. Other items are not
+              found, and impact shows them only as a number. Administrators see everything.
+            </p>
+          } @else {
+            <p>Off: everyone sees every item. Turn the check of changes on first, then this.</p>
+          }
+          @if (rights.isAdmin()) {
+            <p class="actions c-access__switch">
+              <button type="button" (click)="toggleRead()" [disabled]="busy() || (!readChecked() && !checked())">
+                {{ readChecked() ? 'Turn reading by organization off' : 'Turn reading by organization on' }}
+              </button>
+            </p>
+          }
+        }
+      </section>
+
     } @else {
       <p appLoading>Loading…</p>
     }
@@ -343,6 +372,7 @@ export class AccessPage {
   protected readonly rights = inject(Rights);
 
   protected readonly levels = LEVELS;
+  protected readonly levelHelp = LEVEL_HELP;
   protected readonly label = levelLabel;
   protected readonly kind = granteeKind;
   protected readonly changeText = accessChangeText;
@@ -370,6 +400,11 @@ export class AccessPage {
   protected readonly busy = signal(false);
   protected readonly saveError = signal<string | null>(null);
   protected readonly addError = signal<string | null>(null);
+  /** A failure of one of the two switches of the set-up. */
+  protected readonly switchError = signal<string | null>(null);
+  /** The reason and ticket of the switches of the set-up: their own, not those of the form "Give access". */
+  protected readonly setupReason = signal('');
+  protected readonly setupTicket = signal('');
   /** The level change waiting for its confirmation, and its own reason and ticket. */
   protected readonly changing = signal<{ id: string; level: Level } | null>(null);
   protected readonly levelReason = signal('');
@@ -405,25 +440,25 @@ export class AccessPage {
   }
 
   protected async toggle(): Promise<void> {
-    const ok = await this.run(this.saveError, async () => {
-      const scope = await this.access.setWriteScope(!this.checked(), this.change());
+    const ok = await this.run(this.switchError, async () => {
+      const scope = await this.access.setWriteScope(!this.checked(), this.change(this.setupReason(), this.setupTicket()));
       this.checked.set(scope.checked);
       this.rights.reload();
     }, 'The check');
     if (ok) {
-      this.reason.set('');
-      this.ticket.set('');
+      this.setupReason.set('');
+      this.setupTicket.set('');
     }
   }
 
   protected async toggleRead(): Promise<void> {
-    const ok = await this.run(this.saveError, async () => {
-      const scope = await this.access.setReadScope(!this.readChecked(), this.change());
+    const ok = await this.run(this.switchError, async () => {
+      const scope = await this.access.setReadScope(!this.readChecked(), this.change(this.setupReason(), this.setupTicket()));
       this.readChecked.set(scope.checked);
     }, 'Reading by organization');
     if (ok) {
-      this.reason.set('');
-      this.ticket.set('');
+      this.setupReason.set('');
+      this.setupTicket.set('');
     }
   }
 
@@ -536,6 +571,7 @@ export class AccessPage {
     this.saveError.set(null);
     this.addError.set(null);
     this.removeError.set(null);
+    this.switchError.set(null);
     try {
       await work();
       return true;

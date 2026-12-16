@@ -30,7 +30,7 @@ page = test_e2e_ui.page
 
 # The page, its h1, and an element that shows once its data is loaded.
 PAGES = [
-    ("/ui/data-model?class=server", "Data model", "table"),
+    ("/ui/data-model?class=server&tab=attributes", "Data model", "table"),  # (UX plan U17: tabs)
     ("/ui/lists", "Lists", "table"),
     ("/ui/uniqueness-rules", "Uniqueness rules", "text=There are no uniqueness rules."),
     ("/ui/rights", "Rights", "table"),
@@ -102,7 +102,7 @@ def test_e2e_the_row_actions_are_in_view_at_1280_px(page: Page) -> None:
     page.goto("/ui/jobs")
     expect(page.get_by_role("table", name="Schedules")).to_be_visible()
     assert _in_view(page, "button[aria-label='Run cleanup_old_jobs now']")
-    page.goto("/ui/data-model?class=server")
+    page.goto("/ui/data-model?class=server&tab=rules")  # (UX plan U17: the rules are in their tab)
     expect(page.get_by_role("table", name="Relationships allowed for Server")).to_be_visible()
     assert _in_view(page, "button[aria-label^='Delete the rule']")
 

@@ -211,22 +211,30 @@ describe('typed attributes in forms', () => {
 
 describe('data model page', () => {
   it('shows the class tree, a class with its own and inherited attributes, and its rules', async () => {
-    const { page } = await open('/data-model?class=server', ['rssi']);
+    const { page, harness } = await open('/data-model?class=server', ['rssi']);
     expect(page.querySelector('h1')?.textContent).toBe('Data model');
     const tree = page.querySelector('nav[aria-label="Classes"]') as HTMLElement;
     expect(Array.from(tree.querySelectorAll('a')).map((a) => a.textContent?.trim())).toEqual(['Ci', 'Host', 'Server', 'Kiosk']);
     expect(tree.querySelector('a[aria-current="page"]')?.textContent).toBe('Server');
     expect(text(tree)).toContain('Kiosk (deprecated)');
     expect(page.querySelector('#class-title')?.textContent).toBe('Server');
-    const tables = Array.from(page.querySelectorAll('table'));
+    // The parts are tabs (UX plan step U17): the attributes, the rules and the changes each have their own.
+    await harness.navigateByUrl('/data-model?class=server&tab=attributes');
+    await settled(harness.fixture);
+    let tables = Array.from(page.querySelectorAll('table'));
     const own = tables.find((t) => text(t.querySelector('caption')).includes('Attributes of Server'));
     expect(text(own ?? null)).toContain('Web address');
     const inherited = tables.find((t) => text(t.querySelector('caption')).includes('from the classes above'));
     expect(text(inherited ?? null)).toContain('FQDN');
     expect(text(inherited ?? null)).toContain('Host');
+    await harness.navigateByUrl('/data-model?class=server&tab=rules');
+    await settled(harness.fixture);
+    tables = Array.from(page.querySelectorAll('table'));
     const rules = tables.find((t) => text(t.querySelector('caption')).includes('Relationships allowed for Server'));
     const cells = Array.from(rules?.querySelectorAll('tbody tr:first-child td') ?? []).map((c) => c.textContent?.trim());
     expect(cells.slice(0, 5)).toEqual(['Server', 'runs on', 'Host', '1', 'As the relationship type']);
+    await harness.navigateByUrl('/data-model?tab=changes');
+    await settled(harness.fixture);
     expect(text(page)).toContain('Attribute changed: server.runbook');
     expect(text(page)).toContain('data type: string → url');
   });
@@ -239,7 +247,7 @@ describe('data model page', () => {
   });
 
   it('lets an administrator add an attribute with a value for the items that have none', async () => {
-    const { api, harness, page } = await open('/data-model?class=server', ['admin']);
+    const { api, harness, page } = await open('/data-model?class=server&tab=attributes', ['admin']);
     button(page, 'Add an attribute')?.click();
     await settled(harness.fixture);
     const form = page.querySelector('form[aria-label="Add an attribute"]') as HTMLFormElement;

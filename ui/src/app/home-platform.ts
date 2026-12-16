@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Feed, Job } from './api';
+import { AccessApi } from './access-api';
 import { ApiError, ApiService } from './api.service';
 import { feedProblems, FeedProblem } from './feed-line';
 import { FeedsApi } from './feeds-api';
@@ -8,13 +9,21 @@ import { errorText } from './format';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 
-// "Platform" on the Home of an administrator (UX plan step U15, section 5.1), after the Data care blocks: the jobs that
-// failed in the last 24 hours and the feeds late or in error, from the APIs of the pages Jobs and Feeds. The plan also
-// names "tenancy switches not yet on" and "people with a role but no grant": no API gives them in one cheap read yet,
-// so they are left out (UX plan step U17 builds the Home of the Administration pages).
+// "Platform" on the Home of an administrator (UX plan steps U15 and U17, section 5.1), after the Data care blocks: the
+// jobs that failed in the last 24 hours, the feeds late or in error, and the two switches of access by organization
+// that are not on yet, from the APIs of the pages Jobs, Feeds and Access by organization. The plan also names "people
+// with a role but no grant": Cairn knows the roles only from the sign-in token, so no read can list those people.
 
 function failure(e: unknown, what: string): string {
   return errorText(e instanceof ApiError ? e.status : null, what);
+}
+
+/** The switches of access by organization that are off, in words; none when both are on. */
+export function switchesOff(writeChecked: boolean, readChecked: boolean): string[] {
+  return [
+    ...(writeChecked ? [] : ['The check of changes by organization is off: everyone whose role allows a change may make it in every organization.']),
+    ...(readChecked ? [] : ['Reading by organization is off: everyone sees every item.']),
+  ];
 }
 
 /** The failed jobs read: the newest ones, enough for a day of a healthy platform. */
@@ -76,6 +85,25 @@ export function failedText(count: number, full: boolean): string {
         <p appLoading>Loading the feeds…</p>
       }
     </div>
+    <div class="c-home-platform" id="home-platform-access">
+      <h3>Access by organization</h3>
+      @if (accessError(); as message) {
+        <p appMessage kind="error" role="alert">{{ message }}</p>
+      } @else if (off(); as list) {
+        @if (list.length === 0) {
+          <p>Changes and reading are checked by organization. <a routerLink="/access">Open Access by organization</a></p>
+        } @else {
+          <ul>
+            @for (line of list; track line) {
+              <li>{{ line }}</li>
+            }
+          </ul>
+          <p><a routerLink="/access" fragment="set-up">Open the set-up of access</a></p>
+        }
+      } @else {
+        <p appLoading>Loading the set-up of access…</p>
+      }
+    </div>
   `,
 })
 export class HomePlatform {
@@ -85,6 +113,9 @@ export class HomePlatform {
   protected readonly jobsError = signal<string | null>(null);
   protected readonly problems = signal<FeedProblem[] | null>(null);
   protected readonly feedsError = signal<string | null>(null);
+  private readonly access = inject(AccessApi);
+  protected readonly off = signal<string[] | null>(null);
+  protected readonly accessError = signal<string | null>(null);
 
   constructor() {
     this.api.jobs({ state: 'failed', limit: FAILED_JOBS }).then(
@@ -98,5 +129,11 @@ export class HomePlatform {
       (list: Feed[]) => this.problems.set(feedProblems(list)),
       (e: unknown) => this.feedsError.set(failure(e, 'The state of the feeds')),
     );
+    Promise.resolve()
+      .then(() => Promise.all([this.access.writeScope(), this.access.readScope()]))
+      .then(
+        ([write, read]) => this.off.set(switchesOff(write.checked, read.checked)),
+        (e: unknown) => this.accessError.set(failure(e, 'The set-up of access')),
+      );
   }
 }

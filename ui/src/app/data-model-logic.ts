@@ -90,3 +90,38 @@ export function describeMetaChange(change: MetamodelChange): string[] {
   });
   return [head, ...lines];
 }
+
+/** The tabs of the data model page (UX plan step U17), the value of `?tab=`. */
+export type ModelTab = 'classes' | 'attributes' | 'types' | 'rules' | 'changes';
+
+export const MODEL_TABS: readonly { key: ModelTab; label: string }[] = [
+  { key: 'classes', label: 'Classes' },
+  { key: 'attributes', label: 'Attributes' },
+  { key: 'types', label: 'Relationship types' },
+  { key: 'rules', label: 'Relationship rules' },
+  { key: 'changes', label: 'Recent changes' },
+];
+
+/** The tab of each section of the old page, by the fragment of its old links (`/data-model#rel-types`). */
+const FRAGMENT_TAB: Readonly<Record<string, ModelTab>> = {
+  attributes: 'attributes',
+  rules: 'rules',
+  'relationship-types': 'types',
+  'rel-types': 'types',
+  changes: 'changes',
+  lifecycle: 'classes',
+};
+
+/** The tab to show: the `tab` key of the address, else the tab of an old fragment link, else Classes. */
+export function modelTabToShow(tab: string | null | undefined, fragment: string | null | undefined): ModelTab {
+  const asked = MODEL_TABS.find((t) => t.key === tab);
+  if (asked) {
+    return asked.key;
+  }
+  return fragment && Object.hasOwn(FRAGMENT_TAB, fragment) ? FRAGMENT_TAB[fragment] : 'classes';
+}
+
+/** The tabs that show the class tree and the chosen class: those of one class. */
+export function isClassTab(tab: ModelTab): boolean {
+  return tab === 'classes' || tab === 'attributes' || tab === 'rules';
+}

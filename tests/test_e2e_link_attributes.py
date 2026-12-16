@@ -113,7 +113,7 @@ def test_e2e_a_new_relationship_gets_its_attributes_from_the_add_form(page: Page
 
 
 def test_e2e_an_administrator_adds_an_attribute_to_a_relationship_type(page: Page, demo_database: str) -> None:
-    page.goto("/ui/data-model")
+    page.goto("/ui/data-model?tab=types")  # (UX plan U17: the relationship types are in their tab)
     expect(page.get_by_role("heading", level=1, name="Data model")).to_be_visible()
     types = page.locator("#rel-types + table")
     flow = types.get_by_role("row", name=re.compile(r"^sends data to"))
@@ -133,6 +133,7 @@ def test_e2e_an_administrator_adds_an_attribute_to_a_relationship_type(page: Pag
         "select d.data_type from cmdb.rel_attr_def d join cmdb.rel_type t on t.id = d.rel_type_id "
         "where t.code = 'data_flow' and d.code = 'encrypted'",
     ) == [("bool",)]
+    page.get_by_role("navigation", name="Parts of the data model").get_by_role("link", name="Recent changes").click()
     expect(page.get_by_role("table", name=re.compile("Recent changes"))).to_contain_text(
         "Relationship attribute added: data_flow.encrypted"
     )

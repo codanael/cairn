@@ -304,7 +304,7 @@ describe('Lists page', () => {
     expect(text).toContain('OS family');
     expect(text).toContain('Windows');
     expect(text).toContain('No (inactive)');
-    expect(el.querySelector('a[href="/data-model?class=server"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/data-model?tab=attributes&class=server"]')).not.toBeNull();
     // Not an administrator: nothing to change.
     expect(Array.from(el.querySelectorAll('button')).map((b) => b.textContent?.trim())).not.toContain('Add a list');
   });
@@ -525,7 +525,7 @@ describe('lookup attributes on the data model page', () => {
   it('names the list by its label', async () => {
     const api = new ModelApi();
     api.lookupListAnswer = [{ code: 'tier', label: 'Service tier', description: null, values: [], attributes: [] }];
-    const { el } = await open(api, '/data-model?class=server', DataModel);
+    const { el } = await open(api, '/data-model?class=server&tab=attributes', DataModel);
     expect(el.textContent).toContain('Value from a list (Service tier)');
   });
 });

@@ -59,7 +59,9 @@ def test_e2e_an_administrator_adds_a_class_with_a_web_address_and_creates_an_ite
     expect(page.get_by_role("heading", level=2, name="E2E SaaS application")).to_be_visible()
     expect(page).to_have_url(re.compile(r"class=e2e_saas_app"))
 
-    # A web address attribute, with a help text.
+    # A web address attribute, with a help text (UX plan U17: in the tab Attributes).
+    tabs = page.get_by_role("navigation", name="Parts of the data model")
+    tabs.get_by_role("link", name="Attributes", exact=True).click()
     page.get_by_role("button", name="Add an attribute").click()
     form = page.get_by_role("form", name="Add an attribute")
     form.get_by_label("Code").fill("portal")
@@ -70,6 +72,7 @@ def test_e2e_an_administrator_adds_a_class_with_a_web_address_and_creates_an_ite
     expect(page.get_by_role("status")).to_have_text("The attribute is saved.")
     own = page.get_by_role("table", name="Attributes of E2E SaaS application")
     expect(own.get_by_role("row", name=re.compile("Portal"))).to_contain_text("Web address")
+    tabs.get_by_role("link", name="Recent changes").click()
     changes = page.get_by_role("table", name="Recent changes of the data model, newest first")
     expect(changes).to_contain_text("Attribute added: e2e_saas_app.portal")
     expect(changes).to_contain_text("Class added: e2e_saas_app")

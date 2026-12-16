@@ -154,6 +154,8 @@ async function answer<T>(run: () => Promise<Reply<T>>): Promise<T> {
 
 export interface JobQuery {
   state?: Job['state'];
+  /** Only the jobs that failed or are late; `state` is not used then. */
+  attention?: boolean;
   kind?: string;
   limit?: number;
 }
@@ -209,6 +211,8 @@ export interface ProductModelQuery {
 
 export interface ApiCallQuery {
   actor?: string;
+  /** Only the calls whose address names this item. */
+  ci_id?: string;
   status?: number[];
   route?: string;
   /** ISO time with a time zone, included. */

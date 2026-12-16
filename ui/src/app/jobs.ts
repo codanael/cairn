@@ -1,12 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { Job, Schedule } from './api';
 import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { Author } from './author';
 import { errorText } from './format';
+import { profilesOf } from './profile';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
@@ -21,6 +22,26 @@ const STATES: { value: Job['state']; label: string }[] = [
   { value: 'failed', label: 'Failed' },
 ];
 const LIMIT = 50;
+
+/** The filter "failed or late" of the address (`?state=attention`). */
+export const ATTENTION = 'attention';
+
+/** The choice of the filter State: one state, every job (`all`), or the jobs that failed or are late. */
+export type JobStateFilter = Job['state'] | 'all' | typeof ATTENTION;
+
+/**
+ * The State of the address. Without it, the default of the person (`fallback`): "Failed or late" for an administrator
+ * and Data care (UX plan step U17), every job for the others. `?state=all` and `?state=attention` say it.
+ */
+export function jobStateOf(params: ParamMap, fallback: 'all' | typeof ATTENTION = 'all'): JobStateFilter {
+  const state = params.get('state') ?? '';
+  return state === 'all' || state === ATTENTION || STATES.some((s) => s.value === state) ? (state as JobStateFilter) : fallback;
+}
+
+/** The default of the filter State: the jobs that failed or are late for an administrator and Data care. */
+export function defaultJobState(profiles: readonly string[]): 'all' | typeof ATTENTION {
+  return profiles.includes('administrator') || profiles.includes('data-care') ? ATTENTION : 'all';
+}
 
 /** How often a schedule runs, in words. Cron expressions are kept as typed: the people who read them know them. */
 export function describeRuns(s: Pick<Schedule, 'cron' | 'interval_seconds'>): string {
@@ -42,23 +63,23 @@ export function describeRuns(s: Pick<Schedule, 'cron' | 'interval_seconds'>): st
 }
 
 /** The state of a job in words. A job waiting after a failed attempt says so. */
-export function stateText(job: { state: Job['state']; error: string | null; attempts?: number }): string {
-  if (job.state === 'queued' && (job.attempts ?? 0) > 0 && job.error) {
-    return 'Waiting to retry';
-  }
-  return STATES.find((s) => s.value === job.state)?.label ?? job.state;
+export function stateText(job: { state: Job['state']; error: string | null; attempts?: number; late?: boolean }): string {
+  const text = job.state === 'queued' && (job.attempts ?? 0) > 0 && job.error ? 'Waiting to retry' : (STATES.find((s) => s.value === job.state)?.label ?? job.state);
+  return job.late ? `${text}, late` : text;
 }
 
 /** Schedules (turn on or off, run now) and the most recent jobs, with their state and error. Times are in UTC, as cron. */
 @Component({
   selector: 'app-jobs',
-  imports: [DatePipe, Loading, Message, PageHeader, Section, Table, TableScroll, TableToolbar],
+  imports: [DatePipe, RouterLink, Loading, Message, PageHeader, Section, Table, TableScroll, TableToolbar],
   host: { class: 'c-page--list' },
   styles: `
     .c-jobs__actions { display: flex; gap: var(--space-2); }
     .c-jobs__actions button { padding: 1px var(--space-2); }
     .c-jobs__name { display: block; }
     .c-jobs .filters { margin-bottom: 0; }
+    .c-jobs__switch { margin: var(--space-2) 0 0; }
+    @media print { .c-jobs__switch { display: none; } }
     /* The name and its description wrap, so the actions stay in view at 1280 px. */
     .c-table th.is-wrap { white-space: normal; min-width: 24ch; }
   `,
@@ -66,7 +87,13 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
     <header appPageHeader heading="Jobs"></header>
 
     @if (notice(); as text) {
-      <p appMessage kind="success" role="status">{{ text }}</p>
+      <p appMessage kind="success" role="status">
+        {{ text }}
+        @if (noticeHidden() && stateFilter() !== 'all') {
+          It is not in this list of jobs.
+          <a routerLink="/jobs" [queryParams]="{ state: 'all', kind: null }" id="notice-all-jobs-link">Show all jobs</a>
+        }
+      </p>
     }
     @if (actionError(); as message) {
       <p appMessage kind="error" role="alert">{{ message }}</p>
@@ -143,8 +170,9 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
       <div class="filters">
         <label>
           State
-          <select #st (change)="filter({ state: st.value || null })">
-            <option value="" [selected]="!stateFilter()">All states</option>
+          <select #st (change)="filter({ state: st.value })">
+            <option [value]="attention" [selected]="stateFilter() === attention">Failed or late</option>
+            <option value="all" [selected]="stateFilter() === 'all'">All states</option>
             @for (o of states; track o.value) {
               <option [value]="o.value" [selected]="o.value === stateFilter()">{{ o.label }}</option>
             }
@@ -160,11 +188,16 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
           </select>
         </label>
       </div>
+      @if (stateFilter() === attention) {
+        <p class="c-jobs__switch"><a routerLink="/jobs" [queryParams]="{ state: 'all', kind: kindFilter() || null }" id="all-jobs-link">Show all jobs</a></p>
+      } @else if (stateFilter() === 'all') {
+        <p class="c-jobs__switch"><a routerLink="/jobs" [queryParams]="{ state: attention, kind: kindFilter() || null }" id="attention-jobs-link">Show only the jobs that failed or are late</a></p>
+      }
       <div appTableToolbar [density]="(jobs()?.length ?? 0) > 0">
         <p class="c-table-toolbar__count" aria-live="polite">
           @if (jobs(); as list) {
             @if (list.length === 0) {
-              No jobs match.
+              {{ stateFilter() === attention ? 'No job failed and no job is late.' : 'No jobs match.' }}
             } @else if (list.length === limit) {
               Only the {{ limit }} most recent jobs are shown.
             } @else {
@@ -200,7 +233,7 @@ export function stateText(job: { state: Job['state']; error: string | null; atte
                   <tr>
                     <th scope="row" class="is-num">{{ j.id }}</th>
                     <td>{{ j.kind }}</td>
-                    <td [class.field-error]="j.state === 'failed'">{{ state(j) }}</td>
+                    <td [class.field-error]="j.state === 'failed' || j.late">{{ state(j) }}</td>
                     <td>{{ j.attempts }} of {{ j.max_attempts }}</td>
                     <td>{{ j.created_by }}</td>
                     <td>{{ j.created_at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
@@ -231,9 +264,14 @@ export class Jobs {
   protected readonly scheduleError = signal<string | null>(null);
   protected readonly jobs = signal<Job[] | null>(null);
   protected readonly jobError = signal<string | null>(null);
-  protected readonly stateFilter = signal('');
+  protected readonly attention = ATTENTION;
+  /** The default of the filter State for this person. */
+  private readonly fallback = defaultJobState(profilesOf(this.auth.mode(), this.auth.user()?.roles));
+  protected readonly stateFilter = signal<JobStateFilter>('all');
   protected readonly kindFilter = signal('');
   protected readonly notice = signal<string | null>(null);
+  /** The job of the notice ("Run now") is not in the list of the current filter, e.g. "Failed or late". */
+  protected readonly noticeHidden = signal(false);
   protected readonly actionError = signal<string | null>(null);
   protected readonly busy = signal(false);
   /** The kinds of the schedules, and the one in the filter even if no schedule has it. */
@@ -249,8 +287,7 @@ export class Jobs {
   constructor() {
     void this.loadSchedules();
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      const state = params.get('state') ?? '';
-      this.stateFilter.set(STATES.some((s) => s.value === state) ? state : '');
+      this.stateFilter.set(jobStateOf(params, this.fallback));
       this.kindFilter.set(params.get('kind') ?? '');
       void this.loadJobs();
     });
@@ -278,8 +315,9 @@ export class Jobs {
   protected async loadJobs(): Promise<void> {
     const ticket = ++this.latest;
     try {
+      const state = this.stateFilter();
       const jobs = await this.api.jobs({
-        state: (this.stateFilter() || undefined) as Job['state'] | undefined,
+        ...(state === ATTENTION ? { attention: true } : state !== 'all' ? { state } : {}),
         kind: this.kindFilter() || undefined,
         limit: LIMIT,
       });
@@ -307,6 +345,7 @@ export class Jobs {
     await this.act(async () => {
       const job = await this.api.runSchedule(s.name, { actor: this.author.name() });
       await Promise.all([this.loadSchedules(), this.loadJobs()]);
+      this.noticeHidden.set(!(this.jobs() ?? []).some((j) => j.id === job.id));
       return `Job ${job.id} (${s.name}) will start shortly.`;
     }, s.name);
   }
@@ -317,6 +356,7 @@ export class Jobs {
     }
     this.busy.set(true);
     this.notice.set(null);
+    this.noticeHidden.set(false);
     this.actionError.set(null);
     try {
       this.notice.set(await change());

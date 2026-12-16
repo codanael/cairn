@@ -155,7 +155,7 @@ describe('Platform on the Home of an administrator', () => {
   function job(id: number, finished: string, state: Job['state'] = 'failed'): Job {
     return {
       id, kind: 'recon.run', state, attempts: 3, max_attempts: 3, created_at: finished, created_by: 'scheduler', error: 'boom', finished_at: finished,
-      heartbeat_at: null, locked_by: null, payload: {}, result: null, run_after: finished, schedule: null, started_at: finished,
+      heartbeat_at: null, locked_by: null, payload: {}, result: null, run_after: finished, schedule: null, started_at: finished, late: false,
     };
   }
 

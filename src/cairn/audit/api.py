@@ -90,6 +90,9 @@ async def list_api_calls(
     route: Annotated[
         str | None, Query(max_length=200, description="Only this route template, e.g. `/cis/{ci_id}`")
     ] = None,
+    ci_id: Annotated[
+        uuid.UUID | None, Query(description="Only the calls whose address names this item (`ci_id`)")
+    ] = None,
     since: Annotated[AwareDatetime | None, Query(alias="from", description="From this time on (included)")] = None,
     until: Annotated[AwareDatetime | None, Query(alias="to", description="Before this time (excluded)")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
@@ -102,6 +105,7 @@ async def list_api_calls(
             actor=actor or None,
             statuses=status_ or None,
             route=route or None,
+            ci_id=str(ci_id) if ci_id else None,  # lower case; the store lowers the address too
             since=since,
             until=until,
             limit=limit,
