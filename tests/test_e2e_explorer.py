@@ -50,24 +50,49 @@ WORDS = ("server", "database", "app", "cluster")
 # An action is (weight, kind, value, key): kind is "link", "button" or "input".
 Action = tuple[float, str, str, str]
 
-# Settled: no request in flight, and something rendered (a blank page after `goto` is not settled: Angular boots
-# after the load event and fetches the data of the page, so "no request pending" alone comes true too early).
-_SETTLED = "window.__inflight === 0 && document.querySelector('h1, h2, a[href], button, input') !== null"
+QUIET_FRAMES = 5  # Frames drawn with no request in flight: Angular has drawn the last answer (counted, not timed).
 
-# Counts the requests in flight, so the walk waits for the event (no request pending), never for a sleep.
+# Settled: no request in flight for QUIET_FRAMES frames, and something rendered. A blank page after `goto` is not
+# settled: Angular boots after the load event and fetches the data of the page. And "no request pending" alone comes
+# true too early: the answer is still read and drawn after it arrives, so a link drawn from it (like "New" on the
+# product models) was there in one walk and not yet in the other.
+_SETTLED = f"window.__quiet >= {QUIET_FRAMES} && document.querySelector('h1, h2, a[href], button, input') !== null"
+
+# Counts the requests in flight (a fetch until its body is read), and the frames drawn since the last one ended, so
+# the walk waits for events, never for a sleep. Installed once per page, even when a second walk adds it again.
 _COUNT_IN_FLIGHT = """
-window.__inflight = 0;
-const originalSend = XMLHttpRequest.prototype.send;
-XMLHttpRequest.prototype.send = function (...args) {
-    window.__inflight += 1;
-    this.addEventListener("loadend", () => { window.__inflight -= 1; });
-    return originalSend.apply(this, args);
-};
-const originalFetch = window.fetch;
-window.fetch = function (...args) {
-    window.__inflight += 1;
-    return originalFetch.apply(this, args).finally(() => { window.__inflight -= 1; });
-};
+if (!window.__counting) {
+    window.__counting = true;
+    window.__inflight = 0;
+    window.__quiet = 0;
+    const start = () => { window.__inflight += 1; window.__quiet = 0; };
+    const end = () => { window.__inflight -= 1; window.__quiet = 0; };
+    const originalSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (...args) {
+        start();
+        this.addEventListener("loadend", end);
+        return originalSend.apply(this, args);
+    };
+    const originalFetch = window.fetch;
+    window.fetch = function (...args) {
+        start();
+        return originalFetch.apply(this, args).then(
+            (response) => {
+                response.clone().arrayBuffer().then(end, end);
+                return response;
+            },
+            (error) => {
+                end();
+                throw error;
+            },
+        );
+    };
+    const frame = () => {
+        if (window.__inflight === 0) window.__quiet += 1;
+        requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+}
 """
 
 
@@ -109,7 +134,8 @@ def _pick(rng: random.Random, candidates: list[Action]) -> Action:
 def _run(page: Page, rng: random.Random, kind: str, value: str) -> str:
     """Performs one action and returns its trace line. The caller catches a gone element."""
     if kind == "link":
-        page.goto(value)
+        # networkidle: the code of a page loads on first use (ADR 0023), a script that the fetch count does not see.
+        page.goto(value, wait_until="networkidle")
         return f"goto {value}"
     if kind == "button":
         page.locator("button:not([disabled])").nth(int(value)).click()
@@ -171,7 +197,7 @@ def _walk(page: Page, base_url: str, seed: int, actions: int, with_buttons: bool
     page.on("response", on_response)
     page.on("dialog", lambda dialog: dialog.dismiss())  # a confirmation of a destructive action: cancelled
 
-    page.goto(f"{base_url}/ui/")
+    page.goto(f"{base_url}/ui/", wait_until="networkidle")
     page.wait_for_function(_SETTLED, timeout=SETTLE_MS)
     for step in range(actions):
         candidates = _collect(page, base_url, visits, with_buttons)
