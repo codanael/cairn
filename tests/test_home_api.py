@@ -38,6 +38,10 @@ from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, oidc, run
 from test_tenancy_rls import ACTOR, Estate, _new_database, assert_no_leak, build, token
 
 ROOT = Path(__file__).resolve().parents[1]
+# The tests share one estate (a module fixture) and build on each other's changes, in file order (for example
+# alpha-app gets a criticality in one test and a later test reads it). With --dist loadgroup, tests with no group go
+# to any worker, each with its own estate: so the file is one group and runs on one worker, in order.
+pytestmark = pytest.mark.xdist_group("home_api")
 PAST = (datetime.date.today() - datetime.timedelta(days=400)).isoformat()
 
 
