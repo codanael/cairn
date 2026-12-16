@@ -12,6 +12,7 @@ demo database; every item it writes has a name that starts with `e2e-it`.
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
+import json
 import re
 
 import pytest
@@ -146,11 +147,29 @@ def test_e2e_an_old_section_link_opens_the_tab_that_holds_it(page: Page, base_ur
 def test_e2e_print_shows_all_sections(page: Page, base_url: str, estate: dict[str, str]) -> None:
     _open(page, base_url, "ana", f"/ui/cis/{estate['billing']}", "demo-app-billing")
     _current(page, "Overview")
-    page.evaluate("() => { window.printed = 0; window.print = () => { window.printed += 1; }; }")
+    # The fake print notes what the page holds at the time of the call: every section must have its data then.
+    page.evaluate(
+        "() => { window.printed = []; window.print = () => { window.printed.push({"
+        " headings: Array.from(document.querySelectorAll('main h2')).map((h) => h.textContent.trim()),"
+        " history: document.querySelectorAll('#history tbody tr').length }); }; }"
+    )
     _more(page)
     page.get_by_role("menuitem", name="Print").click()
     expect(page).to_have_url(re.compile(r"[?&]tab=all"))
-    page.wait_for_function("() => window.printed === 1")
+    page.wait_for_function("() => window.printed.length === 1")
+    printed = page.evaluate("() => window.printed[0]")
+    for heading in (
+        "Attributes",
+        "Identifiers",
+        "Relationships",
+        "Contacts",
+        "Impact and dependencies",
+        "Software",
+        "Vulnerabilities",
+        "History",
+    ):
+        assert heading in printed["headings"], (heading, printed["headings"])
+    assert printed["history"] > 0
     page.emulate_media(media="print")
     for heading in ("Attributes", "Relationships", "Contacts", "Impact and dependencies", "History"):
         expect(page.get_by_role("heading", level=2, name=heading)).to_be_visible()
@@ -160,6 +179,19 @@ def test_e2e_print_shows_all_sections(page: Page, base_url: str, estate: dict[st
     # Back goes to the tab of before.
     page.go_back()
     _current(page, "Overview")
+
+
+def test_e2e_ctrl_p_on_a_tab_says_how_to_print_the_whole_item(
+    page: Page, base_url: str, estate: dict[str, str]
+) -> None:
+    _open(page, base_url, "ana", f"/ui/cis/{estate['billing']}?tab=relations", "demo-app-billing")
+    note = page.locator("#print-tab-note")
+    expect(note).to_be_hidden()
+    page.emulate_media(media="print")
+    expect(note).to_have_text("This is the tab Relations. To print the whole item, use More > Print.")
+    page.emulate_media(media="screen")
+    _tab(page, "All sections")
+    expect(page.locator("#print-tab-note")).to_have_count(0)
 
 
 def test_e2e_edit_and_the_actions_of_more_still_work(page: Page, base_url: str, estate: dict[str, str]) -> None:
@@ -221,3 +253,87 @@ def test_e2e_a_reader_sees_no_edit_and_only_the_actions_they_may_use(
     tabs = page.get_by_role("navigation", name=TABS)
     for tab in ("Overview", "Relations", "Activity", "All sections"):
         expect(tabs.get_by_role("link", name=re.compile(rf"^{tab}"))).to_be_visible()
+
+
+LOG4J = "pkg:maven/org.apache.logging.log4j/log4j-core"
+KEV = "CVE-2099-11001"
+
+
+def _sbom(name: str, count: int) -> bytes:
+    """A CycloneDX SBOM with `count` components: a long software list above the vulnerabilities."""
+    parts = [
+        {"type": "library", "name": f"lib-{n:02}", "version": "1.0", "purl": f"pkg:maven/e2e.it/lib-{n:02}@1.0"}
+        for n in range(count)
+    ]
+    doc = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "metadata": {"component": {"name": name}},
+        "components": parts,
+    }
+    return json.dumps(doc).encode()
+
+
+def test_e2e_the_exploited_cve_pill_lands_at_the_vulnerabilities(page: Page, base_url: str, demo_database: str) -> None:
+    """e2e-it-sbom: an application with a long software list and an exploited CVE (written in SQL)."""
+    with psycopg.connect(demo_database) as conn:
+        conn.execute(b"select cmdb.begin_change('e2e item tabs pill')")
+        conn.execute(
+            b"insert into cmdb.ci (class_id, name, lifecycle, org_id) "
+            b"select k.id, 'e2e-it-sbom', 'active', (select c.org_id from cmdb.ci c where c.name = 'demo-app-billing') "
+            b"from cmdb.ci_class k where k.code = 'application'"
+        )
+        conn.execute(b"set local session_replication_role = replica")
+        conn.execute(
+            b"insert into vuln.vulnerability (code, severity, cvss_score, kev_added) "
+            b"values (%s, 'high', 8.8, current_date - 10)",
+            (KEV,),
+        )
+        conn.execute(
+            b"insert into vuln.exposure (ci_id, vuln_id, org_id, to_check, exact) "
+            b"select c.id, v.id, c.org_id, false, true from cmdb.ci c, vuln.vulnerability v "
+            b"where c.name = 'e2e-it-sbom' and v.code = %s",
+            (KEV,),
+        )
+    item = _id(demo_database, "e2e-it-sbom")
+    page.set_viewport_size({"width": 1280, "height": 700})
+    _open(page, base_url, "ana", f"/ui/cis/{item}?tab=security", "e2e-it-sbom")
+    form = page.get_by_role("form", name="Upload an SBOM")
+    form.get_by_label("SBOM file (CycloneDX JSON)").set_input_files(
+        files=[{"name": "bom.json", "mimeType": "application/json", "buffer": _sbom("e2e-it-sbom", 40)}]
+    )
+    form.get_by_label("Reason").fill("e2e test")
+    form.get_by_role("button", name="Upload").click()
+    expect(page.get_by_role("status").filter(has_text="The SBOM was loaded")).to_be_visible()
+
+    # From the Overview, the pill opens Security at the vulnerabilities, once the software list above is drawn.
+    page.goto(f"/ui/cis/{item}")
+    _current(page, "Overview")
+    pill = page.get_by_role("link", name="1 exploited CVE")
+    expect(pill).to_be_visible()
+    pill.click()
+    expect(page).to_have_url(re.compile(r"[?&]tab=security#ci-vulnerabilities$"))
+    heading = page.locator("#ci-vulnerabilities h2").first
+    expect(page.locator("#ci-vulnerabilities")).to_contain_text(KEV)
+    expect(page.locator("#software-items")).to_contain_text("lib-39")
+    _lands_on_top(page, "#ci-vulnerabilities")
+    expect(heading).to_be_in_viewport()
+
+    # The same pill again, with the same address, scrolls there again.
+    page.evaluate("() => window.scrollTo(0, 0)")
+    expect(heading).not_to_be_in_viewport()
+    page.get_by_role("link", name="1 exploited CVE").click()
+    _lands_on_top(page, "#ci-vulnerabilities")
+    expect(heading).to_be_in_viewport()
+
+
+def _lands_on_top(page: Page, selector: str) -> None:
+    """The section is at the top of the window, under the top bar (`scroll-padding-top`), or the page is scrolled to
+    its end with the section in the upper half."""
+    page.wait_for_function(
+        "(s) => { const top = document.querySelector(s).getBoundingClientRect().top;"
+        " const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;"
+        " const end = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;"
+        " return Math.abs(top - pad) < 4 || (end && top >= 0 && top < window.innerHeight / 2); }",
+        arg=selector,
+    )

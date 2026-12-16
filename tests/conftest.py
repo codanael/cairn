@@ -244,5 +244,19 @@ def _only_migrated(url: str, every_version: list[str]) -> bool:
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """The longest test first: pytest-xdist hands out its group before the rest, and the run ends sooner."""
+    """The longest test first: pytest-xdist hands out its group before the rest, and the run ends sooner.
+
+    Each test of an end-to-end file with no xdist group of its own joins the group of its file: the tests of a file
+    share a database and a browser session (module fixtures), and many read what an earlier test changed. Without a
+    group, `--dist loadgroup` sends them to other workers, each with its own copy of the fixtures. pytest-xdist reads
+    the groups once collection is finished, so a mark added here counts (tests/test_xdist_groups.py checks it).
+    """
     items.sort(key=lambda item: item.path.name != "test_recon_apply_scale.py")
+    for item in items:
+        if e2e_needs_group(item):
+            item.add_marker(pytest.mark.xdist_group(item.path.stem))
+
+
+def e2e_needs_group(item: pytest.Item) -> bool:
+    """True for a test of a tests/test_e2e_*.py file with no xdist group."""
+    return item.path.name.startswith("test_e2e_") and item.get_closest_marker("xdist_group") is None

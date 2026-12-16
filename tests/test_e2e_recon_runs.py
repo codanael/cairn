@@ -11,6 +11,7 @@ it wrote, with a link to the item and its history. The worker runs inside the te
 
 import asyncio
 import json
+import re
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -144,7 +145,9 @@ def test_e2e_a_person_reads_a_held_run_with_an_error_approves_it_and_follows_its
     expect(write.get_by_role("link")).to_have_count(2)
     write.get_by_role("link", name="e2e-run-1").click()
     expect(page.get_by_role("heading", level=1, name="e2e-run-1")).to_be_visible()
-    expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
+    # Changed for UX plan U11 (5.3): an item opened from a sync run opens on its Sources tab, not on every section.
+    expect(page).to_have_url(re.compile(r"[?&]tab=sources"))
+    expect(page.get_by_role("heading", level=2, name="Identifiers")).to_be_visible()
 
     # A second run in review mode waits too; the list shows both, newest first.
     waiting = _send(base_url, [_host("E2E-RUN-1", "e2e-run-1")], mode="review")

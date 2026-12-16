@@ -17,6 +17,11 @@ const LABELS: Readonly<Record<ItemTab, string>> = {
   all: 'All sections',
 };
 
+/** `security` → `Security`. */
+export function tabLabel(tab: ItemTab): string {
+  return LABELS[tab];
+}
+
 /**
  * The tab of each section of the page, by the `id` of the section (the fragment of the old links, `#contacts`).
  * "All sections" holds them all.

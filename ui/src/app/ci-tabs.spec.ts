@@ -157,6 +157,32 @@ describe('item page with tabs', () => {
     expect(actions.querySelector('.c-btn--primary')?.textContent?.trim()).toBe('Edit');
   });
 
+  it('says on paper, on a tab other than All sections, that More > Print prints the whole item', async () => {
+    const { el } = await open('/cis/1?tab=security');
+    expect(el.querySelector('#print-tab-note.c-print-only')?.textContent).toBe('This is the tab Security. To print the whole item, use More > Print.');
+  });
+
+  it('has no such line on All sections', async () => {
+    const { el } = await open('/cis/1?tab=all');
+    expect(el.querySelector('#print-tab-note')).toBeNull();
+  });
+
+  it('scrolls to the place of a pill when clicked again, with the same address', async () => {
+    const { harness, el } = await open('/cis/1?tab=security#ci-vulnerabilities');
+    const scroll = vi.fn();
+    const section = el.querySelector('#ci-vulnerabilities') as HTMLElement;
+    section.scrollIntoView = scroll;
+    // The address asks for the section: the page scrolls there once complete.
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    scroll.mockClear();
+    (el.querySelector('#pill-exploited') as HTMLAnchorElement).click();
+    await settled(harness.fixture);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(TestBed.inject(Router).url).toBe('/cis/1?tab=security#ci-vulnerabilities');
+    expect(scroll).toHaveBeenCalled();
+  });
+
   it('prints All sections: from another tab it goes there first', async () => {
     const { harness, el } = await open('/cis/1?tab=overview');
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);

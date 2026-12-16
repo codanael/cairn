@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ApplicationRef, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -11,7 +11,7 @@ import { CiHistory } from './ci-history';
 import { CiMore } from './ci-more';
 import { CiOverview } from './ci-overview';
 import { CiPills } from './ci-pills';
-import { ItemTab, NO_SOFTWARE_CLASSES, itemTabs, tabHolds, tabToShow } from './ci-tabs';
+import { ItemTab, NO_SOFTWARE_CLASSES, itemTabs, tabHolds, tabLabel, tabToShow } from './ci-tabs';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { saveErrorText } from './edit';
@@ -57,7 +57,7 @@ import {
   relAttributeText,
   words,
 } from './format';
-import { focusWhenDrawn, whenDrawn } from './ui/later';
+import { focusWhenDrawn, whenSettled } from './ui/later';
 
 /** One line of the history table: a version of the item, of a relationship, or of a contact. */
 export interface HistoryRow {
@@ -188,6 +188,10 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         }
       }
       <nav appTabs label="Views of this item" [tabs]="tabs()" [current]="shownTab()"></nav>
+      @if (shownTab() !== 'all') {
+        <!-- Ctrl+P prints the tab shown; "Print" of More prints every section. -->
+        <p class="c-print-only" id="print-tab-note">This is the tab {{ tabLabel(shownTab()) }}. To print the whole item, use More &gt; Print.</p>
+      }
       @if (shownTab() === 'all') {
         <nav appSectionNav [root]="main"></nav>
       }
@@ -458,7 +462,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
           @if (shownTab() === 'overview') {
             <!-- A chunk of its own: the short lists of the Overview, from what the page read already. -->
             @defer (on immediate) {
-              <app-ci-overview [groups]="groups()" [versions]="versions()" [labels]="labelMap()" />
+              <app-ci-overview [relationships]="relationships()" [groups]="groups()" [history]="history()" [versions]="versions()" [labels]="labelMap()" />
             }
           }
 
@@ -585,6 +589,7 @@ export class CiDetail {
   private readonly router = inject(Router);
   private readonly writer = inject(Author);
   private readonly auth = inject(Auth);
+  private readonly appRef = inject(ApplicationRef);
   protected readonly rights = inject(Rights);
   /** The fragment of the address: an old link to a section (`#contacts`) opens its tab and scrolls to it. */
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
@@ -628,6 +633,7 @@ export class CiDetail {
   /** The attributes of the class of the item, once read: labels and types of the attribute list. */
   private attrDefs: AttributeDefinition[] = [];
   protected readonly words = words;
+  protected readonly tabLabel = tabLabel;
   protected readonly eolText = eolText;
   protected readonly modelText = modelText;
   protected readonly labelMap = signal(new Map<string, string>());
@@ -669,13 +675,14 @@ export class CiDetail {
       const id = this.id();
       untracked(() => void this.load(id));
     });
-    // A link to a section (`#contacts`, a pill): once the item and the tab are drawn, the section comes into view.
+    // A link to a section (`#contacts`, a pill): once the item and the tab are complete (the sections above have
+    // their data, so the place does not move), the section comes into view.
     effect(() => {
       const fragment = this.fragment();
       const shown = this.loaded();
       this.shownTab();
       if (fragment && shown) {
-        whenDrawn(() => document.getElementById(fragment)?.scrollIntoView());
+        untracked(() => void this.scrollTo(fragment));
       }
     });
   }
@@ -718,12 +725,20 @@ export class CiDetail {
    * page goes to "All sections" first, so the back button comes back to the tab.
    */
   protected async print(): Promise<void> {
-    if (this.shownTab() === 'all') {
-      window.print();
-      return;
+    if (this.shownTab() !== 'all') {
+      await this.router.navigate([], { queryParams: { tab: 'all' }, queryParamsHandling: 'merge' });
     }
-    await this.router.navigate([], { queryParams: { tab: 'all' }, queryParamsHandling: 'merge' });
-    whenDrawn(() => window.print());
+    // Every section, with its data: the chunks of the sections and their API calls are done.
+    await whenSettled(this.appRef);
+    window.print();
+  }
+
+  /** Brings the section `id` into view once the page is complete, if the address still asks for it. */
+  private async scrollTo(id: string): Promise<void> {
+    await whenSettled(this.appRef);
+    if (this.fragment() === id) {
+      document.getElementById(id)?.scrollIntoView();
+    }
   }
 
   protected askDelete(): void {

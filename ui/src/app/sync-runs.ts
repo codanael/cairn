@@ -429,7 +429,7 @@ export class SyncRuns {
                           <td [class.field-error]="i.action === 'error'">{{ action(i) }}</td>
                           <td>
                             @if (i.item; as item) {
-                              <a [routerLink]="['/cis', item.id]">{{ item.name }}</a>
+                              <a [routerLink]="['/cis', item.id]" [queryParams]="{ tab: 'sources' }">{{ item.name }}</a>
                             } @else {
                               {{ i.name ?? '—' }}
                             }
@@ -491,7 +491,7 @@ export class SyncRuns {
                           <td>{{ c.actor }}</td>
                           <td class="is-wrap">
                             @for (item of c.first_items; track item.id) {
-                              <a [routerLink]="['/cis', item.id]">{{ item.name }}</a>{{ $last ? '' : ', ' }}
+                              <a [routerLink]="['/cis', item.id]" [queryParams]="{ tab: 'sources' }">{{ item.name }}</a>{{ $last ? '' : ', ' }}
                             }
                             @if (c.items > c.first_items.length) {
                               <span class="muted"> and {{ c.items - c.first_items.length }} more</span>

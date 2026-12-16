@@ -270,7 +270,8 @@ describe('impact and dependencies on the item page', () => {
     const { el } = await openDetail(api, '/cis/1');
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     (el.querySelector('#print-ci') as HTMLButtonElement).click();
-    expect(print).toHaveBeenCalledOnce();
+    // Print waits until the page is complete (every section with its data).
+    await vi.waitFor(() => expect(print).toHaveBeenCalledOnce());
     print.mockRestore();
   });
 });

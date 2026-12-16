@@ -37,9 +37,13 @@ named "Key facts".
 #### Scenario: AC3 the printed page
 
 - **WHEN** the item page is printed with its Print action
-- **THEN** the page shows the tab "All sections" and every section prints,
-  in one column with the side facts first, under the line "Printed from
-  Cairn on (date and time) by (name)"
+- **THEN** the page shows the tab "All sections", waits until every section
+  has its data, and every section prints, in one column with the side
+  facts first, under the line "Printed from Cairn on (date and time) by
+  (name)"
+- **WHEN** a person prints another tab with the browser (Ctrl+P)
+- **THEN** the paper says "This is the tab (name). To print the whole item,
+  use More > Print."
 - **AND** the side navigation, the top bar, the tabs, the section
   navigation, the back link and the buttons do not print
 
@@ -60,7 +64,9 @@ them all. The tab SHALL be in the address (`?tab=relations`), so a link, a
 reload and the back and forward buttons open it. The page SHALL open on
 the Overview, and on "All sections" when sign-in is off (open mode). A
 link to a section of before (`#contacts`, `#history`, `?view=impact`)
-SHALL open the tab that holds the section and bring the section into view.
+SHALL open the tab that holds the section and bring the section into view,
+once the sections above it have their data. A link to an item from a CVE
+page SHALL open its Security tab, and from a sync run its Sources tab.
 Security SHALL show when the class can hold software or the item has an
 open exposure; Sources SHALL show always for a person who may change the
 item, and for a reader when the item has identifiers. Relations and
@@ -93,6 +99,13 @@ Security SHALL show their count only when it is more than 0.
 - **THEN** the tab "All sections" shows, with every section and the section
   navigation, as before the tabs
 
+#### Scenario: AC5 the tab fits where the person comes from
+
+- **WHEN** a person opens an exposed item from the page of a CVE
+- **THEN** the item opens on its Security tab
+- **WHEN** a person opens an item from the page of a sync run
+- **THEN** the item opens on its Sources tab
+
 ### Requirement: The item page has one primary action, a More menu and action pills
 
 The header of the item page SHALL have "Edit" as its one primary action,
@@ -100,8 +113,9 @@ for a person who may change the item, and SHALL put the other actions in a
 menu "More": Copy, Save as template, See at a date, Print, then Delete
 after a line, each only for a person who may use it. Under the header,
 pills SHALL show only what needs action, each a link to its place: the
-open exposures to a known exploited vulnerability ("1 exploited CVE"), and
-an item with no owner ("No owner").
+open exposures to a known exploited vulnerability that no decision answers
+yet ("1 exploited CVE"; a decision other than "Confirmed: affected", such as
+risk accepted, answers it), and an item with no owner ("No owner").
 
 #### Scenario: AC1 the More menu
 
@@ -115,4 +129,7 @@ an item with no owner ("No owner").
 
 - **WHEN** an item has an open exposure to a CVE of the CISA list of known
   exploited vulnerabilities and a person clicks the pill "1 exploited CVE"
-- **THEN** the Security tab shows, at the vulnerabilities of the item
+- **THEN** the Security tab shows, at the vulnerabilities of the item, once
+  the sections above them have their data
+- **WHEN** the person scrolls away and clicks the pill again
+- **THEN** the vulnerabilities come into view again

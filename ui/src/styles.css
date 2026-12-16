@@ -180,10 +180,14 @@ th[aria-sort=descending] button.sort::after { content: ' ▼'; font-size: 0.75em
 .graph-canvas .expand:focus-visible rect { stroke: var(--focus-ring); stroke-width: 3; }
 .graph-canvas .expand:focus { outline: none; }
 
+/* Shown on paper only: a note of the printed page. */
+.c-print-only { display: none; }
+
 /* Print: the content of the page, without the controls. A CI page prints its facts, attributes, relationships,
    contacts, the open view of impact or dependencies (list and graph) and its history. */
 @media print {
   .top, .c-sidenav, .c-skip-link, .c-shell__backdrop, .c-back, .actions, .views, .graph-controls, form, button:not(.sort), app-rel-add, .graph-canvas .expand { display: none !important; }
+  .c-print-only { display: block !important; }
   .c-shell { display: block; min-height: 0; }
   .c-main { padding: 0; }
   .c-main__page > :not(router-outlet) { max-width: none; }

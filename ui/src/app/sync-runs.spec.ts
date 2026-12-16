@@ -226,7 +226,11 @@ describe('Sync runs', () => {
     const sets = el.querySelector('#run-change-sets');
     expect(sets?.textContent).toContain('Items');
     expect(sets?.textContent).toContain('and 21 more');
-    expect(sets?.querySelector('a')?.getAttribute('href')).toBe('/cis/ci-SN-1');
+    // An item reached from a sync run opens on its Sources tab (UX plan 5.3).
+    expect(sets?.querySelector('a')?.getAttribute('href')).toBe('/cis/ci-SN-1?tab=sources');
+    for (const link of Array.from(el.querySelectorAll('#run-items a[href^="/cis/"]'))) {
+      expect(link.getAttribute('href')).toMatch(/\?tab=sources$/);
+    }
   });
 
   it('lets a manager approve a run that waits, and offers no approval of a first run to an importer', async () => {

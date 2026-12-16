@@ -429,7 +429,19 @@ def test_e2e_a_reader_does_not_see_the_write_actions(page: Page, base_url: str) 
     expect(page.get_by_role("heading", level=1, name="demo-app-billing")).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
-    expect(page.get_by_role("button", name="Delete")).to_have_count(0)
+    # Changed for UX plan U11: Delete is in the closed "More" menu now, so a check of the button tests nothing.
+    # Open the menu (its other items are there) and check that Delete is not offered.
+    page.get_by_role("button", name="More", exact=True).click()
+    expect(page.get_by_role("menuitem", name="See at a date")).to_be_visible()
+    expect(page.get_by_role("menuitem", name="Delete")).to_have_count(0)
+    page.keyboard.press("Escape")
+    # Changed for UX plan U11: the Overview does not draw the Relationships section; open the Relations tab, where
+    # the relationships are listed, and check that none offers Remove.
+    page.get_by_role("navigation", name="Views of this item").get_by_role(
+        "link", name=re.compile(r"^Relations")
+    ).click()
+    expect(page.get_by_role("heading", level=2, name="Relationships")).to_be_visible()
+    expect(page.locator("#relationships li a").first).to_be_visible()
     expect(page.get_by_role("button", name=re.compile(r"^Remove "))).to_have_count(0)
     # "All pages" first: a link outside the profile (UX plan U2: short navigation per role).
     page.get_by_role("navigation", name="Main").get_by_role("switch", name="All pages").click()

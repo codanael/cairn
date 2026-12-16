@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, PendingTasks } from '@angular/core';
 import {
   ClassLifecycleTransitions,
   DeletedCiPage,
@@ -88,6 +88,7 @@ import { updateCi } from './api/sdk/updateCi.gen';
 import { updateRelationship } from './api/sdk/updateRelationship.gen';
 import { updateSchedule } from './api/sdk/updateSchedule.gen';
 import { client } from './api/client.gen';
+import { whenDrawn } from './ui/later';
 
 /** An API call that failed. `status` is null when the server could not be reached at all. */
 export class ApiError extends Error {
@@ -114,8 +115,31 @@ function detail(error: unknown): string {
   return '';
 }
 
+/** Where unwrap() tells Angular that a call is under way; set once at start (app.config.ts). */
+let pendingCalls: PendingTasks | null = null;
+
+/**
+ * Tells Angular of each API call, so `ApplicationRef.whenStable()` (and `whenSettled` of ui/later.ts) waits for the
+ * answers: print and the scroll to a section need the whole page. app.config.ts calls it at start.
+ */
+export function trackApiCalls(tasks: PendingTasks | null): void {
+  pendingCalls = tasks;
+}
+
 /** Run a call of the generated client and turn any failure into an ApiError. */
 export async function unwrap<T>(run: () => Promise<Reply<T>>): Promise<T> {
+  const done = pendingCalls?.add();
+  try {
+    return await answer(run);
+  } finally {
+    // The call ends for Angular once the page has drawn its answer: the next call it starts is under way by then.
+    if (done) {
+      whenDrawn(done);
+    }
+  }
+}
+
+async function answer<T>(run: () => Promise<Reply<T>>): Promise<T> {
   let reply: Reply<T>;
   try {
     reply = await run();

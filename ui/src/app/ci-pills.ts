@@ -1,11 +1,21 @@
-import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ApplicationRef, Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Exposure } from './api';
 import { ApiService } from './api.service';
+import { whenSettled } from './ui/later';
 import { Pill } from './ui/status';
 import { VulnerabilitiesApi } from './vulnerabilities-api';
 
 /** The roles that make someone answer for an item: without one of them, the item has no owner. */
 const OWNER_ROLES: readonly string[] = ['owner', 'business_owner', 'technical_owner'];
+
+/**
+ * Does this exposure call for action as an exploited CVE? Open, on the CISA list, and with no decision that answers
+ * it: risk accepted, mitigated, not affected or false positive do; only "Confirmed: affected" still calls for action.
+ */
+export function exploitedToAct(e: Pick<Exposure, 'closed_at' | 'vulnerability' | 'decision'>): boolean {
+  return e.closed_at === null && !!e.vulnerability.kev_added && (!e.decision || e.decision.status === 'confirmed');
+}
 
 /** "1 exploited CVE", "3 exploited CVEs". */
 export function exploitedText(n: number): string {
@@ -24,10 +34,10 @@ export function exploitedText(n: number): string {
   host: { class: 'c-ci-pills' },
   template: `
     @if (exploited() > 0) {
-      <a appPill id="pill-exploited" [routerLink]="[]" [queryParams]="{ tab: 'security' }" queryParamsHandling="merge" fragment="ci-vulnerabilities">{{ exploitedText(exploited()) }}</a>
+      <a appPill id="pill-exploited" [routerLink]="[]" [queryParams]="{ tab: 'security' }" queryParamsHandling="merge" fragment="ci-vulnerabilities" (click)="scroll('ci-vulnerabilities')">{{ exploitedText(exploited()) }}</a>
     }
     @if (noOwner()) {
-      <a appPill kind="warning" id="pill-owner" [routerLink]="[]" [queryParams]="{ tab: 'overview' }" queryParamsHandling="merge" fragment="contacts">No owner</a>
+      <a appPill kind="warning" id="pill-owner" [routerLink]="[]" [queryParams]="{ tab: 'overview' }" queryParamsHandling="merge" fragment="contacts" (click)="scroll('contacts')">No owner</a>
     }
   `,
   styles: `
@@ -49,6 +59,7 @@ export class CiPills {
 
   private readonly api = inject(ApiService);
   private readonly vulns = inject(VulnerabilitiesApi);
+  private readonly appRef = inject(ApplicationRef);
   protected readonly exploited = signal(0);
   protected readonly noOwner = signal(false);
   protected readonly exploitedText = exploitedText;
@@ -63,6 +74,15 @@ export class CiPills {
     });
   }
 
+  /**
+   * A click on a pill whose place is in the address already changes nothing in the address: the page does not
+   * scroll by itself, so the pill brings its place into view (once the page is complete).
+   */
+  protected async scroll(id: string): Promise<void> {
+    await whenSettled(this.appRef);
+    document.getElementById(id)?.scrollIntoView();
+  }
+
   private async load(id: string, deleted: boolean): Promise<void> {
     const ticket = ++this.latest;
     const current = () => ticket === this.latest;
@@ -75,7 +95,7 @@ export class CiPills {
     this.vulns.ciVulnerabilities(id, { limit: 100 }).then(
       (found) => {
         if (current()) {
-          this.exploited.set(found.items.filter((e) => e.closed_at === null && e.vulnerability.kev_added).length);
+          this.exploited.set(found.items.filter(exploitedToAct).length);
           this.exposures.emit(found.open);
         }
       },

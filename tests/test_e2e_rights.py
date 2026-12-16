@@ -75,7 +75,12 @@ def test_e2e_a_product_owner_edits_an_application_but_not_a_server(
     expect(page.get_by_role("heading", level=1, name="demo-srv-db-01")).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
-    expect(page.get_by_role("button", name="Delete")).to_have_count(0)
+    # Changed for UX plan U11: Delete is in the closed "More" menu now, so a check of the button tests nothing.
+    # Open the menu (its other items are there) and check that Delete is not offered.
+    page.get_by_role("button", name="More", exact=True).click()
+    expect(page.get_by_role("menuitem", name="See at a date")).to_be_visible()
+    expect(page.get_by_role("menuitem", name="Delete")).to_have_count(0)
+    page.keyboard.press("Escape")
     # Typing the address of the edit form leads back to the item page.
     item_url = page.url
     page.goto(f"{item_url}/edit")
@@ -107,7 +112,12 @@ def test_e2e_a_risk_manager_sees_no_edit_buttons(page: Page, base_url: str) -> N
     page.get_by_role("link", name="demo-app-billing", exact=True).click()
     expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
-    expect(page.get_by_role("button", name="Delete")).to_have_count(0)
+    # Changed for UX plan U11: Delete is in the closed "More" menu now, so a check of the button tests nothing.
+    # Open the menu (its other items are there) and check that Delete is not offered.
+    page.get_by_role("button", name="More", exact=True).click()
+    expect(page.get_by_role("menuitem", name="See at a date")).to_be_visible()
+    expect(page.get_by_role("menuitem", name="Delete")).to_have_count(0)
+    page.keyboard.press("Escape")
     # "All pages" first: a link outside the profile (UX plan U2: short navigation per role).
     page.get_by_role("navigation", name="Main").get_by_role("switch", name="All pages").click()
     page.get_by_role("link", name="Rights").click()

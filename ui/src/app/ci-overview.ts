@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { HistoryRow } from './ci-detail';
+import type { HistoryRow, Loadable } from './ci-detail';
 import { RelationshipGroup, words } from './format';
 import { Section } from './ui/section';
 
@@ -19,7 +19,11 @@ export const OVERVIEW_ROWS = 5;
   template: `
     <section appSection id="overview-relationships">
       <h2>Relationships</h2>
-      @if (rels().length === 0) {
+      @if (relationships().state === 'loading') {
+        <p class="message" role="status">Loading…</p>
+      } @else if (errorOf(relationships()); as message) {
+        <p class="message error" role="alert">{{ message }}</p>
+      } @else if (rels().length === 0) {
         <p class="muted">This item has no relationships.</p>
       } @else {
         <dl class="facts">
@@ -38,7 +42,11 @@ export const OVERVIEW_ROWS = 5;
     </section>
     <section appSection id="overview-history">
       <h2>History</h2>
-      @if (changes().length === 0) {
+      @if (history().state === 'loading') {
+        <p class="message" role="status">Loading…</p>
+      } @else if (errorOf(history()); as message) {
+        <p class="message error" role="alert">{{ message }}</p>
+      } @else if (changes().length === 0) {
         <p class="muted">No history is recorded.</p>
       } @else {
         <table>
@@ -70,6 +78,10 @@ export const OVERVIEW_ROWS = 5;
   `,
 })
 export class CiOverview {
+  /** The state of the read of the relationships: loading, error, or ready. */
+  readonly relationships = input.required<Loadable<unknown>>();
+  /** The state of the read of the history. */
+  readonly history = input.required<Loadable<unknown>>();
   readonly groups = input.required<RelationshipGroup[]>();
   /** The history, newest first. */
   readonly versions = input.required<HistoryRow[]>();
@@ -83,6 +95,10 @@ export class CiOverview {
     const n = this.all().length;
     return n > OVERVIEW_ROWS ? `All ${n} relationships` : 'Relationships and impact';
   });
+
+  protected errorOf(section: Loadable<unknown>): string {
+    return section.state === 'error' ? section.message : '';
+  }
 
   protected classLabel(code: string): string {
     return this.labels().get(code) ?? words(code);
