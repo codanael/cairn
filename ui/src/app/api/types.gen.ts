@@ -5872,7 +5872,8 @@ export type LinkList = {
 /**
  * LinkPatch
  *
- * The fields to change; the others stay. `row_version` refuses the change when the link changed since.
+ * The fields to change (at least one of `label` and `url`); the others stay. `row_version` refuses the change
+ * when the link changed since.
  */
 export type LinkPatch = {
     /**

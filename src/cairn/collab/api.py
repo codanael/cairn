@@ -165,7 +165,9 @@ async def remove_note(
 
 # --- Web links -------------------------------------------------------------------------------------------------------
 
-_LABEL = r"^[^\x00-\x1f\x7f]*$"
+# No control character nor invisible format character (bidi marks, zero-width ones): the list of `collab.label_ok` of
+# migration 0079 and of `NOT_IN_LABEL` of ui/src/app/ci-files.ts.
+_LABEL = r"^[^\u0000-\u001f\u007f-\u009f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]*$"
 _URL_DESCRIPTION = "An http or https address, without a user name or a space, at most 2,000 characters"
 
 
@@ -180,7 +182,8 @@ class LinkIn(BaseModel):
 
 
 class LinkPatch(BaseModel):
-    """The fields to change; the others stay. `row_version` refuses the change when the link changed since."""
+    """The fields to change (at least one of `label` and `url`); the others stay. `row_version` refuses the change
+    when the link changed since."""
 
     model_config = ConfigDict(extra="forbid")
     label: str | None = Field(default=None, min_length=1, max_length=200, pattern=_LABEL)
@@ -194,6 +197,8 @@ class LinkPatch(BaseModel):
         for name in ("label", "url"):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
+        if self.label is None and self.url is None:
+            raise ValueError("give the label or the address to change")
         return self
 
     def changes(self) -> dict[str, object]:

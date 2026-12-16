@@ -50,7 +50,9 @@ Notes are then a tool for the security people too (RSSI, risk manager).
 - **Links (and later files).** Who may change the item adds, changes and
   removes them: the class right `update` and write access to the
   organization of the item, as for its contacts. The address is http or
-  https, without a user name, a space or a control character, at most
+  https, without a user name, a space, a control character or an
+  invisible format character (Unicode spaces, zero-width and bidi
+  characters, listed as code points so the locale does not matter), at most
   2,000 characters; the database checks it (`collab.url_ok`, CMD01) and
   the UI shows only such addresses as links. Every write of a link writes
   a version in `collab.history`, as the caller, through an insert policy
