@@ -24,6 +24,10 @@ from cairn.cmdb import query as query_format
 
 router = APIRouter(tags=["cmdb"])
 
+DUPLICATE_COUNT = store.DUPLICATE_COUNT
+"""The number of pairs of `GET /reports/duplicates` with its defaults, as a scalar subquery (a constant fragment that
+needs the parameter `class`, null): the "To do" counts of Home (`GET /home/todo`) give the number of the page."""
+
 _ERRORS: dict[int | str, dict[str, object]] = {
     403: {
         "description": "Your roles do not allow this action on this class (see `GET /me/rights`), or you have no "

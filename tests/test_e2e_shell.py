@@ -31,7 +31,8 @@ base_url = test_e2e_sign_in.base_url
 
 # Every link of the side navigation of an administrator, by group, with the title of the page it opens.
 NAV = {
-    None: [("Configuration items", "Configuration items"), ("Search", "Search")],
+    # (UX plan U15: "To do" of Data care is the first link)
+    None: [("To do", "To do"), ("Configuration items", "Configuration items"), ("Search", "Search")],
     "Inventory": [
         ("Locations", "Locations"),
         ("Software", "Software"),

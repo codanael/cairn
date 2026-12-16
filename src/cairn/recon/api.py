@@ -36,7 +36,11 @@ from cairn.cmdb.api import (
 )
 from cairn.recon import bundle, store
 
-__all__ = ["router"]
+__all__ = ["RUN_NEEDS_ACTION", "router"]
+
+RUN_NEEDS_ACTION = store.NEEDS_ACTION
+"""The SQL test of a run `r` of recon.run that needs a person (a constant fragment, no value): the filter "needs
+action" of `GET /sync-runs`, and the runs of the "To do" counts of Home (`GET /home/todo`)."""
 
 router = APIRouter(tags=["recon"])
 
@@ -545,6 +549,13 @@ async def list_sync_runs(
     source: Annotated[str | None, Query(max_length=63, description="Only the runs of this source (its code)")] = None,
     run_id: Annotated[int | None, Query(ge=1, description="Only this run")] = None,
     state: Annotated[RunState | None, Query(description="Only the runs in this state")] = None,
+    needs_action: Annotated[
+        bool,
+        Query(
+            description="Only the runs that need a person: waiting for approval (held by the safety stop or not), or"
+            " failed and the newest run of their source"
+        ),
+    ] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> RunPage:
@@ -553,7 +564,14 @@ async def list_sync_runs(
         row = await s.fetch(
             "list sync runs",
             store.LIST_RUNS,
-            {"source": source, "run_id": run_id, "state": state, "limit": limit, "offset": offset},
+            {
+                "source": source,
+                "run_id": run_id,
+                "state": state,
+                "needs_action": needs_action,
+                "limit": limit,
+                "offset": offset,
+            },
         )
     return RunPage.model_validate(row)
 

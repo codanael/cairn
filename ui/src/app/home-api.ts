@@ -1,7 +1,10 @@
 import { Injectable } from '@angular/core';
-import { HomeAttention, HomeChanges } from './api';
+import { HomeAttention, HomeChanges, HomeTodo, RunPage, Source } from './api';
 import { homeAttention } from './api/sdk/homeAttention.gen';
 import { homeChanges } from './api/sdk/homeChanges.gen';
+import { homeTodo } from './api/sdk/homeTodo.gen';
+import { listSources } from './api/sdk/listSources.gen';
+import { listSyncRuns } from './api/sdk/listSyncRuns.gen';
 import { myPerson } from './api/sdk/myPerson.gen';
 import { unwrap } from './api.service';
 
@@ -27,5 +30,20 @@ export class HomeApi {
   /** "Recent changes to your items" (`GET /home/changes`): the newest versions of the person's items. */
   changes(limit: number): Promise<HomeChanges> {
     return unwrap(() => homeChanges({ query: { limit } }));
+  }
+
+  /** The "To do" counts of Data care (`GET /home/todo`): each the number of the page that lists them. */
+  todo(): Promise<HomeTodo> {
+    return unwrap(() => homeTodo());
+  }
+
+  /** The newest runs that need a person (`GET /sync-runs?needs_action=true`), as the filter "Needs action" of Sync runs. */
+  runsToDo(limit: number): Promise<RunPage> {
+    return unwrap(() => listSyncRuns({ query: { needs_action: true, limit } }));
+  }
+
+  /** Every source (`GET /sources`): those with no recent successful run have `silent_since`. */
+  sources(): Promise<Source[]> {
+    return unwrap(() => listSources());
   }
 }

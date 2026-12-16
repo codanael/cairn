@@ -14,8 +14,9 @@ const SHORT: Record<Exclude<Profile, 'everything'>, string[]> = {
   editor: ['Configuration items', 'Search', 'Locations', 'Templates', 'Vulnerabilities', 'Patches', 'Organizations', 'Teams', 'People', 'Dashboards', 'Data quality', 'End of support', 'Import'],
   security: ['Configuration items', 'Search', 'Software', 'Vulnerabilities', 'Patches', 'Organizations', 'Teams', 'People', 'Dashboards', 'Saved searches', 'End of support'],
   reader: ['Configuration items', 'Search', 'Locations', 'Vulnerabilities', 'Organizations', 'Teams', 'People', 'Dashboards', 'Saved searches', 'Data quality', 'End of support'],
-  'data-care': ['Configuration items', 'Search', 'Locations', 'Software', 'Product models', 'Duplicates', 'Templates', 'Organizations', 'Teams', 'People', 'Dashboards', 'Saved searches', 'Data quality', 'End of support', 'Sources', 'Sync runs', 'Records to review', 'Records to link', 'Import'],
-  administrator: NAV_ITEMS.filter((i) => !['Vulnerabilities', 'Patches'].includes(i.label)).map((i) => i.label),
+  'data-care': ['To do', 'Configuration items', 'Search', 'Locations', 'Software', 'Product models', 'Templates', 'Organizations', 'Teams', 'People', 'Dashboards', 'Saved searches', 'Data quality', 'End of support', 'Sources', 'Sync runs', 'Import'],
+  // UX plan step U15: "To do" stands for Records to review, Records to link and Duplicates (only with "All pages").
+  administrator: NAV_ITEMS.filter((i) => !['Vulnerabilities', 'Patches', 'Records to review', 'Records to link', 'Duplicates'].includes(i.label)).map((i) => i.label),
 };
 const ROLE: Record<Exclude<Profile, 'everything'>, string> = {
   editor: 'product-owner',
@@ -93,12 +94,26 @@ describe('navLinks', () => {
     expect(labels(['risk-manager'], false, '/import')).not.toContain('Import');
   });
 
-  it('gives every link a known profile', () => {
+  it('gives every link a known profile, but the pages that "To do" stands for', () => {
     const known: Profile[] = ['editor', 'security', 'reader', 'data-care', 'administrator'];
+    // UX plan step U15: these pages are reached from "To do" (and with "All pages"), in no short navigation.
+    const underTodo = ['Records to review', 'Records to link', 'Duplicates'];
     for (const item of NAV_ITEMS) {
+      if (underTodo.includes(item.label)) {
+        expect(item.profiles, item.label).toEqual([]);
+        continue;
+      }
       expect(item.profiles.length, item.label).toBeGreaterThan(0);
       expect(item.profiles.every((p) => known.includes(p))).toBe(true);
     }
+  });
+
+  it('gives Data care and an administrator "To do" first, and keeps the pages it stands for on their own page', () => {
+    expect(labels(['importer'])[0]).toBe('To do');
+    expect(labels(['admin'])[0]).toBe('To do');
+    expect(labels(['product-owner'])).not.toContain('To do');
+    expect(labels(['importer'], false, '/sync-review')).toContain('Records to review');
+    expect(labels(['importer'], true)).toContain('Duplicates');
   });
 });
 

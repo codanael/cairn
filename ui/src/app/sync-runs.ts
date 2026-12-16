@@ -10,7 +10,9 @@ import { Author } from './author';
 import { errorText } from './format';
 import { ReconApi, RunItemFilter } from './recon-api';
 import { mayChangeSources } from './sources-access';
-import { countsText, mayManageRuns, planText, runActionError, runStateText } from './run-text';
+import { profilesOf } from './profile';
+import { countsText, mayManageRuns, planText, runActionError, runStateText, runSummary } from './run-text';
+import { NEEDS_ACTION } from './todo-rows';
 import { DetailLayout } from './ui/detail-layout';
 import { Facts } from './ui/facts';
 import { Loading } from './ui/loading';
@@ -82,21 +84,34 @@ export function resultText(counts: Record<string, number> | null | undefined): s
     .join(', ');
 }
 
+/** The choice of the filter State: one state, every run (`all`), or the runs that need a person (`needs_action`). */
+export type RunStateFilter = Run['state'] | 'all' | typeof NEEDS_ACTION;
+
 /** The filters of the list of runs, from the address. */
 export interface RunFilters {
   source: string;
-  state: Run['state'] | '';
+  state: RunStateFilter;
   offset: number;
 }
 
-export function runFiltersOf(params: ParamMap): RunFilters {
+/**
+ * The filters of the address. Without `state`, the default of the person (`fallback`): "Needs action" for Data care
+ * and an administrator (UX plan step U15), every run for the others. `?state=all` and `?state=needs_action` say it.
+ */
+export function runFiltersOf(params: ParamMap, fallback: 'all' | typeof NEEDS_ACTION = 'all'): RunFilters {
   const state = params.get('state') ?? '';
   const offset = Number(params.get('offset') ?? '0');
+  const known = state === 'all' || state === NEEDS_ACTION || (STATES as string[]).includes(state);
   return {
     source: params.get('source') ?? '',
-    state: (STATES as string[]).includes(state) ? (state as Run['state']) : '',
+    state: known ? (state as RunStateFilter) : fallback,
     offset: Number.isInteger(offset) && offset > 0 ? offset : 0,
   };
+}
+
+/** The default of the filter State: the runs that need a person for Data care and an administrator. */
+export function defaultRunState(profiles: readonly string[]): 'all' | typeof NEEDS_ACTION {
+  return profiles.includes('data-care') || profiles.includes('administrator') ? NEEDS_ACTION : 'all';
 }
 
 /** The list of runs (`/sync-runs`): filters by source and state, and the sources with no recent successful run. */
@@ -108,6 +123,8 @@ export function runFiltersOf(params: ParamMap): RunFilters {
     .c-runs .filters { align-items: flex-end; margin: 0 0 var(--space-2); }
     .c-runs .filters .actions { margin: 0; }
     .c-runs__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+    .c-runs__switch { margin: 0 0 var(--space-3); }
+    @media print { .c-runs__switch { display: none; } }
     .c-runs__pages { display: flex; gap: var(--space-3); padding: var(--space-3) 0; }
     @media print { .c-runs__pages { display: none; } }
   `,
@@ -147,7 +164,8 @@ export function runFiltersOf(params: ParamMap): RunFilters {
         <label>
           State
           <select #st name="state">
-            <option value="" [selected]="!filters().state">All states</option>
+            <option [value]="needsAction" [selected]="filters().state === needsAction">Needs action (waiting, held, failed)</option>
+            <option value="all" [selected]="filters().state === 'all'">All states</option>
             @for (s of states; track s) {
               <option [value]="s" [selected]="s === filters().state">{{ state(s) }}</option>
             }
@@ -155,12 +173,17 @@ export function runFiltersOf(params: ParamMap): RunFilters {
         </label>
         <div class="actions"><button type="submit">Show</button></div>
       </form>
+      @if (filters().state === needsAction) {
+        <p class="c-runs__switch"><a routerLink="/sync-runs" [queryParams]="{ state: 'all', source: filters().source || null }" id="all-runs-link">Show all runs</a></p>
+      } @else if (filters().state === 'all') {
+        <p class="c-runs__switch"><a routerLink="/sync-runs" [queryParams]="{ state: needsAction, source: filters().source || null }" id="needs-action-link">Show only the runs that need action</a></p>
+      }
 
       @if (failure(); as message) {
         <p appMessage kind="error" role="alert">{{ message }}</p>
       } @else if (runs(); as list) {
         @if (list.length === 0) {
-          <p class="count">No runs match.</p>
+          <p class="count">{{ filters().state === needsAction ? noneNeedsAction : 'No runs match.' }}</p>
         } @else {
           <div appTableScroll label="Runs, newest first" [top]="filters().offset">
             <table appTable id="sync-runs">
@@ -225,9 +248,14 @@ export class SyncRuns {
   private readonly recon = inject(ReconApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly auth = inject(Auth);
 
   protected readonly states = STATES;
-  protected readonly filters = signal<RunFilters>({ source: '', state: '', offset: 0 });
+  protected readonly needsAction = NEEDS_ACTION;
+  protected readonly noneNeedsAction = "No run needs action: none waits for approval, and no source's last run failed.";
+  /** The default of the filter State for this person. */
+  private readonly fallback = defaultRunState(profilesOf(this.auth.mode(), this.auth.user()?.roles));
+  protected readonly filters = signal<RunFilters>({ source: '', state: this.fallback, offset: 0 });
   protected readonly sources = signal<Source[]>([]);
   protected readonly silent = computed(() => this.sources().filter((s) => s.silent_since));
   protected readonly runs = signal<Run[] | null>(null);
@@ -243,7 +271,7 @@ export class SyncRuns {
       () => this.sources.set([]),
     );
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      this.filters.set(runFiltersOf(params));
+      this.filters.set(runFiltersOf(params, this.fallback));
       void this.load();
     });
   }
@@ -269,7 +297,7 @@ export class SyncRuns {
     try {
       const found = await this.recon.runs({
         ...(f.source ? { source: f.source } : {}),
-        ...(f.state ? { state: f.state } : {}),
+        ...(f.state === NEEDS_ACTION ? { needs_action: true } : f.state !== 'all' ? { state: f.state } : {}),
         limit: LIMIT,
         offset: f.offset,
       });
@@ -296,10 +324,11 @@ export class SyncRuns {
   styles: `
     .c-run .filters { margin: 0 0 var(--space-2); }
     .c-run__more { margin: var(--space-2) 0; }
+    .c-run__summary { margin: 0 0 var(--space-4); max-width: 80ch; font-size: 15px; color: var(--text-strong); }
     @media print { .c-run__more { display: none; } }
   `,
   template: `
-    <p class="c-back"><a routerLink="/sync-runs">← All sync runs</a></p>
+    <p class="c-back"><a routerLink="/sync-runs" [queryParams]="{ state: 'all' }">← All sync runs</a></p>
     @if (error(); as message) {
       <header appPageHeader heading="Sync run"></header>
       <p appMessage kind="error" role="alert">{{ message }}</p>
@@ -335,6 +364,7 @@ export class SyncRuns {
           }
         </ng-container>
       </header>
+      <p class="c-run__summary" id="run-summary">{{ summary(r) }}</p>
       @if (notice(); as text) {
         <p appMessage kind="success" role="status">{{ text }}</p>
       }
@@ -549,6 +579,8 @@ export class SyncRun {
   protected readonly counts = countsText;
   protected readonly plan = planText;
   protected readonly result = resultText;
+  /** The run in one sentence (UX plan section 5.6). */
+  protected readonly summary = runSummary;
   /** The current reading of the page: a newer one (another run) wins. */
   private latest = 0;
 

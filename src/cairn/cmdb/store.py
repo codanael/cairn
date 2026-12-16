@@ -1661,8 +1661,8 @@ UNIQUENESS_RULE_HISTORY = "select cmdb.uniqueness_rule_history_list(%(limit)s)"
 # shared identifier first, and the total (pairs is computed once). The documents of the items of the page are one
 # jsonb object by id: a join there made the planner expect a million rows and compile the query (JIT, 100 ms).
 # Items in an obsolete lifecycle state (migration 0031, ADR 0027) are left out, unless asked for (`duplicates_sql`).
-_DUPLICATES = """
-with cls as (select path from cmdb.ci_class where code = %(class)s::text),
+_DUPLICATE_PAIRS = """
+cls as (select path from cmdb.ci_class where code = %(class)s::text),
 live as materialized (
     select c.id, c.class_id, c.name, c.org_id, c.lifecycle, c.created_at
     from cmdb.ci c
@@ -1727,7 +1727,8 @@ pairs as materialized (
     select p.a, p.b, jsonb_agg(p.reason order by p.reason ->> 'reason', p.reason ->> 'kind') as reasons,
            bool_or(p.reason ->> 'reason' = 'identifier') as by_id
     from (select * from by_identifier union all select * from by_name) p
-    group by p.a, p.b),
+    group by p.a, p.b)"""
+_DUPLICATES = f"""with{_DUPLICATE_PAIRS},
 page as (
     select p.a, p.b, p.reasons, p.by_id, a.name as a_name
     from pairs p join live a on a.id = p.a
@@ -1747,7 +1748,7 @@ select case when %(class)s::text is null or exists (select 1 from cls) then json
                   'a', i.docs -> p.a::text, 'b', i.docs -> p.b::text, 'reasons', p.reasons)
                   order by p.by_id desc, lower(p.a_name), p.a, p.b), '[]'::jsonb)
               from page p, item i)) end
-"""
+"""  # noqa: S608 (constant fragments only)
 
 
 @cache
@@ -1757,6 +1758,13 @@ def duplicates_sql(*, include_obsolete: bool = False) -> str:
 
 
 DUPLICATES = duplicates_sql()
+
+# The number of pairs of the duplicates report with its defaults (every class, no obsolete item), as a scalar subquery
+# for the statement of another module (the "To do" counts of Home, UX plan step U15): the same pairs, so the same number
+# as the page. It needs the parameter `class` (null). Read as the caller, like the report.
+DUPLICATE_COUNT = (
+    "(with" + _DUPLICATE_PAIRS.replace("{obsolete}", _NOT_OBSOLETE) + "\n select count(*) from pairs)"  # noqa: S608
+)
 
 
 # --- Lifecycle transitions and deleted items (migration 0031, ADR 0027) ----------------------------------------------
