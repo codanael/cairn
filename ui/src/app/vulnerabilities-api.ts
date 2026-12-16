@@ -51,6 +51,11 @@ export interface OrganizationFilter {
   scope?: readonly string[];
 }
 
+/** The key of a filter, to know when it changed (a page of one CVE or advisory reads its items again). */
+export function filterKey(f: OrganizationFilter): string {
+  return `${f.organization ?? ''}|${f.subOrganizations}|${(f.scope ?? []).join(',')}`;
+}
+
 /** A query of the ranked list. */
 export interface RankedQuery extends OrganizationFilter {
   severity?: SeverityLevel;

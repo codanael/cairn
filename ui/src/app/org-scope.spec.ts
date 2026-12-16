@@ -4,8 +4,9 @@ import { Router, UrlSerializer } from '@angular/router';
 import { ClassRights, Me, MyOrganizations, OrganizationNode } from './api';
 import { App } from './app';
 import { Auth, WRITER_ROLES } from './auth';
-import { OrgScope, ScopedUrlSerializer, followsScope, scopeLabel, scopeOf, withinScope } from './org-scope';
+import { OrgScope, ScopedUrlSerializer, followsScope, scopeLabel, scopeOf, scopedFilterChoices, withinScope } from './org-scope';
 import { organizationOptions } from './party';
+import { Rights } from './rights';
 import { FakeApi, providers, settled } from './testing';
 
 // UX plan step U18: the organization scope of the top bar, kept in the address and carried by every address.
@@ -115,6 +116,17 @@ describe('the organization scope', () => {
     expect(['/people', '/jobs', '/cis/1', '/quality-x', '/sync-runs?state=all', '/home'].some(followsScope)).toBe(false);
   });
 
+  it('keeps the filter of the address in the choices: by its name outside the scope, else as another organization', async () => {
+    const choices = organizationOptions(await new ScopeApi().organizationTree());
+    expect(scopedFilterChoices(choices, [R], [IT], SHOP).map((c) => c.label.trim())).toEqual(['Shared IT', 'Retail', 'Shop']);
+    expect(scopedFilterChoices(choices, [R], [IT], E).at(-1)).toEqual({ id: E, label: 'Energy (outside the organizations shown)' });
+    expect(scopedFilterChoices(choices, [R], [IT], G).at(-1)).toEqual({ id: G, label: 'Group (outside the organizations shown)' });
+    const gone = '0190a000-0000-7000-8000-0000000000ff';
+    expect(scopedFilterChoices(choices, [R], [IT], gone).at(-1)).toEqual({ id: gone, label: 'Another organization (inactive or unknown)' });
+    expect(scopedFilterChoices(choices, [], [IT], gone).at(-1)?.label).toBe('Another organization (inactive or unknown)');
+    expect(scopedFilterChoices(choices, [R], [IT], null)).toEqual(withinScope(choices, [R], [IT]));
+  });
+
   it('offers on a page only the organizations of the scope, those under them and the shared ones', async () => {
     const choices = organizationOptions(await new ScopeApi().organizationTree());
     expect(withinScope(choices, [], [IT]).map((c) => c.id)).toEqual([G, IT, R, SHOP, H, E]);
@@ -122,10 +134,16 @@ describe('the organization scope', () => {
     expect(withinScope(choices, [G], [IT]).map((c) => c.id)).toEqual([G, IT, R, SHOP, H, E]);
   });
 
-  it('puts the scope on every address that has none, and keeps an address that names one', () => {
-    TestBed.configureTestingModule({ providers: [{ provide: UrlSerializer, useClass: ScopedUrlSerializer }] });
+  // Changed in the review of U18: the scope applies only when its control is drawn, so the person reads two
+  // organizations here (before, the test took a scope with sign-in off).
+  it('puts the scope on every address that has none, and keeps an address that names one', async () => {
+    TestBed.configureTestingModule({
+      providers: [...providers(new ScopeApi()), { provide: Auth, useValue: fakeAuth() }, { provide: UrlSerializer, useClass: ScopedUrlSerializer }],
+    });
+    await TestBed.inject(Rights).settled();
     const serializer = TestBed.inject(UrlSerializer);
     const scope = TestBed.inject(OrgScope);
+    expect(scope.visible()).toBe(true);
     expect(serializer.serialize(serializer.parse('/people?q=a'))).toBe('/people?q=a');
     scope.take([R, H]);
     expect(serializer.serialize(serializer.parse('/people?q=a#top'))).toBe(`/people?q=a&org=${R},${H}#top`);
@@ -195,5 +213,46 @@ describe('the organization scope', () => {
     expect(el.querySelector('header [role=toolbar]')).not.toBeNull();
     expect(scopeButton(el)).toBeNull();
     expect(el.querySelector('header [role=toolbar]')?.getAttribute('aria-label')).toBe('Date, display and account');
+  });
+
+  it('applies a scope of the address only when its control is drawn: not for a person who reads one organization', async () => {
+    const api = new ScopeApi();
+    api.orgs = mine(R);
+    const { router, api: seen } = await open(api, `/?org=${H}`);
+    expect(TestBed.inject(OrgScope).ids()).toEqual([]);
+    expect(seen.queries.at(-1)).toMatchObject({ scope: undefined });
+    expect(router.url).toBe('/');
+    await router.navigateByUrl('/people');
+    expect(router.url).toBe('/people');
+  });
+
+  it('nor when the organizations of the person cannot be read', async () => {
+    const api = new ScopeApi();
+    api.myOrganizations = () => Promise.reject(new Error('down'));
+    const { el, router, api: seen } = await open(api, `/?org=${H}`);
+    expect(scopeButton(el)).toBeNull();
+    expect(seen.queries.at(-1)).toMatchObject({ scope: undefined });
+    expect(router.url).toBe('/');
+  });
+
+  it('nor with sign-in off', async () => {
+    localStorage.clear();
+    const api = new ScopeApi();
+    TestBed.configureTestingModule({ providers: [...providers(api), { provide: UrlSerializer, useClass: ScopedUrlSerializer }] });
+    const router = TestBed.inject(Router);
+    const scope = TestBed.inject(OrgScope);
+    scope.follow(router);
+    const fixture = TestBed.createComponent(App);
+    await router.navigateByUrl(`/?org=${R},${H}`);
+    await settled(fixture);
+    await settled(fixture);
+    expect(scope.visible()).toBe(false);
+    expect(scope.ids()).toEqual([]);
+    expect(scope.query()).toBeUndefined();
+    expect(api.queries.at(-1)).toMatchObject({ scope: undefined });
+    expect(router.url).toBe('/');
+    const serializer = TestBed.inject(UrlSerializer);
+    scope.take([R]);
+    expect(serializer.serialize(serializer.parse(`/people?q=a&org=${H}`))).toBe('/people?q=a');
   });
 });

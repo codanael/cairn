@@ -10,7 +10,7 @@ import { ItemsMore } from './items-more';
 import { ItemsTools } from './items-tools';
 import { ItemsViewPicker } from './items-view-picker';
 import { ListPage, ListRow, MORE_PARAM, RunView, VIEW_HOST, VIEW_PARAM, ViewHost, defaultView, namesNoList, viewOf } from './items-view';
-import { OrgScope, withinScope } from './org-scope';
+import { OrgScope, scopedFilterChoices } from './org-scope';
 import { profilesOf } from './profile';
 import { Rights } from './rights';
 import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, errorText, words } from './format';
@@ -302,14 +302,9 @@ export class CiList implements ViewHost {
    * The choices of the organization filter. A filter in the URL is always shown, even with one organization, and
    * even when it names an organization that is not in the list (inactive or unknown): a filter is never invisible.
    */
-  protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
-    const choices = withinScope(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds());
-    const current = this.organization();
-    if (!current || choices.some((c) => c.id === current)) {
-      return choices;
-    }
-    return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
-  });
+  protected readonly filterChoices = computed<OrganizationChoice[]>(() =>
+    scopedFilterChoices(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds(), this.organization()),
+  );
   /** A search or a filter narrows the list: when nothing matches, the page offers to clear them. */
   protected readonly filtered = computed(
     () =>

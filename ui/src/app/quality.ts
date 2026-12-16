@@ -7,7 +7,7 @@ import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { FilterData } from './filter-data';
 import { errorText, words } from './format';
-import { OrgScope, withinScope } from './org-scope';
+import { OrgScope, scopedFilterChoices } from './org-scope';
 import { OrganizationChoice, organizationChoices } from './party';
 import { QualityApi, QualityExportOptions } from './quality-api';
 import { SPARK_HEIGHT, SPARK_WIDTH, countText, countsSentence, percentText, problemText, severityText, sparkPath, trendText } from './quality-rule';
@@ -228,7 +228,10 @@ export class DataQuality {
 
   protected readonly organization = signal<string | null>(null);
   protected readonly organizations = signal<OrganizationChoice[]>([]);
-  protected readonly choices = computed(() => withinScope(this.organizations(), this.orgScope.ids(), this.orgScope.sharedIds()));
+  /** The organizations of the scope, and the one of the address when it is not one of them (a filter is never invisible). */
+  protected readonly choices = computed(() =>
+    scopedFilterChoices(this.organizations(), this.orgScope.ids(), this.orgScope.sharedIds(), this.organization()),
+  );
   protected readonly rules = signal<QualityRuleList | null>(null);
   protected readonly summary = signal<QualitySummary | null>(null);
   protected readonly loadError = signal<string | null>(null);
@@ -575,7 +578,8 @@ export class QualityRulePage {
     this.exportMessage.set(null);
     try {
       const org = this.organization();
-      const file = await this.quality.exportFile(r.code, { format: this.format(), ...(org ? { organization: org } : {}) });
+      const scope = this.orgScope.query();
+      const file = await this.quality.exportFile(r.code, { format: this.format(), ...(org ? { organization: org } : {}), ...(scope ? { scope } : {}) });
       saveFile(file.blob, file.name);
       this.exportMessage.set({ text: `Downloaded ${file.name}.`, error: false });
     } catch (e) {

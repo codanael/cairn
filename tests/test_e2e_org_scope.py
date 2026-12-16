@@ -208,3 +208,49 @@ def test_e2e_the_scope_stays_across_pages_and_in_links(page: Page, base_url: str
     expect(page).to_have_url(re.compile(rf"[?&]org={finance}"))
     expect(_item(page, "demo-app-billing")).to_be_visible()
     expect(_item(page, "demo-app-portal")).to_have_count(0)
+
+
+def _box(locator: Locator) -> dict[str, float]:
+    box = locator.bounding_box()
+    assert box is not None, "the element is not drawn"
+    return {"x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"]}
+
+
+def test_e2e_every_panel_of_the_top_bar_stays_inside_a_narrow_window(page: Page, base_url: str) -> None:
+    """Review of U18: at 320 px (WCAG 1.4.10) the panels of the top bar opened off the screen, on the left."""
+    sign_in_as(page, base_url, "sc-olga")
+    page.set_viewport_size({"width": 320, "height": 720})
+    open_item_list(page)
+    expect(_item(page, "demo-app-billing")).to_be_visible()
+    banner = page.get_by_role("banner")
+    tools = banner.locator("[data-tool][aria-controls]")
+    names = [tools.nth(n).get_attribute("data-tool") for n in range(tools.count())]
+    assert names == ["scope", "past", "display"], names
+    for name in names:
+        button = banner.locator(f'[data-tool="{name}"]')
+        button.click()
+        expect(button).to_have_attribute("aria-expanded", "true")
+        panel = banner.locator(f"#{button.get_attribute('aria-controls')}")
+        expect(panel).to_be_visible()
+        expect(panel.locator("input, button, select").first).to_be_visible()  # the panel's own part is loaded
+        box = _box(panel)
+        assert box["x"] >= 0 and box["x"] + box["width"] <= 320, f"the panel {name} leaves the window: {box}"
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        page.keyboard.press("Escape")
+        expect(button).to_have_attribute("aria-expanded", "false")
+
+
+def test_e2e_the_icon_only_scope_button_has_the_size_of_the_other_icon_buttons(page: Page, base_url: str) -> None:
+    """Review of U18: below 1024 px the scope button was 32x22 px, smaller than the other icon buttons."""
+    sign_in_as(page, base_url, "sc-olga")
+    page.set_viewport_size({"width": 800, "height": 720})
+    open_item_list(page)
+    banner = page.get_by_role("banner")
+    scope = banner.locator('[data-tool="scope"]')
+    expect(scope).to_be_visible()
+    expect(scope).to_have_attribute("title", re.compile(r"^Organizations: All organizations"))
+    box = _box(scope)
+    assert box["width"] >= 24 and box["height"] >= 24, box
+    past = _box(banner.locator('[data-tool="past"]'))
+    navigation = _box(banner.get_by_role("button", name="Navigation"))
+    assert box["height"] == past["height"] == navigation["height"], (box, past, navigation)

@@ -78,7 +78,7 @@ export function findUrl(text: string): string | null {
     <div class="c-topbar__end" [attr.role]="nav() ? 'toolbar' : null" [attr.aria-label]="nav() ? (scope.visible() ? 'Scope, date, display and account' : 'Date, display and account') : null">
       @if (nav() && scope.visible()) {
         <div class="c-topbar__pop" (focusout)="leave($event)">
-          <button type="button" class="c-topbar__scope c-topbar__tool" data-tool="scope" [attr.tabindex]="tab('scope')" aria-controls="c-scope" [attr.aria-expanded]="panel() === 'scope'" (click)="togglePanel('scope')" (focus)="current.set('scope')">
+          <button type="button" class="c-topbar__scope c-topbar__tool" data-tool="scope" [attr.tabindex]="tab('scope')" aria-controls="c-scope" [attr.aria-expanded]="panel() === 'scope'" (click)="togglePanel('scope')" (focus)="current.set('scope')" [title]="'Organizations: ' + scope.label()">
             <app-icon [icon]="scopeIcon" /><span class="u-sr-only">Organizations: </span><span class="c-topbar__scope-text">{{ scope.label() }}</span>
             <app-icon class="c-topbar__scope-more" [icon]="chevronIcon" size="sm" />
           </button>
@@ -152,7 +152,8 @@ export function findUrl(text: string): string | null {
     .c-topbar__display, .c-topbar__scope { display: inline-flex; align-items: center; gap: var(--space-1); }
     .c-topbar__scope-text { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
     @media (max-width: 1023px) {
-      .c-topbar__scope { justify-content: center; width: var(--control-md); padding: 0; }
+      /* Icon only: the size of the other icon buttons of the top bar, and its name as a tooltip. */
+      .c-topbar__scope { justify-content: center; width: var(--control-md); height: var(--control-md); padding: 0; }
       .c-topbar__scope-more { display: none; }
       .c-topbar__scope-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     }
@@ -161,6 +162,10 @@ export function findUrl(text: string): string | null {
       .c-topbar, .c-topbar__end { gap: var(--space-1); }
     }
     .c-topbar__panel { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: var(--z-dropdown); box-sizing: border-box; width: 288px; max-width: calc(100vw - 2 * var(--space-2)); padding: var(--space-3); background: var(--bg-raised); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); white-space: normal; }
+    /* A narrow window: under its button a panel would start off the screen (WCAG 1.4.10), so it spans the window. */
+    @media (max-width: 639px) {
+      .c-topbar__panel { position: fixed; top: calc(var(--topbar-height) + var(--space-2)); left: var(--space-2); right: var(--space-2); width: auto; max-width: none; max-height: calc(100dvh - var(--topbar-height) - 2 * var(--space-2)); overflow-y: auto; }
+    }
     `,
   ],
 })

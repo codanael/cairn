@@ -8,7 +8,7 @@ import { PatchItem, PatchItems, PatchPage, PatchSummary } from './api';
 import { ApiError, ApiService } from './api.service';
 import { feedsLine, upgradeLine, vulnerabilities } from './ci-fixes';
 import { errorText } from './format';
-import { OrgScope, withinScope } from './org-scope';
+import { OrgScope, scopedFilterChoices } from './org-scope';
 import { OrganizationChoice, organizationChoices } from './party';
 import { PatchesApi } from './patches-api';
 import { DetailLayout } from './ui/detail-layout';
@@ -21,7 +21,7 @@ import { Section } from './ui/section';
 import { Crit } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
-import { OrganizationFilter } from './vulnerabilities-api';
+import { OrganizationFilter, filterKey } from './vulnerabilities-api';
 import { debounced } from './ui/later';
 
 const PAGE_SIZE = 50;
@@ -163,12 +163,9 @@ export class Patches {
   protected readonly error = signal<string | null>(null);
   protected readonly orgChoices = signal<OrganizationChoice[]>([]);
   /** A filter in the URL is always shown, even when it names an organization that is not in the list. */
-  protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
-    const choices = withinScope(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds());
-    const current = this.organization();
-    if (!current || choices.some((c) => c.id === current)) return choices;
-    return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
-  });
+  protected readonly filterChoices = computed<OrganizationChoice[]>(() =>
+    scopedFilterChoices(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds(), this.organization()),
+  );
   /** The organization filter, carried to the page of an advisory. */
   protected readonly orgParams = computed(() =>
     this.organization() ? { organization: this.organization(), sub: this.withSubs() ? null : 'no' } : {},
@@ -352,9 +349,22 @@ export class PatchDetail {
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.code.set(params.get('code') ?? '');
-      this.filter.set({ ...filterOf(this.route.snapshot.queryParamMap), ...(this.orgScope.ids().length ? { scope: this.orgScope.ids() } : {}) });
+      this.filter.set(this.filterOf(this.route.snapshot.queryParamMap));
       void this.load();
     });
+    // A new scope, or Back to another organization, changes only the query: the page reads the items again.
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const next = this.filterOf(params);
+      if (filterKey(next) !== filterKey(this.filter())) {
+        this.filter.set(next);
+        void this.load();
+      }
+    });
+  }
+
+  private filterOf(params: { get(name: string): string | null }): OrganizationFilter {
+    const scope = this.orgScope.query();
+    return { ...filterOf(params), ...(scope ? { scope } : {}) };
   }
 
   private async load(): Promise<void> {

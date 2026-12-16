@@ -51,6 +51,16 @@ export class Rights {
     return current.state === 'ready' ? current.mine.organizations : [];
   });
 
+  /**
+   * True while `GET /me/organizations` has not answered yet for a signed-in person with a role (the organization scope
+   * of the address applies meanwhile, so the first page does not load twice).
+   */
+  readonly organizationsPending = computed(() => {
+    const state = this.scope().state;
+    const roles = this.roles();
+    return state === 'loading' || (state === 'none' && roles !== null && roles.length > 0);
+  });
+
   /** The organization a new item gets when the user does not choose: their only write grant. */
   readonly defaultOrganization = computed(() => {
     const current = this.scope();

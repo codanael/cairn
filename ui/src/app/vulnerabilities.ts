@@ -8,7 +8,7 @@ import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { FeedLine } from './feed-line';
 import { FeedsApi } from './feeds-api';
-import { OrgScope, withinScope } from './org-scope';
+import { OrgScope, scopedFilterChoices } from './org-scope';
 import { profilesOf } from './profile';
 import { FILTER_KEYS, ItemsScope, Params, QUICK_FILTERS, QuickFilter, defaultScope, moreCount, moreOf, quickOn, rankedQueryOf, scopeOf } from './vuln-filters';
 import { LESS_EXACT, errorText } from './format';
@@ -30,7 +30,7 @@ import { Section } from './ui/section';
 import { Crit, Pill } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
-import { DecisionFilter, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi } from './vulnerabilities-api';
+import { DecisionFilter, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi, filterKey } from './vulnerabilities-api';
 import { debounced, whenDrawn } from './ui/later';
 
 // The CVE pages (ADR 0043): the vulnerabilities of the items the user may read, ranked by business impact, with the
@@ -159,11 +159,6 @@ function filterOf(params: { get(name: string): string | null }, scope: readonly 
     ...(organization ? { organization, subOrganizations: params.get('sub') !== 'no' } : {}),
     ...(scope.length ? { scope } : {}),
   };
-}
-
-/** The key of a filter, to know when it changed. */
-function filterKey(f: OrganizationFilter): string {
-  return `${f.organization ?? ''}|${f.subOrganizations}|${(f.scope ?? []).join(',')}`;
 }
 
 /**
@@ -394,12 +389,9 @@ export class Vulnerabilities {
   /** The feeds that name packages (not the lists of known exploited CVEs and of EPSS scores), for the filter "Feed". */
   protected readonly feedChoices = signal<Feed[]>([]);
   /** A filter in the URL is always shown, even when it names an organization that is not in the list. */
-  protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
-    const choices = withinScope(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds());
-    const current = this.more().organization;
-    if (!current || choices.some((c) => c.id === current)) return choices;
-    return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
-  });
+  protected readonly filterChoices = computed<OrganizationChoice[]>(() =>
+    scopedFilterChoices(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds(), this.more().organization),
+  );
   /** The organization filter, carried to the page of a vulnerability. */
   protected readonly orgParams = computed(() => {
     const m = this.more();
