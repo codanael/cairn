@@ -81,18 +81,31 @@ def test_e2e_the_dependencies_list_is_sorted_by_depth_and_links_to_each_item(pag
     expect(table.get_by_role("row", name=re.compile(r"^demo-db-billing\b"))).to_contain_text(
         "demo-app-billing → demo-app-billing-prod"
     )
-    servers = page.get_by_role("table", name="Server: needed by this item")
-    depth = servers.get_by_role("columnheader", name="Depth")
-    expect(depth).to_have_attribute("aria-sort", "ascending")
-    depth.get_by_role("button").click()
-    expect(depth).to_have_attribute("aria-sort", "descending")
-    expect(table.last.locator("tbody tr").first).to_contain_text("demo-dc-")  # the deepest: a datacenter, 5 steps
 
     page.get_by_role("button", name="Show the graph").click()
     graph = page.get_by_role("group", name="What demo-svc-invoicing depends on, as a graph")
     expect(graph.get_by_role("link", name="demo-app-billing", exact=True)).to_be_visible()
     table.get_by_role("link", name="demo-db-billing", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="demo-db-billing")).to_be_visible()
+
+    # Changed in the review of U13: the sort is seen inside one table with rows at different depths (each class of
+    # demo-svc-invoicing has one depth): demo-app-portal-prod needs demo-db-portal (1 step) and demo-db-billing (2).
+    page.goto(f"/ui/cis/{_ci(demo_database, 'demo-app-portal-prod')}?view=dependencies")
+    databases = page.get_by_role("table", name="Database instance: needed by this item")
+    rows = databases.locator("tbody th")
+    expect(rows).to_have_text(["demo-db-portal", "demo-db-billing"])
+    depth = databases.get_by_role("columnheader", name="Depth")
+    expect(depth).to_have_attribute("aria-sort", "ascending")
+    depth.get_by_role("button").click()
+    expect(depth).to_have_attribute("aria-sort", "descending")
+    expect(rows).to_have_text(["demo-db-billing", "demo-db-portal"])
+    name = databases.get_by_role("columnheader", name="Name")
+    name.get_by_role("button").click()
+    expect(name).to_have_attribute("aria-sort", "ascending")
+    expect(rows).to_have_text(["demo-db-billing", "demo-db-portal"])
+    name.get_by_role("button").click()
+    expect(name).to_have_attribute("aria-sort", "descending")
+    expect(rows).to_have_text(["demo-db-portal", "demo-db-billing"])
 
 
 def test_e2e_the_print_layout_shows_the_content_without_the_controls(page: Page, demo_database: str) -> None:

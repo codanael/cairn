@@ -69,8 +69,10 @@ The impact part SHALL have a button "Export the owners of the impacted
 items" when the list is not empty. It SHALL download a CSV file with one
 line for each owner of each listed item (owner, owner kind, item, class,
 criticality, depth), by owner, and a line with an empty owner for an item
-with no owner. A value a spreadsheet would run as a formula SHALL get a
-leading `'`. An item of another organization SHALL have no line.
+with no owner. As in the export of the item list, the file SHALL start
+with a UTF-8 byte order mark, and a value a spreadsheet would run as a
+formula SHALL get a leading `'` (a number such as `-1` stays as it is). An
+item of another organization SHALL have no line.
 
 #### Scenario: AC13b the owners file
 

@@ -66,11 +66,12 @@ export function hiddenText(count: number): string {
 
 /**
  * The numbers of the list in words: "2 business services, 5 items in all" (the business services are among the
- * items), and the hidden items of other organizations, which are counted but never named. No item: null.
+ * items), and the hidden items of other organizations, which are counted but never named. Only hidden items: "no item
+ * you may see, and 2 hidden items of other organizations". No item: null.
  */
 export function countsText(rows: WalkRow[], hidden: number, isService: (code: string) => boolean): string | null {
-  if (rows.length === 0 && hidden === 0) {
-    return null;
+  if (rows.length === 0) {
+    return hidden === 0 ? null : `no item you may see, and ${hiddenText(hidden)}`;
   }
   const services = rows.filter((r) => isService(r.class)).length;
   const parts = [services === 0 ? 'no business service' : count(services, 'business service', 'business services'), `${count(rows.length, 'item', 'items')} in all`];
@@ -92,16 +93,24 @@ export function ownersText(row: WalkRow): string {
   return names.length ? names.join(', ') : '—';
 }
 
-/** A cell of the CSV file: quoted when needed; a value a spreadsheet would run as a formula gets a leading `'`. */
+/**
+ * A cell of the CSV file, as the export of the server writes it (`protect` in src/cairn/cmdb/export.py): a value a
+ * spreadsheet would run as a formula (it starts with `=`, `+`, `-`, `@`, a tab or a carriage return) gets a leading
+ * `'`, but a number written that way (`-1`, `+33 1 23 45 67 89`: only digits, spaces, `.` and `,`) cannot call
+ * anything and stays as it is. Quoted when needed.
+ */
 export function csvCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  const safe = /^[=+\-@\t\r]/.test(value) && !/^[+-]?[0-9][0-9 .,]*$/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+/** The byte order mark at the start of the file, as the export of the server writes it: Excel then reads UTF-8. */
+export const CSV_BOM = '\ufeff';
+
 /**
- * The owners of the items of the list as a CSV file: one line for each owner of each item, by owner, then by depth
- * and item. An item with no owner has one line with an empty owner, so the file says who is missing. Only the rows
- * of the list: a hidden item of another organization has no line.
+ * The owners of the items of the list as a CSV file, after the byte order mark (`CSV_BOM`): one line for each owner
+ * of each item, by owner, then by depth and item. An item with no owner has one line with an empty owner, so the file
+ * says who is missing. Only the rows of the list: a hidden item of another organization has no line.
  */
 export function ownersCsv(rows: WalkRow[], label: (code: string) => string): string {
   const lines: { owner: string; kind: string; row: WalkRow }[] = [];
@@ -124,7 +133,7 @@ export function ownersCsv(rows: WalkRow[], label: (code: string) => string): str
   );
   const head = ['Owner', 'Owner kind', 'Item', 'Class', 'Criticality', 'Depth'];
   const body = lines.map((l) => [l.owner, l.kind, l.row.name, label(l.row.class), criticalityText(l.row.criticality), String(l.row.depth)]);
-  return [head, ...body].map((cells) => cells.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  return CSV_BOM + [head, ...body].map((cells) => cells.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
 /** A file name from the name of the item: `owners-impact-pay-db.csv`. */

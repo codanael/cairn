@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { ClassLifecycleTransitions, DeletedCiPage, LifecycleState, LifecycleTransition, LifecycleTransitions, Metamodel, RestoreResult, Version } from './api';
 import { ApiError, Change, DeletedQuery } from './api.service';
-import { restoreErrorText } from './ci-detail';
+import { restoreErrorText } from './ci-restore'; // changed in the review of U13: moved with the restore dialog to its own chunk
 import { CiDetail } from './ci-detail';
 import { CiForm } from './ci-form';
 import { CiList } from './ci-list';

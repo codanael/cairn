@@ -377,28 +377,40 @@ select coalesce(
 
 DELETE_REL = "update cmdb.ci_rel set deleted_at = now() where id = %(id)s and deleted_at is null returning id"
 
-# The owners of an impacted or needed CI `c` (UX plan U13: "Export the owners of the impacted items"): the people and
-# teams with the role `owner`, by name. Read through party.ci_contact_info, the published view of the party module, as
-# the caller: the policies of party apply, so an owner the caller may not read is left out. Only CIs the caller may
-# read get this list (`shown`); a hidden CI is only counted.
-_OWNERS = """(select coalesce(jsonb_agg(jsonb_build_object('id', o.party_id, 'kind', o.party_kind, 'name', o.party_name)
-                                 order by lower(o.party_name), o.party_id), '[]'::jsonb)
-           from party.ci_contact_info o where o.ci_id = c.id and o.role = 'owner')"""
+# The owners of the impacted or needed CIs the caller may read (`shown`; a hidden CI is only counted), for UX plan U13
+# ("Export the owners of the impacted items"): the people and teams with the role `owner`, by name. Read through
+# party.ci_contact_info, the published view of the party module, as the caller: the policies of party apply, so an
+# owner the caller may not read is left out. Computed once for all the shown CIs, as one object by CI id
+# (`owners.by_ci`), not with a subquery or a join per CI: those make the plan of the statement dearer, and
+# PostgreSQL then spends more time to compile it (JIT) than to run it (test_cmdb::test_ac4_impact_on_10000_cis...).
+_OWNERS = """owners as (
+    select coalesce(jsonb_object_agg(g.ci_id, g.owners), '{}'::jsonb) as by_ci
+    from (select o.ci_id, jsonb_agg(jsonb_build_object('id', o.party_id, 'kind', o.party_kind, 'name', o.party_name)
+                                    order by lower(o.party_name), o.party_id) as owners
+          from party.ci_contact_info o
+          where o.role = 'owner' and o.ci_id in (select s.ci_id from shown s)
+          group by o.ci_id) g)"""
+_OWNERS_OF = "coalesce((select w.by_ci from owners w) -> i.ci_id::text, '[]'::jsonb)"
 
 # The whole impact computation is cmdb.impacted_by_set(): one recursive statement. Here it is only joined to names.
 # `id` is the failing CI, or a list of CIs failing at the same time (the first one is reported as `ci_id`).
 # `outcome` and `reason` come from cmdb.ha_eval() and only exist for applications, application and database
 # instances and business services; one of those without a stored HA explanation is `unknown`, never safe.
+# They are read from one object by CI id (`ha.by_ci`, one row by CI: the CIs fail together), as the owners, not with a
+# join: a join on the result of a function makes the planner expect many rows, and so a plan dear enough to be
+# compiled (JIT), which then takes more time than the statement itself.
 # Read isolation (migration 0016, ADR 0017): the walk runs on the full graph (`*_full`, as the owner), and this
 # statement, as the caller, keeps what the caller may see: impacted CIs of other organizations are only counted
 # (`hidden`), and their ids in a path are null. Null (404) when a failing CI does not exist or is hidden.
 IMPACT = f"""
 with failing as (select array[]::uuid[] || %(id)s as ids),
 walk as materialized (select i.* from cmdb.impacted_by_set_full((select ids from failing), %(max_depth)s) i),
-ha as materialized (select h.ci_id, h.outcome, h.reason from cmdb.ha_eval_full((select ids from failing)) h),
+ha as (select coalesce(jsonb_object_agg(h.ci_id, jsonb_build_array(h.outcome, h.reason)), '{{}}'::jsonb) as by_ci
+       from cmdb.ha_eval_full((select ids from failing)) h),
 shown as (
-    select i.ci_id, i.depth, i.severity, i.path, i.via, c.name, k.code, c.criticality, {_OWNERS} as owners
-    from walk i join cmdb.ci c on c.id = i.ci_id join cmdb.ci_class k on k.id = c.class_id)
+    select i.ci_id, i.depth, i.severity, i.path, i.via, c.name, k.code, c.criticality
+    from walk i join cmdb.ci c on c.id = i.ci_id join cmdb.ci_class k on k.id = c.class_id),
+{_OWNERS}
 select case when (select count(*) from cmdb.ci, failing where id = any(failing.ids) and deleted_at is null)
                  = (select cardinality(failing.ids) from failing) then
     (select jsonb_build_object(
@@ -406,20 +418,20 @@ select case when (select count(*) from cmdb.ci, failing where id = any(failing.i
         'hidden', (select count(*) from walk) - (select count(*) from shown),
         'impacted', coalesce(jsonb_agg(jsonb_build_object(
             'id', i.ci_id, 'name', i.name, 'class', i.code, 'depth', i.depth, 'severity', i.severity,
-            'criticality', i.criticality, 'owners', i.owners,
+            'criticality', i.criticality, 'owners', {_OWNERS_OF},
             'path', (select jsonb_agg(case when exists (select 1 from cmdb.ci v where v.id = u.id) then to_jsonb(u.id)
                                            else 'null'::jsonb end order by u.n)
                      from unnest(i.path) with ordinality as u(id, n)),
             'via', i.via,
             'outcome', case when i.code in ('application', 'application_instance', 'database_instance',
                                             'business_service')
-                            then coalesce(h.outcome, 'unknown') end,
+                            then coalesce((select h.by_ci from ha h) -> i.ci_id::text ->> 0, 'unknown') end,
             'reason', case when i.code in ('application', 'application_instance', 'database_instance',
                                            'business_service')
-                           then coalesce(h.reason, 'no stored HA data explains this impact') end)
+                           then coalesce((select h.by_ci from ha h) -> i.ci_id::text ->> 1,
+                                         'no stored HA data explains this impact') end)
             order by i.depth, i.name, i.ci_id), '[]'::jsonb))
-     from shown i
-     left join ha h on h.ci_id = i.ci_id)
+     from shown i)
 end
 """  # noqa: S608 (constant fragments only, no values)
 
@@ -433,15 +445,16 @@ with walk as materialized (
     select i.ci_id, i.depth, i.path, i.via
     from cmdb.depends_on_set_full(array[%(id)s::uuid], %(max_depth)s) i),
 shown as (
-    select i.ci_id, i.depth, i.path, i.via, c.name, k.code, c.criticality, {_OWNERS} as owners
-    from walk i join cmdb.ci c on c.id = i.ci_id join cmdb.ci_class k on k.id = c.class_id)
+    select i.ci_id, i.depth, i.path, i.via, c.name, k.code, c.criticality
+    from walk i join cmdb.ci c on c.id = i.ci_id join cmdb.ci_class k on k.id = c.class_id),
+{_OWNERS}
 select case when exists (select 1 from cmdb.ci where id = %(id)s and deleted_at is null) then
     (select jsonb_build_object(
         'ci_id', %(id)s::uuid, 'max_depth', %(max_depth)s::int,
         'hidden', (select count(*) from walk) - (select count(*) from shown),
         'dependencies', coalesce(jsonb_agg(jsonb_build_object(
             'id', i.ci_id, 'name', i.name, 'class', i.code, 'depth', i.depth,
-            'criticality', i.criticality, 'owners', i.owners,
+            'criticality', i.criticality, 'owners', {_OWNERS_OF},
             'path', (select jsonb_agg(case when exists (select 1 from cmdb.ci v where v.id = u.id) then to_jsonb(u.id)
                                            else 'null'::jsonb end order by u.n)
                      from unnest(i.path) with ordinality as u(id, n)),

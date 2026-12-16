@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { ApiError } from './api.service';
 import { CiImpact } from './ci-impact';
 import { CiImpactLine } from './ci-impact-line';
-import { WalkRow, countsText, csvCell, groupRows, impactSentence, ownersCsv, ownersFileName, ownersText } from './impact-groups';
+import { CSV_BOM, WalkRow, countsText, csvCell, groupRows, impactSentence, ownersCsv, ownersFileName, ownersText } from './impact-groups';
 import { FakeApi, providers, settled } from './testing';
 
 const row = (id: string, cls: string, depth: number, extra: Partial<WalkRow> = {}): WalkRow => ({
@@ -40,7 +40,9 @@ describe('impact by class (UX plan U13)', () => {
     expect(countsText([], 0, services)).toBeNull();
     expect(impactSentence(rows, 0, services)).toBe('If this item stops: 2 business services, 5 items in all.');
     expect(impactSentence([], 0, services)).toBe('If this item stops: no other item is impacted.');
-    expect(impactSentence([], 3, services)).toBe('If this item stops: no business service, 0 items in all, and 3 hidden items of other organizations.');
+    // Changed in the review of U13: only hidden items read "no item you may see", not "no business service, 0 items".
+    expect(impactSentence([], 3, services)).toBe('If this item stops: no item you may see, and 3 hidden items of other organizations.');
+    expect(countsText([], 1, services)).toBe('no item you may see, and 1 hidden item of another organization');
   });
 
   it('writes the owners as a CSV file, one line for each owner of each item, by owner', () => {
@@ -50,7 +52,9 @@ describe('impact by class (UX plan U13)', () => {
       row('3', 'application', 1, { name: 'app', owners: [{ id: 'p1', kind: 'person', name: 'Zoe' }] }),
     ];
     const csv = ownersCsv(rows, (c) => (c === 'server' ? 'Server' : 'Application'));
-    expect(csv.split('\r\n')).toEqual([
+    // Changed in the review of U13: the file starts with the byte order mark, as the export of the server.
+    expect(csv.startsWith(CSV_BOM)).toBe(true);
+    expect(csv.slice(CSV_BOM.length).split('\r\n')).toEqual([
       'Owner,Owner kind,Item,Class,Criticality,Depth',
       '"Ops, North",Team,srv,Server,High,2',
       'Zoe,Person,app,Application,Not set,1',
@@ -59,7 +63,12 @@ describe('impact by class (UX plan U13)', () => {
       '',
     ]);
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');
-    expect(csvCell('-1')).toBe("'-1");
+    // Changed in the review of U13: as the export of the server (export.protect), a number stays as it is.
+    expect(csvCell('-1')).toBe('-1');
+    expect(csvCell('+33 1 23 45 67 89')).toBe('+33 1 23 45 67 89');
+    expect(csvCell('-1+cmd')).toBe("'-1+cmd");
+    expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+    expect(csvCell('\t1')).toBe("'\t1");
     expect(ownersText(rows[0])).toBe('Zoe, Ops, North');
     expect(ownersText(rows[1])).toBe('—');
     expect(ownersFileName('Pay DB/01', 'impact')).toBe('owners-impact-pay-db-01.csv');
@@ -105,7 +114,9 @@ describe('the impact section (UX plan U13)', () => {
     });
     (el.querySelector('#impact-owners') as HTMLButtonElement).click();
     expect(names).toEqual(['owners-impact-pay-db.csv']);
-    const text = await (url.mock.calls[0][0] as Blob).text();
+    const blob = url.mock.calls[0][0] as Blob;
+    expect(Array.from(new Uint8Array(await blob.arrayBuffer()).slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]); // the byte order mark
+    const text = await blob.text();
     expect(text).toContain('Marie Laurent,Person,payments,Business service,Critical,3');
     expect(text).toContain(',,srv-1,Server,Not set,1');
     click.mockRestore();
@@ -132,6 +143,27 @@ describe('the impact section (UX plan U13)', () => {
     (el.querySelector('#impact-graph') as HTMLButtonElement).click();
     await settled(fixture);
     expect(el.querySelector('app-ci-graph')).toBeNull();
+  });
+
+  it('starts another item without the graph', async () => {
+    const api = new FakeApi();
+    const { el, fixture } = await section(api);
+    (el.querySelector('#impact-graph') as HTMLButtonElement).click();
+    await settled(fixture);
+    expect(el.querySelector('app-ci-graph')).toBeTruthy();
+    fixture.componentRef.setInput('ciId', 'other');
+    await settled(fixture);
+    await settled(fixture);
+    expect(el.querySelector('app-ci-graph')).toBeNull();
+    expect(el.querySelector('#impact-graph')?.textContent?.trim()).toBe('Show the graph');
+  });
+
+  it('says when only hidden items of other organizations are impacted', async () => {
+    const api = new FakeApi();
+    api.impactAnswer = { ci_id: 'root', max_depth: 10, hidden: 2, impacted: [] };
+    const { el } = await section(api);
+    expect(el.querySelector('#impact-counts')?.textContent?.trim()).toBe('If this item stops: no item you may see, and 2 hidden items of other organizations.');
+    expect(el.querySelector('#impact-owners')).toBeNull();
   });
 });
 

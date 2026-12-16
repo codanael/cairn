@@ -80,15 +80,15 @@ def _plural(n: int, one: str, many: str) -> str:
 
 def _counts(rows: list[dict[str, object]], hidden: int) -> str:
     """The numbers of the old section (its rows and its hidden count), in the words of the new one."""
+    other = "1 hidden item of another organization" if hidden == 1 else f"{hidden} hidden items of other organizations"
+    if not rows and hidden:  # changed in the review of U13: only hidden items
+        return f"no item you may see, and {other}"
     services = sum(1 for r in rows if r["class"] == "business_service")
     text = (
         f"{_plural(services, 'business service', 'business services') if services else 'no business service'}, "
         f"{_plural(len(rows), 'item', 'items')} in all"
     )
     if hidden:
-        other = (
-            "1 hidden item of another organization" if hidden == 1 else f"{hidden} hidden items of other organizations"
-        )
         text += f", and {other}"
     return text
 
@@ -118,7 +118,10 @@ def _owners_file(page: Page, tmp_path: Path, button: str) -> list[list[str]]:
     assert download.suggested_filename.endswith(".csv"), download.suggested_filename
     saved = tmp_path / download.suggested_filename
     download.save_as(saved)
-    return list(csv.reader(io.StringIO(saved.read_text(encoding="utf-8"), newline="")))
+    raw = saved.read_bytes()
+    # Changed in the review of U13: the file starts with the byte order mark, as the export of the server.
+    assert raw.startswith(b"\xef\xbb\xbf"), raw[:10]
+    return list(csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline="")))
 
 
 def test_e2e_the_overview_says_the_impact_in_numbers_and_links_to_the_list(

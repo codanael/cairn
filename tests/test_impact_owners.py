@@ -9,6 +9,7 @@ no name and no owner, and an owner the caller may not read is left out.
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
 import time
+import uuid
 from collections.abc import Iterator
 
 import pytest
@@ -22,6 +23,7 @@ if not in_project_image():
 import psycopg
 
 from cairn import migrate
+from cairn.cmdb import store
 from cairn.config import Settings
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, claims, mint, oidc, run
 from test_tenancy_rls import Estate, assert_no_leak, build
@@ -140,3 +142,23 @@ def test_an_administrator_and_open_mode_see_every_owner(database: str, key: Test
         assert owner_names(impacted["alpha-app"]) == ["Alma Alpha", "Alpha Team"]
 
     run(Settings(database_url=database), open_mode)
+
+
+def test_the_impact_and_the_dependencies_are_cheap_enough_never_to_be_compiled(database: str) -> None:
+    """Review of U13: a subquery or a join per item for the owners made the plan of the impact dear enough for
+    PostgreSQL to compile it (JIT), which took more time than the statement (the 200 ms of test_cmdb's 10,000 items
+    were missed), and made the dependencies 5 times slower. The estimated cost of both statements, which hardly
+    depends on the data (the walks are functions of 1000 estimated rows), stays under `jit_above_cost`."""
+    e = _estate(database)
+    with psycopg.connect(database, autocommit=True) as conn:
+        row = conn.execute(b"select current_setting('jit_above_cost')::float").fetchone()
+        assert row is not None
+        limit = float(row[0])
+        for label, statement, args in (
+            ("impact", store.IMPACT, {"id": uuid.UUID(e.it_esx), "max_depth": 10}),
+            ("dependencies", store.DEPENDENCIES, {"id": uuid.UUID(e.alpha_app), "max_depth": 10}),
+        ):
+            plan = conn.execute(b"explain (format json) " + statement.encode(), args).fetchone()
+            assert plan is not None
+            cost = float(plan[0][0]["Plan"]["Total Cost"])
+            assert cost < limit, (label, cost, limit)

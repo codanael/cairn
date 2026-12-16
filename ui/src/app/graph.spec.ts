@@ -193,6 +193,8 @@ describe('impact and dependencies on the item page', () => {
       impacted: [
         { id: '2', name: 'vm-b', class: 'virtual_machine', depth: 1, severity: 'down', path: ['1', '2'], via: ['runs_on'] },
         { id: '3', name: 'app-a', class: 'application', depth: 2, severity: 'degraded', path: ['1', null, '3'], via: ['runs_on', 'contains'] },
+        // Changed in the review of U13: a second row of the class of vm-b, deeper and first by name, to see the sort.
+        { id: '4', name: 'vm-a', class: 'virtual_machine', depth: 2, severity: 'down', path: ['1', '2', '4'], via: ['runs_on', 'runs_on'] },
       ],
     };
     api.graphs.set(
@@ -203,16 +205,23 @@ describe('impact and dependencies on the item page', () => {
     // Changed for UX plan U13: the question words, and the graph behind "Show the graph".
     expect(el.querySelector('nav.views a[aria-current]')?.textContent?.trim()).toBe('What breaks if this stops?');
     expect(el.textContent).toContain('2 hidden items of other organizations');
-    const names = () => Array.from(el.querySelectorAll('table.walk tbody th')).map((t) => t.textContent?.trim());
-    expect(names()).toEqual(['vm-b', 'app-a']);
+    // Changed for UX plan U13 and its review: one table by class, so the order shows inside the table of the
+    // virtual machines (vm-b at depth 1, vm-a at depth 2), first by depth.
+    const tables = () => Array.from(el.querySelectorAll('table.walk'));
+    const names = (table: Element) => Array.from(table.querySelectorAll('tbody th')).map((t) => t.textContent?.trim());
+    expect(tables().map(names)).toEqual([['vm-b', 'vm-a'], ['app-a']]);
     expect(el.querySelector('table.walk tbody tr')?.textContent).toContain('Down');
-    expect(el.querySelectorAll('table.walk tbody tr')[1].textContent).toContain('item of another organization');
-    const sortName = Array.from(el.querySelectorAll('button.sort')).find((b) => b.textContent === 'Name') as HTMLButtonElement;
-    sortName.click();
+    expect(tables()[1].querySelector('tbody tr')?.textContent).toContain('item of another organization');
+    const sortName = () => tables()[0].querySelector('button.sort') as HTMLButtonElement;
+    expect(sortName().textContent).toBe('Name');
+    sortName().click();
     await settled(harness.fixture);
-    // Changed for UX plan U13: one table by class, so the order shows inside each table.
-    expect(names()).toEqual(['vm-b', 'app-a']);
-    expect(sortName.closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+    expect(names(tables()[0])).toEqual(['vm-a', 'vm-b']);
+    expect(sortName().closest('th')?.getAttribute('aria-sort')).toBe('ascending');
+    sortName().click();
+    await settled(harness.fixture);
+    expect(names(tables()[0])).toEqual(['vm-b', 'vm-a']);
+    expect(sortName().closest('th')?.getAttribute('aria-sort')).toBe('descending');
     expect(api.graphCalls).toEqual([]);
     (el.querySelector('#impact-graph') as HTMLButtonElement).click();
     await settled(harness.fixture);
