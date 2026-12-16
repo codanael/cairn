@@ -56,15 +56,23 @@ Do not change its words here. To change a rule for Cairn, add it to
   a toolbar with "Past date" (a calendar icon), "Display", the person's
   name and roles, and "Sign out". The toolbar is one stop of the Tab key
   (it reaches "Sign out" first); Left, Right, Home and End move between its
-  buttons. "Find an item" suggests items by name (`ui/combobox.ts`, a
-  combobox with a listbox, loaded on the first click or key in the field;
-  a polite live region, without `role="status"`, says how many it found);
-  Enter without a chosen suggestion opens the item list searched
+  buttons. "Find an item" suggests, in groups (UX plan step U8,
+  `ui/combobox.ts`, a combobox with a grouped listbox named "Suggestions",
+  loaded on the first click or key in the field): Items (by name),
+  Vulnerabilities (a CVE id, or its start), People and teams, Pages and
+  Actions (`ui/src/app/find-pages.ts`). Pages and actions follow the
+  rights of the person (the check of the route): every page they may
+  open, those of their profile first, so a rare page stays one step
+  away. A polite live region, without `role="status"`, says the count of
+  each kind found. Enter opens the chosen suggestion; with none chosen,
+  the one suggestion whose name is the words typed; a CVE id always
+  opens the CVE page; other words open the item list searched
   everywhere. "Past date" opens Search at the end of the chosen day.
   "Display" holds the theme, the row height of tables and the "/" key.
-  The "/" key puts the focus on "Find an item" only when the person turns
-  it on in "Display" (off by default, WCAG 2.1.4): a key of one character
-  must not move the focus by surprise.
+  Ctrl+K (Cmd+K) puts the focus on "Find an item" from anywhere (a key
+  with a modifier, so WCAG 2.1.4 allows it). The "/" key does the same
+  only when the person turns it on in "Display" (off by default, WCAG
+  2.1.4): a key of one character must not move the focus by surprise.
 - Views by role ([ADR 0064](adr/0064-views-by-role.md)): the UI takes a
   profile from the roles of the person (`ui/src/app/profile.ts`). A profile
   only sets defaults, such as the links of the navigation. It gives no
