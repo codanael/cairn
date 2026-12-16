@@ -10,8 +10,6 @@ import { ItemsFilters } from './items-filters';
 import { ItemsPeek } from './items-peek';
 import { ListRow, MORE_PARAM } from './items-view';
 import { LIST_COLUMNS, MoreQuery, baseOf, listOf, listQuery, moreOf } from './items-view-run';
-import { MyDashboards } from './my-dashboards';
-import { MySearches } from './my-searches';
 import { OrgScope } from './org-scope';
 import { ApiService } from './api.service';
 import { modelText } from './format';
@@ -21,8 +19,7 @@ import { SearchExport } from './search-export';
 import { toAddress } from './search-query';
 
 /**
- * The parts of the item list loaded after it: "My searches", "My dashboards", the line of the product model filter,
- * and the folded tools (UX plan idea 4, step U10): "More filters" (the condition builder of the search
+ * The parts of the item list loaded after it: the line of the product model filter, and the folded tools (UX plan idea 4, step U10): "More filters" (the condition builder of the search
  * page), "Columns", "As of a date" and "Export", the same parts as on the search page. Each puts its choice in the
  * address (`?query=`, a query of the engine with the conditions, the columns and the date); the list then runs on
  * the filter engine. It also holds the bulk bar of the ticked items (`ticked`) and the Drawer of "Peek" (`peek`). The
@@ -30,15 +27,13 @@ import { toAddress } from './search-query';
  */
 @Component({
   selector: 'app-items-tools',
-  imports: [AsOfBanner, ItemsBulk, ItemsFilters, ItemsPeek, MyDashboards, MySearches, SearchColumns, SearchExport],
+  imports: [AsOfBanner, ItemsBulk, ItemsFilters, ItemsPeek, SearchColumns, SearchExport],
   styles: `
     .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
     .as-of { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; font-weight: 600; color: var(--text-muted); }
     .as-of input { font-weight: 400; }
   `,
   template: `
-    <app-my-searches />
-    <app-my-dashboards />
     @if (filters().productModel) {
       <p class="actions" id="model-filter">
         <span>Only the items with the product model or operating system {{ modelLabel() }}.</span>

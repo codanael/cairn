@@ -8,8 +8,8 @@ import type { AddDashboardFavouriteData, AddDashboardFavouriteErrors, AddDashboa
 /**
  * Add Dashboard Favourite
  *
- * Star a dashboard (yours or one shared with you): it shows first in the list, and under "My dashboards" on the
- * list of items.
+ * Star a dashboard (yours or one shared with you): it shows first in the list, and under "Starred dashboards" on
+ * Home.
  */
 export const addDashboardFavourite = <ThrowOnError extends boolean = false>(options: Options<AddDashboardFavouriteData, ThrowOnError>): RequestResult<AddDashboardFavouriteResponses, AddDashboardFavouriteErrors, ThrowOnError> => (options.client ?? client).put<AddDashboardFavouriteResponses, AddDashboardFavouriteErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
