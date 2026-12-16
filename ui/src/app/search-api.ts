@@ -5,7 +5,9 @@ import { exportCis } from './api/sdk/exportCis.gen';
 import { filterFields } from './api/sdk/filterFields.gen';
 import { getMetamodel } from './api/sdk/getMetamodel.gen';
 import { searchCis } from './api/sdk/searchCis.gen';
-import { unwrap } from './api.service';
+import { ApiError, unwrap } from './api.service';
+import { errorText } from './format';
+import { placeError } from './search-query';
 import { after } from './ui/later';
 
 /** The options of an export: format, separator and headers (see `POST /exports/cis`). */
@@ -70,4 +72,17 @@ export function saveFile(blob: Blob, name: string): void {
   link.click();
   link.remove();
   after(60_000, () => URL.revokeObjectURL(url));
+}
+
+/** The words of a refused call: the message of the engine (a 422 or a 503 names what to change), or a plain error. */
+export function refusal(e: unknown, what: string): string {
+  if (e instanceof ApiError && (e.status === 422 || e.status === 503)) {
+    if (e.message) {
+      return placeError(e.message, new Map()).message;
+    }
+    const body = e.body as { detail?: { msg?: string }[] } | null;
+    const first = Array.isArray(body?.detail) ? body.detail[0]?.msg : undefined;
+    return first ? `The search is not valid: ${first.replace(/^Value error, /, '')}.` : 'The search is not valid.';
+  }
+  return errorText(e instanceof ApiError ? e.status : null, what);
 }

@@ -155,6 +155,20 @@ Do not change its words here. To change a rule for Cairn, add it to
   (`items-view.ts`); an address with a key of the list opens as before.
   A rare choice of the filters is folded in a `<details>` whose summary
   shows "(1)" when it holds a choice, and it is open then.
+- On the item list (UX plan step U10), a person who may change or delete
+  items gets a tick box before each name (and one in the "Name" header
+  for the page). Once one is ticked, a bulk bar (`items-bulk.ts`) says
+  how many and opens the 3-step pages "Change items" and "Delete items"
+  with them (`openBulk` of `bulk-target.ts`, as the search page does).
+  A reader sees no tick box. A quiet "Peek" after the name (shown on
+  hover and focus) opens the summary of the item in a Drawer
+  (`items-peek.ts`); the list stays. The tools of the search page are
+  folded on the list toolbar: "More filters" (the condition builder),
+  "Columns", "As of" and "Export". They are the same parts on both pages
+  (`search-columns.ts`, `search-export.ts`, `as-of-banner.ts`): reuse
+  them, do not copy their markup. Their choices are in the address
+  (`?query=`, the format of `/search?query=`); the list then runs on the
+  filter engine.
 - The item page shows all its sections, with a section navigation that
   links to them. No tabs that hide sections.
 - A chart is plain SVG in `div[appChart]` (`ui/chart.ts`): bars and lines
@@ -233,6 +247,11 @@ Do not change its words here. To change a rule for Cairn, add it to
     or some users need (racks, subnets, groups, "Link to another item")
     are `@defer (on immediate)` blocks, so each is its own chunk. Such a
     panel shows a moment after the rest of the page.
+  - On the item list, the parts around the table (its views, "More",
+    the folded tools, the bulk bar, "Peek") are `@defer` blocks too; the
+    tools, the bulk bar and "Peek" share one block (`items-tools.ts`).
+    An edit dialog that opens on a click (the attributes of a
+    relationship) is a `@defer` block inside its `@if`.
 
 ---
 

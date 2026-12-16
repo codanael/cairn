@@ -80,6 +80,7 @@ describe('CI list', () => {
     api.page = { items: [item('1', 'a', 'server')], total: 1, limit: 50, offset: 0 };
     const el = (await open(api)).routeNativeElement as HTMLElement;
     // Changed for UX plan step U9: the buttons of the menus "View" and "More" open a list of links; they send nothing.
-    expect(el.querySelectorAll('form, button:not(.c-menu__trigger), input[type=submit]').length).toBe(0);
+    // Changed for UX plan step U10: "Peek" and the buttons that open "More filters", "Columns" and "Export" send nothing.
+    expect(el.querySelectorAll('form, button:not(.c-menu__trigger, .c-peek, [aria-expanded]), input[type=submit]').length).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import { Router } from '@angular/router';
 import { SearchQuery } from './api';
 import { BULK_STATE, BulkTarget } from './bulk-api';
 
@@ -25,4 +26,12 @@ export function chosenOf(state: unknown): BulkTarget | null {
     return { query: value.query as SearchQuery };
   }
   return null;
+}
+
+/**
+ * Open the page "Change items" (`update`) or "Delete items" (`delete`) with these items: the ticked ones, or every
+ * result of a query. The search page and the bulk bar of the item list use it.
+ */
+export function openBulk(router: Router, page: 'delete' | 'update', target: BulkTarget): Promise<boolean> {
+  return router.navigate([`/bulk/${page}`], { state: { [BULK_STATE]: target } });
 }

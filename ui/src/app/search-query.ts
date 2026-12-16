@@ -515,6 +515,47 @@ const OPS: Record<string, string> = {
 
 const DATE_OPS: Record<string, string> = { lt: 'is before', le: 'is on or before', gt: 'is after', ge: 'is on or after', eq: 'is on' };
 
+/** The errors of the engine on a form, placed: on a condition, on a top key of the query, or on the whole form. */
+export interface PlacedErrors {
+  nodes: Map<number, string>;
+  top: Record<string, string>;
+  /** The last error that is about the whole form, or null. */
+  form: string | null;
+}
+
+/**
+ * Place the errors of a check of the engine (`POST /search/check`) on the form `root` was built from (`places` from
+ * `toQuery`). An error on a group, or on the conditions of a linked item as a whole, is about the whole form.
+ */
+export function placeErrors(errors: readonly string[], places: Places, root: GroupNode): PlacedErrors {
+  const out: PlacedErrors = { nodes: new Map(), top: {}, form: null };
+  const groups = groupKeys(root);
+  for (const e of errors) {
+    const placed = placeError(e, places);
+    if (placed.key !== null && !groups.has(placed.key)) {
+      out.nodes.set(placed.key, placed.message);
+    } else if (placed.top) {
+      out.top[placed.top] = placed.message;
+    } else {
+      out.form = placed.message;
+    }
+  }
+  return out;
+}
+
+/** The keys of the groups of a form, the conditions of linked items included. */
+function groupKeys(group: GroupNode, out = new Set<number>()): Set<number> {
+  out.add(group.key);
+  for (const node of group.items) {
+    if (node.kind === 'group') {
+      groupKeys(node, out);
+    } else if (node.kind === 'link') {
+      groupKeys(node.inner, out);
+    }
+  }
+  return out;
+}
+
 /** The words of an operator for a kind of field, as the operator picker shows them. */
 export function opLabel(op: string, kind: string): string {
   if (kind === 'date' || kind === 'timestamp') {

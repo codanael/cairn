@@ -1,18 +1,20 @@
-import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FilterField, SearchPage, SearchQuery } from './api';
-import { ApiError } from './api.service';
-import { atDate, atOfInput, localInput } from './at-time';
+import { atOfInput, localInput } from './at-time';
 import { ConditionBuilder } from './condition-builder';
 import { FilterData, clearUnknown } from './filter-data';
-import { eolStatusText, errorText, modelText, words } from './format';
+
 import { SaveSearch } from './save-search';
-import { ExportOptions, SearchApi, saveFile } from './search-api';
-import { BULK_MAX, BULK_STATE } from './bulk-api';
+import { SearchApi, refusal } from './search-api';
+import { AsOfBanner } from './as-of-banner';
+import { cellText, columnLabel } from './search-cells';
+import { SearchColumns } from './search-columns';
+import { SearchExport } from './search-export';
+import { BULK_MAX } from './bulk-api';
+import { openBulk } from './bulk-target';
 import { Rights } from './rights';
-import { Banner } from './ui/banner';
 import { FieldError } from './ui/field';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
@@ -27,7 +29,6 @@ import { TableToolbar } from './ui/table-toolbar';
 import {
   DEFAULT_COLUMNS,
   DEFAULT_SORT,
-  GroupNode,
   MAX_ADDRESS_LENGTH,
   Places,
   QUERY_PARAM,
@@ -38,7 +39,7 @@ import {
   linkOptions,
   missing,
   nextSort,
-  placeError,
+  placeErrors,
   sentence,
   toAddress,
   toQuery,
@@ -51,7 +52,7 @@ const MAX_OFFSET = 10_000;
 
 @Component({
   selector: 'app-search',
-  imports: [DatePipe, RouterLink, Banner, ConditionBuilder, FieldError, Icon, Loading, Message, PageHeader, Pagination, SaveSearch, Table, TableScroll, TableToolbar],
+  imports: [RouterLink, AsOfBanner, ConditionBuilder, SearchColumns, SearchExport, FieldError, Icon, Loading, Message, PageHeader, Pagination, SaveSearch, Table, TableScroll, TableToolbar],
   providers: [FilterData],
   host: { class: 'c-page--list' },
   styles: `
@@ -66,11 +67,7 @@ const MAX_OFFSET = 10_000;
     .line label.check input { min-width: 0; }
     .sentence { margin: var(--space-3) 0; padding: var(--space-2) var(--space-3); border-left: var(--stroke-2) solid var(--border-control); background: var(--bg-sunken); }
     .s-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-    .s-tools > .columns, .s-tools > .export, .s-tools > app-save-search { display: contents; }
-    #s-columns, #s-export, .columns > .field-error { flex: 1 0 100%; order: 1; min-width: 0; }
-    #s-columns, #s-export { box-sizing: border-box; margin: 0; padding: var(--space-3) var(--space-4); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-md); }
-    .columns ol { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-6); }
-    .columns li { display: flex; gap: var(--space-2); align-items: center; margin: var(--space-1) 0; }
+    .s-tools > app-save-search { display: contents; }
     .bulk { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin: var(--space-2) 0; }
     .bulk label.check { display: inline-flex; gap: var(--space-2); align-items: center; }
     .bulk label.check input, input.tick { min-width: 0; }
@@ -85,11 +82,7 @@ const MAX_OFFSET = 10_000;
   template: `
     <header appPageHeader heading="Search"></header>
     @if (applied().at; as at) {
-      <!-- The state of the whole page: the results are the items as they were then (docs/design-system/components/Banner). -->
-      <div appBanner kind="past" id="s-as-of">
-        <strong>The CMDB as it was on {{ asOf(at) | date: 'd MMMM y' }} at {{ asOf(at) | date: 'HH:mm:ss' }} ({{ asOf(at) | date: 'ZZZZ' }}).</strong>
-        <button bannerAction type="button" (click)="backToToday()">Back to today</button>
-      </div>
+      <app-as-of-banner bannerId="s-as-of" [at]="at" (today)="backToToday()" />
     }
     <form role="search" aria-label="Search configuration items" (submit)="$event.preventDefault(); submit()">
       <div class="filters">
@@ -148,79 +141,8 @@ const MAX_OFFSET = 10_000;
       <h2 id="s-results">Results</h2>
       <!-- The tools of the results on one line; a panel opens under the line, across the page. -->
       <div class="s-tools">
-      <div class="columns">
-        <button type="button" (click)="showColumns.set(!showColumns())" [attr.aria-expanded]="showColumns()" aria-controls="s-columns">Choose columns</button>
-        @if (showColumns()) {
-          <div id="s-columns">
-            <ol aria-label="Columns">
-              @for (c of shownColumns(); track c; let i = $index, last = $last) {
-                <li>
-                  <span>{{ columnLabel(c) }}</span>
-                  <button type="button" class="link" [disabled]="i === 0" (click)="moveColumn(i, -1)" [attr.aria-label]="'Move ' + columnLabel(c) + ' up'">Move up</button>
-                  <button type="button" class="link" [disabled]="last" (click)="moveColumn(i, 1)" [attr.aria-label]="'Move ' + columnLabel(c) + ' down'">Move down</button>
-                  <button type="button" class="link" [disabled]="shownColumns().length === 1" (click)="removeColumn(i)" [attr.aria-label]="'Remove the column ' + columnLabel(c)">Remove</button>
-                </li>
-              }
-            </ol>
-            <div class="line">
-              <div class="field">
-                <label for="s-add-column">Add a column</label>
-                <select id="s-add-column" #more>
-                  @for (x of columnChoices(); track x.field) {
-                    <option [value]="x.field">{{ x.label }}</option>
-                  }
-                </select>
-              </div>
-              <button type="button" (click)="addColumn(more.value)">Add</button>
-            </div>
-          </div>
-        }
-        @if (topError('columns') || topError('sort'); as e) {
-          <p appFieldError>{{ e }}</p>
-        }
-      </div>
-      <div class="export">
-        <button type="button" (click)="showExport.set(!showExport())" [attr.aria-expanded]="showExport()" aria-controls="s-export">Export</button>
-        @if (showExport()) {
-          <form id="s-export" aria-label="Export the items" (submit)="$event.preventDefault(); download()">
-            <p class="muted">The file holds the items of the search you ran, up to 100,000, with its columns and order.</p>
-            <div class="line">
-              <fieldset class="field">
-                <legend>Format</legend>
-                <div class="choices">
-                  @for (f of formats; track f.code) {
-                    <label class="check"><input type="radio" name="s-format" [value]="f.code" [checked]="exportFormat() === f.code" (change)="exportFormat.set(f.code)" />{{ f.label }}</label>
-                  }
-                </div>
-              </fieldset>
-              @if (exportFormat() === 'csv') {
-                <fieldset class="field">
-                  <legend>Separator</legend>
-                  <div class="choices">
-                    @for (x of separators; track x.code) {
-                      <label class="check"><input type="radio" name="s-separator" [value]="x.code" [checked]="exportSeparator() === x.code" (change)="exportSeparator.set(x.code)" />{{ x.label }}</label>
-                    }
-                  </div>
-                </fieldset>
-              }
-              <fieldset class="field">
-                <legend>Column names</legend>
-                <div class="choices">
-                  @for (h of headerChoices; track h.code) {
-                    <label class="check"><input type="radio" name="s-headers" [value]="h.code" [checked]="exportHeaders() === h.code" (change)="exportHeaders.set(h.code)" />{{ h.label }}</label>
-                  }
-                </div>
-              </fieldset>
-              <button type="submit" [disabled]="exporting()">{{ exporting() ? 'Preparing the file…' : 'Download' }}</button>
-            </div>
-            @if (exportError(); as e) {
-              <p appMessage kind="error" role="alert">{{ e }}</p>
-            } @else if (exported(); as name) {
-              <p appMessage kind="success" role="status">Downloaded {{ name }}.</p>
-            }
-          </form>
-        }
-      </div>
+      <app-search-columns prefix="s" [columns]="shownColumns()" [fields]="fields(form().cls || rootClass())" [addable]="columnChoices()" [error]="topError('columns') || topError('sort')" (changed)="setColumns($event)" />
+      <app-search-export prefix="s" [query]="applied()" />
       <app-save-search [query]="applied()" />
       </div>
       @if (tooLong()) {
@@ -339,26 +261,6 @@ export class Search {
   protected readonly formError = signal<string | null>(null);
   protected readonly nodeErrors = signal<Map<number, string>>(new Map());
   private readonly topErrors = signal<Record<string, string>>({});
-  protected readonly showColumns = signal(false);
-  protected readonly showExport = signal(false);
-  protected readonly formats: { code: ExportFormat; label: string }[] = [
-    { code: 'csv', label: 'CSV' },
-    { code: 'xlsx', label: 'Excel' },
-  ];
-  protected readonly separators: { code: ExportSeparator; label: string }[] = [
-    { code: 'comma', label: 'Comma' },
-    { code: 'semicolon', label: 'Semicolon (Excel in French)' },
-  ];
-  protected readonly headerChoices: { code: ExportHeaders; label: string }[] = [
-    { code: 'codes', label: 'Codes, to import the file again' },
-    { code: 'labels', label: 'Labels' },
-  ];
-  protected readonly exportFormat = signal<ExportFormat>('csv');
-  protected readonly exportSeparator = signal<ExportSeparator>('comma');
-  protected readonly exportHeaders = signal<ExportHeaders>('codes');
-  protected readonly exporting = signal(false);
-  protected readonly exportError = signal<string | null>(null);
-  protected readonly exported = signal<string | null>(null);
   private latest = 0;
   /** The last search asked with the button: the check of an older one is not followed when it comes back late. */
   private submitted = 0;
@@ -367,7 +269,7 @@ export class Search {
   private readonly focusing = debounced(0);
 
   protected readonly classChoices = this.data.classChoices;
-  private readonly rootClass = this.data.rootClass;
+  protected readonly rootClass = this.data.rootClass;
 
   protected readonly readBack = computed(() => {
     this.rev();
@@ -481,10 +383,6 @@ export class Search {
     this.changed();
   }
 
-  protected asOf(at: string): Date | null {
-    return atDate(at);
-  }
-
   /** The same search, now. */
   protected backToToday(): void {
     this.state.at = '';
@@ -507,12 +405,7 @@ export class Search {
   // --- Columns and sort: they change the search at once ------------------------------------------------------------
 
   protected columnLabel(code: string): string {
-    const known = this.fields(this.state.cls || this.rootClass()).find((f) => f.field === code);
-    if (known) {
-      return known.label;
-    }
-    const [head, rest] = code.split(':');
-    return words(rest ?? head);
+    return columnLabel(code, this.fields(this.state.cls || this.rootClass()));
   }
 
   protected sortable(code: string): boolean {
@@ -537,26 +430,9 @@ export class Search {
     this.applyView();
   }
 
-  protected moveColumn(i: number, by: number): void {
-    const list = [...this.shownColumns()];
-    const [c] = list.splice(i, 1);
-    list.splice(i + by, 0, c);
-    this.state.columns = list;
+  protected setColumns(columns: string[]): void {
+    this.state.columns = columns;
     this.applyView();
-  }
-
-  protected removeColumn(i: number): void {
-    const list = [...this.shownColumns()];
-    list.splice(i, 1);
-    this.state.columns = list;
-    this.applyView();
-  }
-
-  protected addColumn(code: string): void {
-    if (code) {
-      this.state.columns = [...this.shownColumns(), code];
-      this.applyView();
-    }
   }
 
   /** The search as it was last run, with the columns and the sort of the form. */
@@ -573,34 +449,6 @@ export class Search {
       query.sort = view.sort;
     }
     void this.go(query);
-  }
-
-  // --- Export -----------------------------------------------------------------------------------------------------
-
-  /** Download the search that was run (the query of the address), with the options of the panel. */
-  protected async download(): Promise<void> {
-    if (this.exporting()) {
-      return;
-    }
-    this.exporting.set(true);
-    this.exportError.set(null);
-    this.exported.set(null);
-    const format = this.exportFormat();
-    try {
-      const file = await this.searchApi.exportFile(this.applied(), {
-        format,
-        headers: this.exportHeaders(),
-        ...(format === 'csv' ? { separator: this.exportSeparator() } : {}),
-      });
-      saveFile(file.blob, file.name);
-      this.exported.set(file.name);
-    } catch (e) {
-      this.exportError.set(
-        e instanceof ApiError && e.status === 429 ? 'Other exports are running. Try again in a moment.' : refusal(e, 'The file'),
-      );
-    } finally {
-      this.exporting.set(false);
-    }
   }
 
   // --- Search -----------------------------------------------------------------------------------------------------
@@ -624,18 +472,11 @@ export class Search {
         return; // a newer search was asked, or the address changed
       }
       if (!check.valid) {
-        const nodes = new Map<number, string>();
-        const top: Record<string, string> = {};
-        const groups = groupKeys(this.state.root);
-        for (const e of check.errors) {
-          const placed = placeError(e, places);
-          if (placed.key !== null && !groups.has(placed.key)) {
-            nodes.set(placed.key, placed.message);
-          } else if (placed.top) {
-            top[placed.top] = placed.message;
-          } else {
-            this.formError.set(placed.message);
-          }
+        const placed = placeErrors(check.errors, places, this.state.root);
+        const nodes = placed.nodes;
+        const top = placed.top;
+        if (placed.form) {
+          this.formError.set(placed.form);
         }
         this.nodeErrors.set(nodes);
         this.topErrors.set(top);
@@ -792,74 +633,16 @@ export class Search {
 
   /** The page "Delete items" or "Change items" with the ticked items. */
   protected bulkTicked(page: 'delete' | 'update'): void {
-    void this.router.navigate([`/bulk/${page}`], { state: { [BULK_STATE]: { ids: [...this.ticked()] } } });
+    void openBulk(this.router, page, { ids: [...this.ticked()] });
   }
 
   /** The page "Delete items" or "Change items" with every result of the search. */
   protected bulkAll(page: 'delete' | 'update'): void {
-    void this.router.navigate([`/bulk/${page}`], { state: { [BULK_STATE]: { query: this.applied() } } });
+    void openBulk(this.router, page, { query: this.applied() });
   }
 
   /** A cell as text: names for codes, the name of an organization or a model, lists joined. */
   protected cell(column: string, value: unknown): string {
-    if (value === null || value === undefined) {
-      return '';
-    }
-    if (column === 'class' && typeof value === 'string') {
-      return this.classLabel(value);
-    }
-    if (column === 'eol_status' && typeof value === 'string') {
-      return eolStatusText(value);
-    }
-    const choice = this.fields(this.state.cls || this.rootClass())
-      .find((f) => f.field === column)
-      ?.values?.find((v) => v.code === value);
-    if (choice) {
-      return choice.label;
-    }
-    if (Array.isArray(value)) {
-      return value.map((v) => this.cell('', v)).join(', ');
-    }
-    if (typeof value === 'boolean') {
-      return value ? 'Yes' : 'No';
-    }
-    if (typeof value === 'object') {
-      const o = value as Record<string, unknown>;
-      if (typeof o['manufacturer'] === 'string' && typeof o['name'] === 'string' && typeof o['version'] === 'string') {
-        return modelText({ manufacturer: o['manufacturer'], name: o['name'], version: o['version'] });
-      }
-      return typeof o['name'] === 'string' ? o['name'] : JSON.stringify(value);
-    }
-    return String(value);
+    return cellText(column, value, this.fields(this.state.cls || this.rootClass()), (code) => this.classLabel(code));
   }
-}
-
-/** The keys of the groups of a form, the conditions of linked items included: an error there is about the whole form. */
-function groupKeys(group: GroupNode, out = new Set<number>()): Set<number> {
-  out.add(group.key);
-  for (const node of group.items) {
-    if (node.kind === 'group') {
-      groupKeys(node, out);
-    } else if (node.kind === 'link') {
-      groupKeys(node.inner, out);
-    }
-  }
-  return out;
-}
-
-type ExportFormat = NonNullable<ExportOptions['format']>;
-type ExportSeparator = NonNullable<ExportOptions['separator']>;
-type ExportHeaders = NonNullable<ExportOptions['headers']>;
-
-/** The words of a refused call: the message of the engine (a 422 or a 503 names what to change), or a plain error. */
-function refusal(e: unknown, what: string): string {
-  if (e instanceof ApiError && (e.status === 422 || e.status === 503)) {
-    if (e.message) {
-      return placeError(e.message, new Map()).message;
-    }
-    const body = e.body as { detail?: { msg?: string }[] } | null;
-    const first = Array.isArray(body?.detail) ? body.detail[0]?.msg : undefined;
-    return first ? `The search is not valid: ${first.replace(/^Value error, /, '')}.` : 'The search is not valid.';
-  }
-  return errorText(e instanceof ApiError ? e.status : null, what);
 }
