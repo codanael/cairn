@@ -39,6 +39,10 @@ need the caller, with why) and `GET /home/changes` (the newest changes to the ca
 those of the search "My items" of Home: their person or one of their teams is the owner, the business owner, the
 technical owner or the support team. Each is one statement, as the caller: row level security keeps the items, the
 exposures, the findings and the versions of other units out.
+
+Home of Data care (UX plan step U15): `GET /home/todo`, the "To do" counts (runs that need a person, records to
+review, records to link, possible duplicates, data quality errors), each the number of the page that lists them, in
+one statement, as the caller.
 """
 
 import uuid
@@ -1436,3 +1440,49 @@ async def home_changes(
     async with session(request) as s:
         row = await s.fetch("home changes", store.HOME_CHANGES, {"limit": limit})
     return HomeChanges.model_validate(row)
+
+
+# --- Home of Data care: the "To do" counts (UX plan step U15) -------------------------------------------------------
+
+
+class TodoRuns(BaseModel):
+    """The runs of the filter "needs action" of Sync runs (`GET /sync-runs?needs_action=true`), by why."""
+
+    waiting: int = Field(description="Waiting for approval, with no safety stop (a file to approve, mode review)")
+    held: int = Field(description="Held by the safety stop: waiting for approval, with a `stop_reason`")
+    failed: int = Field(description="Failed, and the newest run of their source")
+
+
+class TodoWorstRule(BaseModel):
+    code: str
+    name: str
+    errors: int = Field(description="Its errors at the last run, among the items you read")
+
+
+class TodoQuality(BaseModel):
+    """The errors of the last data quality run, as the summary of "Data quality" (`GET /quality/summary`)."""
+
+    day: date | None = Field(description="The day (UTC) of the last run; null before the first one")
+    errors: int = Field(description="Errors in total, among the items you read")
+    rules: int = Field(description="Rules with at least one error")
+    worst: TodoWorstRule | None = Field(description="The rule with the most errors; null when none has one")
+
+
+class HomeTodo(BaseModel):
+    """What waits for a person in the data: each count is the number of the page of today that lists it, as you."""
+
+    runs: TodoRuns
+    to_review: int = Field(description="Records to review (`GET /sync-review`)")
+    to_link: int = Field(description="Records to link (`GET /source-records?filter=to_link`)")
+    duplicates: int = Field(description="Pairs of possible duplicates (`GET /reports/duplicates`, its defaults)")
+    quality: TodoQuality
+
+
+@router.get("/home/todo", operation_id="home_todo", tags=["home"])
+async def home_todo(request: Request) -> HomeTodo:
+    """ "To do" of Data care (Home and the page To do): the runs that need a person, the records to review and to
+    link, the pairs of possible duplicates and the data quality errors, each the number of the page that lists them.
+    One statement, as you: a unit counts only the runs and records of its own sources and the items it reads."""
+    async with session(request) as s:
+        row = await s.fetch("home todo", store.HOME_TODO, {"class": None})
+    return HomeTodo.model_validate(row)

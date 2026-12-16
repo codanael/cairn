@@ -9,6 +9,7 @@ import { HomeApi } from './home-api';
 import { HomeExposure, HomeFeeds, HomeServices, HomeTrend } from './home-security';
 import { HomeBlock, MY_ITEMS_QUERY, OVERVIEW, PERSON_BLOCKS, QUALITY_ROWS, homeBlocks } from './home-blocks';
 import { HomeAttentionBlock, HomeChangesBlock } from './home-editor';
+import { HomePlatform } from './home-platform';
 import { profilesOf } from './profile';
 import { QualityApi } from './quality-api';
 import { countText, percentText } from './quality-rule';
@@ -22,6 +23,7 @@ import { PageHeader } from './ui/page-header';
 import { PrintLine } from './ui/print-line';
 import { Section } from './ui/section';
 import { Table, TableScroll } from './ui/table';
+import { RunsToDo, SilentSources, TodoCounts } from './todo';
 
 /** The starred dashboards and searches, and the items of "My items", shown on Home: the first ones. */
 const SHOWN = 10;
@@ -312,7 +314,7 @@ export class HomeQuality {
  */
 @Component({
   selector: 'app-home',
-  imports: [PageHeader, PrintLine, Section, HomeMine, HomeDashboards, HomeSearches, HomeQuality, HomeFeeds, HomeExposure, HomeServices, HomeTrend, HomeAttentionBlock, HomeChangesBlock, Loading],
+  imports: [PageHeader, PrintLine, Section, HomeMine, HomeDashboards, HomeSearches, HomeQuality, HomeFeeds, HomeExposure, HomeServices, HomeTrend, HomeAttentionBlock, HomeChangesBlock, TodoCounts, RunsToDo, SilentSources, HomePlatform, Loading],
   host: { class: 'c-page--detail' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -362,6 +364,46 @@ export class HomeQuality {
               <app-home-trend />
             } @placeholder {
               <p appLoading>Loading the open exposures over time…</p>
+            }
+          </section>
+        }
+        @case ('todo') {
+          <section appSection id="home-todo-section">
+            <h2 id="home-todo">To do</h2>
+            @defer (on immediate) {
+              <app-todo-counts />
+            } @placeholder {
+              <p appLoading>Loading what waits for you…</p>
+            }
+          </section>
+        }
+        @case ('runs') {
+          <section appSection id="home-runs-section">
+            <h2 id="home-runs">Runs that need you</h2>
+            @defer (on immediate) {
+              <app-runs-to-do listId="home-run-list" />
+            } @placeholder {
+              <p appLoading>Loading the runs that need you…</p>
+            }
+          </section>
+        }
+        @case ('silent') {
+          <section appSection id="home-silent-section">
+            <h2 id="home-silent">Sources with no recent successful run</h2>
+            @defer (on immediate) {
+              <app-silent-sources listId="home-silent-list" />
+            } @placeholder {
+              <p appLoading>Loading the sources…</p>
+            }
+          </section>
+        }
+        @case ('platform') {
+          <section appSection id="home-platform-section">
+            <h2 id="home-platform">Platform</h2>
+            @defer (on immediate) {
+              <app-home-platform />
+            } @placeholder {
+              <p appLoading>Loading the state of the platform…</p>
             }
           </section>
         }

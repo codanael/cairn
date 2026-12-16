@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Dashboard, DashboardList, DashboardSummary, HomeAttention, HomeChanges, Me, QualitySummary, SavedQuery, SavedQueryList, SearchPage, SearchQuery } from './api';
+import { Dashboard, DashboardList, DashboardSummary, HomeAttention, HomeChanges, HomeTodo, Me, QualitySummary, RunPage, SavedQuery, SavedQueryList, SearchPage, SearchQuery, Source } from './api';
 import { ApiError } from './api.service';
 import { App } from './app';
 import { Auth, WRITER_ROLES } from './auth';
@@ -154,6 +154,16 @@ class FakeHome implements Partial<HomeApi> {
   }
   changes(limit: number): Promise<HomeChanges> {
     return Promise.resolve({ person: true, limit, items: [] });
+  }
+  // The Data care blocks (step U15, todo.spec.ts), with nothing to show.
+  todo(): Promise<HomeTodo> {
+    return Promise.resolve({ runs: { waiting: 0, held: 0, failed: 0 }, to_review: 0, to_link: 0, duplicates: 0, quality: { day: null, errors: 0, rules: 0, worst: null } });
+  }
+  runsToDo(limit: number): Promise<RunPage> {
+    return Promise.resolve({ limit, offset: 0, more: false, items: [] });
+  }
+  sources(): Promise<Source[]> {
+    return Promise.resolve([]);
   }
 }
 
@@ -409,9 +419,11 @@ describe('the Home page', () => {
     // The Security blocks of step U6 come first (home-security.spec.ts).
     expect(headings(await openHome(['rssi']))).toEqual(['Vulnerabilities', 'Business services at risk', 'Open exposures over time', 'Starred dashboards', 'My items', 'Starred searches']);
     TestBed.resetTestingModule();
-    expect(headings(await openHome(['importer']))).toEqual(['Data quality by organization', 'My items', 'Starred searches', 'Starred dashboards']);
+    // The Data care blocks of step U15 come first (todo.spec.ts); an administrator also gets "Platform".
+    const dataCare = ['To do', 'Runs that need you', 'Sources with no recent successful run'];
+    expect(headings(await openHome(['importer']))).toEqual([...dataCare, 'Data quality by organization', 'My items', 'Starred searches', 'Starred dashboards']);
     TestBed.resetTestingModule();
-    expect(headings(await openHome(['admin']))).toEqual(['Data quality by organization', 'My items', 'Starred searches', 'Starred dashboards']);
+    expect(headings(await openHome(['admin']))).toEqual([...dataCare, 'Platform', 'Data quality by organization', 'My items', 'Starred searches', 'Starred dashboards']);
   });
 
   it('opens with sign-in off too, with the blocks of a reader and no "My items" (nobody signed in)', async () => {

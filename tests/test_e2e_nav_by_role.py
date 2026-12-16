@@ -67,19 +67,18 @@ SHORT = {
     "nb-pia": EVERYONE + ["Locations", "Templates", "Vulnerabilities", "Patches", "Data quality", "Import"],
     "nb-ros": EVERYONE + ["Software", "Vulnerabilities", "Patches", "Saved searches"],
     "nb-ivo": EVERYONE + ["Locations", "Vulnerabilities", "Saved searches", "Data quality"],
+    # (UX plan U15: "To do" stands for Duplicates, Records to review and Records to link)
     "nb-imo": EVERYONE
     + [
+        "To do",
         "Locations",
         "Software",
         "Product models",
-        "Duplicates",
         "Templates",
         "Saved searches",
         "Data quality",
         "Sources",
         "Sync runs",
-        "Records to review",
-        "Records to link",
         "Import",
     ],
 }

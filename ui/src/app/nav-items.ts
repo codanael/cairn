@@ -21,7 +21,8 @@ export interface NavItem {
   readonly also?: readonly string[];
   /**
    * The profiles whose short navigation has this link (ADR 0064, UX plan section 4.1). "Everything" and the switch
-   * "All pages" show every link. A profile gives no right: the route and the API decide.
+   * "All pages" show every link. A profile gives no right: the route and the API decide. None: only with "All pages"
+   * (a page that another page, such as To do, stands for).
    */
   readonly profiles: readonly Profile[];
   /** Only some people see the link; the route has the same check. */
@@ -40,10 +41,13 @@ const RE: Profile = 'reader';
 const DC: Profile = 'data-care';
 const AD: Profile = 'administrator';
 
-// Until later steps of the UX plan: "Search" goes with "Configuration items" (one Items page later, U9); "Records to
-// review", "Records to link" and "Duplicates" stand for the "To do" page of Data care (U15). Set-up pages (the
-// Administration area of U3) are in the profile of an administrator, who finds them in that area (`workLinks`).
+// Until later steps of the UX plan: "Search" goes with "Configuration items" (one Items page later, U9). "To do" (U15)
+// stands for "Records to review", "Records to link" and "Duplicates" in the navigation of Data care and of an
+// administrator: those pages have no profile, so they show with "All pages" (and on their own page), and To do links to
+// them. Set-up pages (the Administration area of U3) are in the profile of an administrator, who finds them in that
+// area (`workLinks`).
 export const NAV_ITEMS: readonly NavItem[] = [
+  { label: 'To do', route: 'todo', group: null, profiles: [DC, AD] },
   // The item page, the bulk pages and the deleted items are reached from the list: the list is current there.
   // "Deleted items" stays a link of the list (its tests find it there), so it is not a navigation link.
   { label: 'Configuration items', route: '', group: null, profiles: [ED, SE, RE, DC, AD], also: ['cis', 'bulk', 'deleted'] },
@@ -51,7 +55,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Locations', route: 'locations', group: 'Inventory', profiles: [ED, RE, DC, AD] },
   { label: 'Software', route: 'software', group: 'Inventory', profiles: [SE, DC, AD], groupFor: { security: 'Security' } },
   { label: 'Product models', route: 'product-models', group: 'Inventory', profiles: [DC, AD] },
-  { label: 'Duplicates', route: 'duplicates', group: 'Inventory', profiles: [DC, AD] },
+  { label: 'Duplicates', route: 'duplicates', group: 'Inventory', profiles: [] },
   { label: 'Templates', route: 'templates', group: 'Inventory', profiles: [ED, DC, AD] },
   { label: 'Vulnerabilities', route: 'vulnerabilities', group: 'Security', profiles: [ED, SE, RE] },
   { label: 'Patches', route: 'patches', group: 'Security', profiles: [ED, SE] },
@@ -64,8 +68,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'End of support', route: 'end-of-support', group: 'Reports', profiles: [ED, SE, RE, DC, AD] },
   { label: 'Sources', route: 'sources', group: 'Sources', profiles: [DC, AD] },
   { label: 'Sync runs', route: 'sync-runs', group: 'Sources', profiles: [DC, AD] },
-  { label: 'Records to review', route: 'sync-review', group: 'Sources', profiles: [DC, AD] },
-  { label: 'Records to link', route: 'records-to-link', group: 'Sources', profiles: [DC, AD] },
+  { label: 'Records to review', route: 'sync-review', group: 'Sources', profiles: [] },
+  { label: 'Records to link', route: 'records-to-link', group: 'Sources', profiles: [] },
   { label: 'Identification rules', route: 'identification-rules', group: 'Sources', profiles: [AD] },
   { label: 'Which source wins', route: 'recon-rules', group: 'Sources', profiles: [AD] },
   // A set-up page (UX plan step U14): with the sources, as in the Administration area; not a daily Security page.

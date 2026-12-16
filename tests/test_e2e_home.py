@@ -47,6 +47,8 @@ NEW_USERS = {
     "hm-imo": User("sub-hm-imo", "hm-imo", "Imo Home", ("importer",)),
     "hm-ada": User("sub-hm-ada", "hm-ada", "Ada Home", ("admin",)),
 }
+# (UX plan U15) The blocks of Data care, first on the Home of an importer and of an administrator.
+DATA_CARE = ["To do", "Runs that need you", "Sources with no recent successful run"]
 # The blocks of each profile (UX plan section 5.1; the Security blocks come from step U6, the Editor blocks from step
 # U7), in their order.
 BLOCKS = {
@@ -60,8 +62,16 @@ BLOCKS = {
         *("Starred dashboards", "My items", "Starred searches"),
     ],
     "hm-ivo": ["Starred dashboards", "My items", "Data quality by organization", "Starred searches"],
-    "hm-imo": ["Data quality by organization", "My items", "Starred searches", "Starred dashboards"],
-    "hm-ada": ["Data quality by organization", "My items", "Starred searches", "Starred dashboards"],
+    # (UX plan U15: the Data care blocks first; an administrator then gets "Platform")
+    "hm-imo": [*DATA_CARE, "Data quality by organization", "My items", "Starred searches", "Starred dashboards"],
+    "hm-ada": [
+        *DATA_CARE,
+        "Platform",
+        "Data quality by organization",
+        "My items",
+        "Starred searches",
+        "Starred dashboards",
+    ],
 }
 NO_PERSON = "Your sign-in is not linked to a person in Cairn"
 
@@ -133,7 +143,9 @@ def test_e2e_each_role_lands_on_home_with_the_blocks_of_its_profile(page: Page, 
     expect(home).to_have_attribute("aria-current", "page")
     expect(_nav(page).locator("[aria-current]")).to_have_count(1)
     expect(_nav(page).locator(".c-sidenav__body a").first).to_have_text("Home")
-    expect(_nav(page).locator("a.c-nav__link").first).to_have_text("Configuration items")
+    # (UX plan U15: "To do" comes first for Data care and an administrator)
+    first = "To do" if user in ("hm-imo", "hm-ada") else "Configuration items"
+    expect(_nav(page).locator("a.c-nav__link").first).to_have_text(first)
     # The list is one click away, and "Home" brings the person back.
     _nav(page).get_by_role("link", name="Configuration items", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()

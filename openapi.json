@@ -8228,6 +8228,41 @@
         "title": "HomeChanges",
         "type": "object"
       },
+      "HomeTodo": {
+        "description": "What waits for a person in the data: each count is the number of the page of today that lists it, as you.",
+        "properties": {
+          "duplicates": {
+            "description": "Pairs of possible duplicates (`GET /reports/duplicates`, its defaults)",
+            "title": "Duplicates",
+            "type": "integer"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/TodoQuality"
+          },
+          "runs": {
+            "$ref": "#/components/schemas/TodoRuns"
+          },
+          "to_link": {
+            "description": "Records to link (`GET /source-records?filter=to_link`)",
+            "title": "To Link",
+            "type": "integer"
+          },
+          "to_review": {
+            "description": "Records to review (`GET /sync-review`)",
+            "title": "To Review",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "to_review",
+          "to_link",
+          "duplicates",
+          "quality"
+        ],
+        "title": "HomeTodo",
+        "type": "object"
+      },
       "IdentRule": {
         "properties": {
           "class_code": {
@@ -20245,6 +20280,104 @@
         "title": "TemplateValues",
         "type": "object"
       },
+      "TodoQuality": {
+        "description": "The errors of the last data quality run, as the summary of \"Data quality\" (`GET /quality/summary`).",
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day (UTC) of the last run; null before the first one",
+            "title": "Day"
+          },
+          "errors": {
+            "description": "Errors in total, among the items you read",
+            "title": "Errors",
+            "type": "integer"
+          },
+          "rules": {
+            "description": "Rules with at least one error",
+            "title": "Rules",
+            "type": "integer"
+          },
+          "worst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodoWorstRule"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule with the most errors; null when none has one"
+          }
+        },
+        "required": [
+          "day",
+          "errors",
+          "rules",
+          "worst"
+        ],
+        "title": "TodoQuality",
+        "type": "object"
+      },
+      "TodoRuns": {
+        "description": "The runs of the filter \"needs action\" of Sync runs (`GET /sync-runs?needs_action=true`), by why.",
+        "properties": {
+          "failed": {
+            "description": "Failed, and the newest run of their source",
+            "title": "Failed",
+            "type": "integer"
+          },
+          "held": {
+            "description": "Held by the safety stop: waiting for approval, with a `stop_reason`",
+            "title": "Held",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Waiting for approval, with no safety stop (a file to approve, mode review)",
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "waiting",
+          "held",
+          "failed"
+        ],
+        "title": "TodoRuns",
+        "type": "object"
+      },
+      "TodoWorstRule": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "errors": {
+            "description": "Its errors at the last run, among the items you read",
+            "title": "Errors",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "errors"
+        ],
+        "title": "TodoWorstRule",
+        "type": "object"
+      },
       "Trend": {
         "description": "The open exposures per day (UTC), counted every night.",
         "properties": {
@@ -29023,6 +29156,43 @@
           }
         ],
         "summary": "Home Changes",
+        "tags": [
+          "reporting",
+          "home"
+        ]
+      }
+    },
+    "/home/todo": {
+      "get": {
+        "description": "\"To do\" of Data care (Home and the page To do): the runs that need a person, the records to review and to\nlink, the pairs of possible duplicates and the data quality errors, each the number of the page that lists them.\nOne statement, as you: a unit counts only the runs and records of its own sources and the items it reads.",
+        "operationId": "home_todo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeTodo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Home Todo",
         "tags": [
           "reporting",
           "home"
@@ -42198,6 +42368,18 @@
               ],
               "description": "Only the runs in this state",
               "title": "State"
+            }
+          },
+          {
+            "description": "Only the runs that need a person: waiting for approval (held by the safety stop or not), or failed and the newest run of their source",
+            "in": "query",
+            "name": "needs_action",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the runs that need a person: waiting for approval (held by the safety stop or not), or failed and the newest run of their source",
+              "title": "Needs Action",
+              "type": "boolean"
             }
           },
           {

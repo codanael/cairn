@@ -1,5 +1,5 @@
 import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { AttributeDefinition, Ci, CiClass, CiCriticality, Dependencies, Graph, Impact, CiIn, EndOfSupportReport, ImportResult, CiPage, CiPatch, CiRelationship, Contact, ContactRole, ContactVersion, LifecycleState, LookupList, LookupValueIn, LookupValueOut, LookupValuePatch, Manufacturer, ManufacturerIn, ModelKinds, ModelRule, ModelRuleIn, PartyContact, ProductModel, ProductModelIn, ProductModelPatch, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
+import { AttributeDefinition, Ci, CiClass, CiCriticality, Dependencies, Graph, Impact, CiIn, Job, EndOfSupportReport, ImportResult, CiPage, CiPatch, CiRelationship, Contact, ContactRole, ContactVersion, LifecycleState, LookupList, LookupValueIn, LookupValueOut, LookupValuePatch, Manufacturer, ManufacturerIn, ModelKinds, ModelRule, ModelRuleIn, PartyContact, ProductModel, ProductModelIn, ProductModelPatch, Relationship, RelationshipIn, RelationshipRule, Version } from './api';
 import { ApiError, ApiService, Change, ProductModelQuery } from './api.service';
 import { routes } from './app.routes';
 import { CatalogApi } from './catalog-api';
@@ -36,6 +36,10 @@ export class FakeApi implements Partial<ApiService>, Partial<CatalogApi> {
   }
   classes(): Promise<CiClass[]> {
     return Promise.resolve(this.classList);
+  }
+  /** The jobs (`GET /jobs`): none. */
+  jobs(): Promise<Job[]> {
+    return Promise.resolve([]);
   }
 
   attrDefs: AttributeDefinition[] = [];

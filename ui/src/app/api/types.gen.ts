@@ -4966,6 +4966,34 @@ export type HomeChanges = {
 };
 
 /**
+ * HomeTodo
+ *
+ * What waits for a person in the data: each count is the number of the page of today that lists it, as you.
+ */
+export type HomeTodo = {
+    /**
+     * Duplicates
+     *
+     * Pairs of possible duplicates (`GET /reports/duplicates`, its defaults)
+     */
+    duplicates: number;
+    quality: TodoQuality;
+    runs: TodoRuns;
+    /**
+     * To Link
+     *
+     * Records to link (`GET /source-records?filter=to_link`)
+     */
+    to_link: number;
+    /**
+     * To Review
+     *
+     * Records to review (`GET /sync-review`)
+     */
+    to_review: number;
+};
+
+/**
  * IdentRule
  */
 export type IdentRule = {
@@ -11864,6 +11892,82 @@ export type TemplateValues = {
 };
 
 /**
+ * TodoQuality
+ *
+ * The errors of the last data quality run, as the summary of "Data quality" (`GET /quality/summary`).
+ */
+export type TodoQuality = {
+    /**
+     * Day
+     *
+     * The day (UTC) of the last run; null before the first one
+     */
+    day: string | null;
+    /**
+     * Errors
+     *
+     * Errors in total, among the items you read
+     */
+    errors: number;
+    /**
+     * Rules
+     *
+     * Rules with at least one error
+     */
+    rules: number;
+    /**
+     * The rule with the most errors; null when none has one
+     */
+    worst: TodoWorstRule | null;
+};
+
+/**
+ * TodoRuns
+ *
+ * The runs of the filter "needs action" of Sync runs (`GET /sync-runs?needs_action=true`), by why.
+ */
+export type TodoRuns = {
+    /**
+     * Failed
+     *
+     * Failed, and the newest run of their source
+     */
+    failed: number;
+    /**
+     * Held
+     *
+     * Held by the safety stop: waiting for approval, with a `stop_reason`
+     */
+    held: number;
+    /**
+     * Waiting
+     *
+     * Waiting for approval, with no safety stop (a file to approve, mode review)
+     */
+    waiting: number;
+};
+
+/**
+ * TodoWorstRule
+ */
+export type TodoWorstRule = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Errors
+     *
+     * Its errors at the last run, among the items you read
+     */
+    errors: number;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
  * Trend
  *
  * The open exposures per day (UTC), counted every night.
@@ -17000,6 +17104,37 @@ export type HomeChangesResponses = {
 };
 
 export type HomeChangesResponse = HomeChangesResponses[keyof HomeChangesResponses];
+
+export type HomeTodoData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/home/todo';
+};
+
+export type HomeTodoErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type HomeTodoResponses = {
+    /**
+     * Successful Response
+     */
+    200: HomeTodo;
+};
+
+export type HomeTodoResponse = HomeTodoResponses[keyof HomeTodoResponses];
 
 export type ListIdentificationRulesData = {
     body?: never;
@@ -24489,6 +24624,12 @@ export type ListSyncRunsData = {
          * Only the runs in this state
          */
         state?: 'open' | 'loaded' | 'matching' | 'planned' | 'applying' | 'done' | 'held' | 'failed' | 'cancelled' | null;
+        /**
+         * Needs Action
+         *
+         * Only the runs that need a person: waiting for approval (held by the safety stop or not), or failed and the newest run of their source
+         */
+        needs_action?: boolean;
         /**
          * Limit
          */

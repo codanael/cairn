@@ -112,6 +112,16 @@ Do not change its words here. To change a rule for Cairn, add it to
   changes to your items" (a table; each item links to its page, whose
   history has the values; from `GET /home/changes`), before "My items". A tile links to the search
   only when the search gives the same number.
+- Home for Data care and an administrator (UX plan step U15,
+  `ui/src/app/todo.ts`): the "To do" counts as a row of number links (from
+  `GET /home/todo`, each the number of the page it opens), "Runs that need
+  you" and "Sources with no recent successful run"; an administrator then
+  gets "Platform" (`home-platform.ts`). The page "To do" (`/todo`) lists the
+  same counts, one row per kind, each a link to the page of today: nothing
+  is decided there. A count links to a page only when that page gives the
+  same number (`todo-rows.ts`). Sync runs opens on "Needs action" for them
+  (`?state=needs_action`, "Show all runs" one click away), and a run page
+  starts with one sentence (`runSummary` of `run-text.ts`).
 - Names in the shell (side navigation, top bar) avoid the words that pages
   use for their own fields and buttons, so a test or a screen reader never
   finds two of them. No shell label or `aria-label` contains: Name, Class,

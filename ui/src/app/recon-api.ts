@@ -56,6 +56,8 @@ export interface RunQuery {
   /** Only the runs of this source (its code). */
   source?: string;
   state?: Run['state'];
+  /** Only the runs that need a person: waiting for approval, or failed and the newest of their source. */
+  needs_action?: boolean;
   limit?: number;
   offset?: number;
 }

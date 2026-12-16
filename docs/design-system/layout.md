@@ -14,7 +14,7 @@ Group names are nouns people use; pages inside are sorted by how often they are 
 
 | Group | Pages (link names) | Routes |
 | --- | --- | --- |
-| (no heading) | Configuration items, Search | `/` (also `/cis/*`, `/bulk/*`, `/deleted`), `/search` |
+| (no heading) | To do, Configuration items, Search | `/todo`, `/` (also `/cis/*`, `/bulk/*`, `/deleted`), `/search` |
 | Inventory | Locations, Software, Product models, Duplicates, Templates | `/locations`, `/software`, `/product-models`, `/duplicates`, `/templates` |
 | Security | Vulnerabilities, Patches | `/vulnerabilities`, `/patches` |
 | People | Organizations, Teams, People | `/organizations`, `/teams`, `/people` |
@@ -24,14 +24,14 @@ Group names are nouns people use; pages inside are sorted by how often they are 
 
 "Import" shows only to people who may write items; "API log" only to people who may read it. A link that moves into the navigation leaves the page that had it, so a page never shows the same link twice. "Deleted items" stays a link of the item list (its tests find it there), so it is not in the navigation: the list is the current page there. The app shell keeps this list in one file, `ui/src/app/nav-items.ts`.
 
-The table above is the full navigation: the profile "Everything" (sign-in off) and the switch "All pages". A person who signs in sees the links of their profile ([ADR 0064](../adr/0064-views-by-role.md)), in the same groups and order, except that a link may sit in another group for one profile (`groupFor` in `nav-items.ts`: Software is under Security, after Patches, for the Security profile, UX plan step U14). Until later steps, "Search" goes with "Configuration items", and the set-up pages (Feeds, Identification rules, Which source wins, the Administration group) are only for the Administrator profile. The link of the page shown is always there.
+The table above is the full navigation: the profile "Everything" (sign-in off) and the switch "All pages". A person who signs in sees the links of their profile ([ADR 0064](../adr/0064-views-by-role.md)), in the same groups and order, except that a link may sit in another group for one profile (`groupFor` in `nav-items.ts`: Software is under Security, after Patches, for the Security profile, UX plan step U14). Until later steps, "Search" goes with "Configuration items", and the set-up pages (Feeds, Identification rules, Which source wins, the Administration group) are only for the Administrator profile. The link of the page shown is always there. "To do" (UX plan step U15) stands for Records to review, Records to link and Duplicates: those links are in no short navigation, only in the full one (and on their own page).
 
 | Profile (roles) | Links |
 | --- | --- |
 | Editor (`product-owner`) | Configuration items, Search, Locations, Templates, Vulnerabilities, Patches, Organizations, Teams, People, Dashboards, Data quality, End of support, Import |
 | Security (`rssi`, `risk-manager`) | Configuration items, Search, Software, Vulnerabilities, Patches, Organizations, Teams, People, Dashboards, Saved searches, End of support |
 | Reader (`it-manager`) | Configuration items, Search, Locations, Vulnerabilities, Organizations, Teams, People, Dashboards, Saved searches, Data quality, End of support |
-| Data care (`importer`) | Configuration items, Search, Locations, Software, Product models, Duplicates, Templates, Organizations, Teams, People, Dashboards, Saved searches, Data quality, End of support, Sources, Sync runs, Records to review, Records to link, Import |
+| Data care (`importer`) | To do, Configuration items, Search, Locations, Software, Product models, Templates, Organizations, Teams, People, Dashboards, Saved searches, Data quality, End of support, Sources, Sync runs, Import |
 | Administrator (`admin`) | the links of Data care; the set-up pages are in the Administration area |
 
 ### Administration area

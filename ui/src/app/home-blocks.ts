@@ -16,17 +16,35 @@ import { Profile } from './profile';
  * `GET /home/attention`) and `changes` ("Recent changes to your items", from `GET /home/changes`). Like `mine`, they
  * are only for a person who signed in.
  *
- * Later steps of the UX plan add their blocks here, and to the template of `home.ts`:
- * - Data care (U15): the "To do" counts, "Runs that need you", "Sources with no recent successful run";
- * - Administrator (U15, U17): the Data care blocks, then "Platform".
+ * Data care (U15, `todo.ts`): `todo` (the "To do" counts as a row of number links, from `GET /home/todo`), `runs`
+ * ("Runs that need you": waiting for approval, held by the safety stop, failed) and `silent` ("Sources with no recent
+ * successful run"). Administrator (U15): the Data care blocks, then `platform` (`home-platform.ts`: failed jobs of the
+ * last 24 hours, feeds late or in error).
  */
-export type HomeBlock = 'mine' | 'dashboards' | 'searches' | 'quality' | 'feeds' | 'exposure' | 'services' | 'trend' | 'attention' | 'changes';
+export type HomeBlock =
+  | 'mine'
+  | 'dashboards'
+  | 'searches'
+  | 'quality'
+  | 'feeds'
+  | 'exposure'
+  | 'services'
+  | 'trend'
+  | 'attention'
+  | 'changes'
+  | 'todo'
+  | 'runs'
+  | 'silent'
+  | 'platform';
 
 /** The Editor blocks, in their order (UX plan section 5.1). */
 export const EDITOR_BLOCKS: readonly HomeBlock[] = ['attention', 'changes'];
 
 /** The blocks that need a person who signed in (with sign-in off nobody is "me"). */
 export const PERSON_BLOCKS: readonly HomeBlock[] = ['mine', 'attention', 'changes'];
+
+/** The Data care blocks, in their order (UX plan section 5.1). */
+export const DATA_CARE_BLOCKS: readonly HomeBlock[] = ['todo', 'runs', 'silent'];
 
 /** The Security blocks, in their order (UX plan section 5.1). */
 export const SECURITY_BLOCKS: readonly HomeBlock[] = ['feeds', 'exposure', 'services', 'trend'];
@@ -39,8 +57,8 @@ export const HOME_BLOCKS: Readonly<Record<Profile, readonly HomeBlock[]>> = {
   editor: [...EDITOR_BLOCKS, 'mine', 'searches', 'dashboards'],
   security: [...SECURITY_BLOCKS, 'dashboards', 'mine', 'searches'],
   reader: ['dashboards', 'mine', 'quality', 'searches'],
-  'data-care': ['quality', 'mine', 'searches', 'dashboards'],
-  administrator: ['quality', 'mine', 'searches', 'dashboards'],
+  'data-care': [...DATA_CARE_BLOCKS, 'quality', 'mine', 'searches', 'dashboards'],
+  administrator: [...DATA_CARE_BLOCKS, 'platform', 'quality', 'mine', 'searches', 'dashboards'],
   everything: ['dashboards', 'quality', 'searches'],
 };
 

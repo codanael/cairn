@@ -32,6 +32,8 @@ export const routes: Routes = [
   { path: '', component: CiList, title: 'Configuration items · Cairn' },
   // Home (UX plan step U5): where a person with a role lands after sign-in. The item list stays at '' (sign-in off).
   { path: HOME_PAGE, loadComponent: () => import('./home').then((m) => m.Home), title: 'Home · Cairn' },
+  // To do of Data care (UX plan step U15): the counts of the work that waits, each a link to the page that lists it.
+  { path: 'todo', loadComponent: () => import('./todo').then((m) => m.Todo), title: 'To do · Cairn' },
   { path: 'cis/new', loadComponent: ciForm, canActivate: [writersOnly], title: 'New configuration item · Cairn' },
   { path: 'cis/:id', component: CiDetail },
   // The search screen of the filter engine (ADR 0052).

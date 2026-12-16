@@ -38,10 +38,18 @@ COMPLETE_RUN = "select recon.complete_run(%(code)s, %(run)s::bigint, %(counts)s:
 
 ABORT_RUN = "select recon.abort_run(%(code)s, %(run)s::bigint)"
 
+# The runs that need a person (UX plan step U15, "needs action"), on a run `r` of recon.run: a run that waits for
+# approval (`planned`, with a `stop_reason` when the safety stop holds it; `held` is not used, ADR 0032), and a failed
+# run that is the newest run of its source (once the source runs again, the failure no longer needs anyone). The page
+# Sync runs and the "To do" counts of Home (`cairn.reporting`) use this one text, so their numbers agree.
+NEEDS_ACTION = """(r.state in ('planned', 'held')
+       or (r.state = 'failed'
+           and not exists (select 1 from recon.run n where n.source_id = r.source_id and n.id > r.id)))"""
+
 # A page of runs the caller may read (row level security), newest first. A filter left null holds every run: the
 # filters are few and the runs of one source are found through the index run_source. One row more than `limit` is read
-# to tell whether older ones exist.
-LIST_RUNS = """
+# to tell whether older ones exist. With `needs_action`, only the runs of NEEDS_ACTION.
+LIST_RUNS = f"""
 with hit as (
     select r.id
     from recon.run r
@@ -49,6 +57,7 @@ with hit as (
            or r.source_id = (select s.id from recon.source s where s.code = %(source)s::text))
       and (%(run_id)s::bigint is null or r.id = %(run_id)s::bigint)
       and (%(state)s::text is null or r.state = %(state)s::text)
+      and (not %(needs_action)s::boolean or {NEEDS_ACTION})
     order by r.id desc
     limit %(limit)s::int + 1 offset %(offset)s::int)
 select jsonb_build_object(
@@ -56,7 +65,7 @@ select jsonb_build_object(
     'more', (select count(*) from hit) > %(limit)s::int,
     'items', (select coalesce(jsonb_agg(recon.run_json(p.id) order by p.id desc), '[]'::jsonb)
               from (select id from hit order by id desc limit %(limit)s::int) p))
-"""
+"""  # noqa: S608 (constant fragments only)
 
 # --- Step 2: mapping, rules, the plan and the review queue (migration 0033) ------------------------------------------
 

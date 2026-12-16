@@ -8,6 +8,9 @@ cmdb module publishes (`cmdb.search_json`, `cmdb.search_rows`, `cmdb.filter_chec
 JSON document, but the rows of an export.
 """
 
+from cairn.cmdb.api import DUPLICATE_COUNT
+from cairn.recon.api import RUN_NEEDS_ACTION
+
 # `{total, limit, offset, items}`: the searches the caller sees, favourites first.
 SAVED_QUERIES = "select reporting.saved_queries_json(%(me)s, %(favourites)s::boolean, %(limit)s::int, %(offset)s::int)"
 
@@ -305,4 +308,48 @@ select jsonb_build_object(
               join mine m on m.id = v.ci_id
               join cmdb.ci_class k on k.id = m.class_id
               join cmdb.change_set cs on cs.id = v.change_set_id))
+"""  # noqa: S608 (constant fragments only)
+
+# --- Home of Data care: the "To do" counts (UX plan step U15) -------------------------------------------------------
+
+# `{runs, to_review, to_link, duplicates, quality}`: what waits for a person in the data, each count the number of the
+# page of today that lists it, as the caller (row level security: a unit counts the runs and records of its own sources
+# and the items it reads):
+# - runs: the runs of the filter "needs action" of Sync runs (`RUN_NEEDS_ACTION` of the recon module): `waiting` for
+#   approval with no safety stop, `held` by the safety stop (a `stop_reason`), `failed` and the newest of their source;
+# - to_review: the records of "Records to review" (the test of recon.review_page, migration 0037);
+# - to_link: the records of "Records to link" (the filter `to_link` of recon.source_records_json, migration 0054);
+# - duplicates: the pairs of "Possible duplicates" with its defaults (`DUPLICATE_COUNT` of the cmdb module);
+# - quality: the errors of the last data quality run in total (as the summary of "Data quality"), the rules with an
+#   error, and the rule with the most errors.
+# One statement; it writes nothing. `class` is the parameter of DUPLICATE_COUNT (null: every class).
+HOME_TODO = f"""
+with runs as materialized (
+    select r.state, r.stop_reason from recon.run r where {RUN_NEEDS_ACTION}),
+quality as materialized (
+    select q.code, q.name, sum(d.errors) as errors
+    from reporting.quality_daily d
+    join reporting.quality_rule q on q.id = d.rule_id
+    where d.day = (select reporting.quality_day())
+    group by q.id, q.code, q.name)
+select jsonb_build_object(
+    'runs', jsonb_build_object(
+        'waiting', (select count(*) from runs r where r.state <> 'failed' and r.stop_reason is null),
+        'held', (select count(*) from runs r where r.state <> 'failed' and r.stop_reason is not null),
+        'failed', (select count(*) from runs r where r.state = 'failed')),
+    'to_review', (select count(*) from recon.source_record x
+                  where x.status in ('ambiguous', 'conflict', 'unmatched')
+                     or (x.status = 'suppressed' and x.decision is null)),
+    'to_link', (select count(*) from recon.source_record x
+                where not x.record_type = any (recon.party_types() || recon.software_types())
+                  and x.ci_id is null and x.decision is distinct from 'ignore'
+                  and not exists (select 1 from recon.record_link l where l.record_id = x.id)),
+    'duplicates', {DUPLICATE_COUNT},
+    'quality', jsonb_build_object(
+        'day', (select reporting.quality_day()),
+        'errors', (select coalesce(sum(q.errors), 0) from quality q),
+        'rules', (select count(*) from quality q where q.errors > 0),
+        'worst', (select jsonb_build_object('code', q.code, 'name', q.name, 'errors', q.errors)
+                  from quality q where q.errors > 0
+                  order by q.errors desc, lower(q.name), q.code limit 1)))
 """  # noqa: S608 (constant fragments only)
