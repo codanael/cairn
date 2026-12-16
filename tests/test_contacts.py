@@ -270,7 +270,7 @@ def test_changing_contacts_needs_the_right_to_change_the_item_and_write_access_t
         return await _id(api, "/teams", {"name": "IT Support", "organization_id": e.it})
 
     it_team = run(open_mode(database), setup)
-    alma = token(key, "alma", "product-owner")
+    alma = token(key, "alma", "product-owner", "operator")  # the class right on the server it_esx (ADR 0066)
     rita = token(key, "rita", "rssi")
     ivan = token(key, "ivan", "importer")
 

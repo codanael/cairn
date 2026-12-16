@@ -205,7 +205,7 @@ def test_ac2_a_refused_call_is_logged(database: str, key: TestKey) -> None:
 
 
 def test_ac2_a_403_of_the_database_rights_is_logged(database: str, key: TestKey) -> None:
-    owner = token(key, "product-owner", user="pat")
+    owner = token(key, "importer", user="pat")  # creates servers, may not delete them (ADR 0066: not a product owner)
 
     async def scenario(api: Client) -> None:
         created = await api("POST", "/cis", token=owner, body={"class": "server", "name": "srv-po"})

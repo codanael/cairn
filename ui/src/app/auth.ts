@@ -23,7 +23,7 @@ import {
 import { after } from './ui/later';
 
 /** Roles that may change data (ADR 0011). The API checks them too; the UI only hides what would be refused. */
-export const WRITER_ROLES: readonly string[] = ['admin', 'importer', 'product-owner'];
+export const WRITER_ROLES: readonly string[] = ['admin', 'importer', 'product-owner', 'operator'];
 
 /** The pages of the sign-in, under the base path of the UI. */
 export const CALLBACK_PAGE = 'signed-in';

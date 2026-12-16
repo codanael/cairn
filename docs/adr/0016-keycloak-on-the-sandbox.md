@@ -91,7 +91,7 @@ Storage:
 - **Realm** `cairn`, imported at start (`--import-realm`) from a ConfigMap
   (`files/cairn-realm.json`), only when it does not exist yet:
   - realm roles `product-owner`, `risk-manager`, `rssi`, `it-manager`,
-    `admin`, `importer` (ADR 0007);
+    `admin`, `importer` (ADR 0007), and `operator` (ADR 0066);
   - public client `cairn-ui`: standard flow, PKCE S256, redirect URI
     `<cairn>/ui/signed-in`, post-logout redirect URI `<cairn>/ui/signed-out`,
     web origin `<cairn>` ([ADR 0012](0012-web-ui-sign-in.md));
@@ -100,7 +100,7 @@ Storage:
   - an audience mapper on both clients puts `cairn-api` in `aud` of access
     tokens: Cairn runs with `auth.audience=cairn-api` and
     `auth.clientId=cairn-ui`;
-  - one demo user per role (`demo-admin`, `demo-po`, `demo-risk`,
+  - one demo user per role (`demo-admin`, `demo-po`, `demo-ops`, `demo-risk`,
     `demo-rssi`, `demo-it`, `demo-importer`).
 - **Secrets** are never in git or in logs. The chart makes them at the first
   install (random, 32 characters) and keeps them: `lookup` reads the existing

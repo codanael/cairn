@@ -149,7 +149,9 @@ def test_ac4_product_owners_delete_groups(database: str) -> None:
         body = {"class": "ci_group", "name": "mine", "lifecycle": "active"}
         made = as_dict(ok(await api("POST", "/cis", body=body, headers=ACTOR, token=po), 201))
         machine = {"class": "virtual_machine", "name": "v"}
-        vm = as_dict(ok(await api("POST", "/cis", body=machine, headers=ACTOR, token=po), 201))
+        # (ADR 0066: product owners no longer create machines; an operator does.)
+        operator = token(key, "olaf", "operator")
+        vm = as_dict(ok(await api("POST", "/cis", body=machine, headers=ACTOR, token=operator), 201))
         rel = {"rel_type": "in_group", "source_id": vm["id"], "target_id": made["id"], "attrs": {}}
         ok(await api("POST", "/relationships", body=rel, headers=ACTOR, token=po), 201)
         ok(await api("DELETE", f"/cis/{made['id']}", headers=ACTOR, token=po), 204)
