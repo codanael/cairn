@@ -407,8 +407,10 @@ def test_ac_items_identifiers_links_a_moved_vm_a_removed_vm_and_a_vm_made_by_han
             gone = vms_now["DC0_H0_VM1"]
             finish(gone.PowerOffVM_Task())
             gone.Destroy_Task()  # vcsim: waiting on this task fails once the VM is gone; wait for the VM instead
+            # Compare the object ids, not the names: reading the name of a VM that vcsim has just removed raises
+            # ManagedObjectNotFound (a failure seen in CI when the view still listed it).
             for _ in range(100):
-                if "DC0_H0_VM1" not in {v.name for v in view.view}:
+                if gone._moId not in {v._moId for v in view.view}:
                     break
                 time.sleep(0.1)
         finally:
