@@ -1,4 +1,5 @@
 import { Condition, FieldTest, FilterField, LinkCount, LinkTest, Metamodel, SearchQuery, SortKey } from './api';
+import { AddressError } from './address-error';
 import { atDate } from './at-time';
 
 // The search screen (roadmap 6.1, design section 2.9): the form as a tree of nodes, the query JSON of the filter engine
@@ -308,25 +309,26 @@ const MAX_ADDRESS_DEPTH = 12;
 const NOT_VALID = 'The search in the address of the page is not valid.';
 
 /**
- * The query of the address parameter, or null when it is missing; throws a plain message when it is not a query. The
- * address can hold anything (a link from someone else), so the shape the form reads is checked here: the right types
- * of the keys and a bounded size. The engine checks the rest (fields, operators, values) and says what is wrong.
+ * The query of the address parameter, or null when it is missing; throws an `AddressError` with a plain message when
+ * it is not a query. The address can hold anything (a link from someone else), so the shape the form reads is checked
+ * here: the right types of the keys and a bounded size. The engine checks the rest (fields, operators, values) and
+ * says what is wrong.
  */
 export function fromAddress(text: string | null): SearchQuery | null {
   if (text === null || text === '') {
     return null;
   }
   if (text.length > MAX_ADDRESS_READ) {
-    throw new Error(NOT_VALID);
+    throw new AddressError(NOT_VALID);
   }
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error(NOT_VALID);
+    throw new AddressError(NOT_VALID);
   }
   if (!isQuery(value)) {
-    throw new Error(NOT_VALID);
+    throw new AddressError(NOT_VALID);
   }
   return value;
 }
@@ -514,6 +516,47 @@ const OPS: Record<string, string> = {
 };
 
 const DATE_OPS: Record<string, string> = { lt: 'is before', le: 'is on or before', gt: 'is after', ge: 'is on or after', eq: 'is on' };
+
+/** The errors of the engine on a form, placed: on a condition, on a top key of the query, or on the whole form. */
+export interface PlacedErrors {
+  nodes: Map<number, string>;
+  top: Record<string, string>;
+  /** The last error that is about the whole form, or null. */
+  form: string | null;
+}
+
+/**
+ * Place the errors of a check of the engine (`POST /search/check`) on the form `root` was built from (`places` from
+ * `toQuery`). An error on a group, or on the conditions of a linked item as a whole, is about the whole form.
+ */
+export function placeErrors(errors: readonly string[], places: Places, root: GroupNode): PlacedErrors {
+  const out: PlacedErrors = { nodes: new Map(), top: {}, form: null };
+  const groups = groupKeys(root);
+  for (const e of errors) {
+    const placed = placeError(e, places);
+    if (placed.key !== null && !groups.has(placed.key)) {
+      out.nodes.set(placed.key, placed.message);
+    } else if (placed.top) {
+      out.top[placed.top] = placed.message;
+    } else {
+      out.form = placed.message;
+    }
+  }
+  return out;
+}
+
+/** The keys of the groups of a form, the conditions of linked items included. */
+function groupKeys(group: GroupNode, out = new Set<number>()): Set<number> {
+  out.add(group.key);
+  for (const node of group.items) {
+    if (node.kind === 'group') {
+      groupKeys(node, out);
+    } else if (node.kind === 'link') {
+      groupKeys(node.inner, out);
+    }
+  }
+  return out;
+}
 
 /** The words of an operator for a kind of field, as the operator picker shows them. */
 export function opLabel(op: string, kind: string): string {

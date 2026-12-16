@@ -136,6 +136,13 @@ button.link, button.link:hover { border: none; background: none; padding: 0 0.25
 .error-text { overflow-wrap: anywhere; max-width: 30rem; }
 .filters label.check { flex-direction: row; align-items: center; align-self: flex-end; font-weight: 400; }
 .filters label.check input { min-width: 0; }
+/* The item list (UX plan step U10): a tick box before the name, and a quiet "Peek" after it, shown on hover and focus. */
+.c-list-name { display: flex; align-items: baseline; gap: var(--space-2); }
+.c-tick { min-width: 0; margin: 0 var(--space-2) 0 0; }
+.c-peek { opacity: 0; }
+tr:hover .c-peek, tr:focus-within .c-peek { opacity: 1; }
+@media (hover: none) { .c-peek { opacity: 1; } }
+@media print { .c-peek, .c-tick { display: none; } }
 
 .hint { margin: 0; font-size: 13px; color: var(--text-muted); }
 /* Markdown values: quiet, in the flow of the facts. */

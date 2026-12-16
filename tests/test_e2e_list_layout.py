@@ -119,7 +119,11 @@ def test_e2e_the_header_row_stays_in_view_while_the_rows_scroll(page: Page) -> N
     table.get_by_role("row").nth(2).get_by_role("link").focus()
     page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
     _scrolled(page)
-    page.keyboard.press("Shift+Tab")
+    # (Changed for UX plan U10: a row also has a tick box and "Peek", so a few steps back reach the first link.)
+    for _ in range(4):
+        page.keyboard.press("Shift+Tab")
+        if first.evaluate("(a) => a === document.activeElement"):
+            break
     expect(first).to_be_focused()
     expect(first).to_be_in_viewport()
     header_box = _box(header)

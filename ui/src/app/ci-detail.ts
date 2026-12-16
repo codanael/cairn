@@ -331,7 +331,10 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                           }
                           @if (!c.deleted_at && rights.canWriteOrg(c.organization_id) && (rights.can('link', c.class) || rights.can('link', r.ci.class))) {
                             @if (changingRel() === r.id) {
-                              <app-rel-edit [rel]="r" [defs]="relDefs(r)" [title]="g.label + ' ' + r.ci.name" (saved)="afterRelChange(r.id)" (cancelled)="cancelRelChange(r.id)" />
+                              <!-- Loaded on first use, in its own download (ADR 0023): it keeps the first download small. -->
+                              @defer (on immediate) {
+                                <app-rel-edit [rel]="r" [defs]="relDefs(r)" [title]="g.label + ' ' + r.ci.name" (saved)="afterRelChange(r.id)" (cancelled)="cancelRelChange(r.id)" />
+                              }
                             } @else if (unlinking() === r.id) {
                               <dialog appDialog [labelledby]="'unlink-' + r.id" (cancelled)="cancelUnlink(r.id)">
                                 <form class="edit confirm" (submit)="unlink($event, r)" novalidate [attr.aria-labelledby]="'unlink-' + r.id">

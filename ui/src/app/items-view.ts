@@ -1,5 +1,6 @@
 import { InjectionToken, Injector } from '@angular/core';
-import { CiPage } from './api';
+import { ParamMap } from '@angular/router';
+import { CiSummary } from './api';
 import { Profile } from './profile';
 
 // The views of the item list (UX plan idea 8, step U9): "All items", the built-in views and the saved searches. The
@@ -8,6 +9,11 @@ import { Profile } from './profile';
 
 /** The address key of the view: `?view=mine`, `?view=saved:linux-servers`. */
 export const VIEW_PARAM = 'view';
+/**
+ * The address key of the parts of the list that only the filter engine knows (UX plan step U10): the conditions of
+ * "More filters", the columns and "As of a date", as a query of the engine (the format of `/search?query=`).
+ */
+export const MORE_PARAM = 'query';
 /** The view of a saved search: `saved:` and its code. */
 export const SAVED_VIEW = 'saved:';
 
@@ -24,7 +30,7 @@ export const VIEW_NAMES: Readonly<Record<BuiltInView, string>> = {
  * The address keys of the list (before the views). An address with one of them is a link to a list already chosen:
  * it opens as it did, with no default view.
  */
-const LIST_KEYS: readonly string[] = [VIEW_PARAM, 'q', 'in', 'class', 'organization', 'sub', 'criticality', 'eol_status', 'product_model', 'retired', 'offset'];
+const LIST_KEYS: readonly string[] = [VIEW_PARAM, 'q', 'in', 'class', 'organization', 'sub', 'criticality', 'eol_status', 'product_model', 'retired', MORE_PARAM, 'offset'];
 
 /** The address names no list: the default view of the person applies. */
 export function namesNoList(keys: readonly string[]): boolean {
@@ -67,15 +73,32 @@ export interface ListFilters {
   showRetired: boolean;
 }
 
+/** A row of the list; with chosen columns, the other cells as text, by column. */
+export type ListRow = CiSummary & { cells?: Record<string, string> };
+
+/** A page of the list. A page of the engine names its chosen columns and their labels, and its date (`at`). */
+export interface ListPage {
+  items: ListRow[];
+  total: number;
+  limit: number;
+  offset: number;
+  columns?: string[];
+  labels?: Record<string, string>;
+  at?: string | null;
+}
+
 /** What a view shows: its name, the code of its saved search (if it is one) and a page of its items. */
 export interface ViewPage {
   name: string;
   saved: string | null;
-  page: CiPage;
+  page: ListPage;
 }
 
-/** The run of a view (`runView` of `items-view-run.ts`). */
-export type RunView = (view: string, filters: ListFilters, limit: number, offset: number, injector: Injector) => Promise<ViewPage>;
+/**
+ * The run of a view (`runView` of `items-view-run.ts`): the list of the address (its view, its filters and `?query=`),
+ * one page of it.
+ */
+export type RunView = (params: ParamMap, limit: number, offset: number, injector: Injector) => Promise<ViewPage>;
 
 /**
  * The item list, for the view picker inside it: the picker hands it the run of the views, so that this code comes in

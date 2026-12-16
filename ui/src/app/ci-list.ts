@@ -2,17 +2,17 @@ import { DatePipe } from '@angular/common';
 import { Component, Injector, computed, forwardRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CiClass, CiPage } from './api';
+import { CiClass } from './api';
+import { AddressError } from './address-error';
 import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { ItemsMore } from './items-more';
+import { ItemsTools } from './items-tools';
 import { ItemsViewPicker } from './items-view-picker';
-import { RunView, VIEW_HOST, VIEW_PARAM, ViewHost, defaultView, namesNoList, viewOf } from './items-view';
+import { ListPage, ListRow, MORE_PARAM, RunView, VIEW_HOST, VIEW_PARAM, ViewHost, defaultView, namesNoList, viewOf } from './items-view';
 import { profilesOf } from './profile';
 import { Rights } from './rights';
-import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, errorText, modelText, words } from './format';
-import { MyDashboards } from './my-dashboards';
-import { MySearches } from './my-searches';
+import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, errorText, words } from './format';
 import { OrganizationChoice, organizationChoices } from './party';
 import { Empty } from './ui/empty';
 import { Loading } from './ui/loading';
@@ -35,7 +35,7 @@ function searchWords(text: string): number {
 
 @Component({
   selector: 'app-ci-list',
-  imports: [Crit, DatePipe, Empty, Eos, ItemsMore, ItemsViewPicker, Loading, Message, MyDashboards, MySearches, OrgTag, PageHeader, Pagination, RouterLink, Table, TableScroll, TableToolbar],
+  imports: [Crit, DatePipe, Empty, Eos, ItemsMore, ItemsTools, ItemsViewPicker, Loading, Message, OrgTag, PageHeader, Pagination, RouterLink, Table, TableScroll, TableToolbar],
   host: { class: 'c-page--list' },
   providers: [{ provide: VIEW_HOST, useExisting: forwardRef(() => CiList) }],
   template: `
@@ -129,18 +129,13 @@ function searchWords(text: string): number {
         Show retired items
       </label>
     </div>
-    <!-- Loaded after the list, in its own download (ADR 0023). -->
+    <!--
+      Loaded after the list, in their own download (ADR 0023): "My searches", "My dashboards", the line of the product
+      model filter, "More filters", "Columns", "As of" and "Export" (UX plan idea 4), the bulk bar (idea 10), "Peek".
+    -->
     @defer (on immediate) {
-      <app-my-searches />
-      <app-my-dashboards />
+      <app-items-tools [(ticked)]="ticked" [(peek)]="peek" [classLabel]="label(peek()?.class ?? '')" />
     }
-    @if (productModel()) {
-      <p class="actions" id="model-filter">
-        <span>Only the items with the product model or operating system {{ modelLabel() }}.</span>
-        <button type="button" class="link" (click)="onModel(null)">Show all items</button>
-      </p>
-    }
-
     @if (error(); as message) {
       <p appMessage kind="error" role="alert">{{ message }}</p>
     } @else if (page(); as p) {
@@ -161,57 +156,78 @@ function searchWords(text: string): number {
             </caption>
             <thead>
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Class</th>
-                <th scope="col">Lifecycle</th>
-                @if (showCriticality()) {
-                  <th scope="col">Criticality</th>
+                <!-- One line: the text of the header is its label alone. With chosen columns, the first one. -->
+                <th scope="col">@if (ticks()) {<input type="checkbox" class="c-tick" aria-label="Tick every item of this page" [checked]="allTicked(p.items)" (change)="tick(p.items, $any($event.target).checked)" />}{{ p.columns ? p.labels?.[p.columns[0]] : 'Name' }}</th>
+                @if (p.columns; as cs) {
+                  @for (c of cs.slice(1); track c) {
+                    <th scope="col">{{ p.labels?.[c] }}</th>
+                  }
+                } @else {
+                  <th scope="col">Class</th>
+                  <th scope="col">Lifecycle</th>
+                  @if (showCriticality()) {
+                    <th scope="col">Criticality</th>
+                  }
+                  @if (orgChoices().length > 1) {
+                    <th scope="col">Organization</th>
+                  }
+                  @if (showEol()) {
+                    <th scope="col">End of support</th>
+                  }
+                  <th scope="col">Last update</th>
                 }
-                @if (orgChoices().length > 1) {
-                  <th scope="col">Organization</th>
-                }
-                @if (showEol()) {
-                  <th scope="col">End of support</th>
-                }
-                <th scope="col">Last update</th>
               </tr>
             </thead>
             <tbody>
               @for (ci of p.items; track ci.id) {
                 <tr>
                   <th scope="row">
-                    <a class="c-truncate c-table__primary" [routerLink]="['/cis', ci.id]">{{ ci.name }}</a>
+                    <span class="c-list-name">
+                      @if (ticks()) {
+                        <input type="checkbox" class="c-tick" [attr.aria-label]="'Tick ' + ci.name" [checked]="ticked().has(ci.id)" (change)="tick([ci], $any($event.target).checked)" />
+                      }
+                      <a class="c-truncate c-table__primary" [routerLink]="at() ? ['/cis', ci.id, 'at'] : ['/cis', ci.id]" [queryParams]="at() ? { at: at() } : null">{{ (p.columns && ci.cells?.[p.columns[0]]) || ci.name }}</a>
+                      @if (!at()) {
+                        <button type="button" class="link c-peek" [attr.aria-label]="'Peek at ' + ci.name" (click)="peek.set(ci)">Peek</button>
+                      }
+                    </span>
                   </th>
-                  <td>{{ label(ci.class) }}</td>
-                  <td>{{ words(ci.lifecycle) }}</td>
-                  @if (showCriticality()) {
-                    <td>
-                      @if (ci.criticality) {
-                        <span [appCrit]="ci.criticality"></span>
-                      } @else {
-                        —
-                      }
-                    </td>
+                  @if (p.columns; as cs) {
+                    @for (c of cs.slice(1); track c) {
+                      <td>{{ ci.cells?.[c] || '—' }}</td>
+                    }
+                  } @else {
+                    <td>{{ label(ci.class) }}</td>
+                    <td>{{ words(ci.lifecycle) }}</td>
+                    @if (showCriticality()) {
+                      <td>
+                        @if (ci.criticality) {
+                          <span [appCrit]="ci.criticality"></span>
+                        } @else {
+                          —
+                        }
+                      </td>
+                    }
+                    @if (orgChoices().length > 1) {
+                      <td>
+                        @if (ci.organization_name; as org) {
+                          <span [appOrg]="org"></span>
+                        } @else {
+                          —
+                        }
+                      </td>
+                    }
+                    @if (showEol()) {
+                      <td [class.eol-ended]="ci.eol_status === 'ended'">
+                        @if (ci.eol_status && ci.eol_status !== 'unknown') {
+                          <span [appEos]="ci.eol_status" [date]="ci.end_of_support"></span>
+                        } @else {
+                          —
+                        }
+                      </td>
+                    }
+                    <td class="u-num">{{ ci.updated_at | date: 'yyyy-MM-dd HH:mm' }}</td>
                   }
-                  @if (orgChoices().length > 1) {
-                    <td>
-                      @if (ci.organization_name; as org) {
-                        <span [appOrg]="org"></span>
-                      } @else {
-                        —
-                      }
-                    </td>
-                  }
-                  @if (showEol()) {
-                    <td [class.eol-ended]="ci.eol_status === 'ended'">
-                      @if (ci.eol_status && ci.eol_status !== 'unknown') {
-                        <span [appEos]="ci.eol_status" [date]="ci.end_of_support"></span>
-                      } @else {
-                        —
-                      }
-                    </td>
-                  }
-                  <td class="u-num">{{ ci.updated_at | date: 'yyyy-MM-dd HH:mm' }}</td>
                 </tr>
               }
             </tbody>
@@ -271,8 +287,6 @@ export class CiList implements ViewHost {
   protected readonly eolStatusText = eolStatusText;
   /** `?product_model=`: only the items with this model (a link of the product models page or of an item). */
   protected readonly productModel = signal('');
-  /** The name of that model, once known; until then (or when it is not known) a plain phrase. */
-  protected readonly modelLabel = signal('');
   /** The end-of-support column, when it says something: a filter on it, or an item of the page with a known status. */
   protected readonly showEol = computed(
     () => !!this.eolStatus() || !!this.productModel() || (this.page()?.items ?? []).some((i) => i.eol_status && i.eol_status !== 'unknown'),
@@ -302,9 +316,20 @@ export class CiList implements ViewHost {
       !!this.criticality() ||
       !!this.eolStatus() ||
       !!this.productModel() ||
+      !!this.moreText() ||
       this.showRetired(),
   );
-  protected readonly page = signal<CiPage | null>(null);
+  protected readonly page = signal<ListPage | null>(null);
+  /** `?query=`: the conditions, columns and date of the folded tools, as a query of the engine; null for none. */
+  protected readonly moreText = signal<string | null>(null);
+  /** The date of the list shown (ADR 0057), or null for today. */
+  protected readonly at = computed(() => this.page()?.at ?? null);
+  /** Tick boxes and the bulk bar (UX plan idea 10): for those who may change or delete items, on the items of today. */
+  protected readonly ticks = computed(() => !this.at() && this.rights.canWriteOrg() && (this.rights.can('update') || this.rights.can('delete')));
+  /** The ticked items, kept over the pages of one list. */
+  protected readonly ticked = signal<ReadonlySet<string>>(new Set());
+  /** The item of "Peek", or null. */
+  protected readonly peek = signal<ListRow | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly options = signal<{ code: string; label: string; depth: number }[]>([]);
   private labels = new Map<string, string>();
@@ -343,7 +368,8 @@ export class CiList implements ViewHost {
       this.withSubs.set(params.get('sub') !== 'no');
       this.showRetired.set(params.get('retired') === 'show');
       this.eolStatus.set(eolStatusOf(params.get('eol_status')) ?? '');
-      this.setModel(params.get('product_model') ?? '');
+      this.productModel.set(params.get('product_model') ?? '');
+      this.moreText.set(params.get(MORE_PARAM));
       const offset = Number(params.get('offset') ?? 0);
       void this.load(Number.isInteger(offset) && offset > 0 ? offset : 0);
     });
@@ -378,25 +404,6 @@ export class CiList implements ViewHost {
     void this.go({ eol_status: value || null, offset: null });
   }
 
-  protected onModel(value: string | null): void {
-    void this.go({ product_model: value, offset: null });
-  }
-
-  /** Remember the model filter and look up its name (only to show it). */
-  private setModel(id: string): void {
-    if (id === this.productModel()) {
-      return;
-    }
-    this.productModel.set(id);
-    this.modelLabel.set('you chose');
-    if (id) {
-      this.api.productModels({ id: [id] }).then(
-        (models) => this.productModel() === id && models[0] && this.modelLabel.set(modelText(models[0])),
-        () => undefined,
-      );
-    }
-  }
-
   protected onRetired(checked: boolean): void {
     void this.go({ retired: checked ? 'show' : null, offset: null });
   }
@@ -421,7 +428,7 @@ export class CiList implements ViewHost {
     }
     try {
       const view = this.view();
-      const page = view ? await this.viewPage(view, ticket, offset) : await this.api.listCis({
+      const page = view || this.moreText() ? await this.viewPage(ticket, offset) : await this.api.listCis({
         q: this.q() || undefined,
         everywhere: everywhere || undefined,
         class: this.cls() || undefined,
@@ -443,9 +450,11 @@ export class CiList implements ViewHost {
         const status = e instanceof ApiError ? e.status : null;
         this.page.set(null);
         this.error.set(
-          this.view() && status === 404
+          e instanceof AddressError
+            ? e.message
+            : this.view() && status === 404
             ? 'This saved search is not found: it was deleted, or it is not shared with you. Choose another view.'
-            : this.view() && status === 422
+            : (this.view() || this.moreText()) && status === 422
               ? 'This view cannot run with these filters. Change the filters, or choose another view.'
               : status === 422 ? 'This class, organization or product model is not known. Choose another one.' : errorText(status, 'The list of configuration items'),
         );
@@ -453,30 +462,32 @@ export class CiList implements ViewHost {
     }
   }
 
+  /** Tick or untick these items (one row, or the page). */
+  protected tick(items: readonly ListRow[], on: boolean): void {
+    const next = new Set(this.ticked());
+    for (const i of items) {
+      if (on) {
+        next.add(i.id);
+      } else {
+        next.delete(i.id);
+      }
+    }
+    this.ticked.set(next);
+  }
+
+  protected allTicked(items: readonly ListRow[]): boolean {
+    return items.every((i) => this.ticked().has(i.id));
+  }
+
   useRunner(run: RunView): void {
     this.gotRunner(run);
   }
 
   /** A page of the items of a view (code loaded on first use), narrowed by the filters of the list. */
-  private async viewPage(view: string, ticket: number, offset: number): Promise<CiPage> {
+  private async viewPage(ticket: number, offset: number): Promise<ListPage> {
+    const params = this.route.snapshot.queryParamMap;
     const runView = await this.runner;
-    const shown = await runView(
-      view,
-      {
-        q: this.q(),
-        everywhere: this.everywhere(),
-        cls: this.cls(),
-        organization: this.organization(),
-        withSubs: this.withSubs(),
-        criticality: this.criticality(),
-        eolStatus: this.eolStatus(),
-        productModel: this.productModel(),
-        showRetired: this.showRetired(),
-      },
-      PAGE_SIZE,
-      offset,
-      this.injector,
-    );
+    const shown = await runView(params, PAGE_SIZE, offset, this.injector);
     if (ticket === this.latest) {
       this.viewName.set(shown.name);
     }
