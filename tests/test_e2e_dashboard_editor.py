@@ -3,8 +3,8 @@
 Plan: docs/e2e-ui-test-plan.md. Same harness as tests/test_e2e_ui.py (sign-in off, the demo estate); the
 module-scoped fixtures give this file its own database. A person makes a dashboard from "New dashboard": two widgets
 (a count of servers, the servers per organization), moves one up, sees the numbers before saving, saves, stars it and
-finds it under "My dashboards" on the item list, removes a widget, then deletes the dashboard. A copy of the Overview
-keeps its widgets. `ci/e2e` runs this file.
+finds it under "Starred dashboards" on Home (the item list has no block "My dashboards" since UX plan U19), removes a
+widget, then deletes the dashboard. A copy of the Overview keeps its widgets. `ci/e2e` runs this file.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
@@ -90,6 +90,7 @@ def test_e2e_make_a_dashboard_see_its_numbers_star_change_and_delete_it(page: Pa
     expect(page.get_by_role("button", name="Remove the star")).to_be_visible()
     page.get_by_role("link", name="Configuration items").click()
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
+    expect(page.locator("main .c-loading")).to_have_count(0)
     expect(page.get_by_role("navigation", name="My dashboards")).to_have_count(0)
     page.goto("/ui/home")
     mine = (

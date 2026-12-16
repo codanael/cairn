@@ -53,8 +53,17 @@ application classes as ADR 0013 planned. The owner approved this default.
 - **Rights set by hand stay.** The schema can tell: a right an
   administrator set in the Rights page has a row in
   `rights.class_right_history` (the seeds of migrations 0011, 0025 and
-  0030 wrote no history). Migration 0078 adds or removes a default only for
-  a right (role, class, action) that has no history.
+  0030 wrote no history). A right on a class covers its subclasses, so the
+  rule is: for a role and an action, migration 0078 never changes the
+  effective right (`rights.roles_allow`) on a class where that class or
+  one of its ancestors has a hand edit. It adds no default on a class
+  with a hand edit on itself, an ancestor or a subclass, and it removes a
+  right of product owners on `ci` only when no class under a hand edit
+  takes its right from it. For example, an administrator who removed
+  the import right of product owners on `ci` (as ADR 0013 said) still
+  sees no import for them on any class after the upgrade. This relies on
+  the history being complete: nothing prunes it, but a change made by a
+  DBA with the trigger off is not seen and counts as a default.
 - **The changes are in the rights history** on a database in use (one with
   change sets): one change set of the actor `cairn-migrate`, origin `job`,
   with the reason. A new database gets the defaults as a seed, without
@@ -70,10 +79,16 @@ application classes as ADR 0013 planned. The owner approved this default.
   machines, networks, storage, locations or other infrastructure. Give the
   people who change infrastructure the role `operator` in Keycloak before
   the upgrade. A product owner may have both roles.
+- **What product owners gain.** They may now delete `api`, `component`,
+  `software_licence` and `container_image` items (migration 0011 gave
+  delete only on the other application classes). Import becomes an
+  explicit right on the 11 application classes: before, it came only
+  through `ci`.
 - **Keycloak.** A new install imports the role and the demo user
   `demo-ops` from `deploy/helm/cairn-keycloak/files/cairn-realm.json`. An
   existing realm is not imported again (ADR 0016): add the realm role
-  `operator` in the Keycloak admin console.
+  `operator` in the Keycloak admin console. The demo user `demo-ops` is
+  not created on an existing realm either.
 - A product owner who changed infrastructure by an earlier hand edit of
   the root rights keeps it (the edit has history). To narrow them too,
   remove these rights in the Rights page.
