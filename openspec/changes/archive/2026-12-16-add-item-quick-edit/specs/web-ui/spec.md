@@ -37,8 +37,13 @@ opens a side panel with that one field and the fields of the reason of the
 full form. Criticality and lifecycle SHALL be saved as an update of the
 item with the version read; the lifecycle SHALL offer only the states the
 rules of the class allow. For a role, the person or team chosen SHALL take
-the place of the ones who have it, with the same reason. A refusal of the
-server SHALL show its message in the panel, which stays open. After a save
+the place of the ones who have it, with the same reason; Save SHALL stay off
+until the panel has read who has the role. A contact removed meanwhile
+counts as removed. When an old one cannot be removed, the panel SHALL say
+who has the role now and who is left, show the holders again, and the page
+SHALL show the change. When the item changed meanwhile (an older version),
+the panel SHALL read it again, keep the choice and ask to save again. A
+refusal of the server SHALL show its message in the panel, which stays open. After a save
 the panel SHALL close, the page and its history SHALL show the change, and
 the focus SHALL go back to the button. For a person who may change the
 item, the pill "No owner" SHALL open the quick edit of the owner. A person
@@ -54,14 +59,30 @@ who may not change the item SHALL see no quick edit.
 #### Scenario: AC2 the owner from the pill
 
 - **WHEN** a product owner clicks "No owner" and chooses a person
-- **THEN** the person is the owner, the pill is gone, and the history says
-  "Contact added" with the reason
+- **THEN** the person is the owner, the pill is gone, the focus is on
+  "Change the owner", and the history says "Contact added" with the reason
 
 #### Scenario: AC3 a refusal
 
 - **WHEN** the server refuses the change (the right was taken away)
 - **THEN** the panel says "The criticality could not be saved: your roles
   do not allow changing items of class Application"
+
+#### Scenario: AC3b an old owner that cannot be removed
+
+- **WHEN** Pat is chosen as the owner in the place of Marie, and the server
+  refuses to remove Marie
+- **THEN** the panel says "Pat Sample is now the owner, but Marie Laurent
+  could not be removed: …" with the message of the server, it shows both
+  owners, and a second Save removes Marie without adding Pat again
+
+#### Scenario: AC3c the item changed meanwhile
+
+- **WHEN** the criticality is saved with a version of the item that is no
+  longer the latest
+- **THEN** the panel says "The item changed meanwhile. It now shows the new
+  version: check your choice and save again.", keeps the choice, and the
+  next Save sends the new version
 
 #### Scenario: AC4 a reader
 

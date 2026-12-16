@@ -144,6 +144,8 @@ def test_e2e_the_pill_no_owner_opens_the_quick_edit_of_the_owner(
     expect(page.get_by_role("dialog")).to_have_count(0)
     expect(page.locator("#fact-owner")).to_contain_text("Cleo Placeholder")
     expect(page.locator("#pill-owner")).to_have_count(0)
+    # The pill that opened the panel is gone: the focus is on "Change the owner", not lost on the page.
+    expect(page.locator("#quick-owner")).to_be_focused()
     expect(
         page.locator("app-ci-contacts").get_by_role("row", name=re.compile(r"Owner\s+Cleo Placeholder"))
     ).to_be_visible()

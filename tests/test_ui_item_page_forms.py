@@ -2,7 +2,7 @@
 
 A form that is always open makes a long page for every writer, and the next part copies it. This check reads the
 parts the item page uses (the files `ci-detail.ts` imports, and the files they import) and asks that each one with
-an "Add …" form puts it in `app-open-form`.
+an "Add …" form puts each such form in `app-open-form`.
 """
 
 import re
@@ -27,16 +27,23 @@ def _item_page_parts() -> set[str]:
     return seen
 
 
+OPEN_FORM = re.compile(r"<app-open-form\b.*?</app-open-form>", re.S)
+
+
 def _open_add_forms(source: str) -> bool:
-    """True when the file has a form that adds and no `app-open-form`."""
-    return bool(ADD_TITLE.search(source)) and "<app-open-form" not in source
+    """True when the file has a form that adds outside an `app-open-form`: each form counts, not the file."""
+    closed = sum(len(ADD_TITLE.findall(block)) for block in OPEN_FORM.findall(source))
+    return len(ADD_TITLE.findall(source)) > closed
 
 
 def test_the_check_finds_an_open_add_form() -> None:
     assert _open_add_forms('<form><h3 id="x">Add a contact</h3></form>')
     assert _open_add_forms("<form><h3 [id]=\"ids('title')\">{{ heading() }}</h3></form>")
-    assert not _open_add_forms('<app-open-form label="Add a contact"><ng-template><h3>Add a contact</h3>')
+    closed = '<app-open-form label="Add a contact"><ng-template><h3>Add a contact</h3></ng-template></app-open-form>'
+    assert not _open_add_forms(closed)
     assert not _open_add_forms("<h3>Contacts</h3>")
+    # A second form of the same file, always open, is found though the first one is closed.
+    assert _open_add_forms(closed + '<form><h3 id="y">Add a role</h3></form>')
 
 
 def test_the_parts_of_the_item_page_are_found() -> None:

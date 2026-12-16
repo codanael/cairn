@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ApplicationRef, Component, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ApplicationRef, Component, DestroyRef, Injector, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -135,7 +135,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         </ng-container>
         <!-- A chunk of its own: the pills read the vulnerabilities and the contacts. -->
         @defer (on immediate) {
-          <app-ci-pills [ciId]="c.id" [deleted]="!!c.deleted_at" [reload]="reloads()" [mayEdit]="mayEdit(c)" (exposures)="exposures.set($event)" (editOwner)="quick.set('owner')" />
+          <app-ci-pills [ciId]="c.id" [deleted]="!!c.deleted_at" [reload]="reloads()" [mayEdit]="mayEdit(c)" (exposures)="exposures.set($event)" (editOwner)="openQuick('owner', true)" />
         }
       </header>
       @if (restored(); as r) {
@@ -192,7 +192,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
       @if (quick(); as f) {
         <!-- A chunk of its own, read when the person asks for a quick edit (UX plan U12). -->
         @defer (on immediate) {
-          <app-ci-quick-edit [ci]="c" [field]="f" (saved)="quickSaved(c.id)" (closed)="quick.set(null)" />
+          <app-ci-quick-edit [ci]="c" [field]="f" (saved)="quickSaved(c.id, $event)" (changed)="refresh(c.id)" (closed)="quick.set(null)" />
         }
       }
       <nav appTabs label="Views of this item" [tabs]="tabs()" [current]="shownTab()"></nav>
@@ -208,7 +208,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
         <aside class="c-detail__side" aria-label="Key facts">
           <!-- A chunk of its own: the facts a person changes most, with their quick edit, and the contacts they read. -->
           @defer (on immediate) {
-            <app-ci-key-facts [ci]="c" [mayEdit]="mayEdit(c)" [reload]="reloads()" (edit)="quick.set($event)" />
+            <app-ci-key-facts [ci]="c" [mayEdit]="mayEdit(c)" [reload]="reloads()" (edit)="openQuick($event)" />
           }
           <dl appFacts [stack]="true">
             @if (c.organization_id) {
@@ -643,7 +643,11 @@ export class CiDetail {
   protected readonly fromSources = signal<ReadonlySet<string>>(new Set());
   /** The field of the quick edit open, if any (UX plan U12). */
   protected readonly quick = signal<QuickField | null>(null);
+  /** Was the quick edit of the owner opened from the pill "No owner"? The pill goes once an owner is set. */
+  private quickFromPill = false;
   private readonly injector = inject(Injector);
+  /** Is the page still shown? A dynamic import that ends later must not use the injector of a destroyed page. */
+  private alive = true;
   protected readonly infoIcon = info;
   protected readonly unlinkError = signal<string | null>(null);
   /** The relationship whose attributes are being changed, if any. */
@@ -660,6 +664,7 @@ export class CiDetail {
   private latest = 0;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.alive = false));
     this.api.classes().then(
       (classes) => {
         this.labelMap.set(new Map(classes.map((c) => [c.code, c.label])));
@@ -688,9 +693,27 @@ export class CiDetail {
     return !c.deleted_at && this.rights.can('update', c.class) && this.rights.canWriteOrg(c.organization_id);
   }
 
-  /** A quick edit is saved: the panel closes (the focus goes back to its button) and the page shows the change. */
-  protected quickSaved(id: string): void {
+  /** Opens the quick edit of one field; `fromPill` when the pill "No owner" opened it. */
+  protected openQuick(field: QuickField, fromPill = false): void {
+    this.quickFromPill = fromPill;
+    this.quick.set(field);
+  }
+
+  /**
+   * A quick edit is saved: the panel closes (the focus goes back to its button) and the page shows the change. The
+   * item the server returned is shown at once, so a second quick edit sends its new version. The pill "No owner"
+   * goes once the owner is set: the focus goes to the button "Change the owner" of the key facts.
+   */
+  protected quickSaved(id: string, updated: Ci | null): void {
     this.quick.set(null);
+    if (updated) {
+      this.ci.set(updated);
+      this.attributes.set(attributeRows(updated.attrs, this.attrDefs));
+    }
+    if (this.quickFromPill) {
+      this.quickFromPill = false;
+      focusWhenDrawn('quick-owner');
+    }
     this.refresh(id);
   }
 
@@ -966,10 +989,11 @@ export class CiDetail {
     const current = () => ticket === this.latest;
     const failed = (e: unknown, what: string) => errorText(e instanceof ApiError ? e.status : null, what);
     // In the chunk of the side panel: the first download does not grow. A read that fails shows no link.
-    import('./value-origin').then(
-      (m) => m.sourceFields(this.injector, id).then((fields) => current() && this.fromSources.set(fields)),
-      () => undefined,
-    );
+    // The page may be gone, or show another item, when the chunk arrives: then nothing is read.
+    import('./value-origin')
+      .then((m) => (this.alive && current() ? m.sourceFields(this.injector, id) : null))
+      .then((fields) => fields && this.alive && current() && this.fromSources.set(fields))
+      .catch(() => undefined);
     this.api.relationships(id).then(
       (rels) => {
         if (current()) {
