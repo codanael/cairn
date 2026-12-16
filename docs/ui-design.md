@@ -76,7 +76,10 @@ Do not change its words here. To change a rule for Cairn, add it to
   only when the person turns it on in "Display" (off by default, WCAG
   2.1.4): a key of one character must not move the focus by surprise.
 - Views by role ([ADR 0064](adr/0064-views-by-role.md)): the UI takes a
-  profile from the roles of the person (`ui/src/app/profile.ts`). A profile
+  profile from the roles of the person (`ui/src/app/profile.ts`; both
+  `product-owner` and `operator` give Editor,
+  [ADR 0066](adr/0066-operator-role-and-product-owners-on-the-application-side.md)).
+  Every role of the API has a profile (`tests/test_roles_everywhere.py`). A profile
   only sets defaults, such as the links of the navigation. It gives no
   right and removes no right: the API decides. With sign-in off the profile
   is "Everything" (all links, as before). A person with several roles gets
@@ -176,7 +179,9 @@ Do not change its words here. To change a rule for Cairn, add it to
   it. A bare address opens the default view of the profile
   (`items-view.ts`); an address with a key of the list opens as before.
   A rare choice of the filters is folded in a `<details>` whose summary
-  shows "(1)" when it holds a choice, and it is open then.
+  shows "(1)" when it holds a choice, and it is open then. The saved
+  searches are views of the picker; the starred searches and dashboards
+  are on Home, not on the list (UX plan step U19).
 - On the item list (UX plan step U10), a person who may change or delete
   items gets a tick box before each name (and one in the "Name" header
   for the page). Once one is ticked, a bulk bar (`items-bulk.ts`) says
@@ -222,6 +227,11 @@ Do not change its words here. To change a rule for Cairn, add it to
   page header (`feed-line.ts`); it becomes a warning banner only when a
   feed is late or in error. A part of a page that is folded opens on
   paper.
+- The organization scope of the top bar (UX plan step U18,
+  `org-scope.ts`, `docs/design-system/layout.md`) is in the address
+  (`?org=`) and kept on every internal link. A page that follows it reads
+  its data again when only the query changes, and passes `scope` to each
+  call (`tests/test_ui_org_scope.py`).
 - The impact of an item is a list first (UX plan step U13,
   `ci-impact.ts`): two questions in the words of the person ("What breaks
   if this stops?", "What does this need?") as links that keep the view in
@@ -331,6 +341,28 @@ Do not change its words here. To change a rule for Cairn, add it to
     tools, the bulk bar and "Peek" share one block (`items-tools.ts`).
     An edit dialog that opens on a click (the attributes of a
     relationship) is a `@defer` block inside its `@if`.
+
+## Left for later
+
+Open points of the UX plan (steps U1 to U19) that are not built yet:
+
+- The Security profile opens the item list on "All items". The plan's
+  default view "Items with an open vulnerability" is not built.
+- The page of a CVE has no folded "Open exposures over time" (the trend of
+  one CVE). The trend is on Home for Security and on the Vulnerabilities
+  page only.
+- The list of decisions on the page of a CVE (and of an item) is not
+  narrowed by the organization scope of the top bar; nor are Home, To do,
+  Sync runs, Jobs, Search, Dashboards and the pages of Inventory and
+  People.
+- "Last week" comparisons of the Home tiles: they need counts at a past
+  date.
+- The full work navigation keeps the names "Rights" and "Access" (the
+  Administration area says "Rights by role" and "Access by organization");
+  "Configuration items" keeps its name. Decide again with French (7.5).
+- The screens of phase 7 (notes, files, tickets, notifications) go in the
+  tab Activity of the item page, Administration and Home, as the plan
+  says.
 
 ---
 
