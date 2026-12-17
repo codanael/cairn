@@ -1,6 +1,7 @@
 """The connector toolkit of Cairn (roadmap 4.5, ADR 0035): write a connector, send its records to Cairn.
 
-Standard library only: a connector script that runs outside Cairn needs this file and Python, nothing else.
+Standard library only: a connector script that runs outside Cairn needs this file, `cairn/secrets.py` and Python,
+nothing else.
 
 - `Record`: one record of a source (`type`, `key`, `payload`, `links`).
 - `Connector`: what a connector author writes. A `name`, the record types it sends in full (`record_types`), a
@@ -10,7 +11,7 @@ Standard library only: a connector script that runs outside Cairn needs this fil
 - `run_connector(connector, sink, config)`: open a run, send the records in batches of 5,000, count them, complete the
   run; on any error, abort the run. It never logs a payload: only counts.
 - `dry_run` and `ListConnector`: run a connector (or a list of records) in mode `review` and read the plan.
-- `read_secret(name)`: a secret by its name, from the environment or a mounted file.
+- `read_secret(name)`: a secret by its name, from the environment or a mounted file (from `cairn.secrets`).
 - `NoRedirect`: a urllib handler that follows no redirect, for a connector that sends a token over HTTP.
 
 See docs/connectors.md.
@@ -19,7 +20,6 @@ See docs/connectors.md.
 import contextlib
 import json
 import logging
-import os
 import re
 import time
 import urllib.error
@@ -27,8 +27,11 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Protocol, runtime_checkable
+
+# Exported here too: a connector reads its secret with `cairn.recon.sdk.read_secret` (docs/connectors.md).
+from cairn.secrets import SECRETS_DIR as SECRETS_DIR
+from cairn.secrets import read_secret as read_secret
 
 log = logging.getLogger("cairn.recon.sdk")
 
@@ -36,8 +39,6 @@ BATCH = 5000  # records per call of `send`: the most the push API takes
 MAX_BATCH_BYTES = 8 * 1024 * 1024  # a call stays under the 10 MB the push API takes
 MAX_KEY = 500
 _TYPE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
-_SECRET_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}$")
-SECRETS_DIR = "/var/run/secrets/cairn"
 
 # One call of the API: method, path and JSON body in; status and decoded JSON answer out.
 Send = Callable[[str, str, object], tuple[int, object]]
@@ -392,25 +393,3 @@ def dry_run(
         if time.monotonic() > deadline:
             raise TimeoutError(f"run {done.run_id} was not planned within {timeout:g} seconds")
         wait()
-
-
-# --- Secrets ---------------------------------------------------------------------------------------------------------
-
-
-def read_secret(name: str, environ: Mapping[str, str] | None = None, directory: str | None = None) -> str:
-    """The secret `name` (the `secret_name` of a source): the variable `CAIRN_SECRET_<NAME>` (upper case, every other
-    sign as `_`), else the file `<name>` in `CAIRN_SECRETS_DIR` (default /var/run/secrets/cairn, a mounted OpenShift
-    Secret), without its last line end. A KeyError names the secret, never its value, when it is not set."""
-    env = os.environ if environ is None else environ
-    if not _SECRET_NAME.match(name):
-        raise KeyError(f"bad secret name {name!r}")
-    variable = "CAIRN_SECRET_" + re.sub(r"[^A-Z0-9]", "_", name.upper())
-    value = env.get(variable)
-    if value:
-        return value
-    path = Path(directory or env.get("CAIRN_SECRETS_DIR") or SECRETS_DIR) / name
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        raise KeyError(f"the secret {name} is not set: no variable {variable} and no file {path}") from None
-    return text.removesuffix("\n").removesuffix("\r")

@@ -117,8 +117,10 @@ class Worker:
         registry: Registry = REGISTRY,
         name: str | None = None,
         settings: WorkerSettings | None = None,
+        app_settings: Settings | None = None,
     ) -> None:
         self.db = store.Db(pool, telemetry)
+        self.app_settings = app_settings  # given to handlers (JobContext.settings): webhooks read their guard there
         self.registry = registry
         self.name = name or worker_id()
         self.settings = settings or WorkerSettings()
@@ -183,7 +185,7 @@ class Worker:
             try:
                 if handler is None:  # only claimed kinds are known, but the registry may change in tests
                     raise LookupError(f"no handler for job kind {job.kind!r}")
-                ctx = JobContext(job.id, job.kind, job.attempts, log, self.db)
+                ctx = JobContext(job.id, job.kind, job.attempts, log, self.db, self.app_settings)
                 # Checked here, so that a result that is not JSON fails the job like an error of the handler.
                 result = _checked_result(await handler(ctx, job.payload))
             except Exception as exc:
@@ -274,7 +276,7 @@ async def serve(settings: Settings, telemetry: Telemetry) -> None:
     async with AsyncConnectionPool(
         settings.database_url, min_size=1, max_size=4, open=False, kwargs={"connect_timeout": 5}
     ) as pool:
-        await Worker(pool, telemetry).run(stop)
+        await Worker(pool, telemetry, app_settings=settings).run(stop)
 
 
 def main() -> int:

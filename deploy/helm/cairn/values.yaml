@@ -47,6 +47,29 @@ worker:
       memory: 96Mi
     limits:
       memory: 384Mi
+webhooks:
+  # Webhooks (ADR 0071): calls from the worker to addresses outside Cairn. Off while allowedHosts is empty.
+  # Only the worker sends: with a NetworkPolicy, allow egress to the receivers from the pods of the worker
+  # (app.kubernetes.io/name: cairn-worker) only, never from the API.
+  # Host names, suffixes (.corp.example: the names under it) and networks (10.20.0.0/16: addresses written as
+  # numbers), separated by commas. An administrator of Cairn cannot widen this list.
+  allowedHosts: ""
+  # Networks never called, also when allowed: PUT THE SERVICE NETWORK OF THE CLUSTER HERE (for example
+  # 172.30.0.0/16 on OpenShift), and the pod network. Loopback, link-local (169.254.169.254), multicast and the host
+  # of the database are always refused.
+  deniedNets: ""
+  # Ports a webhook may use. Empty: 443 and 8443.
+  allowedPorts: ""
+  # The address of Cairn, for the links of each event (https://cairn.corp.example). Empty: no links.
+  publicUrl: ""
+  # The Secret whose keys are the secrets of the webhooks (each value whsec_ and base64), mounted in the worker
+  # only, at /var/run/secrets/cairn. A webhook names its key. Empty: none mounted.
+  secretName: ""
+  # A ConfigMap that holds more certificate authorities (PEM) for the TLS of the calls (CAIRN_CA_BUNDLE), mounted
+  # in the worker only. Empty: the authorities of the system only.
+  caBundle:
+    configMap: ""
+    key: ca-bundle.crt
 demoData:
   # Load a small fictional estate (names start with `demo-`) after the migrations. Never on for real data.
   enabled: false

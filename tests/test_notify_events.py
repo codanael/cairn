@@ -356,7 +356,9 @@ def test_the_pump_and_the_cleanup_run_as_jobs_and_are_scheduled(database: str) -
 
     assert with_worker(database, run_pump, registry)
     row = job_row(database, pump)
-    assert row["state"] == "done" and row["result"] == {"passes": 2, "changes": 3, "events": 3}, row
+    # The pump also sends the webhook deliveries (migration 0083): none here.
+    assert row["state"] == "done" and row["result"] == {
+        "passes": 2, "changes": 3, "events": 3, "sent": 0, "retry": 0, "failed": 0}, row  # fmt: skip
     assert len(events_after(database, start)) == 3
     bad = enqueue(database, "notify.pump", payload=psycopg.types.json.Jsonb({"batch": 0}), max_attempts=1)
     assert with_worker(database, run_pump, registry)
@@ -367,7 +369,7 @@ def test_the_pump_and_the_cleanup_run_as_jobs_and_are_scheduled(database: str) -
         conn.execute(b"update notify.event set at = now() - interval '31 days' where id = %s", (start + 1,))
     cleanup = enqueue(database, "notify.cleanup")
     assert with_worker(database, run_pump, registry)
-    assert job_row(database, cleanup)["result"] == {"deleted": 1}
+    assert job_row(database, cleanup)["result"] == {"deleted": 1, "deliveries_deleted": 0}  # deliveries: 0083
     assert len(events_after(database, start)) == 2
 
 

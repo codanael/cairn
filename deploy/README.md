@@ -111,6 +111,38 @@ Only for a deploy by hand (the workflow does not pass them):
 | `CAIRN_APPS_DOMAIN` | Domain of the Routes. Default: from `OPENSHIFT_REGISTRY`, else `apps.<cluster>`. |
 | `CAIRN_KEYCLOAK_SOURCE` | Another Keycloak image to copy to the cluster, pinned by digest (`<image>@sha256:<digest>`, linux/amd64; default: the pinned upstream Keycloak from `quay.io`). |
 
+## Webhooks
+
+Webhooks ([ADR 0071](../docs/adr/0071-webhooks-signed-allow-list-of-hosts-at-least-once.md))
+send events to addresses outside Cairn. They are **off** until you allow
+hosts. Set these values of the chart `cairn`:
+
+| Value | Variable | Meaning |
+| --- | --- | --- |
+| `webhooks.allowedHosts` | `CAIRN_WEBHOOK_ALLOWED_HOSTS` | Host names, suffixes (`.corp.example`) and networks (CIDR), separated by commas. Empty: webhooks are off. |
+| `webhooks.deniedNets` | `CAIRN_WEBHOOK_DENIED_NETS` | Networks never called, also when allowed. |
+| `webhooks.allowedPorts` | `CAIRN_WEBHOOK_ALLOWED_PORTS` | Ports a webhook may use. Empty: 443 and 8443. |
+| `webhooks.publicUrl` | `CAIRN_PUBLIC_URL` | The address of Cairn, for the links in each event. |
+| `webhooks.secretName` | `CAIRN_SECRETS_DIR` | A Secret mounted in the worker at `/var/run/secrets/cairn`: one key per webhook secret. |
+| `webhooks.caBundle.configMap` | `CAIRN_CA_BUNDLE` | A ConfigMap with more certificate authorities (PEM), mounted in the worker. |
+
+**Put the service network and the pod network of the cluster in
+`webhooks.deniedNets`** (on OpenShift often `172.30.0.0/16` and
+`10.128.0.0/14`): Cairn cannot know them, and an address inside them reaches
+the services of the cluster. Loopback, link-local (`169.254.169.254`),
+multicast and the host of the database are always refused.
+
+**Only the worker sends.** With a NetworkPolicy, allow egress to the
+receivers from the pods `app.kubernetes.io/name: cairn-worker` only, never
+from the API. The API reads the allow list too, to refuse an address on
+save, but it never calls it.
+
+A webhook secret is `whsec_` followed by the base64 of 24 to 64 random
+bytes (the Standard Webhooks format), for example
+`printf 'whsec_%s' "$(head -c 32 /dev/urandom | base64)"`. Add it as a key
+of the Secret, and give that key as the secret name of the webhook. Cairn
+never stores a secret in its database.
+
 ## Sign-in
 
 The API reads `CAIRN_AUTH_MODE` and does not start without it

@@ -3,38 +3,25 @@
 `GET /events?type=&organization=&ci_id=&limit=&offset=`: the events the caller may read, newest first. Every role
 may call it; the policy of `notify.event` keeps the events of the organizations the caller reads (as for items). One
 statement, as the caller. Events are made by the job worker (`cairn.notify.jobs`), never by a request.
+
+Webhooks and triggers (phase 7 step 5, ADR 0071) are in `cairn.notify.webhooks`, whose routes this router includes.
 """
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal, get_args
+from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field, JsonValue
 
 from cairn.cmdb.api import session
 from cairn.notify import store
+from cairn.notify.events import EVENT_TYPES, EventType
+from cairn.notify.webhooks import router as webhooks_router
 
 __all__ = ["EVENT_TYPES", "EventType", "router"]
 
 router = APIRouter(tags=["notify"])
-
-EventType = Literal[
-    "ci.created",
-    "ci.updated",
-    "ci.deleted",
-    "ci.restored",
-    "ci.lifecycle_changed",
-    "ci.moved",
-    "ci.moved_out",
-    "rel.created",
-    "rel.deleted",
-    "note.added",
-    "attachment.added",
-    "link.added",
-    "ticket.linked",
-]
-EVENT_TYPES: tuple[str, ...] = get_args(EventType)
 
 
 class EventOrganization(BaseModel):
@@ -84,3 +71,6 @@ async def list_events(
     async with session(request) as s:
         row = await s.fetch("list events", store.EVENTS, params)
     return NotifyEventPage.model_validate(row)
+
+
+router.include_router(webhooks_router)

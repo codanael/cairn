@@ -39,8 +39,39 @@ spec:
             {{- include "cairn.envCommon" . | nindent 12 }}
             - name: OTEL_SERVICE_NAME
               value: cairn-worker
+            {{- if .Values.webhooks.caBundle.configMap }}
+            - name: CAIRN_CA_BUNDLE
+              value: /etc/cairn/ca/{{ .Values.webhooks.caBundle.key }}
+            {{- end }}
+          {{- if or .Values.webhooks.secretName .Values.webhooks.caBundle.configMap }}
+          # Only the worker sends webhooks: only it gets their secrets and the authorities of their TLS.
+          volumeMounts:
+            {{- if .Values.webhooks.secretName }}
+            - name: webhook-secrets
+              mountPath: /var/run/secrets/cairn
+              readOnly: true
+            {{- end }}
+            {{- if .Values.webhooks.caBundle.configMap }}
+            - name: ca-bundle
+              mountPath: /etc/cairn/ca
+              readOnly: true
+            {{- end }}
+          {{- end }}
           securityContext:
             {{- include "cairn.containerSecurity" . | nindent 12 }}
           resources:
             {{- toYaml .Values.worker.resources | nindent 12 }}
+      {{- if or .Values.webhooks.secretName .Values.webhooks.caBundle.configMap }}
+      volumes:
+        {{- if .Values.webhooks.secretName }}
+        - name: webhook-secrets
+          secret:
+            secretName: {{ .Values.webhooks.secretName }}
+        {{- end }}
+        {{- if .Values.webhooks.caBundle.configMap }}
+        - name: ca-bundle
+          configMap:
+            name: {{ .Values.webhooks.caBundle.configMap }}
+        {{- end }}
+      {{- end }}
 {{- end }}

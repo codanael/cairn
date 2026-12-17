@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from typing import Literal, get_args
 from urllib.parse import urlsplit
 
+from cairn import net
+
 _LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 AuthMode = Literal["oidc", "open"]
@@ -32,6 +34,18 @@ def _positive_int(env: Mapping[str, str], name: str, default: int) -> int:
     if value < 1:
         raise ConfigError(f"{name} must be at least 1")
     return value
+
+
+def _list(env: Mapping[str, str], name: str) -> tuple[str, ...]:
+    """A list setting: entries separated by commas or spaces."""
+    return tuple(p for p in env.get(name, "").replace(",", " ").split() if p)
+
+
+def _ports(env: Mapping[str, str]) -> tuple[int, ...]:
+    try:
+        return tuple(sorted(net.parse_ports(env.get("CAIRN_WEBHOOK_ALLOWED_PORTS", ""))))
+    except ValueError as exc:
+        raise ConfigError(f"CAIRN_WEBHOOK_ALLOWED_PORTS: {exc}") from None
 
 
 def _loopback(host: str) -> bool:
@@ -65,6 +79,15 @@ def clamd_host_port(address: str) -> tuple[str, int]:
     return host, int(port)
 
 
+def check_public_url(url: str) -> None:
+    """`CAIRN_PUBLIC_URL`: the address people and tools reach Cairn at, for the links of a webhook call."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.query or parts.fragment:
+        raise ConfigError("CAIRN_PUBLIC_URL must be an http or https URL without query or fragment")
+    if parts.username is not None or parts.password is not None:
+        raise ConfigError("CAIRN_PUBLIC_URL may not hold a user name or a password")
+
+
 @dataclass(frozen=True)
 class Settings:
     """Everything the service needs to run. Immutable once read.
@@ -92,6 +115,23 @@ class Settings:
     attachment_max_bytes: int = ATTACHMENT_MAX_BYTES  # the largest file of an item (ADR 0068): 10 MiB at most
     clamd_address: str | None = None  # host:port of a ClamAV daemon: files are scanned before they are stored
     clamd_timeout_ms: int = 30_000  # time limit of one scan; a scanner that is slower or down refuses the file (503)
+    # Webhooks (ADR 0071): where a call may go. No allowed host (the default): webhooks are off.
+    webhook_allowed_hosts: tuple[str, ...] = ()  # names, suffixes (.corp.example) and networks (CIDR)
+    webhook_denied_nets: tuple[str, ...] = ()  # networks never called, such as the service network of the cluster
+    webhook_allowed_ports: tuple[int, ...] = (443, 8443)
+    ca_bundle: str | None = None  # a PEM file of more certificate authorities (the internal one), for outbound TLS
+    public_url: str | None = None  # the address of Cairn, for the links {api, ui} of a webhook call
+
+    @property
+    def outbound_guard(self) -> net.Guard:
+        """The guard of the calls out of Cairn (cairn.net), from these settings."""
+        return net.Guard.build(
+            self.webhook_allowed_hosts,
+            self.webhook_denied_nets,
+            self.webhook_allowed_ports,
+            self.database_url,
+            self.ca_bundle,
+        )
 
     def __post_init__(self) -> None:
         if self.auth_mode not in AUTH_MODES:
@@ -106,6 +146,17 @@ class Settings:
             raise ConfigError(f"CAIRN_ATTACHMENT_MAX_BYTES must be from 1 to {ATTACHMENT_MAX_BYTES} (10 MiB)")
         if self.clamd_address is not None:
             clamd_host_port(self.clamd_address)
+        for name, check in (
+            ("CAIRN_WEBHOOK_ALLOWED_HOSTS", lambda: net.parse_allowed_hosts(self.webhook_allowed_hosts)),
+            ("CAIRN_WEBHOOK_DENIED_NETS", lambda: net.parse_networks(self.webhook_denied_nets)),
+            ("CAIRN_WEBHOOK_ALLOWED_PORTS", lambda: net.parse_ports(self.webhook_allowed_ports)),
+        ):
+            try:
+                check()
+            except ValueError as exc:
+                raise ConfigError(f"{name}: {exc}") from None
+        if self.public_url is not None:
+            check_public_url(self.public_url)
 
     @property
     def ui_client_id(self) -> str | None:
@@ -162,4 +213,9 @@ class Settings:
             attachment_max_bytes=attachment_max_bytes,
             clamd_address=e.get("CAIRN_CLAMD_ADDRESS", "").strip() or None,
             clamd_timeout_ms=clamd_timeout_ms,
+            webhook_allowed_hosts=_list(e, "CAIRN_WEBHOOK_ALLOWED_HOSTS"),
+            webhook_denied_nets=_list(e, "CAIRN_WEBHOOK_DENIED_NETS"),
+            webhook_allowed_ports=_ports(e),
+            ca_bundle=e.get("CAIRN_CA_BUNDLE", "").strip() or None,
+            public_url=(e.get("CAIRN_PUBLIC_URL", "").strip().rstrip("/") or None),
         )

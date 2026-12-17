@@ -85,6 +85,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'API log', route: 'api-log', group: 'Administration', profiles: [AD], maySee: mayReadApiLog },
   { label: 'Ticket tools', route: 'ticket-tools', group: 'Administration', profiles: [AD] },
   { label: 'Events', route: 'events', group: 'Administration', profiles: [AD] },
+  { label: 'Webhooks', route: 'webhooks', group: 'Administration', profiles: [AD] },
 ];
 
 /**
