@@ -200,7 +200,7 @@ export class MentionPicker implements OnInit {
     this.active.set(index);
     if (index >= 0) {
       this.field().setAttribute('aria-activedescendant', `${this.listId}-${index}`);
-      this.field().ownerDocument.getElementById(`${this.listId}-${index}`)?.scrollIntoView({ block: 'nearest' });
+      this.field().ownerDocument.getElementById(`${this.listId}-${index}`)?.scrollIntoView?.({ block: 'nearest' });
     } else {
       this.field().removeAttribute('aria-activedescendant');
     }

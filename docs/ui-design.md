@@ -360,6 +360,9 @@ Do not change its words here. To change a rule for Cairn, add it to
   text, `app-markdown` binds it as text); any other `@name` stays text.
   The line of a mention says "ana mentioned you in a note on alpha-app",
   and the name of the item links to the note (`?tab=activity#note-<id>`).
+  The notes read older pages until that note is shown (at most 1,000, else
+  a short message), then it comes into view and takes the focus (the item
+  has `tabindex="-1"`); a link followed on the page does the same.
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by
