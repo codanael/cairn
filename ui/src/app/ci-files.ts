@@ -4,6 +4,7 @@ import { Link } from './api';
 import { ApiError } from './api.service';
 import { Author } from './author';
 import { CiAttachments } from './ci-attachments';
+import { CiTickets } from './ci-tickets';
 import { ChangeFields } from './change-fields';
 import { CollabApi } from './collab-api';
 import { errorText } from './format';
@@ -47,13 +48,14 @@ export function labelProblem(label: string): string | null {
 
 /**
  * The "Files and links" section of the item page (roadmap 7.1, ADR 0067): the files of the item (`ci-attachments.ts`,
- * ADR 0068), then its web links (a runbook, a wiki page, a monitoring board). Who may change the item (`canWrite`)
+ * ADR 0068), then its web links (a runbook, a wiki page, a monitoring board), then its tickets (`ci-tickets.ts`,
+ * ADR 0069). Who may change the item (`canWrite`)
  * adds, changes and removes links; the add form stays closed until asked (UX plan U12). The item page loads this file on first
  * view (`@defer`), so the first download does not grow.
  */
 @Component({
   selector: 'app-ci-files',
-  imports: [DatePipe, CiAttachments, ChangeFields, Dialog, Field, FieldControl, OpenForm],
+  imports: [DatePipe, CiAttachments, CiTickets, ChangeFields, Dialog, Field, FieldControl, OpenForm],
   template: `
     <h2>Files and links</h2>
     <app-ci-attachments [ciId]="ciId()" [canWrite]="canWrite()" />
@@ -161,6 +163,7 @@ export function labelProblem(label: string): string | null {
     } @else {
       <p class="message" role="status">Loading…</p>
     }
+    <app-ci-tickets [ciId]="ciId()" [canWrite]="canWrite()" />
   `,
 })
 export class CiFiles {

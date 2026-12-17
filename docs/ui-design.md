@@ -300,6 +300,12 @@ Do not change its words here. To change a rule for Cairn, add it to
   never shown in the page. A file over the limit is refused before it is
   sent, and the drop zone always has the native file field as the
   keyboard path.
+- A ticket of an outside tool (`ci-tickets.ts`, ADR 0069) is a link
+  whose address comes from the server; only the ticket of a change in the
+  history is built in the page (`ticket-links.ts`, the same encoding).
+  Both are drawn only as http or https links (`safeHref`), with
+  `rel="noreferrer"`. The labels of its fields avoid the word "Ticket" of
+  "About this change": Tool, Reference.
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by
