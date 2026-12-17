@@ -71,6 +71,17 @@ export function originsText(origins: readonly string[]): string {
     .join(', ');
 }
 
+/** The same JSON value, whatever the order of the keys (the server gives the keys of a condition in its own order). */
+export function sameJson(a: unknown, b: unknown): boolean {
+  const sorted = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(sorted)
+      : v !== null && typeof v === 'object'
+        ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])]))
+        : v;
+  return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+}
+
 /**
  * The page "Triggers" (`/triggers`, roadmap 7.2, ADR 0072), in the Administration area: when events of these types,
  * from these origins, happen in this organization (and those under it) to an item of this class that fits the
@@ -501,7 +512,13 @@ export class TriggersPage {
       this.failure.set(problem);
       return;
     }
-    const checked = await this.conditionsOk();
+    // The class and the condition as they were: no check, so a trigger that needs a fix can be renamed or switched off.
+    const condition = this.conditionOut();
+    const same = (this.cls() || null) === t.class_code && sameJson(condition, t.condition ?? null);
+    if (same) {
+      this.nodeErrors.set(new Map());
+    }
+    const checked = same ? { ok: true, condition } : await this.conditionsOk();
     if (!checked.ok) {
       return;
     }
@@ -519,7 +536,7 @@ export class TriggersPage {
     if ((this.cls() || null) !== t.class_code) {
       body.class_code = this.cls() || null;
     }
-    if (JSON.stringify(checked.condition) !== JSON.stringify(t.condition ?? null)) {
+    if (!sameJson(checked.condition, t.condition ?? null)) {
       body.condition = checked.condition;
     }
     if (await this.run(() => this.api.updateTrigger(t.code, body, this.change()), `${body.name} is saved.`)) {

@@ -47,7 +47,12 @@ of a trigger reach the text of an SQL statement.
   not sent to it later. A pass that finds it right again, or a save of its
   class or condition, sets it back to `ok`. This bookkeeping is written by
   the worker without a change set and is not a version in `notify.history`;
-  only the worker may write it (CMD03 for anyone else).
+  only the worker may write it (CMD03 for anyone else). An error that is
+  not the fault of the condition (SQLSTATE class 40, 53, 57, 58 or XX, such
+  as a deadlock or a cancel) is not "needs a fix": the whole pass rolls back
+  and the next pass tries again. The pass writes the state only when the
+  trigger still has the `row_version` it read, so it never overwrites a fix
+  saved at the same time.
 - **The volume guard is the triggers.** `notify.collect_rule` gives the
   origins and the types of the enabled triggers, and `notify.collect` keeps
   an event only when one enabled trigger listens to its type from its

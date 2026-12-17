@@ -144,6 +144,11 @@ def test_ten_thousand_events_and_twenty_triggers_are_matched_in_one_pass(estate:
             b"cross join unnest(d.event_ids) x(id) join notify.event e on e.id = x.id "
             b"join cmdb.ci c on c.id = e.ci_id where t.condition is not null and c.criticality <> 'high'"
         ).fetchone()
+        org_high = conn.execute(
+            b"select count(*)::int from cmdb.ci c where c.name like 'scale-app-%%' and c.org_id = %s "
+            b"and c.criticality = 'high'",
+            (orgs[0],),
+        ).fetchone()
     report = (
         f"-- one pass: {took:.2f} s for {done['events']} events and 20 triggers; deliveries per trigger: {per_trigger}"
     )
@@ -159,7 +164,9 @@ def test_ten_thousand_events_and_twenty_triggers_are_matched_in_one_pass(estate:
     assert per_trigger["scale-2"] == high  # every organization, high only
     assert per_trigger["scale-3"] == EVENTS  # every organization, every class
     assert per_trigger["scale-4"] == 0  # sync only
-    assert 0 < per_trigger["scale-0"] < EVENTS // 4  # one organization, high only
+    # One organization, high only: the items of the seed above (n % 4 == 0 and n % 3 == 0), read from the data.
+    assert org_high is not None and org_high[0] == len([n for n in range(1, EVENTS + 1) if n % 12 == 0])
+    assert per_trigger["scale-0"] == org_high[0]
     # The statements inside notify.match: under jit_above_cost, and a condition reads the items by their key.
     matched = [
         p for p in plans if "notify.trigger" in p.get("Query Text", "") or "trigger x" in p.get("Query Text", "")
