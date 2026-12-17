@@ -58,6 +58,7 @@ __all__ = [
     "parse_networks",
     "parse_ports",
     "post",
+    "tls_context",
 ]
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
@@ -293,6 +294,18 @@ def _resolve(resolver: Resolver, host: str, port: int, timeout: float) -> list[s
     return list(dict.fromkeys(found))
 
 
+def tls_context(ca_bundle: str | None = None) -> ssl.SSLContext:
+    """TLS as every call out of Cairn uses it (webhooks, mail): certificates and host names checked, the system
+    authorities plus the file `ca_bundle` (`CAIRN_CA_BUNDLE`), TLS 1.2 at least."""
+    context = ssl.create_default_context()
+    if ca_bundle:
+        context.load_verify_locations(cafile=ca_bundle)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    return context
+
+
 @dataclass(frozen=True)
 class Guard:
     """Where a call may go. Built from the settings (`cairn.config.Settings.outbound_guard`); empty: nowhere."""
@@ -458,13 +471,7 @@ class Guard:
     def tls(self) -> ssl.SSLContext:
         """TLS as every call uses it: certificates and host names checked, the system authorities plus the file of
         `CAIRN_CA_BUNDLE`, TLS 1.2 at least."""
-        context = ssl.create_default_context()
-        if self.ca_bundle:
-            context.load_verify_locations(cafile=self.ca_bundle)
-        context.minimum_version = ssl.TLSVersion.TLSv1_2
-        context.check_hostname = True
-        context.verify_mode = ssl.CERT_REQUIRED
-        return context
+        return tls_context(self.ca_bundle)
 
 
 @contextlib.contextmanager

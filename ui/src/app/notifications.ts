@@ -49,6 +49,9 @@ export function inboxQueryOf(f: InboxFilters): InboxQuery {
       <ng-container ngProjectAs="[pageMeta]">
         <span>What the triggers told you about the items of the organizations you may read, newest first. Times are in UTC.</span>
       </ng-container>
+      <ng-container ngProjectAs="[pageActions]">
+        <a routerLink="/notification-settings" id="inbox-settings">Notification settings</a>
+      </ng-container>
     </header>
 
     <div class="c-inbox__tools">

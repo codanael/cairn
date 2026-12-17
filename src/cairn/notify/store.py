@@ -34,8 +34,10 @@ select jsonb_build_object(
         left join party.organization_info o on o.id = s.org_id), '[]'::jsonb))
 """
 
-# One pass of the collector (job notify.pump): `{changes, kept, events, by_type}`.
-COLLECT = "select notify.collect(%(limit)s::int)"
+# One pass of the collector (job notify.pump): `{changes, kept, events, by_type}`, and when it kept change sets
+# `{deliveries, notifications, emails}` too. `email`: the email channel is on (migration 0086), so the lines of the
+# pass get their emails.
+COLLECT = "select notify.collect(%(limit)s::int, %(email)s::boolean)"
 
 # The job notify.cleanup: `{deleted}`.
 CLEANUP = "select notify.cleanup()"
@@ -128,3 +130,47 @@ select jsonb_build_object(
     'unread', (select count(*) from notify.notification n
                where n.person_id = any (rights.caller_parties()) and n.read_at is null) - (select count(*) from done))
 """
+
+# --- Email (migration 0086, ADR 0074) ---------------------------------------------------------------------------------
+
+# The sender of the job notify.pump (as the owner): the emails due, each with the address of its person read now, its
+# language and its lines; then the outcome of one. The time is given by the caller.
+TAKE_EMAILS = "select notify.take_emails(%(now)s::timestamptz, %(limit)s::int, %(lease)s::int)"
+RECORD_EMAIL = "select notify.record_email(%(id)s::bigint, %(now)s::timestamptz, %(code)s::int, %(error)s::text)"
+
+# As the caller: `{person, address, email_mentions, email_my_items, email_alerts, language}`, the settings of the
+# caller's own person (the defaults when they saved none). `address`: Cairn has an email address for them (the
+# address itself is never given).
+MY_SETTINGS = """
+with me as (select notify.caller_person() as id)
+select jsonb_build_object(
+    'person', me.id is not null,
+    'address', me.id is not null and party.person_email(me.id) is not null,
+    'email_mentions', s.email_mentions, 'email_my_items', s.email_my_items, 'email_alerts', s.email_alerts,
+    'language', s.language)
+from me cross join lateral notify.settings_of(me.id) s
+"""
+
+# As the caller: save the settings of the caller's own person (all four), the same answer as MY_SETTINGS; null for a
+# caller with no person. The policy of notify.person_setting keeps the caller to their own row.
+SAVE_MY_SETTINGS = """
+with me as (select notify.caller_person() as id),
+saved as (
+    insert into notify.person_setting (person_id, email_mentions, email_my_items, email_alerts, language, updated_at)
+    select me.id, %(mentions)s::boolean, %(my_items)s::boolean, %(alerts)s::boolean, %(language)s::text, now()
+    from me where me.id is not null
+    on conflict (person_id) do update
+    set email_mentions = excluded.email_mentions, email_my_items = excluded.email_my_items,
+        email_alerts = excluded.email_alerts, language = excluded.language, updated_at = excluded.updated_at
+    returning *)
+select jsonb_build_object(
+    'person', true,
+    'address', party.person_email(s.person_id) is not null,
+    'email_mentions', s.email_mentions, 'email_my_items', s.email_my_items, 'email_alerts', s.email_alerts,
+    'language', s.language)
+from saved s
+"""
+
+# As the caller (an administrator): queue a test mail to their own person. `{id, state, created_at}`, or
+# `{no_person}` / `{no_address}`.
+QUEUE_TEST_EMAIL = "select notify.queue_test_email()"

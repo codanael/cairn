@@ -35,7 +35,7 @@ from cairn.notify import store
 from cairn.notify.events import EventType
 from cairn.secrets import secret_name_ok
 
-__all__ = ["router"]
+__all__ = ["admin_only", "router"]
 
 router = APIRouter(tags=["notify"])
 
@@ -104,12 +104,12 @@ _CONDITION_TEXT = (
 )
 
 
-def _admin_only(request: Request) -> None:
-    """Refuse a caller who is not an administrator, before any lookup; with sign-in off everyone may (as the database:
-    notify.may_manage)."""
+def admin_only(request: Request, message: str = "only an administrator manages webhooks and triggers") -> None:
+    """Refuse a caller who is not an administrator (403 with `message`), before any lookup; with sign-in off everyone
+    may (as the database: notify.may_manage)."""
     who = identity(request)
     if who.mode != "open" and "admin" not in who.roles:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "only an administrator manages webhooks and triggers")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, message)
 
 
 def _found(row: object | None, what: str) -> object:
@@ -479,7 +479,7 @@ TriggerCode = Annotated[str, Path(pattern=_CODE, max_length=40, description="The
 @router.get("/webhooks", operation_id="list_webhooks", responses=_ADMIN)
 async def list_webhooks(request: Request) -> WebhookList:
     """The webhooks, by name, each with its triggers and the count of its deliveries. Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     async with session(request) as s:
         row = await s.fetch("list webhooks", store.WEBHOOKS)
     items = row.get("items") if isinstance(row, dict) else []
@@ -497,7 +497,7 @@ async def add_webhook(
 ) -> Webhook:
     """Add a webhook, and its first trigger when given. Administrators only. The address must be allowed by the
     deployer; the secret is named, and read by the worker at each call."""
-    _admin_only(request)
+    admin_only(request)
     url = body.url.strip()
     _check_url(request, url)
     values: dict[str, object] = {
@@ -519,7 +519,7 @@ async def add_webhook(
 @router.get("/webhooks/{code}", operation_id="get_webhook", responses=_ONE_WEBHOOK)
 async def get_webhook(code: CodePath, request: Request) -> Webhook:
     """One webhook, with its triggers and the count of its deliveries. Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     async with session(request) as s:
         row = await s.fetch("get webhook", store.WEBHOOK, {"code": code})
     return Webhook.model_validate(_found(row, "webhook"))
@@ -537,7 +537,7 @@ async def update_webhook(
 ) -> Webhook:
     """Change a webhook: its name, address, secrets, or turn it on or off. Its code never changes. Administrators
     only. Turning it on again clears why Cairn turned it off."""
-    _admin_only(request)
+    admin_only(request)
     changes = body.changes()
     if isinstance(changes.get("url"), str):
         _check_url(request, str(changes["url"]))
@@ -560,7 +560,7 @@ async def delete_webhook(
     x_origin: Origin = None,
 ) -> Response:
     """Remove a webhook, with its triggers and its deliveries (their versions stay). Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         _found(await s.fetch("delete webhook", store.DELETE_WEBHOOK, {"code": code}), "webhook")
     return Response(status_code=204)
@@ -577,7 +577,7 @@ async def test_webhook(
 ) -> Delivery:
     """Queue a test call of the webhook: one event `test.ping`, signed and sent by the job worker like the others,
     within about a minute. Its delivery shows the outcome. Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("test webhook", store.QUEUE_TEST, {"code": code})
     found = _found(row, "webhook")
@@ -596,7 +596,7 @@ async def webhook_deliveries(
 ) -> DeliveryPage:
     """The deliveries of a webhook, newest first: state, attempts, the status of the last answer and a short error
     code. Never a body. Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     params = {"code": code, "state": state, "limit": limit, "offset": offset}
     async with session(request) as s:
         row = await s.fetch("webhook deliveries", store.DELIVERIES, params)
@@ -614,7 +614,7 @@ async def retry_delivery(
     x_origin: Origin = None,
 ) -> Delivery:
     """Queue again a delivery that failed, from its first attempt, to be sent now. Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("retry delivery", store.RETRY_DELIVERY, {"code": code, "id": id})
     found = _found(row, "delivery")
@@ -629,7 +629,7 @@ async def retry_delivery(
 @router.get("/triggers", operation_id="list_triggers", responses=_ADMIN)
 async def list_triggers(request: Request) -> NotifyTriggerList:
     """The triggers, by name. Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     async with session(request) as s:
         row = await s.fetch("list triggers", store.TRIGGERS)
     return NotifyTriggerList.model_validate(row)
@@ -648,7 +648,7 @@ async def add_trigger(
     items of this class that fit the condition, call this webhook or notify these people. An event of another
     organization never reaches it.
     Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     values = {
         "code": body.code,
         "name": body.name.strip(),
@@ -675,7 +675,7 @@ async def add_trigger(
 @router.get("/triggers/{code}", operation_id="get_trigger", responses=_ONE_TRIGGER)
 async def get_trigger(code: TriggerCode, request: Request) -> NotifyTrigger:
     """One trigger. Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     async with session(request) as s:
         row = await s.fetch("get trigger", store.TRIGGER, {"code": code})
     return NotifyTrigger.model_validate(_found(row, "trigger"))
@@ -693,7 +693,7 @@ async def update_trigger(
 ) -> NotifyTrigger:
     """Change a trigger: its name, event types, origins, organization, class, condition, action, webhook, recipients,
     or turn it on or off. A changed class or condition is checked again. Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     changes = body.changes()
     _texts_of(changes)
     params = {"code": code, "changes": json_param(changes), "row_version": body.row_version}
@@ -715,7 +715,7 @@ async def delete_trigger(
     x_origin: Origin = None,
 ) -> Response:
     """Remove a trigger (its versions stay). Administrators only."""
-    _admin_only(request)
+    admin_only(request)
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         _found(await s.fetch("delete trigger", store.DELETE_TRIGGER, {"code": code}), "trigger")
     return Response(status_code=204)

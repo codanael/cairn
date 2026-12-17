@@ -43,6 +43,14 @@ spec:
             - name: CAIRN_CA_BUNDLE
               value: /etc/cairn/ca/{{ .Values.webhooks.caBundle.key }}
             {{- end }}
+            {{- if and .Values.email.host .Values.email.passwordSecret.name }}
+            # Only the worker sends mail: only it gets the password of the SMTP server (the secret smtp-password).
+            - name: CAIRN_SECRET_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.email.passwordSecret.name }}
+                  key: {{ .Values.email.passwordSecret.key }}
+            {{- end }}
           {{- if or .Values.webhooks.secretName .Values.webhooks.caBundle.configMap }}
           # Only the worker sends webhooks: only it gets their secrets and the authorities of their TLS.
           volumeMounts:

@@ -70,6 +70,23 @@ webhooks:
   caBundle:
     configMap: ""
     key: ca-bundle.crt
+email:
+  # Email (ADR 0074): plain-text mails of the notifications, sent by the worker through this SMTP server. Off while
+  # host is empty: nothing is queued, and the page "Notification settings" says "Email is not set up".
+  host: ""
+  # 587 with starttls (the default), 465 with tls.
+  port: 587
+  # starttls or tls. The certificate is always checked (system authorities plus webhooks.caBundle). none is accepted
+  # only for a server on the same machine (localhost).
+  tls: starttls
+  # The sender address of the mails, required with a host (cairn@corp.example).
+  from: ""
+  # A user name to sign in to the server; empty: no sign-in. Its password is the key below of a Secret, given to the
+  # worker only as CAIRN_SECRET_SMTP_PASSWORD (the secret named smtp-password).
+  user: ""
+  passwordSecret:
+    name: ""
+    key: smtp-password
 demoData:
   # Load a small fictional estate (names start with `demo-`) after the migrations. Never on for real data.
   enabled: false
