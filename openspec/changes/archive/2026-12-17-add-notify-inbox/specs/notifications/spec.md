@@ -33,6 +33,26 @@ retired. Read lines SHALL go after `notification_days` (default 90).
   organization
 - **THEN** that recipient gets no line
 
+#### Scenario: AC6 an item moved to another organization
+
+- **WHEN** "my items" is on and an item is moved from one organization to
+  another
+- **THEN** an owner who reads only the old organization gets the line
+  "moved to another organization" (`ci.moved_out`), and an owner who reads
+  the new organization gets the line "moved to" it (`ci.moved`)
+
+#### Scenario: AC7 a recipient who is no longer active
+
+- **WHEN** a person of the recipients of a trigger is no longer active
+- **THEN** a change that keeps the recipients, such as turning the trigger
+  off, is still saved; only new or changed recipients are checked again
+
+#### Scenario: AC8 recipients for a webhook
+
+- **WHEN** a change gives recipients to a trigger that is or stays
+  `webhook`
+- **THEN** it is refused with 422 and a clear message, not dropped
+
 ### Requirement: A person reads only their own notifications
 
 `GET /notifications` SHALL give the lines of the caller only, newest

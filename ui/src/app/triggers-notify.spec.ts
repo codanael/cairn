@@ -14,7 +14,7 @@ function notifying(extra: Partial<NotifyTrigger> = {}): NotifyTrigger {
     code: 'my-items',
     name: 'Tell the contacts of an item when it is retired, deleted or moved',
     description: null,
-    event_types: ['ci.deleted', 'ci.lifecycle_changed', 'ci.moved'],
+    event_types: ['ci.deleted', 'ci.lifecycle_changed', 'ci.moved', 'ci.moved_out'],
     origins: ['api', 'csv', 'job', 'ui'],
     organization: null,
     class_code: null,
@@ -155,7 +155,7 @@ describe('the action notify of a trigger', () => {
         {
           name: 'Tell the contacts of an item when it is retired, deleted or moved',
           description: null,
-          event_types: ['ci.deleted', 'ci.lifecycle_changed', 'ci.moved'],
+          event_types: ['ci.deleted', 'ci.lifecycle_changed', 'ci.moved', 'ci.moved_out'],
           origins: ['api', 'csv', 'job', 'ui'],
           organization_id: null,
           recipients: { people: ['p-1'], teams: [], contact_roles: ['owner'] },

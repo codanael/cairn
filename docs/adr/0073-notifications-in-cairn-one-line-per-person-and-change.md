@@ -42,7 +42,10 @@ not read it, and a bulk change of 500 items must not make 500 lines.
   may mark lines read: the mark `x-cairn-own-notifications` lets the roles
   that only read call `POST /notifications/read`.
 - **The seeded trigger "my items"** (off) tells the owners and support
-  contacts of an item when it is deleted, moved or retired.
+  contacts of an item when it is deleted, moved or retired. For a move it
+  listens to `ci.moved` (an event of the new organization) and
+  `ci.moved_out` (of the old one), so each contact gets the line of the
+  organization they may read.
 - **Read lines go after 90 days** (setting `notification_days`), in the
   cleanup job of events.
 - **The bell** is loaded by the top bar in a `@defer (on idle)` block, only

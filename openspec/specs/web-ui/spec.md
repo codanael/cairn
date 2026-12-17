@@ -3054,3 +3054,12 @@ roles, people and teams.
 - **WHEN** the owner of a retired item signs in
 - **THEN** the bell says 1 unread, the panel says the item is now retired,
   and "Mark all as read" makes it 0
+
+#### Scenario: AC9 the sentence of a moved item
+
+- **WHEN** a line says an item was moved (`ci.moved`, a line of the new
+  organization)
+- **THEN** it reads "was moved to" and the name of that organization
+  ("was moved here" when the organization no longer exists); a line of the
+  old organization (`ci.moved_out`) reads "was moved to another
+  organization"

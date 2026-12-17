@@ -431,7 +431,10 @@ class TriggerPatch(BaseModel):
         default=None, description="A new action: notify drops the webhook, webhook drops the recipients"
     )
     webhook: str | None = Field(default=None, pattern=_CODE)
-    recipients: RecipientsIn | None = None
+    recipients: RecipientsIn | None = Field(
+        default=None,
+        description="Who it tells, for the action notify only: a trigger that is or stays webhook gets 422",
+    )
     enabled: bool | None = None
     row_version: int | None = Field(default=None, ge=1)
 
@@ -446,6 +449,9 @@ class TriggerPatch(BaseModel):
                 raise ValueError(f"{name} cannot be null")
         if not any(name in self.model_fields_set for name in fields):
             raise ValueError("give a field to change")
+        if self.action == "webhook" and self.recipients is not None:
+            # A trigger that stays webhook is refused by notify.update_trigger, with the same words.
+            raise ValueError("a trigger that calls a webhook has no recipients: choose the action notify")
         return self
 
     def changes(self) -> dict[str, object]:
