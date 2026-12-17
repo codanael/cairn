@@ -13439,6 +13439,9 @@ export type TriggerPatch = {
      * The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item
      */
     origins?: Array<'ui' | 'api' | 'csv' | 'sync' | 'job'> | null;
+    /**
+     * Who it tells, for the action notify only: a trigger that is or stays webhook gets 422
+     */
     recipients?: RecipientsIn | null;
     /**
      * Row Version

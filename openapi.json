@@ -22830,7 +22830,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Who it tells, for the action notify only: a trigger that is or stays webhook gets 422"
           },
           "row_version": {
             "anyOf": [

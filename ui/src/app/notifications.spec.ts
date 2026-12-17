@@ -82,7 +82,10 @@ describe('the sentences of the notifications', () => {
     expect(notificationText(bulk)).toBe('500 items are now retired by bulk');
     expect(notificationText(line({}, { types: ['ci.updated', 'ci.deleted'], lifecycle: null }))).toBe('was deleted by ana');
     expect(notificationText(line({ item_count: 3 }, { types: ['ci.created'], actor: null }))).toBe('3 items were created');
-    expect(notificationText(line({}, { types: ['ci.moved'], lifecycle: null }))).toBe('was moved in by ana');
+    expect(notificationText(line({}, { types: ['ci.moved'], lifecycle: null }))).toBe('was moved to Alpha Retail by ana');
+    expect(notificationText(line({ item_count: 2 }, { types: ['ci.moved'], lifecycle: null }))).toBe('2 items were moved to Alpha Retail by ana');
+    expect(notificationText(line({ organization: { id: 'org-a', name: null } }, { types: ['ci.moved'], lifecycle: null }))).toBe('was moved here by ana');
+    expect(notificationText(line({}, { types: ['ci.moved_out'], lifecycle: null }))).toBe('was moved to another organization by ana');
     expect(notificationSource(line({}, { trigger_name: null }))).toBe('my-items');
   });
 });

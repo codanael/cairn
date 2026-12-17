@@ -11,6 +11,9 @@
   `POST /notifications/read` marks some lines (ids) or all; readers may call it (the mark `x-cairn-own-notifications`,
   pinned).
 - The checks of a trigger of the action notify; the volume guard counts notify triggers; read lines go after 90 days.
+- A moved item: an owner who reads only the old organization gets the `ci.moved_out` line, one who reads the new one
+  the `ci.moved` line. A recipient who is no longer active blocks only new or changed recipients, not turning the
+  trigger off. Recipients given to a trigger that is or stays `webhook` get 422, not dropped.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
@@ -121,7 +124,9 @@ def test_the_owner_of_an_item_gets_one_line_when_it_is_retired_by_the_seeded_tri
     e = estate(database, isolated=True)
     seeded = ok(open_api(database, "GET", "/triggers/my-items"))
     assert seeded["enabled"] is False and seeded["action"] == "notify" and seeded["lifecycle_to"] == ["retired"]
-    assert {"ci.deleted", "ci.lifecycle_changed", "ci.moved"} == set(seeded["event_types"])  # type: ignore[arg-type]
+    assert {"ci.deleted", "ci.lifecycle_changed", "ci.moved", "ci.moved_out"} == set(
+        seeded["event_types"]  # type: ignore[arg-type]
+    )
     roles = {r["code"] for r in as_dict(seeded["recipients"])["contact_roles"]}  # type: ignore[union-attr,index]
     assert "owner" in roles
     ok(open_api(database, "PATCH", "/triggers/my-items", {"enabled": True}))
@@ -238,6 +243,29 @@ def test_the_contacts_of_a_role_are_told_and_a_team_contact_gives_its_members(da
     collect(database)
     assert len(lines(database, e.alma)) == 1 and len(lines(database, e.zelda)) == 1
     assert lines(database, e.olga) == []  # the owner, not the support team
+
+
+def test_a_moved_item_tells_each_owner_in_the_organization_they_read(database: str, key: TestKey) -> None:
+    """ci.moved is an event of the new organization, ci.moved_out of the old one: "my items" listens to both, and
+    notify.person_reads keeps for each owner the line of the organization they may read."""
+    e = estate(database, isolated=True)
+    ok(open_api(database, "PATCH", "/triggers/my-items", {"enabled": True}))
+    # Alma reads only Alpha Retail (the old organization), Zelda only Zeta Health (the new one).
+    ok(open_api(database, "POST", f"/cis/{e.alpha_app}/contacts", {"party_id": e.alma, "role": "owner"}), 201)
+    ok(open_api(database, "POST", f"/cis/{e.alpha_app}/contacts", {"party_id": e.zelda, "role": "owner"}), 201)
+    collect(database)
+    ok(open_api(database, "PATCH", f"/cis/{e.alpha_app}", {"organization_id": e.health}))
+    assert collect(database)["notifications"] == 2
+    alma = lines(database, e.alma)
+    assert len(alma) == 1, alma
+    assert alma[0]["org_id"] == e.retail and as_dict(alma[0]["params"])["types"] == ["ci.moved_out"]
+    zelda = lines(database, e.zelda)
+    assert len(zelda) == 1, zelda
+    assert zelda[0]["org_id"] == e.health and as_dict(zelda[0]["params"])["types"] == ["ci.moved"]
+    item = as_dict(mine(database, key, "zelda")["items"][0])  # type: ignore[index]
+    assert as_dict(item["organization"])["id"] == e.health  # the UI says "was moved to" this organization
+    item = as_dict(mine(database, key, "alma")["items"][0])  # type: ignore[index]
+    assert as_dict(item["organization"])["id"] == e.retail
 
 
 # --- Reading and marking ---------------------------------------------------------------------------------------------
@@ -414,3 +442,53 @@ def test_only_marking_notifications_read_carries_the_mark_of_own_notifications()
                if isinstance(operation, dict) and operation.get("x-cairn-own-notifications") is True}  # fmt: skip
     assert in_spec == {("POST", "/notifications/read")}
     assert not is_own_notifications(None) and not is_own_notifications(object())
+
+
+def test_a_recipient_who_is_no_longer_active_does_not_block_other_changes(database: str) -> None:
+    e = estate(database, isolated=False)
+    pia = person(database, "Pia Leaving", e.retail, "sub-pia")
+    add_notify_trigger(database, "leaver", {"people": [pia, e.alma]})
+    ok(open_api(database, "PATCH", f"/people/{pia}", {"active": False}))
+    # The recipients stay the same: turning the trigger off or renaming it is saved.
+    assert ok(open_api(database, "PATCH", "/triggers/leaver", {"enabled": False}))["enabled"] is False
+    assert ok(open_api(database, "PATCH", "/triggers/leaver", {"name": "Tell the leaver"}))["name"] == "Tell the leaver"
+    # New or changed recipients are checked again: Pia is no longer active.
+    reply = open_api(database, "PATCH", "/triggers/leaver", {"recipients": {"people": [pia]}})
+    assert reply.status == 422 and "no longer active" in str(reply.body), reply.body
+    changed = ok(open_api(database, "PATCH", "/triggers/leaver", {"recipients": {"people": [e.alma]}}))
+    assert as_dict(changed["recipients"])["people"] == [{"id": e.alma, "name": "Alma Alpha"}]
+    # The same for a team and a contact role that are no longer used.
+    add_notify_trigger(database, "leaver-team", {"teams": [e.zeta_team], "contact_roles": ["owner"]})
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('olga', 'Old role', null, null, 'api')")
+        conn.execute(b"update party.contact_role set active = false where code = 'owner'")
+    assert ok(open_api(database, "PATCH", "/triggers/leaver-team", {"enabled": False}))["enabled"] is False
+    reply = open_api(database, "PATCH", "/triggers/leaver-team", {"recipients": {"contact_roles": ["owner"]}})
+    assert reply.status == 422 and "no longer used" in str(reply.body), reply.body
+
+
+def test_recipients_for_a_trigger_that_calls_a_webhook_are_refused_not_dropped(database: str) -> None:
+    e = estate(database, isolated=False)
+    hooks = Settings(database_url=database, webhook_allowed_hosts=("other.example",))
+
+    async def scenario(api: Api) -> None:
+        body = {"code": "hook", "name": "Hook", "url": "https://other.example/hooks/t0k3n", "secret_name": "hook-s"}
+        ok(await api("POST", "/webhooks", body=body, headers=ADMIN), 201)
+        body = {"code": "calls", "name": "Calls", "event_types": ["ci.created"], "webhook": "hook"}
+        ok(await api("POST", "/triggers", body=body, headers=ADMIN), 201)
+        for bad in (
+            {"recipients": {"people": [e.alma]}},  # stays webhook
+            {"action": "webhook", "recipients": {"people": [e.alma]}},  # is webhook
+        ):
+            reply = await api("PATCH", "/triggers/calls", body=bad, headers=ADMIN)
+            assert reply.status == 422 and "has no recipients" in str(reply.body), (bad, reply.body)
+        # From webhook to notify, the recipients are taken.
+        body = {"action": "notify", "recipients": {"people": [e.alma]}}
+        changed = ok(await api("PATCH", "/triggers/calls", body=body, headers=ADMIN))
+        assert changed["action"] == "notify" and changed["webhook"] is None
+        # Back to webhook: the recipients go, as before.
+        changed = ok(await api("PATCH", "/triggers/calls", body={"action": "webhook", "webhook": "hook"},
+                               headers=ADMIN))  # fmt: skip
+        assert changed["action"] == "webhook" and changed["recipients"] is None
+
+    run(hooks, scenario)

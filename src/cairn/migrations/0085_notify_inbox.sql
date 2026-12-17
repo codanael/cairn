@@ -31,7 +31,9 @@
 -- - Retention: `notify.cleanup_notifications()`, called by the daily job notify.cleanup after notify.cleanup:
 --   read lines older than the setting `notification_days` (90) are deleted.
 -- - The seeded trigger `my-items`, off: "Tell the contacts of an item when it is retired, deleted or moved" (the
---   contact roles owner, business owner, technical owner and support team).
+--   contact roles owner, business owner, technical owner and support team). It listens to ci.moved (an event of the
+--   new organization) and ci.moved_out (of the old one): notify.person_reads then keeps, for each contact, the line
+--   of the organization they may read.
 -- - Published by the party module for it: `party.people_of(uuid[])` (the active people among the parties given and
 --   the active members of the active teams given) and `party.person_subject(uuid)` (the sign-in of an active person).
 --
@@ -457,15 +459,16 @@ end $$;
 -- 6. Rules and versions of a trigger ---------------------------------------------------------------------------------
 
 -- Replaces notify.trg_trigger_rules of migration 0084: the action notify needs its recipients (people and teams that
--- exist and are active, contact roles that exist and are active) and no webhook; the action webhook needs a webhook
--- and no recipients. `lifecycle_to` holds states of the lifecycle and needs the type ci.lifecycle_changed. Otherwise
--- the same.
+-- exist and are active, contact roles that exist and are active; "active" is checked only when the recipients are
+-- new or changed) and no webhook; the action webhook needs a webhook and no recipients. `lifecycle_to` holds states
+-- of the lifecycle and needs the type ci.lifecycle_changed. Otherwise the same.
 create or replace function notify.trg_trigger_rules() returns trigger
 language plpgsql as $$
 declare
     v_cs bigint := nullif(current_setting('cmdb.change_set_id', true), '')::bigint;
     v_actor text := (select i.actor from cmdb.change_set_info i where i.id = v_cs);
     v_problem text;
+    v_new_recipients boolean;
 begin
     if v_cs is null then
         if tg_op = 'UPDATE' and rights.current_roles() is null and rights.caller_subject() is null
@@ -511,18 +514,26 @@ begin
             raise exception 'choose at least one person, team or contact role (at most 50 of each)'
                 using errcode = 'CMD01';
         end if;
-        if exists (select 1 from jsonb_array_elements_text(coalesce(new.recipients -> 'people', '[]'::jsonb)) x
+        -- Who is still active is checked only when the recipients are new or changed (as the class and the
+        -- condition below): a person who left later does not block a change of another field, such as turning
+        -- the trigger off.
+        v_new_recipients := tg_op = 'INSERT' or new.recipients is distinct from old.recipients;
+        if v_new_recipients
+           and exists (select 1 from jsonb_array_elements_text(coalesce(new.recipients -> 'people', '[]'::jsonb)) x
                    where not exists (select 1 from party.grantee_info g
                                      where g.id = x::uuid and g.kind = 'person' and g.active)) then
             raise exception 'a person of the recipients is unknown or no longer active' using errcode = 'CMD01';
         end if;
-        if exists (select 1 from jsonb_array_elements_text(coalesce(new.recipients -> 'teams', '[]'::jsonb)) x
+        if v_new_recipients
+           and exists (select 1 from jsonb_array_elements_text(coalesce(new.recipients -> 'teams', '[]'::jsonb)) x
                    where not exists (select 1 from party.grantee_info g
                                      where g.id = x::uuid and g.kind = 'team' and g.active)) then
             raise exception 'a team of the recipients is unknown or no longer active' using errcode = 'CMD01';
         end if;
-        if exists (select 1 from jsonb_array_elements_text(coalesce(new.recipients -> 'contact_roles', '[]'::jsonb)) x
-                   where not exists (select 1 from party.contact_role r where r.code = x and r.active)) then
+        if v_new_recipients
+           and exists (select 1
+                       from jsonb_array_elements_text(coalesce(new.recipients -> 'contact_roles', '[]'::jsonb)) x
+                       where not exists (select 1 from party.contact_role r where r.code = x and r.active)) then
             raise exception 'a contact role of the recipients is unknown or no longer used' using errcode = 'CMD01';
         end if;
         new.recipients := jsonb_build_object(
@@ -666,7 +677,8 @@ end $$;
 -- event_types, origins, organization_id, class_code, condition, lifecycle_to, action, webhook, recipients, enabled;
 -- a null organization_id means every organization, a null class_code every class, a null condition none, a null
 -- lifecycle_to every change). A trigger that becomes `notify` drops its webhook; one that becomes `webhook` drops its
--- recipients and needs a webhook. Null when there is no such trigger; `{"stale": true}` when p_row_version is given
+-- recipients and needs a webhook; recipients given to a trigger that is or stays `webhook` are refused (not dropped).
+-- Null when there is no such trigger; `{"stale": true}` when p_row_version is given
 -- and the trigger changed since.
 create or replace function notify.update_trigger(p_code text, p_changes jsonb, p_row_version int) returns jsonb
 language plpgsql as $$
@@ -694,6 +706,10 @@ begin
     end if;
     if v_action = 'notify' and v_hook is not null then
         raise exception 'a trigger that notifies people calls no webhook' using errcode = 'CMD01';
+    end if;
+    if v_action = 'webhook' and p_changes ? 'recipients' and p_changes -> 'recipients' <> 'null'::jsonb then
+        raise exception 'a trigger that calls a webhook has no recipients: choose the action notify'
+            using errcode = 'CMD01';
     end if;
     update notify.trigger x
     set name = case when p_changes ? 'name' then p_changes ->> 'name' else x.name end,
@@ -735,7 +751,8 @@ insert into trigger (code, name, description, event_types, origins, lifecycle_to
 values ('my-items', 'Tell the contacts of an item when it is retired, deleted or moved',
         'The owner, the business owner, the technical owner and the support team of an item get a notification in '
         'Cairn when the item is retired, deleted or moved to another organization.',
-        array['ci.deleted', 'ci.lifecycle_changed', 'ci.moved'], array['api', 'csv', 'job', 'ui'], array['retired'],
+        array['ci.deleted', 'ci.lifecycle_changed', 'ci.moved', 'ci.moved_out'], array['api', 'csv', 'job', 'ui'],
+        array['retired'],
         'notify',
         '{"people": [], "teams": [], "contact_roles": ["business_owner", "owner", "support_team", "technical_owner"]}',
         false, 'migration 0085', 'migration 0085', 0);

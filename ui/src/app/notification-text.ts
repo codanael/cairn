@@ -10,7 +10,7 @@ import { Notification } from './api';
 const WHAT: [string, string, string][] = [
   ['ci.deleted', 'was deleted', 'were deleted'],
   ['ci.moved_out', 'was moved to another organization', 'were moved to another organization'],
-  ['ci.moved', 'was moved in', 'were moved in'],
+  ['ci.moved', 'was moved here', 'were moved here'],
   ['ci.lifecycle_changed', 'changed its lifecycle', 'changed their lifecycle'],
   ['ci.restored', 'was restored', 'were restored'],
   ['ci.created', 'was created', 'were created'],
@@ -44,7 +44,9 @@ export function itemName(n: Notification): string | null {
 }
 
 /**
- * What happened, without the name of the item: "was deleted by ana", "is now retired by ana". For a line about many
+ * What happened, without the name of the item: "was deleted by ana", "is now retired by ana", "was moved to Alpha
+ * Retail by ana" (the line of the new organization; the line of the old one says "was moved to another
+ * organization"). For a line about many
  * items the sentence starts with their count: "500 items are now retired by ana".
  */
 export function notificationText(n: Notification): string {
@@ -53,8 +55,12 @@ export function notificationText(n: Notification): string {
   const to = state(part(n.params['lifecycle'])?.['to']);
   const first = WHAT.find(([type]) => types.includes(type));
   let what: string;
+  // A line of ci.moved belongs to the new organization of the item: name it when it still exists.
+  const org = text(n.organization?.name);
   if (first?.[0] === 'ci.lifecycle_changed' && to) {
     what = `${many ? 'are' : 'is'} now ${to}`;
+  } else if (first?.[0] === 'ci.moved' && org) {
+    what = `${many ? 'were' : 'was'} moved to ${org}`;
   } else if (first) {
     what = many ? first[2] : first[1];
   } else {
