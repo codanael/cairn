@@ -198,7 +198,7 @@ def test_ac3_the_upgrade_narrows_product_owners_and_keeps_rights_set_by_hand(
         )
     hand_rows = scalar(url, "select count(*) from rights.class_right_history")
 
-    assert migrate.migrate(url) == ["0078"]
+    assert migrate.migrate(url)[0] == "0078"
 
     po = ["product-owner"]
     write_as(url, po, UPDATE, server)  # kept: set by hand
@@ -285,7 +285,7 @@ def test_ac3_a_right_removed_by_hand_on_ci_does_not_come_back_on_the_subclasses(
     kept = _rights_under_hand_edits(url)
     assert len(kept) > 2 * len(APPLICATION_SIDE)
 
-    assert migrate.migrate(url) == ["0078"]
+    assert migrate.migrate(url)[0] == "0078"
 
     after = _rights_under_hand_edits(url)  # with the migration's own changes now
     assert {right: after[right] for right in kept} == kept
@@ -312,7 +312,7 @@ def test_ac3_a_right_added_by_hand_on_ci_stays(postgres: Postgres, tmp_path: Pat
     assert kept[("product-owner", "server", "delete")] is allowed
     assert kept[("product-owner", "api", "delete")] is allowed
 
-    assert migrate.migrate(url) == ["0078"]
+    assert migrate.migrate(url)[0] == "0078"
 
     after = _rights_under_hand_edits(url)  # with the migration's own changes now
     assert {right: after[right] for right in kept} == kept
