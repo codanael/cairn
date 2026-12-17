@@ -67,15 +67,21 @@ AREA = {
         ("Rights by role", "Rights", "each role"),
         ("API log", "API log", "Every call of the API"),
     ],
-    # (Phase 7 step 3: the page of the ticket tools, ADR 0069)
-    "System": [("Jobs", "Jobs", "in the background"), ("Ticket tools", "Ticket tools", "where your tickets live")],
+    # (Phase 7 step 3: the page of the ticket tools, ADR 0069; step 4: the page of the events, ADR 0070)
+    "System": [
+        ("Jobs", "Jobs", "in the background"),
+        ("Ticket tools", "Ticket tools", "where your tickets live"),
+        ("Events", "Events", "What happened to the items"),
+    ],
 }
 LINKS = [link for links in AREA.values() for link, _, _ in links]
 TITLES = {link: title for links in AREA.values() for link, title, _ in links}
 # The parts of Data care: not the access group.
-# (Phase 7 step 3: nor the ticket tools, which only an administrator changes)
+# (Phase 7 step 3: nor the ticket tools, which only an administrator changes; step 4: nor the events)
 IMPORTER = [
-    link for link in LINKS if link not in ("Access by organization", "Rights by role", "API log", "Ticket tools")
+    link
+    for link in LINKS
+    if link not in ("Access by organization", "Rights by role", "API log", "Ticket tools", "Events")
 ]
 # The set-up pages of the work navigation of today (they keep their old names there).
 SET_UP = ["Feeds", "Identification rules", "Which source wins"] + [label for label, _ in NAV["Administration"]]

@@ -42,6 +42,7 @@ class Db:
 
     def __init__(self, pool: AsyncConnectionPool, telemetry: Telemetry) -> None:
         self.pool = pool
+        self.telemetry = telemetry
         self._tracer = telemetry.tracer_provider.get_tracer("cairn.db")
         self._duration = telemetry.meter_provider.get_meter("cairn.db").create_histogram(
             "db.client.operation.duration", unit="s", description="Duration of PostgreSQL statements"

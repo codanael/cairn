@@ -6348,6 +6348,73 @@
         "title": "EndOfSupportReport",
         "type": "object"
       },
+      "EventItem": {
+        "properties": {
+          "class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The code of its class",
+            "title": "Class"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of the item at that version (the old name for ci.moved_out)",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "class"
+        ],
+        "title": "EventItem",
+        "type": "object"
+      },
+      "EventOrganization": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the organization no longer exists",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "EventOrganization",
+        "type": "object"
+      },
       "ExposedContact": {
         "properties": {
           "kind": {
@@ -11729,6 +11796,152 @@
           "items"
         ],
         "title": "NotePage",
+        "type": "object"
+      },
+      "NotifyEvent": {
+        "properties": {
+          "actor": {
+            "description": "Who made the change",
+            "title": "Actor",
+            "type": "string"
+          },
+          "at": {
+            "description": "When it happened",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "change_set_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Set Id"
+          },
+          "changed": {
+            "description": "Codes of the changed fields (attrs.<code> for an attribute)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "collected_at": {
+            "description": "When Cairn made the event (a few seconds to a minute later)",
+            "format": "date-time",
+            "title": "Collected At",
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "A few more facts, by type (for example the lifecycle before)",
+            "title": "Data",
+            "type": "object"
+          },
+          "id": {
+            "description": "Gives the order of the events",
+            "title": "Id",
+            "type": "integer"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "organization": {
+            "$ref": "#/components/schemas/EventOrganization",
+            "description": "The organization the event belongs to"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the change came from: ui, api, csv, sync or job",
+            "title": "Origin"
+          },
+          "type": {
+            "enum": [
+              "ci.created",
+              "ci.updated",
+              "ci.deleted",
+              "ci.restored",
+              "ci.lifecycle_changed",
+              "ci.moved",
+              "ci.moved_out",
+              "rel.created",
+              "rel.deleted",
+              "note.added",
+              "attachment.added",
+              "link.added",
+              "ticket.linked"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "at",
+          "collected_at",
+          "organization",
+          "item",
+          "changed",
+          "origin",
+          "actor",
+          "change_set_id",
+          "data"
+        ],
+        "title": "NotifyEvent",
+        "type": "object"
+      },
+      "NotifyEventPage": {
+        "properties": {
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/NotifyEvent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "more": {
+            "description": "An older page exists",
+            "title": "More",
+            "type": "boolean"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "more",
+          "items"
+        ],
+        "title": "NotifyEventPage",
         "type": "object"
       },
       "OrGroup": {
@@ -30077,6 +30290,152 @@
         "summary": "List Deleted Cis",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/events": {
+      "get": {
+        "description": "The events you may read, newest first: what happened to the items of your organizations.",
+        "operationId": "list_events",
+        "parameters": [
+          {
+            "description": "Only these types",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "ci.created",
+                      "ci.updated",
+                      "ci.deleted",
+                      "ci.restored",
+                      "ci.lifecycle_changed",
+                      "ci.moved",
+                      "ci.moved_out",
+                      "rel.created",
+                      "rel.deleted",
+                      "note.added",
+                      "attachment.added",
+                      "link.added",
+                      "ticket.linked"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these types",
+              "title": "Type"
+            }
+          },
+          {
+            "description": "Only the events of this organization",
+            "in": "query",
+            "name": "organization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the events of this organization",
+              "title": "Organization"
+            }
+          },
+          {
+            "description": "Only the events of this item",
+            "in": "query",
+            "name": "ci_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the events of this item",
+              "title": "Ci Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 10000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifyEventPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Events",
+        "tags": [
+          "notify"
         ]
       }
     },
