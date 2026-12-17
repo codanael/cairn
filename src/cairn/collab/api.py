@@ -30,7 +30,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from cairn.auth.api import NOTES_BY_READERS, identity, keep_in_api_log
+from cairn.auth.api import NOTES_BY_READERS, identity, keep_in_api_log, refer_in_api_log
 from cairn.cmdb.api import Actor, Origin, Reason, Ticket, change_of, json_param, session, texts_ok
 from cairn.collab import scan, sniff, store
 from cairn.config import ATTACHMENT_MAX_BYTES, Settings
@@ -496,14 +496,17 @@ async def attachment_content(
     request: Request, file_id: Annotated[uuid.UUID, Query(alias="id", description="The id of the file")]
 ) -> Response:
     """Download a file. Always as an attachment, never shown in the page, also an image or a PDF; the type is the one
-    found at the upload, or `application/octet-stream`. In the log of API calls, as every file download."""
+    found at the upload, or `application/octet-stream`. In the log of API calls, as every file download, with the id of
+    the file and of its item."""
     keep_in_api_log(request)
+    refer_in_api_log(request, attachment_id=file_id)  # the id is in the query string, which the log never keeps
     async with session(request) as s:
         row = await s.fetch_row("attachment content", store.ATTACHMENT_CONTENT, {"id": file_id})
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "file not found")
     meta, data = row
     found = Attachment.model_validate(meta)
+    refer_in_api_log(request, ci_id=found.ci_id)  # its item, once the row is read (a file you may read)
     if not isinstance(data, bytes):
         raise TypeError("expected the bytes of the file")
     media_type = found.media_type if found.media_type in sniff.MEDIA_TYPES else sniff.OTHER

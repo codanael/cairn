@@ -22554,7 +22554,7 @@
   "paths": {
     "/attachments/content": {
       "get": {
-        "description": "Download a file. Always as an attachment, never shown in the page, also an image or a PDF; the type is the one\nfound at the upload, or `application/octet-stream`. In the log of API calls, as every file download.",
+        "description": "Download a file. Always as an attachment, never shown in the page, also an image or a PDF; the type is the one\nfound at the upload, or `application/octet-stream`. In the log of API calls, as every file download, with the id of\nthe file and of its item.",
         "operationId": "attachment_content",
         "parameters": [
           {

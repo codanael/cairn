@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import tracemalloc
+import uuid
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -510,6 +511,36 @@ def test_the_log_of_api_calls_keeps_the_upload_and_the_download_never_the_conten
     assert not any(CANARY.decode() in r[3] or "secret.txt" in r[3] for r in rows)
 
 
+def test_the_log_of_a_download_names_the_file_and_its_item(database: str, key: TestKey) -> None:
+    # Review of step 2: the id is in the query string, which the log never keeps, so a download was logged with no file
+    # and no item. The handler now adds both ids (`refer_in_api_log`), and the filter on an item finds the download.
+    e = build(database)
+    alma = token(key, "alma", "product-owner")
+    missing = uuid.uuid4()
+    added: dict[str, str] = {}
+
+    async def scenario(api: Api, raw: Send) -> None:
+        added.update((await raw("POST", upload_path(e.alpha_app, "secret.txt"), token=alma, body=CANARY)).json())
+        assert (await raw("GET", f"/attachments/content?id={added['id']}", token=alma)).status == 200
+        assert (await raw("GET", f"/attachments/content?id={missing}", token=alma)).status == 404
+
+    run_files(oidc(database), scenario, FakeIssuer([key]))
+    with psycopg.connect(database) as conn:
+        rows = conn.execute(
+            b"select status, path_params from audit.api_call where route = '/attachments/content' order by id"
+        ).fetchall()
+        by_item = conn.execute(
+            b"select count(*) from audit.api_call c where route = '/attachments/content'"
+            b" and c.path_params ? 'ci_id' and lower(c.path_params ->> 'ci_id') = lower(%s::text)",
+            (str(e.alpha_app),),
+        ).fetchone()
+    assert rows == [
+        (200, {"attachment_id": added["id"], "ci_id": str(e.alpha_app)}),
+        (404, {"attachment_id": str(missing)}),  # no row read: no item, and nothing of another unit
+    ]
+    assert by_item == (1,)
+
+
 def test_unit_b_cannot_list_download_or_remove_a_file_of_unit_a(database: str, key: TestKey) -> None:
     e = build(database)
     alma = token(key, "alma", "product-owner")
@@ -579,6 +610,10 @@ def test_the_peak_memory_of_an_upload_stays_under_4_times_the_file(database: str
     alma = token(key, "alma", "product-owner")
     size = 8 * MIB
     data = os.urandom(size)
+    # tracemalloc counts the memory of Python objects only: not the buffers of libpq nor of the C side of psycopg.
+    # A check on the memory of the process (RSS) was left out on purpose: Linux gives only its peak over the whole
+    # life of the process (ru_maxrss, VmHWM), which earlier tests set, so it cannot measure one upload and would be
+    # flaky. The bytes of a file are Python objects (body, bytes for the query), so this still sees the copies.
 
     async def scenario(api: Api, raw: Send) -> int:
         warm = await raw("POST", upload_path(e.alpha_app, "warm.bin"), token=alma, body=b"warm up")

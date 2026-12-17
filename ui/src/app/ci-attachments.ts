@@ -146,7 +146,7 @@ export function uploadError(e: unknown, name: string, maxBytes: number): string 
               <form class="edit" (submit)="add($event)" novalidate aria-labelledby="file-add-title">
                 <h3 id="file-add-title">Add a file</h3>
                 <div class="c-dropzone" [class.is-dragover]="dragging()" [attr.aria-invalid]="addError() ? 'true' : null"
-                  (dragenter)="dragOver($event)" (dragover)="dragOver($event)" (dragleave)="dragging.set(false)" (drop)="drop($event)">
+                  (dragenter)="dragOver($event)" (dragover)="dragOver($event)" (dragleave)="dragLeave($event)" (drop)="drop($event)">
                   @if (chosen(); as file) {
                     <p class="c-file__name" id="file-chosen">{{ file.name }}</p>
                     <p>{{ size(file.size) }}</p>
@@ -226,6 +226,16 @@ export class CiAttachments {
   protected dragOver(event: DragEvent): void {
     event.preventDefault();
     this.dragging.set(true);
+  }
+
+  /** Leaving the zone ends the highlight; moving over one of its own children (the text, the button) does not. */
+  protected dragLeave(event: DragEvent): void {
+    const zone = event.currentTarget;
+    const to = event.relatedTarget;
+    if (zone instanceof Node && to instanceof Node && zone.contains(to)) {
+      return;
+    }
+    this.dragging.set(false);
   }
 
   protected drop(event: DragEvent): void {
