@@ -17,10 +17,16 @@ tests/data/tls.
   a sign-in with no person cannot save; the channels are for administrators and hold no secret; the test mail goes
   to the administrator's own address.
 - The SMTP settings are checked at start: `none` only for a server on this machine, a sender is required.
+- Review: a password that is not ASCII, or any unexpected error, is a short code and the pass goes on (no text of an
+  exception kept); STARTTLS, AUTH or SMTPUTF8 not offered each have their own code; a greeting that is not 220 is the
+  answer; only plain ASCII addresses are sent to (`bad_address` fails at once); a person who lost read access gets
+  no mail; passes at the same time send each mail once (`skip locked` in take_emails and queue_emails); one mail ends
+  within its time limit when the server stalls in the TLS handshake or after STARTTLS, or the name lookup hangs.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
+import asyncio
 import base64
 import dataclasses
 import email
@@ -29,6 +35,7 @@ import json
 import socket
 import ssl
 import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -88,12 +95,18 @@ class Received:
 @dataclass
 class SmtpServer:
     """One SMTP server on 127.0.0.1 (a thread per connection). `rcpt` is the answer to RCPT TO; with a certificate it
-    offers STARTTLS."""
+    offers STARTTLS. `greeting` is its first line; `auth` False: it offers no AUTH. `stall_after_starttls`: it says
+    yes to STARTTLS, then never answers the TLS handshake (until it stops). `connections` counts the connections."""
 
     cert: Path | None = None
     key: Path | None = None
     rcpt: str = "250 2.1.5 ok"
+    greeting: str = "220 test.local ESMTP"
+    auth: bool = True
+    stall_after_starttls: bool = False
     received: list[Received] = field(default_factory=list)
+    connections: int = 0
+    stopped: threading.Event = field(default_factory=threading.Event)
     listener: socket.socket = field(default_factory=lambda: socket.create_server(("127.0.0.1", 0)))
 
     @property
@@ -104,6 +117,7 @@ class SmtpServer:
         threading.Thread(target=self._accept, daemon=True).start()
 
     def stop(self) -> None:
+        self.stopped.set()
         self.listener.close()
 
     def _accept(self) -> None:
@@ -112,6 +126,7 @@ class SmtpServer:
                 conn, _ = self.listener.accept()
             except OSError:
                 return
+            self.connections += 1
             threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
 
     def _serve(self, conn: socket.socket) -> None:  # noqa: C901 (one SMTP dialogue)
@@ -125,18 +140,21 @@ class SmtpServer:
             sock.sendall(line.encode() + b"\r\n")
 
         try:
-            say("220 test.local ESMTP")
+            say(self.greeting)
             while line := file.readline():
                 words = line.decode().rstrip("\r\n")
                 verb = words.split(" ", 1)[0].upper()
                 if verb == "EHLO":
-                    offers = ["test.local", "AUTH PLAIN", "8BITMIME"]
+                    offers = ["test.local", *(["AUTH PLAIN"] if self.auth else []), "8BITMIME"]
                     if self.cert is not None and not tls:
                         offers.insert(1, "STARTTLS")
                     for n, offer in enumerate(offers):
                         say(("250 " if n == len(offers) - 1 else "250-") + offer)
                 elif verb == "STARTTLS" and self.cert is not None:
                     say("220 2.0.0 go ahead")
+                    if self.stall_after_starttls:
+                        self.stopped.wait(60)
+                        return
                     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
                     context.load_cert_chain(self.cert, self.key)
                     sock = context.wrap_socket(conn, server_side=True)
@@ -237,10 +255,10 @@ def as_user(url: str, key: TestKey, user: str, role: str, method: str, path: str
     return run(dataclasses.replace(oidc(url), **settings), scenario, FakeIssuer([key]))  # type: ignore[arg-type]
 
 
-def estate(url: str) -> Estate:
-    """The estate of tests/test_tenancy_rls.py (read isolation off), its change sets read, Alma with an address and a
-    trigger that tells her of every new item."""
-    e = build(url, isolated=False)
+def estate(url: str, isolated: bool = False) -> Estate:
+    """The estate of tests/test_tenancy_rls.py (read isolation off unless `isolated`), its change sets read, Alma with
+    an address and a trigger that tells her of every new item."""
+    e = build(url, isolated=isolated)
     collect(url)
     ok(open_api(url, "PATCH", f"/people/{e.alma}", {"email": ALMA}))
     body = {"code": "tell-alma", "name": "Tell Alma", "event_types": ["ci.created"], "action": "notify",
@@ -268,10 +286,18 @@ def emails(url: str) -> list[dict[str, object]]:
     return [as_dict(r[0]) for r in rows]
 
 
-def mailer(url: str, smtp: mail.Smtp | None, clock: mail.Clock, telemetry: Telemetry | None = None) -> mail.Mailed:
+def mailer(url: str, smtp: mail.Smtp | None, clock: mail.Clock, telemetry: Telemetry | None = None,
+           passes: int = 1) -> mail.Mailed:  # fmt: skip
+    """`passes` passes at the same time (on one pool of 4 connections); what they did, added."""
+
     async def go(w: worker.Worker) -> mail.Mailed:
         ctx = JobContext(1, "notify.pump", 1, worker.log, w.db)
-        return await mail.send_pass(ctx, smtp, clock, PUBLIC_URL, 20)
+        done = await asyncio.gather(*(mail.send_pass(ctx, smtp, clock, PUBLIC_URL, 20) for _ in range(passes)))
+        total = mail.Mailed()
+        for one in done:
+            for name in ("taken", "released", "sent", "retry", "failed"):
+                setattr(total, name, getattr(total, name) + getattr(one, name))
+        return total
 
     return with_worker(url, go, telemetry=telemetry)
 
@@ -681,3 +707,246 @@ def test_under_read_isolation_a_person_reads_and_writes_only_their_own_settings(
     assert ok(as_user(database, key, "alma", "rssi", "GET", "/me/notification-settings"))["email_alerts"] is False
     rows = sql(database, b"select person_id::text from notify.person_setting")
     assert rows == [(e.alma,)]
+
+
+# --- Review of step 8: failures are short codes, the time limit holds in every step, each mail goes once ------------
+
+
+def queued(url: str, count: int) -> Estate:
+    """The estate with `count` emails queued for Alma (one pass of the collector each)."""
+    e = estate(url)
+    for n in range(count):
+        add_items(url, e.retail, f"mail-queued-{n}")
+        assert collect(url)["emails"] == 1
+    return e
+
+
+def test_a_password_that_is_not_ascii_is_a_short_code_and_the_pass_goes_on(
+    database: str, tls_server: SmtpServer, tmp_path: Path
+) -> None:
+    """smtplib sends the password in ASCII only: before the fix its UnicodeEncodeError left the pass (the other mails
+    stayed leased) and the job kept its text, with a sign of the password."""
+    queued(database, 2)
+    secret = "pässwörd-xyz"  # noqa: S105 (a test value)
+    smtp = smtp_of(tls_server, tls="starttls", ca_bundle=str(IP_CERT), user="cairn",
+                   environ={"CAIRN_SECRET_SMTP_PASSWORD": secret}, secrets_dir=str(tmp_path))  # fmt: skip
+    spans, logs = InMemorySpanExporter(), InMemoryLogRecordExporter()
+    tel = Telemetry.create(Settings(database_url=database, log_level="DEBUG"), span_exporters=[spans],
+                           log_exporters=[logs])  # fmt: skip
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    try:
+        done = mailer(database, smtp, lambda: now, telemetry=tel)
+        tel.tracer_provider.force_flush()
+        tel.logger_provider.force_flush()
+    finally:
+        tel.shutdown()
+    assert (done.taken, done.retry) == (2, 2) and tls_server.received == []
+    assert [(r["state"], r["last_error"]) for r in emails(database)] == [("queued", "auth_not_ascii")] * 2
+    text = json.dumps([dict(s.attributes or {}) for s in spans.get_finished_spans()]
+                      + [[r.log_record.body, dict(r.log_record.attributes or {})] for r in logs.get_finished_logs()],
+                      default=str) + json.dumps(emails(database), default=str)  # fmt: skip
+    for leak in ("ä", "\\u00e4", "xyz", "UnicodeEncodeError", "codec"):
+        assert leak not in text, leak
+
+
+def test_an_unexpected_error_of_one_mail_never_stops_the_pass_nor_keeps_its_text(
+    database: str, server: SmtpServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queued(database, 2)
+    first = min(int(str(r["id"])) for r in emails(database))
+    real = mail._deliver
+
+    def deliver(smtp: mail.Smtp, d: mail._Taken, public_url: str | None) -> mail._Answer:
+        if d.id == first:
+            raise RuntimeError("secret text of the error")
+        return real(smtp, d, public_url)
+
+    monkeypatch.setattr(mail, "_deliver", deliver)
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    done = mailer(database, smtp_of(server), lambda: now)
+    assert (done.taken, done.retry, done.sent) == (2, 1, 1) and len(server.received) == 1
+    rows = {int(str(r["id"])): r for r in emails(database)}
+    assert (rows[first]["state"], rows[first]["last_error"]) == ("queued", "smtp_error")
+    assert "secret text" not in json.dumps(emails(database), default=str)
+
+
+def test_starttls_not_offered_sends_nothing(database: str, server: SmtpServer) -> None:
+    queued(database, 1)
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    assert mailer(database, smtp_of(server, tls="starttls"), lambda: now).retry == 1
+    assert server.received == [] and emails(database)[0]["last_error"] == "starttls_missing"
+
+
+def test_each_not_supported_cause_has_its_own_code(server: SmtpServer) -> None:
+    server.auth = False
+    smtp = smtp_of(server, user="cairn", environ={"CAIRN_SECRET_SMTP_PASSWORD": "pw"})
+    assert mail._send(smtp, EmailMessage(), ALMA).error == "auth_missing"
+    assert mail._send(smtp_of(server, tls="starttls"), EmailMessage(), ALMA).error == "starttls_missing"
+    assert mail._send(smtp_of(server, sender="jörg@corp.example"), EmailMessage(), ALMA).error == "smtputf8_missing"
+    assert server.received == []
+
+
+@pytest.mark.parametrize(("greeting", "state", "code"), [("554 5.7.1 go away", "failed", 554),
+                                                         ("421 4.3.2 busy", "queued", 421)])  # fmt: skip
+def test_a_greeting_that_is_not_220_is_the_answer_of_the_server(
+    database: str, server: SmtpServer, greeting: str, state: str, code: int
+) -> None:
+    queued(database, 1)
+    server.greeting = greeting
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    mailer(database, smtp_of(server), lambda: now)
+    row = emails(database)[0]
+    assert (row["state"], row["last_status"], row["last_error"]) == (state, code, "smtp_refused")
+    assert server.received == []
+
+
+def test_only_plain_ascii_addresses_are_sent_to() -> None:
+    for good in (ALMA, "a.b+c@x.example", "o'neil@corp.example", "x@localhost"):
+        assert mail.address_ok(good), good
+    for bad in ("jörg@x.example", "x<evil@e.example>", "a b@x.example", "a,b@x.example", '"a"@x.example',
+                "a@b@x.example", "a@", "@x.example", "a@x.example\n", "a@-x.example",
+                "a" * 65 + "@x.example"):  # fmt: skip
+        assert not mail.address_ok(bad), bad
+
+
+@pytest.mark.parametrize("address", ["jörg@corp.example", "x<evil@e.example>"])
+def test_an_address_cairn_does_not_send_to_fails_at_once_and_nothing_goes_out(
+    database: str, server: SmtpServer, address: str
+) -> None:
+    e = queued(database, 1)
+    ok(open_api(database, "PATCH", f"/people/{e.alma}", {"email": address}))  # the party module takes it
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    assert mailer(database, smtp_of(server), lambda: now).failed == 1
+    row = emails(database)[0]
+    assert (row["state"], row["last_error"], row["attempts"]) == ("failed", "bad_address", 1)
+    assert server.connections == 0 and server.received == []
+
+
+def test_a_person_who_lost_read_access_gets_no_mail_of_those_lines(database: str, server: SmtpServer) -> None:
+    e = estate(database, isolated=True)
+    add_items(database, e.retail, "mail-access-1")
+    assert collect(database)["emails"] == 1
+    grant = sql(database, b"select id from rights.org_grant where party_id = %s and org_id = %s", e.alma, e.retail)
+    assert open_api(database, "DELETE", f"/grants/{grant[0][0]}").status in (200, 204)
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    assert mailer(database, smtp_of(server), lambda: now).failed == 1
+    assert server.received == [] and emails(database)[0]["last_error"] == "no_lines"
+
+
+def test_two_passes_at_once_send_each_mail_once(database: str, server: SmtpServer) -> None:
+    queued(database, 6)
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    done = mailer(database, smtp_of(server), lambda: now, passes=3)
+    assert (done.taken, done.sent) == (6, 6)
+    assert len(server.received) == 6
+    assert [(r["state"], r["attempts"]) for r in emails(database)] == [("sent", 1)] * 6
+
+
+def test_take_emails_skips_an_email_that_another_pass_holds(database: str, server: SmtpServer) -> None:
+    queued(database, 3)
+    held = min(int(str(r["id"])) for r in emails(database))
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    with psycopg.connect(database) as other:
+        other.execute(b"select id from notify.delivery where id = %s for update", (held,))
+        assert mailer(database, smtp_of(server), lambda: now).sent == 2  # does not wait for the lock
+        other.rollback()
+    rows = {int(str(r["id"])): r for r in emails(database)}
+    assert (rows[held]["state"], rows[held]["attempts"]) == ("queued", 0)
+    assert mailer(database, smtp_of(server), lambda: now).sent == 1
+    assert len(server.received) == 3
+
+
+def test_queue_emails_skips_a_line_that_another_pass_holds(database: str) -> None:
+    e = estate(database)
+    add_items(database, e.retail, "mail-lock-1", "mail-lock-2", "mail-lock-3")
+    assert collect(database)["emails"] == 1
+    sql(database, b"delete from notify.delivery where channel = 'email' returning id")
+    ids = [int(str(r[0])) for r in sql(database, b"update notify.notification set mail_pending = true "
+                                       b"where person_id = %s returning id", e.alma)]  # fmt: skip
+    assert len(ids) == 3
+    held = min(ids)
+    with psycopg.connect(database) as other:
+        other.execute(b"select id from notify.notification where id = %s for update", (held,))
+        assert sql(database, b"select notify.queue_emails(true)") == [(1,)]
+        other.rollback()
+    assert sql(database, b"select mail_pending from notify.notification where id = %s", held) == [(True,)]
+    assert sql(database, b"select notify.queue_emails(true)") == [(1,)]
+    queued_ids = sorted(int(str(i)) for r in emails(database) for i in r["notification_ids"])  # type: ignore[attr-defined]
+    assert queued_ids == sorted(ids)  # each line in one mail only
+    assert [r["notification_ids"] for r in emails(database)][1] == [held]
+
+
+# The time limit of one mail, in every step. The limit of the tests is 1 second; each wait of the client is
+# CONNECT_SECONDS (10): before the fix each of these took 10 seconds or more.
+
+LIMIT = 1.0
+
+
+def timed_send(smtp: mail.Smtp) -> tuple[float, mail._Answer]:
+    started = time.monotonic()
+    answer = mail._send(smtp, EmailMessage(), ALMA)
+    return time.monotonic() - started, answer
+
+
+@pytest.mark.xdist_group("scale")  # a wall-clock limit
+def test_a_server_that_stalls_in_the_tls_handshake_is_cut_at_the_time_limit() -> None:
+    silent = socket.create_server(("127.0.0.1", 0))  # never accepts: the TCP connection is made, TLS never answers
+    try:
+        port = int(silent.getsockname()[1])
+        smtp = mail.Smtp("127.0.0.1", port, "tls", "cairn@corp.example", ca_bundle=str(IP_CERT), seconds=LIMIT)
+        took, answer = timed_send(smtp)
+    finally:
+        silent.close()
+    assert answer.error == "timeout" and took < LIMIT + 2.0, (took, answer)
+
+
+@pytest.mark.xdist_group("scale")  # a wall-clock limit
+def test_a_server_that_stalls_after_starttls_is_cut_at_the_time_limit() -> None:
+    stalling = SmtpServer(cert=IP_CERT, key=IP_KEY, stall_after_starttls=True)
+    stalling.start()
+    try:
+        smtp = smtp_of(stalling, tls="starttls", ca_bundle=str(IP_CERT), seconds=LIMIT)
+        took, answer = timed_send(smtp)
+    finally:
+        stalling.stop()
+    assert answer.error == "timeout" and took < LIMIT + 2.0, (took, answer)
+    assert stalling.received == []
+
+
+@pytest.mark.xdist_group("scale")  # a wall-clock limit
+def test_a_name_lookup_that_hangs_holds_neither_the_pass_nor_sends_late(
+    database: str, server: SmtpServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queued(database, 1)
+    release, finished = threading.Event(), threading.Event()
+    answers: list[mail._Answer] = []
+    real_lookup, real_send = mail._getaddrinfo, mail._send
+
+    def lookup(*args: object) -> object:
+        release.wait(30)
+        return real_lookup(*args)  # type: ignore[arg-type]
+
+    def send(smtp: mail.Smtp, msg: EmailMessage, to: str) -> mail._Answer:
+        try:
+            answers.append(real_send(smtp, msg, to))
+            return answers[-1]
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(mail, "_getaddrinfo", lookup)
+    monkeypatch.setattr(mail, "_send", send)
+    now = datetime.now(UTC) + timedelta(seconds=2)
+
+    async def go(w: worker.Worker) -> tuple[float, mail.Mailed]:
+        started = time.monotonic()
+        done = await mail.send_pass(JobContext(1, "notify.pump", 1, worker.log, w.db), smtp_of(server, seconds=LIMIT),
+                                    lambda: now, PUBLIC_URL, 20)  # fmt: skip
+        took = time.monotonic() - started
+        release.set()  # the lookup ends late: the thread stops before it connects
+        return took, done
+
+    took, done = with_worker(database, go)
+    assert done.retry == 1 and emails(database)[0]["last_error"] == "timeout"
+    assert took < LIMIT + 1 + 3.0, took  # the limit, a second for the thread, and the time of the database
+    assert finished.wait(10)
+    assert [a.error for a in answers] == ["timeout"] and server.connections == 0

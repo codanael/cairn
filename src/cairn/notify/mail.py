@@ -6,28 +6,35 @@ The SMTP server is the deployer's (`CAIRN_SMTP_HOST`, `CAIRN_SMTP_PORT` 587, `CA
 `smtp-password` (`cairn.secrets.read_secret`: `CAIRN_SECRET_SMTP_PASSWORD` or a file), read at each mail, only when a
 user is set. TLS is `starttls` (the default) or `tls`, always checked (system authorities plus `CAIRN_CA_BUNDLE`,
 TLS 1.2 at least, the host name of the certificate); `none` is accepted only for a server on this machine. Time
-limits: `CONNECT_SECONDS` for each wait, and every mail ends within `TOTAL_SECONDS` (a timer shuts the socket).
+limits: `CONNECT_SECONDS` for each wait, and every mail ends within `TOTAL_SECONDS`, in every step: the timer starts
+before anything else, the connection never waits past it, and when it ends it shuts the TCP socket (a copy of it, which
+still works after TLS took the first one). The name of this side in EHLO is the domain of the sender (no name lookup of
+its own). A name lookup that hangs cannot hold the pass: it waits at most the time limit and a second for the thread,
+and the thread stops before it connects.
 
 A pass takes the emails that are due (`notify.take_emails`: `skip locked` and a lease), builds each mail in the
 language of its person (`cairn.notify.texts`, plain text, the policy `email.policy.SMTP`: a header with a line end is
 refused, and every text of the data is on one line already), sends it, and records the SMTP answer
-(`notify.record_email`): 2xx sent; 4xx, a broken connection or a time limit tried again on the schedule of webhooks;
-5xx failed at once. It keeps to the deadline of its run as the sender of webhooks does (`cairn.notify.send`) and gives
-back what it did not send.
+(`notify.record_email`): 2xx sent; 4xx, a broken connection, a time limit or a setting to fix (`tls`, `secret_missing`,
+`starttls_missing`, `auth_missing`, ...) tried again on the schedule of webhooks; 5xx and an address Cairn does not send
+to (`bad_address`: not plain ASCII, or with `<`, `>`, a space, a comma or a quote) failed at once. It keeps to the
+deadline of its run as the sender of webhooks does (`cairn.notify.send`) and gives back what it did not send.
 
 The address of a person is read when the mail is sent and is only given to the SMTP server: never stored in a
-delivery, never in a log line, a span or an error message (an exception of smtplib may hold it: only its code is
-kept). Logs and spans hold the delivery id, the attempt, the host of the server, the SMTP code and a short error code.
+delivery, never in a log line, a span or an error message. No text of an exception is ever kept (one of smtplib may
+hold the address or the password): only a short code, and no exception leaves a pass. Logs and spans hold the
+delivery id, the attempt, the host of the server, the SMTP code and a short error code.
 """
 
 import asyncio
+import re
 import smtplib
 import socket
 import ssl
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager, suppress
+from collections.abc import Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from email.message import EmailMessage
@@ -51,6 +58,7 @@ __all__ = [
     "TOTAL_SECONDS",
     "Mailed",
     "Smtp",
+    "address_ok",
     "message",
     "send_pass",
 ]
@@ -59,7 +67,8 @@ PASSWORD_SECRET = "smtp-password"  # noqa: S105 (the name of the secret, not a s
 CONNECT_SECONDS = 10.0
 TOTAL_SECONDS = 30.0
 LEASE_SECONDS = 300
-CALL_SECONDS = TOTAL_SECONDS + 2  # the longest one mail takes: the call, then its record
+CALL_MARGIN = 2.0  # after the time limit of one mail: the thread gives its answer, then the record
+CALL_SECONDS = TOTAL_SECONDS + CALL_MARGIN  # the longest one mail takes: the call, then its record
 MAX_PASS_SECONDS = LEASE_SECONDS - 60
 
 Clock = Callable[[], datetime]
@@ -79,6 +88,11 @@ class Smtp:
     ca_bundle: str | None = None
     environ: Mapping[str, str] | None = None
     secrets_dir: str | None = None
+    seconds: float = TOTAL_SECONDS  # the time limit of one mail; a test gives a short one
+
+    @property
+    def call_seconds(self) -> float:
+        return self.seconds + CALL_MARGIN
 
     @classmethod
     def of(cls, settings: Settings | None) -> Smtp | None:
@@ -136,23 +150,113 @@ def message(sender: str, to: str, mail: texts.Mail) -> EmailMessage:
     return msg
 
 
-@contextmanager
-def _shut_at(client: smtplib.SMTP, seconds: float) -> Iterator[None]:
-    """Shut the socket of `client` after `seconds`: a server that answers byte by byte cannot hold the worker."""
+_HELO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?", re.ASCII)  # a host name
+_ADDRESS = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}@" + _HELO.pattern, re.ASCII)
+_getaddrinfo = socket.getaddrinfo  # a test may make the name lookup slow
 
-    def stop() -> None:
-        sock = client.sock
-        if sock is not None:
-            with suppress(OSError):
-                sock.shutdown(socket.SHUT_RDWR)
 
-    timer = threading.Timer(seconds, stop)
-    timer.daemon = True
-    timer.start()
-    try:
-        yield
-    finally:
-        timer.cancel()
+def address_ok(to: str) -> bool:
+    """A plain ASCII address, the only form Cairn sends to: one `@`, no space, comma, quote, `<` or `>`, at most 254
+    signs. Anything else (`jörg@x`, `x<evil@e.example>`) is `bad_address` and fails at once."""
+    return len(to) <= 254 and _ADDRESS.fullmatch(to) is not None
+
+
+def _helo_name(sender: str) -> str:
+    """The name of this side in EHLO: the domain of the sender, else `cairn`; never `socket.getfqdn()`, a name lookup
+    outside the time limit."""
+    domain = sender.rpartition("@")[2]
+    return domain if _HELO.fullmatch(domain) else "cairn"
+
+
+class _Limit:
+    """The time limit of one mail, started before anything else. When it ends, it shuts the TCP socket of the mail:
+    a copy (`dup`) of it, kept when it is made, so that it still works after `wrap_socket` (`tls`, STARTTLS) took the
+    first one. No socket is made after the end, and a connection never waits past it."""
+
+    def __init__(self, seconds: float) -> None:
+        self.end = time.monotonic() + seconds
+        self.fired = False
+        self._lock = threading.Lock()
+        self._closed = False
+        self._socks: list[socket.socket] = []
+        self._timer = threading.Timer(seconds, self._fire)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def left(self) -> float:
+        return self.end - time.monotonic()
+
+    def _fire(self) -> None:
+        with self._lock:
+            self.fired = True
+            for sock in self._socks:
+                with suppress(OSError):
+                    sock.shutdown(socket.SHUT_RDWR)
+
+    def open(self, host: str, port: int, timeout: float | None) -> socket.socket:
+        """A TCP connection to `host`, each wait at most `timeout` and never past the end."""
+        wait = CONNECT_SECONDS if timeout is None else timeout
+        last: OSError | None = None
+        for family, kind, proto, _, address in _getaddrinfo(host, port, 0, socket.SOCK_STREAM):
+            left = self.left()
+            if left <= 0:
+                raise TimeoutError("time limit")
+            sock = socket.socket(family, kind, proto)
+            try:
+                sock.settimeout(min(wait, left))
+                sock.connect(address)
+                sock.settimeout(wait)
+                self._keep(sock)
+            except OSError as exc:
+                sock.close()
+                last = exc
+                if isinstance(exc, TimeoutError):
+                    raise
+                continue
+            return sock
+        raise last if last is not None else OSError("no address")
+
+    def _keep(self, sock: socket.socket) -> None:
+        with self._lock:
+            if self.fired or self._closed:
+                raise TimeoutError("time limit")
+            self._socks.append(sock.dup())
+
+    def close(self) -> None:
+        self._timer.cancel()
+        with self._lock:
+            self._closed = True
+            for sock in self._socks:
+                with suppress(OSError):
+                    sock.close()
+            self._socks.clear()
+
+
+class _Plain(smtplib.SMTP):
+    """SMTP (`starttls`, `none`) whose socket is made under the time limit."""
+
+    def __init__(self, limit: _Limit, helo: str) -> None:
+        self._limit = limit
+        super().__init__(local_hostname=helo, timeout=CONNECT_SECONDS)
+
+    def _get_socket(self, host: str, port: int, timeout: float | None) -> socket.socket:
+        return self._limit.open(host, port, timeout)
+
+
+class _Ssl(smtplib.SMTP_SSL):
+    """SMTP over TLS from the start (`tls`); the handshake runs under the time limit too."""
+
+    def __init__(self, limit: _Limit, helo: str, context: ssl.SSLContext) -> None:
+        self._limit = limit
+        super().__init__(local_hostname=helo, timeout=CONNECT_SECONDS, context=context)
+
+    def _get_socket(self, host: str, port: int, timeout: float | None) -> socket.socket:
+        raw = self._limit.open(host, port, timeout)
+        try:
+            return self.context.wrap_socket(raw, server_hostname=host)
+        except BaseException:
+            raw.close()
+            raise
 
 
 def _refused_code(exc: smtplib.SMTPRecipientsRefused) -> int | None:
@@ -162,55 +266,83 @@ def _refused_code(exc: smtplib.SMTPRecipientsRefused) -> int | None:
     return None
 
 
+def _code(value: object) -> int | None:
+    return value if isinstance(value, int) and 100 <= value <= 599 else None
+
+
+Step = Literal["connect", "starttls", "auth", "send"]
+_NOT_SUPPORTED: dict[Step, str] = {"connect": "smtp_error", "starttls": "starttls_missing", "auth": "auth_missing",
+                                   "send": "smtputf8_missing"}  # fmt: skip
+
+
 def _send(smtp: Smtp, msg: EmailMessage, to: str) -> _Answer:
-    """Send one mail (in a thread: it blocks). The SMTP code of the last answer and a short error code."""
-    password: str | None = None
-    if smtp.user:
-        try:
-            password = read_secret(PASSWORD_SECRET, smtp.environ, smtp.secrets_dir)
-        except KeyError:
-            return _Answer(None, "secret_missing")
-    context = net.tls_context(smtp.ca_bundle)
-    client: smtplib.SMTP = (
-        smtplib.SMTP_SSL(timeout=CONNECT_SECONDS, context=context)
-        if smtp.tls == "tls"
-        else smtplib.SMTP(timeout=CONNECT_SECONDS)
-    )
+    """Send one mail (in a thread: it blocks), within `smtp.seconds` in every step. The SMTP code of the last answer
+    and a short error code. The text of an exception is never kept: it may hold the address or the password."""
+    limit = _Limit(smtp.seconds)
+    client: smtplib.SMTP | None = None
+    step: Step = "connect"
     try:
-        with _shut_at(client, TOTAL_SECONDS):
-            client.connect(smtp.host, smtp.port)
+        password: str | None = None
+        if smtp.user:
+            try:
+                password = read_secret(PASSWORD_SECRET, smtp.environ, smtp.secrets_dir)
+            except KeyError:
+                return _Answer(None, "secret_missing")
+        context = net.tls_context(smtp.ca_bundle)
+        helo = _helo_name(smtp.sender)
+        client = _Ssl(limit, helo, context) if smtp.tls == "tls" else _Plain(limit, helo)
+        greeting, _ = client.connect(smtp.host, smtp.port)
+        if greeting != 220:
+            code = _code(greeting)
+            return _Answer(code, "smtp_refused" if code is not None else "smtp_error")
+        client.ehlo()
+        if smtp.tls == "starttls":
+            step = "starttls"
+            client.starttls(context=context)
             client.ehlo()
-            if smtp.tls == "starttls":
-                client.starttls(context=context)
-                client.ehlo()
-            if smtp.user and password is not None:
+        if smtp.user and password is not None:
+            step = "auth"
+            try:
                 client.login(smtp.user, password)
-            client.send_message(msg, from_addr=smtp.sender, to_addrs=[to])
-            with suppress(smtplib.SMTPException, OSError):  # sent already
-                client.quit()
+            except UnicodeError:  # smtplib sends the user and password in ASCII only
+                return _Answer(None, "auth_not_ascii")
+        step = "send"
+        client.send_message(msg, from_addr=smtp.sender, to_addrs=[to])
+        with suppress(Exception):  # sent already
+            client.quit()
         return _Answer(250, None)
-    except smtplib.SMTPRecipientsRefused as exc:
-        return _Answer(_refused_code(exc), "smtp_refused")
-    except smtplib.SMTPNotSupportedError:
-        return _Answer(None, "starttls_missing")
-    except smtplib.SMTPResponseException as exc:
-        code = exc.smtp_code if isinstance(exc.smtp_code, int) and 100 <= exc.smtp_code <= 599 else None
-        return _Answer(code, "smtp_refused" if code is not None else "smtp_error")
-    except ssl.SSLError, ssl.CertificateError:
-        return _Answer(None, "tls")
-    except smtplib.SMTPServerDisconnected:
-        return _Answer(None, "io")
-    except smtplib.SMTPException:
-        return _Answer(None, "smtp_error")
-    except TimeoutError:
-        return _Answer(None, "timeout")
-    except socket.gaierror:
-        return _Answer(None, "dns")
-    except OSError:
-        return _Answer(None, "connect")
+    except Exception as exc:  # noqa: BLE001 (every failure is a short code: never the text of the exception)
+        if limit.fired:
+            return _Answer(None, "timeout")
+        return _failure(exc, step)
     finally:
-        with suppress(OSError):
-            client.close()
+        if client is not None:
+            with suppress(Exception):
+                client.close()
+        limit.close()
+
+
+def _failure(exc: Exception, step: Step) -> _Answer:
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return _Answer(_refused_code(exc), "smtp_refused")
+    if isinstance(exc, smtplib.SMTPNotSupportedError):
+        return _Answer(None, _NOT_SUPPORTED[step])
+    if isinstance(exc, smtplib.SMTPResponseException):
+        code = _code(exc.smtp_code)
+        return _Answer(code, "smtp_refused" if code is not None else "smtp_error")
+    if isinstance(exc, ssl.SSLError | ssl.CertificateError):
+        return _Answer(None, "tls")
+    if isinstance(exc, smtplib.SMTPServerDisconnected):
+        return _Answer(None, "io")
+    if isinstance(exc, smtplib.SMTPException):
+        return _Answer(None, "smtp_error")
+    if isinstance(exc, TimeoutError):
+        return _Answer(None, "timeout")
+    if isinstance(exc, socket.gaierror):
+        return _Answer(None, "dns")
+    if isinstance(exc, OSError):
+        return _Answer(None, "connect")
+    return _Answer(None, "smtp_error")
 
 
 def _mail_of(d: _Taken, public_url: str | None) -> texts.Mail:
@@ -222,6 +354,8 @@ def _mail_of(d: _Taken, public_url: str | None) -> texts.Mail:
 def _deliver(smtp: Smtp, d: _Taken, public_url: str | None) -> _Answer:
     if not d.to:
         return _Answer(None, "no_address")
+    if not address_ok(d.to):
+        return _Answer(None, "bad_address")
     if not d.test and not d.lines:
         return _Answer(None, "no_lines")
     try:
@@ -229,6 +363,18 @@ def _deliver(smtp: Smtp, d: _Taken, public_url: str | None) -> _Answer:
     except ValueError, TypeError:
         return _Answer(None, "bad_address")
     return _send(smtp, msg, d.to)
+
+
+async def _guarded(smtp: Smtp, d: _Taken, public_url: str | None) -> _Answer:
+    """`_deliver` in a thread, never longer than the time limit of one mail and a second: a name lookup that hangs
+    cannot hold the pass (the thread then stops before it connects). No exception leaves: one mail can never stop the
+    pass, and the text of an exception (it may hold the address or the password) is never kept."""
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(_deliver, smtp, d, public_url), smtp.seconds + 1)
+    except TimeoutError:
+        return _Answer(None, "timeout")
+    except Exception:  # noqa: BLE001 (see above)
+        return _Answer(None, "smtp_error")
 
 
 async def send_pass(
@@ -248,7 +394,8 @@ async def send_pass(
         return done
     end = monotonic() + MAX_PASS_SECONDS
     end = end if deadline is None else min(deadline, end)
-    asked = min(limit, int((end - monotonic()) // CALL_SECONDS))
+    call = smtp.call_seconds
+    asked = min(limit, int((end - monotonic()) // call))
     if asked <= 0:
         return done
     params = {"now": clock(), "limit": asked, "lease": LEASE_SECONDS}
@@ -261,7 +408,7 @@ async def send_pass(
     counted = meter.create_counter("cairn.email.sent", unit="{email}", description="Mails, by outcome")
     timed = meter.create_histogram("cairn.email.duration", unit="s", description="Duration of one mail")
     for index, d in enumerate(taken):
-        if end - monotonic() < CALL_SECONDS:
+        if end - monotonic() < call:
             rest = [r.id for r in taken[index:]]
             await ctx.fetch("notify release deliveries", store.RELEASE_DELIVERIES, {"ids": rest, "now": clock()})
             done.released = len(rest)
@@ -275,7 +422,7 @@ async def send_pass(
             span.set_attribute("cairn.delivery.id", d.id)
             span.set_attribute("cairn.delivery.attempt", d.attempt)
             span.set_attribute("cairn.email.lines", len(d.lines))
-            answer = await asyncio.to_thread(_deliver, smtp, d, public_url)
+            answer = await _guarded(smtp, d, public_url)
             if answer.code is not None:
                 span.set_attribute("cairn.smtp.code", answer.code)
             if answer.error is not None:
