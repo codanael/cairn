@@ -47,7 +47,7 @@ _ITEM_NOT_FOUND = "No such item, or one you may not read"
 _NOTE_ERRORS: dict[int | str, dict[str, object]] = {
     403: {"description": "You may not add a note to this item: you need a grant on its organization"},
     404: {"description": _ITEM_NOT_FOUND},
-    422: {"description": "The note is empty or too long, or the item is deleted"},
+    422: {"description": "The note is empty or too long, mentions more than 50 names, or the item is deleted"},
 }
 _REMOVE_ERRORS: dict[int | str, dict[str, object]] = {
     403: {"description": "Only the author of a note or an administrator removes it"},
@@ -100,6 +100,14 @@ class NoteIn(BaseModel):
         return self
 
 
+class NoteMention(BaseModel):
+    """A person a note mentions (`@username`) that you may see."""
+
+    person_id: uuid.UUID
+    username: str = Field(description="Their user name now: the `@username` of the text")
+    name: str
+
+
 class Note(BaseModel):
     id: uuid.UUID
     ci_id: uuid.UUID
@@ -111,6 +119,10 @@ class Note(BaseModel):
     removed_by: str | None = Field(description="Who removed it")
     mine: bool = Field(description="You added it")
     may_remove: bool = Field(description="You may remove it (its author, or an administrator)")
+    mentions: list[NoteMention] = Field(
+        description="The people its `@username` names that you may see now, by user name; empty for a removed note. "
+        "Another `@name` is plain text: unknown and hidden people look the same"
+    )
 
 
 class NotePage(BaseModel):
@@ -152,7 +164,8 @@ async def add_note(
     x_origin: Origin = None,
 ) -> Note:
     """Add a note to an item. Every role may, also the read-only ones, when a grant covers the organization of the
-    item (or the scope check is off). A note is never changed: remove it and add a new one."""
+    item (or the scope check is off). A note is never changed: remove it and add a new one. Each `@username` of the
+    text that names a person you may see is a mention: that person is told, if they may read the item (ADR 0075)."""
     params = {"ci": ci_id, "body": body.body, "me": _me(request)}
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("add note", store.ADD_NOTE, params)

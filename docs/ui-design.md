@@ -351,6 +351,15 @@ Do not change its words here. To change a rule for Cairn, add it to
   "Send me a test email". It is in the Administration area (System) and
   in the navigation of an administrator; every person reaches it from the
   bell panel ("Settings") and the page "Notifications".
+- Mentions in notes (ADR 0075): typing `@` in the text of a note opens
+  the person picker under the field (`mention-picker.ts`, loaded with the
+  notes): the people search, Down and Up with the focus kept in the field
+  (`aria-activedescendant`), Enter or Tab inserts `@username` and a space, Escape
+  closes the list only, a polite live region says the count. A mention the
+  server resolved is a router link to the person (`mentions.ts` cuts the
+  text, `app-markdown` binds it as text); any other `@name` stays text.
+  The line of a mention says "ana mentioned you in a note on alpha-app",
+  and the name of the item links to the note (`?tab=activity#note-<id>`).
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by

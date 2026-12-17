@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, JsonValue
 
-__all__ = ["LINES_MAX", "Language", "Line", "Mail", "line_text", "lines_mail", "plain", "test_mail"]
+__all__ = ["LINES_MAX", "Language", "Line", "Mail", "line_path", "line_text", "lines_mail", "plain", "test_mail"]
 
 Language = Literal["en", "fr"]
 LINES_MAX = 20  # the lines of one mail; the others are counted ("and N more")
@@ -102,6 +102,8 @@ _WORDS: dict[Language, dict[str, str]] = {
         "foot": "This mail was sent by Cairn. Do not reply to it.",
         "test_subject": "Cairn: test mail",
         "test_body": "This is a test mail from Cairn. Mail from Cairn reaches you.",
+        "mention": "{actor} mentioned you in a note on {item}",
+        "someone": "Someone",
     },
     "fr": {
         "changed_one": "a été modifié",
@@ -123,6 +125,8 @@ _WORDS: dict[Language, dict[str, str]] = {
         "foot": "Ce message a été envoyé par Cairn. N'y répondez pas.",
         "test_subject": "Cairn : message de test",
         "test_body": "Ceci est un message de test de Cairn. Les messages de Cairn vous parviennent.",
+        "mention": "{actor} vous a mentionné dans une note sur {item}",
+        "someone": "Quelqu'un",
     },
 }
 
@@ -151,8 +155,12 @@ def item_name(line: Line) -> str | None:
 
 
 def line_text(line: Line, language: Language) -> str:
-    """One line in words: "alpha-app is now retired by ana", "500 items are now retired by ana"."""
+    """One line in words: "alpha-app is now retired by ana", "500 items are now retired by ana", "ana mentioned you
+    in a note on alpha-app"."""
     words = _WORDS[language]
+    if line.kind == "mention":
+        return words["mention"].format(actor=_text(line.params.get("actor")) or words["someone"],
+                                       item=item_name(line) or words["an_item"].lower())  # fmt: skip
     raw = line.params.get("types")
     types = [t for t in raw if isinstance(t, str)] if isinstance(raw, list) else []
     many = line.item_count > 1
@@ -175,8 +183,21 @@ def line_text(line: Line, language: Language) -> str:
     return f"{item_name(line) or words['an_item']} {what}{by}"
 
 
+_UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
 def _link(public_url: str | None, path: str) -> str | None:
     return f"{public_url.rstrip('/')}/ui/{path}" if public_url else None
+
+
+def line_path(line: Line) -> str | None:
+    """The page of a line about one item, under /ui/: the item, or for a mention its note on the tab Activity."""
+    if not line.ci_id or line.item_count != 1 or not _UUID.match(line.ci_id):
+        return None
+    note = line.params.get("note_id")
+    if line.kind == "mention" and isinstance(note, str) and _UUID.match(note):
+        return f"cis/{line.ci_id}?tab=activity#note-{note}"
+    return f"cis/{line.ci_id}"
 
 
 def lines_mail(lines: Sequence[Line], more: int, language: Language, public_url: str | None) -> Mail:
@@ -191,7 +212,7 @@ def lines_mail(lines: Sequence[Line], more: int, language: Language, public_url:
         where = ", ".join(x for x in (plain(line.organization) if line.organization else None,
                                       line.created_at.strftime("%Y-%m-%d %H:%M UTC")) if x)  # fmt: skip
         body.append(f"- {line_text(line, language)} ({where})")
-        if line.ci_id and line.item_count == 1 and (link := _link(public_url, f"cis/{line.ci_id}")):
+        if (path := line_path(line)) and (link := _link(public_url, path)):
             body.append(f"  {link}")
     if rest > 0:
         body.append(words["more"].format(n=_number(rest, language)))

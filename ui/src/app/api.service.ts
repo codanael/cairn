@@ -197,6 +197,8 @@ export interface PartyQuery {
   /** Only those of this organization. */
   organization?: string;
   include_inactive?: boolean;
+  /** People only: those with a user name, and `q` also matches its start (the mention picker of notes). */
+  with_username?: boolean;
   limit?: number;
   offset?: number;
 }

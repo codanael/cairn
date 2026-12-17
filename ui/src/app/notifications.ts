@@ -7,7 +7,7 @@ import { ApiError } from './api.service';
 import { Bell } from './bell';
 import { errorText } from './format';
 import { InboxApi, InboxQuery } from './inbox-api';
-import { itemName, notificationSource, notificationText } from './notification-text';
+import { itemName, mentionText, noteFragment, notificationSource, notificationText } from './notification-text';
 import { Loading } from './ui/loading';
 import { Message } from './ui/message';
 import { PageHeader } from './ui/page-header';
@@ -47,7 +47,7 @@ export function inboxQueryOf(f: InboxFilters): InboxQuery {
   template: `
     <header appPageHeader heading="Notifications">
       <ng-container ngProjectAs="[pageMeta]">
-        <span>What the triggers told you about the items of the organizations you may read, newest first. Times are in UTC.</span>
+        <span>What the triggers and the mentions in notes told you about the items of the organizations you may read, newest first. Times are in UTC.</span>
       </ng-container>
       <ng-container ngProjectAs="[pageActions]">
         <a routerLink="/notification-settings" id="inbox-settings">Notification settings</a>
@@ -95,10 +95,15 @@ export function inboxQueryOf(f: InboxFilters): InboxQuery {
                 <tr>
                   <td>{{ n.created_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }}</td>
                   <td class="is-wrap">
-                    @if (n.ci_id && name(n); as item) {
-                      <a [routerLink]="['/cis', n.ci_id]" (click)="opened(n)">{{ item }}</a>
+                    @if (n.kind === 'mention' && n.ci_id && note(n); as fragment) {
+                      {{ mention(n) }}
+                      <a [routerLink]="['/cis', n.ci_id]" [queryParams]="{ tab: 'activity' }" [fragment]="fragment" (click)="opened(n)">{{ name(n) ?? 'an item' }}</a>
+                    } @else {
+                      @if (n.ci_id && name(n); as item) {
+                        <a [routerLink]="['/cis', n.ci_id]" (click)="opened(n)">{{ item }}</a>
+                      }
+                      {{ text(n) }}
                     }
-                    {{ text(n) }}
                   </td>
                   <td>{{ n.organization.name ?? '—' }}</td>
                   <td class="is-wrap">{{ source(n) }}</td>
@@ -142,6 +147,8 @@ export class Notifications {
   protected readonly text = notificationText;
   protected readonly source = notificationSource;
   protected readonly name = itemName;
+  protected readonly mention = mentionText;
+  protected readonly note = noteFragment;
   private latest = 0;
 
   constructor() {

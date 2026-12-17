@@ -12080,6 +12080,14 @@
             "title": "May Remove",
             "type": "boolean"
           },
+          "mentions": {
+            "description": "The people its `@username` names that you may see now, by user name; empty for a removed note. Another `@name` is plain text: unknown and hidden people look the same",
+            "items": {
+              "$ref": "#/components/schemas/NoteMention"
+            },
+            "title": "Mentions",
+            "type": "array"
+          },
           "mine": {
             "description": "You added it",
             "title": "Mine",
@@ -12125,7 +12133,8 @@
           "removed_at",
           "removed_by",
           "mine",
-          "may_remove"
+          "may_remove",
+          "mentions"
         ],
         "title": "Note",
         "type": "object"
@@ -12146,6 +12155,32 @@
           "body"
         ],
         "title": "NoteIn",
+        "type": "object"
+      },
+      "NoteMention": {
+        "description": "A person a note mentions (`@username`) that you may see.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "title": "Person Id",
+            "type": "string"
+          },
+          "username": {
+            "description": "Their user name now: the `@username` of the text",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "username",
+          "name"
+        ],
+        "title": "NoteMention",
         "type": "object"
       },
       "NotePage": {
@@ -12229,7 +12264,7 @@
             "type": "integer"
           },
           "kind": {
-            "description": "trigger: a trigger with the action notify (others come later)",
+            "description": "trigger: a trigger with the action notify; mention: a note names you (`@username`)",
             "enum": [
               "trigger",
               "mention",
@@ -12247,7 +12282,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
             },
-            "description": "Names and codes to build the sentence: trigger, trigger_name, types (event types), actor, item (name, class) when it is one item, lifecycle (from, to) for a lifecycle change",
+            "description": "Names and codes to build the sentence: trigger, trigger_name, types (event types), actor, item (name, class) when it is one item, lifecycle (from, to) for a lifecycle change. For a mention: note_id (the note, on the tab Activity of the item), actor (who wrote it) and item",
             "title": "Params",
             "type": "object"
           },
@@ -14780,6 +14815,18 @@
                 "type": "null"
               }
             ]
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The directory account: `@username` mentions them in a note",
+            "title": "Username"
           }
         },
         "required": [
@@ -29034,7 +29081,7 @@
         ]
       },
       "post": {
-        "description": "Add a note to an item. Every role may, also the read-only ones, when a grant covers the organization of the\nitem (or the scope check is off). A note is never changed: remove it and add a new one.",
+        "description": "Add a note to an item. Every role may, also the read-only ones, when a grant covers the organization of the\nitem (or the scope check is off). A note is never changed: remove it and add a new one. Each `@username` of the\ntext that names a person you may see is a mention: that person is told, if they may read the item (ADR 0075).",
         "operationId": "add_note",
         "parameters": [
           {
@@ -29155,7 +29202,7 @@
             "description": "No such item, or one you may not read"
           },
           "422": {
-            "description": "The note is empty or too long, or the item is deleted"
+            "description": "The note is empty or too long, mentions more than 50 names, or the item is deleted"
           },
           "503": {
             "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
@@ -39766,6 +39813,18 @@
               "default": false,
               "description": "Also list inactive (deactivated) ones",
               "title": "Include Inactive",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only the people with a user name, and `q` also matches the start of it (the mention picker)",
+            "in": "query",
+            "name": "with_username",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the people with a user name, and `q` also matches the start of it (the mention picker)",
+              "title": "With Username",
               "type": "boolean"
             }
           },

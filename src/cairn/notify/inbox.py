@@ -6,8 +6,9 @@
 - `POST /notifications/read`: mark some of the caller's lines read (`ids`), or all of them (`all`).
 
 Every role may call them, the read-only roles too: a person reads and marks only their own lines. A line is made by the
-job worker for a trigger with the action `notify`, only for a person who may read its organization; the policy of
-`notify.notification` hides a line whose organization the person no longer reads. With sign-in off nobody is a person:
+job worker for a trigger with the action `notify`, or for a mention in a note (`@username`, ADR 0075), only for a
+person who may read its organization; the policy of `notify.notification` hides a line whose organization the person
+no longer reads. With sign-in off nobody is a person:
 the answers are empty. Each call is one statement, as the caller. A line holds names and codes only (`params`): the
 UI builds the sentence.
 """
@@ -37,7 +38,9 @@ class NotificationOrganization(BaseModel):
 
 class Notification(BaseModel):
     id: int = Field(description="Gives the order")
-    kind: NotificationKind = Field(description="trigger: a trigger with the action notify (others come later)")
+    kind: NotificationKind = Field(
+        description="trigger: a trigger with the action notify; mention: a note names you (`@username`)"
+    )
     created_at: datetime
     read_at: datetime | None = Field(description="Null while it is unread")
     organization: NotificationOrganization = Field(description="The organization of the change")
@@ -46,7 +49,8 @@ class Notification(BaseModel):
     change_set_id: int | None = Field(description="The change it is about")
     params: dict[str, JsonValue] = Field(
         description="Names and codes to build the sentence: trigger, trigger_name, types (event types), actor, item "
-        "(name, class) when it is one item, lifecycle (from, to) for a lifecycle change"
+        "(name, class) when it is one item, lifecycle (from, to) for a lifecycle change. For a mention: note_id (the "
+        "note, on the tab Activity of the item), actor (who wrote it) and item"
     )
 
 

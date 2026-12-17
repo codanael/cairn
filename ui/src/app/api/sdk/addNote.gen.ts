@@ -9,7 +9,8 @@ import type { AddNoteData, AddNoteErrors, AddNoteResponses } from '../types.gen'
  * Add Note
  *
  * Add a note to an item. Every role may, also the read-only ones, when a grant covers the organization of the
- * item (or the scope check is off). A note is never changed: remove it and add a new one.
+ * item (or the scope check is off). A note is never changed: remove it and add a new one. Each `@username` of the
+ * text that names a person you may see is a mention: that person is told, if they may read the item (ADR 0075).
  */
 export const addNote = <ThrowOnError extends boolean = false>(options: Options<AddNoteData, ThrowOnError>): RequestResult<AddNoteResponses, AddNoteErrors, ThrowOnError> => (options.client ?? client).post<AddNoteResponses, AddNoteErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
