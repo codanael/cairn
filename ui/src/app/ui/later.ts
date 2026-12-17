@@ -33,6 +33,12 @@ export function after(ms: number, run: () => void): () => void {
   return () => clearTimeout(id);
 }
 
+/** Runs `run` every `ms`, for a count the page asks again (the bell). Returns a function that stops it. */
+export function every(ms: number, run: () => void): () => void {
+  const id = setInterval(run, ms);
+  return () => clearInterval(id);
+}
+
 /** Waits `ms`: the gap between two polls of a long task. */
 export function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

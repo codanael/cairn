@@ -608,6 +608,15 @@ the model is `needs_fix` and skipped. The enabled triggers are also the
 volume guard: an event is made only when one of them listens to its type
 from its origin.
 
+Since migration 0085 ([ADR 0073](adr/0073-notifications-in-cairn-one-line-per-person-and-change.md))
+a trigger has an action: `webhook` or `notify`. A `notify` trigger has
+recipients (people, teams, contact roles of the item) and writes
+`notify.notification`: one line per person, trigger, change set and
+organization, with a count of items and names and codes only. A person gets
+a line only when they may read the organization; they read only their own
+lines (policy `notification_own`), and mark them read (`read_at`). Read
+lines go after `notification_days` (90).
+
 ## Templates
 
 ([ADR 0063](adr/0063-templates-of-items-outside-the-data-model.md)).

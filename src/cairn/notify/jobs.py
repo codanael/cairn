@@ -11,11 +11,14 @@ it did not call, so a run never outlives the 5 minutes lease of a delivery (no d
 safe: a change set and a delivery are taken once (`skip locked`). Webhooks go out only when the
 worker has its settings and the deployer allowed a host (`CAIRN_WEBHOOK_ALLOWED_HOSTS`, ADR 0071).
 
-`notify.cleanup` (schedule `notify_cleanup`, daily) deletes the events older than the setting `event_days` and the
-deliveries sent or failed more than `delivery_days` ago.
+`notify.cleanup` (schedule `notify_cleanup`, daily) deletes the events older than the setting `event_days`, the
+deliveries sent or failed more than `delivery_days` ago, and the notifications read more than `notification_days` ago
+(migration 0085).
 
 The worker runs as the owner of the tables, so row level security does not apply: the jobs see every organization.
-Their results are counts only. Metrics: `cairn.events.collected` (by type) and `cairn.notify.pass.duration`.
+Their results are counts only. Metrics: `cairn.events.collected` (by type), `cairn.notifications.created` (by kind)
+and `cairn.notify.pass.duration`. The notifications in Cairn of a trigger with the action `notify` are made in the
+same transaction as its events (migration 0085).
 """
 
 import time
@@ -43,6 +46,8 @@ class Pass(BaseModel):
     kept: int
     events: int
     by_type: dict[str, int]
+    deliveries: int = 0
+    notifications: int = 0
 
 
 def _whole(payload: Payload, key: str, default: int, low: int, high: int) -> int:
@@ -67,6 +72,10 @@ async def collect_pass(ctx: JobContext, batch: int = DEFAULT_BATCH) -> Pass:
     collected = meter.create_counter("cairn.events.collected", unit="{event}", description="Events made, by type")
     for kind, count in done.by_type.items():
         collected.add(count, {"cairn.event.type": kind})
+    if done.notifications:
+        meter.create_counter(
+            "cairn.notifications.created", unit="{notification}", description="Notifications in Cairn made, by kind"
+        ).add(done.notifications, {"cairn.notification.kind": "trigger"})
     return done
 
 
@@ -118,13 +127,23 @@ async def pump(ctx: JobContext, payload: Payload) -> Result:
 
 @register("notify.cleanup")
 async def cleanup(ctx: JobContext, payload: Payload) -> Result:
-    """Delete the events older than the setting `event_days`, and the deliveries finished `delivery_days` ago."""
+    """Delete the events older than `event_days`, the deliveries finished `delivery_days` ago and the notifications read
+    `notification_days` ago (settings of the module)."""
     row = await ctx.fetch("notify cleanup", store.CLEANUP)
     done = await ctx.fetch("notify cleanup deliveries", store.CLEANUP_DELIVERIES)
-    if not isinstance(row, dict) or not isinstance(done, dict):
+    read = await ctx.fetch("notify cleanup notifications", store.CLEANUP_NOTIFICATIONS)
+    if not isinstance(row, dict) or not isinstance(done, dict) or not isinstance(read, dict):
         raise TypeError("expected a JSON object")
     ctx.log.info(
         "notify cleanup done",
-        extra={"notify_deleted": row.get("deleted"), "notify_deliveries_deleted": done.get("deleted")},
+        extra={
+            "notify_deleted": row.get("deleted"),
+            "notify_deliveries_deleted": done.get("deleted"),
+            "notify_notifications_deleted": read.get("deleted"),
+        },
     )
-    return {"deleted": row.get("deleted"), "deliveries_deleted": done.get("deleted")}
+    return {
+        "deleted": row.get("deleted"),
+        "deliveries_deleted": done.get("deleted"),
+        "notifications_deleted": read.get("deleted"),
+    }

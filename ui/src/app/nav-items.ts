@@ -139,9 +139,10 @@ export function groupOf(item: NavItem, profiles: readonly Profile[], allPages: b
 /**
  * Routes that no link of the work navigation stands for: the sign-in pages, "Page not found", the index page of the
  * Administration area (the link "Administration" at the bottom of the navigation opens it), and Home (its own link at
- * the top of the navigation, for a person who signed in: `ui/side-nav.ts`).
+ * the top of the navigation, for a person who signed in: `ui/side-nav.ts`), and Notifications (the bell of the top bar
+ * opens it, for a person who signed in: `bell-button.ts`, ADR 0073).
  */
-export const NOT_IN_NAV: readonly string[] = ['signed-in', 'signed-out', '**', AREA_ROUTE, HOME_PAGE];
+export const NOT_IN_NAV: readonly string[] = ['signed-in', 'signed-out', '**', AREA_ROUTE, HOME_PAGE, 'notifications'];
 
 function under(path: string, route: string): boolean {
   return path === route || path.startsWith(route + '/');

@@ -538,7 +538,8 @@ def test_a_trigger_listens_only_to_its_types_and_turned_off_triggers_get_nothing
         assert (await api("POST", "/triggers", body=unknown, headers=ADMIN)).status == 422
         assert (await api("POST", "/triggers", body=body, headers=ADMIN)).status == 409
         listed = ok(await api("GET", "/triggers"))
-        assert {x["code"] for x in listed["items"]} == {"hook-a", "hook-a-notes"}  # type: ignore[union-attr]
+        # The trigger "my items" (off) is seeded by migration 0085.
+        assert {x["code"] for x in listed["items"]} == {"hook-a", "hook-a-notes", "my-items"}  # type: ignore[union-attr]
 
     run(api_settings(database), scenario)
     add_items(database, e, ("wh-alpha-1", e.retail))
