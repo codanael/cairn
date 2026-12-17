@@ -142,6 +142,8 @@ export const routes: Routes = [
   { path: 'rights', loadComponent: () => import('./rights-page').then((m) => m.RightsPage), title: 'Rights · Cairn' },
   { path: 'data-model', loadComponent: () => import('./data-model').then((m) => m.DataModel), title: 'Data model · Cairn' },
   { path: 'access', loadComponent: () => import('./access-page').then((m) => m.AccessPage), title: 'Access by organization · Cairn' },
+  // The ticket tools (roadmap 7.4, ADR 0069): administrators set them up, rarely.
+  { path: 'ticket-tools', loadComponent: () => import('./ticket-tools').then((m) => m.TicketTools), title: 'Ticket tools · Cairn' },
   { path: 'api-log', loadComponent: () => import('./api-log').then((m) => m.ApiLog), canActivate: [apiLogReaders], title: 'API log · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];

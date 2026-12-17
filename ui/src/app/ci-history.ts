@@ -1,13 +1,17 @@
 import { DatePipe } from '@angular/common';
-import { Component, input } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { TicketSystemList } from './api';
 import type { HistoryRow, Loadable } from './ci-detail';
+import { changeTicketUrl } from './ticket-links';
+import { TicketApi } from './ticket-api';
 
 /**
  * The history of an item: each change of the item, of its relationships and of its contacts, newest first, with a
  * link to the item at that date. The item page reads the history (its Overview shows the last lines too) and gives
  * it here. The page loads this file on first use (`@defer`), so the first download does not grow. Phase 7 adds the
- * notes, files and tickets of the Activity tab next to it.
+ * notes, files and tickets of the Activity tab next to it. The ticket of a change is a link to it when a default
+ * ticket tool is set and the reference has the form of its references (ADR 0069).
  */
 @Component({
   selector: 'app-ci-history',
@@ -54,8 +58,12 @@ import type { HistoryRow, Loadable } from './ci-detail';
                     <td>{{ v.change_set.actor }}</td>
                     <td>
                       {{ v.change_set.reason ?? '—' }}
-                      @if (v.change_set.ticket_ref) {
-                        <span class="muted"> ({{ v.change_set.ticket_ref }})</span>
+                      @if (v.change_set.ticket_ref; as ref) {
+                        @if (ticketUrl(ref); as url) {
+                          <span class="muted"> (<a [href]="url" rel="noreferrer">{{ ref }}</a>)</span>
+                        } @else {
+                          <span class="muted"> ({{ ref }})</span>
+                        }
                       }
                     </td>
                   </tr>
@@ -73,6 +81,22 @@ export class CiHistory {
   readonly history = input.required<Loadable<HistoryRow[]>>();
   /** The rows, newest first. */
   readonly versions = input.required<HistoryRow[]>();
+
+  private readonly systems = signal<TicketSystemList | null>(null);
+
+  constructor() {
+    // Without the ticket tools, the ticket of a change stays plain text.
+    inject(TicketApi)
+      .systems()
+      .then(
+        (s) => this.systems.set(s),
+        () => this.systems.set(null),
+      );
+  }
+
+  protected ticketUrl(ref: string): string | null {
+    return changeTicketUrl(this.systems(), ref);
+  }
 
   protected errorOf(section: Loadable<unknown>): string {
     return section.state === 'error' ? section.message : '';
