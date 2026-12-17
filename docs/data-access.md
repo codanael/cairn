@@ -529,7 +529,9 @@ ADR 0069) are read by `ci_id` through the unique index `ci_ticket_once`,
 and the items of one ticket (`GET /tickets?system=&ref=`) through
 `ci_ticket_ref`, also as a scoped caller (`tests/test_collab_tickets.py`
 checks the plan with 3,000 links on other items). The ticket tools hold no
-data of an organization: every caller reads them.
+data of an organization: every caller reads them. The links of the
+tickets of changes in the history of an item (`GET /ticket-links?ref=`)
+read only the default tool, once for at most 100 references.
 
 ## Known gaps
 

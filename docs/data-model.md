@@ -567,7 +567,8 @@ none is seeded. `collab.ci_ticket` links an item to one reference of a
 tool, with the rights of web links. The address is never stored:
 `collab.ticket_url` builds it, with the reference percent-encoded. The
 ticket of a change (`change_set.ticket_ref`) links to the default tool in
-the history of an item.
+the history of an item, when `collab.change_ticket_urls_json` (the
+database runs the pattern) gives its address.
 
 ## Templates
 

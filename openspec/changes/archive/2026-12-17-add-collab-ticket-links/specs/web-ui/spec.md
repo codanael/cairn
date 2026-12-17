@@ -8,10 +8,12 @@
 to its ticket (only an http or https address), with its label, who added
 it and when. "Add a ticket link" (the tool, the default one first, the
 reference and a label) and "Remove" SHALL show only to who may change the
-item. A reference that does not have the form of the references of the
-tool SHALL be refused before it is sent, when the browser can read the
-pattern. In the history of an item, the ticket of a change SHALL be a link
-when a default tool is on and the reference has its form.
+item. The form SHALL check only plain rules (length, invisible
+characters) and show the reason of the server when it refuses a
+reference; the browser SHALL NOT run the pattern of the tool. In the
+history of an item, the ticket of a change SHALL be a link when the server
+gives its address (`GET /ticket-links`, one call for the distinct
+references of the shown rows).
 
 #### Scenario: AC7 a writer and a reader
 

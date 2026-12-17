@@ -1,9 +1,9 @@
-import { TicketSystem, TicketSystemList } from './api';
+import { TicketSystem } from './api';
 import { safeHref } from './markdown';
 
-// Small rules of the ticket links (roadmap 7.4, ADR 0069), shared by the history of an item, the block "Tickets" and
-// the page "Ticket tools". The server builds the address of every ticket link it gives; only the ticket of a change
-// (its `ticket_ref`) is linked here, by the same rule.
+// Small rules of the ticket links (roadmap 7.4, ADR 0069), shared by the block "Tickets" and the page "Ticket tools". The server builds the address of every ticket link it gives, also for the ticket of a
+// change (`GET /ticket-links`). The browser never runs the pattern of the references of a tool: it is a PostgreSQL
+// regular expression, and a JavaScript one could take very long on a bad pattern.
 
 /**
  * The characters a reference or the label of a ticket link never holds: the control characters and the invisible
@@ -22,37 +22,11 @@ export function encodeRef(ref: string): string {
 }
 
 /**
- * Does the reference have the form of the references of the tool? The pattern must match the whole reference, as
- * on the server. A pattern the browser cannot read (the server reads regular expressions a little differently) gives
- * null: the server decides.
+ * The address of ticket `ref` of a tool, or null when it is not a safe http or https address: the example on the page
+ * "Ticket tools".
  */
-export function refMatches(pattern: string | null | undefined, ref: string): boolean | null {
-  if (!pattern) {
-    return true;
-  }
-  try {
-    return new RegExp(`^(?:${pattern})$`).test(ref);
-  } catch {
-    return null;
-  }
-}
-
-/** The address of ticket `ref` of a tool, or null when it is not a safe http or https address. */
 export function ticketUrl(system: Pick<TicketSystem, 'url_template'>, ref: string): string | null {
   return safeHref(system.url_template.replace('{ref}', encodeRef(ref)));
-}
-
-/**
- * The address of the ticket of a change (`change_set.ticket_ref`) in the default tool, or null: no default tool,
- * a tool turned off, or a reference that does not have the form of its references.
- */
-export function changeTicketUrl(systems: TicketSystemList | null, ref: string | null | undefined): string | null {
-  const value = ref?.trim();
-  const tool = systems?.items.find((s) => s.code === systems.default_code);
-  if (!value || !tool || !tool.active || refMatches(tool.ref_pattern, value) !== true) {
-    return null;
-  }
-  return ticketUrl(tool, value);
 }
 
 /** Why a URL template cannot be used, in words; null when it can (the rule of `collab.ticket_template_ok`). */

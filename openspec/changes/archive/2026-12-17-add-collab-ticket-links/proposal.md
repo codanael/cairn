@@ -17,9 +17,11 @@ item, and that no ticket tool is seeded.
   optional label); `collab.ticket_url` builds the address with the
   reference percent-encoded; versions in `collab.history` (kinds `ticket`
   and `ticket_system`); the ticket links in the delete preview.
-- Eight endpoints: `GET`, `POST /ticket-systems`, `PATCH`, `DELETE
+- Nine endpoints: `GET`, `POST /ticket-systems`, `PATCH`, `DELETE
   /ticket-systems/{code}`; `GET`, `POST /cis/{ci_id}/tickets`, `DELETE
-  /tickets/{ticket_id}`; `GET /tickets?system=&ref=`.
+  /tickets/{ticket_id}`; `GET /tickets?system=&ref=`; `GET
+  /ticket-links?ref=` (the address of the ticket of each change in the
+  default tool, decided by the database).
 - UI: the block "Tickets" in "Files and links" (`ci-tickets.ts`), the page
   "Ticket tools" (`ticket-tools.ts`, Administration area, group System),
   and the ticket of a change as a link in the history of an item.
