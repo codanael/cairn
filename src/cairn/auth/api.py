@@ -11,6 +11,7 @@ everything, and the caller declares a name (`X-Actor`). Other modules read the c
 
 import logging
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -46,6 +47,8 @@ __all__ = [
     "is_note_write",
     "keep_in_api_log",
     "kept_in_api_log",
+    "api_log_references",
+    "refer_in_api_log",
     "reads_only",
     "identity",
     "public_router",
@@ -120,6 +123,28 @@ def keep_in_api_log(request: Request) -> None:
 def kept_in_api_log(state: object) -> bool:
     """True when the request (its ASGI `state`) asked the log of API calls to keep it."""
     return isinstance(state, dict) and state.get(_KEEP_KEY) is True
+
+
+_REFERENCES_KEY = "api_log_references"
+
+
+def refer_in_api_log(request: Request, **references: uuid.UUID) -> None:
+    """Add ids to the path parameters that the log of API calls keeps for this call, for a route that has the id in
+    its query string (which the log never keeps), such as a file download. Only ids (UUIDs), never a name nor any
+    content. A path parameter of the route with the same name wins. Only server code calls this."""
+    found = getattr(request.state, _REFERENCES_KEY, None)
+    kept: dict[str, str] = found if isinstance(found, dict) else {}
+    for name, value in references.items():
+        if not isinstance(value, uuid.UUID):  # the type says it; this keeps a name or bytes out at run time too
+            raise TypeError(f"only an id can go to the log of API calls, not {type(value).__name__}")
+        kept[name] = str(value)
+    setattr(request.state, _REFERENCES_KEY, kept)
+
+
+def api_log_references(state: object) -> dict[str, str]:
+    """The ids the handler added with `refer_in_api_log` (from the ASGI `state` of the request)."""
+    found = state.get(_REFERENCES_KEY) if isinstance(state, dict) else None
+    return dict(found) if isinstance(found, dict) else {}
 
 
 def is_own_settings(route: object) -> bool:

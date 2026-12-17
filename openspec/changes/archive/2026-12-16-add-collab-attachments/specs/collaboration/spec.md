@@ -37,8 +37,9 @@ A download SHALL answer `Content-Disposition: attachment;
 filename*=UTF-8''<name>`, `X-Content-Type-Options: nosniff`,
 `Content-Security-Policy: default-src 'none'; sandbox`,
 `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private,
-no-store`, with the stored type. The log of API calls SHALL keep each
-upload and download, never the content.
+no-store`, with the stored type. The log of API calls SHALL keep each upload
+and download, with the id of the file and of its item for a download, never
+the content.
 
 #### Scenario: AC4 an HTML file cannot run
 

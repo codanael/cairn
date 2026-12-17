@@ -154,6 +154,27 @@ describe('Files of an item', () => {
     expect(el.querySelector('#file-chosen')?.textContent).toBe('dropped.png');
   });
 
+  it('keeps the drop zone lit while the file moves over its children', async () => {
+    const fake = new FakeFiles();
+    const { el, fixture } = await render(fake, true);
+    await openForms(el, fixture);
+    const zone = el.querySelector<HTMLElement>('.c-dropzone')!;
+    const child = zone.querySelector<HTMLElement>('.c-dropzone__title')!;
+    zone.dispatchEvent(new Event('dragenter', { cancelable: true }));
+    await settled(fixture);
+    expect(zone.classList).toContain('is-dragover');
+    zone.dispatchEvent(new MouseEvent('dragleave', { relatedTarget: child })); // into a child: still over the zone
+    await settled(fixture);
+    expect(zone.classList).toContain('is-dragover');
+    zone.dispatchEvent(new MouseEvent('dragleave', { relatedTarget: el })); // out of the zone
+    await settled(fixture);
+    expect(zone.classList).not.toContain('is-dragover');
+    zone.dispatchEvent(new Event('dragenter', { cancelable: true }));
+    zone.dispatchEvent(new MouseEvent('dragleave', { relatedTarget: null })); // out of the window
+    await settled(fixture);
+    expect(zone.classList).not.toContain('is-dragover');
+  });
+
   it('says why the server refused a file', async () => {
     expect(uploadError(new ApiError(422, 'programs and scripts are refused'), 'tool.sh', 10 * MIB)).toBe('tool.sh could not be saved: programs and scripts are refused.');
     expect(uploadError(new ApiError(422, 'the file was refused by the virus scan'), 'a.doc', 10 * MIB)).toContain('refused by the virus scan');

@@ -28,6 +28,7 @@ __all__ = ["Infected", "ScanFailed", "scan"]
 
 _SLICE = 64 * 1024
 _MAX_REPLY = 4096
+_CLOSE_SECONDS = 1.0  # the most a clean close may wait, after the answer
 
 type Bytes = bytes | bytearray | memoryview
 ScanState = Literal["clean", "not_scanned"]
@@ -59,11 +60,17 @@ async def _exchange(host: str, port: int, data: Bytes) -> bytes:
             if not got:
                 break
             reply += got
-        return bytes(reply.split(b"\0", 1)[0]).strip()
-    finally:
         writer.close()
-        with contextlib.suppress(OSError):  # the daemon closed first
-            await writer.wait_closed()
+        # The answer is read: a clean close, but never a long one.
+        with contextlib.suppress(OSError, TimeoutError):  # the daemon closed first, or is slow to close
+            async with asyncio.timeout(_CLOSE_SECONDS):
+                await writer.wait_closed()
+    finally:
+        # On an error, the time limit or a cancel (and after a slow clean close): drop the connection at once. A clean
+        # close waits for the send buffer to empty, and a daemon that stopped reading never empties it. abort() on a
+        # transport that is already closed does nothing.
+        writer.transport.abort()
+    return bytes(reply.split(b"\0", 1)[0]).strip()
 
 
 async def scan(data: Bytes, address: str | None, timeout_seconds: float, tracer: trace.Tracer) -> ScanState:

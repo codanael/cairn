@@ -9,7 +9,8 @@ import type { AttachmentContentData, AttachmentContentErrors, AttachmentContentR
  * Attachment Content
  *
  * Download a file. Always as an attachment, never shown in the page, also an image or a PDF; the type is the one
- * found at the upload, or `application/octet-stream`. In the log of API calls, as every file download.
+ * found at the upload, or `application/octet-stream`. In the log of API calls, as every file download, with the id of
+ * the file and of its item.
  */
 export const attachmentContent = <ThrowOnError extends boolean = false>(options: Options<AttachmentContentData, ThrowOnError>): RequestResult<AttachmentContentResponses, AttachmentContentErrors, ThrowOnError> => (options.client ?? client).get<AttachmentContentResponses, AttachmentContentErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

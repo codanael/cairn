@@ -15,7 +15,9 @@ per `LOSS_LOG_SECONDS`). Calls still in the queue when the process stops are wri
 A POST that only reads (a search sent as a body, `READ_ONLY_POST` of `cairn.auth.api`) is a read: it is not noted. A
 GET marked `LOGGED_GET` (an export by URL, ADR 0055) is noted like a write, and so is every call that writes a file,
 whatever its method (an export: the handler asks for it with `keep_in_api_log`, such as the error list of a data
-quality rule). Only the code of the handler can ask: nothing the client sends sets it.
+quality rule). Only the code of the handler can ask: nothing the client sends sets it. A handler can also add ids
+(UUIDs only) to the path parameters with `refer_in_api_log`, for a route that has its id in the query string (a file
+download).
 
 What is kept: time, method, route template, path parameters, status, actor, subject, roles, origin, client id,
 request id, trace id, duration and the change set. Never the body, the token, other headers or the query string.
@@ -38,7 +40,7 @@ from psycopg_pool import AsyncConnectionPool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from cairn.audit import store
-from cairn.auth.api import Identity, is_logged_get, is_read_only, kept_in_api_log
+from cairn.auth.api import Identity, api_log_references, is_logged_get, is_read_only, kept_in_api_log
 from cairn.telemetry import LOGGER_NAME, Telemetry
 
 log = logging.getLogger(f"{LOGGER_NAME}.audit")
@@ -283,7 +285,8 @@ class ApiLogMiddleware:
         scope: Scope, state: dict[str, object], method: str, route: str, status: int, at: datetime, start: float
     ) -> ApiCall:
         who = state.get("identity")
-        params = scope.get("path_params") or {}
+        # The ids a handler added (`refer_in_api_log`, such as the file of a download), then the route's own.
+        params = {**api_log_references(state), **(scope.get("path_params") or {})}
         change_set = state.get("change_set_id")
         call = ApiCall(
             at=at.isoformat(),

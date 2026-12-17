@@ -61,7 +61,8 @@ virus.
   `collab_purge`) deletes the bytes 30 days later. The row stays, and
   each add and removal is a version in `collab.history`.
 - The log of API calls keeps each upload and each download (who, when,
-  which item); never the content nor the file name.
+  which item, and which file for a download); never the content nor the
+  file name.
 
 ## Consequences
 
@@ -71,8 +72,11 @@ virus.
 - An upload holds the file in memory once (about 2 times its size at the
   peak, measured by `tests/test_collab_attachments.py`); a download holds
   it once too. The limit bounds both.
-- A download is logged with its route only: the id of the file is in the
-  query string, which the log never keeps (ADR 0014).
+- The id of a downloaded file is in the query string, which the log
+  never keeps (ADR 0014). So the handler adds the id of the file
+  (`attachment_id`) and of its item (`ci_id`) to the path parameters of
+  the logged call (`refer_in_api_log`, ids only). A download is then
+  found in the log of its item, like an upload.
 - The way out, if files grow: another store behind the same two SQL
   functions (`collab.add_attachment`, `collab.attachment_content`); the
   API and the UI do not change.

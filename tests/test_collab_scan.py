@@ -5,6 +5,7 @@ A fake ClamAV daemon listens on a local socket and speaks `INSTREAM`:
 - it answers `stream: OK`: the file is stored as `clean`, and the daemon got every byte, in slices with their length;
 - it answers `stream: Eicar-Signature FOUND`: 422 "refused by the virus scan", nothing is stored;
 - it is down (nothing listens), too slow (past the time limit) or answers an error: 503, nothing is stored;
+- it accepts the connection and never reads: the scan still fails within the time limit;
 - no address is set: the file is stored as `not_scanned`.
 """
 
@@ -123,6 +124,45 @@ def test_the_hook_sends_every_byte_in_slices_and_reads_the_answer(clamd: tuple[F
     with pytest.raises(scan.ScanFailed):
         _scan(b"x", f"127.0.0.1:{_free_port()}")
     assert _scan(b"x", None) == "not_scanned"
+
+
+@pytest.fixture
+def deaf_clamd() -> Iterator[str]:
+    """A daemon that accepts the connection and never reads: the send buffer fills up and stays full."""
+    listener = socket.socket()
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)  # a small window, so the buffer fills fast
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    held: list[socket.socket] = []
+    stop = threading.Event()
+
+    def accept() -> None:
+        listener.settimeout(0.1)
+        while not stop.is_set():
+            try:
+                held.append(listener.accept()[0])
+            except TimeoutError:
+                continue
+            except OSError:
+                return
+
+    thread = threading.Thread(target=accept, daemon=True)
+    thread.start()
+    yield f"127.0.0.1:{listener.getsockname()[1]}"
+    stop.set()
+    thread.join(timeout=2)
+    for conn in held:
+        conn.close()
+    listener.close()
+
+
+@pytest.mark.xdist_group("scale")  # a wall-clock limit: 3 times the time limit of the scan
+def test_a_daemon_that_stops_reading_fails_the_scan_within_the_time_limit(deaf_clamd: str) -> None:
+    # Review of step 2: the clean close after the time limit waited for the full send buffer forever, so no 503.
+    started = time.monotonic()
+    with pytest.raises(scan.ScanFailed):
+        _scan(b"x" * (10 * 1024 * 1024), deaf_clamd, timeout=1.0)
+    assert time.monotonic() - started < 3.0
 
 
 # --- Through the API -------------------------------------------------------------------------------------------------
