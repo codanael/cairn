@@ -516,6 +516,14 @@ uuid equality is LEAKPROOF, so row level security keeps the index.
 `tests/test_collab_tenancy.py` checks the plan with 3,000 notes on other
 items.
 
+The files of an item (`GET /cis/{ci_id}/attachments`, migration 0080, ADR
+0068) are read the same way, through the index `attachment_ci`, and never
+read their bytes, which are in `collab.attachment_blob`. A download
+(`GET /attachments/content?id=`) reads one row of each table by primary
+key, in the binary format (`Session.fetch_row`), so a `bytea` is not sent
+as hex text twice its size. An upload is one statement
+(`collab.add_attachment`) with the bytes as a binary parameter.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

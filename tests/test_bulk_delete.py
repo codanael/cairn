@@ -378,10 +378,12 @@ def test_the_functions_run_as_the_caller_and_the_preview_is_stable(database: str
     } <= set(found)
     assert codes is not None
     # Changed for phase 7 step 1: the module collab adds its notes and web links (schema `collab`, before `party`).
+    # Changed for phase 7 step 2: and its files, after the links.
     assert [e["code"] for e in codes[0]] == [
         "identifiers",
         "notes",
         "links",
+        "files",
         "contacts",
         "record_links",
         "software_lists",
