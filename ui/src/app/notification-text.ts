@@ -2,8 +2,9 @@ import { Notification } from './api';
 
 /**
  * The sentences of the notifications in Cairn (ADR 0073), built here from the names and codes of a line (`params`), so
- * that a French build can say them in French later. Used by the panel of the bell and the page "Notifications", which
- * load on first use: this file is not in the first download.
+ * that a French build can say them in French later. A mention (ADR 0075) says who mentioned the person, with a link to
+ * the note. Used by the panel of the bell and the page "Notifications", which load on first use: this file is not in
+ * the first download.
  */
 
 /** What happened, for one item and for many, by type of event; the first type of this list wins. */
@@ -71,7 +72,24 @@ export function notificationText(n: Notification): string {
   return many ? `${n.item_count.toLocaleString('en')} items ${what}${by}` : `${what}${by}`;
 }
 
-/** The name of the trigger that made the line, for its second line. */
+/** The name of the trigger that made the line, for its second line; "A mention" for a mention. */
 export function notificationSource(n: Notification): string {
+  if (n.kind === 'mention') {
+    return 'A mention';
+  }
   return text(n.params['trigger_name']) ?? text(n.params['trigger']) ?? 'Cairn';
+}
+
+/**
+ * The sentence of a mention (ADR 0075), before the link to the note: "ana mentioned you in a note on" (then the name
+ * of the item, as a link to the note).
+ */
+export function mentionText(n: Notification): string {
+  return `${text(n.params['actor']) ?? 'Someone'} mentioned you in a note on`;
+}
+
+/** The fragment of the address of the note of a mention (`note-<id>`, on the tab Activity of the item); else null. */
+export function noteFragment(n: Notification): string | null {
+  const id = n.kind === 'mention' ? text(n.params['note_id']) : null;
+  return id && /^[0-9a-fA-F-]{36}$/.test(id) ? `note-${id}` : null;
 }

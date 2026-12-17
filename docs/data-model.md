@@ -625,6 +625,13 @@ pass queues one mail per person. `notify.person_setting` holds the email
 settings of a person (mentions, "my items", the other notifications, the
 language of the mails); each person reads and writes only their own row.
 
+Since migration 0087 ([ADR 0075](adr/0075-mentions-are-resolved-as-the-author-and-need-no-trigger.md))
+a note may mention people (`@username`): `collab.note_mention` holds, for
+a note, the people whose user name it names, resolved once, as the author,
+among the people the author may see. The event `note.added` carries their
+ids, and the pass writes one line of kind `mention` per note and person
+who may read the item, with no trigger.
+
 ## Templates
 
 ([ADR 0063](adr/0063-templates-of-items-outside-the-data-model.md)).

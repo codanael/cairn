@@ -271,6 +271,7 @@ class PersonSummary(BaseModel):
     email: str | None
     active: bool
     organization: PartyRef | None
+    username: str | None = Field(default=None, description="The directory account: `@username` mentions them in a note")
 
 
 class PersonPage(BaseModel):
@@ -580,12 +581,19 @@ async def list_people(
     q: Annotated[str | None, Query(description="Case-insensitive part of the name", max_length=200)] = None,
     organization: Annotated[uuid.UUID | None, Query(description="Only the people of this organization")] = None,
     include_inactive: IncludeInactive = False,
+    with_username: Annotated[
+        bool,
+        Query(
+            description="Only the people with a user name, and `q` also matches the start of it (the mention picker)"
+        ),
+    ] = False,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> PersonPage:
     """Search people by part of their name: a page sorted by name, with the total count."""
     params: dict[str, object] = {
         "q": q or None,
+        "with_username": with_username,
         "organization": organization,
         "all": include_inactive,
         "limit": limit,

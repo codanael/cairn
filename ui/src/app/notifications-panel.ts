@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Notification } from './api';
 import { Bell } from './bell';
 import { InboxApi } from './inbox-api';
-import { itemName, notificationSource, notificationText } from './notification-text';
+import { itemName, mentionText, noteFragment, notificationSource, notificationText } from './notification-text';
 
 /** How many lines the panel shows: the page "Notifications" has the others. */
 export const PANEL_LINES = 8;
@@ -45,7 +45,7 @@ export const PANEL_LINES = 8;
       <p class="muted">{{ message }}</p>
     } @else if (lines(); as list) {
       @if (list.length === 0) {
-        <p class="muted">Nothing yet. A trigger that tells you about your items writes here.</p>
+        <p class="muted">Nothing yet. A trigger that tells you about your items, or a mention in a note, writes here.</p>
       } @else {
         <ul class="c-bell__list" aria-label="Latest notifications">
           @for (n of list; track n.id) {
@@ -55,10 +55,15 @@ export const PANEL_LINES = 8;
                 @if (!n.read_at) {
                   <span class="u-sr-only">Unread. </span>
                 }
-                @if (n.ci_id && name(n); as item) {
-                  <a [routerLink]="['/cis', n.ci_id]" (click)="opened(n)">{{ item }}</a>
+                @if (n.kind === 'mention' && n.ci_id && note(n); as fragment) {
+                  {{ mention(n) }}
+                  <a [routerLink]="['/cis', n.ci_id]" [queryParams]="{ tab: 'activity' }" [fragment]="fragment" (click)="opened(n)">{{ name(n) ?? 'an item' }}</a>.
+                } @else {
+                  @if (n.ci_id && name(n); as item) {
+                    <a [routerLink]="['/cis', n.ci_id]" (click)="opened(n)">{{ item }}</a>
+                  }
+                  {{ text(n) }}.
                 }
-                {{ text(n) }}.
               </p>
               <p class="c-bell__meta">{{ source(n) }} · {{ n.organization.name ?? '—' }} · {{ n.created_at | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC</p>
             </li>
@@ -86,6 +91,8 @@ export class BellPanel {
   protected readonly text = notificationText;
   protected readonly source = notificationSource;
   protected readonly name = itemName;
+  protected readonly mention = mentionText;
+  protected readonly note = noteFragment;
 
   constructor() {
     void this.load();
