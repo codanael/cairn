@@ -10,6 +10,23 @@ library only: a script outside Cairn needs this file, `cairn/secrets.py`
 (where `read_secret` lives, shared with the webhooks) and Python 3.14.
 Decisions: [ADR 0035](adr/0035-reconciliation-connector-toolkit-and-party-sync.md).
 
+Copy the files in this layout, next to your script (the folder on
+`sys.path`), and keep their paths:
+
+```text
+cairn/__init__.py
+cairn/secrets.py
+cairn/recon/__init__.py
+cairn/recon/sdk.py
+cairn/recon/bundle.py   (only for the bundle loader, cairn.recon.load)
+cairn/recon/load.py     (only for the bundle loader)
+```
+
+**If you copied `sdk.py` alone** (before ADR 0071): the new `sdk.py`
+fails with `No module named 'cairn.secrets'`. Copy `cairn/secrets.py` too;
+nothing else changes (`from cairn.recon.sdk import read_secret` still
+works). `tests/test_recon_sdk_copy.py` checks this layout.
+
 ## 1. Words
 
 - **Source**: an origin of data in Cairn (`vcenter-dc1`). An administrator

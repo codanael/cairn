@@ -5929,7 +5929,7 @@
                 "type": "null"
               }
             ],
-            "description": "A short code of the last failure: status, redirect, gone, timeout, connect, tls, dns, io, refused_host, refused_address, secret_missing or secret_bad. Never an answer",
+            "description": "A short code of the last failure: status, redirect, gone, timeout, connect, tls, dns, database_dns, io, refused_host, refused_address, secret_missing or secret_bad. Never an answer",
             "title": "Last Error"
           },
           "last_status": {

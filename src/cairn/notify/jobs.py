@@ -5,8 +5,10 @@ pending change sets (payload, default 100), builds their events from history and
 (`notify.collect`). A run goes on while a pass took a full batch, for at most `seconds` (payload, default 50), and
 never waits: a worker runs one job at a time, so a run that sleeps would hold back every other job. The events of a
 pass are matched with the triggers in the same transaction (deliveries, migration 0083). Then the run sends the
-deliveries that are due (`cairn.notify.send`), in passes of 20, while a pass took a full batch and time is left. Two
-runs at once are safe: a change set and a delivery are taken once (`skip locked`). Webhooks go out only when the
+deliveries that are due (`cairn.notify.send`), in passes of at most 20, while a pass took a full batch and time is
+left. The send passes keep to the same deadline: a pass takes only the calls that fit before it, and gives back what
+it did not call, so a run never outlives the 5 minutes lease of a delivery (no double send). Two runs at once are
+safe: a change set and a delivery are taken once (`skip locked`). Webhooks go out only when the
 worker has its settings and the deployer allowed a host (`CAIRN_WEBHOOK_ALLOWED_HOSTS`, ADR 0071).
 
 `notify.cleanup` (schedule `notify_cleanup`, daily) deletes the events older than the setting `event_days` and the
@@ -86,12 +88,12 @@ async def pump(ctx: JobContext, payload: Payload) -> Result:
     public_url = ctx.settings.public_url if ctx.settings is not None else None
     sent = send.Sent()
     while True:
-        one = await send.send_pass(ctx, guard, _now, public_url, SEND_BATCH)
+        one = await send.send_pass(ctx, guard, _now, public_url, SEND_BATCH, deadline=deadline)
         sent.taken += one.taken
         sent.sent += one.sent
         sent.retry += one.retry + one.refused
         sent.failed += one.failed
-        if one.taken < SEND_BATCH or time.monotonic() >= deadline:
+        if not one.full or one.released or time.monotonic() >= deadline:
             break
     ctx.log.info(
         "notify pump done",

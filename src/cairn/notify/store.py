@@ -68,3 +68,4 @@ TAKE_DELIVERIES = (
 RECORD_DELIVERY = (
     "select notify.record_delivery(%(id)s::bigint, %(now)s::timestamptz, %(status)s::int, %(error)s::text)"
 )
+RELEASE_DELIVERIES = "select notify.release_deliveries(%(ids)s::bigint[], %(now)s::timestamptz)"
