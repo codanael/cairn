@@ -294,6 +294,12 @@ Do not change its words here. To change a rule for Cairn, add it to
 - A set-up page that most teams never change (Identification rules, Which
   source wins) starts with `div[appPageIntro]` (`ui/page-intro.ts`): what
   it decides, an example, and "Most teams never change this."
+- A file that people uploaded (the files of an item, `ci-attachments.ts`,
+  ADR 0068) is downloaded through the generated client, with the bearer
+  token, and saved with `saveFile`: never a plain link to the API, and
+  never shown in the page. A file over the limit is refused before it is
+  sent, and the drop zone always has the native file field as the
+  keyboard path.
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by

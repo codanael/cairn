@@ -527,7 +527,7 @@ after a preview. A delete in bulk is the same soft delete as one by one:
 the items keep their history and can be restored. What else goes away
 with an item is counted by the module that holds it, through a function it
 publishes under one name, `<schema>.ci_delete_effects(uuid[])`:
-identifiers (`cmdb`), notes and web links (`collab`), contacts
+identifiers (`cmdb`), notes, web links and files (`collab`), contacts
 (`party`), software lists and open vulnerabilities (`vuln`), linked
 records (`recon`). No table is added.
 
@@ -549,6 +549,14 @@ or an administrator removes it, and then its text is erased while who
 and when stay. Read-only roles may add notes to the items of their
 grants. Links (an http or https address and a label) need the right to
 change the item; their versions are in `collab.history`.
+
+Files ([ADR 0068](adr/0068-attachments-are-stored-in-postgresql.md),
+migration 0080) are in the same module and follow the same rights as
+links: `collab.attachment` (name, size, SHA-256, a type found from the
+first bytes, the scan state) and `collab.attachment_blob` (the bytes,
+apart, so a list never reads them). At most 10 MiB per file and 50 files
+per item, checked by the database too. A removed file keeps who and when;
+the daily job `collab.purge` deletes its bytes 30 days later.
 
 ## Templates
 

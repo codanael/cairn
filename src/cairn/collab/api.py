@@ -9,19 +9,32 @@ Web links: `GET /cis/{ci_id}/links`, `POST /cis/{ci_id}/links`, `PATCH /links/{l
 /links/{link_id}`. Only who may change the item adds, changes or removes a link (class right `update`, write access to
 its organization). The address is http or https, checked by the database.
 
+Files (phase 7 step 2, ADR 0068): `POST /cis/{ci_id}/attachments?name=` (the raw file as the body), `GET
+/cis/{ci_id}/attachments`, `GET /attachments/content?id=` and `DELETE /attachments/{attachment_id}`. Only who may
+change the item adds or removes a file. The type comes from the first bytes (`sniff`), a program is refused, and the
+virus scan (`scan`) runs before the insert. A download is always a file (`Content-Disposition: attachment`), with
+headers that stop a browser from running it as a page. Uploads and downloads stay in the log of API calls, never
+their content.
+
 Every call is one statement, as the caller: an item the caller may not read answers 404, as one that does not exist.
 """
 
+import hashlib
+import logging
+import re
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from cairn.auth.api import NOTES_BY_READERS, identity
+from cairn.auth.api import NOTES_BY_READERS, identity, keep_in_api_log
 from cairn.cmdb.api import Actor, Origin, Reason, Ticket, change_of, json_param, session, texts_ok
-from cairn.collab import store
+from cairn.collab import scan, sniff, store
+from cairn.config import ATTACHMENT_MAX_BYTES, Settings
+from cairn.telemetry import LOGGER_NAME, Telemetry
 
 __all__ = ["router"]
 
@@ -289,4 +302,238 @@ async def delete_link(
     """Remove a web link (its versions stay). Needs the right to change its item."""
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         _found(await s.fetch("delete link", store.DELETE_LINK, {"id": link_id}), "link")
+    return Response(status_code=204)
+
+
+# --- Files (phase 7 step 2, ADR 0068) --------------------------------------------------------------------------------
+
+log = logging.getLogger(f"{LOGGER_NAME}.collab")
+
+MAX_FILES = 50
+"""The most files (not removed) of one item; `collab.attachment_max_files()` of migration 0080 checks it again."""
+_MIB = 1024 * 1024
+# No path and no control or invisible format character: the list of `collab.file_name_ok` of migration 0080 and of
+# `NOT_IN_FILE_NAME` of ui/src/app/ci-files.ts.
+_FILE_NAME = re.compile(r"[/\\\u0000-\u001f\u007f-\u009f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]")
+_FILE_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"description": "Your roles or your write access do not allow changing this item"},
+    404: {"description": _ITEM_NOT_FOUND},
+    413: {"description": f"The file is larger than the limit ({ATTACHMENT_MAX_BYTES // _MIB} MiB at most)"},
+    422: {
+        "description": "A file name that is not valid, an empty file, a program or a script, a file refused by the "
+        f"virus scan, an item with {MAX_FILES} files already, or a deleted item (the message says why)"
+    },
+    503: {"description": "The virus scan did not answer: nothing was stored, try again later"},
+}
+_FILE_BODY: dict[str, object] = {
+    "requestBody": {
+        "required": True,
+        "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+        "description": "The file itself, as the body. Its `Content-Type` is ignored: the type comes from the bytes",
+    }
+}
+# A download is never shown as a page of Cairn: always a file, the type not guessed, no script, no other origin.
+_DOWNLOAD_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cache-Control": "private, no-store",
+}
+
+
+class Attachment(BaseModel):
+    id: uuid.UUID
+    ci_id: uuid.UUID
+    file_name: str
+    size_bytes: int = Field(description="The size of the file, in bytes")
+    sha256: str = Field(description="The SHA-256 of the file, in hexadecimal")
+    media_type: str = Field(description="The type found from the first bytes of the file, never the one sent")
+    scan_state: Literal["clean", "not_scanned"] = Field(
+        description="clean: the virus scan found nothing; not_scanned: no virus scan is set up"
+    )
+    created_by: str
+    created_at: datetime
+
+
+class AttachmentList(BaseModel):
+    ci_id: uuid.UUID
+    max_files: int = Field(description="The most files an item holds")
+    max_bytes: int = Field(description="The largest file, in bytes")
+    items: list[Attachment] = Field(description="Newest first; removed files are not listed")
+
+
+def _settings(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def _uploaded(request: Request, outcome: str, size: int = 0) -> None:
+    """The metrics of an upload: `cairn.attachments.uploaded` by outcome, `cairn.attachments.bytes` of stored files."""
+    telemetry: Telemetry = request.app.state.telemetry
+    meter = telemetry.meter_provider.get_meter("cairn.collab")
+    meter.create_counter("cairn.attachments.uploaded", unit="{file}", description="Uploads of files, by outcome").add(
+        1, {"outcome": outcome}
+    )
+    if outcome == "stored":
+        meter.create_counter("cairn.attachments.bytes", unit="By", description="Bytes of the files stored").add(size)
+    log.info("attachment upload", extra={"attachment_outcome": outcome, "attachment_bytes": size})
+
+
+def _refuse(request: Request, outcome: str, code: int, message: str) -> HTTPException:
+    _uploaded(request, outcome)
+    return HTTPException(code, message)
+
+
+async def _read_file(request: Request, limit: int) -> bytearray:
+    """The body, read with a byte counter: at most `limit` + 1 bytes are kept, then 413 (also for a chunked body)."""
+    too_large = f"the file is larger than {limit:,} bytes"
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise _refuse(request, "too_large", status.HTTP_413_CONTENT_TOO_LARGE, too_large)
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk[: limit + 1 - len(raw)]
+        if len(raw) > limit:
+            raise _refuse(request, "too_large", status.HTTP_413_CONTENT_TOO_LARGE, too_large)
+    return raw
+
+
+def _file_name(name: str) -> str:
+    value = name.strip()
+    if not value or value in (".", "..") or len(value) > 255 or _FILE_NAME.search(value) or not texts_ok(value):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "the file name holds 1 to 255 characters, no / or \\ and no invisible character",
+        )
+    return value
+
+
+@router.get("/cis/{ci_id}/attachments", operation_id="ci_attachments", responses={404: _FILE_ERRORS[404]})
+async def ci_attachments(ci_id: uuid.UUID, request: Request) -> AttachmentList:
+    """The files of an item, newest first, without their content. Removed files are not listed."""
+    async with session(request) as s:
+        row = await s.fetch("list attachments", store.ATTACHMENTS, {"ci": ci_id})
+    found = _found(row, "configuration item")
+    if not isinstance(found, dict):
+        raise TypeError("expected a JSON object")
+    return AttachmentList.model_validate({**found, "max_bytes": _settings(request).attachment_max_bytes})
+
+
+@router.post(
+    "/cis/{ci_id}/attachments",
+    operation_id="add_attachment",
+    status_code=201,
+    responses=_FILE_ERRORS,
+    openapi_extra=_FILE_BODY,
+)
+async def add_attachment(
+    ci_id: uuid.UUID,
+    request: Request,
+    name: Annotated[str, Query(min_length=1, max_length=255, description="The file name, without a path")],
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Attachment:
+    """Add a file to an item: the raw file is the body. Needs the right to change the item. At most 10 MiB (or the
+    limit of the deployment) and 50 files per item. Programs and scripts are refused. With a virus scan set up, the
+    file is scanned first: refused (422) when a virus is found, and not stored (503) when the scan does not answer."""
+    settings = _settings(request)
+    file_name = _file_name(name)
+    data = await _read_file(request, settings.attachment_max_bytes)
+    if not data:
+        raise _refuse(request, "refused_type", status.HTTP_422_UNPROCESSABLE_CONTENT, "the file is empty")
+    if sniff.is_executable(data):
+        raise _refuse(
+            request, "refused_type", status.HTTP_422_UNPROCESSABLE_CONTENT, "programs and scripts are refused"
+        )
+    media_type = sniff.media_type(data)
+    telemetry: Telemetry = request.app.state.telemetry
+    try:
+        state = await scan.scan(
+            data,
+            settings.clamd_address,
+            settings.clamd_timeout_ms / 1000,
+            telemetry.tracer_provider.get_tracer("cairn.collab"),
+        )
+    except scan.Infected as exc:
+        raise _refuse(request, "infected", status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    except scan.ScanFailed as exc:
+        raise _refuse(
+            request,
+            "scan_error",
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "the virus scan did not answer: nothing was stored, try again later",
+        ) from exc
+    params = {
+        "ci": ci_id,
+        "name": file_name,
+        "media_type": media_type,
+        "scan_state": state,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "data": data,
+    }
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        row = await s.fetch("add attachment", store.ADD_ATTACHMENT, params)
+    found = Attachment.model_validate(_found(row, "configuration item"))
+    _uploaded(request, "stored", found.size_bytes)
+    return found
+
+
+@router.get(
+    "/attachments/content",
+    operation_id="attachment_content",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "The file, always as an attachment",
+            "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+        },
+        404: {"description": "No such file, a removed one, or one you may not read"},
+    },
+)
+async def attachment_content(
+    request: Request, file_id: Annotated[uuid.UUID, Query(alias="id", description="The id of the file")]
+) -> Response:
+    """Download a file. Always as an attachment, never shown in the page, also an image or a PDF; the type is the one
+    found at the upload, or `application/octet-stream`. In the log of API calls, as every file download."""
+    keep_in_api_log(request)
+    async with session(request) as s:
+        row = await s.fetch_row("attachment content", store.ATTACHMENT_CONTENT, {"id": file_id})
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "file not found")
+    meta, data = row
+    found = Attachment.model_validate(meta)
+    if not isinstance(data, bytes):
+        raise TypeError("expected the bytes of the file")
+    media_type = found.media_type if found.media_type in sniff.MEDIA_TYPES else sniff.OTHER
+    headers = {
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(found.file_name, safe='')}",
+        **_DOWNLOAD_HEADERS,
+    }
+    return Response(content=data, media_type=media_type, headers=headers)
+
+
+@router.delete(
+    "/attachments/{attachment_id}",
+    operation_id="remove_attachment",
+    status_code=204,
+    responses={
+        403: _FILE_ERRORS[403],
+        404: {"description": "No such file, a removed one, or one you may not read"},
+        422: {"description": "The item is deleted"},
+    },
+)
+async def remove_attachment(
+    attachment_id: uuid.UUID,
+    request: Request,
+    x_actor: Actor = None,
+    x_reason: Reason = None,
+    x_ticket: Ticket = None,
+    x_origin: Origin = None,
+) -> Response:
+    """Remove a file: it is no longer listed nor downloaded; who removed it and when stay, and its content is deleted
+    30 days later. Needs the right to change its item."""
+    async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
+        _found(await s.fetch("remove attachment", store.REMOVE_ATTACHMENT, {"id": attachment_id}), "file")
     return Response(status_code=204)

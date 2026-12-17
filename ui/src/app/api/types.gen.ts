@@ -620,6 +620,84 @@ export type AppComponents = {
 };
 
 /**
+ * Attachment
+ */
+export type Attachment = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * File Name
+     */
+    file_name: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Media Type
+     *
+     * The type found from the first bytes of the file, never the one sent
+     */
+    media_type: string;
+    /**
+     * Scan State
+     *
+     * clean: the virus scan found nothing; not_scanned: no virus scan is set up
+     */
+    scan_state: 'clean' | 'not_scanned';
+    /**
+     * Sha256
+     *
+     * The SHA-256 of the file, in hexadecimal
+     */
+    sha256: string;
+    /**
+     * Size Bytes
+     *
+     * The size of the file, in bytes
+     */
+    size_bytes: number;
+};
+
+/**
+ * AttachmentList
+ */
+export type AttachmentList = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Items
+     *
+     * Newest first; removed files are not listed
+     */
+    items: Array<Attachment>;
+    /**
+     * Max Bytes
+     *
+     * The largest file, in bytes
+     */
+    max_bytes: number;
+    /**
+     * Max Files
+     *
+     * The most files an item holds
+     */
+    max_files: number;
+};
+
+/**
  * AttentionItem
  */
 export type AttentionItem = {
@@ -13180,6 +13258,124 @@ export type WriteScopeIn = {
     checked: boolean;
 };
 
+export type AttachmentContentData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Id
+         *
+         * The id of the file
+         */
+        id: string;
+    };
+    url: '/attachments/content';
+};
+
+export type AttachmentContentErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such file, a removed one, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AttachmentContentError = AttachmentContentErrors[keyof AttachmentContentErrors];
+
+export type AttachmentContentResponses = {
+    /**
+     * The file, always as an attachment
+     */
+    200: Blob | File;
+};
+
+export type AttachmentContentResponse = AttachmentContentResponses[keyof AttachmentContentResponses];
+
+export type RemoveAttachmentData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Attachment Id
+         */
+        attachment_id: string;
+    };
+    query?: never;
+    url: '/attachments/{attachment_id}';
+};
+
+export type RemoveAttachmentErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such file, a removed one, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The item is deleted
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveAttachmentResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemoveAttachmentResponse = RemoveAttachmentResponses[keyof RemoveAttachmentResponses];
+
 export type ListApiCallsData = {
     body?: never;
     path?: never;
@@ -13965,6 +14161,136 @@ export type CiApisResponses = {
 };
 
 export type CiApisResponse = CiApisResponses[keyof CiApisResponses];
+
+export type CiAttachmentsData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/attachments';
+};
+
+export type CiAttachmentsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiAttachmentsError = CiAttachmentsErrors[keyof CiAttachmentsErrors];
+
+export type CiAttachmentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AttachmentList;
+};
+
+export type CiAttachmentsResponse = CiAttachmentsResponses[keyof CiAttachmentsResponses];
+
+export type AddAttachmentData = {
+    /**
+     * The file itself, as the body. Its `Content-Type` is ignored: the type comes from the bytes
+     */
+    body: Blob | File;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query: {
+        /**
+         * Name
+         *
+         * The file name, without a path
+         */
+        name: string;
+    };
+    url: '/cis/{ci_id}/attachments';
+};
+
+export type AddAttachmentErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The file is larger than the limit (10 MiB at most)
+     */
+    413: unknown;
+    /**
+     * A file name that is not valid, an empty file, a program or a script, a file refused by the virus scan, an item with 50 files already, or a deleted item (the message says why)
+     */
+    422: unknown;
+    /**
+     * The virus scan did not answer: nothing was stored, try again later
+     */
+    503: unknown;
+};
+
+export type AddAttachmentResponses = {
+    /**
+     * Successful Response
+     */
+    201: Attachment;
+};
+
+export type AddAttachmentResponse = AddAttachmentResponses[keyof AddAttachmentResponses];
 
 export type UnlockCiFieldData = {
     body?: never;
