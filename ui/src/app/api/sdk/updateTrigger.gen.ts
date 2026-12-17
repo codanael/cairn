@@ -8,7 +8,8 @@ import type { UpdateTriggerData, UpdateTriggerErrors, UpdateTriggerResponses } f
 /**
  * Update Trigger
  *
- * Change a trigger: its name, event types, organization, webhook, or turn it on or off. Administrators only.
+ * Change a trigger: its name, event types, origins, organization, class, condition, webhook, or turn it on or
+ * off. A changed class or condition is checked again. Administrators only.
  */
 export const updateTrigger = <ThrowOnError extends boolean = false>(options: Options<UpdateTriggerData, ThrowOnError>): RequestResult<UpdateTriggerResponses, UpdateTriggerErrors, ThrowOnError> => (options.client ?? client).patch<UpdateTriggerResponses, UpdateTriggerErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

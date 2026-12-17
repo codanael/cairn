@@ -148,6 +148,8 @@ export const routes: Routes = [
   { path: 'events', loadComponent: () => import('./events-page').then((m) => m.EventsPage), title: 'Events · Cairn' },
   // The webhooks (roadmap 7.2, ADR 0071): addresses outside Cairn that get the events; administrators only.
   { path: 'webhooks', loadComponent: () => import('./webhooks-page').then((m) => m.WebhooksPage), title: 'Webhooks · Cairn' },
+  // The triggers (roadmap 7.2, ADR 0072): which events, origins, organization, class and conditions call a webhook.
+  { path: 'triggers', loadComponent: () => import('./triggers-page').then((m) => m.TriggersPage), title: 'Triggers · Cairn' },
   { path: 'api-log', loadComponent: () => import('./api-log').then((m) => m.ApiLog), canActivate: [apiLogReaders], title: 'API log · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];

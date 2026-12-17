@@ -324,6 +324,14 @@ Do not change its words here. To change a rule for Cairn, add it to
   file `notify-pages.ts`; we keep one file per page instead
   (`webhooks-page.ts` now, the page of triggers in step 6), like
   `events-page.ts`.
+- The page "Triggers" (`triggers-page.ts`, ADR 0072, Administration area,
+  group System, administrators) uses the condition builder of the search
+  screen (`<app-condition-builder>`, with `FilterData` provided by the
+  page), never a copy of it. Its messages of the engine go on the
+  conditions, as in the editor of a data quality rule. The state of a
+  trigger is "On", "Off" or "Needs a fix:" with the reason. The form "Add a webhook"
+  keeps its simple first trigger (types and organization), and the page
+  "Webhooks" links to "Triggers" for origins, a class and conditions.
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by

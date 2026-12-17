@@ -562,6 +562,17 @@ webhook's deliveries through `delivery_webhook`, newest first, one row more
 than the page. Every call of the API on webhooks and triggers is one
 statement, as the caller, under the policies `notify.may_manage`.
 
+The triggers with a scope and a condition (migration 0084, ADR 0072) keep
+the pass set-based: `notify.match` reads the candidates of every live
+trigger in one statement (type, origin, organization subtree, class
+subtree), then runs one statement per trigger with a condition: the text
+of `cmdb.filter_sql(query, 'ids')`, with the query as `$1`, joined with the
+items of its events only (`x.id = any ($3)`, the primary key of
+`cmdb.ci`). `tests/test_notify_triggers_scale.py` matches 10,000 events
+with 20 triggers in one pass in about 6 seconds on PostgreSQL 16 (limit 30
+seconds), every statement under `jit_above_cost`, and no scan of the whole
+`cmdb.ci`. Set `CAIRN_NOTIFY_MATCH` to a file name to keep the times.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

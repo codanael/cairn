@@ -33,6 +33,7 @@ if not in_project_image():
 import psycopg
 
 from cairn import demo, migrate
+from test_notify_triggers import listen_to_everything
 
 pytestmark = pytest.mark.xdist_group("scale")
 
@@ -55,6 +56,7 @@ def large(postgres: Postgres) -> str:
     url = f"{base}&dbname={name}"
     assert migrate.migrate(url)
     assert demo.load(url, large=True) >= 5_000
+    listen_to_everything(url)  # since migration 0084, an event is built only when an enabled trigger listens to it
     with psycopg.connect(url, autocommit=True) as conn:
         conn.execute(b"select notify.collect(100000)")  # the change sets of the seed
         # A real estate has its history from long before the change sets the collector reads. The seed was written a

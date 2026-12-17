@@ -6,7 +6,8 @@
   (the organization of the item). The actor, the origin and the change set come from the change set.
 - A change set is collected once: two change sets that commit in the other order are both collected, and two
   collectors at once make no double. The flag is cleared, also for a change set that gives no event.
-- Volume guard: a change of origin `sync` makes no event by default; with `sync` in the setting it does.
+- Volume guard: a change of origin `sync` makes no event by default; with a trigger that listens to `sync` it does
+  (since migration 0084 the enabled triggers decide; each test here has one that listens to every type).
 - `GET /events` lists them newest first with its filters and pages; the job `notify.pump` collects (one pass, called
   through the worker, no sleep), `notify.cleanup` deletes the old events; both are scheduled.
 - Old change sets (before the migration) are not pending.
@@ -33,6 +34,7 @@ from cairn.jobs import worker
 from cairn.jobs.registry import REGISTRY, Registry
 from test_auth import Answer, Api, as_dict, run
 from test_jobs import enqueue, job_row, with_worker
+from test_notify_triggers import listen_to_everything
 from test_tenancy_rls import ROOT, Estate, _new_database, build
 
 ADMIN = {"X-Actor": "olga", "X-Change-Reason": "notify events test"}
@@ -40,7 +42,9 @@ ADMIN = {"X-Actor": "olga", "X-Change-Reason": "notify events test"}
 
 @pytest.fixture
 def database(postgres: Postgres) -> Iterator[str]:
-    yield _new_database(postgres, "notify_ev")
+    url = _new_database(postgres, "notify_ev")
+    listen_to_everything(url)  # since migration 0084, an event is built only when an enabled trigger listens to it
+    yield url
 
 
 def ok(reply: Answer, code: int = 200) -> dict[str, object]:
@@ -269,11 +273,9 @@ def test_a_sync_change_makes_no_event_by_default_and_its_flag_is_cleared(databas
         conn.commit()
     assert collect(database) == {"changes": 1, "kept": 0, "events": 0, "by_type": {}}
     assert pending(database) == 0 and events_after(database, start) == []
-    # The setting decides: with `sync` in it, a sync change gives its events.
+    # The triggers decide: with one that listens to `sync`, a sync change gives its events.
+    listen_to_everything(database, ("sync",))
     with psycopg.connect(database) as conn:
-        conn.execute(
-            b'update notify.setting set value = \'["ui", "api", "csv", "job", "sync"]\' where key = \'collect_origins\''
-        )
         conn.execute(b"select cmdb.begin_change('tanium', 'a sync run', null, null, 'sync')")
         conn.execute(statement, ("ev-synced-2", e.retail))
     assert collect(database)["events"] == 1
@@ -419,19 +421,12 @@ SETTING_VALUES = [
     ("event_days", "7.0", False),
     ("event_days", "0", False),
     ("event_days", '"7"', False),
-    ("collect_origins", '["ui", "sync"]', True),
-    ("collect_origins", "[]", True),
-    ("collect_origins", '["ui", "webhook"]', False),  # not an origin of a change set
-    ("collect_origins", '["UI"]', False),
-    ("collect_origins", "[1]", False),
-    ("collect_origins", '[["ui"]]', False),
-    ("collect_origins", '"ui"', False),
 ]
 
 
 def test_the_settings_take_only_values_the_jobs_can_use(database: str) -> None:
-    """event_days is a whole number (notify.cleanup casts it to int); collect_origins holds only origins of
-    cmdb.change_set (migration 0010)."""
+    """event_days is a whole number (notify.cleanup casts it to int). (The setting collect_origins went with
+    migration 0084: the triggers decide.)"""
     statement = b"update notify.setting set value = %s::jsonb where key = %s"
     with psycopg.connect(database, autocommit=True) as conn:
         for key, value, accepted in SETTING_VALUES:
