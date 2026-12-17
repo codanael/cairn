@@ -181,8 +181,10 @@ name, a URL template, an optional pattern of references, whether it is the
 default (one at most) and whether it is on. Other roles SHALL get 403;
 every caller SHALL read the tools. A template SHALL start with `https://`
 or `http://`, hold `{ref}` exactly once after the host, hold no other
-brace and no `javascript:`. A pattern SHALL compile, hold at most 200
-characters and no back reference. A tool with ticket links SHALL NOT be
+brace and no `javascript:`. A pattern SHALL compile, alone and as
+`^(?:...)$` (so unbalanced parentheses cannot escape the whole match), hold
+at most 200 characters and no back reference. A pattern SHALL be trimmed
+on add as on change. A tool with ticket links SHALL NOT be
 removed: it is turned off, and its links stay. No tool SHALL be seeded.
 
 #### Scenario: AC1 a bad template is refused
@@ -244,3 +246,22 @@ adding or removing one.
   one of a shared organization to the same ticket, with read isolation on
 - **THEN** unit A lists its item and the shared one, unit B its item and
   the shared one, and unit B gets 404 on the links of the item of unit A
+
+### Requirement: The tickets of changes
+
+`GET /ticket-links?ref=` SHALL give, for 1 to 100 references of changes
+(`change_set.ticket_ref`), in the same order, the address of each in the
+default tool, or null: no default tool, a default tool turned off, a
+reference longer than 100 characters or not valid, or one that does not
+match the pattern of the tool. The database SHALL run the pattern; the
+browser SHALL NOT. More than 100 references SHALL answer 422. The answer
+SHALL tell nothing about items.
+
+#### Scenario: AC9 the database decides the link of a change
+
+- **WHEN** the default tool Jira has the pattern `^[A-Z][A-Z0-9]+-[0-9]+$`
+  and a caller asks `OPS-12`, `OPS-12/../x` and a reference of 101
+  characters
+- **THEN** the first gets `https://jira.example/browse/OPS-12` and the
+  others null; with the tool turned off or not the default, all get null;
+  101 references answer 422

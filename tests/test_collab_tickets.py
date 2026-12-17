@@ -500,3 +500,122 @@ def test_the_items_of_a_ticket_are_read_through_its_index(database: str) -> None
         found = conn.execute(b"select collab.ticket_items_json('jira', 'OPS-7')").fetchone()
     assert "ci_ticket_ref" in plan or "ci_ticket_once" in plan, plan
     assert found is not None and [i["ci_id"] for i in found[0]["items"]] == [e.alpha_inst]
+
+
+def _links(*refs: str) -> str:
+    return "/ticket-links?" + "&".join(f"ref={quote(r, safe='')}" for r in refs)
+
+
+def _urls(body: dict[str, object]) -> list[tuple[object, object]]:
+    return [(i["ref"], i["url"]) for i in items(body)]
+
+
+def test_the_tickets_of_changes_link_to_the_default_tool_when_the_database_says_they_match(
+    database: str, key: TestKey
+) -> None:
+    """`GET /ticket-links`: the database runs the pattern of the default tool, never the browser. The answer is the
+    same for every caller: it reads only the tools, nothing about items."""
+    e = build(database)
+    _jira(database)
+    _rita(database, e)
+    alma = token(key, "alma", "product-owner")
+    rita = token(key, "rita", "rssi")
+    refs = ("OPS-12", "OPS-12/../x", "not a ticket", "OPS-12", "A" * 101, "OPS-\x00", " OPS-12")
+
+    async def scenario(api: Api) -> list[dict[str, object]]:
+        return [ok(await api("GET", _links(*refs), token=who)) for who in (alma, rita)]
+
+    for answer in run(oidc(database), scenario, FakeIssuer([key])):
+        assert _urls(answer) == [
+            ("OPS-12", "https://jira.example/browse/OPS-12"),
+            ("OPS-12/../x", None),
+            ("not a ticket", None),
+            ("OPS-12", "https://jira.example/browse/OPS-12"),
+            ("A" * 101, None),
+            ("OPS-\x00", None),
+            (" OPS-12", None),
+        ]
+
+
+def test_the_tickets_of_changes_are_not_links_without_a_default_tool_that_is_on(database: str) -> None:
+    build(database, isolated=False)
+
+    async def scenario(api: Api) -> list[list[tuple[object, object]]]:
+        answers = [_urls(ok(await api("GET", _links("OPS-1"))))]
+        ok(await api("POST", "/ticket-systems", body={**JIRA, "is_default": False}, headers=ADMIN), 201)
+        answers.append(_urls(ok(await api("GET", _links("OPS-1")))))
+        ok(await api("PATCH", "/ticket-systems/jira", body={"is_default": True, "active": False}, headers=ADMIN))
+        answers.append(_urls(ok(await api("GET", _links("OPS-1")))))
+        ok(await api("PATCH", "/ticket-systems/jira", body={"active": True}, headers=ADMIN))
+        answers.append(_urls(ok(await api("GET", _links("OPS-1")))))
+        # Without a pattern, any valid reference is a link, percent-encoded.
+        ok(await api("PATCH", "/ticket-systems/jira", body={"ref_pattern": None}, headers=ADMIN))
+        answers.append(_urls(ok(await api("GET", _links("a b", "x/y")))))
+        return answers
+
+    assert run(Settings(database_url=database), scenario) == [
+        [("OPS-1", None)],
+        [("OPS-1", None)],
+        [("OPS-1", None)],
+        [("OPS-1", "https://jira.example/browse/OPS-1")],
+        [("a b", "https://jira.example/browse/a%20b"), ("x/y", "https://jira.example/browse/x%2Fy")],
+    ]
+
+
+def test_the_tickets_of_changes_are_asked_one_to_100_at_a_time(database: str) -> None:
+    build(database, isolated=False)
+    _jira(database)
+
+    async def scenario(api: Api) -> list[int]:
+        hundred = await api("GET", _links(*(f"OPS-{i}" for i in range(100))))
+        assert len(items(ok(hundred))) == 100
+        return [
+            (await api("GET", _links(*(f"OPS-{i}" for i in range(101))))).status,
+            (await api("GET", "/ticket-links")).status,
+        ]
+
+    assert run(Settings(database_url=database), scenario) == [422, 422]
+
+
+def test_a_pattern_with_unbalanced_parentheses_cannot_escape_the_whole_match(database: str) -> None:
+    """`OPS-[0-9]+)|(.*` compiles once wrapped as ^(?:...)$, and would then match any reference: it is refused."""
+    build(database, isolated=False)
+    pattern = "OPS-[0-9]+)|(.*"
+
+    async def scenario(api: Api) -> list[int]:
+        tool = {"code": "t", "name": "T", "url_template": "https://t.example/{ref}", "ref_pattern": pattern}
+        added = await api("POST", "/ticket-systems", body=tool, headers=ADMIN)
+        good = {"code": "g", "name": "G", "url_template": "https://g.example/{ref}"}
+        ok(await api("POST", "/ticket-systems", body=good, headers=ADMIN), 201)
+        changed = await api("PATCH", "/ticket-systems/g", body={"ref_pattern": pattern}, headers=ADMIN)
+        assert "not a valid regular expression" in detail(changed)
+        return [added.status, changed.status]
+
+    assert run(Settings(database_url=database), scenario) == [422, 422]
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('dba', 'test')")
+        with pytest.raises(psycopg.Error) as caught:
+            conn.execute(
+                b"insert into collab.ticket_system (code, name, url_template, ref_pattern, created_by, updated_by, "
+                b"change_set_id) values ('x', 'X', 'https://x.example/{ref}', %s, '', '', 0)",
+                (pattern,),
+            )
+    assert caught.value.sqlstate == "CMD01"
+
+
+def test_a_pattern_is_trimmed_on_add_as_on_change(database: str) -> None:
+    build(database, isolated=False)
+
+    async def scenario(api: Api) -> list[object]:
+        tool = {"code": "t", "name": "T", "url_template": "https://t.example/{ref}", "ref_pattern": " [0-9]+ "}
+        added = ok(await api("POST", "/ticket-systems", body=tool, headers=ADMIN), 201)
+        changed = ok(await api("PATCH", "/ticket-systems/t", body={"ref_pattern": " INC[0-9]+ "}, headers=ADMIN))
+        blank = {**tool, "code": "b", "ref_pattern": "  "}
+        return [
+            added["ref_pattern"],
+            changed["ref_pattern"],
+            (await api("POST", "/ticket-systems", body=blank, headers=ADMIN)).status,
+            (await api("PATCH", "/ticket-systems/t", body={"ref_pattern": "  "}, headers=ADMIN)).status,
+        ]
+
+    assert run(Settings(database_url=database), scenario) == ["[0-9]+", "INC[0-9]+", 422, 422]

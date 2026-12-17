@@ -1978,6 +1978,36 @@ export type ChangeSetRef = {
 };
 
 /**
+ * ChangeTicketLink
+ */
+export type ChangeTicketLink = {
+    /**
+     * Ref
+     *
+     * The reference, as asked
+     */
+    ref: string;
+    /**
+     * Url
+     *
+     * The address of the ticket in the default tool; null when no tool is the default, the default tool is turned off, or the reference is not valid or does not have the form of the references of the tool
+     */
+    url: string | null;
+};
+
+/**
+ * ChangeTicketLinks
+ */
+export type ChangeTicketLinks = {
+    /**
+     * Items
+     *
+     * One for each reference asked, in the same order
+     */
+    items: Array<ChangeTicketLink>;
+};
+
+/**
  * ChangedField
  */
 export type ChangedField = {
@@ -27537,6 +27567,48 @@ export type UpdateTemplateResponses = {
 };
 
 export type UpdateTemplateResponse = UpdateTemplateResponses[keyof UpdateTemplateResponses];
+
+export type ChangeTicketLinksData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Ref
+         *
+         * The tickets of changes (`ticket_ref`), 1 to 100 of them; one longer than 100 characters gets null
+         */
+        ref: Array<string>;
+    };
+    url: '/ticket-links';
+};
+
+export type ChangeTicketLinksErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No reference, or more than 100
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ChangeTicketLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeTicketLinks;
+};
+
+export type ChangeTicketLinksResponse = ChangeTicketLinksResponses[keyof ChangeTicketLinksResponses];
 
 export type TicketSystemsData = {
     body?: never;

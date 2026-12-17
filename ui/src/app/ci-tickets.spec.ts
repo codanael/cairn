@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { ChangeSet, TicketLink, TicketLinkList, TicketSystem, TicketSystemList } from './api';
+import { ChangeSet, ChangeTicketLinks, TicketLink, TicketLinkList, TicketSystem, TicketSystemList } from './api';
 import { ApiError } from './api.service';
 import type { HistoryRow } from './ci-detail';
 import { CiHistory } from './ci-history';
 import { CiTickets, refProblem } from './ci-tickets';
 import { TicketApi } from './ticket-api';
-import { changeTicketUrl, encodeRef, refMatches, templateProblem, ticketUrl } from './ticket-links';
+import { encodeRef, templateProblem, ticketUrl } from './ticket-links';
 import { TicketTools, toolProblem } from './ticket-tools';
 import { FakeApi, openForms, providers, settled } from './testing';
 
@@ -52,9 +52,16 @@ class FakeTickets {
   addFails: ApiError | null = null;
   addedSystems: unknown[] = [];
   changedSystems: { code: string; body: unknown }[] = [];
+  /** The answer of `GET /ticket-links`: the address of each reference the server links. */
+  changeUrls: Record<string, string> = {};
+  askedLinks: string[][] = [];
 
   systems(): Promise<TicketSystemList> {
     return Promise.resolve(this.systemList);
+  }
+  changeLinks(refs: string[]): Promise<ChangeTicketLinks> {
+    this.askedLinks.push(refs);
+    return Promise.resolve({ items: refs.map((ref) => ({ ref, url: this.changeUrls[ref] ?? null })) });
   }
   tickets(): Promise<TicketLinkList> {
     return Promise.resolve(this.list);
@@ -113,14 +120,6 @@ describe('the rules of ticket links', () => {
     expect(ticketUrl(tool('jira'), 'a b')).toBe('https://jira.example/browse/a%20b');
   });
 
-  it('match a whole reference, and leave a pattern the browser cannot read to the server', () => {
-    expect(refMatches('^[A-Z][A-Z0-9]+-[0-9]+$', 'OPS-12')).toBe(true);
-    expect(refMatches('^[A-Z][A-Z0-9]+-[0-9]+$', 'OPS-12/../x')).toBe(false);
-    expect(refMatches('[0-9]+', 'x12')).toBe(false);
-    expect(refMatches(null, 'anything')).toBe(true);
-    expect(refMatches('([A-Z', 'a')).toBeNull();
-  });
-
   it('refuse a template without {ref} once after the host, or with javascript:', () => {
     expect(templateProblem('https://jira.example/browse/{ref}')).toBeNull();
     expect(templateProblem('http://desk.example/t?id={ref}&v=1')).toBeNull();
@@ -138,16 +137,6 @@ describe('the rules of ticket links', () => {
     }
     expect(toolProblem({ code: 'Jira', name: 'Jira', url_template: 'https://j/{ref}', ref_pattern: '' })).toContain('code');
     expect(toolProblem({ name: 'Jira', url_template: 'https://j/{ref}', ref_pattern: '(a)\\1' })).toContain('back reference');
-  });
-
-  it('link the ticket of a change only to a default tool that is on, when the reference has its form', () => {
-    const jira = tool('jira', { is_default: true, ref_pattern: '[A-Z]+-[0-9]+' });
-    const list: TicketSystemList = { items: [jira], default_code: 'jira', may_manage: false };
-    expect(changeTicketUrl(list, 'OPS-12')).toBe('https://jira.example/browse/OPS-12');
-    expect(changeTicketUrl(list, 'see OPS-12')).toBeNull();
-    expect(changeTicketUrl({ ...list, default_code: null }, 'OPS-12')).toBeNull();
-    expect(changeTicketUrl({ ...list, items: [{ ...jira, active: false }] }, 'OPS-12')).toBeNull();
-    expect(changeTicketUrl(null, 'OPS-12')).toBeNull();
   });
 });
 
@@ -185,7 +174,7 @@ describe('Tickets of an item', () => {
     expect(el.querySelector('#ticket-add-open')).toBeNull();
   });
 
-  it('adds a ticket link with the default tool first, and checks the form of the reference first', async () => {
+  it('adds a ticket link with the default tool first; the server checks the form of the reference', async () => {
     const fake = new FakeTickets();
     fake.systemList = {
       items: [tool('glpi'), tool('jira', { is_default: true, ref_pattern: '^[A-Z][A-Z0-9]+-[0-9]+$' }), tool('off', { active: false })],
@@ -196,11 +185,14 @@ describe('Tickets of an item', () => {
     await openForms(el, fixture);
     const options = Array.from(el.querySelectorAll('#ticket-system option')).map((o) => o.textContent);
     expect(options).toEqual(['Jira', 'GLPI']);
+    // The browser never runs the pattern of the tool: the server refuses, and its words are shown.
+    fake.addFails = new ApiError(422, 'the reference does not have the form of the references of Jira');
     type(el, '#ticket-ref', 'OPS-12/../x');
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     await settled(fixture);
     expect(el.querySelector('[role=alert]')?.textContent).toContain('does not have the form of the references of Jira');
     expect(fake.added).toEqual([]);
+    fake.addFails = null;
     type(el, '#ticket-ref', ' OPS-12 ');
     type(el, '#ticket-label', 'Disk replaced');
     type(el, '#ta-reason', 'outage');
@@ -234,10 +226,12 @@ describe('Tickets of an item', () => {
   });
 
   it('refuses an empty reference before it asks the server', () => {
-    expect(refProblem(' ', undefined)).toBe('Give the reference of the ticket.');
-    expect(refProblem('a\u202eb', undefined)).toContain('invisible');
-    expect(refProblem('x'.repeat(101), undefined)).toContain('100');
-    expect(refProblem('OPS-1', { name: 'Jira', ref_pattern: null })).toBeNull();
+    expect(refProblem(' ')).toBe('Give the reference of the ticket.');
+    expect(refProblem('a\u202eb')).toContain('invisible');
+    expect(refProblem('x'.repeat(101))).toContain('100');
+    expect(refProblem('OPS-1')).toBeNull();
+    // A pattern that a JavaScript regular expression would take very long on is never run in the browser.
+    expect(refProblem('A'.repeat(60) + '!')).toBeNull();
   });
 });
 
@@ -247,19 +241,58 @@ describe('the ticket of a change in the history', () => {
     return { key: 'k', at: '2026-12-01T10:00:00Z', lines: ['Changed'], change_set: change };
   }
 
-  it('is a link to the default tool when the reference has its form, else plain text', async () => {
-    const fake = new FakeTickets();
-    fake.systemList = { items: [tool('jira', { is_default: true, ref_pattern: '[A-Z]+-[0-9]+' })], default_code: 'jira', may_manage: false };
+  async function renderHistory(fake: FakeTickets, rows: HistoryRow[]) {
     setup(fake);
     const fixture = TestBed.createComponent(CiHistory);
     fixture.componentRef.setInput('ciId', '1');
     fixture.componentRef.setInput('history', { state: 'ready', value: [] });
-    fixture.componentRef.setInput('versions', [row('OPS-7'), { ...row('not a ticket'), key: 'k2' }]);
+    fixture.componentRef.setInput('versions', rows);
     await settled(fixture);
-    const el = fixture.nativeElement as HTMLElement;
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('asks the server once for the distinct references, and links only the addresses it gives', async () => {
+    const fake = new FakeTickets();
+    fake.changeUrls = { 'OPS-7': 'https://jira.example/browse/OPS-7', 'OPS-8': 'javascript:alert(1)' };
+    const rows = [
+      row('OPS-7'),
+      { ...row(' OPS-7 '), key: 'k2' },
+      { ...row('not a ticket'), key: 'k3' },
+      { ...row('OPS-8'), key: 'k4' },
+      { ...row('x'.repeat(101)), key: 'k5' },
+      { ...row(null), key: 'k6' },
+    ];
+    const { el } = await renderHistory(fake, rows);
+    expect(fake.askedLinks).toEqual([['OPS-7', 'not a ticket', 'OPS-8']]);
     const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('tbody a[rel=noreferrer]'));
-    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['OPS-7', 'https://jira.example/browse/OPS-7']]);
-    expect(el.querySelector('tbody')?.textContent).toContain('(not a ticket)');
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['OPS-7', 'https://jira.example/browse/OPS-7'],
+      [' OPS-7 ', 'https://jira.example/browse/OPS-7'],
+    ]);
+    const body = el.querySelector('tbody')!.textContent!;
+    expect(body).toContain('(not a ticket)');
+    expect(body).toContain('(OPS-8)');
+  });
+
+  it('asks nothing when no change has a ticket, and keeps the tickets as text when the call fails', async () => {
+    const fake = new FakeTickets();
+    await renderHistory(fake, [row(null)]);
+    expect(fake.askedLinks).toEqual([]);
+
+    TestBed.resetTestingModule();
+    const failing = new FakeTickets();
+    failing.changeLinks = () => Promise.reject(new ApiError(500, 'down'));
+    const { el } = await renderHistory(failing, [row('OPS-7')]);
+    expect(el.querySelector('tbody a[rel=noreferrer]')).toBeNull();
+    expect(el.querySelector('tbody')?.textContent).toContain('(OPS-7)');
+  });
+
+  it('asks at most 100 references in one call', async () => {
+    const fake = new FakeTickets();
+    const rows = Array.from({ length: 120 }, (_, i) => ({ ...row(`OPS-${i}`), key: `k${i}` }));
+    await renderHistory(fake, rows);
+    expect(fake.askedLinks.length).toBe(1);
+    expect(fake.askedLinks[0].length).toBe(100);
   });
 });
 

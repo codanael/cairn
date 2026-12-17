@@ -8,24 +8,24 @@ import { ChangeFields } from './change-fields';
 import { errorText } from './format';
 import { safeHref } from './markdown';
 import { partySaveError } from './party';
-import { NOT_IN_TICKET_TEXT, refMatches } from './ticket-links';
+import { NOT_IN_TICKET_TEXT } from './ticket-links';
 import { TicketApi } from './ticket-api';
 import { Dialog } from './ui/dialog';
 import { Field, FieldControl } from './ui/field';
 import { focusWhenDrawn } from './ui/later';
 import { OpenForm } from './ui/open-form';
 
-/** Why a reference cannot be used with this tool, in words; null when it can, or when only the server can tell. */
-export function refProblem(ref: string, tool: { name: string; ref_pattern: string | null } | undefined): string | null {
+/**
+ * Why a reference cannot be used, in words; null when it can. Only the plain rules: the server checks the form of the
+ * references of the tool (its pattern) and says why it refuses one.
+ */
+export function refProblem(ref: string): string | null {
   const value = ref.trim();
   if (!value) {
     return 'Give the reference of the ticket.';
   }
   if (value.length > 100 || NOT_IN_TICKET_TEXT.test(value)) {
     return 'The reference holds at most 100 characters and no invisible character.';
-  }
-  if (tool && refMatches(tool.ref_pattern, value) === false) {
-    return `The reference does not have the form of the references of ${tool.name}.`;
   }
   return null;
 }
@@ -207,7 +207,7 @@ export class CiTickets {
   protected async add(event: Event): Promise<void> {
     event.preventDefault();
     const tool = this.chosen();
-    const problem = tool ? refProblem(this.ref(), tool) : 'Choose a tool.';
+    const problem = tool ? refProblem(this.ref()) : 'Choose a tool.';
     if (problem) {
       this.addError.set(problem);
       return;

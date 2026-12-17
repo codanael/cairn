@@ -3366,6 +3366,50 @@
         "title": "ChangeSetRef",
         "type": "object"
       },
+      "ChangeTicketLink": {
+        "properties": {
+          "ref": {
+            "description": "The reference, as asked",
+            "title": "Ref",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address of the ticket in the default tool; null when no tool is the default, the default tool is turned off, or the reference is not valid or does not have the form of the references of the tool",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "ref",
+          "url"
+        ],
+        "title": "ChangeTicketLink",
+        "type": "object"
+      },
+      "ChangeTicketLinks": {
+        "properties": {
+          "items": {
+            "description": "One for each reference asked, in the same order",
+            "items": {
+              "$ref": "#/components/schemas/ChangeTicketLink"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ChangeTicketLinks",
+        "type": "object"
+      },
       "ChangedField": {
         "properties": {
           "code": {
@@ -47439,6 +47483,64 @@
         "summary": "Update Template",
         "tags": [
           "cmdb"
+        ]
+      }
+    },
+    "/ticket-links": {
+      "get": {
+        "description": "The address of the ticket of each change in the default ticket tool, for the history of an item. The database\nchecks each reference against the pattern of the tool. Every caller may read it: it tells nothing about items.",
+        "operationId": "change_ticket_links",
+        "parameters": [
+          {
+            "description": "The tickets of changes (`ticket_ref`), 1 to 100 of them; one longer than 100 characters gets null",
+            "in": "query",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "The tickets of changes (`ticket_ref`), 1 to 100 of them; one longer than 100 characters gets null",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "title": "Ref",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeTicketLinks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "description": "No reference, or more than 100"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change Ticket Links",
+        "tags": [
+          "collab",
+          "collab"
         ]
       }
     },

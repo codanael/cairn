@@ -1,7 +1,8 @@
 import { Injectable } from '@angular/core';
-import { TicketLink, TicketLinkList, TicketSystem, TicketSystemIn, TicketSystemList, TicketSystemPatch } from './api';
+import { ChangeTicketLinks, TicketLink, TicketLinkList, TicketSystem, TicketSystemIn, TicketSystemList, TicketSystemPatch } from './api';
 import { addCiTicket } from './api/sdk/addCiTicket.gen';
 import { addTicketSystem } from './api/sdk/addTicketSystem.gen';
+import { changeTicketLinks } from './api/sdk/changeTicketLinks.gen';
 import { ciTickets } from './api/sdk/ciTickets.gen';
 import { deleteCiTicket } from './api/sdk/deleteCiTicket.gen';
 import { deleteTicketSystem } from './api/sdk/deleteTicketSystem.gen';
@@ -42,6 +43,14 @@ export class TicketApi {
 
   removeSystem(code: string, change: Change): Promise<void> {
     return this.forget(unwrap(() => deleteTicketSystem({ path: { code }, headers: changeHeaders(change) }))).then(() => undefined);
+  }
+
+  /**
+   * The address of the ticket of each change (`ticket_ref`) in the default tool, or null. The server checks each
+   * reference against the pattern of the tool: the browser never runs it. At most 100 references in one call.
+   */
+  changeLinks(refs: string[]): Promise<ChangeTicketLinks> {
+    return unwrap(() => changeTicketLinks({ query: { ref: refs } }));
   }
 
   /** The ticket links of an item, each with the address of its ticket. */

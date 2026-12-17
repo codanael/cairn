@@ -164,7 +164,10 @@ begin
             raise exception 'the pattern holds 1 to 200 characters and no back reference (\1 to \9)'
                 using errcode = 'CMD01';
         end if;
+        -- The pattern alone must compile too: with unbalanced parentheses, such as `OPS-[0-9]+)|(.*`, it would
+        -- escape the wrapper ^(?:...)$ and match any reference.
         begin
+            perform '' ~ new.ref_pattern;
             perform '' ~ ('^(?:' || new.ref_pattern || ')$');
         exception when invalid_regular_expression then
             raise exception 'the pattern is not a valid regular expression' using errcode = 'CMD01';
@@ -452,6 +455,22 @@ language sql stable as $$
                            where t.system_id = s.id and t.ref = p_ref), '[]'::jsonb))
     from collab.ticket_system s
     where s.code = p_system
+$$;
+
+-- For each reference of p_refs, in the same order: the address of its ticket in the default tool, or null when no
+-- tool is the default, the default tool is turned off, the reference is not a valid one (null, more than 100
+-- characters, a space around it, an invisible character) or does not match the pattern of the tool. For the ticket of
+-- a change (cmdb.change_set.ticket_ref) in the history of an item: the pattern runs here, never in the browser. It reads
+-- only the tools: nothing about items.
+create function collab.change_ticket_urls_json(p_refs text[]) returns jsonb
+language sql stable as $$
+    select coalesce(jsonb_agg(
+               case when s.id is null or not collab.ticket_ref_ok(r.ref) then null
+                    when s.ref_pattern is not null and r.ref !~ ('^(?:' || s.ref_pattern || ')$') then null
+                    else to_jsonb(collab.ticket_url(s.url_template, r.ref)) end
+               order by r.i), '[]'::jsonb)
+    from unnest(p_refs) with ordinality as r(ref, i)
+    left join collab.ticket_system s on s.is_default and s.active
 $$;
 
 -- Replaces collab.ci_delete_effects of migration 0080: the ticket links count too. They stay with a deleted item and

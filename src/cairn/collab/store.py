@@ -70,3 +70,7 @@ DELETE_CI_TICKET = "select collab.delete_ci_ticket(%(id)s::uuid)"
 
 # `{system, system_name, ref, url, items}`: the items linked to one ticket that the caller reads; null for no tool.
 TICKET_ITEMS = "select collab.ticket_items_json(%(system)s, %(ref)s)"
+
+# For each reference, in order: the address of its ticket in the default tool, or null (no default tool that is on,
+# not a valid reference, or not the form of the references of the tool). Reads only the tools.
+CHANGE_TICKET_URLS = "select collab.change_ticket_urls_json(%(refs)s::text[])"

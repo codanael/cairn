@@ -4,6 +4,9 @@ Ticket tools: `GET /ticket-systems` (every caller: the web UI links the ticket o
 `POST /ticket-systems`, `PATCH /ticket-systems/{code}` and `DELETE /ticket-systems/{code}` (administrators only). A
 tool has a URL template with `{ref}` once, after the host, and an optional pattern of its references.
 
+`GET /ticket-links?ref=` gives, for the tickets of changes (`change_set.ticket_ref`), the address of each one in the
+default tool, or null when it does not match the pattern of the tool: the database runs the pattern, never the browser.
+
 Ticket links of an item: `GET /cis/{ci_id}/tickets`, `POST /cis/{ci_id}/tickets` and `DELETE /tickets/{ticket_id}`.
 Only who may change the item adds or removes one, as for its web links. `GET /tickets?system=&ref=` lists the items
 linked to one ticket that the caller reads.
@@ -174,7 +177,7 @@ async def add_ticket_system(
         "code": body.code,
         "name": body.name.strip(),
         "url_template": body.url_template.strip(),
-        "ref_pattern": body.ref_pattern,
+        "ref_pattern": body.ref_pattern.strip() if body.ref_pattern is not None else None,
         "is_default": body.is_default,
         "active": body.active,
     }
@@ -348,3 +351,50 @@ async def ticket_items(
     async with session(request) as s:
         row = await s.fetch("ticket items", store.TICKET_ITEMS, {"system": system, "ref": ref.strip()})
     return TicketItems.model_validate(_found(row, "ticket tool"))
+
+
+# --- Tickets of changes ----------------------------------------------------------------------------------------------
+
+_MAX_REFS = 100
+_MAX_REF = 100
+
+
+class ChangeTicketLink(BaseModel):
+    ref: str = Field(description="The reference, as asked")
+    url: str | None = Field(
+        description="The address of the ticket in the default tool; null when no tool is the default, the default "
+        "tool is turned off, or the reference is not valid or does not have the form of the references of the tool"
+    )
+
+
+class ChangeTicketLinks(BaseModel):
+    items: list[ChangeTicketLink] = Field(description="One for each reference asked, in the same order")
+
+
+@router.get(
+    "/ticket-links",
+    operation_id="change_ticket_links",
+    responses={422: {"description": "No reference, or more than 100"}},
+)
+async def change_ticket_links(
+    request: Request,
+    ref: Annotated[
+        list[str],
+        Query(
+            min_length=1,
+            max_length=_MAX_REFS,
+            description="The tickets of changes (`ticket_ref`), 1 to 100 of them; one longer than 100 characters "
+            "gets null",
+        ),
+    ],
+) -> ChangeTicketLinks:
+    """The address of the ticket of each change in the default ticket tool, for the history of an item. The database
+    checks each reference against the pattern of the tool. Every caller may read it: it tells nothing about items."""
+    # A reference the database would refuse to read (a NUL character) or that is too long gets null without a lookup.
+    asked = [r if len(r) <= _MAX_REF and texts_ok(r) else None for r in ref]
+    async with session(request) as s:
+        urls = await s.fetch("change ticket links", store.CHANGE_TICKET_URLS, {"refs": asked})
+    found = urls if isinstance(urls, list) else []
+    return ChangeTicketLinks(
+        items=[ChangeTicketLink(ref=r, url=u if isinstance(u, str) else None) for r, u in zip(ref, found, strict=True)]
+    )
