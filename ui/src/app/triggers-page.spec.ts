@@ -6,7 +6,7 @@ import { NAV_ITEMS } from './nav-items';
 import { NotifyApi } from './notify-api';
 import { SearchApi } from './search-api';
 import { FakeApi, openForms, providers, settled } from './testing';
-import { TriggersPage, originsText, triggerProblem, triggerState } from './triggers-page';
+import { TriggersPage, originsText, sameJson, triggerProblem, triggerState } from './triggers-page';
 
 function trigger(extra: Partial<NotifyTrigger> = {}): NotifyTrigger {
   return {
@@ -223,6 +223,43 @@ describe('the page Triggers', () => {
         },
       ],
     ]);
+  });
+
+  it('renames a trigger that needs a fix without checking its condition again, and checks a changed one', async () => {
+    const { el, fixture, fake, search } = await render();
+    el.querySelector<HTMLButtonElement>('#change-broken')!.click();
+    await settled(fixture);
+    const dialog = el.querySelector('dialog')!;
+    search.result = { valid: false, errors: ['where.field: there is no field attr:gone'] };
+    type(dialog, '#tc-name', 'Broken, renamed');
+    dialog.querySelector<HTMLInputElement>('#tc-enabled')!.click();
+    dialog.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    await settled(fixture);
+    expect(search.checks).toEqual([]);
+    expect(fake.changed.length).toBe(1);
+    const [code, body] = fake.changed[0];
+    expect(code).toBe('broken');
+    expect(body.name).toBe('Broken, renamed');
+    expect(body.enabled).toBe(false);
+    expect('condition' in body).toBe(false);
+    expect('class_code' in body).toBe(false);
+    // A new class: the condition is checked again, and a condition that does not fit stops the save.
+    el.querySelector<HTMLButtonElement>('#change-broken')!.click();
+    await settled(fixture);
+    choose(el.querySelector('dialog')!, '#tc-class', '');
+    await settled(fixture);
+    el.querySelector<HTMLFormElement>('dialog form')!.dispatchEvent(new Event('submit'));
+    await settled(fixture);
+    expect(search.checks.length).toBe(1);
+    expect(fake.changed.length).toBe(1);
+  });
+
+  it('compares two conditions whatever the order of their keys', () => {
+    expect(sameJson({ op: 'eq', field: 'name', value: 'a' }, { field: 'name', op: 'eq', value: 'a' })).toBe(true);
+    expect(sameJson({ and: [{ field: 'name', op: 'is_set' }] }, { and: [{ op: 'is_set', field: 'name' }] })).toBe(true);
+    expect(sameJson({ field: 'name', op: 'eq', value: 'a' }, { field: 'name', op: 'eq', value: 'b' })).toBe(false);
+    expect(sameJson(null, null)).toBe(true);
+    expect(sameJson(null, { field: 'name', op: 'is_set' })).toBe(false);
   });
 
   it('removes a trigger', async () => {

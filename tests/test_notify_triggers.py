@@ -19,6 +19,8 @@ enabled trigger listens to it.
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
 import json
+import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -30,8 +32,10 @@ if not in_project_image():
         pytest.importorskip(_module)
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from cairn.config import Settings
+from cairn.jobs import worker
 from cairn.notify.events import EVENT_TYPES
 from test_auth import Answer, Api, as_dict, run
 from test_tenancy_rls import Estate, _new_database, build
@@ -311,6 +315,132 @@ def test_a_class_that_is_gone_needs_a_fix(database: str) -> None:
     add_items(database, ("tr-app", e.retail, "application", None))
     collect(database)
     assert sql(database, b"select state from notify.trigger where code = 'gadgets'") == [("needs_fix",)]
+
+
+def _break_the_condition_statement(url: str, sqlstate: str) -> None:
+    """Test only: the statement of a condition (mode `ids` of cmdb.filter_sql) raises this SQLSTATE. The check on save
+    (mode `page`) is unchanged."""
+    with psycopg.connect(url) as conn:
+        conn.execute(b"alter function cmdb.filter_sql(jsonb, text) rename to tr_real_filter_sql")
+        conn.execute(
+            f"""create function public.tr_fail() returns uuid language plpgsql as $f$
+begin raise exception 'forced by the test' using errcode = '{sqlstate}'; end $f$""".encode()
+        )
+        conn.execute(
+            b"create function cmdb.filter_sql(p_query jsonb, p_mode text default 'page') returns text "
+            b"language sql stable as $f$ select case when p_mode = 'ids' then 'select public.tr_fail() as id' "
+            b"else cmdb.tr_real_filter_sql(p_query, p_mode) end $f$"
+        )
+
+
+def _mend_the_condition_statement(url: str) -> None:
+    with psycopg.connect(url) as conn:
+        conn.execute(b"drop function cmdb.filter_sql(jsonb, text)")
+        conn.execute(b"alter function cmdb.tr_real_filter_sql(jsonb, text) rename to filter_sql")
+        conn.execute(b"drop function public.tr_fail()")
+
+
+@pytest.mark.parametrize("sqlstate", ["40001", "40P01", "53200", "57014", "58030", "XX000"])
+def test_an_error_that_is_not_the_fault_of_the_condition_fails_the_pass_and_the_next_pass_tries_again(
+    database: str, sqlstate: str
+) -> None:
+    e = estate(database)
+    add_trigger(database, "high", condition=HIGH)
+    add_trigger(database, "fine")
+    add_items(database, ("tr-high", e.retail, "application", "high"))
+    pending = b"select array_agg(id order by id) from cmdb.change_set where events_pending"
+    before = sql(database, pending)
+    assert before[0][0]
+    _break_the_condition_statement(database, sqlstate)
+    with pytest.raises(psycopg.Error) as failed:
+        collect(database)
+    assert failed.value.sqlstate == sqlstate
+    # The whole pass rolled back: the change sets are still pending, no event, no delivery, the trigger is not marked.
+    assert sql(database, pending) == before
+    assert sql(database, b"select count(*) from notify.event") == [(0,)]
+    assert sql(database, b"select count(*) from notify.delivery") == [(0,)]
+    assert sql(database, b"select state, problem from notify.trigger where code = 'high'") == [("ok", None)]
+    _mend_the_condition_statement(database)
+    assert collect(database)["events"] == 1
+    assert delivered(database, "high") == ["tr-high"] and delivered(database, "fine") == ["tr-high"]
+
+
+def test_a_data_error_in_the_condition_statement_needs_a_fix_and_the_pass_goes_on(database: str) -> None:
+    e = estate(database)
+    add_trigger(database, "high", condition=HIGH)
+    add_trigger(database, "fine")
+    add_items(database, ("tr-high", e.retail, "application", "high"))
+    _break_the_condition_statement(database, "22012")
+    assert collect(database)["events"] == 1
+    assert delivered(database, "fine") == ["tr-high"] and delivered(database, "high") == []
+    assert sql(database, b"select state, problem from notify.trigger where code = 'high'") == [
+        ("needs_fix", "the condition could not run (error 22012)")
+    ]
+
+
+def test_the_pass_never_overwrites_a_fix_saved_at_the_same_time(database: str) -> None:
+    """The pass reads the broken trigger, then waits on the row lock of an administrator who fixes it; when the fix
+    is committed, the row_version is not the one the pass read and the pass leaves the state alone."""
+    e = estate(database)
+
+    async def attribute(api: Api) -> None:
+        body = {"code": "tr_slot", "label": "Slot", "data_type": "string"}
+        ok(await api("POST", "/metamodel/classes/application/attributes", body=body, headers=ADMIN), 201)
+
+    run(Settings(database_url=database), attribute)
+    add_trigger(database, "slot", class_code="application", condition={"field": "attr:tr_slot", "op": "is_set"})
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('olga')")
+        conn.execute(b"delete from cmdb.attr_def where code = 'tr_slot'")
+        conn.execute(b"update cmdb.change_set set events_pending = false where id = cmdb.current_change_set()")
+    add_items(database, ("tr-one", e.retail, "application", None))
+    with psycopg.connect(database) as admin, psycopg.connect(database) as worker_conn:
+        admin.execute(b"select cmdb.begin_change('olga')")
+        admin.execute(b"update notify.trigger set condition = %s where code = 'slot'",
+                      (Jsonb({"field": "name", "op": "is_set"}),))  # fmt: skip
+        admin.execute(b"update cmdb.change_set set events_pending = false where id = cmdb.current_change_set()")
+        pid = worker_conn.info.backend_pid
+        result: dict[str, object] = {}
+
+        def the_pass() -> None:
+            try:
+                result["done"] = worker_conn.execute(b"select notify.collect(100000)").fetchone()
+                worker_conn.commit()
+            except psycopg.Error as exc:  # pragma: no cover - shown by the assert below
+                result["error"] = exc
+
+        thread = threading.Thread(target=the_pass)
+        thread.start()
+        deadline = time.monotonic() + 30
+        while True:  # the pass waits on the row lock of the administrator
+            waiting = admin.execute(
+                b"select wait_event_type from pg_stat_activity where pid = %s", (pid,)
+            ).fetchone()  # fmt: skip
+            if waiting is not None and waiting[0] == "Lock":
+                break
+            assert thread.is_alive() and time.monotonic() < deadline, result
+            time.sleep(0.05)
+        admin.commit()
+        thread.join(30)
+    assert "error" not in result, result
+    state = sql(database, b"select state, problem, row_version from notify.trigger where code = 'slot'")[0]
+    assert state == ("ok", None, 2)
+    # The next pass reads the fixed trigger.
+    add_items(database, ("tr-two", e.retail, "application", None))
+    collect(database)
+    assert delivered(database, "slot") == ["tr-two"]
+
+
+def test_the_worker_command_with_a_bad_environment_leaves_the_logger_as_it_was(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CAIRN_DATABASE_URL", "postgresql://localhost/cairn")
+    monkeypatch.setenv("CAIRN_LOG_LEVEL", "LOUD")
+    handlers = list(worker.log.handlers)
+    propagate = worker.log.propagate
+    assert worker.main() == 2
+    assert worker.log.propagate is propagate and worker.log.handlers == handlers
+    assert "CAIRN_LOG_LEVEL" in capsys.readouterr().err
 
 
 # --- Volume guard and batches ----------------------------------------------------------------------------------------

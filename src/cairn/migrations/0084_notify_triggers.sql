@@ -72,7 +72,8 @@ language sql immutable as $$
 $$;
 
 -- What is wrong with the class and the condition of a trigger, in words; null when they fit the model. The message
--- of the engine names a place in the condition (`where.and[0]`) and never a value. Never raises.
+-- of the engine names a place in the condition (`where.and[0]`) and never a value. Raises only an error that is not
+-- the fault of the condition (SQLSTATE class 40, 53, 57, 58 or XX, as notify.match).
 create function notify.trigger_problem(p_class text, p_condition jsonb) returns text
 language plpgsql stable set search_path = notify, public as $$
 declare
@@ -90,6 +91,10 @@ begin
     v_problem := cmdb.filter_check(notify.trigger_query(p_class, p_condition)) ->> 0;
     return case when v_problem is null then null else 'the condition: ' || v_problem end;
 exception when others then
+    get stacked diagnostics v_problem = returned_sqlstate;
+    if left(v_problem, 2) in ('40', '53', '57', '58', 'XX') then
+        raise;  -- not the fault of the condition (see notify.match)
+    end if;
     return 'the condition cannot be read';
 end $$;
 
@@ -186,8 +191,12 @@ end $$;
 -- statement for the candidates of every live trigger (type, origin, organization subtree, class subtree); for a trigger
 -- with a condition, one statement that keeps the events whose item fits it (ci.deleted is kept without it); then its
 -- deliveries of at most 100 events of one organization. A trigger whose class or condition no longer fits the model
--- is set to `needs_fix` (with the message) and skipped; one that fits again is set back to `ok`. Returns the number
--- of deliveries made. JIT off: a pass is many short statements.
+-- is set to `needs_fix` (with the message) and skipped; one that fits again is set back to `ok`. An error that is not
+-- the fault of the condition (SQLSTATE class 40, 53, 57, 58 or XX: a deadlock, a serialization failure, no resources,
+-- a cancel, a system or internal error) is raised again: the whole pass rolls back, its change sets stay pending and
+-- the next pass tries again. The state is written only when the trigger has the row_version the pass read, so a fix
+-- that an administrator saves during the pass is never overwritten. Returns the number of deliveries made. JIT off: a
+-- pass is many short statements.
 create or replace function notify.match(p_events bigint[]) returns int
 language plpgsql set search_path = notify, public set jit = off as $$
 declare
@@ -205,7 +214,7 @@ begin
             select e.id, e.type, e.origin, e.org_id, e.class_code from event e where e.id = any (p_events)),
         live as (
             select x.id, x.webhook_id, x.event_types, x.origins, x.org_id, x.class_code, x.condition, x.state,
-                   x.problem,
+                   x.problem, x.row_version,
                    case when x.class_code is null then null
                         else array(select k.code from cmdb.ci_class k join cmdb.ci_class r on k.path <@ r.path
                                    where r.code = x.class_code) end as classes
@@ -221,7 +230,7 @@ begin
             where (l.org_id is null
                    or exists (select 1 from scope s where s.trigger_id = l.id and s.org_id = ev.org_id))
               and (l.classes is null or ev.class_code = any (l.classes)))
-        select l.id, l.webhook_id, l.class_code, l.condition, l.state, l.problem,
+        select l.id, l.webhook_id, l.class_code, l.condition, l.state, l.problem, l.row_version,
                array(select h.event_id from hit h where h.trigger_id = l.id order by h.event_id) as events
         from live l
         where exists (select 1 from hit h where h.trigger_id = l.id)
@@ -246,17 +255,21 @@ select array(
                 into v_ids using v_query, v_ids, v_items;
             exception when others then
                 get stacked diagnostics v_state = returned_sqlstate, v_problem = message_text;
+                if left(v_state, 2) in ('40', '53', '57', '58', 'XX') then
+                    raise;  -- not the fault of the condition: the whole pass rolls back and the next one tries again
+                end if;
                 v_problem := case when v_state = 'CMD01' then 'the condition: ' || left(v_problem, 900)
                                   else 'the condition could not run (error ' || v_state || ')' end;
             end;
         end if;
         if v_problem is not null then
             update trigger x set state = 'needs_fix', problem = v_problem
-            where x.id = t.id and (x.state, x.problem) is distinct from ('needs_fix', v_problem);
+            where x.id = t.id and x.row_version = t.row_version
+              and (x.state, x.problem) is distinct from ('needs_fix', v_problem);
             continue;
         end if;
         if t.state <> 'ok' then
-            update trigger x set state = 'ok', problem = null where x.id = t.id;
+            update trigger x set state = 'ok', problem = null where x.id = t.id and x.row_version = t.row_version;
         end if;
         if cardinality(v_ids) = 0 then
             continue;
