@@ -25,7 +25,8 @@
 --   notify.take_deliveries; the lines are read again: only those that still exist, that the person may still read and
 --   still wants by email) and `notify.record_email`: a 2xx or 3xx answer is sent; 4xx, a broken connection or a time
 --   limit are tried again on the schedule of webhooks (notify.retry_wait: 1 min to 24 h, then failed); a 5xx answer,
---   no address or no line left fail at once. notify.release_deliveries gives back what a pass did not send.
+--   no address, an address Cairn does not send to (`bad_address`) or no line left fail at once.
+--   notify.release_deliveries gives back what a pass did not send.
 -- - `notify.queue_test_email()`: the test mail of `POST /notification-channels/email/test`, to the caller's own
 --   person, as the caller (administrators only, through the policy of notify.delivery).
 -- - Published by the party module for it: `party.person_email(uuid)` (the address of an active person; never logged).
@@ -217,9 +218,9 @@ $$;
 revoke execute on function notify.take_emails(timestamptz, int, int) from public;
 
 -- The outcome of the attempt of email p_id at p_now: the SMTP code of the answer (null: none) and a short error code
--- (null: none). 2xx or 3xx with no error: sent. 5xx, no address (`no_address`) or no line left (`no_lines`): failed
--- at once. Otherwise (4xx, a broken connection, a time limit) the email waits for its next attempt
--- (notify.retry_wait, as webhooks) or has failed. Returns `{state, next_attempt_at}`; null when the email is not
+-- (null: none). 2xx or 3xx with no error: sent. 5xx, no address (`no_address`), an address Cairn does not send to
+-- (`bad_address`) or no line left (`no_lines`): failed at once. Otherwise (4xx, a broken connection, a time limit, a
+-- setting to fix) the email waits for its next attempt (notify.retry_wait, as webhooks) or has failed. Returns `{state, next_attempt_at}`; null when the email is not
 -- waiting any more (another worker recorded it).
 create function notify.record_email(p_id bigint, p_now timestamptz, p_code int, p_error text) returns jsonb
 language plpgsql set search_path = notify, public as $$
@@ -238,7 +239,7 @@ begin
         return jsonb_build_object('state', 'sent', 'next_attempt_at', null);
     end if;
     if not (coalesce(p_code between 500 and 599, false)
-            or coalesce(p_error in ('no_address', 'no_lines'), false)) then
+            or coalesce(p_error in ('no_address', 'bad_address', 'no_lines'), false)) then
         v_wait := notify.retry_wait(d.attempts);
     end if;
     update delivery

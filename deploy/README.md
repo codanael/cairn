@@ -168,6 +168,26 @@ what is set up and can send a test mail to themselves. Only the worker
 sends: allow egress to the SMTP server from the pods
 `app.kubernetes.io/name: cairn-worker`.
 
+A wrong setting does not stop the worker or fail the job `notify.pump`: each
+mail records it and is tried again (1 min, 5 min, ... up to 24 h), so a
+fix within a day lets the waiting mails go. To check a setting, send the
+test mail from the page "Notification settings", then look at the worker
+log: a warning "email not sent" gives `error_code` and `smtp_code` (never
+the address, never the password). The same codes are in `last_error` and
+`last_status` of `notify.delivery` (`channel = 'email'`).
+
+| `error_code` | What to fix |
+| --- | --- |
+| `tls` | The certificate of the server (authority in `webhooks.caBundle`, host name), or `email.tls` (`starttls` on port 587, `tls` on port 465). |
+| `starttls_missing` | The server offers no STARTTLS: use `email.tls: tls`, or another port. |
+| `auth_missing` | `email.user` is set but the server offers no sign-in. |
+| `auth_not_ascii` | The user or the password has a sign that is not ASCII: the standard library sends them in ASCII only. |
+| `secret_missing` | The Secret of `email.passwordSecret` is not given to the worker. |
+| `smtputf8_missing` | `email.from` is not ASCII and the server does not take it. |
+| `smtp_refused` and `smtp_code` 535 | A wrong user or password (failed at once, as every 5xx answer). |
+| `connect`, `dns`, `timeout`, `io` | The server cannot be reached (egress, host, port), or it is too slow (30 seconds for one mail). |
+| `bad_address` | The address of the person is not a plain ASCII address: fix it on the person (failed at once). |
+
 ## Sign-in
 
 The API reads `CAIRN_AUTH_MODE` and does not start without it

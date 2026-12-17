@@ -12,7 +12,10 @@ French), with links built from `CAIRN_PUBLIC_URL`. With no mail server,
 nothing SHALL be queued. The address of a person SHALL be read when the
 mail is sent and SHALL NOT be stored in a delivery, nor written to a log
 line or a span. A temporary answer (4xx) SHALL be tried again on the
-schedule of webhooks; a permanent answer (5xx) SHALL fail at once. TLS
+schedule of webhooks; a permanent answer (5xx) SHALL fail at once. An
+address that is not a plain ASCII address SHALL fail at once, and nothing
+SHALL be sent for it. One mail SHALL end within its time limit in every
+step, and the text of an error SHALL NOT be kept, only a short code. TLS
 SHALL be checked; `none` SHALL be accepted only for a server on the same
 machine. A name of the data SHALL NOT add a header to a mail.
 
