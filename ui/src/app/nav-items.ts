@@ -86,6 +86,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Ticket tools', route: 'ticket-tools', group: 'Administration', profiles: [AD] },
   { label: 'Events', route: 'events', group: 'Administration', profiles: [AD] },
   { label: 'Webhooks', route: 'webhooks', group: 'Administration', profiles: [AD] },
+  { label: 'Triggers', route: 'triggers', group: 'Administration', profiles: [AD] },
 ];
 
 /**

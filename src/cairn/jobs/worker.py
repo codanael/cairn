@@ -283,11 +283,17 @@ def main() -> int:
     try:
         settings = Settings.from_env()
     except ConfigError as exc:
+        # One line on stderr, then the logger as it was: a process that goes on (a test) keeps its log pipeline.
         handler = logging.StreamHandler(sys.stderr)
         handler.setFormatter(JsonFormatter())
+        propagate = log.propagate
         log.addHandler(handler)
         log.propagate = False
-        log.error("%s", exc)
+        try:
+            log.error("%s", exc)
+        finally:
+            log.removeHandler(handler)
+            log.propagate = propagate
         return 2
     load_handlers()
     telemetry = Telemetry.create(settings)

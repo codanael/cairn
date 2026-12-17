@@ -8,8 +8,10 @@ Administrators only (with sign-in off, every caller): a webhook sends data out o
 - `POST /webhooks/{code}/test`: queue a test call (one event `test.ping`); the job worker sends it.
 - `GET /webhooks/{code}/deliveries?state=&limit=&offset=` and `POST /webhooks/{code}/deliveries/retry?id=`: the
   deliveries, newest first, and queue again one that failed.
-- `GET /triggers`, `POST /triggers`; `GET`, `PATCH`, `DELETE /triggers/{code}`: when events of these types happen in
-  this organization (with its subtree; none: every organization), call this webhook.
+- `GET /triggers`, `POST /triggers`; `GET`, `PATCH`, `DELETE /triggers/{code}`: when events of these types, from these
+  origins, happen in this organization (with its subtree; none: every organization) to an item of this class (with its
+  subclasses) that fits this condition (a `where` of the filter engine), call this webhook (phase 7 step 6, migration
+  0084, ADR 0072). A trigger whose class or condition no longer fits the model is `needs_fix` and skipped.
 
 Every call is one statement, as the caller; the policies of the tables allow administrators only. Only the job worker
 sends (`cairn.notify.send`). No answer holds a secret; an answer never holds the body of a call.
@@ -20,11 +22,11 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from cairn import net
 from cairn.auth.api import identity
-from cairn.cmdb.api import Actor, Origin, Reason, Ticket, change_of, json_param, session, texts_ok
+from cairn.cmdb.api import Actor, Condition, Origin, Reason, Ticket, change_of, json_param, session, texts_ok
 from cairn.config import Settings
 from cairn.notify import store
 from cairn.notify.events import EventType
@@ -36,6 +38,7 @@ router = APIRouter(tags=["notify"])
 
 _PLAIN = r"^[^\u0000-\u001f\u007f-\u009f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]*$"
 _CODE = r"^[a-z][a-z0-9-]{0,39}$"
+_CLASS = r"^[a-z][a-z0-9_]{0,62}$"
 _SECRET = r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}$"  # noqa: S105 (the form of a name)
 _SIGNING_HINT = (
     "The name of the secret that signs the calls, as the deployer mounted it (CAIRN_SECRET_<NAME> or a file in "
@@ -72,7 +75,10 @@ _RETRY: Responses = {
 }
 _ONE_TRIGGER: Responses = {**_ADMIN, 404: {"description": "No such trigger"}}
 _BAD_TRIGGER: Responses = {
-    422: {"description": "A code, a name or event types that are not valid, or an unknown organization or webhook"},
+    422: {
+        "description": "A code, a name, event types or origins that are not valid, an unknown organization, class or "
+        "webhook, or a condition that does not fit the model (the message names its place)"
+    },
 }
 _ADD_TRIGGER: Responses = {**_ADMIN, **_BAD_TRIGGER, 409: {"description": "A trigger with this code exists already"}}
 _UPDATE_TRIGGER: Responses = {
@@ -82,6 +88,17 @@ _UPDATE_TRIGGER: Responses = {
 }
 
 DeliveryState = Literal["queued", "sent", "failed"]
+TriggerOrigin = Literal["ui", "api", "csv", "sync", "job"]
+DEFAULT_ORIGINS: list[TriggerOrigin] = ["api", "csv", "job", "ui"]
+_ORIGINS_TEXT = (
+    "The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but "
+    "sync, so that a first sync does not send every item"
+)
+_CLASS_TEXT = "Only items of this class and of its subclasses (the code of a class); null: every class"
+_CONDITION_TEXT = (
+    "Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: "
+    "every item. Not tested for ci.deleted: a deleted item has no values"
+)
 
 
 def _admin_only(request: Request) -> None:
@@ -102,6 +119,12 @@ def _texts(value: str | None) -> str | None:
     if value is not None and not texts_ok(value):
         raise ValueError("a text holds a NUL character or a broken Unicode character")
     return value
+
+
+def _texts_of(values: object) -> None:
+    """A condition is checked after the model: 422 for a NUL or a broken character, without repeating the input."""
+    if not texts_ok(values):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "a text holds a NUL or a broken Unicode character")
 
 
 def _secret(value: str | None) -> str | None:
@@ -139,6 +162,14 @@ class NotifyTrigger(BaseModel):
     organization: TriggerOrganization | None = Field(
         description="The events of this organization and of the organizations under it; null: every organization"
     )
+    origins: list[TriggerOrigin] = Field(description=_ORIGINS_TEXT)
+    class_code: str | None = Field(description=_CLASS_TEXT)
+    class_label: str | None = Field(description="The label of the class; null when there is none or it is gone")
+    condition: dict[str, JsonValue] | None = Field(description=_CONDITION_TEXT)
+    state: Literal["ok", "needs_fix"] = Field(
+        description="needs_fix: its class or condition no longer fits the model (see `problem`); it is skipped"
+    )
+    problem: str | None = Field(description="Why it needs a fix, in words")
     action: Literal["webhook"] = Field(description="What it does: call a webhook")
     webhook: str | None = Field(description="The code of the webhook it calls")
     enabled: bool
@@ -283,21 +314,41 @@ class TriggerIn(BaseModel):
     name: str = Field(min_length=1, max_length=200, pattern=_PLAIN)
     description: str | None = Field(default=None, max_length=2000)
     event_types: list[EventType] = Field(min_length=1, max_length=20)
+    origins: list[TriggerOrigin] = Field(default=DEFAULT_ORIGINS, min_length=1, max_length=5, description=_ORIGINS_TEXT)
     organization_id: uuid.UUID | None = Field(default=None, description="Null: every organization")
+    class_code: str | None = Field(default=None, pattern=_CLASS, description=_CLASS_TEXT)
+    condition: Condition | None = Field(default=None, description=_CONDITION_TEXT)
     webhook: str = Field(pattern=_CODE, description="The code of the webhook to call")
     enabled: bool = True
 
     _check_texts = field_validator("name", "description")(_texts)
 
 
+_PATCH_FIELDS = (
+    "name",
+    "description",
+    "event_types",
+    "origins",
+    "organization_id",
+    "class_code",
+    "condition",
+    "webhook",
+    "enabled",
+)
+
+
 class TriggerPatch(BaseModel):
-    """The fields to change; the others stay. `organization_id: null` means every organization."""
+    """The fields to change; the others stay. `organization_id: null` means every organization, `class_code: null`
+    every class and `condition: null` every item."""
 
     model_config = ConfigDict(extra="forbid")
     name: str | None = Field(default=None, min_length=1, max_length=200, pattern=_PLAIN)
     description: str | None = Field(default=None, max_length=2000)
     event_types: list[EventType] | None = Field(default=None, min_length=1, max_length=20)
+    origins: list[TriggerOrigin] | None = Field(default=None, min_length=1, max_length=5, description=_ORIGINS_TEXT)
     organization_id: uuid.UUID | None = None
+    class_code: str | None = Field(default=None, pattern=_CLASS, description=_CLASS_TEXT)
+    condition: Condition | None = Field(default=None, description=_CONDITION_TEXT)
     webhook: str | None = Field(default=None, pattern=_CODE)
     enabled: bool | None = None
     row_version: int | None = Field(default=None, ge=1)
@@ -306,8 +357,8 @@ class TriggerPatch(BaseModel):
 
     @model_validator(mode="after")
     def not_null(self) -> TriggerPatch:
-        fields = ("name", "description", "event_types", "organization_id", "webhook", "enabled")
-        nullable = ("description", "organization_id")
+        fields = _PATCH_FIELDS
+        nullable = ("description", "organization_id", "class_code", "condition")
         for name in fields:
             if name not in nullable and name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
@@ -317,9 +368,10 @@ class TriggerPatch(BaseModel):
 
     def changes(self) -> dict[str, object]:
         found: dict[str, object] = {}
-        for name in ("name", "description", "event_types", "organization_id", "webhook", "enabled"):
+        dumped = self.model_dump(mode="json", by_alias=True, exclude_unset=True, include={"condition"})
+        for name in _PATCH_FIELDS:
             if name in self.model_fields_set:
-                value = getattr(self, name)
+                value = dumped.get("condition") if name == "condition" else getattr(self, name)
                 if isinstance(value, str):
                     value = value.strip() or (None if name == "description" else value)
                 elif isinstance(value, uuid.UUID):
@@ -502,18 +554,25 @@ async def add_trigger(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> NotifyTrigger:
-    """Add a trigger: events of these types in this organization (and those under it) call this webhook. An event
-    of another organization never reaches it. Administrators only."""
+    """Add a trigger: events of these types, from these origins, in this organization (and those under it), of
+    items of this class that fit the condition, call this webhook. An event of another organization never reaches it.
+    Administrators only."""
     _admin_only(request)
     values = {
         "code": body.code,
         "name": body.name.strip(),
         "description": (body.description or "").strip() or None,
         "event_types": body.event_types,
+        "origins": body.origins,
         "organization_id": str(body.organization_id) if body.organization_id else None,
+        "class_code": body.class_code,
+        "condition": body.model_dump(mode="json", by_alias=True, exclude_unset=True, include={"condition"}).get(
+            "condition"
+        ),
         "webhook": body.webhook,
         "enabled": body.enabled,
     }
+    _texts_of(values)
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("add trigger", store.ADD_TRIGGER, {"body": json_param(values)})
     return NotifyTrigger.model_validate(row)
@@ -538,9 +597,12 @@ async def update_trigger(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> NotifyTrigger:
-    """Change a trigger: its name, event types, organization, webhook, or turn it on or off. Administrators only."""
+    """Change a trigger: its name, event types, origins, organization, class, condition, webhook, or turn it on or
+    off. A changed class or condition is checked again. Administrators only."""
     _admin_only(request)
-    params = {"code": code, "changes": json_param(body.changes()), "row_version": body.row_version}
+    changes = body.changes()
+    _texts_of(changes)
+    params = {"code": code, "changes": json_param(changes), "row_version": body.row_version}
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         row = await s.fetch("update trigger", store.UPDATE_TRIGGER, params)
     found = _found(row, "trigger")

@@ -8,8 +8,9 @@ import type { AddTriggerData, AddTriggerErrors, AddTriggerResponses } from '../t
 /**
  * Add Trigger
  *
- * Add a trigger: events of these types in this organization (and those under it) call this webhook. An event
- * of another organization never reaches it. Administrators only.
+ * Add a trigger: events of these types, from these origins, in this organization (and those under it), of
+ * items of this class that fit the condition, call this webhook. An event of another organization never reaches it.
+ * Administrators only.
  */
 export const addTrigger = <ThrowOnError extends boolean = false>(options: Options<AddTriggerData, ThrowOnError>): RequestResult<AddTriggerResponses, AddTriggerErrors, ThrowOnError> => (options.client ?? client).post<AddTriggerResponses, AddTriggerErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

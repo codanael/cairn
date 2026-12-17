@@ -29,6 +29,7 @@ import psycopg
 from cairn.config import Settings
 from cairn.notify import store
 from test_auth import Answer, Api, FakeIssuer, TestKey, as_dict, oidc, run
+from test_notify_triggers import listen_to_everything
 from test_tenancy_rls import Estate, _new_database, assert_no_leak, build, token
 
 ADMIN = {"X-Actor": "olga", "X-Change-Reason": "notify tenancy test"}
@@ -43,7 +44,9 @@ def key() -> TestKey:
 
 @pytest.fixture
 def database(postgres: Postgres) -> Iterator[str]:
-    yield _new_database(postgres, "notify_rls")
+    url = _new_database(postgres, "notify_rls")
+    listen_to_everything(url)  # since migration 0084, an event is built only when an enabled trigger listens to it
+    yield url
 
 
 def ok(reply: Answer, code: int = 200) -> dict[str, object]:

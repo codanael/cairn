@@ -7463,9 +7463,29 @@ export type NotifyTrigger = {
      */
     action: 'webhook';
     /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code: string | null;
+    /**
+     * Class Label
+     *
+     * The label of the class; null when there is none or it is gone
+     */
+    class_label: string | null;
+    /**
      * Code
      */
     code: string;
+    /**
+     * Condition
+     *
+     * Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: every item. Not tested for ci.deleted: a deleted item has no values
+     */
+    condition: {
+        [key: string]: JsonValue;
+    } | null;
     /**
      * Created At
      */
@@ -7497,9 +7517,27 @@ export type NotifyTrigger = {
      */
     organization: TriggerOrganization | null;
     /**
+     * Origins
+     *
+     * The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item
+     */
+    origins: Array<'ui' | 'api' | 'csv' | 'sync' | 'job'>;
+    /**
+     * Problem
+     *
+     * Why it needs a fix, in words
+     */
+    problem: string | null;
+    /**
      * Row Version
      */
     row_version: number;
+    /**
+     * State
+     *
+     * needs_fix: its class or condition no longer fits the model (see `problem`); it is skipped
+     */
+    state: 'ok' | 'needs_fix';
     /**
      * Updated At
      */
@@ -13034,11 +13072,21 @@ export type TrendDay = {
  */
 export type TriggerIn = {
     /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
      * Code
      *
      * 1 to 40 small letters, digits or -, starting with a letter
      */
     code: string;
+    /**
+     * Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: every item. Not tested for ci.deleted: a deleted item has no values
+     */
+    condition?: Condition | null;
     /**
      * Description
      */
@@ -13061,6 +13109,12 @@ export type TriggerIn = {
      * Null: every organization
      */
     organization_id?: string | null;
+    /**
+     * Origins
+     *
+     * The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item
+     */
+    origins?: Array<'ui' | 'api' | 'csv' | 'sync' | 'job'>;
     /**
      * Webhook
      *
@@ -13088,9 +13142,20 @@ export type TriggerOrganization = {
 /**
  * TriggerPatch
  *
- * The fields to change; the others stay. `organization_id: null` means every organization.
+ * The fields to change; the others stay. `organization_id: null` means every organization, `class_code: null`
+ * every class and `condition: null` every item.
  */
 export type TriggerPatch = {
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
+     * Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: every item. Not tested for ci.deleted: a deleted item has no values
+     */
+    condition?: Condition | null;
     /**
      * Description
      */
@@ -13111,6 +13176,12 @@ export type TriggerPatch = {
      * Organization Id
      */
     organization_id?: string | null;
+    /**
+     * Origins
+     *
+     * The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item
+     */
+    origins?: Array<'ui' | 'api' | 'csv' | 'sync' | 'job'> | null;
     /**
      * Row Version
      */
@@ -28742,7 +28813,7 @@ export type AddTriggerErrors = {
      */
     409: unknown;
     /**
-     * A code, a name or event types that are not valid, or an unknown organization or webhook
+     * A code, a name, event types or origins that are not valid, an unknown organization, class or webhook, or a condition that does not fit the model (the message names its place)
      */
     422: unknown;
     /**
@@ -28940,7 +29011,7 @@ export type UpdateTriggerErrors = {
      */
     409: unknown;
     /**
-     * A code, a name or event types that are not valid, or an unknown organization or webhook
+     * A code, a name, event types or origins that are not valid, an unknown organization, class or webhook, or a condition that does not fit the model (the message names its place)
      */
     422: unknown;
     /**

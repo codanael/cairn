@@ -12215,9 +12215,48 @@
             "title": "Action",
             "type": "string"
           },
+          "class_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only items of this class and of its subclasses (the code of a class); null: every class",
+            "title": "Class Code"
+          },
+          "class_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the class; null when there is none or it is gone",
+            "title": "Class Label"
+          },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: every item. Not tested for ci.deleted: a deleted item has no values",
+            "title": "Condition"
           },
           "created_at": {
             "format": "date-time",
@@ -12281,9 +12320,45 @@
             ],
             "description": "The events of this organization and of the organizations under it; null: every organization"
           },
+          "origins": {
+            "description": "The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item",
+            "items": {
+              "enum": [
+                "ui",
+                "api",
+                "csv",
+                "sync",
+                "job"
+              ],
+              "type": "string"
+            },
+            "title": "Origins",
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it needs a fix, in words",
+            "title": "Problem"
+          },
           "row_version": {
             "title": "Row Version",
             "type": "integer"
+          },
+          "state": {
+            "description": "needs_fix: its class or condition no longer fits the model (see `problem`); it is skipped",
+            "enum": [
+              "ok",
+              "needs_fix"
+            ],
+            "title": "State",
+            "type": "string"
           },
           "updated_at": {
             "format": "date-time",
@@ -12313,6 +12388,12 @@
           "description",
           "event_types",
           "organization",
+          "origins",
+          "class_code",
+          "class_label",
+          "condition",
+          "state",
+          "problem",
           "action",
           "webhook",
           "enabled",
@@ -22025,11 +22106,35 @@
         "additionalProperties": false,
         "description": "A trigger to add: when events of these types happen in this organization (and those under it), call this\nwebhook.",
         "properties": {
+          "class_code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only items of this class and of its subclasses (the code of a class); null: every class",
+            "title": "Class Code"
+          },
           "code": {
             "description": "1 to 40 small letters, digits or -, starting with a letter",
             "pattern": "^[a-z][a-z0-9-]{0,39}$",
             "title": "Code",
             "type": "string"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: every item. Not tested for ci.deleted: a deleted item has no values"
           },
           "description": {
             "anyOf": [
@@ -22092,6 +22197,29 @@
             "description": "Null: every organization",
             "title": "Organization Id"
           },
+          "origins": {
+            "default": [
+              "api",
+              "csv",
+              "job",
+              "ui"
+            ],
+            "description": "The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item",
+            "items": {
+              "enum": [
+                "ui",
+                "api",
+                "csv",
+                "sync",
+                "job"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Origins",
+            "type": "array"
+          },
           "webhook": {
             "description": "The code of the webhook to call",
             "pattern": "^[a-z][a-z0-9-]{0,39}$",
@@ -22137,8 +22265,32 @@
       },
       "TriggerPatch": {
         "additionalProperties": false,
-        "description": "The fields to change; the others stay. `organization_id: null` means every organization.",
+        "description": "The fields to change; the others stay. `organization_id: null` means every organization, `class_code: null`\nevery class and `condition: null` every item.",
         "properties": {
+          "class_code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only items of this class and of its subclasses (the code of a class); null: every class",
+            "title": "Class Code"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: every item. Not tested for ci.deleted: a deleted item has no values"
+          },
           "description": {
             "anyOf": [
               {
@@ -22218,6 +22370,30 @@
               }
             ],
             "title": "Organization Id"
+          },
+          "origins": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "ui",
+                    "api",
+                    "csv",
+                    "sync",
+                    "job"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item",
+            "title": "Origins"
           },
           "row_version": {
             "anyOf": [
@@ -49507,7 +49683,7 @@
         ]
       },
       "post": {
-        "description": "Add a trigger: events of these types in this organization (and those under it) call this webhook. An event\nof another organization never reaches it. Administrators only.",
+        "description": "Add a trigger: events of these types, from these origins, in this organization (and those under it), of\nitems of this class that fit the condition, call this webhook. An event of another organization never reaches it.\nAdministrators only.",
         "operationId": "add_trigger",
         "parameters": [
           {
@@ -49618,7 +49794,7 @@
             "description": "A trigger with this code exists already"
           },
           "422": {
-            "description": "A code, a name or event types that are not valid, or an unknown organization or webhook"
+            "description": "A code, a name, event types or origins that are not valid, an unknown organization, class or webhook, or a condition that does not fit the model (the message names its place)"
           },
           "503": {
             "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
@@ -49833,7 +50009,7 @@
         ]
       },
       "patch": {
-        "description": "Change a trigger: its name, event types, organization, webhook, or turn it on or off. Administrators only.",
+        "description": "Change a trigger: its name, event types, origins, organization, class, condition, webhook, or turn it on or\noff. A changed class or condition is checked again. Administrators only.",
         "operationId": "update_trigger",
         "parameters": [
           {
@@ -49960,7 +50136,7 @@
             "description": "The trigger changed since `row_version`: read it again"
           },
           "422": {
-            "description": "A code, a name or event types that are not valid, or an unknown organization or webhook"
+            "description": "A code, a name, event types or origins that are not valid, an unknown organization, class or webhook, or a condition that does not fit the model (the message names its place)"
           },
           "503": {
             "description": "The signing keys of the sign-in service cannot be read (sign-in on)"

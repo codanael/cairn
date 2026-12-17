@@ -5,6 +5,7 @@ import {
   ListEventsData,
   NotifyEventPage,
   NotifyTrigger,
+  NotifyTriggerList,
   TriggerIn,
   TriggerPatch,
   Webhook,
@@ -15,8 +16,10 @@ import {
 } from './api';
 import { addTrigger } from './api/sdk/addTrigger.gen';
 import { addWebhook } from './api/sdk/addWebhook.gen';
+import { deleteTrigger } from './api/sdk/deleteTrigger.gen';
 import { deleteWebhook } from './api/sdk/deleteWebhook.gen';
 import { listEvents } from './api/sdk/listEvents.gen';
+import { listTriggers } from './api/sdk/listTriggers.gen';
 import { listWebhooks } from './api/sdk/listWebhooks.gen';
 import { retryDelivery } from './api/sdk/retryDelivery.gen';
 import { testWebhook } from './api/sdk/testWebhook.gen';
@@ -33,7 +36,7 @@ export type DeliveryQuery = NonNullable<WebhookDeliveriesData['query']>;
 
 /**
  * The calls of the module notify (roadmap 7.2, ADR 0070, ADR 0071): the events, the webhooks and their triggers and
- * deliveries. Only the pages "Events" and "Webhooks" use them, and they load on first use, so this file is not in the
+ * deliveries. Only the pages "Events", "Webhooks" and "Triggers" use them, and they load on first use, so this file is not in the
  * first download.
  */
 @Injectable({ providedIn: 'root' })
@@ -72,6 +75,15 @@ export class NotifyApi {
   /** Queue again a delivery that failed. */
   retry(code: string, id: number, change: Change): Promise<Delivery> {
     return unwrap(() => retryDelivery({ path: { code }, query: { id }, headers: changeHeaders(change) }));
+  }
+
+  /** The triggers, by name (administrators). */
+  triggers(): Promise<NotifyTriggerList> {
+    return unwrap(() => listTriggers());
+  }
+
+  removeTrigger(code: string, change: Change): Promise<void> {
+    return unwrap(() => deleteTrigger({ path: { code }, headers: changeHeaders(change) })).then(() => undefined);
   }
 
   addTrigger(body: TriggerIn, change: Change): Promise<NotifyTrigger> {
