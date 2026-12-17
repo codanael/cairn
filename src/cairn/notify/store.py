@@ -69,3 +69,62 @@ RECORD_DELIVERY = (
     "select notify.record_delivery(%(id)s::bigint, %(now)s::timestamptz, %(status)s::int, %(error)s::text)"
 )
 RELEASE_DELIVERIES = "select notify.release_deliveries(%(ids)s::bigint[], %(now)s::timestamptz)"
+
+# --- Notifications in Cairn (migration 0085, ADR 0073) ---------------------------------------------------------------
+# As the caller. Each statement keeps the caller's own lines (`rights.caller_parties()`: their person, set for every
+# signed-in caller by rights.set_caller), also for a caller who keeps the owner role (read isolation off, an
+# administrator); for cairn_scoped the policy of notify.notification also keeps the organizations they read now. With
+# sign-in off there is no person: no line.
+
+# The job notify.cleanup, after CLEANUP_DELIVERIES: the lines read long ago. `{deleted}`.
+CLEANUP_NOTIFICATIONS = "select notify.cleanup_notifications()"
+
+# `{limit, offset, more, unread, items}`: a page of the caller's lines, newest first (one row more than the page says
+# whether an older page exists), and the count of their unread lines.
+NOTIFICATIONS = """
+with mine as (
+    select n.id, n.kind, n.org_id, n.ci_id, n.change_set_id, n.item_count, n.params, n.created_at, n.read_at
+    from notify.notification n
+    where n.person_id = any (rights.caller_parties())),
+page as (
+    select m.* from mine m
+    where not %(unread)s::boolean or m.read_at is null
+    order by m.id desc
+    limit %(limit)s::int + 1 offset %(offset)s::int),
+shown as (
+    select p.* from page p order by p.id desc limit %(limit)s::int)
+select jsonb_build_object(
+    'limit', %(limit)s::int, 'offset', %(offset)s::int,
+    'more', (select count(*) from page) > %(limit)s::int,
+    'unread', (select count(*) from mine m where m.read_at is null),
+    'items', coalesce((
+        select jsonb_agg(jsonb_build_object(
+            'id', s.id, 'kind', s.kind, 'created_at', s.created_at, 'read_at', s.read_at,
+            'organization', jsonb_build_object('id', s.org_id, 'name', o.name),
+            'ci_id', s.ci_id, 'item_count', s.item_count, 'change_set_id', s.change_set_id,
+            'params', s.params) order by s.id desc)
+        from shown s
+        left join party.organization_info o on o.id = s.org_id), '[]'::jsonb))
+"""
+
+# `{person, unread}`: is the caller a person of Cairn, and how many of their lines are unread.
+UNREAD_COUNT = """
+select jsonb_build_object(
+    'person', cardinality(rights.caller_parties()) > 0,
+    'unread', (select count(*) from notify.notification n
+               where n.person_id = any (rights.caller_parties()) and n.read_at is null))
+"""
+
+# `{marked, unread}`: mark the caller's lines `ids` read (or all of them with `all`), and the count left unread. The
+# count is read in the snapshot of the statement, before the update: the lines just marked are taken off.
+MARK_READ = """
+with done as (
+    update notify.notification n set read_at = now()
+    where n.person_id = any (rights.caller_parties()) and n.read_at is null
+      and (%(all)s::boolean or n.id = any (%(ids)s::bigint[]))
+    returning 1)
+select jsonb_build_object(
+    'marked', (select count(*) from done),
+    'unread', (select count(*) from notify.notification n
+               where n.person_id = any (rights.caller_parties()) and n.read_at is null) - (select count(*) from done))
+"""

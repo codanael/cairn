@@ -164,6 +164,7 @@ Lucide icons (lucide-static 0.460.0, ISC license), copied as inline SVG, single 
 | `external-link` | Link to another site |
 | `panel-left` | Hide or show navigation |
 | `building-2` | Organization scope |
+| `bell` | Notifications in the top bar (with the count) |
 | `circle-user` | User menu |
 | `menu` | Open navigation below 1024 px |
 

@@ -4425,26 +4425,6 @@ export type FeedDate = {
 };
 
 /**
- * FeedFreshness
- */
-export type FeedFreshness = {
-    /**
-     * Code
-     */
-    code: string;
-    /**
-     * Label
-     */
-    label: string;
-    /**
-     * Last Success At
-     *
-     * The end of its last successful import; null: never imported
-     */
-    last_success_at: string | null;
-};
-
-/**
  * FeedImport
  *
  * One import of a feed from the mirror.
@@ -6731,6 +6711,40 @@ export type MappingRow = {
 };
 
 /**
+ * MarkRead
+ *
+ * Which of your lines to mark read: some (`ids`) or all (`all: true`).
+ */
+export type MarkRead = {
+    /**
+     * All
+     */
+    all?: boolean;
+    /**
+     * Ids
+     */
+    ids?: Array<number> | null;
+};
+
+/**
+ * Marked
+ */
+export type Marked = {
+    /**
+     * Marked
+     *
+     * Lines marked read now (a line read already is not counted)
+     */
+    marked: number;
+    /**
+     * Unread
+     *
+     * Your lines still unread
+     */
+    unread: number;
+};
+
+/**
  * Me
  *
  * The caller, as the token says.
@@ -7384,6 +7398,112 @@ export type NotePage = {
 };
 
 /**
+ * Notification
+ */
+export type Notification = {
+    /**
+     * Change Set Id
+     *
+     * The change it is about
+     */
+    change_set_id: number | null;
+    /**
+     * Ci Id
+     *
+     * The item, when the line is about one item
+     */
+    ci_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     *
+     * Gives the order
+     */
+    id: number;
+    /**
+     * Item Count
+     *
+     * How many items of the change it is about (a bulk change: many)
+     */
+    item_count: number;
+    /**
+     * Kind
+     *
+     * trigger: a trigger with the action notify (others come later)
+     */
+    kind: 'trigger' | 'mention' | 'date_alert' | 'system';
+    /**
+     * The organization of the change
+     */
+    organization: NotificationOrganization;
+    /**
+     * Params
+     *
+     * Names and codes to build the sentence: trigger, trigger_name, types (event types), actor, item (name, class) when it is one item, lifecycle (from, to) for a lifecycle change
+     */
+    params: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Read At
+     *
+     * Null while it is unread
+     */
+    read_at: string | null;
+};
+
+/**
+ * NotificationOrganization
+ */
+export type NotificationOrganization = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when the organization no longer exists
+     */
+    name: string | null;
+};
+
+/**
+ * NotificationPage
+ */
+export type NotificationPage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<Notification>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     *
+     * An older page exists
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Unread
+     *
+     * How many of your lines are unread, in all
+     */
+    unread: number;
+};
+
+/**
  * NotifyEvent
  */
 export type NotifyEvent = {
@@ -7479,9 +7599,9 @@ export type NotifyTrigger = {
     /**
      * Action
      *
-     * What it does: call a webhook
+     * What it does: call a webhook, or notify people in Cairn (the bell)
      */
-    action: 'webhook';
+    action: 'webhook' | 'notify';
     /**
      * Class Code
      *
@@ -7529,6 +7649,12 @@ export type NotifyTrigger = {
      */
     event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'>;
     /**
+     * Lifecycle To
+     *
+     * For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every change. Needs the event type ci.lifecycle_changed
+     */
+    lifecycle_to?: Array<string> | null;
+    /**
      * Name
      */
     name: string;
@@ -7548,6 +7674,10 @@ export type NotifyTrigger = {
      * Why it needs a fix, in words
      */
     problem: string | null;
+    /**
+     * Who it tells, for the action notify; null otherwise
+     */
+    recipients?: Recipients | null;
     /**
      * Row Version
      */
@@ -7569,7 +7699,7 @@ export type NotifyTrigger = {
     /**
      * Webhook
      *
-     * The code of the webhook it calls
+     * The code of the webhook it calls; null for the action notify
      */
     webhook: string | null;
 };
@@ -9559,6 +9689,85 @@ export type ReadScopeIn = {
      * Checked
      */
     checked: boolean;
+};
+
+/**
+ * RecipientParty
+ */
+export type RecipientParty = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * RecipientRole
+ */
+export type RecipientRole = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * Recipients
+ */
+export type Recipients = {
+    /**
+     * Contact Roles
+     *
+     * The contacts of the item with these roles are told
+     */
+    contact_roles: Array<RecipientRole>;
+    /**
+     * People
+     *
+     * By name; a person who is gone is left out
+     */
+    people: Array<RecipientParty>;
+    /**
+     * Teams
+     *
+     * By name: their members are told
+     */
+    teams: Array<RecipientParty>;
+};
+
+/**
+ * RecipientsIn
+ *
+ * Who a trigger with the action `notify` tells: people, the members of teams, and the contacts of the item with
+ * these roles. Only people who may read the organization of the event get a line.
+ */
+export type RecipientsIn = {
+    /**
+     * Contact Roles
+     *
+     * Codes of contact roles: those contacts of the item
+     */
+    contact_roles?: Array<string>;
+    /**
+     * People
+     *
+     * Ids of people
+     */
+    people?: Array<string>;
+    /**
+     * Teams
+     *
+     * Ids of teams: their members
+     */
+    teams?: Array<string>;
 };
 
 /**
@@ -13092,6 +13301,12 @@ export type TrendDay = {
  */
 export type TriggerIn = {
     /**
+     * Action
+     *
+     * What it does: call a webhook, or notify people in Cairn (the bell)
+     */
+    action?: 'webhook' | 'notify';
+    /**
      * Class Code
      *
      * Only items of this class and of its subclasses (the code of a class); null: every class
@@ -13120,6 +13335,12 @@ export type TriggerIn = {
      */
     event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'>;
     /**
+     * Lifecycle To
+     *
+     * For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every change. Needs the event type ci.lifecycle_changed
+     */
+    lifecycle_to?: Array<string> | null;
+    /**
      * Name
      */
     name: string;
@@ -13136,11 +13357,15 @@ export type TriggerIn = {
      */
     origins?: Array<'ui' | 'api' | 'csv' | 'sync' | 'job'>;
     /**
+     * Who it tells (notify)
+     */
+    recipients?: RecipientsIn | null;
+    /**
      * Webhook
      *
-     * The code of the webhook to call
+     * The code of the webhook to call (webhook)
      */
-    webhook: string;
+    webhook?: string | null;
 };
 
 /**
@@ -13167,6 +13392,12 @@ export type TriggerOrganization = {
  */
 export type TriggerPatch = {
     /**
+     * Action
+     *
+     * A new action: notify drops the webhook, webhook drops the recipients
+     */
+    action?: 'webhook' | 'notify' | null;
+    /**
      * Class Code
      *
      * Only items of this class and of its subclasses (the code of a class); null: every class
@@ -13189,6 +13420,12 @@ export type TriggerPatch = {
      */
     event_types?: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'> | null;
     /**
+     * Lifecycle To
+     *
+     * For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every change. Needs the event type ci.lifecycle_changed
+     */
+    lifecycle_to?: Array<string> | null;
+    /**
      * Name
      */
     name?: string | null;
@@ -13202,6 +13439,7 @@ export type TriggerPatch = {
      * The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item
      */
     origins?: Array<'ui' | 'api' | 'csv' | 'sync' | 'job'> | null;
+    recipients?: RecipientsIn | null;
     /**
      * Row Version
      */
@@ -13323,21 +13561,19 @@ export type UniquenessRuleIn = {
 };
 
 /**
- * UnknownVulnerability
- *
- * The 404 of the CVE page: the usual `detail`, and how fresh the data is, so a missing CVE can be read.
+ * UnreadCount
  */
-export type UnknownVulnerability = {
+export type UnreadCount = {
     /**
-     * Detail
-     */
-    detail: string;
-    /**
-     * Feeds
+     * Person
      *
-     * The feeds that are on
+     * You are a person of Cairn (your sign-in is known): only then is there a bell
      */
-    feeds: Array<FeedFreshness>;
+    person: boolean;
+    /**
+     * Unread
+     */
+    unread: number;
 };
 
 /**
@@ -22032,6 +22268,126 @@ export type RemoveNoteResponses = {
 
 export type RemoveNoteResponse = RemoveNoteResponses[keyof RemoveNoteResponses];
 
+export type ListNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Unread
+         *
+         * Only the unread lines
+         */
+        unread?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/notifications';
+};
+
+export type ListNotificationsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListNotificationsError = ListNotificationsErrors[keyof ListNotificationsErrors];
+
+export type ListNotificationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationPage;
+};
+
+export type ListNotificationsResponse = ListNotificationsResponses[keyof ListNotificationsResponses];
+
+export type MarkNotificationsReadData = {
+    body: MarkRead;
+    path?: never;
+    query?: never;
+    url: '/notifications/read';
+};
+
+export type MarkNotificationsReadErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type MarkNotificationsReadError = MarkNotificationsReadErrors[keyof MarkNotificationsReadErrors];
+
+export type MarkNotificationsReadResponses = {
+    /**
+     * Successful Response
+     */
+    200: Marked;
+};
+
+export type MarkNotificationsReadResponse = MarkNotificationsReadResponses[keyof MarkNotificationsReadResponses];
+
+export type UnreadNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/notifications/unread-count';
+};
+
+export type UnreadNotificationsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UnreadNotificationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: UnreadCount;
+};
+
+export type UnreadNotificationsResponse = UnreadNotificationsResponses[keyof UnreadNotificationsResponses];
+
 export type CreateOrganizationData = {
     body: OrganizationIn;
     headers?: {
@@ -29687,7 +30043,7 @@ export type VulnerabilityDetailErrors = {
     /**
      * No such vulnerability
      */
-    404: UnknownVulnerability;
+    404: unknown;
     /**
      * Validation Error
      */
