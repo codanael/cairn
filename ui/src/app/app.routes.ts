@@ -146,6 +146,8 @@ export const routes: Routes = [
   { path: 'ticket-tools', loadComponent: () => import('./ticket-tools').then((m) => m.TicketTools), title: 'Ticket tools · Cairn' },
   // The events (roadmap 7.2, ADR 0070): what happened, as webhooks and notifications will see it.
   { path: 'events', loadComponent: () => import('./events-page').then((m) => m.EventsPage), title: 'Events · Cairn' },
+  // The webhooks (roadmap 7.2, ADR 0071): addresses outside Cairn that get the events; administrators only.
+  { path: 'webhooks', loadComponent: () => import('./webhooks-page').then((m) => m.WebhooksPage), title: 'Webhooks · Cairn' },
   { path: 'api-log', loadComponent: () => import('./api-log').then((m) => m.ApiLog), canActivate: [apiLogReaders], title: 'API log · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];

@@ -37,6 +37,23 @@ capabilities:
 - name: OTEL_EXPORTER_OTLP_ENDPOINT
   value: {{ . | quote }}
 {{- end }}
+{{- /* The API checks a webhook address on save, the worker at every call: both read the same allow list. */ -}}
+{{- with .Values.webhooks.allowedHosts }}
+- name: CAIRN_WEBHOOK_ALLOWED_HOSTS
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.webhooks.deniedNets }}
+- name: CAIRN_WEBHOOK_DENIED_NETS
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.webhooks.allowedPorts }}
+- name: CAIRN_WEBHOOK_ALLOWED_PORTS
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.webhooks.publicUrl }}
+- name: CAIRN_PUBLIC_URL
+  value: {{ . | quote }}
+{{- end }}
 {{- end }}
 {{- /* The API and its Jobs. The worker serves no HTTP, so it gets no sign-in settings. */ -}}
 {{- define "cairn.env" -}}

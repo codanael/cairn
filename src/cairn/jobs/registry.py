@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from opentelemetry.metrics import Meter
 from opentelemetry.trace import Tracer
 
+from cairn.config import Settings
 from cairn.jobs import store
 
 _KIND = re.compile(r"^[a-z][a-z0-9_.]*$")  # same rule as the `kind` column
@@ -27,6 +28,7 @@ class JobContext:
     attempt: int
     log: logging.Logger
     _db: store.Db
+    settings: Settings | None = None  # the settings of the worker process; None when a test builds the worker
 
     async def fetch(self, name: str, sql: str, params: Mapping[str, object] | None = None) -> object | None:
         """Run one statement in its own transaction (span, metric and log, like every SQL call)."""

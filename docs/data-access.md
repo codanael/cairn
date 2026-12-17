@@ -551,6 +551,17 @@ under `jit_above_cost` as the owner and as a scoped caller with 20,000
 events of another unit (`tests/test_notify_tenancy.py`). Set
 `CAIRN_NOTIFY_WRITES` to a file name to keep the times.
 
+The webhooks (migration 0083, ADR 0071) add one statement to a pass of the
+collector: `notify.match` joins the events just inserted with the enabled
+triggers (by type, and by the subtree of the organization of each trigger,
+`party.organization_subtree`) and inserts their deliveries, in the same
+transaction. The sender takes due deliveries through the partial index
+`delivery_due` (`state = 'queued'`) with `for update skip locked`, 20 at a
+time, and records each outcome with one statement. The pages read a
+webhook's deliveries through `delivery_webhook`, newest first, one row more
+than the page. Every call of the API on webhooks and triggers is one
+statement, as the caller, under the policies `notify.may_manage`.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

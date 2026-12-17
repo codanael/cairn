@@ -39,3 +39,32 @@ COLLECT = "select notify.collect(%(limit)s::int)"
 
 # The job notify.cleanup: `{deleted}`.
 CLEANUP = "select notify.cleanup()"
+
+# The job notify.cleanup, after CLEANUP: the deliveries sent or failed long ago (migration 0083). `{deleted}`.
+CLEANUP_DELIVERIES = "select notify.cleanup_deliveries()"
+
+# --- Webhooks and their deliveries (migration 0083, ADR 0071) --------------------------------------------------------
+# As the caller: administrators only, through the policies of notify.webhook, notify.trigger and notify.delivery.
+
+WEBHOOKS = "select notify.webhooks_json()"
+WEBHOOK = "select notify.webhook_by_code_json(%(code)s)"
+ADD_WEBHOOK = "select notify.add_webhook(%(body)s::jsonb)"
+UPDATE_WEBHOOK = "select notify.update_webhook(%(code)s, %(changes)s::jsonb, %(row_version)s::int)"
+DELETE_WEBHOOK = "select notify.delete_webhook(%(code)s)"
+QUEUE_TEST = "select notify.queue_test(%(code)s)"
+DELIVERIES = "select notify.deliveries_json(%(code)s, %(state)s::text, %(limit)s::int, %(offset)s::int)"
+RETRY_DELIVERY = "select notify.retry_delivery(%(code)s, %(id)s::bigint)"
+
+TRIGGERS = "select notify.triggers_json()"
+TRIGGER = "select notify.trigger_by_code_json(%(code)s)"
+ADD_TRIGGER = "select notify.add_trigger(%(body)s::jsonb)"
+UPDATE_TRIGGER = "select notify.update_trigger(%(code)s, %(changes)s::jsonb, %(row_version)s::int)"
+DELETE_TRIGGER = "select notify.delete_trigger(%(code)s)"
+
+# The sender of the job notify.pump (as the owner of the tables). The time is given by the caller.
+TAKE_DELIVERIES = (
+    "select notify.take_deliveries(%(now)s::timestamptz, %(limit)s::int, %(lease)s::int, %(public)s::text)"
+)
+RECORD_DELIVERY = (
+    "select notify.record_delivery(%(id)s::bigint, %(now)s::timestamptz, %(status)s::int, %(error)s::text)"
+)

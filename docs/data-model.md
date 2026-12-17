@@ -584,6 +584,22 @@ flag `cmdb.change_set.events_pending` and the functions each module
 publishes under one name, `<schema>.events_of(bigint[])`. They are kept 30
 days (`notify.setting`). Nothing on the write path changes.
 
+## Webhooks and triggers
+
+Webhooks ([ADR 0071](adr/0071-webhooks-signed-allow-list-of-hosts-at-least-once.md),
+migration 0083) live in the module `notify` too. A **webhook**
+(`notify.webhook`) is an https address outside Cairn and the *name* of the
+secret that signs its calls (never the secret). A **trigger**
+(`notify.trigger`) says which event types of which organization (with its
+subtree; none: every organization) go to which webhook. A **delivery**
+(`notify.delivery`, the outbox) is one call to make, with up to 100 events
+of one trigger and one organization, its attempts, the status of the last
+answer and a short error code; deliveries are made in the transaction that
+inserts the events and sent only by the job worker. `notify.history` keeps
+the versions of webhooks and triggers. Every table is for administrators
+only. A call holds no attribute value: ids, names, the codes of the changed
+fields, who, why and the ticket of the change.
+
 ## Templates
 
 ([ADR 0063](adr/0063-templates-of-items-outside-the-data-model.md)).
