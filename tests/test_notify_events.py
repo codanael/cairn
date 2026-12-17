@@ -380,3 +380,68 @@ def test_openapi_describes_the_events_endpoint() -> None:
         "ci.created",
         "ticket.linked",
     }
+
+
+def test_a_hard_delete_of_a_deleted_item_gives_no_second_deleted_event(database: str) -> None:
+    e = estate(database)
+    start = last_event(database)
+    insert = (
+        b"insert into cmdb.ci (class_id, name, lifecycle, org_id) select k.id, %s, 'active', "
+        b"%s from cmdb.ci_class k where k.code = 'application' returning id"
+    )
+    with psycopg.connect(database) as conn:
+        conn.execute(b"select cmdb.begin_change('olga', 'two items', null, null, 'api')")
+        row = conn.execute(insert, ("ev-soft-then-hard", e.retail)).fetchone()
+        live = conn.execute(insert, ("ev-hard-only", e.retail)).fetchone()
+    assert row is not None and live is not None
+    gone, kept = str(row[0]), str(live[0])
+    steps: list[tuple[bytes, str]] = [
+        (b"update cmdb.ci set deleted_at = now() where id = %s", gone),  # soft delete: ci.deleted
+        (b"delete from cmdb.ci where id = %s", gone),  # hard delete of a deleted item: no second ci.deleted
+        (b"delete from cmdb.ci where id = %s", kept),  # hard delete of a live item: ci.deleted
+    ]
+    for statement, ci in steps:
+        with psycopg.connect(database) as conn:
+            conn.execute(b"select cmdb.begin_change('olga', 'delete', null, null, 'api')")
+            conn.execute(statement, (ci,))
+    done = collect(database)
+    assert done["changes"] == done["kept"] == 4, done
+    found = [(x["type"], x["ci_id"]) for x in events_after(database, start)]
+    assert found == [("ci.created", gone), ("ci.created", kept), ("ci.deleted", gone), ("ci.deleted", kept)], found
+
+
+SETTING_VALUES = [
+    ("event_days", "7", True),
+    ("event_days", "3650", True),
+    ("event_days", "7.5", False),  # notify.cleanup reads it as an int: the daily job would fail
+    ("event_days", "7.0", False),
+    ("event_days", "0", False),
+    ("event_days", '"7"', False),
+    ("collect_origins", '["ui", "sync"]', True),
+    ("collect_origins", "[]", True),
+    ("collect_origins", '["ui", "webhook"]', False),  # not an origin of a change set
+    ("collect_origins", '["UI"]', False),
+    ("collect_origins", "[1]", False),
+    ("collect_origins", '[["ui"]]', False),
+    ("collect_origins", '"ui"', False),
+]
+
+
+def test_the_settings_take_only_values_the_jobs_can_use(database: str) -> None:
+    """event_days is a whole number (notify.cleanup casts it to int); collect_origins holds only origins of
+    cmdb.change_set (migration 0010)."""
+    statement = b"update notify.setting set value = %s::jsonb where key = %s"
+    with psycopg.connect(database, autocommit=True) as conn:
+        for key, value, accepted in SETTING_VALUES:
+            if accepted:
+                with conn.transaction(force_rollback=True):
+                    assert conn.execute(statement, (value, key)).rowcount == 1, (key, value)
+                    assert conn.execute(b"select notify.cleanup()").fetchone() == ({"deleted": 0},)
+                    assert conn.execute(b"select notify.collect(10)").fetchone() is not None
+            else:
+                try:
+                    with conn.transaction(force_rollback=True):
+                        conn.execute(statement, (value, key))
+                except psycopg.errors.CheckViolation:
+                    continue
+                pytest.fail(f"the setting {key} took {value}")

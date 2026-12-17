@@ -69,9 +69,10 @@ revoke execute on function cmdb.take_pending_changes(int) from public;
 -- item), changed (codes of the changed fields, `attrs.<code>` for an attribute), change_set_id, data (small).
 --
 -- One version of an item gives one event per kind of change: `ci.created` (insert), `ci.deleted` (op D: a delete or
--- a hard delete), `ci.restored` (deleted_at back to null), `ci.lifecycle_changed` (data: from, to), `ci.moved` (to
--- the new organization) with `ci.moved_out` (to the old one, with the old name and nothing else), and `ci.updated`
--- for every other changed field. A relationship version gives `rel.created` (insert, or a restore) or `rel.deleted`,
+-- a hard delete, but not the hard delete of an item already deleted: it had its `ci.deleted`), `ci.restored`
+-- (deleted_at back to null), `ci.lifecycle_changed` (data: from, to), `ci.moved` (to the new organization) with
+-- `ci.moved_out` (to the old one, with the old name and nothing else), and `ci.updated` for every other changed
+-- field. A relationship version gives `rel.created` (insert, or a restore) or `rel.deleted`,
 -- in the organization of its source at that time, with the name of the source at that time. The ids of the
 -- relationship and of its target are given only when both ends were in the same organization: a relationship is
 -- visible only to who reads both ends (policy of migration 0016), and an event has one organization. Otherwise data
@@ -114,7 +115,7 @@ begin
     union all
     select 'ci.deleted', v.valid_from, v.org_id, v.ci_id, v.class_code, v.snapshot ->> 'name', '{}'::text[],
            v.change_set_id, '{}'::jsonb
-    from item_version v where v.op = 'D'
+    from item_version v where v.op = 'D' and v.diff -> 'deleted_at' ->> 0 is null
     union all
     select 'ci.restored', v.valid_from, v.org_id, v.ci_id, v.class_code, v.snapshot ->> 'name', '{}'::text[],
            v.change_set_id, '{}'::jsonb
@@ -195,8 +196,9 @@ create schema notify;
 grant usage on schema notify to cairn_scoped;
 set local search_path = notify, public;
 
--- Settings of the module, one row each. Read by the worker only: no data of an organization, and no grant to
--- cairn_scoped. Changed by the deployer in SQL for now (step 6 brings the triggers and their screens).
+-- Settings of the module, one row each. `collect_origins` holds only origins of a change set; `event_days` is a
+-- whole number of days (notify.cleanup reads it as an int). Read by the worker only: no data of an organization, and
+-- no grant to cairn_scoped. Changed by the deployer in SQL for now (step 6 brings the triggers and their screens).
 create table setting (
     key         text primary key check (key ~ '^[a-z][a-z0-9_]*$'),
     value       jsonb not null,
@@ -205,7 +207,9 @@ create table setting (
     updated_by  text not null,
     constraint setting_value check (case key
         when 'collect_origins' then jsonb_typeof(value) = 'array'
-        when 'event_days' then jsonb_typeof(value) = 'number' and (value::text)::numeric between 1 and 3650
+            and value <@ '["ui", "api", "csv", "sync", "job"]'::jsonb  -- the origins of cmdb.change_set (0010)
+        when 'event_days' then jsonb_typeof(value) = 'number' and (value::text) ~ '^[0-9]+$'
+            and (value::text)::numeric between 1 and 3650
         else true end)
 );
 comment on table setting is 'Settings of the module notify (ADR 0070): the volume guard and the retention';

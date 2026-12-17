@@ -56,7 +56,13 @@ write.
   took a full batch, for at most 50 seconds. An event comes within about a
   minute (the schedule) plus the tick of the worker.
 - **Retention**: the daily job `notify.cleanup` deletes the events older
-  than the setting `event_days` (30).
+  than the setting `event_days` (30). A check on `notify.setting` takes
+  only a whole number of days from 1 to 3650 for `event_days`, and only
+  origins of a change set for `collect_origins`.
+- **One `ci.deleted` per item.** A soft delete gives `ci.deleted`. A hard
+  delete gives it too, but not when the item was already deleted (the
+  old `deleted_at` in the diff of the version is set): that item had its
+  event at the soft delete.
 
 ## Consequences
 

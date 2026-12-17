@@ -14,8 +14,9 @@ carry the organization of the item at that version (the source of a
 relationship; the item of a note, a file, a web link or a ticket link),
 the actor, the origin and the change set. A move SHALL give `ci.moved` to
 the new organization and `ci.moved_out`, with the old name only, to the
-old one. A relationship between two organizations SHALL give no id of the
-other end. A change set SHALL be collected once: one that commits late is
+old one. The hard delete of an item already deleted SHALL give no second
+`ci.deleted`. A relationship between two organizations SHALL give no id of
+the other end. A change set SHALL be collected once: one that commits late is
 collected by a later pass, and two collectors at once SHALL make no
 double. The events SHALL be kept 30 days (job `notify.cleanup`).
 
@@ -39,7 +40,9 @@ The write path of the module cmdb SHALL NOT get slower: no trigger on
 items or relationships, no index on a history table. Until triggers exist,
 a pass SHALL keep only the change sets whose origin is in the setting
 `collect_origins` (default: every origin but `sync`); the flag of every
-change set SHALL be cleared.
+change set SHALL be cleared. The setting `collect_origins` SHALL accept
+only origins of a change set (`ui`, `api`, `csv`, `sync`, `job`), and
+`event_days` only a whole number from 1 to 3650.
 
 #### Scenario: AC3 a write of 2,000 items
 
