@@ -144,6 +144,8 @@ export const routes: Routes = [
   { path: 'access', loadComponent: () => import('./access-page').then((m) => m.AccessPage), title: 'Access by organization · Cairn' },
   // The ticket tools (roadmap 7.4, ADR 0069): administrators set them up, rarely.
   { path: 'ticket-tools', loadComponent: () => import('./ticket-tools').then((m) => m.TicketTools), title: 'Ticket tools · Cairn' },
+  // The events (roadmap 7.2, ADR 0070): what happened, as webhooks and notifications will see it.
+  { path: 'events', loadComponent: () => import('./events-page').then((m) => m.EventsPage), title: 'Events · Cairn' },
   { path: 'api-log', loadComponent: () => import('./api-log').then((m) => m.ApiLog), canActivate: [apiLogReaders], title: 'API log · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];

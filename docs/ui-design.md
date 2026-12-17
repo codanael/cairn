@@ -307,6 +307,11 @@ Do not change its words here. To change a rule for Cairn, add it to
   Both are drawn only as http or https links (`safeHref`), with
   `rel="noreferrer"`. The labels of its fields avoid the word "Ticket" of
   "About this change": Tool, Reference.
+- The page "Events" (`events-page.ts`, ADR 0070, Administration area,
+  group System) is a list page like the API log: one filter (Type), the
+  pages "Newer" and "Older" (one row more than the page, no count), and
+  `?ci=` for the events of one item. An item that moved out is shown by
+  its old name, without a link: it is in another organization now.
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by

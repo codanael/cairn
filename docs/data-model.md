@@ -570,6 +570,20 @@ ticket of a change (`change_set.ticket_ref`) links to the default tool in
 the history of an item, when `collab.change_ticket_urls_json` (the
 database runs the pattern) gives its address.
 
+## Events
+
+Events ([ADR 0070](adr/0070-events-are-read-from-history-by-the-worker.md),
+migration 0082) live in the module `notify` (schema `notify`). An event is
+one fact that happened (`ci.created`, `ci.updated`, `ci.lifecycle_changed`,
+`ci.moved`, `ci.moved_out`, `ci.deleted`, `ci.restored`, `rel.created`,
+`rel.deleted`, `note.added`, `attachment.added`, `link.added`,
+`ticket.linked`), with the organization it belongs to, the item, the codes
+of the changed fields, the origin, the actor and the change set. Events
+are not history: they are read from history by the job worker, through the
+flag `cmdb.change_set.events_pending` and the functions each module
+publishes under one name, `<schema>.events_of(bigint[])`. They are kept 30
+days (`notify.setting`). Nothing on the write path changes.
+
 ## Templates
 
 ([ADR 0063](adr/0063-templates-of-items-outside-the-data-model.md)).

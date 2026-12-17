@@ -3857,6 +3857,44 @@ export type EndOfSupportReport = {
 };
 
 /**
+ * EventItem
+ */
+export type EventItem = {
+    /**
+     * Class
+     *
+     * The code of its class
+     */
+    class: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * The name of the item at that version (the old name for ci.moved_out)
+     */
+    name: string | null;
+};
+
+/**
+ * EventOrganization
+ */
+export type EventOrganization = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when the organization no longer exists
+     */
+    name: string | null;
+};
+
+/**
  * ExposedContact
  */
 export type ExposedContact = {
@@ -7173,6 +7211,95 @@ export type NotePage = {
      * Total
      */
     total: number;
+};
+
+/**
+ * NotifyEvent
+ */
+export type NotifyEvent = {
+    /**
+     * Actor
+     *
+     * Who made the change
+     */
+    actor: string;
+    /**
+     * At
+     *
+     * When it happened
+     */
+    at: string;
+    /**
+     * Change Set Id
+     */
+    change_set_id: number | null;
+    /**
+     * Changed
+     *
+     * Codes of the changed fields (attrs.<code> for an attribute)
+     */
+    changed: Array<string>;
+    /**
+     * Collected At
+     *
+     * When Cairn made the event (a few seconds to a minute later)
+     */
+    collected_at: string;
+    /**
+     * Data
+     *
+     * A few more facts, by type (for example the lifecycle before)
+     */
+    data: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Id
+     *
+     * Gives the order of the events
+     */
+    id: number;
+    item: EventItem | null;
+    /**
+     * The organization the event belongs to
+     */
+    organization: EventOrganization;
+    /**
+     * Origin
+     *
+     * Where the change came from: ui, api, csv, sync or job
+     */
+    origin: string | null;
+    /**
+     * Type
+     */
+    type: 'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked';
+};
+
+/**
+ * NotifyEventPage
+ */
+export type NotifyEventPage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<NotifyEvent>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     *
+     * An older page exists
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
 };
 
 /**
@@ -17735,6 +17862,70 @@ export type ListDeletedCisResponses = {
 };
 
 export type ListDeletedCisResponse = ListDeletedCisResponses[keyof ListDeletedCisResponses];
+
+export type ListEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Type
+         *
+         * Only these types
+         */
+        type?: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'> | null;
+        /**
+         * Organization
+         *
+         * Only the events of this organization
+         */
+        organization?: string | null;
+        /**
+         * Ci Id
+         *
+         * Only the events of this item
+         */
+        ci_id?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/events';
+};
+
+export type ListEventsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListEventsError = ListEventsErrors[keyof ListEventsErrors];
+
+export type ListEventsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotifyEventPage;
+};
+
+export type ListEventsResponse = ListEventsResponses[keyof ListEventsResponses];
 
 export type ExportCisData = {
     body: QueryOnly;

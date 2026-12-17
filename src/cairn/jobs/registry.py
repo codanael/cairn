@@ -10,6 +10,9 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
+from opentelemetry.metrics import Meter
+from opentelemetry.trace import Tracer
+
 from cairn.jobs import store
 
 _KIND = re.compile(r"^[a-z][a-z0-9_.]*$")  # same rule as the `kind` column
@@ -28,6 +31,14 @@ class JobContext:
     async def fetch(self, name: str, sql: str, params: Mapping[str, object] | None = None) -> object | None:
         """Run one statement in its own transaction (span, metric and log, like every SQL call)."""
         return await self._db.fetch(name, sql, params)
+
+    def meter(self, scope: str) -> Meter:
+        """A meter of the worker's telemetry, for the metrics of a handler (for example `cairn.notify`)."""
+        return self._db.telemetry.meter_provider.get_meter(scope)
+
+    def tracer(self, scope: str) -> Tracer:
+        """A tracer of the worker's telemetry, for the spans of a handler inside the span of its job."""
+        return self._db.telemetry.tracer_provider.get_tracer(scope)
 
     @asynccontextmanager
     async def transaction(

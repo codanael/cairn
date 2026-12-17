@@ -533,6 +533,24 @@ data of an organization: every caller reads them. The links of the
 tickets of changes in the history of an item (`GET /ticket-links?ref=`)
 read only the default tool, once for at most 100 references.
 
+The events (migration 0082, ADR 0070) cost nothing on writes: the flag
+`cmdb.change_set.events_pending` and its partial index are written once per
+change set, not per row. `tests/test_notify_events_scale.py` measures 2,000
+item updates in one statement on the large seed: 3.3 seconds with and
+without the migration on PostgreSQL 16 (the margin is 30 % plus 1 second).
+One pass of the collector (`notify.collect`, in the worker, as the owner)
+takes the pending change sets with `for no key update skip locked`, reads
+their history through the BRIN indexes on `valid_from` (from the start of
+the oldest change set on: history has no index on the change set, and gets
+none) and the rows of `collab` through the indexes `note_change_set` and
+`history_change_set`: the 2,000 events of that update take about 0.1
+second. The list (`GET /events`) reads `notify.event` newest first through
+its primary key (or `event_type`, `event_org`, `event_ci` for a filter),
+one row more than the page instead of a count; its estimated cost stays
+under `jit_above_cost` as the owner and as a scoped caller with 20,000
+events of another unit (`tests/test_notify_tenancy.py`). Set
+`CAIRN_NOTIFY_WRITES` to a file name to keep the times.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:
