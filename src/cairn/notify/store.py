@@ -175,3 +175,25 @@ from saved s
 # As the caller (an administrator): queue a test mail to their own person. `{id, state, created_at}`, or
 # `{no_person}` / `{no_address}`.
 QUEUE_TEST_EMAIL = "select notify.queue_test_email()"
+
+# --- Alerts before a date (migration 0088, ADR 0076) ------------------------------------------------------------------
+# As the caller: administrators only, through the policies of notify.date_alert and notify.date_alert_sent.
+
+DATE_ALERTS = "select notify.date_alerts_json()"
+DATE_ALERT = "select notify.date_alert_by_code_json(%(code)s)"
+ADD_DATE_ALERT = "select notify.add_date_alert(%(body)s::jsonb)"
+UPDATE_DATE_ALERT = "select notify.update_date_alert(%(code)s, %(changes)s::jsonb, %(row_version)s::int)"
+DELETE_DATE_ALERT = "select notify.delete_date_alert(%(code)s)"
+# `{items, thresholds}`: how many items the alert would fire for on that night, among the items the caller reads. No
+# write.
+PREVIEW_DATE_ALERT = "select notify.date_alert_preview(%(body)s::jsonb, %(day)s::date)"
+
+# The job notify.date_alerts (as the owner of the tables): the alerts that are on, then each alert in its own
+# transaction (its time limit, then one statement), and an alert that the time limit stopped.
+DATE_ALERTS_ON = "select notify.date_alerts_on()"
+DATE_ALERT_TIME_LIMIT = "select set_config('statement_timeout', %(ms)s, true)"
+DATE_ALERT_RUN = "select notify.date_alert_run(%(alert)s::uuid, %(day)s::date)"
+DATE_ALERT_FAILED = "select notify.date_alert_failed(%(alert)s::uuid, %(message)s)"
+
+# `cairn.notify.api.emit`: events of a module that works without a change set. The number inserted.
+EMIT = "select notify.emit(%(events)s::jsonb)"
