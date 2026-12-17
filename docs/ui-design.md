@@ -319,7 +319,11 @@ Do not change its words here. To change a rule for Cairn, add it to
   makes its trigger: the event types (checkboxes) and the organization.
   "Send a test" queues a call that the worker sends within about a minute,
   so the page says so instead of waiting. The short error codes of a
-  delivery are shown in words.
+  delivery are shown in words. An address that does not parse is shown as
+  "(invalid address)", never whole. The design of phase 7 names the entry
+  file `notify-pages.ts`; we keep one file per page instead
+  (`webhooks-page.ts` now, the page of triggers in step 6), like
+  `events-page.ts`.
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by

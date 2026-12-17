@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Delivery, DeliveryPage, NotifyTrigger, OrganizationNode, TriggerIn, TriggerPatch, Webhook, WebhookIn, WebhookList, WebhookPatch } from './api';
-import { ApiError, Change } from './api.service';
+import { ApiError } from './api.service';
 import { AREA_ITEMS } from './admin-items';
 import { routes } from './app.routes';
 import { NAV_ITEMS } from './nav-items';
@@ -90,37 +90,38 @@ class FakeNotify {
   webhooks(): Promise<WebhookList> {
     return Promise.resolve(this.list);
   }
-  addWebhook(body: WebhookIn, _change: Change): Promise<Webhook> {
+  addWebhook(body: WebhookIn): Promise<Webhook> {
     if (this.failAdd) {
       return Promise.reject(this.failAdd);
     }
     this.added.push(body);
     return Promise.resolve(hook({ code: body.code, name: body.name }));
   }
-  updateWebhook(code: string, body: WebhookPatch, _change: Change): Promise<Webhook> {
+  updateWebhook(code: string, body: WebhookPatch): Promise<Webhook> {
     this.changed.push([code, body]);
     return Promise.resolve(hook());
   }
-  updateTrigger(code: string, body: TriggerPatch, _change: Change): Promise<NotifyTrigger> {
+  updateTrigger(code: string, body: TriggerPatch): Promise<NotifyTrigger> {
     this.triggersChanged.push([code, body]);
     return Promise.resolve(trigger());
   }
-  addTrigger(body: TriggerIn, _change: Change): Promise<NotifyTrigger> {
+  addTrigger(body: TriggerIn): Promise<NotifyTrigger> {
     this.triggersAdded.push(body);
     return Promise.resolve(trigger());
   }
-  removeWebhook(_code: string, _change: Change): Promise<void> {
+  removeWebhook(): Promise<void> {
     return Promise.resolve();
   }
-  testWebhook(code: string, _change: Change): Promise<Delivery> {
+  testWebhook(code: string): Promise<Delivery> {
     this.tested.push(code);
     return Promise.resolve(delivery(8, { test: true, state: 'queued', attempts: 0 }));
   }
-  deliveries(_code: string, query: DeliveryQuery): Promise<DeliveryPage> {
+  deliveries(code: string, query: DeliveryQuery): Promise<DeliveryPage> {
+    void code;
     this.asked.push(query);
     return Promise.resolve(this.page);
   }
-  retry(code: string, id: number, _change: Change): Promise<Delivery> {
+  retry(code: string, id: number): Promise<Delivery> {
     this.retried.push([code, id]);
     return Promise.resolve(delivery(id, { state: 'queued', attempts: 0 }));
   }
@@ -159,6 +160,8 @@ describe('the rules of a webhook', () => {
 
   it('show the host only, and the state and the errors in words', () => {
     expect(hostOf('https://hooks.corp.example:8443/in/t0k3n?key=1')).toBe('hooks.corp.example:8443');
+    // An address that does not parse is never shown whole: it may hold a token.
+    expect(hostOf('not a url /t0k3n')).toBe('(invalid address)');
     expect(webhookState({ enabled: false, disabled_reason: 'gone', failing_since: null })).toContain('no longer wants calls');
     expect(webhookState({ enabled: false, disabled_reason: 'failing', failing_since: 'x' })).toContain('3 days');
     expect(webhookState({ enabled: true, disabled_reason: null, failing_since: 'x' })).toBe('On, failing');

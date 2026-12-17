@@ -9,8 +9,11 @@ allow list that the deployer sets, plus addresses that are always refused:
    administrator of the application cannot widen it.
 2. Always refused, also when allowed: loopback, link-local (169.254.0.0/16 with the metadata address 169.254.169.254,
    fe80::/10), unspecified (0.0.0.0/8, ::), multicast, reserved and broadcast addresses, IPv4 addresses hidden in an
-   IPv6 one (::ffff:127.0.0.1, 64:ff9b::/96, 6to4, Teredo, ::/96), the host of `CAIRN_DATABASE_URL` (its name and
-   its addresses) and the networks of `CAIRN_WEBHOOK_DENIED_NETS` (the service network of the cluster).
+   IPv6 one (::ffff:127.0.0.1, NAT64 64:ff9b::/96 and the local 64:ff9b:1::/48, 6to4, Teredo, ::/96), the hosts of
+   `CAIRN_DATABASE_URL` (URI or key=value, with `?host=` and `hostaddr`: their names and their addresses, also
+   hidden in an IPv6 one) and the networks of `CAIRN_WEBHOOK_DENIED_NETS` (the service network of the cluster).
+   The names of the database are resolved once per guard, at its first call; when one does not resolve, no call
+   goes out with that guard (CallError `database_dns`): the guard cannot know which addresses to refuse.
 3. `https` only; port 443 or 8443, or the ports of `CAIRN_WEBHOOK_ALLOWED_PORTS`; no user name or password in the
    URL; an IP address only in its usual form (never `2130706433`, `0x7f.1` or `127.1`, which some resolvers read as
    127.0.0.1). A trailing dot of a name (`hooks.corp.example.`) is the same name.
@@ -18,7 +21,9 @@ allow list that the deployer sets, plus addresses that are always refused:
    to a checked address, and TLS checks the certificate against the host name of the URL. So a resolver that answers
    differently the second time cannot move the call.
 5. No redirect is followed (an answer 3xx is an answer), no proxy is used (`http.client` never reads `HTTPS_PROXY`),
-   TLS is always checked (system authorities, plus `CAIRN_CA_BUNDLE`). 5 seconds to connect, 10 seconds in all. The
+   TLS is always checked (system authorities, plus `CAIRN_CA_BUNDLE`). 5 seconds to connect to one address (TCP and
+   TLS), 10 seconds in all: every wait (name, TCP, TLS, request, answer, for every address) is cut by one deadline,
+   and a timer shuts the socket at the deadline, so a server that sends byte by byte cannot hold the call. The
    answer is read up to 4 kB and dropped.
 
 `Guard.check_url` is the check without the network (on save: a plain message); `post` checks again and calls. Neither
@@ -33,7 +38,7 @@ import socket
 import ssl
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from urllib.parse import urlsplit
@@ -84,6 +89,9 @@ _ALWAYS_REFUSED: tuple[Network, ...] = tuple(
     )
 )
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
+# The local-use NAT64 prefix (RFC 8215). It is used with a /96 inside it: the IPv4 address is the last 32 bits.
+_NAT64_LOCAL = ipaddress.ip_network("64:ff9b:1::/48")
+DATABASE_PORT = 5432
 _LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 _NUMERIC_LAST_LABEL = re.compile(r"^(?:[0-9]+|0x[0-9a-f]*)$")
 
@@ -98,7 +106,7 @@ class Refused(ValueError):
 
 
 class CallError(Exception):
-    """The call failed on the way: `code` is one of `dns`, `connect`, `tls`, `timeout` or `io`."""
+    """The call failed on the way: `code` is one of `dns`, `database_dns`, `connect`, `tls`, `timeout` or `io`."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -178,16 +186,37 @@ def parse_ports(text: str | Iterable[int | str]) -> frozenset[int]:
     return frozenset(found) or DEFAULT_PORTS
 
 
-def database_hosts(database_url: str) -> tuple[str, ...]:
-    """The hosts of a PostgreSQL connection URI (several hosts are separated by commas); none for a local socket."""
+def _uri_hosts(database_url: str) -> list[str]:
     parts = urlsplit(database_url)
     netloc = parts.netloc.rpartition("@")[2]
     hosts = []
     for one in netloc.split(","):
-        host = one[1:].partition("]")[0] if one.startswith("[") else one.partition(":")[0]
-        if host and not host.startswith("/") and not host.startswith("%2"):
-            hosts.append(_name(host))
-    return tuple(hosts)
+        hosts.append(one[1:].partition("]")[0] if one.startswith("[") else one.partition(":")[0])
+    return hosts
+
+
+def database_hosts(database_url: str) -> tuple[str, ...]:
+    """The hosts of a PostgreSQL connection string, as libpq reads it: a URI or `key=value` words, with `host` (also
+    `?host=` of a URI) and `hostaddr`, several separated by commas. None for a local socket (a path)."""
+    raw: list[str]
+    try:
+        from psycopg.conninfo import conninfo_to_dict  # noqa: PLC0415 (only here: the rest is standard library)
+
+        params = conninfo_to_dict(database_url)
+        raw = [
+            one
+            for key in ("host", "hostaddr")
+            if isinstance(params.get(key), str)
+            for one in str(params[key]).split(",")
+        ]
+    except Exception:  # noqa: BLE001 (no psycopg, or a text it cannot read: read it as a URI)
+        raw = _uri_hosts(database_url)
+    hosts: list[str] = []
+    for one in raw:
+        host = one.strip()
+        if host and not host.startswith("/") and not host.startswith("@") and not host.lower().startswith("%2f"):
+            hosts.append(_name(host.removeprefix("[").removesuffix("]")))
+    return tuple(dict.fromkeys(hosts))
 
 
 def _embedded_v4(address: Address) -> list[Address]:
@@ -197,7 +226,7 @@ def _embedded_v4(address: Address) -> list[Address]:
     found: list[Address] = []
     if address.ipv4_mapped is not None:
         found.append(address.ipv4_mapped)
-    if address in _NAT64:
+    if address in _NAT64 or address in _NAT64_LOCAL:
         found.append(ipaddress.IPv4Address(int(address) & 0xFFFFFFFF))
     if address.sixtofour is not None:
         found.append(address.sixtofour)
@@ -231,6 +260,18 @@ def _system_connect(address: str, port: int, timeout: float) -> socket.socket:
     return socket.create_connection((address, port), timeout=timeout)
 
 
+def _the_address(text: str) -> Address | None:
+    try:
+        return ipaddress.ip_address(text.partition("%")[0])
+    except ValueError:
+        return None
+
+
+def _is_database(address: Address, database: frozenset[Address]) -> bool:
+    """The address is one of the database, also when it carries one (`::ffff:10.20.0.5`, NAT64, 6to4, Teredo)."""
+    return any(one in database for one in (address, *_embedded_v4(address)))
+
+
 def _resolve(resolver: Resolver, host: str, port: int, timeout: float) -> list[str]:
     """`resolver(host, port)` in a thread of its own, for at most `timeout` seconds (`getaddrinfo` has no limit)."""
     box: list[Sequence[str] | BaseException] = []
@@ -243,7 +284,7 @@ def _resolve(resolver: Resolver, host: str, port: int, timeout: float) -> list[s
 
     worker = threading.Thread(target=run, name="cairn-resolve", daemon=True)
     worker.start()
-    worker.join(timeout)
+    worker.join(max(timeout, 0.0))
     if not box:
         raise CallError("dns", "the name did not resolve in time")
     found = box[0]
@@ -286,6 +327,43 @@ class Guard:
     def on(self) -> bool:
         """False when the deployer allowed no host: no call goes out."""
         return bool(self.allowed_names or self.allowed_nets)
+
+    @cached_property
+    def _database_literals(self) -> frozenset[Address]:
+        """The hosts of the database written as IP addresses."""
+        return frozenset(a for a in (_the_address(h) for h in self.denied_hosts) if a is not None)
+
+    def database_addresses(
+        self, resolver: Resolver | None = None, timeout: float = CONNECT_SECONDS
+    ) -> frozenset[Address]:
+        """Every address of the database: its IP addresses, and the addresses of its names, resolved once for this
+        guard (at its first call; the job makes a guard per run). CallError `database_dns` when a name does not
+        resolve: then this guard sends nothing, as it cannot know which addresses to refuse."""
+        cached = self.__dict__.get("_database_cache")
+        if cached is None:
+            found = set(self._database_literals)
+            missing = False
+            resolve = resolver or _system_resolver
+            for host in self.denied_hosts:
+                if _the_address(host) is not None:
+                    continue
+                try:
+                    answers = _resolve(resolve, host, DATABASE_PORT, timeout)
+                except CallError:
+                    missing = True
+                    continue
+                parsed = [_the_address(a) for a in answers]
+                if not answers or any(a is None for a in parsed):
+                    missing = True
+                found.update(a for a in parsed if a is not None)
+            cached = (frozenset(found), missing)
+            self.__dict__["_database_cache"] = cached  # a frozen dataclass: the same way as cached_property
+        database, missing = cached
+        if missing:
+            raise CallError(
+                "database_dns", "the host name of the database does not resolve, so no call goes out (try again)"
+            )
+        return database
 
     def _name_allowed(self, name: str) -> bool:
         return any(name == a or (a.startswith(".") and name.endswith(a)) for a in self.allowed_names)
@@ -332,7 +410,7 @@ class Guard:
             why = _refused_why(address, self.denied_nets)
             if why:
                 raise Refused("address", why)
-            if str(address) in self.denied_hosts:
+            if _is_database(address, self._database_literals):
                 raise Refused("address", "the host of the database is never called")
             if not any(address in n for n in self.allowed_nets if n.version == address.version):
                 raise Refused("host", f"the address {address} is not allowed (CAIRN_WEBHOOK_ALLOWED_HOSTS)")
@@ -342,35 +420,36 @@ class Guard:
         return Target(host=host, port=port, path=path, address=address)
 
     def addresses(
-        self, target: Target, resolver: Resolver | None = None, timeout: float = CONNECT_SECONDS
+        self,
+        target: Target,
+        resolver: Resolver | None = None,
+        timeout: float = CONNECT_SECONDS,
+        deadline: float | None = None,
     ) -> list[str]:
         """The checked addresses of `target`, resolved once. Refused when any address is refused, or is one of the
-        database; CallError `dns` when the name does not resolve."""
+        database (also hidden in an IPv6 address); CallError `dns` when the name does not resolve, `database_dns`
+        when a name of the database does not. Each wait is at most `timeout`, and ends at `deadline` (monotonic)."""
+
+        def left() -> float:
+            return timeout if deadline is None else min(timeout, deadline - time.monotonic())
+
+        database = self.database_addresses(resolver, left())
         if target.address is not None:
+            if _is_database(target.address, database):
+                raise Refused("address", "the address is one of the database, which is never called")
             return [str(target.address)]
-        resolve = resolver or _system_resolver
-        found = _resolve(resolve, target.host, target.port, timeout)
+        found = _resolve(resolver or _system_resolver, target.host, target.port, left())
         if not found:
             raise CallError("dns", "the name has no address")
-        database: set[Address] = set()
-        for host in self.denied_hosts:
-            try:
-                database.add(ipaddress.ip_address(host))
-            except ValueError:
-                with contextlib.suppress(CallError):
-                    database.update(
-                        ipaddress.ip_address(a.partition("%")[0]) for a in _resolve(resolve, host, 5432, timeout)
-                    )
         checked = []
         for text in found:
-            try:
-                address = ipaddress.ip_address(text.partition("%")[0])
-            except ValueError:
-                raise Refused("address", "the name resolves to something that is not an address") from None
+            address = _the_address(text)
+            if address is None:
+                raise Refused("address", "the name resolves to something that is not an address")
             why = _refused_why(address, self.denied_nets)
             if why:
                 raise Refused("address", f"the name resolves to a refused address: {why}")
-            if address in database:
+            if _is_database(address, database):
                 raise Refused("address", "the name resolves to the address of the database, which is never called")
             checked.append(str(address))
         return checked
@@ -388,20 +467,54 @@ class Guard:
         return context
 
 
+@contextlib.contextmanager
+def _shut_at(sock: socket.socket, deadline: float) -> Iterator[threading.Event]:
+    """Shut `sock` at `deadline` (monotonic): a timeout of a socket counts each read alone, so a peer that sends a byte
+    now and then never meets it. The event tells that the deadline came."""
+    late = threading.Event()
+
+    def stop() -> None:
+        late.set()
+        with contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)
+
+    timer = threading.Timer(max(deadline - time.monotonic(), 0.0), stop)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield late
+    finally:
+        timer.cancel()
+
+
 class _PinnedHTTPS(http.client.HTTPSConnection):
     """An HTTPS connection to one checked address, with the host name of the URL for SNI and the certificate check.
-    No tunnel, no proxy: `connect` is ours."""
+    No tunnel, no proxy: `connect` is ours. TCP and TLS together end at `deadline` (monotonic)."""
 
-    def __init__(self, target: Target, address: str, connect: Connect, tls: ssl.SSLContext, timeout: float) -> None:
-        super().__init__(target.host, target.port, timeout=timeout, context=tls)
+    def __init__(self, target: Target, address: str, connect: Connect, tls: ssl.SSLContext, deadline: float) -> None:
+        super().__init__(target.host, target.port, timeout=max(deadline - time.monotonic(), 0.001), context=tls)
         self._address = address
         self._open = connect
         self._tls = tls
+        self._deadline = deadline
+
+    def _left(self) -> float:
+        left = self._deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("no connection in time")
+        return left
 
     def connect(self) -> None:
-        raw = self._open(self._address, self.port, float(self.timeout or CONNECT_SECONDS))
+        raw = self._open(self._address, self.port, self._left())
         try:
-            self.sock = self._tls.wrap_socket(raw, server_hostname=self.host)
+            raw.settimeout(self._left())
+            with _shut_at(raw, self._deadline) as late:
+                try:
+                    self.sock = self._tls.wrap_socket(raw, server_hostname=self.host)
+                except OSError:
+                    if late.is_set():
+                        raise TimeoutError("no connection in time") from None
+                    raise
         except BaseException:
             raw.close()
             raise
@@ -420,16 +533,16 @@ def post(
 ) -> Reply:
     """POST `body` to `url` after the checks of `guard` (Refused), resolved once, to a checked address (CallError on
     the way). Gives the status of the answer, whatever it is: a redirect is not followed."""
-    start = time.monotonic()
+    deadline = time.monotonic() + total_seconds
     target = guard.check_url(url)
-    addresses = guard.addresses(target, resolver, min(connect_seconds, total_seconds))
+    addresses = guard.addresses(target, resolver, connect_seconds, deadline)
     opener = connect or _system_connect
     last: CallError | None = None
     for address in addresses:
-        left = total_seconds - (time.monotonic() - start)
-        if left <= 0:
+        now = time.monotonic()
+        if now >= deadline:
             raise CallError("timeout", "no answer in time")
-        conn = _PinnedHTTPS(target, address, opener, guard.tls, min(connect_seconds, left))
+        conn = _PinnedHTTPS(target, address, opener, guard.tls, min(deadline, now + connect_seconds))
         try:
             conn.connect()
         except ssl.SSLError:
@@ -443,7 +556,7 @@ def post(
             conn.close()
             last = CallError("connect", "the connection was refused or failed")
             continue
-        return _exchange(conn, target, address, body, headers, start + total_seconds)
+        return _exchange(conn, target, address, body, headers, deadline)
     raise last or CallError("connect", "no address could be reached")
 
 
@@ -453,34 +566,25 @@ def _exchange(
     """Send the request on an open connection and read the status and at most MAX_ANSWER bytes, before `deadline`.
     A timer shuts the socket at the deadline, so a server that answers byte by byte cannot hold the call longer."""
     sock = conn.sock
-    late = threading.Event()
-
-    def stop() -> None:
-        late.set()
-        with contextlib.suppress(OSError):
-            sock.shutdown(socket.SHUT_RDWR)
-
     left = deadline - time.monotonic()
     if left <= 0:
         conn.close()
         raise CallError("timeout", "no answer in time")
-    timer = threading.Timer(left, stop)
-    timer.daemon = True
-    timer.start()
     try:
-        sock.settimeout(left)
-        conn.putrequest("POST", target.path, skip_accept_encoding=True)
-        for name, value in headers.items():
-            conn.putheader(name, value)
-        conn.putheader("Content-Length", str(len(body)))
-        conn.endheaders(body)
-        answer = conn.getresponse()
-        answer.read(MAX_ANSWER)
-        return Reply(status=answer.status, address=address)
-    except (TimeoutError, ssl.SSLError, OSError, http.client.HTTPException) as exc:
-        if late.is_set() or isinstance(exc, TimeoutError):
-            raise CallError("timeout", "no answer in time") from None
-        raise CallError("io", "the connection broke before a whole answer") from None
+        with _shut_at(sock, deadline) as late:
+            try:
+                sock.settimeout(left)
+                conn.putrequest("POST", target.path, skip_accept_encoding=True)
+                for name, value in headers.items():
+                    conn.putheader(name, value)
+                conn.putheader("Content-Length", str(len(body)))
+                conn.endheaders(body)
+                answer = conn.getresponse()
+                answer.read(MAX_ANSWER)
+                return Reply(status=answer.status, address=address)
+            except (TimeoutError, ssl.SSLError, OSError, http.client.HTTPException) as exc:
+                if late.is_set() or isinstance(exc, TimeoutError):
+                    raise CallError("timeout", "no answer in time") from None
+                raise CallError("io", "the connection broke before a whole answer") from None
     finally:
-        timer.cancel()
         conn.close()

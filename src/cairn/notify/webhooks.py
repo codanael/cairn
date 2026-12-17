@@ -258,8 +258,8 @@ class Delivery(BaseModel):
     next_attempt_at: datetime | None = Field(description="When it is sent (again), while queued")
     last_status: int | None = Field(description="The HTTP status of the last answer; null when none came")
     last_error: str | None = Field(
-        description="A short code of the last failure: status, redirect, gone, timeout, connect, tls, dns, io, "
-        "refused_host, refused_address, secret_missing or secret_bad. Never an answer"
+        description="A short code of the last failure: status, redirect, gone, timeout, connect, tls, dns, "
+        "database_dns, io, refused_host, refused_address, secret_missing or secret_bad. Never an answer"
     )
     created_by: str
     created_at: datetime

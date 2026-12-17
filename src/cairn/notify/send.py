@@ -6,6 +6,12 @@ every call), and records the outcome (`notify.record_delivery`: the next attempt
 6 h, 12 h and 24 h, then failed; 410 turns the webhook off; 3 days of failures too). The time comes from the clock
 given to the pass: the tests give theirs, and never sleep.
 
+A pass keeps to a deadline (monotonic seconds; the job gives the end of its run), so that it ends long before the
+lease of what it took: it takes only the deliveries whose calls fit before the deadline (one call is at most
+`CALL_SECONDS`: the 10 seconds of `cairn.net`, and the time to record it), checks the time again before each call,
+and gives back the deliveries it did not call (`notify.release_deliveries`: the attempt is not counted, the lease
+ends). Without a deadline a pass ends within `MAX_PASS_SECONDS`, less than the lease.
+
 Signing follows the Standard Webhooks specification (https://www.standardwebhooks.com/), so a receiver may use a
 ready library: `webhook-id` (the delivery id, the same at every attempt, to drop doubles), `webhook-timestamp`
 (seconds since 1970) and `webhook-signature`: `v1,<base64 of HMAC-SHA256 of "id.timestamp.body">`, one per secret,
@@ -38,13 +44,16 @@ from cairn.jobs.api import JobContext
 from cairn.notify import store
 from cairn.secrets import read_secret
 
-__all__ = ["LEASE_SECONDS", "Sent", "Transport", "secret_key", "send_pass", "sign"]
+__all__ = ["CALL_SECONDS", "LEASE_SECONDS", "MAX_PASS_SECONDS", "Sent", "Transport", "secret_key", "send_pass", "sign"]
 
 LEASE_SECONDS = 300  # a taken delivery waits this long before another worker may take it again
+CALL_SECONDS = net.TOTAL_SECONDS + 2  # the longest one delivery takes: the call, then its record
+MAX_PASS_SECONDS = LEASE_SECONDS - 60  # a pass with no deadline ends within this: well before the lease
 USER_AGENT = "Cairn-Webhook/1"
 SECRET_PREFIX = "whsec_"  # noqa: S105 (the prefix of the form of a secret, not a secret)
 
 Clock = Callable[[], datetime]
+Monotonic = Callable[[], float]
 Outcome = Literal["sent", "retry", "failed", "refused_host"]
 
 
@@ -106,6 +115,8 @@ class Sent:
     """What a pass did: deliveries taken, and their outcomes."""
 
     taken: int = 0
+    full: bool = False  # it took as many as it asked for: there may be more
+    released: int = 0  # taken, not called before the deadline, given back
     sent: int = 0
     retry: int = 0
     failed: int = 0
@@ -170,24 +181,44 @@ async def send_pass(
     public_url: str | None = None,
     limit: int = 20,
     transport: Transport | None = None,
+    deadline: float | None = None,
+    monotonic: Monotonic = time.monotonic,
 ) -> Sent:
-    """Take up to `limit` deliveries due at `clock()`, call each webhook, record each outcome at `clock()`. Nothing is
+    """Take up to `limit` deliveries due at `clock()` whose calls fit before `deadline` (`monotonic()` seconds), call
+    each webhook, record each outcome at `clock()`; give back those not called when the deadline comes. Nothing is
     taken while webhooks are off (no allowed host): the deliveries wait."""
     done = Sent()
     if not guard.on:
         return done
+    end = monotonic() + MAX_PASS_SECONDS
+    end = end if deadline is None else min(deadline, end)
+    fits = int((end - monotonic()) // CALL_SECONDS)
+    asked = min(limit, fits)
+    if asked <= 0:
+        return done
     way = transport or Transport()
-    params = {"now": clock(), "limit": limit, "lease": LEASE_SECONDS, "public": public_url}
+    params = {"now": clock(), "limit": asked, "lease": LEASE_SECONDS, "public": public_url}
     rows = await ctx.fetch("notify take deliveries", store.TAKE_DELIVERIES, params)
     taken = [_Taken.model_validate(r) for r in rows] if isinstance(rows, list) else []
     done.taken = len(taken)
+    done.full = len(taken) == asked
     tracer = ctx.tracer("cairn.notify")
     meter = ctx.meter("cairn.notify")
     counted = meter.create_counter(
         "cairn.webhook.deliveries", unit="{delivery}", description="Webhook calls, by outcome"
     )
     timed = meter.create_histogram("cairn.webhook.duration", unit="s", description="Duration of one webhook call")
-    for d in taken:
+    for index, d in enumerate(taken):
+        if end - monotonic() < CALL_SECONDS:
+            rest = [r.id for r in taken[index:]]
+            back = await ctx.fetch("notify release deliveries", store.RELEASE_DELIVERIES, {"ids": rest, "now": clock()})
+            done.released = len(rest)
+            done.taken -= len(rest)
+            ctx.log.info(
+                "webhook deliveries given back at the time limit",
+                extra={"notify_released": len(rest), "notify_released_rows": back},
+            )
+            break
         host = _host(d.url)
         start = time.perf_counter()
         with tracer.start_as_current_span("webhook POST", kind=SpanKind.CLIENT) as span:

@@ -533,6 +533,20 @@ language sql set search_path = notify, public as $$
 $$;
 revoke execute on function notify.take_deliveries(timestamptz, int, int, text) from public;
 
+-- Give back deliveries that a sender took and did not call (its run reached its time limit): the attempt is not
+-- counted and the lease ends at p_now, so the next run takes them at once. Only deliveries still queued and still
+-- leased (next_attempt_at after p_now). Returns how many were given back.
+create function notify.release_deliveries(p_ids bigint[], p_now timestamptz) returns int
+language sql set search_path = notify, public as $$
+    with released as (
+        update delivery
+        set attempts = greatest(attempts - 1, 0), next_attempt_at = p_now, updated_at = p_now
+        where id = any (p_ids) and state = 'queued' and next_attempt_at > p_now
+        returning 1)
+    select count(*)::int from released
+$$;
+revoke execute on function notify.release_deliveries(bigint[], timestamptz) from public;
+
 -- The wait before the next attempt, after attempt p_attempt failed: 1 min, 5 min, 30 min, 2 h, 6 h, 12 h, 24 h; null
 -- after the eighth attempt (the delivery has failed).
 create function notify.retry_wait(p_attempt int) returns interval

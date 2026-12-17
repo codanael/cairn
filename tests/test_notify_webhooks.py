@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import json
 import os
+import socket
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -573,3 +574,93 @@ def test_the_pump_sends_nothing_while_webhooks_are_off_and_refuses_a_host_no_lon
     assert (done.taken, done.refused) == (1, 1)
     row = deliveries(database, "hook-a")[0]
     assert (row["state"], row["last_error"], row["attempts"]) == ("queued", "refused_host", 1)
+
+
+# --- Review of step 5: a send pass keeps to the deadline of its run, well before the lease --------------------------
+
+
+@dataclasses.dataclass
+class FakeTime:
+    """A monotonic clock of the test: a call of the fake sender moves it on, nothing sleeps."""
+
+    now: float = 1000.0
+    per_call: float = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def slow_transport(way: send.Transport, clock: FakeTime) -> send.Transport:
+    """The transport of the test, where each call takes `clock.per_call` seconds of the fake clock."""
+    assert way.connect is not None
+    real = way.connect
+
+    def connect(address: str, port: int, timeout: float) -> socket.socket:
+        clock.now += clock.per_call
+        return real(address, port, timeout)
+
+    return dataclasses.replace(way, connect=connect)
+
+
+def six_deliveries(database: str) -> None:
+    e = build(database, isolated=False)
+    collect(database)
+    add_hook(database, "hook-a", e.retail)
+    for i in range(6):
+        add_items(database, e, (f"wh-{i}", e.retail))
+        collect(database)
+    assert len(deliveries(database, "hook-a")) == 6
+
+
+def test_a_send_pass_takes_only_the_calls_that_fit_before_the_deadline(
+    database: str, server: Server, tmp_path: Path
+) -> None:
+    six_deliveries(database)
+    way = transport(server, {"hook-secret": new_secret()}, tmp_path)
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    clock = FakeTime()
+
+    async def go(w: worker.Worker, left: float) -> send.Sent:
+        ctx = JobContext(1, "notify.pump", 1, worker.log, w.db)
+        return await send.send_pass(ctx, GUARD, lambda: now, None, 20, way, deadline=clock.now + left,
+                                    monotonic=clock)  # fmt: skip
+
+    # 30 seconds left, at most 12 seconds a call: 2 are taken, the others stay due and untouched.
+    done = with_worker(database, lambda w: go(w, 30))
+    assert (done.taken, done.sent, done.full, done.released) == (2, 2, True, 0)
+    rows = deliveries(database, "hook-a")
+    assert [r["state"] for r in rows] == ["sent", "sent", "queued", "queued", "queued", "queued"]
+    assert [r["attempts"] for r in rows[2:]] == [0, 0, 0, 0]
+    # Less than one call left: nothing is taken.
+    assert with_worker(database, lambda w: go(w, send.CALL_SECONDS - 1)).taken == 0
+    assert len(server.calls) == 2
+    # No deadline: a pass still ends before the lease.
+    assert send.MAX_PASS_SECONDS + send.CALL_SECONDS <= send.LEASE_SECONDS
+
+
+def test_a_send_pass_gives_back_what_it_did_not_call_at_the_deadline(
+    database: str, server: Server, tmp_path: Path
+) -> None:
+    six_deliveries(database)
+    clock = FakeTime(per_call=15)  # each call takes 15 seconds of the fake clock
+    way = slow_transport(transport(server, {"hook-secret": new_secret()}, tmp_path), clock)
+    now = datetime.now(UTC) + timedelta(seconds=2)
+    deadline = clock.now + 40  # 3 calls fit on paper; the third has only 10 seconds left when its turn comes
+
+    async def go(w: worker.Worker) -> send.Sent:
+        ctx = JobContext(1, "notify.pump", 1, worker.log, w.db)
+        return await send.send_pass(ctx, GUARD, lambda: now, None, 20, way, deadline=deadline, monotonic=clock)
+
+    done = with_worker(database, go)
+    assert (done.sent, done.released, done.taken) == (2, 1, 2)
+    assert clock.now <= deadline  # the pass never went past its deadline
+    assert len(server.calls) == 2
+    rows = deliveries(database, "hook-a")
+    assert [r["state"] for r in rows[:3]] == ["sent", "sent", "queued"]
+    # The one given back: its attempt is not counted and it is due at once (no wait for the lease).
+    assert rows[2]["attempts"] == 0 and datetime.fromisoformat(str(rows[2]["next_attempt_at"])) <= now
+    clock.per_call = 0
+    later = sender(database, lambda: now + timedelta(seconds=1), way)
+    assert later.sent == 4 and later.released == 0
+    ids = [c[1]["webhook-id"] for c in server.calls]
+    assert len(ids) == 6 and len(set(ids)) == 6  # each delivery sent once

@@ -82,13 +82,17 @@ are off), on port 443 or 8443 (or `CAIRN_WEBHOOK_ALLOWED_PORTS`), with no
 user name. Cairn SHALL always refuse loopback, link-local (with
 169.254.169.254 and fe80::/10), unspecified, multicast and reserved
 addresses, IPv4 addresses hidden in IPv6, IP addresses in an unusual form,
-the host of the database and the networks of `CAIRN_WEBHOOK_DENIED_NETS`,
-also when allowed. The address SHALL be checked when it is saved (422, a
+the hosts of the database (in every form of `CAIRN_DATABASE_URL`, and
+their addresses also when hidden in IPv6) and the networks of
+`CAIRN_WEBHOOK_DENIED_NETS`, also when allowed. When a host name of the
+database does not resolve, no call SHALL go out (error `database_dns`,
+retried). The address SHALL be checked when it is saved (422, a
 plain message without its path) and at every call; the name SHALL be
 resolved once, every address checked, and the connection made to a checked
 address with the name kept for TLS. No redirect SHALL be followed and no
 proxy used; TLS SHALL be checked with the system authorities and
-`CAIRN_CA_BUNDLE`.
+`CAIRN_CA_BUNDLE`. A call SHALL end within 10 seconds in all, whatever the
+number of addresses and however slowly the server sends.
 
 #### Scenario: AC1 refused addresses
 
@@ -113,6 +117,9 @@ a 410 SHALL turn the webhook off at once; any other outcome SHALL be retried
 after 1 min, 5 min, 30 min, 2 h, 6 h, 12 h and 24 h, then fail; a webhook
 that fails for 3 days SHALL be turned off. "Retry" SHALL queue a failed
 delivery again. No URL path, body or secret SHALL be in a log or a span.
+A run of the sender SHALL take only the calls that fit before its deadline
+and give back those it did not call, so that it never calls a delivery
+after its lease has ended.
 
 #### Scenario: AC2 a signed call reaches the receiver
 

@@ -3627,7 +3627,7 @@ export type Delivery = {
     /**
      * Last Error
      *
-     * A short code of the last failure: status, redirect, gone, timeout, connect, tls, dns, io, refused_host, refused_address, secret_missing or secret_bad. Never an answer
+     * A short code of the last failure: status, redirect, gone, timeout, connect, tls, dns, database_dns, io, refused_host, refused_address, secret_missing or secret_bad. Never an answer
      */
     last_error: string | null;
     /**

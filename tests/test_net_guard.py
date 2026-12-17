@@ -13,6 +13,7 @@
   stops the call at the time limit.
 """
 
+import contextlib
 import http.server
 import socket
 import ssl
@@ -308,3 +309,144 @@ def test_a_refused_address_is_never_connected(server: Server) -> None:
     with pytest.raises(net.Refused):
         net.post(guard(), "http://other.example/hook", b"{}", {}, resolver=public, connect=to_server(server.port, seen))
     assert seen == [] and server.calls == []
+
+
+# --- Review of step 5: the database in every form, and one deadline for the whole call ------------------------------
+
+
+DB = "10.20.0.5"  # the address of the database in these tests (inside the allowed network 10.20.0.0/16)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"https://[::ffff:{DB}]/h",  # IPv4-mapped
+        "https://[64:ff9b::a14:5]/h",  # NAT64
+        "https://[64:ff9b:1::a14:5]/h",  # NAT64, local use (RFC 8215)
+        "https://[2002:a14:5::1]/h",  # 6to4
+    ],
+)
+def test_the_database_address_hidden_in_an_ipv6_literal_is_refused(url: str) -> None:
+    g = net.Guard.build(allowed_hosts="0.0.0.0/0 ::/0", database_url=f"postgresql://cairn@{DB}/cairn")
+    assert refused(g, url) == "address"
+    assert g.check_url("https://[::ffff:10.20.0.6]/h").address is not None  # another address is fine
+
+
+@pytest.mark.parametrize("answer", [f"::ffff:{DB}", "64:ff9b::a14:5", "64:ff9b:1::a14:5", DB])
+def test_a_name_that_resolves_to_the_database_in_an_ipv6_form_is_refused(answer: str) -> None:
+    g = guard(database_url="postgresql://cairn@db.corp.example/cairn")
+    names = {"db.corp.example": [DB], "hooks.corp.example": [PUBLIC, answer]}
+    with pytest.raises(net.Refused, match="database"):
+        g.addresses(g.check_url("https://hooks.corp.example/h"), lambda host, port: names[host])
+
+
+def test_an_ip_literal_that_is_the_resolved_database_name_is_refused() -> None:
+    g = guard(database_url="postgresql://cairn@db.corp.example/cairn")
+    target = g.check_url("https://10.20.0.6/h")  # no network on save: not known yet
+    with pytest.raises(net.Refused, match="database"):
+        g.addresses(target, lambda host, port: {"db.corp.example": ["10.20.0.6"]}[host])
+    g2 = guard(database_url="postgresql://cairn@db.corp.example/cairn")
+    assert g2.addresses(g2.check_url("https://10.20.0.7/h"), lambda host, port: ["10.20.0.6"]) == ["10.20.0.7"]
+
+
+def test_a_database_name_that_does_not_resolve_stops_every_call_of_the_guard() -> None:
+    calls: list[str] = []
+
+    def broken(host: str, port: int) -> list[str]:
+        calls.append(host)
+        if host == "db.corp.example":
+            raise socket.gaierror("no such name")
+        return [PUBLIC]
+
+    g = guard(database_url="postgresql://cairn@db.corp.example/cairn")
+    for url in ("https://other.example/h", "https://10.20.1.1/h"):
+        with pytest.raises(net.CallError) as failed:
+            g.addresses(g.check_url(url), broken)
+        assert failed.value.code == "database_dns"
+    assert calls == ["db.corp.example"]  # resolved once per guard
+    # A new guard (the next run of the job) tries again.
+    fresh = guard(database_url="postgresql://cairn@db.corp.example/cairn")
+    assert fresh.addresses(fresh.check_url("https://other.example/h"), lambda host, port: {
+        "db.corp.example": ["10.20.0.6"], "other.example": [PUBLIC]}[host]) == [PUBLIC]  # fmt: skip
+    # No name of the database (a local socket): nothing to resolve.
+    local = guard(database_url="postgresql:///cairn?host=/var/run/postgresql")
+    assert local.denied_hosts == ()
+    assert local.addresses(local.check_url("https://other.example/h"), public) == [PUBLIC]
+
+
+@pytest.mark.parametrize(
+    ("dsn", "hosts"),
+    [
+        ("postgresql://cairn:pw@db.corp.example:5432,10.20.0.5:5433/cairn", ("db.corp.example", "10.20.0.5")),
+        ("postgresql:///cairn?host=db2.corp.example", ("db2.corp.example",)),
+        ("postgresql://cairn@/cairn?host=db3.corp.example&port=5432", ("db3.corp.example",)),
+        ("host=db4.corp.example,10.20.0.8 port=5432 dbname=cairn user=cairn", ("db4.corp.example", "10.20.0.8")),
+        ("host=db5.corp.example hostaddr=10.20.0.9 dbname=cairn", ("db5.corp.example", "10.20.0.9")),
+        ("postgresql://cairn@db6.corp.example/cairn?hostaddr=10.20.0.10", ("db6.corp.example", "10.20.0.10")),
+        ("postgresql://[fd00::5]:5432/cairn", ("fd00::5",)),
+        ("host=/var/run/postgresql dbname=cairn", ()),
+        ("postgresql://%2Fvar%2Frun%2Fpostgresql/cairn", ()),
+    ],
+)
+def test_the_hosts_of_the_database_in_every_form_of_a_connection_string(dsn: str, hosts: tuple[str, ...]) -> None:
+    g = net.Guard.build(allowed_hosts="0.0.0.0/0 ::/0 .corp.example", database_url=dsn)
+    assert g.denied_hosts == hosts
+    for host in hosts:
+        url = f"https://[{host}]/h" if ":" in host else f"https://{host}/h"
+        assert refused(g, url) == "address"
+
+
+def _dribbler(stop: threading.Event) -> tuple[socket.socket, threading.Thread]:
+    """A server that accepts TCP and then sends the start of a TLS record byte by byte, slower than the wait of
+    a read never: a timeout of the socket alone never fires. It gives up after 3 seconds."""
+    srv = socket.create_server(("127.0.0.1", 0))
+    srv.settimeout(0.05)
+
+    def serve() -> None:
+        peers: list[socket.socket] = []
+        end = time.monotonic() + 3
+        record = b"\x16\x03\x03\x40\x00"  # a handshake record of 16 kB: the client waits for all of it
+        sent: dict[int, int] = {}
+        while not stop.is_set() and time.monotonic() < end:
+            with contextlib.suppress(TimeoutError, OSError):
+                peers.append(srv.accept()[0])
+            for p in peers:
+                n = sent.get(p.fileno(), 0)
+                with contextlib.suppress(OSError):
+                    p.sendall(record[n : n + 1] if n < len(record) else b"\x00")
+                sent[p.fileno()] = n + 1
+            time.sleep(0.05)
+        for p in peers:
+            p.close()
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    return srv, thread
+
+
+@pytest.mark.xdist_group("scale")  # a measure of wall-clock time
+def test_a_slow_connection_and_a_tls_handshake_that_dribbles_on_two_addresses_stop_at_the_total_limit() -> None:
+    stop = threading.Event()
+    srv, thread = _dribbler(stop)
+    port = srv.getsockname()[1]
+    seen: list[str] = []
+
+    def connect(address: str, p: int, timeout: float) -> socket.socket:
+        """A slow TCP connection: it takes most of the time it may have."""
+        seen.append(address)
+        time.sleep(timeout * 0.9)
+        return socket.create_connection(("127.0.0.1", port), timeout=timeout)
+
+    try:
+        start = time.monotonic()
+        with pytest.raises(net.CallError) as failed:
+            net.post(guard(), "https://other.example/hook", b"{}", {}, resolver=lambda h, p: [PUBLIC, "203.0.113.8"],
+                     connect=connect, connect_seconds=0.8, total_seconds=1.0)  # fmt: skip
+        took = time.monotonic() - start
+        assert failed.value.code == "timeout"
+        assert took < 1.0 + 0.35, took  # the total limit, plus a small margin
+        assert seen == [PUBLIC, "203.0.113.8"]  # the second address gets what is left, not 5 seconds more
+    finally:
+        stop.set()
+        thread.join(5)
+        srv.close()

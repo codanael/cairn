@@ -31,6 +31,7 @@ const ERRORS: Record<string, string> = {
   connect: 'The connection was refused or failed',
   tls: 'The certificate of the receiver was refused',
   dns: 'The host name does not resolve',
+  database_dns: 'The host name of the database does not resolve, so no call went out (it is tried again)',
   io: 'The connection broke',
   refused_host: 'The host is not allowed by the deployer',
   refused_address: 'The host resolves to an address that is never called',
@@ -59,12 +60,13 @@ export function webhookProblem(w: { code?: string; name: string; url: string; se
   return null;
 }
 
-/** The host of an address: the page shows only the host, as the path may hold a token. */
+/** The host of an address: the page shows only the host, as the path may hold a token. An address that does not
+ * parse is not shown at all. */
 export function hostOf(url: string): string {
   try {
     return new URL(url).host;
   } catch {
-    return url;
+    return '(invalid address)';
   }
 }
 
