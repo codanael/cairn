@@ -65,6 +65,18 @@ describe('the names of a mention', () => {
     expect(parseMarkdown('@jdoe')[0]).toEqual({ kind: 'paragraph', parts: [{ kind: 'text', text: '@jdoe' }] });
   });
 
+  it('reads the character before @ in the text as written, as the server does', () => {
+    const people = new Map([['ana', JDOE]]);
+    const linked = (text: string) =>
+      parseMarkdown(text, mentionsIn(people)).flatMap((b) => (b.kind === 'paragraph' ? b.parts : [])).filter((p) => p.kind === 'mention').map((p) => p.text);
+    const server = (text: string) => [...text.matchAll(MENTION)].map((m) => `@${m[1]}`);
+    for (const text of ['_x_@ana', '**x**@ana', '*x*@ana', '`x`@ana', '[w](https://w.example)@ana', 'x @ana']) {
+      expect(linked(text)).toEqual(server(text).filter((n) => people.has(n.slice(1).toLowerCase())));
+    }
+    expect(linked('_x_@ana')).toEqual([]);
+    expect(linked('**x**@ana')).toEqual(['@ana']);
+  });
+
   it('finds the mention being typed and inserts the user name', () => {
     expect(mentionQuery('hi @jd', 6)).toEqual({ start: 3, query: 'jd' });
     expect(mentionQuery('hi @', 4)).toEqual({ start: 3, query: '' });

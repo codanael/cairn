@@ -63,6 +63,16 @@ writes `@jdoe` and jdoe must learn it in Cairn (ADR 0073) and by email
   see a link either, because the name was not resolved for the author.
 - A user name that changes later no longer matches the text: the note shows
   the old `@name` as text; the line of the mention stays.
-- Mentions inside code are resolved by the database too, but the UI shows
-  code as code, without a link.
+- Mentions inside code, bold, italic or a link are resolved by the
+  database too, but the UI shows them as code or text, without a link. The
+  UI reads the character before `@` in the text as written (before the
+  inline Markdown is cut), as the database does: `_x_@ana` is no mention
+  in both.
+- The pass calls `collab.events_of` on every run, so its plan must stay
+  cheap with many notes: it reads the notes of its change sets by the index
+  `note_change_set`, then only their mentions, with a plan made for each
+  call (`plan_cache_mode = force_custom_plan`) and `jit = off`
+  (tests/test_collab_mentions_scale.py).
+- A link to a note (`#note-<id>`) reads older pages of notes until the note
+  is shown (at most 1,000 notes), then moves the focus to it.
 - Undo: migration 0087 says how; the notes keep their text.

@@ -4,7 +4,8 @@ A reader (`mn-rita`, risk manager) writes a note on an item and types `@mn-j`: t
 (`mn-joe`, a person of Cairn with that user name), Enter inserts `@mn-joe `, and the note shows the mention as a link
 to his page; an unknown `@mn-ghost` stays text. One pass of the collector (`notify.collect`, what the job notify.pump
 runs; no trigger is on for notes) writes one line for Joe. He sees the bell with 1 unread, and the line of the panel
-opens the note on the tab Activity of the item.
+opens the note on the tab Activity of the item. Sixty newer notes are added first, so the note is not on the first page
+of notes: the page reads older notes until it is shown, then the note has the focus.
 
 The harness is the one of tests/test_e2e_sign_in.py (a stub issuer, real sign-in). Names start with `e2e-mn-`.
 """
@@ -113,6 +114,16 @@ def test_e2e_the_person_mentioned_opens_the_note_from_the_bell(
 ) -> None:
     app, joe = item
     with psycopg.connect(demo_database) as conn:
+        # Sixty newer notes (more than the first page of 50), written fast without the checks of the trigger.
+        conn.execute(b"select cmdb.begin_change('e2e-setup', 'Newer notes', null, null, 'ui')")
+        conn.execute(b"alter table collab.note disable trigger note_0_rules")
+        conn.execute(
+            b"insert into collab.note (ci_id, body, author, change_set_id) "
+            b"select %s, 'newer note ' || n, 'e2e-setup', cmdb.current_change_set() from generate_series(1, 60) n",
+            (app,),
+        )
+        conn.execute(b"alter table collab.note enable trigger note_0_rules")
+        conn.commit()
         conn.execute(b"select notify.collect(100000)")
         conn.commit()
         found = conn.execute(
@@ -129,5 +140,9 @@ def test_e2e_the_person_mentioned_opens_the_note_from_the_bell(
     expect(lines).to_contain_text(f"mn-rita mentioned you in a note on {APP}.")
     lines.get_by_role("link", name=APP).click()
     expect(page).to_have_url(re.compile(rf"/ui/cis/{app}\?tab=activity#note-{note}$"))
-    expect(page.locator(f"#note-{note}")).to_contain_text("Please look, @mn-joe and @mn-ghost too")
+    target = page.locator(f"#note-{note}")
+    expect(target).to_contain_text("Please look, @mn-joe and @mn-ghost too")
+    expect(target).to_be_focused()
+    assert page.evaluate("() => document.activeElement?.id") == f"note-{note}"
+    expect(page.get_by_role("list", name="Notes, newest first").get_by_role("listitem")).to_have_count(61)
     expect(page.get_by_role("button", name="Notifications, 0 unread")).to_be_visible()

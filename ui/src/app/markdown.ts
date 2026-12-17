@@ -22,8 +22,12 @@ export type Block =
   | { kind: 'list'; ordered: boolean; items: Inline[][] }
   | { kind: 'code'; text: string };
 
-/** How the plain text of a value is cut into parts (a note: its mentions, `mentions.ts`); by default one text part. */
-export type TextParts = (text: string) => Inline[];
+/**
+ * How the plain text of a value is cut into parts (a note: its mentions, `mentions.ts`); by default one text part.
+ * `text` is `source.slice(from, from + text.length)`, where `source` is the whole line or paragraph before the inline
+ * Markdown is read: a rule that looks at the characters around (the one before `@`) reads them in `source`.
+ */
+export type TextParts = (text: string, from: number, source: string) => Inline[];
 
 /**
  * The characters a link address never holds: the space, the control characters (U+0000-U+001F, U+007F-U+009F), and
@@ -59,32 +63,35 @@ export function parseInline(text: string, textParts?: TextParts | null): Inline[
       parts.push(part);
     }
   };
-  const push = (part: Inline) => {
-    if (part.kind === 'text' && textParts) {
-      textParts(part.text).forEach(add);
+  /** A plain text that starts at `from` of `text`. */
+  const plain = (part: string, from: number) => {
+    if (textParts) {
+      textParts(part, from, text).forEach(add);
     } else {
-      add(part);
+      add({ kind: 'text', text: part });
     }
   };
+  const push = (part: Inline, from: number) => (part.kind === 'text' ? plain(part.text, from) : add(part));
   let at = 0;
   for (const m of text.matchAll(INLINE)) {
-    push({ kind: 'text', text: text.slice(at, m.index) });
+    plain(text.slice(at, m.index), at);
+    const from = m.index;
     at = m.index + m[0].length;
     if (m[1] !== undefined) {
-      push({ kind: 'code', text: m[1] });
+      add({ kind: 'code', text: m[1] });
     } else if (m[2] !== undefined) {
-      push({ kind: 'strong', text: m[2] });
+      add({ kind: 'strong', text: m[2] });
     } else if (m[3] !== undefined || m[4] !== undefined) {
-      push({ kind: 'em', text: m[3] ?? m[4] });
+      add({ kind: 'em', text: m[3] ?? m[4] });
     } else if (m[5] !== undefined) {
       const href = safeHref(m[6]);
-      push(href ? { kind: 'link', text: m[5], href } : { kind: 'text', text: m[0] });
+      push(href ? { kind: 'link', text: m[5], href } : { kind: 'text', text: m[0] }, from);
     } else {
       const href = safeHref(m[7]);
-      push(href ? { kind: 'link', text: href, href } : { kind: 'text', text: m[0] });
+      push(href ? { kind: 'link', text: href, href } : { kind: 'text', text: m[0] }, from);
     }
   }
-  push({ kind: 'text', text: text.slice(at) });
+  plain(text.slice(at), at);
   return parts;
 }
 

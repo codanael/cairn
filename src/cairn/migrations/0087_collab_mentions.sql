@@ -128,20 +128,38 @@ begin
 end $$;
 
 -- Replaces collab.events_of of migration 0082: the data of `note.added` has `mentions`, the ids of the mentioned
--- people, when the note has some and is not removed. Otherwise the same.
+-- people, when the note has some and is not removed. Otherwise the same events. notify.collect calls it on every pass,
+-- so it must stay cheap with many notes: the notes of p_ids are read first (index note_change_set), then only their
+-- mentions. Now plpgsql with plan_cache_mode = force_custom_plan, as cmdb.events_of: each call is planned with the
+-- change sets it reads (a plan for any change set would expect thousands of notes and read the whole table), and
+-- `jit = off`, as notify.match. No change set: no event, nothing read.
 create or replace function collab.events_of(p_ids bigint[])
 returns table (type text, at timestamptz, org_id uuid, ci_id uuid, class_code text, subject_name text,
                changed text[], change_set_id bigint, data jsonb)
-language sql stable set search_path = collab, public as $$
-    select 'note.added', n.created_at, i.org_id, n.ci_id, i.class, i.name, '{}'::text[], n.change_set_id,
-           jsonb_build_object('note_id', n.id)
-           || coalesce((select jsonb_build_object('mentions', jsonb_agg(m.person_id order by m.person_id))
-                        from note_mention m
-                        where m.note_id = n.id and n.removed_at is null
-                        having count(*) > 0), '{}'::jsonb)
-    from note n
-    join cmdb.ci_info i on i.id = n.ci_id
-    where n.change_set_id = any (p_ids)
+language plpgsql stable
+set search_path = collab, public set plan_cache_mode = force_custom_plan set jit = off as $$
+#variable_conflict use_column
+begin
+    if coalesce(cardinality(p_ids), 0) = 0 then
+        return;
+    end if;
+    return query
+    with picked as materialized (
+        select n.id, n.created_at, n.ci_id, n.change_set_id, n.removed_at
+        from note n
+        where n.change_set_id = any (p_ids)),
+    mentioned as (
+        select m.note_id, jsonb_agg(m.person_id order by m.person_id) as people
+        from picked p
+        join note_mention m on m.note_id = p.id
+        where p.removed_at is null
+        group by m.note_id)
+    select 'note.added'::text, p.created_at, i.org_id, p.ci_id, i.class, i.name, '{}'::text[], p.change_set_id,
+           jsonb_build_object('note_id', p.id)
+           || case when x.people is null then '{}'::jsonb else jsonb_build_object('mentions', x.people) end
+    from picked p
+    join cmdb.ci_info i on i.id = p.ci_id
+    left join mentioned x on x.note_id = p.id
     union all
     select case h.kind when 'link' then 'link.added' when 'attachment' then 'attachment.added' else 'ticket.linked' end,
            h.at, i.org_id, h.ci_id, i.class, i.name, '{}'::text[], h.change_set_id,
@@ -152,8 +170,8 @@ language sql stable set search_path = collab, public as $$
                                        'ref', h.snapshot ->> 'ref') end
     from history h
     join cmdb.ci_info i on i.id = h.ci_id
-    where h.change_set_id = any (p_ids) and h.op = 'insert' and h.kind in ('link', 'attachment', 'ticket')
-$$;
+    where h.change_set_id = any (p_ids) and h.op = 'insert' and h.kind in ('link', 'attachment', 'ticket');
+end $$;
 revoke execute on function collab.events_of(bigint[]) from public;
 
 -- 3. Lines of kind mention in the module notify ----------------------------------------------------------------------
@@ -226,7 +244,8 @@ begin
         union all
         select e.*, true from collab.events_of(v_kept) e
         union all
-        select e.*, false from collab.events_of(v_other) e where e.type = 'note.added' and e.data ? 'mentions'),
+        select e.*, false from collab.events_of(v_other) e
+        where cardinality(v_other) > 0 and e.type = 'note.added' and e.data ? 'mentions'),
     added as (
         insert into event (type, at, org_id, ci_id, class_code, subject_name, changed, origin, actor, change_set_id,
                            data)

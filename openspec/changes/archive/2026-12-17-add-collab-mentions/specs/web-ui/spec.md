@@ -28,5 +28,6 @@ page, tab Activity, with the fragment `note-<id>`.
 #### Scenario: AC8 the line opens the note
 
 - **WHEN** the person mentioned opens the line from the panel of the bell
-- **THEN** the item page opens on the tab Activity at the note, and the
-  line is read
+- **THEN** the item page opens on the tab Activity, reads older notes
+  until the note is shown (at most 1,000 notes, else a short message), the
+  note has the focus, and the line is read
