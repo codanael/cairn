@@ -6425,6 +6425,81 @@
         "title": "EffectiveRights",
         "type": "object"
       },
+      "EmailChannel": {
+        "properties": {
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "sender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sender address of the mails (CAIRN_SMTP_FROM)",
+            "title": "Sender"
+          },
+          "set_up": {
+            "description": "A mail server is set (CAIRN_SMTP_HOST): without it no mail is queued",
+            "title": "Set Up",
+            "type": "boolean"
+          },
+          "sign_in": {
+            "description": "Cairn signs in to the server with a user name (CAIRN_SMTP_USER)",
+            "title": "Sign In",
+            "type": "boolean"
+          },
+          "tls": {
+            "anyOf": [
+              {
+                "enum": [
+                  "starttls",
+                  "tls",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "starttls, tls, or none (only for a server on the same machine)",
+            "title": "Tls"
+          }
+        },
+        "required": [
+          "set_up",
+          "host",
+          "port",
+          "tls",
+          "sender",
+          "sign_in"
+        ],
+        "title": "EmailChannel",
+        "type": "object"
+      },
       "EndOfSupportItem": {
         "properties": {
           "ci": {
@@ -12204,6 +12279,35 @@
         "title": "Notification",
         "type": "object"
       },
+      "NotificationChannels": {
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailChannel"
+          },
+          "public_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address of Cairn for the links of mails and webhook calls",
+            "title": "Public Url"
+          },
+          "webhooks": {
+            "$ref": "#/components/schemas/WebhookChannel"
+          }
+        },
+        "required": [
+          "email",
+          "webhooks",
+          "public_url"
+        ],
+        "title": "NotificationChannels",
+        "type": "object"
+      },
       "NotificationOrganization": {
         "properties": {
           "id": {
@@ -12268,6 +12372,94 @@
           "items"
         ],
         "title": "NotificationPage",
+        "type": "object"
+      },
+      "NotificationSettings": {
+        "properties": {
+          "address": {
+            "description": "Cairn has an email address for you (the address is not given here)",
+            "title": "Address",
+            "type": "boolean"
+          },
+          "email_alerts": {
+            "title": "Email Alerts",
+            "type": "boolean"
+          },
+          "email_mentions": {
+            "title": "Email Mentions",
+            "type": "boolean"
+          },
+          "email_my_items": {
+            "title": "Email My Items",
+            "type": "boolean"
+          },
+          "email_set_up": {
+            "description": "The deployer set up a mail server: without it no mail goes out",
+            "title": "Email Set Up",
+            "type": "boolean"
+          },
+          "language": {
+            "enum": [
+              "en",
+              "fr"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "person": {
+            "description": "Your sign-in is linked to a person in Cairn: only a person gets notifications",
+            "title": "Person",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "person",
+          "address",
+          "email_set_up",
+          "email_mentions",
+          "email_my_items",
+          "email_alerts",
+          "language"
+        ],
+        "title": "NotificationSettings",
+        "type": "object"
+      },
+      "NotificationSettingsIn": {
+        "additionalProperties": false,
+        "description": "Your email settings, all of them (PUT replaces them).",
+        "properties": {
+          "email_alerts": {
+            "description": "A mail for the other notifications: the triggers that tell you, alerts before a date",
+            "title": "Email Alerts",
+            "type": "boolean"
+          },
+          "email_mentions": {
+            "description": "A mail when someone mentions you in a note",
+            "title": "Email Mentions",
+            "type": "boolean"
+          },
+          "email_my_items": {
+            "description": "A mail when an item you are a contact of is retired, deleted or moved (the trigger my-items)",
+            "title": "Email My Items",
+            "type": "boolean"
+          },
+          "language": {
+            "description": "The language of the mails: en (English) or fr (French)",
+            "enum": [
+              "en",
+              "fr"
+            ],
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email_mentions",
+          "email_my_items",
+          "email_alerts",
+          "language"
+        ],
+        "title": "NotificationSettingsIn",
         "type": "object"
       },
       "NotifyEvent": {
@@ -21776,6 +21968,36 @@
         "title": "TemplateValues",
         "type": "object"
       },
+      "TestEmail": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "description": "The delivery of the test mail",
+            "title": "Id",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "sent",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "created_at"
+        ],
+        "title": "TestEmail",
+        "type": "object"
+      },
       "TicketItem": {
         "properties": {
           "ci_id": {
@@ -24162,6 +24384,37 @@
           "deliveries"
         ],
         "title": "Webhook",
+        "type": "object"
+      },
+      "WebhookChannel": {
+        "properties": {
+          "allowed_hosts": {
+            "description": "Host names, suffixes (.corp.example) and networks (CIDR)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Hosts",
+            "type": "array"
+          },
+          "allowed_ports": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Allowed Ports",
+            "type": "array"
+          },
+          "on": {
+            "description": "The deployer allowed at least one host (CAIRN_WEBHOOK_ALLOWED_HOSTS)",
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on",
+          "allowed_hosts",
+          "allowed_ports"
+        ],
+        "title": "WebhookChannel",
         "type": "object"
       },
       "WebhookIn": {
@@ -36105,6 +36358,102 @@
         ]
       }
     },
+    "/me/notification-settings": {
+      "get": {
+        "description": "Your email settings, and whether email is set up and Cairn has an address for you.",
+        "operationId": "get_notification_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Notification Settings",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      },
+      "put": {
+        "description": "Save your email settings. Only your own settings change.",
+        "operationId": "set_notification_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "409": {
+            "description": "Your sign-in is not linked to a person in Cairn: there is nothing to save"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Notification Settings",
+        "tags": [
+          "notify",
+          "notify"
+        ],
+        "x-cairn-own-notification-settings": true
+      }
+    },
     "/me/organizations": {
       "get": {
         "description": "The organizations the caller may read or write, with the level, and the owner a new item gets without a\nchoice. With sign-in off, every organization.",
@@ -38124,6 +38473,171 @@
           "collab"
         ],
         "x-cairn-notes": true
+      }
+    },
+    "/notification-channels": {
+      "get": {
+        "description": "What the deployer set up for notifications: the mail server and the hosts webhooks may call. No secret.\nAdministrators only.",
+        "operationId": "notification_channels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannels"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator reads the channels and sends a test mail"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Notification Channels",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      }
+    },
+    "/notification-channels/email/test": {
+      "post": {
+        "description": "Queue a test mail to yourself: the job worker sends it within about a minute, in the language of your\nsettings. Administrators only.",
+        "operationId": "test_email",
+        "parameters": [
+          {
+            "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8",
+              "title": "X-Actor"
+            }
+          },
+          {
+            "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why: stored in the change set; may be percent-encoded UTF-8",
+              "title": "X-Change-Reason"
+            }
+          },
+          {
+            "description": "Change or incident reference; may be percent-encoded UTF-8",
+            "in": "header",
+            "name": "X-Change-Ticket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Change or incident reference; may be percent-encoded UTF-8",
+              "title": "X-Change-Ticket"
+            }
+          },
+          {
+            "description": "`ui` when the web UI makes the change; default `api`",
+            "in": "header",
+            "name": "X-Cairn-Origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ui",
+                    "api"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`ui` when the web UI makes the change; default `api`",
+              "title": "X-Cairn-Origin"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestEmail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "Only an administrator reads the channels and sends a test mail"
+          },
+          "409": {
+            "description": "Email is not set up, your sign-in is not linked to a person in Cairn, or Cairn has no email address for you"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Test Email",
+        "tags": [
+          "notify",
+          "notify"
+        ]
       }
     },
     "/notifications": {

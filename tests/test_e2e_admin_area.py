@@ -76,18 +76,29 @@ AREA = {
         ("Webhooks", "Webhooks", "Addresses outside Cairn"),
         # (Phase 7 step 6: the page of the triggers, ADR 0072)
         ("Triggers", "Triggers", "Which events call a webhook"),
+        # (Phase 7 step 8: the email settings and the channels, ADR 0074)
+        ("Notification settings", "Notification settings", "The mail server and the webhook hosts"),
     ],
 }
 LINKS = [link for links in AREA.values() for link, _, _ in links]
 TITLES = {link: title for links in AREA.values() for link, title, _ in links}
 # The parts of Data care: not the access group.
 # (Phase 7 step 3: nor the ticket tools, which only an administrator changes; step 4: nor the events; step 5: nor the
-# webhooks; step 6: nor the triggers)
+# webhooks; step 6: nor the triggers; step 8: nor the notification settings, whose channels are for administrators)
 IMPORTER = [
     link
     for link in LINKS
     if link
-    not in ("Access by organization", "Rights by role", "API log", "Ticket tools", "Events", "Webhooks", "Triggers")
+    not in (
+        "Access by organization",
+        "Rights by role",
+        "API log",
+        "Ticket tools",
+        "Events",
+        "Webhooks",
+        "Triggers",
+        "Notification settings",
+    )
 ]
 # The set-up pages of the work navigation of today (they keep their old names there).
 SET_UP = ["Feeds", "Identification rules", "Which source wins"] + [label for label, _ in NAV["Administration"]]

@@ -6,6 +6,7 @@ The OpenTelemetry exporter reads its own standard variables (`OTEL_EXPORTER_OTLP
 
 import ipaddress
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, get_args
@@ -17,6 +18,10 @@ _LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 
 AuthMode = Literal["oidc", "open"]
 AUTH_MODES: tuple[str, ...] = get_args(AuthMode)
+
+SmtpTls = Literal["starttls", "tls", "none"]
+SMTP_TLS: tuple[str, ...] = get_args(SmtpTls)
+_ADDRESS = re.compile(r"^[^@\s<>()\[\],;:\\\"]+@[^@\s<>()\[\],;:\\\"]+$")
 
 
 class ConfigError(ValueError):
@@ -88,6 +93,23 @@ def check_public_url(url: str) -> None:
         raise ConfigError("CAIRN_PUBLIC_URL may not hold a user name or a password")
 
 
+def check_smtp(host: str, port: int, tls: str, sender: str | None) -> None:
+    """The SMTP settings of the email channel (ADR 0074): TLS `starttls` or `tls` (`none` only for a server on this
+    machine), a port, and a plain sender address (no name, no line end: it goes into a header)."""
+    if not host or any(c.isspace() for c in host) or "/" in host:
+        raise ConfigError("CAIRN_SMTP_HOST must be a host name or an address")
+    if not 1 <= port <= 65535:
+        raise ConfigError("CAIRN_SMTP_PORT must be from 1 to 65535")
+    if tls not in SMTP_TLS:
+        raise ConfigError(f"CAIRN_SMTP_TLS must be one of {list(SMTP_TLS)}")
+    if tls == "none" and not _loopback(host):
+        raise ConfigError("CAIRN_SMTP_TLS none is only for a server on this machine (localhost): use starttls or tls")
+    if not sender:
+        raise ConfigError("CAIRN_SMTP_FROM is required when CAIRN_SMTP_HOST is set (the sender address of the mails)")
+    if len(sender) > 254 or not _ADDRESS.match(sender):
+        raise ConfigError("CAIRN_SMTP_FROM must be a plain email address, such as cairn@corp.example")
+
+
 @dataclass(frozen=True)
 class Settings:
     """Everything the service needs to run. Immutable once read.
@@ -120,7 +142,18 @@ class Settings:
     webhook_denied_nets: tuple[str, ...] = ()  # networks never called, such as the service network of the cluster
     webhook_allowed_ports: tuple[int, ...] = (443, 8443)
     ca_bundle: str | None = None  # a PEM file of more certificate authorities (the internal one), for outbound TLS
-    public_url: str | None = None  # the address of Cairn, for the links {api, ui} of a webhook call
+    public_url: str | None = None  # the address of Cairn, for the links {api, ui} of a webhook call and of a mail
+    # Email (ADR 0074): the SMTP server of the deployer. No host (the default): the email channel is off.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_tls: SmtpTls = "starttls"  # starttls or tls; none only for a server on this machine
+    smtp_user: str | None = None  # with a user, the password is the secret named smtp-password
+    smtp_from: str | None = None  # the sender address of the mails
+
+    @property
+    def email_on(self) -> bool:
+        """True when the deployer set an SMTP server: the email channel is on."""
+        return self.smtp_host is not None
 
     @property
     def outbound_guard(self) -> net.Guard:
@@ -157,6 +190,8 @@ class Settings:
                 raise ConfigError(f"{name}: {exc}") from None
         if self.public_url is not None:
             check_public_url(self.public_url)
+        if self.smtp_host is not None:
+            check_smtp(self.smtp_host, self.smtp_port, self.smtp_tls, self.smtp_from)
 
     @property
     def ui_client_id(self) -> str | None:
@@ -185,6 +220,10 @@ class Settings:
         dashboard_timeout_ms = _positive_int(e, "CAIRN_DASHBOARD_TIMEOUT_MS", 15_000)
         attachment_max_bytes = _positive_int(e, "CAIRN_ATTACHMENT_MAX_BYTES", ATTACHMENT_MAX_BYTES)
         clamd_timeout_ms = _positive_int(e, "CAIRN_CLAMD_TIMEOUT_MS", 30_000)
+        smtp_port = _positive_int(e, "CAIRN_SMTP_PORT", 587)
+        smtp_tls = e.get("CAIRN_SMTP_TLS", "").strip().lower() or "starttls"
+        if smtp_tls not in SMTP_TLS:
+            raise ConfigError(f"CAIRN_SMTP_TLS must be one of {list(SMTP_TLS)}")
         if pool_min > pool_max:
             raise ConfigError("CAIRN_DB_POOL_MIN must not exceed CAIRN_DB_POOL_MAX")
         mode = e.get("CAIRN_AUTH_MODE", "").strip().lower()
@@ -218,4 +257,9 @@ class Settings:
             webhook_allowed_ports=_ports(e),
             ca_bundle=e.get("CAIRN_CA_BUNDLE", "").strip() or None,
             public_url=(e.get("CAIRN_PUBLIC_URL", "").strip().rstrip("/") or None),
+            smtp_host=e.get("CAIRN_SMTP_HOST", "").strip() or None,
+            smtp_port=smtp_port,
+            smtp_tls="tls" if smtp_tls == "tls" else "none" if smtp_tls == "none" else "starttls",
+            smtp_user=e.get("CAIRN_SMTP_USER", "").strip() or None,
+            smtp_from=e.get("CAIRN_SMTP_FROM", "").strip() or None,
         )

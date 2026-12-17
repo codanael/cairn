@@ -343,6 +343,14 @@ Do not change its words here. To change a rule for Cairn, add it to
   the panel) load on first use. The count is asked every minute while the
   tab is visible (`every()` of `ui/later.ts`). Sentences are built in
   `notification-text.ts` from names and codes.
+- The page "Notification settings" (`notification-settings.ts`,
+  `/notification-settings`, ADR 0074, lazy) holds the email settings of
+  the person signed in, and says "Email is not set up" when the deployer
+  set no mail server. For an administrator it also shows the channels
+  (the mail server, the hosts of webhooks, the address of the links) and
+  "Send me a test email". It is in the Administration area (System) and
+  in the navigation of an administrator; every person reaches it from the
+  bell panel ("Settings") and the page "Notifications".
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by

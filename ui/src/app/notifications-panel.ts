@@ -70,6 +70,7 @@ export const PANEL_LINES = 8;
     }
     <div class="c-bell__foot">
       <a routerLink="/notifications" (click)="done.emit()">All notifications</a>
+      <a routerLink="/notification-settings" (click)="done.emit()">Settings</a>
     </div>
   `,
 })

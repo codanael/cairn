@@ -617,6 +617,14 @@ a line only when they may read the organization; they read only their own
 lines (policy `notification_own`), and mark them read (`read_at`). Read
 lines go after `notification_days` (90).
 
+Since migration 0086 ([ADR 0074](adr/0074-email-plain-text-one-mail-per-person-and-pass.md))
+the lines may also go out by email: `notify.delivery` has the channel
+`email`, with the person (never the address, read only when the mail is
+sent), the lines of the mail (at most 20) and the count of the others. A
+pass queues one mail per person. `notify.person_setting` holds the email
+settings of a person (mentions, "my items", the other notifications, the
+language of the mails); each person reads and writes only their own row.
+
 ## Templates
 
 ([ADR 0063](adr/0063-templates-of-items-outside-the-data-model.md)).

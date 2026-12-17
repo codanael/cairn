@@ -143,6 +143,31 @@ bytes (the Standard Webhooks format), for example
 of the Secret, and give that key as the secret name of the webhook. Cairn
 never stores a secret in its database.
 
+## Email
+
+Email ([ADR 0074](../docs/adr/0074-email-plain-text-one-mail-per-person-and-pass.md))
+sends the notifications of Cairn as plain-text mails, at most one per
+person and pass of the worker. It is **off** until you set a mail server.
+Set these values of the chart `cairn`:
+
+| Value | Variable | Meaning |
+| --- | --- | --- |
+| `email.host` | `CAIRN_SMTP_HOST` | The SMTP server. Empty: email is off, nothing is queued. |
+| `email.port` | `CAIRN_SMTP_PORT` | Default 587. |
+| `email.tls` | `CAIRN_SMTP_TLS` | `starttls` (default) or `tls`. `none` only for a server on the same machine. |
+| `email.from` | `CAIRN_SMTP_FROM` | The sender address, required with a host. |
+| `email.user` | `CAIRN_SMTP_USER` | A user name to sign in to the server. Empty: no sign-in. |
+| `email.passwordSecret.name` | `CAIRN_SECRET_SMTP_PASSWORD` | A Secret whose key `email.passwordSecret.key` holds the password, given to the worker only. |
+
+The certificate of the server is always checked, with the authorities of
+the system and the ConfigMap of `webhooks.caBundle`. The links in a mail
+start with `webhooks.publicUrl` (`CAIRN_PUBLIC_URL`); without it a mail has
+no link. A person chooses their mails and their language (English or
+French) on the page "Notification settings"; an administrator sees there
+what is set up and can send a test mail to themselves. Only the worker
+sends: allow egress to the SMTP server from the pods
+`app.kubernetes.io/name: cairn-worker`.
+
 ## Sign-in
 
 The API reads `CAIRN_AUTH_MODE` and does not start without it
