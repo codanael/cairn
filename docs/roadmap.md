@@ -434,10 +434,8 @@ owner organization is a filter and a grouping field.
 - 7.5 French user interface and a dark theme [Translated user interface;
   Themes].
 
-Phase 7 status (2026-12-18): work in progress, not merged yet. It waits
-for the UX plan steps U18 (PR 199, checks green) and U19 (the role
-`operator`, migration 0078). Each step below is built, reviewed and fixed,
-with one commit for the step and one for the review fixes:
+Phase 7 status (2026-12-18): steps 1 to 10 are built, reviewed and on
+`main`, one pull request per step:
 
 - Step 1, notes and web links: done (migration 0079, ADR 0067).
 - Step 2, files on an item: done (migration 0080, ADR 0068).
