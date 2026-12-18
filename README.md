@@ -10,6 +10,8 @@ drops: which business services are at risk, and what do we fix first?
 - [Decision records](docs/adr/): PostgreSQL core, tech stack, modular monolith with SQL first, dependency policy,
   background jobs, bearer token checks
 - [Dependencies](docs/dependencies.md)
+- [Operating Cairn](docs/operations.md): install with an external PostgreSQL, every setting, upgrade, backup, retention
+- [Deploy](deploy/README.md) and [monitoring](docs/monitoring.md)
 - [Rules for agents](AGENTS.md) and the [constitution](CONSTITUTION.md)
 
 `make check` runs every check (lint, types, tests) in the check image, the
@@ -60,5 +62,8 @@ PDF" (or "Microsoft Print to PDF") as the printer in the browser's print dialog;
 
 ## Status
 
-Early development: the API, the data model and a web UI to find, create and edit CIs and
-their relationships, a CSV import, and background jobs with schedules are in place.
+Phase 7 (collaboration and notifications) is in progress. In place today: the API, the data model, a web UI to find,
+create and edit items and their relationships, CSV import, reconciliation of sources, vulnerability feeds and matching,
+reports, background jobs with schedules, notes, files and ticket links on items, events, signed webhooks, email and
+in-app notifications, monitoring through OpenTelemetry, a Helm chart with a network policy, and the
+[operator guide](docs/operations.md). The next steps are listed in [docs/roadmap-state.md](docs/roadmap-state.md).
