@@ -14,6 +14,8 @@ drops: which business services are at risk, and what do we fix first?
 
 `make check` runs every check (lint, types, tests) in the check image, the
 same as CI. `make check-native` runs them with the tools of your machine.
+It needs PostgreSQL 18, `vcsim` and Helm 4 too: without `helm`, the chart
+tests fail.
 
 ## Database
 

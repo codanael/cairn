@@ -45,6 +45,10 @@ RUN set -eu; cd /tmp \
        "${GOROOT_DIR}/bin/go" build -trimpath -o /tmp/vcsim . \
     && echo "${VCSIM_BINARY_SHA256}  /tmp/vcsim" | sha256sum -c -
 
+# Helm (Apache-2.0), for the chart tests in tests/test_keycloak_deploy.py (owner, 2026-12-18). Only the binary is
+# copied below. Renovate updates the tag and the digest together, like the other images here.
+FROM registry.access.redhat.com/hi/helm:4@sha256:2270a32549ebbe497553fc0ae8c2d3a556666500a30da400948157c437dab810 AS helm
+
 FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:b2e7c52d6914b41a39e38666687c3cc91dbf962f13e75f798e6d95ac302d1c5f
 # Node.js and npm for the Angular UI (ui/), copied from the hardened Node.js builder the same way as PostgreSQL.
 COPY --from=node /tmp/node/bin/node /usr/bin/node
@@ -70,6 +74,8 @@ COPY --from=pg \
     ${PG_HOME}/lib64/
 # vcsim (see the stage above): tests/test_recon_vcenter.py fails without it here.
 COPY --from=vcsim /tmp/vcsim /usr/local/bin/vcsim
+# Helm (see the stage above): the chart tests fail without it here.
+COPY --from=helm /usr/bin/helm /usr/local/bin/helm
 ENV PG_BIN=${PG_HOME}/bin \
     LD_LIBRARY_PATH=${PG_HOME}/lib64 \
     PATH=${PG_HOME}/bin:${PATH}
