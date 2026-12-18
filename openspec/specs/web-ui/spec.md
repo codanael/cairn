@@ -2985,6 +2985,19 @@ first use.
 - **THEN** the note comes first with its item as a link, and the filter
   shows only notes, with `?type=note.added` in the address
 
+### Requirement: The CVE page of an unknown CVE says how fresh the data is
+
+The page of a CVE no feed knows SHALL show, under "No feed Cairn reads knows
+this vulnerability.", when each feed that is on last imported ("never
+imported" when it did not), so a person can tell a new CVE from a wrong
+number.
+
+#### Scenario: AC4 an unknown CVE
+
+- **WHEN** a person opens the page of an unknown CVE
+- **THEN** a line "Vulnerability data: ..." names each feed with the time
+  of its last import or "never imported"
+
 ### Requirement: The page Webhooks
 
 The page "Webhooks" (`/webhooks`, Administration area, group System, and

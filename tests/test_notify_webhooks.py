@@ -22,8 +22,10 @@ import dataclasses
 import hashlib
 import hmac
 import json
+import logging
 import os
 import socket
+import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -302,13 +304,22 @@ def test_a_wrong_secret_name_is_a_clear_error_without_any_secret(database: str, 
         done = sender(database, lambda: now, transport(server, {"hook-secret": other}, tmp_path), telemetry=tel)
         tel.tracer_provider.force_flush()
         tel.logger_provider.force_flush()
+        # The record was missing once in CI, with no cause found (docs/roadmap-state.md): say what was there.
+        seen = {
+            "flushed": [(r.instrumentation_scope and r.instrumentation_scope.name, r.log_record.body)
+                        for r in logs.get_finished_logs()],
+            "handlers": [repr(h) for h in logging.getLogger("cairn").handlers],
+            "loggers": {n: (logging.getLogger(n).level, logging.getLogger(n).disabled, logging.getLogger(n).propagate)
+                        for n in ("cairn", "cairn.jobs", "cairn.db")},
+            "threads": [t.name for t in threading.enumerate()],
+        }  # fmt: skip
     finally:
         tel.shutdown()
     assert (done.taken, done.sent, done.retry) == (1, 0, 1) and server.calls == []
     row = deliveries(database, "hook-a")[0]
     assert (row["state"], row["last_error"], row["last_status"]) == ("queued", "secret_missing", None)
     records = [r.log_record for r in logs.get_finished_logs() if r.log_record.body == "webhook delivery not sent"]
-    assert records, [r.log_record.body for r in logs.get_finished_logs()]
+    assert records, ([r.log_record.body for r in logs.get_finished_logs()], seen)
     detail = str(dict(records[0].attributes or {})["error_detail"])
     assert "no-such-secret" in detail and "CAIRN_SECRET_NO_SUCH_SECRET" in detail
     assert other not in detail and other.removeprefix("whsec_") not in detail

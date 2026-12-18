@@ -40,4 +40,7 @@ Step 10 is being finished on `feat/p7s10-date-alerts`.
 
 ## Known problems
 
-- (none known)
+- `test_a_wrong_secret_name_is_a_clear_error_without_any_secret` (`tests/test_notify_webhooks.py`) failed once in CI
+  (PR #217, 2026-12-18): a log record was written but did not reach the OpenTelemetry exporter. Not reproduced in over
+  70 runs, cause unknown. The owner allowed PR #217 to go on. If it fails again, the message of the test shows the
+  handlers, loggers and threads: find the cause then, do not rerun.

@@ -7320,6 +7320,38 @@
         "title": "FeedDate",
         "type": "object"
       },
+      "FeedFreshness": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The end of its last successful import; null: never imported",
+            "title": "Last Success At"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "last_success_at"
+        ],
+        "title": "FeedFreshness",
+        "type": "object"
+      },
       "FeedImport": {
         "description": "One import of a feed from the mirror.",
         "properties": {
@@ -22427,6 +22459,29 @@
           "class"
         ],
         "title": "UniquenessRuleIn",
+        "type": "object"
+      },
+      "UnknownVulnerability": {
+        "description": "The 404 of the CVE page: the usual `detail`, and how fresh the data is, so a missing CVE can be read.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "feeds": {
+            "description": "The feeds that are on",
+            "items": {
+              "$ref": "#/components/schemas/FeedFreshness"
+            },
+            "title": "Feeds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "detail",
+          "feeds"
+        ],
+        "title": "UnknownVulnerability",
         "type": "object"
       },
       "UpdatePreview": {
@@ -51168,7 +51223,7 @@
     },
     "/vulnerabilities/detail": {
       "get": {
-        "description": "One vulnerability: its record, what each feed says with the date of its data, the counts of the items you may\nread that have it, and the business services at risk (what the failure of these items impacts, live). Items of\norganizations you may not read are only counted.",
+        "description": "One vulnerability: its record, what each feed says with the date of its data, the counts of the items you may\nread that have it, and the business services at risk (what the failure of these items impacts, live). Items of\norganizations you may not read are only counted. An unknown one is 404 with the usual `detail` and `feeds`: the\ntime of the last successful import of each feed that is on.",
         "operationId": "vulnerability_detail",
         "parameters": [
           {
@@ -51258,6 +51313,13 @@
             "description": "The token has no role that allows this (sign-in on)"
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownVulnerability"
+                }
+              }
+            },
             "description": "No such vulnerability"
           },
           "422": {

@@ -101,11 +101,16 @@ select vuln.vulnerabilities_json(
     %(epss_min)s::double precision, %(epss_max)s::double precision, %(feed)s)
 """
 
-# Null when there is no such vulnerability. The organizations as for VULNERABILITIES.
+# `detail` is null when there is no such vulnerability; then `feeds` says when each feed that is on last imported (null:
+# never). The organizations as for VULNERABILITIES. Feeds belong to no organization: `GET /feeds` shows the same.
 VULNERABILITY_DETAIL = """
-select vuln.vulnerability_detail_json(
+select jsonb_build_object('detail', x.d, 'feeds', case when x.d is null then (
+    select coalesce(jsonb_agg(jsonb_build_object('code', f.code, 'label', f.label, 'last_success_at', f.last_success_at)
+                              order by f.sort_order, f.code), '[]')
+    from vuln.feed f where f.enabled) end)
+from (select vuln.vulnerability_detail_json(
     %(code)s,
-    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[]))
+    party.organization_filter(%(organization)s::uuid, %(subtree)s::boolean, %(scope)s::uuid[])) as d) x
 """
 
 # Null when there is no such vulnerability. The organizations as for VULNERABILITIES.
