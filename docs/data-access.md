@@ -524,6 +524,15 @@ key, in the binary format (`Session.fetch_row`), so a `bytea` is not sent
 as hex text twice its size. An upload is one statement
 (`collab.add_attachment`) with the bytes as a binary parameter.
 
+The ticket links of an item (`GET /cis/{ci_id}/tickets`, migration 0081,
+ADR 0069) are read by `ci_id` through the unique index `ci_ticket_once`,
+and the items of one ticket (`GET /tickets?system=&ref=`) through
+`ci_ticket_ref`, also as a scoped caller (`tests/test_collab_tickets.py`
+checks the plan with 3,000 links on other items). The ticket tools hold no
+data of an organization: every caller reads them. The links of the
+tickets of changes in the history of an item (`GET /ticket-links?ref=`)
+read only the default tool, once for at most 100 references.
+
 ## Known gaps
 
 These are open owner decisions, not rules yet:

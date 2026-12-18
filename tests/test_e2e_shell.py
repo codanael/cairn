@@ -67,6 +67,8 @@ NAV = {
         ("Access", "Access by organization"),
         ("Jobs", "Jobs"),
         ("API log", "API log"),
+        # (Phase 7 step 3: the page of the ticket tools, ADR 0069)
+        ("Ticket tools", "Ticket tools"),
     ],
 }
 

@@ -527,7 +527,8 @@ after a preview. A delete in bulk is the same soft delete as one by one:
 the items keep their history and can be restored. What else goes away
 with an item is counted by the module that holds it, through a function it
 publishes under one name, `<schema>.ci_delete_effects(uuid[])`:
-identifiers (`cmdb`), notes, web links and files (`collab`), contacts
+identifiers (`cmdb`), notes, web links, files and ticket links
+(`collab`), contacts
 (`party`), software lists and open vulnerabilities (`vuln`), linked
 records (`recon`). No table is added.
 
@@ -557,6 +558,17 @@ first bytes, the scan state) and `collab.attachment_blob` (the bytes,
 apart, so a list never reads them). At most 10 MiB per file and 50 files
 per item, checked by the database too. A removed file keeps who and when;
 the daily job `collab.purge` deletes its bytes 30 days later.
+
+Ticket links ([ADR 0069](adr/0069-ticket-links-with-a-url-template-built-in-the-database.md),
+migration 0081) are in the same module too. `collab.ticket_system` holds
+the ticket tools (Jira, GLPI): a URL template with `{ref}`, an optional
+pattern of references, the default one; administrators manage them and
+none is seeded. `collab.ci_ticket` links an item to one reference of a
+tool, with the rights of web links. The address is never stored:
+`collab.ticket_url` builds it, with the reference percent-encoded. The
+ticket of a change (`change_set.ticket_ref`) links to the default tool in
+the history of an item, when `collab.change_ticket_urls_json` (the
+database runs the pattern) gives its address.
 
 ## Templates
 

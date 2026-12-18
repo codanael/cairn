@@ -1978,6 +1978,36 @@ export type ChangeSetRef = {
 };
 
 /**
+ * ChangeTicketLink
+ */
+export type ChangeTicketLink = {
+    /**
+     * Ref
+     *
+     * The reference, as asked
+     */
+    ref: string;
+    /**
+     * Url
+     *
+     * The address of the ticket in the default tool; null when no tool is the default, the default tool is turned off, or the reference is not valid or does not have the form of the references of the tool
+     */
+    url: string | null;
+};
+
+/**
+ * ChangeTicketLinks
+ */
+export type ChangeTicketLinks = {
+    /**
+     * Items
+     *
+     * One for each reference asked, in the same order
+     */
+    items: Array<ChangeTicketLink>;
+};
+
+/**
  * ChangedField
  */
 export type ChangedField = {
@@ -12183,6 +12213,325 @@ export type TemplateValues = {
 };
 
 /**
+ * TicketItem
+ */
+export type TicketItem = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Class
+     *
+     * The class code of the item
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Deleted
+     *
+     * The item is deleted
+     */
+    deleted: boolean;
+    /**
+     * Label
+     */
+    label: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Ticket Id
+     *
+     * The id of the ticket link
+     */
+    ticket_id: string;
+};
+
+/**
+ * TicketItems
+ */
+export type TicketItems = {
+    /**
+     * Items
+     *
+     * The items you may read that link to the ticket, by name
+     */
+    items: Array<TicketItem>;
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * System
+     */
+    system: string;
+    /**
+     * System Name
+     */
+    system_name: string;
+    /**
+     * Url
+     *
+     * The address of the ticket
+     */
+    url: string;
+};
+
+/**
+ * TicketLink
+ */
+export type TicketLink = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string | null;
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * System
+     *
+     * The code of the ticket tool
+     */
+    system: string;
+    /**
+     * System Name
+     */
+    system_name: string;
+    /**
+     * Url
+     *
+     * The address of the ticket, with the reference percent-encoded
+     */
+    url: string;
+};
+
+/**
+ * TicketLinkIn
+ *
+ * A link from the item to one ticket.
+ */
+export type TicketLinkIn = {
+    /**
+     * Label
+     *
+     * Optional words on it
+     */
+    label?: string | null;
+    /**
+     * Ref
+     *
+     * The reference, such as OPS-12
+     */
+    ref: string;
+    /**
+     * System
+     *
+     * The code of the ticket tool
+     */
+    system: string;
+};
+
+/**
+ * TicketLinkList
+ */
+export type TicketLinkList = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Items
+     *
+     * By tool, then by reference
+     */
+    items: Array<TicketLink>;
+};
+
+/**
+ * TicketSystem
+ */
+export type TicketSystem = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Is Default
+     */
+    is_default: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Ref Pattern
+     */
+    ref_pattern: string | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Url Template
+     */
+    url_template: string;
+};
+
+/**
+ * TicketSystemIn
+ *
+ * A ticket tool to add.
+ */
+export type TicketSystemIn = {
+    /**
+     * Active
+     *
+     * Off: no new ticket link to it; the links stay
+     */
+    active?: boolean;
+    /**
+     * Code
+     *
+     * 1 to 40 small letters, digits or -, starting with a letter
+     */
+    code: string;
+    /**
+     * Is Default
+     *
+     * The tool of the ticket of a change; one at most
+     */
+    is_default?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Ref Pattern
+     *
+     * A regular expression that every reference must match as a whole, for example ^[A-Z][A-Z0-9]+-[0-9]+$; no back reference. Null: any reference
+     */
+    ref_pattern?: string | null;
+    /**
+     * Url Template
+     *
+     * The address of a ticket, with {ref} where the reference goes, once and after the host: for example https://jira.example/browse/{ref}. Starts with https:// or http://
+     */
+    url_template: string;
+};
+
+/**
+ * TicketSystemList
+ */
+export type TicketSystemList = {
+    /**
+     * Default Code
+     *
+     * The code of the default tool, if one is set
+     */
+    default_code: string | null;
+    /**
+     * Items
+     *
+     * By name, also the ones turned off
+     */
+    items: Array<TicketSystem>;
+    /**
+     * May Manage
+     *
+     * You may add, change and remove ticket tools
+     */
+    may_manage: boolean;
+};
+
+/**
+ * TicketSystemPatch
+ *
+ * The fields to change; the others stay. `ref_pattern: null` takes the pattern away. `row_version` refuses the
+ * change when the tool changed since.
+ */
+export type TicketSystemPatch = {
+    /**
+     * Active
+     */
+    active?: boolean | null;
+    /**
+     * Is Default
+     */
+    is_default?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Ref Pattern
+     *
+     * A regular expression that every reference must match as a whole, for example ^[A-Z][A-Z0-9]+-[0-9]+$; no back reference. Null: any reference
+     */
+    ref_pattern?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Url Template
+     *
+     * The address of a ticket, with {ref} where the reference goes, once and after the host: for example https://jira.example/browse/{ref}. Starts with https:// or http://
+     */
+    url_template?: string | null;
+};
+
+/**
  * TodoQuality
  *
  * The errors of the last data quality run, as the summary of "Data quality" (`GET /quality/summary`).
@@ -16277,6 +16626,126 @@ export type CiStateResponses = {
 };
 
 export type CiStateResponse = CiStateResponses[keyof CiStateResponses];
+
+export type CiTicketsData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/tickets';
+};
+
+export type CiTicketsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiTicketsError = CiTicketsErrors[keyof CiTicketsErrors];
+
+export type CiTicketsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketLinkList;
+};
+
+export type CiTicketsResponse = CiTicketsResponses[keyof CiTicketsResponses];
+
+export type AddCiTicketData = {
+    body: TicketLinkIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/tickets';
+};
+
+export type AddCiTicketErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * This item has a link to this ticket already
+     */
+    409: unknown;
+    /**
+     * An unknown ticket tool or one turned off, a reference that does not have the form of the references of the tool, or a deleted item (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddCiTicketResponses = {
+    /**
+     * Successful Response
+     */
+    201: TicketLink;
+};
+
+export type AddCiTicketResponse = AddCiTicketResponses[keyof AddCiTicketResponses];
 
 export type CiVulnerabilitiesData = {
     body?: never;
@@ -27098,6 +27567,416 @@ export type UpdateTemplateResponses = {
 };
 
 export type UpdateTemplateResponse = UpdateTemplateResponses[keyof UpdateTemplateResponses];
+
+export type ChangeTicketLinksData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Ref
+         *
+         * The tickets of changes (`ticket_ref`), 1 to 100 of them; one longer than 100 characters gets null
+         */
+        ref: Array<string>;
+    };
+    url: '/ticket-links';
+};
+
+export type ChangeTicketLinksErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No reference, or more than 100
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ChangeTicketLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeTicketLinks;
+};
+
+export type ChangeTicketLinksResponse = ChangeTicketLinksResponses[keyof ChangeTicketLinksResponses];
+
+export type TicketSystemsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/ticket-systems';
+};
+
+export type TicketSystemsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type TicketSystemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketSystemList;
+};
+
+export type TicketSystemsResponse = TicketSystemsResponses[keyof TicketSystemsResponses];
+
+export type AddTicketSystemData = {
+    body: TicketSystemIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/ticket-systems';
+};
+
+export type AddTicketSystemErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the ticket tools
+     */
+    403: unknown;
+    /**
+     * A ticket tool with this code exists already
+     */
+    409: unknown;
+    /**
+     * A code, a name, an address or a pattern that is not valid (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddTicketSystemResponses = {
+    /**
+     * Successful Response
+     */
+    201: TicketSystem;
+};
+
+export type AddTicketSystemResponse = AddTicketSystemResponses[keyof AddTicketSystemResponses];
+
+export type DeleteTicketSystemData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the ticket tool
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/ticket-systems/{code}';
+};
+
+export type DeleteTicketSystemErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the ticket tools
+     */
+    403: unknown;
+    /**
+     * No such ticket tool
+     */
+    404: unknown;
+    /**
+     * The tool has ticket links on items: turn it off instead
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteTicketSystemResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteTicketSystemResponse = DeleteTicketSystemResponses[keyof DeleteTicketSystemResponses];
+
+export type UpdateTicketSystemData = {
+    body: TicketSystemPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the ticket tool
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/ticket-systems/{code}';
+};
+
+export type UpdateTicketSystemErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the ticket tools
+     */
+    403: unknown;
+    /**
+     * No such ticket tool
+     */
+    404: unknown;
+    /**
+     * The tool changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A code, a name, an address or a pattern that is not valid (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateTicketSystemResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketSystem;
+};
+
+export type UpdateTicketSystemResponse = UpdateTicketSystemResponses[keyof UpdateTicketSystemResponses];
+
+export type TicketItemsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * System
+         *
+         * The code of the ticket tool
+         */
+        system: string;
+        /**
+         * Ref
+         *
+         * The reference of the ticket
+         */
+        ref: string;
+    };
+    url: '/tickets';
+};
+
+export type TicketItemsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such ticket tool
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type TicketItemsError = TicketItemsErrors[keyof TicketItemsErrors];
+
+export type TicketItemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketItems;
+};
+
+export type TicketItemsResponse = TicketItemsResponses[keyof TicketItemsResponses];
+
+export type DeleteCiTicketData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/tickets/{ticket_id}';
+};
+
+export type DeleteCiTicketErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such ticket link, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The item is deleted
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteCiTicketResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteCiTicketResponse = DeleteCiTicketResponses[keyof DeleteCiTicketResponses];
 
 export type ListUniquenessRulesData = {
     body?: never;

@@ -16,6 +16,8 @@ virus scan (`scan`) runs before the insert. A download is always a file (`Conten
 headers that stop a browser from running it as a page. Uploads and downloads stay in the log of API calls, never
 their content.
 
+Ticket links (phase 7 step 3, ADR 0069) are in `cairn.collab.tickets`, whose routes this router includes.
+
 Every call is one statement, as the caller: an item the caller may not read answers 404, as one that does not exist.
 """
 
@@ -33,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from cairn.auth.api import NOTES_BY_READERS, identity, keep_in_api_log, refer_in_api_log
 from cairn.cmdb.api import Actor, Origin, Reason, Ticket, change_of, json_param, session, texts_ok
 from cairn.collab import scan, sniff, store
+from cairn.collab.tickets import router as tickets_router
 from cairn.config import ATTACHMENT_MAX_BYTES, Settings
 from cairn.telemetry import LOGGER_NAME, Telemetry
 
@@ -540,3 +543,8 @@ async def remove_attachment(
     async with session(request, change_of(request, x_actor, x_reason, x_ticket, x_origin)) as s:
         _found(await s.fetch("remove attachment", store.REMOVE_ATTACHMENT, {"id": attachment_id}), "file")
     return Response(status_code=204)
+
+
+# --- Ticket links (phase 7 step 3, ADR 0069) -------------------------------------------------------------------------
+
+router.include_router(tickets_router)
