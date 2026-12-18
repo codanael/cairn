@@ -8,6 +8,7 @@ import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { FeedLine } from './feed-line';
 import { FeedsApi } from './feeds-api';
+import { OrgScope, scopedFilterChoices } from './org-scope';
 import { profilesOf } from './profile';
 import { FILTER_KEYS, ItemsScope, Params, QUICK_FILTERS, QuickFilter, defaultScope, moreCount, moreOf, quickOn, rankedQueryOf, scopeOf } from './vuln-filters';
 import { LESS_EXACT, errorText } from './format';
@@ -29,7 +30,7 @@ import { Section } from './ui/section';
 import { Crit, Pill } from './ui/status';
 import { Table, TableScroll } from './ui/table';
 import { TableToolbar } from './ui/table-toolbar';
-import { DecisionFilter, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi } from './vulnerabilities-api';
+import { DecisionFilter, Level, OrganizationFilter, SeverityLevel, VulnerabilitiesApi, filterKey } from './vulnerabilities-api';
 import { debounced, whenDrawn } from './ui/later';
 
 // The CVE pages (ADR 0043): the vulnerabilities of the items the user may read, ranked by business impact, with the
@@ -151,10 +152,13 @@ export function dismissedText(n: number | undefined): string {
   return n === 1 ? '1 item decided not affected or false positive is not listed.' : `${n} items decided not affected or false positive are not listed.`;
 }
 
-/** The organization filter of the query string (`organization`, `sub=no`). */
-function filterOf(params: { get(name: string): string | null }): OrganizationFilter {
+/** The organization filter of the query string (`organization`, `sub=no`), with the scope of the top bar. */
+function filterOf(params: { get(name: string): string | null }, scope: readonly string[] = []): OrganizationFilter {
   const organization = params.get('organization') ?? '';
-  return organization ? { organization, subOrganizations: params.get('sub') !== 'no' } : {};
+  return {
+    ...(organization ? { organization, subOrganizations: params.get('sub') !== 'no' } : {}),
+    ...(scope.length ? { scope } : {}),
+  };
 }
 
 /**
@@ -211,11 +215,11 @@ function filterOf(params: { get(name: string): string | null }): OrganizationFil
       <details class="c-vulns__more" id="vuln-more" [open]="moreOpen()" (toggle)="onMoreToggle($any($event.target).open)">
         <summary>More filters{{ moreCount() ? ' (' + moreCount() + ')' : '' }}</summary>
         <div class="filters" role="group" aria-label="More filters">
-          @if (orgChoices().length > 1 || more().organization) {
+          @if (filterChoices().length > 1 || more().organization) {
             <label>
               Organization
               <select #org (change)="go({ organization: org.value || null, sub: null })">
-                <option value="" [selected]="!more().organization">All organizations</option>
+                <option value="" [selected]="!more().organization">{{ orgScope.ids().length ? 'All organizations shown' : 'All organizations' }}</option>
                 @for (o of filterChoices(); track o.id) {
                   <option [value]="o.id" [selected]="o.id === more().organization">{{ o.label }}</option>
                 }
@@ -356,6 +360,8 @@ export class Vulnerabilities {
   private readonly api = inject(VulnerabilitiesApi);
   private readonly feedsApi = inject(FeedsApi);
   private readonly cmdb = inject(ApiService);
+  /** The organization scope of the top bar (UX plan step U18): the list, the trend and the filter follow it. */
+  protected readonly orgScope = inject(OrgScope);
   private readonly auth = inject(Auth);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -383,12 +389,9 @@ export class Vulnerabilities {
   /** The feeds that name packages (not the lists of known exploited CVEs and of EPSS scores), for the filter "Feed". */
   protected readonly feedChoices = signal<Feed[]>([]);
   /** A filter in the URL is always shown, even when it names an organization that is not in the list. */
-  protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
-    const choices = this.orgChoices();
-    const current = this.more().organization;
-    if (!current || choices.some((c) => c.id === current)) return choices;
-    return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
-  });
+  protected readonly filterChoices = computed<OrganizationChoice[]>(() =>
+    scopedFilterChoices(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds(), this.more().organization),
+  );
   /** The organization filter, carried to the page of a vulnerability. */
   protected readonly orgParams = computed(() => {
     const m = this.more();
@@ -458,6 +461,7 @@ export class Vulnerabilities {
     try {
       const page = await this.api.ranked({
         ...rankedQueryOf(params, this.profiles(), new Date(), this.signedIn()),
+        scope: this.orgScope.query(),
         q: params.get('q') ?? '',
         limit: PAGE_SIZE,
         offset,
@@ -475,8 +479,8 @@ export class Vulnerabilities {
   /** The trend of the organization filter; loaded again only when that filter changes. */
   private async loadTrend(): Promise<void> {
     const m = moreOf(this.route.snapshot.queryParamMap);
-    const filter: OrganizationFilter = { organization: m.organization || undefined, subOrganizations: m.withSubs };
-    const key = `${filter.organization ?? ''}|${filter.subOrganizations}`;
+    const filter: OrganizationFilter = { organization: m.organization || undefined, subOrganizations: m.withSubs, scope: this.orgScope.query() };
+    const key = filterKey(filter);
     if (key === this.trendKey) return;
     this.trendKey = key;
     const ticket = ++this.trendTicket;
@@ -828,6 +832,8 @@ export class Vulnerabilities {
 })
 export class CveDetail {
   private readonly api = inject(VulnerabilitiesApi);
+  /** The organization scope of the top bar (UX plan step U18): the counts and the items follow it. */
+  private readonly orgScope = inject(OrgScope);
   private readonly route = inject(ActivatedRoute);
   private readonly title = inject(Title);
 
@@ -891,13 +897,12 @@ export class CveDetail {
     }
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       this.code.set(params.get('code') ?? '');
-      this.filter.set(filterOf(this.route.snapshot.queryParamMap));
+      this.filter.set(filterOf(this.route.snapshot.queryParamMap, this.orgScope.ids()));
       void this.load();
     });
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      const next = filterOf(params);
-      const now = this.filter();
-      if (next.organization !== now.organization || next.subOrganizations !== now.subOrganizations) {
+      const next = filterOf(params, this.orgScope.ids());
+      if (filterKey(next) !== filterKey(this.filter())) {
         this.filter.set(next);
         void this.load();
       }

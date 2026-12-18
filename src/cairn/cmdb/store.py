@@ -704,6 +704,9 @@ CI_STATE_AT = "select cmdb.ci_state_at(%(id)s, coalesce(%(at)s::timestamptz, clo
 # - `organization`: the CIs of one organization (`organization`), and with `subtree` those of its sub-organizations too
 #   (served by ci_org_class); `{"unknown": "organization"}` when that organization does not exist. The organizations
 #   are read through what the party module publishes (ADR 0003).
+# - `scope`: the organization scope of the top bar (UX plan step U18): the CIs of these organizations and of the
+#   organizations under them, and of the shared organizations (`party.organization_filter`, migration 0077). With
+#   `organization` too, both hold.
 # - `criticality`: a list of levels; the CIs with one of them (ADR 0018).
 # - `product_model`: the CIs whose product model or operating system is this model (served by ci_product_model and
 #   ci_os_model).
@@ -715,7 +718,7 @@ CI_STATE_AT = "select cmdb.ci_state_at(%(id)s, coalesce(%(at)s::timestamptz, clo
 # Without `include_obsolete`, the CIs in an obsolete lifecycle state (Retired, Disposed: `lifecycle_state.is_obsolete`,
 # ADR 0027) are left out.
 _LIST_CIS = """
-with cls as (select path from cmdb.ci_class where code = %(class)s::text),{orgs}
+with cls as (select path from cmdb.ci_class where code = %(class)s::text),{orgs}{scope}
 hit as (
     select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id, c.org_id, c.criticality,
            c.product_model_id, c.os_model_id
@@ -725,7 +728,7 @@ hit as (
            or lower(c.name) like '%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'),
                                                   '_', '\\_') || '%%')
       and (%(class)s::text is null or c.class_id in (
-               select k.id from cmdb.ci_class k, cls where k.path <@ cls.path)){filter}),
+               select k.id from cmdb.ci_class k, cls where k.path <@ cls.path)){filter}{scope_filter}),
 page as (
     select h.*, k.code as class_code, o.name as org_name,
            cmdb.ci_end_of_support(h.product_model_id, h.os_model_id) as end_of_support
@@ -753,6 +756,10 @@ _ORG_FILTER = """
       and c.org_id = any ((select ids from orgs)::uuid[])"""
 _ORG_UNKNOWN = """
     when cardinality((select ids from orgs)) = 0 then jsonb_build_object('unknown', 'organization')"""
+_SCOPE = """
+scope as (select party.organization_filter(null::uuid, false, %(scope)s::uuid[]) as ids),"""
+_SCOPE_FILTER = """
+      and c.org_id = any ((select ids from scope)::uuid[])"""
 _LEVEL = """
       and c.criticality = any (%(criticality)s::text[])"""
 _MODEL = """
@@ -779,6 +786,7 @@ _NOT_OBSOLETE = """
 def list_cis_sql(
     *,
     organization: bool = False,
+    scope: bool = False,
     criticality: bool = False,
     model: bool = False,
     eol: bool = False,
@@ -794,6 +802,8 @@ def list_cis_sql(
         orgs=_ORGS if organization else "",
         filter=_ORG_FILTER if organization else "",
         unknown=_ORG_UNKNOWN if organization else "",
+        scope=_SCOPE if scope else "",
+        scope_filter=_SCOPE_FILTER if scope else "",
         level=_LEVEL if criticality else "",
         model=_MODEL if model else "",
         eol=_EOL if eol else "",

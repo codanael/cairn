@@ -169,6 +169,8 @@ export interface CiQuery {
   organization?: string;
   /** With `organization`: also those of its sub-organizations. */
   include_sub_organizations?: boolean;
+  /** The organization scope of the top bar (UX plan step U18): these organizations, those under them, the shared ones. */
+  scope?: string[];
   /** Only the items with one of these business criticalities. */
   criticality?: NonNullable<CiCriticality['criticality']>[];
   /** Only the items whose product model or operating system is this model. */

@@ -71,6 +71,10 @@ export interface ListFilters {
   eolStatus: string;
   productModel: string;
   showRetired: boolean;
+  /** The organization scope of the top bar (UX plan step U18), not in the keys of the list: empty for none. */
+  scope?: readonly string[];
+  /** The shared organizations, always shown with a scope. */
+  shared?: readonly string[];
 }
 
 /** A row of the list; with chosen columns, the other cells as text, by column. */

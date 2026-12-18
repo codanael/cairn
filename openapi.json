@@ -22794,6 +22794,29 @@
             }
           },
           {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
+            }
+          },
+          {
             "description": "Only the CIs with one of these business criticalities",
             "in": "query",
             "name": "criticality",
@@ -34447,6 +34470,29 @@
             }
           },
           {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
+            }
+          },
+          {
             "description": "Only the advisories that fix this vulnerability (a CVE id or an alias)",
             "in": "query",
             "name": "vulnerability",
@@ -34603,6 +34649,29 @@
               "description": "With `organization`: also the items of its sub-organizations, at any depth",
               "title": "Include Sub Organizations",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
             }
           },
           {
@@ -36266,6 +36335,29 @@
               "title": "Include Sub Organizations",
               "type": "boolean"
             }
+          },
+          {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
+            }
           }
         ],
         "responses": {
@@ -36741,6 +36833,29 @@
               "title": "Include Sub Organizations",
               "type": "boolean"
             }
+          },
+          {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
+            }
           }
         ],
         "responses": {
@@ -36982,6 +37097,29 @@
             }
           },
           {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
+            }
+          },
+          {
             "description": "csv (default) or xlsx (Excel)",
             "in": "query",
             "name": "format",
@@ -37136,6 +37274,29 @@
               "description": "With `organization`: also the organizations below it, at any depth",
               "title": "Include Sub Organizations",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
             }
           },
           {
@@ -37306,6 +37467,29 @@
               "description": "With `organization`: also the organizations below it, at any depth",
               "title": "Include Sub Organizations",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
             }
           },
           {
@@ -45347,6 +45531,29 @@
             }
           },
           {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
+            }
+          },
+          {
             "description": "Only the vulnerabilities of this severity",
             "in": "query",
             "name": "severity",
@@ -45753,6 +45960,29 @@
             }
           },
           {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -46140,6 +46370,29 @@
               "title": "Include Sub Organizations",
               "type": "boolean"
             }
+          },
+          {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
+            }
           }
         ],
         "responses": {
@@ -46236,6 +46489,29 @@
               "description": "With `organization`: also the items of its sub-organizations, at any depth",
               "title": "Include Sub Organizations",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
             }
           },
           {
@@ -46397,6 +46673,29 @@
               "description": "With `organization`: also the items of its sub-organizations, at any depth",
               "title": "Include Sub Organizations",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only",
+              "title": "Scope"
             }
           },
           {

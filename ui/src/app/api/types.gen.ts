@@ -13288,6 +13288,12 @@ export type ListCisData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
+        /**
          * Criticality
          *
          * Only the CIs with one of these business criticalities
@@ -20146,6 +20152,12 @@ export type ListPatchesData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
+        /**
          * Vulnerability
          *
          * Only the advisories that fix this vulnerability (a CVE id or an alias)
@@ -20221,6 +20233,12 @@ export type PatchItemsData = {
          * With `organization`: also the items of its sub-organizations, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Limit
          */
@@ -21128,6 +21146,12 @@ export type ListQualityRulesData = {
          * With `organization`: also the organizations below it, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
     };
     url: '/quality-rules';
 };
@@ -21387,6 +21411,12 @@ export type GetQualityRuleData = {
          * With `organization`: also the organizations below it, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
     };
     url: '/quality-rules/{code}';
 };
@@ -21525,6 +21555,12 @@ export type ExportQualityRuleData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
+        /**
          * Format
          *
          * csv (default) or xlsx (Excel)
@@ -21611,6 +21647,12 @@ export type QualityRuleItemsData = {
          * With `organization`: also the organizations below it, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Limit
          */
@@ -21717,6 +21759,12 @@ export type QualitySummaryData = {
          * With `organization`: also the organizations below it, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Group
          *
@@ -26300,6 +26348,12 @@ export type ListVulnerabilitiesData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
+        /**
          * Severity
          *
          * Only the vulnerabilities of this severity
@@ -26453,6 +26507,12 @@ export type ListDecisionsData = {
          * With `organization`: also the items of its sub-organizations, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Limit
          */
@@ -26655,6 +26715,12 @@ export type VulnerabilityDetailData = {
          * With `organization`: also the items of its sub-organizations, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
     };
     url: '/vulnerabilities/detail';
 };
@@ -26715,6 +26781,12 @@ export type VulnerabilityExposedData = {
          * With `organization`: also the items of its sub-organizations, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Class
          *
@@ -26795,6 +26867,12 @@ export type VulnerabilityTrendData = {
          * With `organization`: also the items of its sub-organizations, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Days
          *

@@ -25,6 +25,8 @@ export type { TreeRow } from './tree';
 export interface OrganizationChoice {
   id: string;
   label: string;
+  /** Its depth in the tree (0 for a root), when the choice comes from the tree. */
+  depth?: number;
 }
 
 /**
@@ -40,8 +42,8 @@ export async function organizationChoices(api: Pick<ApiService, 'organizationTre
 }
 
 /** Organizations as choices of a drop-down, indented by depth. */
-export function organizationOptions(nodes: OrganizationNode[]): { id: string; label: string }[] {
-  return nodes.map((n) => ({ id: n.id, label: `${' '.repeat(n.depth)}${n.name}${n.active ? '' : ' (inactive)'}` }));
+export function organizationOptions(nodes: OrganizationNode[]): OrganizationChoice[] {
+  return nodes.map((n) => ({ id: n.id, label: `${' '.repeat(n.depth)}${n.name}${n.active ? '' : ' (inactive)'}`, depth: n.depth }));
 }
 
 const FIELDS: Record<string, string> = {

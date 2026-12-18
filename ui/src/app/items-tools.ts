@@ -12,6 +12,7 @@ import { ListRow, MORE_PARAM } from './items-view';
 import { LIST_COLUMNS, MoreQuery, baseOf, listOf, listQuery, moreOf } from './items-view-run';
 import { MyDashboards } from './my-dashboards';
 import { MySearches } from './my-searches';
+import { OrgScope } from './org-scope';
 import { ApiService } from './api.service';
 import { modelText } from './format';
 import { SearchApi } from './search-api';
@@ -85,7 +86,9 @@ export class ItemsTools {
   /** The list of the address: its view, its filters and `?query=`; another page of it is the same list. */
   private readonly address = toSignal(this.route.queryParamMap.pipe(map(listOf)), { requireSync: true });
   private readonly list = computed(() => this.address(), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
-  protected readonly filters = computed(() => this.list().filters);
+  private readonly orgScope = inject(OrgScope);
+  /** The filters of the list, with the organization scope of the top bar (UX plan step U18). */
+  protected readonly filters = computed(() => ({ ...this.list().filters, scope: this.orgScope.ids(), shared: this.orgScope.sharedIds() }));
   private readonly view = computed(() => this.list().view);
   private readonly productModel = computed(() => this.filters().productModel);
   /** The query of the view (null while it loads, or when it cannot): a saved search can name a class and a date. */
@@ -145,7 +148,7 @@ export class ItemsTools {
       } catch {
         // Not a query: the text itself.
       }
-      const list = JSON.stringify({ view, filters, where });
+      const list = JSON.stringify({ view, filters, where, scope: this.orgScope.ids() });
       if (list !== this.tickedFor) {
         if (this.tickedFor) {
           this.ticked.set(this.none);
