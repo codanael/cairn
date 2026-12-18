@@ -9640,6 +9640,14 @@
             "title": "Ci Id",
             "type": "string"
           },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "With `summary`: the number of impacted CIs you may read, by class code (`impacted` is empty then)",
+            "title": "Counts",
+            "type": "object"
+          },
           "hidden": {
             "default": 0,
             "description": "Impacted CIs of organizations you may not read: counted, not listed (ADR 0017). Only present when there are some",
@@ -29370,6 +29378,18 @@
               ],
               "description": "Other CIs failing at the same time, e.g. the second node of an HA pair",
               "title": "Also Failing"
+            }
+          },
+          {
+            "description": "Only the counts by class (`counts`), no list: what the item page shows",
+            "in": "query",
+            "name": "summary",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the counts by class (`counts`), no list: what the item page shows",
+              "title": "Summary",
+              "type": "boolean"
             }
           }
         ],

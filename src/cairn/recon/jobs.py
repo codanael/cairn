@@ -301,6 +301,10 @@ async def run_sync(ctx: JobContext, payload: Payload) -> Result:
         return await _fail(ctx, run_id, who.source, exc)
     if state in ("planned", "done"):
         result = await ctx.fetch("recon run counts", store.RUN_COUNTS, {"run": run_id})
+        changed = sum(v for k, v in _numbers(result).items() if k in ("create", "update"))
+        await ctx.fetch("recon analyze", store.ANALYZE_AFTER,
+                        {"rows": changed, "tables": ["cmdb.ci", "cmdb.ci_rel", "cmdb.ci_identifier",
+                                                     "recon.ci_attr_claim"]})  # fmt: skip
     _ended(ctx, who.source, state)
     return {"run_id": run_id, "state": state, "counts": _numbers(result)}
 

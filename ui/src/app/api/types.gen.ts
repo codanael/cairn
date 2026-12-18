@@ -5806,6 +5806,14 @@ export type Impact = {
      */
     ci_id: string;
     /**
+     * Counts
+     *
+     * With `summary`: the number of impacted CIs you may read, by class code (`impacted` is empty then)
+     */
+    counts?: {
+        [key: string]: number;
+    };
+    /**
      * Hidden
      *
      * Impacted CIs of organizations you may not read: counted, not listed (ADR 0017). Only present when there are some
@@ -17188,6 +17196,12 @@ export type ImpactData = {
          * Other CIs failing at the same time, e.g. the second node of an HA pair
          */
         also_failing?: Array<string> | null;
+        /**
+         * Summary
+         *
+         * Only the counts by class (`counts`), no list: what the item page shows
+         */
+        summary?: boolean;
     };
     url: '/cis/{ci_id}/impact';
 };

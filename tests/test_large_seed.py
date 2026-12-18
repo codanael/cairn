@@ -25,11 +25,14 @@ import psycopg
 
 from cairn import demo, migrate
 from cairn.cmdb import store
+from plan_work import blocks
 
 # Time limits, in milliseconds, for one statement on the large estate.
 IMPACT_OF_A_HOST_MS = 1_000
 IMPACT_OF_A_DATACENTER_MS = 15_000
 SINGLE_POINTS_OF_FAILURE_MS = 60_000
+# Pages read by the report (3.35 million before migration 0089, 1.83 million after): counts work, not time.
+SINGLE_POINTS_OF_FAILURE_BLOCKS = 2_500_000
 
 CLASSES = {
     "datacenter",
@@ -246,3 +249,26 @@ def test_single_points_of_failure_run_within_the_time_limit(large: str) -> None:
     found = {(str(x["ci"]["class"]), str(x["outcome"])) for x in result if str(x["ci"]["name"]).startswith("demo-big-")}
     assert {("application", "stops"), ("business_service", "stops"), ("application", "unknown")} <= found
     assert elapsed_ms < SINGLE_POINTS_OF_FAILURE_MS, elapsed_ms
+
+
+def test_single_points_of_failure_read_few_pages(large: str) -> None:
+    with psycopg.connect(large) as conn:
+        read = blocks(conn, b"select count(*) from cmdb.single_points_of_failure_full()")
+    assert read < SINGLE_POINTS_OF_FAILURE_BLOCKS, read
+
+
+def test_the_impact_counts_are_those_of_the_full_impact(large: str) -> None:
+    dc = _id(large, "demo-big-dc-1")
+    params = {"id": [dc], "max_depth": 10}
+    full = _scalar(large, store.IMPACT, params)
+    counts = _scalar(large, store.IMPACT_COUNTS, params)
+    assert isinstance(full, dict)
+    assert isinstance(counts, dict)
+    by_class: dict[str, int] = {}
+    for x in full["impacted"]:
+        by_class[str(x["class"])] = by_class.get(str(x["class"]), 0) + 1
+    assert counts["counts"] == by_class
+    assert counts["hidden"] == full["hidden"]
+    assert counts["impacted"] == []
+    missing = uuid.uuid4()
+    assert _scalar(large, store.IMPACT_COUNTS, {"id": [missing], "max_depth": 10}) is None

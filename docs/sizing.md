@@ -118,6 +118,15 @@ open calls left room. **No screen of the UI calls this route today**, so only
 a direct API caller can do this. The route is not changed in this step. It
 is a candidate for a later step (a limit per route, or a separate pool).
 
+**Step p9s1 made the report faster.** The cause was a bad row estimate in
+`cmdb.ha_eval`: the planner expected 1 row from the instances and got 5,227,
+so it chose nested loops that scanned `cmdb.ci` about 10,000 times. Migration
+0089 reads the instances once for the application step. On the large seed
+the report now takes about 3 s (before: 7.7 s; `ha_eval` for all hosts 2.5 s,
+before 7.6 s), with the same 207 rows. The table above was measured before
+the change: with 3 s per call, the pool of 10 is not held for long, but we did
+not measure 10 calls at once again.
+
 ## Measured: CVE data (200,000 open exposures)
 
 - `vuln.run_match(true)` took 7.0 s here.
@@ -148,8 +157,17 @@ them got 503. Measured on fresh databases with autovacuum off, 300 users,
   p95 255 ms (the row above).
 
 Autovacuum refreshes the statistics by itself, but only some time after a
-large change. So after a restore or the first import of a CVE feed, run
-`analyze;` before people use Cairn. Cairn does not do it by itself today.
+large change. Since step p9s1 Cairn runs `analyze` on the tables a job
+changed, at the end of the job, when the job changed 10,000 rows or more
+(`cmdb.analyze_after`, migration 0089): the vulnerability match, the feed
+import, the reach job and a reconciliation run. A small run does nothing. Not
+covered: the CSV import of items by the API (it does not analyze), and a
+restore (run `analyze;` yourself, see [operations.md](operations.md)). We
+did not find a prepared statement behind the bad plan: the list is one SQL
+function and is planned at each call, so the cause is the old statistics. We
+could only reproduce the slow list with statistics that were partly old (40 s
+and more, cancelled by a limit); the 53 s run above was not repeated after
+the change.
 
 ## What follows (estimates)
 

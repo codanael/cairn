@@ -55,11 +55,9 @@ not in a step yet:
 
 - Try an install, an upgrade, a restore and the network policy on a real cluster, and sign-in with the company
   Keycloak. All of it is tested only in parts, or with fake tools.
-- Cairn does not run `analyze` after a large CVE import: the CVE list can fail until autovacuum has run
-  ([sizing.md](sizing.md)).
-- `GET /reports/single-points-of-failure` takes 8 s and holds a database connection: 10 calls at once block the API.
-  No screen uses it. The cause is probably a bad row estimate in `cmdb.ha_eval`.
-- `/impact` of a whole datacenter takes over 1 s, and the item page calls it.
+- Done in p9s1 (migration 0089): jobs run `analyze` after a large change (not the CSV import by the API, not a
+  restore); the report of single points of failure takes about 1.2 s (was 8 s); the item page asks `/impact` with
+  `summary=true` (0.2 s and 600 bytes for a datacenter, was 1.2 s and 1.4 MB). See [sizing.md](sizing.md).
 - Retention changes only in SQL, and several settings have no chart value ([operations.md](operations.md)).
 - Older settings of the OpenShift deploy script reach Helm without a character check.
 - `make check` runs neither ruff nor mypy on `scripts/`: the owner decides, it needs a change of the `Makefile`.

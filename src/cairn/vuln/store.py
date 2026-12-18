@@ -87,6 +87,10 @@ CI_VULNERABILITIES = (
 # rows are older than `before` (`-infinity`: only the items with none). Returns how many items it computed.
 REFRESH_REACH = "select vuln.refresh_reach(%(before)s::timestamptz, %(limit)s::int)"
 
+# Table statistics after a large change (migration 0089): the planner needs them for the ranked list. Below 10,000 rows
+# changed nothing is done.
+ANALYZE_AFTER = "select cmdb.analyze_after(%(rows)s::bigint, %(tables)s::text[])"
+
 # The time of the database (the start of the job vuln.reach).
 DATABASE_NOW = "select now()"
 

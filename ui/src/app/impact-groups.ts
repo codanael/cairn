@@ -70,11 +70,15 @@ export function hiddenText(count: number): string {
  * you may see, and 2 hidden items of other organizations". No item: null.
  */
 export function countsText(rows: WalkRow[], hidden: number, isService: (code: string) => boolean): string | null {
-  if (rows.length === 0) {
+  return countsLine(rows.length, rows.filter((r) => isService(r.class)).length, hidden);
+}
+
+/** The same words from the numbers: the items in all, the business services among them, the hidden items. */
+export function countsLine(total: number, services: number, hidden: number): string | null {
+  if (total === 0) {
     return hidden === 0 ? null : `no item you may see, and ${hiddenText(hidden)}`;
   }
-  const services = rows.filter((r) => isService(r.class)).length;
-  const parts = [services === 0 ? 'no business service' : count(services, 'business service', 'business services'), `${count(rows.length, 'item', 'items')} in all`];
+  const parts = [services === 0 ? 'no business service' : count(services, 'business service', 'business services'), `${count(total, 'item', 'items')} in all`];
   if (hidden > 0) {
     parts.push(`and ${hiddenText(hidden)}`);
   }
@@ -83,7 +87,18 @@ export function countsText(rows: WalkRow[], hidden: number, isService: (code: st
 
 /** The sentence of the Overview: "If this item stops: 2 business services, 5 items in all." */
 export function impactSentence(rows: WalkRow[], hidden: number, isService: (code: string) => boolean): string {
-  const counts = countsText(rows, hidden, isService);
+  return sentenceOf(countsText(rows, hidden, isService));
+}
+
+/** The sentence from the counts by class that `summary` gives (no list of items). */
+export function impactSentenceOfCounts(counts: Record<string, number>, hidden: number, isService: (code: string) => boolean): string {
+  const entries = Object.entries(counts);
+  const total = entries.reduce((n, [, k]) => n + k, 0);
+  const services = entries.filter(([code]) => isService(code)).reduce((n, [, k]) => n + k, 0);
+  return sentenceOf(countsLine(total, services, hidden));
+}
+
+function sentenceOf(counts: string | null): string {
   return counts ? `If this item stops: ${counts}.` : 'If this item stops: no other item is impacted.';
 }
 

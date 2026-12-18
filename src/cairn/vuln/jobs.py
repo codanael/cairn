@@ -224,6 +224,9 @@ async def feed_import(ctx: JobContext, payload: Payload) -> Result:
     results: dict[str, object] = {}
     for c in codes:
         results[c] = await import_feed(ctx.fetch, mirror, c, ctx.job_id)
+    changed = sum(v for r in results.values() if isinstance(r, dict)
+                  for k, v in r.items() if k in ("new", "changed", "withdrawn") and isinstance(v, int))  # fmt: skip
+    await _analyze(ctx.fetch, changed, ["vuln.vulnerability", "vuln.affected", "vuln.affected_range"])
     return {"feeds": results}
 
 
@@ -259,7 +262,14 @@ async def match(ctx: JobContext, payload: Payload) -> Result:
     log.info("match ended", extra={k: v for k, v in found.items() if isinstance(v, int)})
     # The items newly exposed (or moved) get their business reach now; the nightly job vuln.reach does the others.
     reached = await refresh_reach(ctx.fetch, None)
+    await _analyze(ctx.fetch, sum(v for v in changes.values() if isinstance(v, int)),
+                   ["vuln.exposure", "vuln.version_match", "vuln.ci_reach"])  # fmt: skip
     return {**found, "reach_items": reached}
+
+
+async def _analyze(fetch: Fetch, rows: int, tables: list[str]) -> None:
+    """Refresh the statistics after a large change (not after a small one): the ranked list needs them."""
+    await fetch("vuln analyze", store.ANALYZE_AFTER, {"rows": rows, "tables": tables})
 
 
 async def refresh_reach(fetch: Fetch, before: datetime | None) -> int:
@@ -286,6 +296,7 @@ async def reach(ctx: JobContext, payload: Payload) -> Result:
     if not isinstance(started, datetime):
         raise TypeError("the database gave no time")
     items = await refresh_reach(ctx.fetch, started)
+    await _analyze(ctx.fetch, items, ["vuln.ci_reach"])
     log.info("reach computed", extra={"items": items})
     return {"items": items}
 
