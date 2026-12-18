@@ -91,8 +91,8 @@ def test_e2e_an_administrator_reads_the_events_and_filters_them(page: Page, base
     page.get_by_role("button", name="Show", exact=True).click()
     expect(page).to_have_url(re.compile(r"/ui/events\?type=note\.added$"))
     expect(table.get_by_role("row").nth(1)).to_contain_text("e2e-ne-app")
-    for cell in table.locator("tbody tr td:nth-child(2)").all():
-        expect(cell).to_have_text("Note added")
+    # Wait for the filtered list: a snapshot of the cells (`.all()`) could be taken from the list before the filter.
+    expect(table.locator("tbody tr td:nth-child(2)").filter(has_not_text="Note added")).to_have_count(0)
 
     table.get_by_role("link", name="e2e-ne-app").first.click()
     expect(page.get_by_role("heading", level=1, name="e2e-ne-app")).to_be_visible()

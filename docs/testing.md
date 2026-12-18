@@ -63,8 +63,34 @@ choose the best of these, in this order:
   first: add it to the sort key of `pytest_collection_modifyitems` in
   `tests/conftest.py`. Today, only `test_recon_apply_scale` (about 80 s)
   does this.
+- A test that is far above the rest also gets its weight in `SHARD_SECONDS` in
+  `tests/conftest.py` (see "Three shards" below).
 - More workers do not help: after 4, the run is not faster and it uses more
   memory.
+
+### Three shards in CI
+
+CI runs the Python tests in three jobs (`test-1`, `test-2`, `test-3`),
+next to the lint job. The job `check` needs all four and is green only when
+each one is `success`. A skipped or cancelled job fails it.
+
+- `CAIRN_TEST_SHARD=N/M` (or `pytest --shard N/M`) runs only part N of M. With
+  neither, every test runs: `make check` is not changed. A wrong value
+  (`0/3`, `4/3`, `abc`) stops the run at start with a usage error, and the
+  pytest header shows `cairn test shard: N/M`.
+- A xdist group goes whole to one shard. A test with no group goes with the
+  other tests of its file, because they share module fixtures. So a new
+  xdist group or file never splits across shards.
+- The cut is by time. A file weighs `SHARD_SECONDS[file]` seconds, or
+  0.5 s per test if it is not listed. List only a file that is far above the
+  rest, with the time you measured. A new file still lands in a shard.
+- The cut is stable: the same tests give the same shards.
+- `tests/test_ci_speed.py` proves that the shards together hold every
+  collected test once (it collects the whole suite with the real option), and
+  that `ci.yml` runs the targets of `check-native`, with no `continue-on-error`.
+  The `lint` job runs the test of the workflow too, so a lost shard cannot
+  drop it.
+- The wall-clock limits of the scale tests do not change.
 
 ## 5. Shared setup
 
