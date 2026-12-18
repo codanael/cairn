@@ -17,7 +17,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  # Lint, types and the Python tests run in four jobs side by side. `check` below is the one the branch protection
+  # requires: it is green only when all four are. The tests are cut by tests/conftest.py (docs/testing.md).
+  lint:
     runs-on: [self-hosted, linux, x64, docker]
     timeout-minutes: 30
     steps:
@@ -31,7 +33,47 @@ jobs:
             for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL', 'ACTIONS_CACHE_SERVICE_V2']) {
               if (process.env[name]) core.exportVariable(name, process.env[name])
             }
-      - run: make check
+      - run: ci/in-container make --no-print-directory lint typecheck
+      # The guard of this workflow runs here too: the test shards would lose it with a shard that leaves the matrix.
+      - run: >-
+          ci/in-container pytest -q -p no:cacheprovider
+          tests/test_ci_speed.py::test_the_workflow_runs_every_check_and_check_needs_them
+
+  test:
+    name: test-${{ matrix.shard }}
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        with:
+          script: |
+            for (const name of ['ACTIONS_RUNTIME_TOKEN', 'ACTIONS_RESULTS_URL', 'ACTIONS_CACHE_SERVICE_V2']) {
+              if (process.env[name]) core.exportVariable(name, process.env[name])
+            }
+      - run: ci/in-container make --no-print-directory test
+        env:
+          CAIRN_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Always runs, and fails when a job it needs failed, was cancelled or was skipped: a skipped required check
+  # would count as green.
+  check:
+    needs: [lint, test]
+    if: ${{ always() }}
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 5
+    steps:
+      - run: test "$LINT" = success && test "$TEST" = success
+        env:
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
 
   # End-to-end UI tests in a real browser (docs/adr/0009-end-to-end-ui-tests.md).
   # The browser comes from the Playwright image, so this job is not part of `make check`.

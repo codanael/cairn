@@ -243,7 +243,98 @@ def _only_migrated(url: str, every_version: list[str]) -> bool:
     return row is not None and row[0] == 0
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+# Seconds of a whole file, when it is far above the rest (measured on CI). A file not listed weighs
+# DEFAULT_TEST_SECONDS per test: a new file still lands in a shard. Keys are file names, or "file::test_name".
+SHARD_SECONDS: dict[str, float] = {
+    "test_recon_apply_scale.py": 128,
+    "test_vuln_page_scale.py": 63,
+    "test_vuln_match_scale.py": 30,
+    "test_vuln_nvd_scale.py": 22,
+    "test_deploy_postgres.py": 30,
+    "test_ui_checks.py": 58,
+}
+DEFAULT_TEST_SECONDS = 0.5
+SHARD_WORKERS = 4  # pytest-xdist workers of `make test`
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--shard",
+        default=os.environ.get("CAIRN_TEST_SHARD", ""),
+        help="N/M: run only the N-th of M parts of the tests (CI runs them in parallel jobs). Default: all tests.",
+    )
+
+
+def group_of(item: pytest.Item) -> str | None:
+    """The xdist group name of a test: `xdist_group("x")` or `xdist_group(name="x")`."""
+    mark = item.get_closest_marker("xdist_group")
+    if mark is None:
+        return None
+    return str(mark.args[0] if mark.args else mark.kwargs.get("name", item.path.name))
+
+
+def parse_shard(option: str) -> tuple[int, int] | None:
+    """`N/M` as (N, M); None when empty. A wrong value is a usage error: no run may end green with no test."""
+    if not option:
+        return None
+    try:
+        number, count = (int(part) for part in option.split("/"))
+    except ValueError:
+        number, count = 0, 0
+    if not 1 <= number <= count:
+        raise pytest.UsageError(f"--shard {option!r} (or CAIRN_TEST_SHARD): use N/M with 1 <= N <= M, like 2/3")
+    return number, count
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    # Here, and not in the xdist workers: a wrong value stops the run before any worker starts.
+    parse_shard(str(config.getoption("shard")))
+
+
+def pytest_report_header(config: pytest.Config) -> str | None:
+    option = str(config.getoption("shard"))
+    return f"cairn test shard: {option}" if option else None
+
+
+def shard_of(items: list[pytest.Item], count: int) -> dict[str, int]:
+    """Map each test id to a shard number (0-based): the same tests always land in the same shard.
+
+    A unit goes whole to one shard: an xdist group (its tests must not run side by side), or else a file (its tests
+    share module fixtures). Units go from the heaviest to the lightest, each to the shard
+    that ends first (greedy, stable).
+    """
+    units: dict[str, list[pytest.Item]] = {}
+    for item in items:
+        group = group_of(item)
+        units.setdefault(f"group:{group}" if group else f"file:{item.path.name}", []).append(item)
+    per_file = {name: sum(1 for i in items if i.path.name == name) for name in {i.path.name for i in items}}
+
+    def seconds(item: pytest.Item) -> float:
+        file = item.path.name
+        test = SHARD_SECONDS.get(f"{file}::{item.name}")
+        if test is not None:
+            return test
+        return SHARD_SECONDS[file] / per_file[file] if file in SHARD_SECONDS else DEFAULT_TEST_SECONDS
+
+    load = [0.0] * count
+    longest = [0.0] * count
+    placed: dict[str, int] = {}
+    weight = {key: sum(map(seconds, group)) for key, group in units.items()}
+
+    def finish(shard: int, add: float) -> float:
+        # A unit runs on one worker: a shard ends after its longest unit, and after the rest shared by the others.
+        top = max(longest[shard], add)
+        return max(top, (load[shard] + add - top) / (SHARD_WORKERS - 1))
+
+    for key in sorted(units, key=lambda k: (-weight[k], k)):
+        shard = min(range(count), key=lambda n: (finish(n, weight[key]), n))
+        load[shard] += weight[key]
+        longest[shard] = max(longest[shard], weight[key])
+        placed.update({item.nodeid: shard for item in units[key]})
+    return placed
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """The longest test first: pytest-xdist hands out its group before the rest, and the run ends sooner.
 
     Each test of an end-to-end file with no xdist group of its own joins the group of its file: the tests of a file
@@ -255,6 +346,11 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if e2e_needs_group(item):
             item.add_marker(pytest.mark.xdist_group(item.path.stem))
+    chosen = parse_shard(str(config.getoption("shard")))
+    if chosen:
+        number, count = chosen
+        placed = shard_of(items, count)
+        items[:] = [item for item in items if placed[item.nodeid] == number - 1]
 
 
 def e2e_needs_group(item: pytest.Item) -> bool:
