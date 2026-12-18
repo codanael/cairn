@@ -109,6 +109,10 @@ Only for a deploy by hand (the workflow does not pass them):
 | --- | --- |
 | `CAIRN_SIGN_IN` | `on` (default): deploy Keycloak, Cairn with sign-in. `off`: no Keycloak, no sign-in. |
 | `CAIRN_APPS_DOMAIN` | Domain of the Routes. Default: from `OPENSHIFT_REGISTRY`, else `apps.<cluster>`. |
+| `CAIRN_OIDC_ISSUER` | Realm URL of an existing Keycloak, e.g. `https://sso.example.org/realms/cairn`. Set: no Keycloak is deployed. See [Existing Keycloak](#existing-keycloak). |
+| `CAIRN_OIDC_AUDIENCE` | Required with the issuer: the client id that tokens name in `aud`. |
+| `CAIRN_OIDC_CLIENT_ID` | The public client of the web UI, if it is not the audience. |
+| `CAIRN_OIDC_CA_CONFIGMAP` | A ConfigMap (key `ca-bundle.crt`) with the authorities of the issuer's certificate. |
 | `CAIRN_KEYCLOAK_SOURCE` | Another Keycloak image to copy to the cluster, pinned by digest (`<image>@sha256:<digest>`, linux/amd64; default: the pinned upstream Keycloak from `quay.io`). |
 
 ## Webhooks
@@ -289,8 +293,73 @@ with "auth.mode is required".
 - `oidc`: the API checks Keycloak bearer tokens. Set `auth.issuer` (the realm
   URL, e.g. `https://sso.example.org/realms/cairn`), `auth.audience` (the
   client id that tokens must name in `aud`, or in `azp`) and, if the web UI
-  uses another client, `auth.clientId`. If Keycloak uses an internal CA, give
-  the pod its bundle and set `SSL_CERT_FILE`.
+  uses another client, `auth.clientId`. If the certificate of the issuer
+  comes from an internal authority, set `auth.caBundle.configMap` (see
+  below).
+
+`auth.caBundle.configMap` names a ConfigMap, in the namespace of the release,
+with the authorities in PEM under the key `auth.caBundle.key` (default
+`ca-bundle.crt`). The chart mounts it in the API pod only and sets
+`SSL_CERT_FILE` to it. The certificate is always checked. That file replaces
+the system authorities of the API: the bundle must also hold any public
+authority the API needs. It is off by default. The webhook bundle
+`webhooks.caBundle` is for the worker and does not reach the API.
+
+## Existing Keycloak
+
+With `CAIRN_OIDC_ISSUER` set, the OpenShift deploy script uses a Keycloak that
+already exists. It deploys no Keycloak and no Keycloak database, copies no
+Keycloak image, and never deletes a Keycloak release. Every value comes from
+you; nothing is guessed. The values are for a deploy by hand, like
+`CAIRN_SIGN_IN`.
+
+```sh
+export CAIRN_OIDC_ISSUER=https://sso.example.org/realms/cairn
+export CAIRN_OIDC_AUDIENCE=cairn-api
+export CAIRN_OIDC_CLIENT_ID=cairn-ui        # only if the web client differs from the audience
+export CAIRN_OIDC_CA_CONFIGMAP=sso-ca       # only for an internal authority
+```
+
+The script stops with a message when the audience is missing, when an
+`CAIRN_OIDC_*` value has no issuer, when the issuer is not an `https` URL
+without a final slash, or when `CAIRN_SIGN_IN=off` or `CAIRN_KEYCLOAK_SOURCE`
+is also set. It checks from the runner that
+`<issuer>/.well-known/openid-configuration` answers and names exactly this
+issuer (the runner must trust its certificate). After the deploy it checks that
+`/config` reports the issuer and that a request without a token is refused.
+It cannot check a real token, the roles or the audience mapper, because it has
+no client of your Keycloak. Test a sign-in yourself.
+
+Roles are not mapped in Cairn. The API reads the realm roles of the token,
+and the client roles of the audience client and of the web client. It keeps
+only the seven names below. Company groups are mapped to these roles inside
+Keycloak.
+
+Checklist for the Keycloak administrator (the model is
+[cairn-realm.json](helm/cairn-keycloak/files/cairn-realm.json)):
+
+1. The web client (`cairn-ui` in the model): public, no secret, standard flow
+   on, implicit and direct access grants off, PKCE method `S256`. Valid
+   redirect URI: `<cairn url>/ui/signed-in`. Post logout redirect URI:
+   `<cairn url>/ui/signed-out`. Web origin: `<cairn url>`. `<cairn url>` is
+   the address of the Cairn Route, with no final slash.
+2. The audience (`cairn-api` in the model). Add an "Audience" mapper to the web
+   client and to every machine client: included custom audience = the value of
+   `CAIRN_OIDC_AUDIENCE`, add to access token on, add to ID token off. The API
+   refuses an access token that does not name this audience in `aud` or `azp`.
+3. One machine client per script or connector (`cairn-importer` in the model):
+   confidential, service account on, standard flow off, direct access grants
+   off, the same audience mapper, and the role `importer` on its service
+   account. Keep its secret out of Cairn and out of Git.
+4. The realm roles: `product-owner`, `operator`, `risk-manager`, `rssi`,
+   `it-manager`, `admin`, `importer`. Client roles of the audience client or of
+   the web client work too.
+5. Map each company group to a role: in the admin console, open the group,
+   "Role mapping", assign the realm role. Users in the group get the role in
+   `realm_access.roles` of their token. A user with none of the seven roles
+   can sign in, but the API refuses their data calls (403).
+6. Check with a test user: the access token has the right `iss` (exactly the
+   issuer you set), `aud` and role.
 
 ## Sign-in on the sandbox
 
@@ -306,7 +375,7 @@ only:
   `https://cairn-keycloak-<namespace>.<apps domain>`. Its data is in a
   second throwaway PostgreSQL, release `cairn-keycloak-db`.
 - Realm `cairn`, imported at the first start from
-  [cairn-realm.json](helm/cairn-keycloak/files/cairn-realm.json): the six
+  [cairn-realm.json](helm/cairn-keycloak/files/cairn-realm.json): the seven
   roles, the web UI client `cairn-ui`, the import client `cairn-importer`
   (client credentials, role `importer`), and one demo user per role.
 - Cairn runs with `auth.mode=oidc`, issuer
@@ -372,9 +441,9 @@ Good to know:
   uses temporary tables). Migration 0016 also adds a stored generated column
   to `cmdb.ci_history`: PostgreSQL rewrites that table under an exclusive
   lock, so CI writes wait until it ends. On a large history, upgrade in a
-  quiet moment. The script still deploys its own
-  Keycloak; using a company Keycloak there needs new settings (not built yet),
-  or `CAIRN_SIGN_IN=off`.
+  quiet moment. For a company Keycloak, set `CAIRN_OIDC_ISSUER` and
+  `CAIRN_OIDC_AUDIENCE` (see [Existing Keycloak](#existing-keycloak)): the
+  script then deploys no Keycloak. Without them it still deploys its own.
 - **Something else** (plain Kubernetes, a VM with Podman, ...): add
   `targets/<name>/deploy` (it can reuse [cd/lib.sh](cd/lib.sh) and the Helm
   chart with `--set route.enabled=false`), then set `CAIRN_DEPLOY_TARGET` to

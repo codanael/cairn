@@ -480,3 +480,88 @@ def test_the_network_policy_stops_the_render_without_callers(tmp_path: Path) -> 
     values = {**CAIRN_FULL, "networkPolicy": {**POLICY_ON, "ingress": {}}}
     with pytest.raises(AssertionError, match=r"networkPolicy\.ingress\.from is required"):
         render("cairn", values, tmp_path)
+
+
+# --- An existing Keycloak (p7s13) ---------------------------------------------------------------------------------
+
+ISSUER = "https://sso.example.org/realms/cairn"
+FAKE_CLUSTER = {
+    "CD_ROOT": str(ROOT),
+    "OPENSHIFT_SERVER": "https://api.cluster.example:6443",
+    "OPENSHIFT_NAMESPACE": "ns",
+    "OPENSHIFT_TOKEN": "not-a-real-token",
+}
+
+
+def run_deploy(settings: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run the script with a fake cluster. Each case stops at the settings check."""
+    env = {"PATH": "/usr/bin:/bin", **FAKE_CLUSTER, **settings}
+    return subprocess.run(["bash", str(DEPLOY)], capture_output=True, text=True, check=False, env=env, timeout=60)
+
+
+@pytest.mark.parametrize(
+    ("settings", "message"),
+    [
+        ({"CAIRN_OIDC_ISSUER": ISSUER}, "CAIRN_OIDC_AUDIENCE is required"),
+        ({"CAIRN_OIDC_AUDIENCE": "cairn-api"}, "need CAIRN_OIDC_ISSUER"),
+        ({"CAIRN_OIDC_CLIENT_ID": "web"}, "need CAIRN_OIDC_ISSUER"),
+        ({"CAIRN_OIDC_CA_CONFIGMAP": "ca"}, "need CAIRN_OIDC_ISSUER"),
+        ({"CAIRN_OIDC_ISSUER": ISSUER, "CAIRN_OIDC_AUDIENCE": "a", "CAIRN_SIGN_IN": "off"}, "CAIRN_SIGN_IN is off"),
+        (
+            {"CAIRN_OIDC_ISSUER": ISSUER, "CAIRN_OIDC_AUDIENCE": "a", "CAIRN_KEYCLOAK_SOURCE": "x@sha256:" + "0" * 64},
+            "CAIRN_KEYCLOAK_SOURCE is set",
+        ),
+        (
+            {"CAIRN_OIDC_ISSUER": "http://sso.example.org/realms/cairn", "CAIRN_OIDC_AUDIENCE": "a"},
+            "must be an https URL",
+        ),
+        ({"CAIRN_OIDC_ISSUER": ISSUER + "/", "CAIRN_OIDC_AUDIENCE": "a"}, "without a final slash"),
+    ],
+)
+def test_a_missing_or_contradictory_keycloak_setting_stops_the_deploy_with_its_message(
+    settings: dict[str, str], message: str
+) -> None:
+    done = run_deploy(settings)
+    assert done.returncode == 1 and message in done.stderr, done.stderr
+
+
+def test_an_existing_keycloak_is_not_deployed_and_its_values_reach_the_chart() -> None:
+    script = text(DEPLOY)
+    # The own-Keycloak parts run only when no issuer is given: image copy, database, chart.
+    assert "own_keycloak=true" in script and script.count('"$own_keycloak" == true') >= 3
+    assert 'if [[ -n "$oidc_issuer" ]]; then\n\tissuer="$oidc_issuer"' in script
+    external = script.split('if [[ -n "$oidc_issuer" ]]; then\n\tissuer=')[1].split("elif ")[0]
+    assert "cairn-keycloak" not in external and "kc_release" not in external
+    assert "discovery" in external and '"issuer\\":\\"$issuer\\""' in external  # the document names exactly this issuer
+    for setting in ('"auth.audience=$oidc_audience"', '"auth.clientId=$oidc_client_id"'):
+        assert f"--set-string {setting}" in external
+    assert '"auth.caBundle.configMap=$oidc_ca_configmap"' in external
+    assert "helm uninstall" not in script  # an existing Keycloak release is never deleted
+    # No credentials: the check with cairn-importer is skipped, and the output says so.
+    assert "NOT checked" in script and "== 401" in script
+
+
+def test_an_existing_keycloak_changes_nothing_for_a_default_deploy() -> None:
+    script = text(DEPLOY)
+    assert "own_keycloak=false" in script
+    # Without an issuer, sign-in on still means our own Keycloak, and off still means open.
+    assert 'elif [[ "$sign_in" == on ]]; then\n\town_keycloak=true' in script
+    assert 'oidc_issuer="${CAIRN_OIDC_ISSUER:-}"' in script
+
+
+def test_the_ca_of_the_issuer_reaches_the_api_pod_only(tmp_path: Path) -> None:
+    values = {**CAIRN_FULL, "auth": {**CAIRN_FULL["auth"], "caBundle": {"configMap": "sso-ca", "key": "ca.pem"}}}
+    objects = render("cairn", {**values, "webhooks": {}}, tmp_path)
+    api = next(o for o in objects if o["kind"] == "Deployment" and o["metadata"]["name"] == "rel-api")
+    pod = api["spec"]["template"]["spec"]
+    assert env_of(objects, "rel-api")["SSL_CERT_FILE"] == "/etc/cairn/ca/ca.pem"
+    assert {"name": "oidc-ca-bundle", "configMap": {"name": "sso-ca"}} in pod["volumes"]
+    assert pod["containers"][0]["volumeMounts"][0]["readOnly"] is True
+    worker = next(o for o in objects if o["metadata"]["name"] == "rel-worker")
+    assert "SSL_CERT_FILE" not in {e["name"] for e in worker["spec"]["template"]["spec"]["containers"][0]["env"]}
+
+
+def test_no_ca_for_the_issuer_by_default(tmp_path: Path) -> None:
+    objects = render("cairn", CAIRN_FULL, tmp_path)
+    api = next(o for o in objects if o["kind"] == "Deployment" and o["metadata"]["name"] == "rel-api")
+    assert "SSL_CERT_FILE" not in env_of(objects, "rel-api") and "volumes" not in api["spec"]["template"]["spec"]
