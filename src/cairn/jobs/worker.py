@@ -39,6 +39,7 @@ HANDLER_MODULES = (
     "cairn.vuln.jobs",
     "cairn.reporting.jobs",
     "cairn.collab.jobs",
+    "cairn.notify.jobs",
 )
 
 SCHEDULER_LOCK = 0x4A4F4253  # "JOBS": one advisory lock for the scheduler tick of all workers

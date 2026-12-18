@@ -50,6 +50,7 @@ export const AREA_ITEMS: readonly AreaItem[] = [
   { label: 'API log', route: 'api-log', group: 'Access', profiles: [AD], maySee: mayReadApiLog, about: 'Every call of the API: who made it, when, and its result.' },
   { label: 'Jobs', route: 'jobs', group: 'System', profiles: [AD, DC], about: 'The work Cairn does in the background and its schedules; the jobs that failed or are late first.' },
   { label: 'Ticket tools', route: 'ticket-tools', group: 'System', profiles: [AD], about: 'The tools where your tickets live, and the address of a ticket in each.' },
+  { label: 'Events', route: 'events', group: 'System', profiles: [AD], about: 'What happened to the items, newest first: the facts that webhooks and notifications will use.' },
 ];
 
 /** Profiles that have the area: the link "Administration" is in their navigation. */
