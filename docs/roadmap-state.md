@@ -57,7 +57,9 @@ not in a step yet:
   Keycloak. All of it is tested only in parts, or with fake tools.
 - Done in p9s1 (migration 0089): jobs run `analyze` after a large change (not the CSV import by the API, not a
   restore); the report of single points of failure takes about 3 s (was 8 s); the item page asks `/impact` with
-  `summary=true` (0.2 s and 600 bytes for a datacenter, was 1.2 s and 1.4 MB). See [sizing.md](sizing.md).
+  `summary=true` (0.2 s and 600 bytes for a datacenter, was 1.2 s and 1.4 MB). With the refresh the CVE list had 0 errors after
+  a large import (300 users, p95 326 ms); without it, 1,385 errors (p95 56 s).
+  See [sizing.md](sizing.md).
 - Retention changes only in SQL, and several settings have no chart value ([operations.md](operations.md)).
 - Older settings of the OpenShift deploy script reach Helm without a character check.
 - `make check` runs neither ruff nor mypy on `scripts/`: the owner decides, it needs a change of the `Makefile`.

@@ -1,4 +1,4 @@
-"""Migration 0089: `cmdb.analyze_after` refreshes table statistics after a large change, and only then."""
+"""Migration 0089: `jobs.analyze_after` refreshes table statistics after a large change, and only then."""
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
@@ -32,15 +32,24 @@ def url(postgres: Postgres) -> str:
 
 def test_a_small_change_analyzes_nothing_and_a_large_one_does(url: str) -> None:
     with psycopg.connect(url, autocommit=True) as conn:
-        assert conn.execute(b"select cmdb.analyze_after(9999, %s::text[])", (TABLES,)).fetchone() == (False,)
-        assert conn.execute(b"select cmdb.analyze_after(10000, %s::text[])", (TABLES,)).fetchone() == (True,)
+        assert conn.execute(b"select jobs.analyze_after(9999, %s::text[])", (TABLES,)).fetchone() == (False,)
+        assert conn.execute(b"select jobs.analyze_after(10000, %s::text[])", (TABLES,)).fetchone() == (True,)
         conn.execute(b"select pg_stat_force_next_flush()")
         assert conn.execute(LAST).fetchone() == (2,)
 
 
-def test_a_job_under_cairn_scoped_does_not_break(url: str) -> None:
-    # The role that is not the owner: analyze gives a warning and skips the table, never an error.
-    with psycopg.connect(url) as conn:
+def test_a_role_that_cannot_analyze_gets_false_and_the_statistics_do_not_change(url: str) -> None:
+    # The role that is not the owner: analyze would only warn and skip, so nothing is done and the answer is false.
+    last = b"select last_analyze from pg_stat_user_tables where relname = 'ci' and schemaname = 'cmdb'"
+    with psycopg.connect(url, autocommit=True) as owner:
+        owner.execute(b"select jobs.analyze_after(10000, %s::text[])", (TABLES,))
+        owner.execute(b"select pg_stat_force_next_flush()")
+        before = owner.execute(last).fetchone()
+    assert before is not None and before[0] is not None
+    with psycopg.connect(url, autocommit=True) as conn:
         conn.execute(b"set role cairn_scoped")
         assert conn.execute(b"select current_user").fetchone() == ("cairn_scoped",)
-        assert conn.execute(b"select cmdb.analyze_after(50000, %s::text[])", (TABLES,)).fetchone() == (True,)
+        assert conn.execute(b"select jobs.analyze_after(50000, %s::text[])", (TABLES,)).fetchone() == (False,)
+    with psycopg.connect(url, autocommit=True) as owner:
+        owner.execute(b"select pg_stat_force_next_flush()")
+        assert owner.execute(last).fetchone() == before

@@ -135,8 +135,9 @@ seed, almost all of it in `cmdb.ha_eval`. Before migration 0089 it took about
 8 seconds: the planner expected 1 row from the CTE `inst` and got 5,227. The
 fix is a `materialized` CTE that reads the instances once (see the comment
 in the function). An empty `union all` branch that raised the estimate was
-faster but made the impact test on 10,000 items slower, so it was dropped. If a CTE of a recursive chain is estimated at 1 row, look
-for a nested loop over it. The impact of a datacenter (`GET /cis/{id}/impact`)
+faster but made the impact test on 10,000 items slower, so it was dropped.
+If a CTE of a recursive chain is estimated at 1 row, look for a nested loop
+over it. The impact of a datacenter (`GET /cis/{id}/impact`)
 takes about 1.2 seconds for 1.4 MB; the item page asks `summary=true` and gets
 the counts by class in 0.2 seconds (`store.IMPACT_COUNTS`).
 

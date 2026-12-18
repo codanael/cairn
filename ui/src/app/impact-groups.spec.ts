@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { ApiError } from './api.service';
 import { CiImpact } from './ci-impact';
 import { CiImpactLine } from './ci-impact-line';
-import { CSV_BOM, WalkRow, countsText, csvCell, groupRows, impactSentence, ownersCsv, ownersFileName, ownersText } from './impact-groups';
+import { CSV_BOM, WalkRow, countsText, csvCell, groupRows, impactSentenceOfCounts, ownersCsv, ownersFileName, ownersText } from './impact-groups';
 import { FakeApi, providers, settled } from './testing';
 
 const row = (id: string, cls: string, depth: number, extra: Partial<WalkRow> = {}): WalkRow => ({
@@ -38,10 +38,10 @@ describe('impact by class (UX plan U13)', () => {
     expect(countsText([row('1', 'server', 1)], 0, services)).toBe('no business service, 1 item in all');
     expect(countsText([row('1', 'business_service', 1)], 1, services)).toBe('1 business service, 1 item in all, and 1 hidden item of another organization');
     expect(countsText([], 0, services)).toBeNull();
-    expect(impactSentence(rows, 0, services)).toBe('If this item stops: 2 business services, 5 items in all.');
-    expect(impactSentence([], 0, services)).toBe('If this item stops: no other item is impacted.');
+    expect(impactSentenceOfCounts({ business_service: 2, server: 2, application: 1 }, 0, services)).toBe('If this item stops: 2 business services, 5 items in all.');
+    expect(impactSentenceOfCounts({}, 0, services)).toBe('If this item stops: no other item is impacted.');
     // Changed in the review of U13: only hidden items read "no item you may see", not "no business service, 0 items".
-    expect(impactSentence([], 3, services)).toBe('If this item stops: no item you may see, and 3 hidden items of other organizations.');
+    expect(impactSentenceOfCounts({}, 3, services)).toBe('If this item stops: no item you may see, and 3 hidden items of other organizations.');
     expect(countsText([], 1, services)).toBe('no item you may see, and 1 hidden item of another organization');
   });
 

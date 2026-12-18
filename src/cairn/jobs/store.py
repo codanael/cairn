@@ -92,6 +92,10 @@ class Db:
             return await tx.fetch(name, sql, params, quiet=quiet)
 
 
+# Table statistics after a large change (migration 0089): nothing is done below 10,000 rows.
+# True when a table was analyzed.
+ANALYZE_AFTER = "select jobs.analyze_after(%(rows)s::bigint, %(tables)s::text[])"
+
 # A late job: waiting 10 minutes past its start time (no worker takes it), or running with no heartbeat for 2 minutes
 # (its worker may be gone; the worker takes such a job back after `stale_seconds`, 120 s by default).
 LATE = """(

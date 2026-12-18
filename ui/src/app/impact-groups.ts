@@ -85,11 +85,6 @@ export function countsLine(total: number, services: number, hidden: number): str
   return parts.join(', ');
 }
 
-/** The sentence of the Overview: "If this item stops: 2 business services, 5 items in all." */
-export function impactSentence(rows: WalkRow[], hidden: number, isService: (code: string) => boolean): string {
-  return sentenceOf(countsText(rows, hidden, isService));
-}
-
 /** The sentence from the counts by class that `summary` gives (no list of items). */
 export function impactSentenceOfCounts(counts: Record<string, number>, hidden: number, isService: (code: string) => boolean): string {
   const entries = Object.entries(counts);

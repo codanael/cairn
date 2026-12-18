@@ -6,7 +6,7 @@
 --    loops. Each loop read a whole step again, and the application step read `cmdb.ci` about 10,000 times.
 --    One change, the answers do not change: `wlm` holds the instances, read once (materialized) for the
 --    application step. `wl` stays inlined for the placement step, where an index lookup per instance is cheap.
--- Undo: apply the ha_eval of migration 0018 again, and drop analyze_after.
+-- Undo: apply the ha_eval of migration 0018 again, and drop jobs.analyze_after.
 set local search_path = cmdb, public;
 
 -- Replaces cmdb.ha_eval of migration 0018 (the same function, with `wlm`).
@@ -169,17 +169,21 @@ $$;
 -- Table statistics after a large change. The planner reads them; after a job that changed many rows they are old
 -- (or missing), and the list of vulnerabilities then took 53 s with 386 errors under load, and 255 ms after `analyze`.
 -- A job calls this with the number of rows it changed; below `p_threshold` nothing is done, so a small run costs
--- nothing. The caller owns the tables (not `cairn_scoped`): for a role that does not own a table `analyze` only
--- gives a warning and skips it. Not SECURITY DEFINER: the job's own role must be the one that may analyze.
-create function analyze_after(p_rows bigint, p_tables text[], p_threshold bigint default 10000)
+-- nothing. Returns true only when at least one table was analyzed. `analyze` is for the owner of a table (or a role
+-- with MAINTAIN): for any other role (`cairn_scoped`) it would only warn and skip, so those tables are left out here
+-- and the answer is false. Not SECURITY DEFINER: the job's own role must be the one that may analyze.
+create function jobs.analyze_after(p_rows bigint, p_tables text[], p_threshold bigint default 10000)
 returns boolean language plpgsql set search_path = cmdb, public as $$
-declare t text;
+declare t text; done boolean := false;
 begin
     if p_rows < p_threshold then
         return false;
     end if;
     foreach t in array p_tables loop
-        execute format('analyze %s', t::regclass);
+        if has_table_privilege(t::regclass, 'maintain') then
+            execute format('analyze %s', t::regclass);
+            done := true;
+        end if;
     end loop;
-    return true;
+    return done;
 end $$;

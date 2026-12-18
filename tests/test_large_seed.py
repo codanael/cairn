@@ -31,8 +31,13 @@ from plan_work import blocks
 IMPACT_OF_A_HOST_MS = 1_000
 IMPACT_OF_A_DATACENTER_MS = 15_000
 SINGLE_POINTS_OF_FAILURE_MS = 60_000
-# Pages read by the report (3.35 million before migration 0089, 1.83 million after): counts work, not time.
-SINGLE_POINTS_OF_FAILURE_BLOCKS = 2_500_000
+# Pages read by cmdb.ha_eval with every host and datacenter (what the report asks): 2.02 million before migration 0089,
+# 0.51 million after. The limit sits between the two. The whole report reads 3.35 million before and 1.83 million
+# after, a smaller gap (the rest of the report is unchanged), so the function alone is what is guarded. Counts work.
+HA_EVAL_BLOCKS = 1_000_000
+HA_EVAL_OF_EVERY_HOST = b"""
+select count(*) from cmdb.ha_eval((select array_agg(c.id) from cmdb.ci c where c.deleted_at is null
+    and (cmdb.class_under(c.class_id, 'host') or cmdb.class_under(c.class_id, 'datacenter'))), false)"""
 
 CLASSES = {
     "datacenter",
@@ -251,10 +256,10 @@ def test_single_points_of_failure_run_within_the_time_limit(large: str) -> None:
     assert elapsed_ms < SINGLE_POINTS_OF_FAILURE_MS, elapsed_ms
 
 
-def test_single_points_of_failure_read_few_pages(large: str) -> None:
+def test_the_ha_evaluation_of_every_host_reads_few_pages(large: str) -> None:
     with psycopg.connect(large) as conn:
-        read = blocks(conn, b"select count(*) from cmdb.single_points_of_failure_full()")
-    assert read < SINGLE_POINTS_OF_FAILURE_BLOCKS, read
+        read = blocks(conn, HA_EVAL_OF_EVERY_HOST)
+    assert read < HA_EVAL_BLOCKS, read
 
 
 def test_the_impact_counts_are_those_of_the_full_impact(large: str) -> None:

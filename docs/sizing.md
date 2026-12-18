@@ -123,9 +123,18 @@ is a candidate for a later step (a limit per route, or a separate pool).
 so it chose nested loops that scanned `cmdb.ci` about 10,000 times. Migration
 0089 reads the instances once for the application step. On the large seed
 the report now takes about 3 s (before: 7.7 s; `ha_eval` for all hosts 2.5 s,
-before 7.6 s), with the same 207 rows. The table above was measured before
-the change: with 3 s per call, the pool of 10 is not held for long, but we did
-not measure 10 calls at once again.
+before 7.6 s), with the same 207 rows. Pages read by `ha_eval` for every host
+of the large seed: 0.51 million (before: 2.02 million). Measured again with
+the new report, probes of `GET /classes` sent while the calls ran:
+
+| Reports at once | Time of each report | Light requests | 503 |
+|---|---|---|---|
+| 5 | 3.3 s | 0.02 s or less | none |
+| 10 | 4.4 to 4.7 s | wait about 3.9 s | none |
+
+The wait for a pool connection is limited to 5 s. With 10 reports at once the
+light requests already wait 3.9 s, so **on a slower machine 503 can come
+back.** The pool and the route are still not changed.
 
 ## Measured: CVE data (200,000 open exposures)
 
@@ -159,15 +168,36 @@ them got 503. Measured on fresh databases with autovacuum off, 300 users,
 Autovacuum refreshes the statistics by itself, but only some time after a
 large change. Since step p9s1 Cairn runs `analyze` on the tables a job
 changed, at the end of the job, when the job changed 10,000 rows or more
-(`cmdb.analyze_after`, migration 0089): the vulnerability match, the feed
-import, the reach job and a reconciliation run. A small run does nothing. Not
-covered: the CSV import of items by the API (it does not analyze), and a
-restore (run `analyze;` yourself, see [operations.md](operations.md)). We
-did not find a prepared statement behind the bad plan: the list is one SQL
-function and is planned at each call, so the cause is the old statistics. We
-could only reproduce the slow list with statistics that were partly old (40 s
-and more, cancelled by a limit); the 53 s run above was not repeated after
-the change.
+(`jobs.analyze_after`, migration 0089). The vulnerability match refreshes
+`vuln.exposure` and `vuln.version_match` before the reach, and `vuln.ci_reach`
+after it. The feed import and a reconciliation run do the same for their
+tables; a run with many software lists refreshes the software tables even if
+few items changed (a list counts as 1,000 rows). A run that only planned
+changes nothing, and a failed `analyze` is logged and does not fail the job.
+A small run does nothing. Not covered: the CSV import of items by the API
+(it does not analyze), and a restore (run `analyze;` yourself, see
+[operations.md](operations.md)).
+
+**Measured through the real jobs.** Each case: a fresh database, the large
+seed, autovacuum off, 300 users, `--mix cve`, thinking time 30 s, 60 s, started
+as soon as the jobs ended. The worker ran a reconciliation run of 12,000 new
+items (pushed with `python -m cairn.recon.load`) and `vuln.match` (full),
+which opened 200,000 exposures. No manual `analyze`. The control is the same
+run with `jobs.analyze_after` replaced by a function that returns false (in
+the setup only).
+
+| Case | Good requests per second | Errors | CVE list p50 / p95 ms |
+|---|---:|---:|---|
+| With the refresh of the jobs | 37.6 | 0 | 268 / 326 |
+| Control, refresh disabled | 8.8 | 1,385 | 244 / 56,031 |
+
+So the CVE list works under load right after a large import because of the
+refresh, and fails without it. The CVE list tables (`vuln.vulnerability`,
+`vuln.software_item`) were not analyzed in either case: they were loaded by
+bulk SQL (the setup of `tests/test_vuln_match_scale.py`: 2,000 hosts with
+100,000 installs, the feed of 200,000 vulnerabilities), not by a job, because
+a feed import needs a mirror. Only the exposures, the matches, the reach and
+the items came from the real jobs. We did not repeat each case.
 
 ## What follows (estimates)
 
