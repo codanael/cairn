@@ -720,8 +720,9 @@ The connector `ldap` SHALL read one directory (OpenLDAP or Active Directory) wit
 check TLS (the CA file when set, else the CA certificates of the system, and the host name). It SHALL bind with the
 password read by the name of the secret of the source, read every search in pages, and follow no referral. It SHALL
 send the record types `person`, `team` and `membership` in full, keyed by `entryUUID` or `objectGUID`, in the field
-names of the party module, which writes them (`party.sync_parties`). It SHALL log counts only: no name, user name,
-email address, DN or password in a log, a span, a job result or an error text.
+names of the party module, which writes them (`party.sync_parties`). It SHALL send no membership of a disabled Active
+Directory account. It SHALL log counts only: no name, user name, email address, DN or password in a log, a span, a job
+result or an error text.
 
 #### Scenario: AC1 people, teams and memberships are created
 
@@ -751,6 +752,11 @@ email address, DN or password in a log, a span, a job result or an error text.
 - **WHEN** the certificate of the directory is not signed by the CA file, or does not name the host, with `ldaps://`
   or StartTLS
 - **THEN** the collect fails before the bind, and the password is not sent
+
+#### Scenario: AC6 a disabled account is in no team
+
+- **WHEN** a group of Active Directory has an active and a disabled account as members
+- **THEN** the disabled person is sent as inactive, only the active person has a membership, and the run has no error
 
 ### Requirement: The vCenter connector reads clusters, hosts and VMs
 

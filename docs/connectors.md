@@ -308,7 +308,9 @@ Records (all sent in full):
   `uid=ann,ou=nurses,ou=health,dc=example` gives `health/nurses`.
 - Members come from `member` and `uniqueMember` (DNs) and `memberUid`
   (user names). A member that is not a person of the people filter (a
-  nested group, for example) is left out.
+  nested group, for example) is left out. So is a disabled Active Directory
+  account: a person who is disabled leaves their teams after the grace of
+  the source, and comes back when the account is enabled again.
 - An entry without a key is left out.
 
 **Owner.** Owner rules of the source on `department` or `ou` give the

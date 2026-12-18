@@ -35,7 +35,9 @@ that the LDAP source keeps the `importer` role.
 - **Memberships** come from the attributes `member` and `uniqueMember`
   (DNs) and `memberUid` (user names) of the groups. A member that is not a
   person of the people filter (a nested group, an entry outside the filter)
-  is left out: nested groups are not expanded.
+  is left out: nested groups are not expanded. A disabled Active Directory
+  account is left out too (owner, 2026-12-18): the party module never creates
+  a person who was never active, so each run refused that membership.
 - **Secure connection.** `ldaps://`, or `ldap://` with StartTLS (on by
   default). TLS is always checked by the standard library (the CA file of
   `ca_file`, else the CA certificates of the system, and the host name),

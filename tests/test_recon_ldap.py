@@ -188,7 +188,8 @@ def test_active_directory_keys_by_object_guid_and_a_disabled_account_is_inactive
     assert found[("person", eve)].payload["active"] is False
     assert found[("person", eve)].payload["name"] == "Eve Ex"  # no displayName: the cn
     assert found[("person", eve)].payload["manager"] == dana
-    assert {k for t, k in found if t == "membership"} == {f"{guids[2]}/{dana}", f"{guids[2]}/{eve}"}
+    # A disabled account is in no team: the party module may not know it, and then refuses its membership on every run.
+    assert {k for t, k in found if t == "membership"} == {f"{guids[2]}/{dana}"}
 
 
 def test_attributes_and_filters_come_from_the_settings() -> None:

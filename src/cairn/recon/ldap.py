@@ -7,7 +7,7 @@ writes them with its own rules and history. The connector only reads the directo
   (Active Directory), a value that never changes, also when the entry is renamed or moved.
 - `team`: an entry of the teams filter (a group), keyed the same way.
 - `membership`: a person in a team (`member`, `uniqueMember` or `memberUid` of the group), keyed
-  `<team key>/<person key>`.
+  `<team key>/<person key>`. A disabled Active Directory account has none.
 
 The connection: `ldaps://` (TLS from the start) or `ldap://` with StartTLS (on by default). TLS is always checked: the
 certificate must be signed by the CA file of the setting `ca_file` (else the CA certificates of the system) and name
@@ -420,6 +420,7 @@ def records(people: Sequence[Entry], teams: Sequence[Entry], settings: Settings)
         if username:
             by_username.setdefault(username.lower(), key)
 
+    disabled: set[str] = set()
     for key, entry in keyed:
         payload: dict[str, object] = {
             "name": entry.first(settings.attribute("name")) or entry.first("cn"),
@@ -435,6 +436,8 @@ def records(people: Sequence[Entry], teams: Sequence[Entry], settings: Settings)
             flags = entry.first("userAccountControl")
             if flags is not None and flags.isdigit():
                 payload["active"] = not int(flags) & _AD_DISABLED
+                if not payload["active"]:
+                    disabled.add(key)
         yield Record("person", key, {k: v for k, v in payload.items() if v is not None})
 
     members = 0
@@ -457,7 +460,7 @@ def records(people: Sequence[Entry], teams: Sequence[Entry], settings: Settings)
             found = by_username.get(uid.lower())
             if found is not None:
                 persons.add(found)
-        for person in sorted(persons):
+        for person in sorted(persons - disabled):
             members += 1
             yield Record("membership", f"{key}/{person}", {"team": key, "person": person, "role": "member"})
     log.info("ldap directory read", extra={"people": len(keyed), "teams": len(team_keys), "memberships": members,
