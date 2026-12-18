@@ -105,4 +105,5 @@ personas mostly read and report. Access rights follow these roles.
 
 These are not decided yet. Agents must not invent answers; ask the owner.
 
-1. Roughly how many people use Cairn, per persona?
+1. How many people use Cairn, per persona? The total is known: 50 to 300
+   (owner, 2026-12-18).
