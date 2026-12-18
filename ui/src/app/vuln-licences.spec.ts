@@ -41,6 +41,7 @@ class FakeSoftware {
           item_count: 2,
           identified_count: 2,
           unidentified_count: 0,
+          external_count: 0,
           run_id: 9,
           serial: null,
           subject_ci_id: '1',

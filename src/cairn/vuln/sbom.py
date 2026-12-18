@@ -1,4 +1,4 @@
-"""Reading an uploaded SBOM file (ADR 0038): CycloneDX JSON, versions 1.4 to 1.6, with the standard library only.
+"""Reading an uploaded SBOM file (ADR 0038): CycloneDX JSON, versions 1.4 to 1.7, with the standard library only.
 
 The file is never trusted. It is at most 10 MiB (the API stops reading the body past that), UTF-8 JSON with no `NaN`,
 no infinite or huge number, no text longer than 1 MiB, no text the database cannot store (a NUL character, a lone
@@ -10,15 +10,20 @@ checked here; the database loads the components (`vuln.upload_sbom`).
 import json
 import math
 
-__all__ = ["MAX_BYTES", "MAX_COMPONENTS", "SbomError", "read_sbom"]
+__all__ = ["MAX_BYTES", "MAX_COMPONENTS", "SbomError", "read_sbom", "versions_text"]
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_COMPONENTS = 50_000
 MAX_NESTING = 32  # levels of nested components
 _MAX_DEPTH = 100  # levels of JSON
 _MAX_TEXT = 1024 * 1024
-_VERSIONS = ("1.4", "1.5", "1.6")
+_VERSIONS = ("1.4", "1.5", "1.6", "1.7")  # the one place of the versions; the database has vuln.sbom_versions()
 _NOT_CYCLONEDX = "the file is not a CycloneDX SBOM in JSON"
+
+
+def versions_text() -> str:
+    """The versions Cairn reads, in words: `1.4, 1.5, 1.6 and 1.7`."""
+    return f"{', '.join(_VERSIONS[:-1])} and {_VERSIONS[-1]}"
 
 
 class SbomError(ValueError):
@@ -110,7 +115,7 @@ def read_sbom(raw: bytes) -> dict[str, object]:
     version = doc.get("specVersion")
     if version not in _VERSIONS:
         shown = version[:20] if isinstance(version, str) else "of no version"
-        raise SbomError(f"the SBOM is CycloneDX {shown}: Cairn reads the versions 1.4, 1.5 and 1.6")
+        raise SbomError(f"the SBOM is CycloneDX {shown}: Cairn reads the versions {versions_text()}")
     if "components" in doc and not isinstance(doc["components"], list):
         raise SbomError("the components of the SBOM are not a list")
     _count_components(doc)

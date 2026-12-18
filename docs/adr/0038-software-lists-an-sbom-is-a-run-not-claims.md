@@ -37,7 +37,9 @@ DEFINER function.
   waits in the review queue (`unmatched`); a person can link it to an item
   or ignore it, like any record. A record that disappears from a full run
   loses its list after the missing grace of the source.
-- **Formats.** CycloneDX JSON 1.4, 1.5 and 1.6 only. Python checks the file
+- **Formats.** CycloneDX JSON 1.4, 1.5, 1.6 and 1.7 only (1.7 added in
+  migration 0091, step p9s1; the list of versions is one constant in Python,
+  `vuln.sbom_versions()` in the database). Python checks the file
   with the standard library before the database sees it: 10 MiB at most,
   JSON nesting 100 levels at most, no text over 1 MiB, no NaN or infinity,
   no NUL or lone surrogate, at most 50,000 components. The database checks
@@ -48,6 +50,17 @@ DEFINER function.
   "not identified" and never matched. Duplicate components (same package
   and version) are one item; duplicate `bom-ref` values do not break the
   load. `direct` comes from the `dependencies` of the main component.
+  1.7 details: a component with `isExternal: true` is not part of the
+  product (the environment gives it): it is not read, and gives no exposure.
+  Only a file of version 1.7 is read this way; 1.4 to 1.6 are read as
+  before. The components nested in it are not read either, since they are
+  parts of it: this is a choice of Cairn, as the specification does not
+  say it. A nested component that says `isExternal: false` itself (or gives
+  a value that is not a boolean) stays listed: this is the safe side for
+  CVEs. The list keeps how many components it left out (`external_count`,
+  nested ones included) and the screens say it. `versionRange` is never
+  read as a version. The entries of `licenses` are read, names and
+  expressions mixed: at most 20, each cut at 200 characters.
 - **Who may upload.** The class right `update` on the item and the write
   scope of its organization, checked in the database (`CMD03`, 403). A
   deleted item takes no SBOM.

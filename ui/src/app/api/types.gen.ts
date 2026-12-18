@@ -12275,6 +12275,12 @@ export type SoftwareItem = {
  */
 export type SoftwareList = {
     /**
+     * External Count
+     *
+     * Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count
+     */
+    external_count?: number;
+    /**
      * Format
      */
     format: 'CycloneDX' | null;
@@ -14194,6 +14200,12 @@ export type UploadedList = {
      * False when the item already had this same file: nothing changed
      */
     changed: boolean;
+    /**
+     * External Count
+     *
+     * Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count
+     */
+    external_count?: number;
     /**
      * Format
      */
@@ -17922,7 +17934,7 @@ export type RestoreCiResponse = RestoreCiResponses[keyof RestoreCiResponses];
 
 export type UploadSbomData = {
     /**
-     * A CycloneDX SBOM, JSON, versions 1.4 to 1.6, at most 10 MiB and 50,000 components
+     * A CycloneDX SBOM, JSON, versions 1.4 to 1.7, at most 10 MiB and 50,000 components
      */
     body: {
         [key: string]: unknown;
@@ -17981,7 +17993,7 @@ export type UploadSbomErrors = {
      */
     413: unknown;
     /**
-     * The file is not a CycloneDX SBOM in JSON (1.4 to 1.6), it has too many components, or the item is deleted
+     * The file is not a CycloneDX SBOM in JSON (1.4 to 1.7), it has too many components, or the item is deleted
      */
     422: unknown;
     /**
