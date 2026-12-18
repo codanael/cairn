@@ -1,0 +1,409 @@
+# The Active Directory estate of the lab (docs/design/connector-lab.md): fictional people in three organizational
+# units, teams as groups, two disabled accounts. Applied to the Samba AD DC by lab/seed/seed.py (in order, then a
+# second pass for the `manager` references). The connector reads people (objectClass user), teams (objectClass group
+# in these OUs) and memberships; the source settings narrow the filters to this estate.
+dn: ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: organizationalUnit
+ou: health
+
+dn: ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: organizationalUnit
+ou: retail
+
+dn: ou=it,dc=cairn,dc=lab
+objectClass: top
+objectClass: organizationalUnit
+ou: it
+
+# --- health -------------------------------------------------------------------------------------------------------------
+
+dn: cn=Nadia Farouk,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Nadia Farouk
+sn: Farouk
+displayName: Nadia Farouk
+sAMAccountName: nfarouk
+userPrincipalName: nfarouk@cairn.lab
+mail: nadia.farouk@cairn.lab
+department: Health
+title: Head of care
+userAccountControl: 512
+
+dn: cn=Amara Okafor,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Amara Okafor
+sn: Okafor
+displayName: Amara Okafor
+sAMAccountName: aokafor
+userPrincipalName: aokafor@cairn.lab
+mail: amara.okafor@cairn.lab
+department: Health
+title: Nurse
+manager: cn=Nadia Farouk,ou=health,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Bo Chen,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Bo Chen
+sn: Chen
+displayName: Bo Chen
+sAMAccountName: bchen
+userPrincipalName: bchen@cairn.lab
+mail: bo.chen@cairn.lab
+department: Health
+title: Nurse
+manager: cn=Nadia Farouk,ou=health,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Dana Kowalska,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Dana Kowalska
+sn: Kowalska
+displayName: Dana Kowalska
+sAMAccountName: dkowalska
+userPrincipalName: dkowalska@cairn.lab
+mail: dana.kowalska@cairn.lab
+department: Health
+title: Radiographer
+manager: cn=Nadia Farouk,ou=health,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Eli Nakamura,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Eli Nakamura
+sn: Nakamura
+displayName: Eli Nakamura
+sAMAccountName: enakamura
+userPrincipalName: enakamura@cairn.lab
+mail: eli.nakamura@cairn.lab
+department: Health
+title: Lab technician
+manager: cn=Nadia Farouk,ou=health,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Fatima Al-Sayed,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Fatima Al-Sayed
+sn: Al-Sayed
+displayName: Fatima Al-Sayed
+sAMAccountName: falsayed
+userPrincipalName: falsayed@cairn.lab
+mail: fatima.al-sayed@cairn.lab
+department: Health
+title: Pharmacist
+manager: cn=Nadia Farouk,ou=health,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Gergo Szabo,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Gergo Szabo
+sn: Szabo
+displayName: Gergo Szabo
+sAMAccountName: gszabo
+userPrincipalName: gszabo@cairn.lab
+mail: gergo.szabo@cairn.lab
+department: Health
+title: Surgeon
+manager: cn=Nadia Farouk,ou=health,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Hana Petrova,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Hana Petrova
+sn: Petrova
+displayName: Hana Petrova
+sAMAccountName: hpetrova
+userPrincipalName: hpetrova@cairn.lab
+mail: hana.petrova@cairn.lab
+department: Health
+title: Nurse
+manager: cn=Nadia Farouk,ou=health,dc=cairn,dc=lab
+userAccountControl: 512
+
+# A disabled account: the connector reports it as inactive.
+dn: cn=Ivan Ilic,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Ivan Ilic
+sn: Ilic
+displayName: Ivan Ilic
+sAMAccountName: iilic
+userPrincipalName: iilic@cairn.lab
+mail: ivan.ilic@cairn.lab
+department: Health
+title: Porter
+manager: cn=Nadia Farouk,ou=health,dc=cairn,dc=lab
+userAccountControl: 514
+
+# --- retail -------------------------------------------------------------------------------------------------------------
+
+dn: cn=Omar Haddad,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Omar Haddad
+sn: Haddad
+displayName: Omar Haddad
+sAMAccountName: ohaddad
+userPrincipalName: ohaddad@cairn.lab
+mail: omar.haddad@cairn.lab
+department: Retail
+title: Head of retail
+userAccountControl: 512
+
+dn: cn=Priya Singh,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Priya Singh
+sn: Singh
+displayName: Priya Singh
+sAMAccountName: psingh
+userPrincipalName: psingh@cairn.lab
+mail: priya.singh@cairn.lab
+department: Retail
+title: Store manager
+manager: cn=Omar Haddad,ou=retail,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Quentin Moreau,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Quentin Moreau
+sn: Moreau
+displayName: Quentin Moreau
+sAMAccountName: qmoreau
+userPrincipalName: qmoreau@cairn.lab
+mail: quentin.moreau@cairn.lab
+department: Retail
+title: Cashier
+manager: cn=Omar Haddad,ou=retail,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Rosa Delgado,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Rosa Delgado
+sn: Delgado
+displayName: Rosa Delgado
+sAMAccountName: rdelgado
+userPrincipalName: rdelgado@cairn.lab
+mail: rosa.delgado@cairn.lab
+department: Retail
+title: Stock clerk
+manager: cn=Omar Haddad,ou=retail,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Samuel Adeyemi,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Samuel Adeyemi
+sn: Adeyemi
+displayName: Samuel Adeyemi
+sAMAccountName: sadeyemi
+userPrincipalName: sadeyemi@cairn.lab
+mail: samuel.adeyemi@cairn.lab
+department: Retail
+title: Store manager
+manager: cn=Omar Haddad,ou=retail,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Tessa Lindgren,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Tessa Lindgren
+sn: Lindgren
+displayName: Tessa Lindgren
+sAMAccountName: tlindgren
+userPrincipalName: tlindgren@cairn.lab
+mail: tessa.lindgren@cairn.lab
+department: Retail
+title: Cashier
+manager: cn=Omar Haddad,ou=retail,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Umar Sheikh,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Umar Sheikh
+sn: Sheikh
+displayName: Umar Sheikh
+sAMAccountName: usheikh
+userPrincipalName: usheikh@cairn.lab
+mail: umar.sheikh@cairn.lab
+department: Retail
+title: Delivery driver
+manager: cn=Omar Haddad,ou=retail,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Vera Novak,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Vera Novak
+sn: Novak
+displayName: Vera Novak
+sAMAccountName: vnovak
+userPrincipalName: vnovak@cairn.lab
+mail: vera.novak@cairn.lab
+department: Retail
+title: Buyer
+manager: cn=Omar Haddad,ou=retail,dc=cairn,dc=lab
+userAccountControl: 512
+
+# A disabled account: the connector reports it as inactive.
+dn: cn=Mira Costa,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Mira Costa
+sn: Costa
+displayName: Mira Costa
+sAMAccountName: mcosta
+userPrincipalName: mcosta@cairn.lab
+mail: mira.costa@cairn.lab
+department: Retail
+title: Cashier
+manager: cn=Omar Haddad,ou=retail,dc=cairn,dc=lab
+userAccountControl: 514
+
+# --- it ---------------------------------------------------------------------------------------------------------------
+
+dn: cn=Yusuf Demir,ou=it,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Yusuf Demir
+sn: Demir
+displayName: Yusuf Demir
+sAMAccountName: ydemir
+userPrincipalName: ydemir@cairn.lab
+mail: yusuf.demir@cairn.lab
+department: IT
+title: Head of IT
+userAccountControl: 512
+
+dn: cn=Wei Zhang,ou=it,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Wei Zhang
+sn: Zhang
+displayName: Wei Zhang
+sAMAccountName: wzhang
+userPrincipalName: wzhang@cairn.lab
+mail: wei.zhang@cairn.lab
+department: IT
+title: Systems engineer
+manager: cn=Yusuf Demir,ou=it,dc=cairn,dc=lab
+userAccountControl: 512
+
+dn: cn=Xenia Ivanova,ou=it,dc=cairn,dc=lab
+objectClass: top
+objectClass: person
+objectClass: organizationalPerson
+objectClass: user
+cn: Xenia Ivanova
+sn: Ivanova
+displayName: Xenia Ivanova
+sAMAccountName: xivanova
+userPrincipalName: xivanova@cairn.lab
+mail: xenia.ivanova@cairn.lab
+department: IT
+title: Network engineer
+manager: cn=Yusuf Demir,ou=it,dc=cairn,dc=lab
+userAccountControl: 512
+
+# --- teams (groups in the OUs; the source filter keeps the built-in groups out) ------------------------------------
+
+dn: cn=health-care,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: group
+cn: health-care
+description: The care teams of the health organization
+member: cn=Amara Okafor,ou=health,dc=cairn,dc=lab
+member: cn=Bo Chen,ou=health,dc=cairn,dc=lab
+member: cn=Dana Kowalska,ou=health,dc=cairn,dc=lab
+member: cn=Eli Nakamura,ou=health,dc=cairn,dc=lab
+member: cn=Hana Petrova,ou=health,dc=cairn,dc=lab
+
+dn: cn=health-clinical,ou=health,dc=cairn,dc=lab
+objectClass: top
+objectClass: group
+cn: health-clinical
+description: The clinical staff of the health organization
+member: cn=Fatima Al-Sayed,ou=health,dc=cairn,dc=lab
+member: cn=Gergo Szabo,ou=health,dc=cairn,dc=lab
+member: cn=Ivan Ilic,ou=health,dc=cairn,dc=lab
+
+dn: cn=retail-stores,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: group
+cn: retail-stores
+description: The store teams of the retail organization
+member: cn=Priya Singh,ou=retail,dc=cairn,dc=lab
+member: cn=Quentin Moreau,ou=retail,dc=cairn,dc=lab
+member: cn=Rosa Delgado,ou=retail,dc=cairn,dc=lab
+member: cn=Mira Costa,ou=retail,dc=cairn,dc=lab
+
+dn: cn=retail-online,ou=retail,dc=cairn,dc=lab
+objectClass: top
+objectClass: group
+cn: retail-online
+description: The online shop team of the retail organization
+member: cn=Samuel Adeyemi,ou=retail,dc=cairn,dc=lab
+member: cn=Tessa Lindgren,ou=retail,dc=cairn,dc=lab
+member: cn=Umar Sheikh,ou=retail,dc=cairn,dc=lab
+member: cn=Vera Novak,ou=retail,dc=cairn,dc=lab
+
+dn: cn=it-ops,ou=it,dc=cairn,dc=lab
+objectClass: top
+objectClass: group
+cn: it-ops
+description: The operations team of the IT organization
+member: cn=Wei Zhang,ou=it,dc=cairn,dc=lab
+member: cn=Xenia Ivanova,ou=it,dc=cairn,dc=lab

@@ -1,5 +1,9 @@
 # The Red Hat hardened PostgreSQL 18 image (hi/postgresql), unchanged. Set by the deploy script.
 image: ""
+# The numeric uid/gid the pod runs as and the group of the volume. OpenShift's restricted SCC injects both; a plain
+# cluster (the connector lab on kind) cannot verify the image's named user under runAsNonRoot, so it sets them.
+runAsUser: null
+fsGroup: null
 user: cairn
 database: cairn
 storage: 1Gi

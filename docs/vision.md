@@ -92,9 +92,11 @@ personas mostly read and report. Access rights follow these roles.
   load balancer for high availability. See
   [ADR 0002](adr/0002-tech-stack.md).
 - **Next sources:** ones we can provision or mock locally to test end to
-  end: CSV import, an LDAP directory (OpenLDAP container), vCenter through
-  the `vcsim` simulator, and Kubernetes/OpenShift through a local cluster.
-  Tanium, Qualys and Jira Assets follow once the reconciliation core works.
+  end: CSV import, an Active Directory directory (Samba AD container, owner
+  on 2026-12-17), vCenter through the `vcsim` simulator, and
+  Kubernetes/OpenShift through a local cluster. Tanium, Qualys and Jira
+  Assets follow once the reconciliation core works. The lab that runs them
+  beside Cairn: [design](design/connector-lab.md).
 - **CVE feeds:** proposed in [ADR 0006](adr/0006-cve-feeds.md); the owner
   had no preference.
 - **Sign-in:** OIDC through Keycloak. See [ADR 0007](adr/0007-authentication.md).

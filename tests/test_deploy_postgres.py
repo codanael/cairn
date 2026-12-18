@@ -26,6 +26,18 @@ def test_the_postgres_image_is_pinned_by_digest_and_not_by_the_commit() -> None:
     assert script.count('--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$db_tag"') == 2
 
 
+def test_the_pod_security_context_takes_a_numeric_uid_for_plain_clusters() -> None:
+    # OpenShift's restricted SCC injects the numeric uid; a plain cluster (the connector lab on kind) cannot verify
+    # the image's named user under runAsNonRoot, so the chart takes the uid and the volume group as values.
+    deployment = (CHART / "templates" / "deployment.yaml").read_text(encoding="utf-8")
+    assert "runAsNonRoot: true" in deployment
+    assert "{{- with .Values.runAsUser }}" in deployment
+    assert "{{- with .Values.fsGroup }}" in deployment
+    values = (CHART / "values.yaml").read_text(encoding="utf-8")
+    assert "runAsUser: null" in values
+    assert "fsGroup: null" in values
+
+
 def test_the_pod_runs_the_start_script_and_stops_fast() -> None:
     deployment = (CHART / "templates" / "deployment.yaml").read_text(encoding="utf-8")
     assert "command: [/bin/sh, /opt/cairn/start.sh]" in deployment
