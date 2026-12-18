@@ -42,7 +42,7 @@ Durations are in seconds.
 | `cairn.api_log.dropped` | counter | {call} | `reason`: `full`, `full_anonymous`, `error`, `shutdown` | API | Calls lost before the log of API calls. Any value is a loss of audit entries. |
 | `cairn.job.duration` | histogram | s | `cairn.job.kind`, `cairn.job.outcome`: `done`, `queued` (failed, will retry), `failed` (last attempt failed), `lost` (taken back by another worker) | worker | Duration of one run of a job. Its count is the number of runs. |
 | `cairn.job.scheduled` | counter | {job} | none | worker | Jobs added by schedules. |
-| `cairn.sync.runs` | counter | {run} | `cairn.source.code` (the short code of the source, chosen by the administrator), `cairn.run.state`: the final state of the run (`done`, `held` or `failed`) | worker | Sync runs that ended, by source and state. A run that waits for its turn is not counted. |
+| `cairn.sync.runs` | counter | {run} | `cairn.source.code` (the short code of the source, chosen by the administrator), `cairn.run.state`: the state when the job ends: `done`, `planned` (waits for an approval), `held` (stopped by a safety limit) or `failed` | worker | Sync runs that ended, by source and state. A run that waits for its turn is not counted. |
 | `cairn.notify.pass.duration` | histogram | s | none | worker | Duration of one pass of the notification pump. |
 | `cairn.events.collected` | counter | {event} | `cairn.event.type` | worker | Events made, by type. |
 | `cairn.notifications.created` | counter | {notification} | `cairn.notification.kind`: `trigger`, `mention`, `date_alert` | worker | Notifications made, by kind. |
