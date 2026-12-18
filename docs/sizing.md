@@ -199,6 +199,95 @@ bulk SQL (the setup of `tests/test_vuln_match_scale.py`: 2,000 hosts with
 a feed import needs a mirror. Only the exposures, the matches, the reach and
 the items came from the real jobs. We did not repeat each case.
 
+## Measured: 50,000 items and 1,000,000 libraries (step p9s2, part 1)
+
+How to load it: `python -m cairn.demo --scale` on a migrated database (about 4.5 minutes, see below). Sizes are
+parameters: `--scale-param items=N`, `apps`, `packages`, `versions_per`, `list_items`, `cves`, `cves_estate`
+(defaults in `SCALE_DEFAULTS` in `src/cairn/demo.py`). `--scale-upgrade PCT` plays one framework upgrade run.
+The data is invented and the same at each load. About 3,000 applications with about 330 libraries each is an
+assumption, not a fact about the estate. `--large` and its tests are unchanged. A small version (1,500 items) is
+tested in `make check` (`tests/test_scale_seed.py`, about 6 s).
+
+The slow-query report is `scripts/slow_queries_report.py` (about 25 minutes at this size, most of it the one
+slow report). It asks the API what each screen asks, as an administrator and as a product owner, with row-level
+security on, then prints per route p50 and p95, queries, pages read, rows read and the plan of the slowest ones.
+The measures below come from it. Run it again at each review.
+
+Conditions: PostgreSQL 18 in a container, `shared_buffers` 1 GB, `fsync` on, `auto_explain` and
+`pg_stat_statements` on (this costs a little time), same machine as above (32 threads, 62 GB, **shared**; load
+average 2 to 14 at the start of each measure, noted in the report). `analyze` was run after the load and
+after each upgrade run (the match job runs it too). Warm cache: nothing was read from disk.
+
+| What | Value |
+| --- | --- |
+| Items | 50,023 |
+| Library versions / "application holds library" lines / lists | 1,000,000 / 982,867 / 3,000 |
+| CVEs / open exposures | 100,000 / 1,715,666 |
+| Load, with `analyze` and the match job | 271 s (load average 27 at start) |
+| Database size after the load | 1,195 MB (exposure 317 MB, package_version 171 MB, software_item 154 MB) |
+| Match job, nothing changed | 22.5 s |
+| One upgrade run (30% of the lists, 80% of their lines): the update | 3.4 s |
+| The match job after it | 117.9 s (a second run: 4.1 s and 106.0 s) |
+| Exposures after the first / second run | 1,984,821 / 2,089,700 |
+| Database size after the two runs | 1,401 MB |
+| Import of the biggest real SBOM (lgtm, 5.57 MiB, 5,176 components) | 0.62 s (a new instance, load average 2) |
+
+Real SBOMs (Trivy 0.77.0, see `tests/data/vuln/real-sboms/README.md`), imported through the normal route:
+cairn 106 components (50 not identified), keycloak 560 (1), postgres 84 (all 84: the image has no package
+identifiers), lgtm 5,176 (30). All four were accepted. The biggest file uses 55% of the 10 MiB limit and 10% of
+the 50,000 component limit, so both limits are enough for these images. The postgres image shows that an SBOM can
+be accepted and still match nothing.
+
+### Slowest screens at this size (p95, 15 runs alone, warm cache)
+
+| # | Screen | p95 admin | p95 product owner | Cause (from the plans) |
+| --- | --- | --- | --- | --- |
+| 1 | Report: single points of failure | 233.5 s | 252.6 s | 345,297 queries, 18.5M pages, 33M rows read for one answer: the report asks the database once per item. Only 2 runs. |
+| 2 | Datacenter page: impact | 7.5 s | 2.2 s | Walks the whole estate under the datacenter: 62,325 queries and 5.0M pages (admin). |
+| 3 | CVE list | 2.8 s | 0.13 s | One statement reads 1.9M rows and spills to disk (40,788 temp blocks read). |
+| 4 | CVE list, critical | 2.4 s | 0.11 s | Same statement, same spill. |
+| 5 | Datacenter page: graph | 1.9 s | 1.8 s | 3.6M pages for one answer: the same walk as the impact. |
+| 6 | Software list | 1.5 s | 0.36 s | 1.8M rows read (admin) to count lines per library. |
+| 7 | Software list, search | 0.82 s | 0.35 s | Same. |
+| 8 | Home, to do | 0.88 s | 0.54 s | 326,615 pages for a product owner. |
+| 9 | CVE page, most exposed | 0.48 s | 0.005 s | 7,601 queries, 530,000 pages. |
+| 10 | Datacenter page: relationships | 0.18 s | 0.18 s | 81,499 pages for a product owner. |
+
+Under the goal of 1 s: all other routes (item lists, search, trees, quality, other CVE and item pages), most
+under 0.1 s. Over the goal: rows 1 to 7.
+
+### 300 people (`scripts/load_test.py`, open mode, so **without** row-level security, one API process)
+
+Load average 10 at the start. The mixes do not hold the heavy reports (rows 1, 2 and 5).
+
+| Mix | Requests | p50 | p95 | Errors |
+| --- | --- | --- | --- | --- |
+| Daily (60 s, think 30 s) | 54.7 per s | 4.5 ms | 47 ms | 0 |
+| CVE day (60 s) | 30.1 per s | 1.18 s | 4.97 s | 154 answers 503 |
+
+In the daily mix the slow ones are the CVE list (p95 2.3 s), the home page (0.63 s, the to do list) and a CVE
+page (0.5 s). On the CVE day the CVE list and the same slow statements block the pool, and every other request
+waits: item pages go to a p95 of 10.5 s. The goal (p95 under 1 s) is met in the daily mix except for the CVE
+list, and **not met** on the CVE day.
+
+### Library versions nobody uses
+
+After the load, 631,200 of the 1,000,000 versions (63%) have no line. This comes from the seed (many versions of
+few common libraries) and is a guess for the real estate. After the upgrade runs the number stayed near
+615,000 to 633,000, because upgrades also move lines onto versions that nobody used. The table and indexes of
+versions take 171 MB, so the unused ones cost about 100 MB of disk, a share of the cache and of the index
+scans, and the match job reads them. I did **not** measure what removing them would gain.
+
+Proposal (not built): a job that deletes versions with no line, no CPE line, no match row and no exposure for 30
+days, in batches, then runs `analyze`. Packages stay. A version that comes back is created again by the import.
+
+### What was not measured
+
+- A database that is cold (restart) or on slow disk.
+- The product owner on the CVE day, and the load tool with row-level security (it needs a real sign-in). Product owner times above come from the report script, alone.
+- The heavy reports (rows 1, 2, 5) with 300 people: they would not end.
+- Fixes: part 2 of the step.
+
 ## What follows (estimates)
 
 These numbers come from the measurements above, with a margin. Check them on

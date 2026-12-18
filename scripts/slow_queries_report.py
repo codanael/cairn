@@ -263,10 +263,10 @@ async def setup(app: object, admin: str, ids: dict[str, str], conn: psycopg.Conn
 
 
 async def import_sboms(app: object, admin: str, conn: psycopg.Connection, out: list[str]) -> None:
-    """Upload the four real SBOMs through the normal route, to the test instances of four applications."""
+    """Upload the four real SBOMs through the normal route, to four test instances picked at random (a second import of the same file is a no-op)."""
     rows = conn.execute(
         b"select c.id from cmdb.ci c join cmdb.ci_class k on k.id = c.class_id and k.code = 'application_instance'"
-        b" where c.name like 'demo-big-app-%-test' and c.deleted_at is null order by c.name limit 4"
+        b" where c.name like 'demo-big-app-%-test' and c.deleted_at is null order by md5(c.name || clock_timestamp()::text) limit 4"
     ).fetchall()
     out += [
         "",
@@ -335,12 +335,12 @@ async def main_async(args: argparse.Namespace) -> list[str]:
             ids = await setup(app, admin, {}, conn)
             stats = Stats(conn, args.plan_log)
             results: list[Result] = []
-            for persona, tok in (("administrator", admin), ("product owner", owner)):
+            for persona, tok in () if args.only_sboms else (("administrator", admin), ("product owner", owner)):
                 for route in routes(ids):
                     results.append(await measure(app, stats, persona, tok, route, args.runs, ids))
                     print(f"{persona}: {route.name}: {results[-1].pct(0.95):.3f} s", file=sys.stderr, flush=True)
-            out += render(results, args.plans)
-            if args.sboms:
+            out += [] if args.only_sboms else render(results, args.plans)
+            if args.sboms or args.only_sboms:
                 await import_sboms(app, admin, conn, out)
         load = os.getloadavg()
         out.append(f"\nLoad average at the end: {load[0]:.1f} {load[1]:.1f} {load[2]:.1f}")
@@ -353,6 +353,7 @@ def main() -> int:
     parser.add_argument("--plans", type=int, default=8, help="how many of the slowest routes print their plans")
     parser.add_argument("--plan-log", type=Path, help="the PostgreSQL log file that holds the auto_explain plans")
     parser.add_argument("--sboms", action="store_true", help="also import the four real SBOMs and time each")
+    parser.add_argument("--only-sboms", action="store_true", help="skip the routes, only import and time the SBOMs")
     args = parser.parse_args()
     print("\n".join(asyncio.run(main_async(args))))
     return 0
