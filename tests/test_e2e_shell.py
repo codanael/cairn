@@ -73,6 +73,8 @@ NAV = {
         ("Events", "Events"),
         # (Phase 7 step 5: the page of the webhooks, ADR 0071)
         ("Webhooks", "Webhooks"),
+        # (Phase 7 step 6: the page of the triggers, ADR 0072)
+        ("Triggers", "Triggers"),
     ],
 }
 

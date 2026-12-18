@@ -1,5 +1,6 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, inject, signal, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Delivery, NotifyEvent, Webhook, WebhookList } from './api';
 import { ApiError, ApiService, Change } from './api.service';
 import { Author } from './author';
@@ -91,12 +92,13 @@ export function errorLabel(code: string | null): string {
 /**
  * The page "Webhooks" (`/webhooks`, roadmap 7.2, ADR 0071), in the Administration area: addresses outside Cairn that
  * get the events of an organization, signed with a secret that the deployer mounted. Each webhook is fed by a trigger
- * (event types and organization), made in the same form. The last deliveries show their outcome; a failed one can be
+ * (event types and organization), made in the same form; the page "Triggers" sets the origins, the class and the
+ * conditions, and more triggers per webhook. The last deliveries show their outcome; a failed one can be
  * sent again. Administrators only.
  */
 @Component({
   selector: 'app-webhooks-page',
-  imports: [DatePipe, NgTemplateOutlet, ChangeFields, Dialog, Field, FieldControl, Loading, Message, OpenForm, PageHeader, Table, TableScroll],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink, ChangeFields, Dialog, Field, FieldControl, Loading, Message, OpenForm, PageHeader, Table, TableScroll],
   host: { class: 'c-page--list' },
   styles: `
     :host .c-webhooks__types { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); border: 0; margin: 0 0 var(--space-3); padding: 0; }
@@ -173,6 +175,7 @@ export function errorLabel(code: string | null): string {
             </tbody>
           </table>
         </div>
+        <p class="muted" id="webhooks-triggers">To send only some origins, a class or the items that fit conditions, or to call a webhook from more triggers, use the page <a routerLink="/triggers">Triggers</a>.</p>
       }
 
       @if (shown(); as w) {

@@ -600,6 +600,14 @@ the versions of webhooks and triggers. Every table is for administrators
 only. A call holds no attribute value: ids, names, the codes of the changed
 fields, who, why and the ticket of the change.
 
+Since migration 0084 ([ADR 0072](adr/0072-triggers-filter-the-events-with-the-filter-engine.md))
+a trigger also has origins (default: every origin but `sync`), a class
+(with its subclasses) and a condition, stored as a `where` of the filter
+engine and run by it. A trigger whose class or condition no longer fits
+the model is `needs_fix` and skipped. The enabled triggers are also the
+volume guard: an event is made only when one of them listens to its type
+from its origin.
+
 ## Templates
 
 ([ADR 0063](adr/0063-templates-of-items-outside-the-data-model.md)).

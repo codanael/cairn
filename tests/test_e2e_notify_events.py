@@ -26,6 +26,7 @@ from playwright.sync_api import Page, expect
 
 import test_e2e_sign_in
 from test_e2e_sign_in import USERS, User, sign_in_as
+from test_notify_triggers import listen_to_everything
 
 demo_database = test_e2e_sign_in.demo_database
 built_ui = test_e2e_sign_in.built_ui
@@ -50,7 +51,9 @@ def administrator() -> Iterator[None]:
 @pytest.fixture(scope="module")
 def item(demo_database: str) -> str:
     """e2e-ne-app, an application in the organization of demo-app-billing, with a note; then one pass of the
-    collector makes the events of every pending change (the demo estate and these two)."""
+    collector makes the events of every pending change (the demo estate and these two). Since migration 0084 an event
+    is built only when an enabled trigger listens to it: one listens to every type first."""
+    listen_to_everything(demo_database)
     with psycopg.connect(demo_database) as conn:
         conn.execute(b"select cmdb.begin_change('e2e-writer', 'Item for an e2e test', null, null, 'ui')")
         row = conn.execute(
