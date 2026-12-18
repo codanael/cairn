@@ -34,6 +34,10 @@ jobs:
               if (process.env[name]) core.exportVariable(name, process.env[name])
             }
       - run: ci/in-container make --no-print-directory lint typecheck
+      # The guard of this workflow runs here too: the test shards would lose it with a shard that leaves the matrix.
+      - run: >-
+          ci/in-container pytest -q -p no:cacheprovider
+          tests/test_ci_speed.py::test_the_workflow_runs_every_check_and_check_needs_them
 
   test:
     name: test-${{ matrix.shard }}
@@ -42,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/3', '2/3', '3/3']
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -56,7 +60,7 @@ jobs:
             }
       - run: ci/in-container make --no-print-directory test
         env:
-          CAIRN_TEST_SHARD: ${{ matrix.shard }}
+          CAIRN_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
 
   # Always runs, and fails when a job it needs failed, was cancelled or was skipped: a skipped required check
   # would count as green.

@@ -265,6 +265,37 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def group_of(item: pytest.Item) -> str | None:
+    """The xdist group name of a test: `xdist_group("x")` or `xdist_group(name="x")`."""
+    mark = item.get_closest_marker("xdist_group")
+    if mark is None:
+        return None
+    return str(mark.args[0] if mark.args else mark.kwargs.get("name", item.path.name))
+
+
+def parse_shard(option: str) -> tuple[int, int] | None:
+    """`N/M` as (N, M); None when empty. A wrong value is a usage error: no run may end green with no test."""
+    if not option:
+        return None
+    try:
+        number, count = (int(part) for part in option.split("/"))
+    except ValueError:
+        number, count = 0, 0
+    if not 1 <= number <= count:
+        raise pytest.UsageError(f"--shard {option!r} (or CAIRN_TEST_SHARD): use N/M with 1 <= N <= M, like 2/3")
+    return number, count
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    # Here, and not in the xdist workers: a wrong value stops the run before any worker starts.
+    parse_shard(str(config.getoption("shard")))
+
+
+def pytest_report_header(config: pytest.Config) -> str | None:
+    option = str(config.getoption("shard"))
+    return f"cairn test shard: {option}" if option else None
+
+
 def shard_of(items: list[pytest.Item], count: int) -> dict[str, int]:
     """Map each test id to a shard number (0-based): the same tests always land in the same shard.
 
@@ -274,9 +305,8 @@ def shard_of(items: list[pytest.Item], count: int) -> dict[str, int]:
     """
     units: dict[str, list[pytest.Item]] = {}
     for item in items:
-        mark = item.get_closest_marker("xdist_group")
-        name = mark.args[0] if mark and mark.args else item.path.name
-        units.setdefault(f"group:{name}" if mark else f"file:{name}", []).append(item)
+        group = group_of(item)
+        units.setdefault(f"group:{group}" if group else f"file:{item.path.name}", []).append(item)
     per_file = {name: sum(1 for i in items if i.path.name == name) for name in {i.path.name for i in items}}
 
     def seconds(item: pytest.Item) -> float:
@@ -316,10 +346,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     for item in items:
         if e2e_needs_group(item):
             item.add_marker(pytest.mark.xdist_group(item.path.stem))
-    option = str(config.getoption("shard"))
-    if option:
-        number, count = (int(part) for part in option.split("/"))
-        assert 1 <= number <= count, f"--shard {option}: use N/M with 1 <= N <= M"
+    chosen = parse_shard(str(config.getoption("shard")))
+    if chosen:
+        number, count = chosen
         placed = shard_of(items, count)
         items[:] = [item for item in items if placed[item.nodeid] == number - 1]
 
