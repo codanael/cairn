@@ -371,7 +371,8 @@ def test_the_pump_and_the_cleanup_run_as_jobs_and_are_scheduled(database: str) -
         conn.execute(b"update notify.event set at = now() - interval '31 days' where id = %s", (start + 1,))
     cleanup = enqueue(database, "notify.cleanup")
     assert with_worker(database, run_pump, registry)
-    assert job_row(database, cleanup)["result"] == {"deleted": 1, "deliveries_deleted": 0}  # deliveries: 0083
+    # deliveries: migration 0083; read notifications: migration 0085
+    assert job_row(database, cleanup)["result"] == {"deleted": 1, "deliveries_deleted": 0, "notifications_deleted": 0}
     assert len(events_after(database, start)) == 2
 
 

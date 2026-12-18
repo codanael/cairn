@@ -38,6 +38,7 @@ __all__ = [
     "OWN_SETTINGS",
     "OWN_DASHBOARDS",
     "NOTES_BY_READERS",
+    "OWN_NOTIFICATIONS",
     "Identity",
     "authenticate",
     "is_read_only",
@@ -45,6 +46,7 @@ __all__ = [
     "is_own_settings",
     "is_own_dashboard",
     "is_note_write",
+    "is_own_notifications",
     "keep_in_api_log",
     "kept_in_api_log",
     "api_log_references",
@@ -97,6 +99,12 @@ NOTES_BY_READERS: dict[str, object] = {_NOTES_KEY: True}
 """The `openapi_extra` of a write of a note on an item (ADR 0067: add a note, remove one's own note): every role that
 reads may call it, also the read-only roles (the owner's answer to question 7 of the phase 7 design). The database
 checks who may add a note to the item and who may remove it; the log of API calls keeps the call as any write. A mark
+of its own, so that the list of routes that readers may write stays pinned by its own test."""
+
+_OWN_NOTIFICATIONS_KEY = "x-cairn-own-notifications"
+OWN_NOTIFICATIONS: dict[str, object] = {_OWN_NOTIFICATIONS_KEY: True}
+"""The `openapi_extra` of a write of the caller's own notifications (ADR 0073: mark them read): every role that reads
+may call it, also the read-only roles. The statement changes only the caller's own lines, and only `read_at`. A mark
 of its own, so that the list of routes that readers may write stays pinned by its own test."""
 
 
@@ -160,6 +168,11 @@ def is_own_dashboard(route: object) -> bool:
 def is_note_write(route: object) -> bool:
     """True for the route of a write marked with `NOTES_BY_READERS`."""
     return _marked(route, _NOTES_KEY)
+
+
+def is_own_notifications(route: object) -> bool:
+    """True for the route of a write marked with `OWN_NOTIFICATIONS`."""
+    return _marked(route, _OWN_NOTIFICATIONS_KEY)
 
 
 def is_read_only(route: object) -> bool:
@@ -319,6 +332,7 @@ async def authenticate(request: Request, who: Annotated[Identity, Depends(sign_i
         or is_own_settings(route)
         or is_own_dashboard(route)
         or is_note_write(route)
+        or is_own_notifications(route)
     )
     if not readers_too and not who.roles & WRITER_ROLES:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "your roles do not allow changes")

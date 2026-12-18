@@ -223,16 +223,18 @@ def test_e2e_every_panel_of_the_top_bar_stays_inside_a_narrow_window(page: Page,
     open_item_list(page)
     expect(_item(page, "demo-app-billing")).to_be_visible()
     banner = page.get_by_role("banner")
+    expect(banner.locator('[data-tool="bell"]')).to_be_visible()  # it loads when the page is idle
+    page.evaluate("document.querySelector('.c-topbar__count').textContent = '999'")  # the widest the bell gets
     tools = banner.locator("[data-tool][aria-controls]")
     names = [tools.nth(n).get_attribute("data-tool") for n in range(tools.count())]
-    assert names == ["scope", "past", "display"], names
+    assert names == ["scope", "past", "bell", "display"], names
     for name in names:
         button = banner.locator(f'[data-tool="{name}"]')
         button.click()
         expect(button).to_have_attribute("aria-expanded", "true")
         panel = banner.locator(f"#{button.get_attribute('aria-controls')}")
         expect(panel).to_be_visible()
-        expect(panel.locator("input, button, select").first).to_be_visible()  # the panel's own part is loaded
+        expect(panel.locator("input, button, select, a").first).to_be_visible()  # the panel's own part is loaded
         box = _box(panel)
         assert box["x"] >= 0 and box["x"] + box["width"] <= 320, f"the panel {name} leaves the window: {box}"
         assert page.evaluate("document.documentElement.scrollWidth") <= 320

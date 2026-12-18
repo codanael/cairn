@@ -332,6 +332,17 @@ Do not change its words here. To change a rule for Cairn, add it to
   trigger is "On", "Off" or "Needs a fix:" with the reason. The form "Add a webhook"
   keeps its simple first trigger (types and organization), and the page
   "Webhooks" links to "Triggers" for origins, a class and conditions.
+  Since step 7 its form also chooses what a trigger does: "Call a webhook"
+  or "Notify people in Cairn" (contact roles, people and teams, with
+  `<app-contact-picker>`), and the states of a lifecycle change.
+- The bell of the top bar (`bell-button.ts`, ADR 0073) shows the count of
+  unread notifications of the person signed in, and nothing when there is
+  no person for the sign-in. The top bar loads it in `@defer (on idle)`; its
+  panel (`notifications-panel.ts`) and the page "Notifications"
+  (`notifications.ts`, `/notifications`, not in the navigation: reached from
+  the panel) load on first use. The count is asked every minute while the
+  tab is visible (`every()` of `ui/later.ts`). Sentences are built in
+  `notification-text.ts` from names and codes.
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by

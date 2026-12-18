@@ -1,11 +1,12 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Condition, NotifyTrigger, SearchQuery, TriggerIn, TriggerPatch, Webhook } from './api';
-import { ApiError, Change } from './api.service';
+import { Condition, ContactRole, LifecycleState, NotifyTrigger, RecipientsIn, SearchQuery, TriggerIn, TriggerPatch, Webhook } from './api';
+import { ApiError, ApiService, Change } from './api.service';
 import { Author } from './author';
 import { ChangeFields } from './change-fields';
 import { ConditionBuilder } from './condition-builder';
+import { ContactPicker, PartyChoice } from './contact-picker';
 import { EVENT_TYPES, EventType, typeLabel } from './events-page';
 import { FilterData, clearUnknown } from './filter-data';
 import { errorText } from './format';
@@ -36,8 +37,19 @@ export const ORIGIN_CHOICES: { value: TriggerOrigin; label: string }[] = [
 const DEFAULT_ORIGINS: TriggerOrigin[] = ['ui', 'api', 'csv', 'job'];
 const DEFAULT_TYPES: EventType[] = ['ci.created', 'ci.updated', 'ci.deleted'];
 
+export type TriggerAction = NotifyTrigger['action'];
+
 /** Why a trigger cannot be saved, in words; null when it can (the server checks the condition with the engine). */
-export function triggerProblem(t: { code?: string; name: string; types: string[]; origins: string[]; webhook: string }): string | null {
+export function triggerProblem(t: {
+  code?: string;
+  name: string;
+  types: string[];
+  origins: string[];
+  webhook: string;
+  action?: TriggerAction;
+  /** How many people, teams and contact roles it tells (the action notify). */
+  recipients?: number;
+}): string | null {
   if (t.code !== undefined && !/^[a-z][a-z0-9-]{0,39}$/.test(t.code.trim())) {
     return 'The code holds 1 to 40 small letters, digits or -, and starts with a letter.';
   }
@@ -50,10 +62,27 @@ export function triggerProblem(t: { code?: string; name: string; types: string[]
   if (t.origins.length === 0) {
     return 'Choose at least one origin.';
   }
-  if (!t.webhook) {
+  if ((t.action ?? 'webhook') === 'webhook' && !t.webhook) {
     return 'Choose the webhook to call.';
   }
+  if (t.action === 'notify' && !t.recipients) {
+    return 'Choose who is told: a contact role, a person or a team.';
+  }
   return null;
+}
+
+/** What a trigger does, in words: the webhook it calls, or who it tells. */
+export function actionText(t: Pick<NotifyTrigger, 'action' | 'webhook' | 'recipients'>): string {
+  if (t.action === 'webhook') {
+    return t.webhook ?? '—';
+  }
+  const r = t.recipients;
+  const who = [
+    ...(r?.contact_roles ?? []).map((x) => `the ${x.label.toLowerCase()}`),
+    ...(r?.people ?? []).map((x) => x.name),
+    ...(r?.teams ?? []).map((x) => `the team ${x.name}`),
+  ];
+  return `Notifies ${who.length ? who.join(', ') : 'nobody'}`;
 }
 
 /** The state of a trigger in words: off, needs a fix (with why), or on. */
@@ -90,7 +119,7 @@ export function sameJson(a: unknown, b: unknown): boolean {
  */
 @Component({
   selector: 'app-triggers-page',
-  imports: [NgTemplateOutlet, RouterLink, ChangeFields, ConditionBuilder, Dialog, Field, FieldControl, Loading, Message, OpenForm, PageHeader, Table, TableScroll],
+  imports: [NgTemplateOutlet, RouterLink, ChangeFields, ConditionBuilder, ContactPicker, Dialog, Field, FieldControl, Loading, Message, OpenForm, PageHeader, Table, TableScroll],
   host: { class: 'c-page--list' },
   providers: [FilterData],
   styles: `
@@ -98,14 +127,16 @@ export function sameJson(a: unknown, b: unknown): boolean {
     :host .c-triggers__choices legend { font-weight: 600; margin-bottom: var(--space-2); padding: 0; }
     :host .c-triggers__conditions { border: 0; margin: 0 0 var(--space-3); padding: 0; min-width: 0; }
     :host .c-triggers__conditions > legend { font-weight: 600; padding: 0; color: var(--text-strong); }
+    :host .c-triggers__who { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: grid; gap: var(--space-1); }
     :host .c-triggers__sentence { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-left: var(--stroke-2) solid var(--border-control); background: var(--bg-sunken); }
   `,
   template: `
     <header appPageHeader heading="Triggers">
       <ng-container ngProjectAs="[pageMeta]">
         <span>
-          When events of these types happen to the items of an organization, call a webhook. An event of another organization never reaches
-          it. The conditions are tested on the item as it is when the event is sent.
+          When events of these types happen to the items of an organization, call a webhook or notify people in Cairn. An event of another
+          organization never reaches it, and a person is told only about the organizations they may read. The conditions are tested on the
+          item as it is when the event is sent.
         </span>
       </ng-container>
     </header>
@@ -126,7 +157,7 @@ export function sameJson(a: unknown, b: unknown): boolean {
                 <th scope="col">Trigger</th>
                 <th scope="col">Events</th>
                 <th scope="col">Items</th>
-                <th scope="col">Webhook</th>
+                <th scope="col">Action</th>
                 <th scope="col">State</th>
                 <th scope="col"><span class="visually-hidden">Actions</span></th>
               </tr>
@@ -144,8 +175,11 @@ export function sameJson(a: unknown, b: unknown): boolean {
                     @if (t.condition) {
                       <div class="muted">Only the items that fit its conditions</div>
                     }
+                    @if (t.lifecycle_to; as states) {
+                      <div class="muted">Lifecycle changes to: {{ statesText(states) }}</div>
+                    }
                   </td>
-                  <td>{{ t.webhook ?? '—' }}</td>
+                  <td class="is-wrap">{{ does(t) }}</td>
                   <td class="is-wrap">{{ state(t) }}</td>
                   <td>
                     @if (!changing() && !removing()) {
@@ -195,28 +229,27 @@ export function sameJson(a: unknown, b: unknown): boolean {
       }
       @if (!changing() && !removing()) {
         @if (hooks().length === 0) {
-          <p class="muted" id="triggers-no-webhook">A trigger calls a webhook: <a routerLink="/webhooks">add a webhook</a> first.</p>
-        } @else {
-          <app-open-form label="Add a trigger" buttonId="trigger-add-open" (openChange)="opened($event)">
-            <ng-template>
-              <form class="edit" (submit)="add($event)" novalidate aria-labelledby="trigger-add-title">
-                <h2 id="trigger-add-title">Add a trigger</h2>
-                <div appField label="Code" for="ta-code" hint="Small letters, digits or -, for example critical-apps. It never changes.">
-                  <input id="ta-code" appControl #tcode maxlength="40" [value]="code()" (input)="code.set(tcode.value)" />
-                </div>
-                <ng-container *ngTemplateOutlet="fields; context: { p: 'ta' }" />
-                <app-change-fields prefix="tac" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
-                @if (failure(); as message) {
-                  <p class="message error" role="alert">{{ message }}</p>
-                }
-                <div class="actions">
-                  <button type="submit" class="primary" [disabled]="busy()">Add trigger</button>
-                  <button type="button" (click)="cancelAdd()">Cancel</button>
-                </div>
-              </form>
-            </ng-template>
-          </app-open-form>
+          <p class="muted" id="triggers-no-webhook">To call a webhook, <a routerLink="/webhooks">add a webhook</a> first. A trigger can also notify people.</p>
         }
+        <app-open-form label="Add a trigger" buttonId="trigger-add-open" (openChange)="opened($event)">
+          <ng-template>
+            <form class="edit" (submit)="add($event)" novalidate aria-labelledby="trigger-add-title">
+              <h2 id="trigger-add-title">Add a trigger</h2>
+              <div appField label="Code" for="ta-code" hint="Small letters, digits or -, for example critical-apps. It never changes.">
+                <input id="ta-code" appControl #tcode maxlength="40" [value]="code()" (input)="code.set(tcode.value)" />
+              </div>
+              <ng-container *ngTemplateOutlet="fields; context: { p: 'ta' }" />
+              <app-change-fields prefix="tac" [(author)]="author" [(reason)]="reason" [(ticket)]="ticket" />
+              @if (failure(); as message) {
+                <p class="message error" role="alert">{{ message }}</p>
+              }
+              <div class="actions">
+                <button type="submit" class="primary" [disabled]="busy()">Add trigger</button>
+                <button type="button" (click)="cancelAdd()">Cancel</button>
+              </div>
+            </form>
+          </ng-template>
+        </app-open-form>
       }
     } @else {
       <p appLoading>Loading…</p>
@@ -235,6 +268,14 @@ export function sameJson(a: unknown, b: unknown): boolean {
           <label class="c-check"><input type="checkbox" [id]="p + '-type-' + t.value" [checked]="chosen().includes(t.value)" (change)="toggleType(t.value)" /><span>{{ t.label }}</span></label>
         }
       </fieldset>
+      @if (chosen().includes('ci.lifecycle_changed') && states().length > 0) {
+        <fieldset class="c-triggers__choices">
+          <legend>Only lifecycle changes to (none: every change)</legend>
+          @for (s of states(); track s.code) {
+            <label class="c-check"><input type="checkbox" [id]="p + '-to-' + s.code" [checked]="lifecycleTo().includes(s.code)" (change)="toggleState(s.code)" /><span>{{ s.label }}</span></label>
+          }
+        </fieldset>
+      }
       <fieldset class="c-triggers__choices">
         <legend>From changes made by</legend>
         @for (o of originChoices; track o.value) {
@@ -262,14 +303,40 @@ export function sameJson(a: unknown, b: unknown): boolean {
         <app-condition-builder [prefix]="p + 'q'" [root]="root()" [cls]="cls()" [version]="rev()" [errors]="nodeErrors()" (changed)="changed()" (removed)="dropError($event)" />
       </fieldset>
       <p class="c-triggers__sentence" [id]="p + '-words'">{{ words() }}</p>
-      <div appField label="Webhook" [for]="p + '-webhook'" hint="Where the events are sent">
-        <select [id]="p + '-webhook'" appControl #tw (change)="webhook.set(tw.value)">
-          <option value="" [selected]="webhook() === ''">Choose a webhook</option>
-          @for (w of hooks(); track w.code) {
-            <option [value]="w.code" [selected]="webhook() === w.code">{{ w.name }}</option>
+      <fieldset class="c-triggers__choices">
+        <legend>What it does</legend>
+        <label class="c-check"><input type="radio" [name]="p + '-action'" [id]="p + '-action-webhook'" [checked]="action() === 'webhook'" (change)="action.set('webhook')" /><span>Call a webhook</span></label>
+        <label class="c-check"><input type="radio" [name]="p + '-action'" [id]="p + '-action-notify'" [checked]="action() === 'notify'" (change)="action.set('notify')" /><span>Notify people in Cairn</span></label>
+      </fieldset>
+      @if (action() === 'webhook') {
+        <div appField label="Webhook" [for]="p + '-webhook'" hint="Where the events are sent">
+          <select [id]="p + '-webhook'" appControl #tw (change)="webhook.set(tw.value)">
+            <option value="" [selected]="webhook() === ''">Choose a webhook</option>
+            @for (w of hooks(); track w.code) {
+              <option [value]="w.code" [selected]="webhook() === w.code">{{ w.name }}</option>
+            }
+          </select>
+        </div>
+      } @else {
+        <fieldset class="c-triggers__choices" [id]="p + '-roles'">
+          <legend>Tell the contacts of the item with these roles</legend>
+          @for (r of roles(); track r.code) {
+            <label class="c-check"><input type="checkbox" [id]="p + '-role-' + r.code" [checked]="contactRoles().includes(r.code)" (change)="toggleRole(r.code)" /><span>{{ r.label }}</span></label>
           }
-        </select>
-      </div>
+        </fieldset>
+        @if (parties().length > 0) {
+          <ul class="c-triggers__who" [attr.aria-label]="'Also told'">
+            @for (w of parties(); track w.id) {
+              <li>
+                {{ w.name }} <span class="muted">· {{ w.kind === 'team' ? 'Team: its members' : 'Person' }}</span>
+                <button type="button" class="link" (click)="dropParty(w.id)" [attr.aria-label]="'Take ' + w.name + ' off the people told'">Take off</button>
+              </li>
+            }
+          </ul>
+        }
+        <app-contact-picker label="Also tell a person or a team" [prefix]="p + '-who'" (chosen)="addParty($event)" />
+        <p class="muted">A person is told only about the organizations they may read. Their notifications are under the bell of the top bar.</p>
+      }
     </ng-template>
   `,
 })
@@ -277,6 +344,7 @@ export class TriggersPage {
   protected readonly data = inject(FilterData);
   private readonly api = inject(NotifyApi);
   private readonly searchApi = inject(SearchApi);
+  private readonly cmdb = inject(ApiService);
   private readonly writer = inject(Author);
   private readonly adder = viewChild(OpenForm);
 
@@ -284,6 +352,7 @@ export class TriggersPage {
   protected readonly originChoices = ORIGIN_CHOICES;
   protected readonly state = triggerState;
   protected readonly originsOf = originsText;
+  protected readonly does = actionText;
   protected readonly list = signal<NotifyTrigger[] | null>(null);
   protected readonly hooks = signal<Webhook[]>([]);
   protected readonly error = signal<string | null>(null);
@@ -300,6 +369,12 @@ export class TriggersPage {
   protected readonly org = signal('');
   protected readonly cls = signal('');
   protected readonly webhook = signal('');
+  protected readonly action = signal<TriggerAction>('webhook');
+  protected readonly contactRoles = signal<string[]>([]);
+  protected readonly parties = signal<PartyChoice[]>([]);
+  protected readonly lifecycleTo = signal<string[]>([]);
+  protected readonly roles = signal<ContactRole[]>([]);
+  protected readonly states = signal<LifecycleState[]>([]);
   protected readonly enabled = signal(true);
   protected readonly author = signal(this.writer.name());
   protected readonly reason = signal('');
@@ -353,6 +428,42 @@ export class TriggersPage {
     this.chosen.set(now.includes(type) ? now.filter((t) => t !== type) : EVENT_TYPES.map((t) => t.value).filter((t) => t === type || now.includes(t)));
   }
 
+  protected toggleRole(code: string): void {
+    const now = this.contactRoles();
+    this.contactRoles.set(now.includes(code) ? now.filter((c) => c !== code) : this.roles().map((r) => r.code).filter((c) => c === code || now.includes(c)));
+  }
+
+  protected toggleState(code: string): void {
+    const now = this.lifecycleTo();
+    this.lifecycleTo.set(now.includes(code) ? now.filter((c) => c !== code) : this.states().map((x) => x.code).filter((c) => c === code || now.includes(c)));
+  }
+
+  protected statesText(codes: string[]): string {
+    return codes.map((c) => this.states().find((x) => x.code === c)?.label ?? c).join(', ');
+  }
+
+  protected addParty(choice: PartyChoice): void {
+    if (!this.parties().some((p) => p.id === choice.id)) {
+      this.parties.update((all) => [...all, choice]);
+    }
+  }
+
+  protected dropParty(id: string): void {
+    this.parties.update((all) => all.filter((p) => p.id !== id));
+  }
+
+  /** The recipients as the server takes them (the action notify). */
+  private recipients(): RecipientsIn {
+    const people = this.parties().filter((p) => p.kind === 'person').map((p) => p.id);
+    const teams = this.parties().filter((p) => p.kind === 'team').map((p) => p.id);
+    return { people, teams, contact_roles: this.contactRoles() };
+  }
+
+  /** The lifecycle states to keep, or null for every change (only with the type "Lifecycle changed"). */
+  private lifecycleOut(): string[] | null {
+    return this.chosen().includes('ci.lifecycle_changed') && this.lifecycleTo().length > 0 ? this.lifecycleTo() : null;
+  }
+
   protected toggleOrigin(origin: TriggerOrigin): void {
     const now = this.origins();
     this.origins.set(now.includes(origin) ? now.filter((o) => o !== origin) : ORIGIN_CHOICES.map((o) => o.value).filter((o) => o === origin || now.includes(o)));
@@ -386,6 +497,11 @@ export class TriggersPage {
     this.org.set(t?.organization?.id ?? '');
     this.cls.set(t?.class_code ?? '');
     this.webhook.set(t?.webhook ?? (this.hooks().length === 1 ? this.hooks()[0].code : ''));
+    this.action.set(t?.action ?? (this.hooks().length === 0 ? 'notify' : 'webhook'));
+    const r = t?.recipients;
+    this.contactRoles.set(r ? r.contact_roles.map((x) => x.code) : []);
+    this.parties.set(r ? [...r.people.map((x) => ({ ...x, kind: 'person' as const })), ...r.teams.map((x) => ({ ...x, kind: 'team' as const }))] : []);
+    this.lifecycleTo.set(t?.lifecycle_to ? [...t.lifecycle_to] : []);
     this.enabled.set(t?.enabled ?? true);
     this.conditionRoot = t?.condition ? fromQuery({ v: 1, where: t.condition as Condition }).root : newGroup();
     this.nodeErrors.set(new Map());
@@ -474,7 +590,16 @@ export class TriggersPage {
   }
 
   private fields(code?: string) {
-    return { code, name: this.name(), types: this.chosen(), origins: this.origins(), webhook: this.webhook() };
+    const r = this.recipients();
+    const recipients = r.people!.length + r.teams!.length + r.contact_roles!.length;
+    return { code, name: this.name(), types: this.chosen(), origins: this.origins(), webhook: this.webhook(), action: this.action(), recipients };
+  }
+
+  /** The fields of the action: the webhook, or `action` and the recipients; the lifecycle states when chosen. */
+  private actionOut(): Pick<TriggerIn, 'action' | 'webhook' | 'recipients' | 'lifecycle_to'> {
+    const life = this.lifecycleOut();
+    const action: Pick<TriggerIn, 'action' | 'webhook' | 'recipients'> = this.action() === 'notify' ? { action: 'notify', recipients: this.recipients() } : { webhook: this.webhook() };
+    return life ? { ...action, lifecycle_to: life } : action;
   }
 
   protected async add(event: Event): Promise<void> {
@@ -497,7 +622,7 @@ export class TriggersPage {
       organization_id: this.org() || null,
       class_code: this.cls() || null,
       condition: checked.condition,
-      webhook: this.webhook(),
+      ...this.actionOut(),
     };
     if (await this.run(() => this.api.addTrigger(body, this.change()), `${body.name} is added.`)) {
       this.fill(null, true);
@@ -528,10 +653,17 @@ export class TriggersPage {
       event_types: this.chosen(),
       origins: this.origins(),
       organization_id: this.org() || null,
-      webhook: this.webhook(),
+      ...(this.action() === 'webhook' ? { webhook: this.webhook() } : { recipients: this.recipients() }),
       enabled: this.enabled(),
       row_version: t.row_version,
     };
+    if (this.action() !== t.action) {
+      body.action = this.action();
+    }
+    const life = this.lifecycleOut();
+    if (!sameJson(life, t.lifecycle_to ?? null)) {
+      body.lifecycle_to = life;
+    }
     // The class and the condition are sent only when they changed: a trigger that needs a fix stays so until they do.
     if ((this.cls() || null) !== t.class_code) {
       body.class_code = this.cls() || null;
@@ -580,12 +712,26 @@ export class TriggersPage {
     }
   }
 
+  /** The contact roles and the lifecycle states, for the choices of the form. Without them those choices are empty. */
+  private async loadChoices(): Promise<void> {
+    try {
+      const [roles, states] = await Promise.all([this.cmdb.contactRoles(), this.cmdb.lifecycleStates()]);
+      this.roles.set(roles);
+      this.states.set(states);
+    } catch {
+      // the form still works without them: a webhook, people and teams
+    }
+  }
+
   private async load(): Promise<void> {
     try {
       const [triggers, hooks] = await Promise.all([this.api.triggers(), this.api.webhooks()]);
       this.list.set(triggers.items);
       this.hooks.set(hooks.items);
       this.error.set(null);
+      if (this.roles().length === 0) {
+        void this.loadChoices();
+      }
     } catch (e) {
       this.error.set(errorText(e instanceof ApiError ? e.status : null, 'The triggers'));
     }

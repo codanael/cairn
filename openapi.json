@@ -11046,6 +11046,56 @@
         "title": "MappingRow",
         "type": "object"
       },
+      "MarkRead": {
+        "additionalProperties": false,
+        "description": "Which of your lines to mark read: some (`ids`) or all (`all: true`).",
+        "properties": {
+          "all": {
+            "default": false,
+            "title": "All",
+            "type": "boolean"
+          },
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          }
+        },
+        "title": "MarkRead",
+        "type": "object"
+      },
+      "Marked": {
+        "properties": {
+          "marked": {
+            "description": "Lines marked read now (a line read already is not counted)",
+            "title": "Marked",
+            "type": "integer"
+          },
+          "unread": {
+            "description": "Your lines still unread",
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "marked",
+          "unread"
+        ],
+        "title": "Marked",
+        "type": "object"
+      },
       "Me": {
         "description": "The caller, as the token says.",
         "properties": {
@@ -12093,6 +12143,165 @@
         "title": "NotePage",
         "type": "object"
       },
+      "Notification": {
+        "properties": {
+          "change_set_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The change it is about",
+            "title": "Change Set Id"
+          },
+          "ci_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item, when the line is about one item",
+            "title": "Ci Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "description": "Gives the order",
+            "title": "Id",
+            "type": "integer"
+          },
+          "item_count": {
+            "description": "How many items of the change it is about (a bulk change: many)",
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "trigger: a trigger with the action notify (others come later)",
+            "enum": [
+              "trigger",
+              "mention",
+              "date_alert",
+              "system"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/NotificationOrganization",
+            "description": "The organization of the change"
+          },
+          "params": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Names and codes to build the sentence: trigger, trigger_name, types (event types), actor, item (name, class) when it is one item, lifecycle (from, to) for a lifecycle change",
+            "title": "Params",
+            "type": "object"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while it is unread",
+            "title": "Read At"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "created_at",
+          "read_at",
+          "organization",
+          "ci_id",
+          "item_count",
+          "change_set_id",
+          "params"
+        ],
+        "title": "Notification",
+        "type": "object"
+      },
+      "NotificationOrganization": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the organization no longer exists",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "NotificationOrganization",
+        "type": "object"
+      },
+      "NotificationPage": {
+        "properties": {
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "more": {
+            "description": "An older page exists",
+            "title": "More",
+            "type": "boolean"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "unread": {
+            "description": "How many of your lines are unread, in all",
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "more",
+          "unread",
+          "items"
+        ],
+        "title": "NotificationPage",
+        "type": "object"
+      },
       "NotifyEvent": {
         "properties": {
           "actor": {
@@ -12242,8 +12451,11 @@
       "NotifyTrigger": {
         "properties": {
           "action": {
-            "const": "webhook",
-            "description": "What it does: call a webhook",
+            "description": "What it does: call a webhook, or notify people in Cairn (the bell)",
+            "enum": [
+              "webhook",
+              "notify"
+            ],
             "title": "Action",
             "type": "string"
           },
@@ -12337,6 +12549,21 @@
             "title": "Event Types",
             "type": "array"
           },
+          "lifecycle_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every change. Needs the event type ci.lifecycle_changed",
+            "title": "Lifecycle To"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -12379,6 +12606,17 @@
             "description": "Why it needs a fix, in words",
             "title": "Problem"
           },
+          "recipients": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recipients"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who it tells, for the action notify; null otherwise"
+          },
           "row_version": {
             "title": "Row Version",
             "type": "integer"
@@ -12410,7 +12648,7 @@
                 "type": "null"
               }
             ],
-            "description": "The code of the webhook it calls",
+            "description": "The code of the webhook it calls; null for the action notify",
             "title": "Webhook"
           }
         },
@@ -15966,6 +16204,116 @@
           "checked"
         ],
         "title": "ReadScopeIn",
+        "type": "object"
+      },
+      "RecipientParty": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RecipientParty",
+        "type": "object"
+      },
+      "RecipientRole": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "RecipientRole",
+        "type": "object"
+      },
+      "Recipients": {
+        "properties": {
+          "contact_roles": {
+            "description": "The contacts of the item with these roles are told",
+            "items": {
+              "$ref": "#/components/schemas/RecipientRole"
+            },
+            "title": "Contact Roles",
+            "type": "array"
+          },
+          "people": {
+            "description": "By name; a person who is gone is left out",
+            "items": {
+              "$ref": "#/components/schemas/RecipientParty"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "teams": {
+            "description": "By name: their members are told",
+            "items": {
+              "$ref": "#/components/schemas/RecipientParty"
+            },
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "people",
+          "teams",
+          "contact_roles"
+        ],
+        "title": "Recipients",
+        "type": "object"
+      },
+      "RecipientsIn": {
+        "additionalProperties": false,
+        "description": "Who a trigger with the action `notify` tells: people, the members of teams, and the contacts of the item with\nthese roles. Only people who may read the organization of the event get a line.",
+        "properties": {
+          "contact_roles": {
+            "description": "Codes of contact roles: those contacts of the item",
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{0,62}$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Contact Roles",
+            "type": "array"
+          },
+          "people": {
+            "description": "Ids of people",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "People",
+            "type": "array"
+          },
+          "teams": {
+            "description": "Ids of teams: their members",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "title": "RecipientsIn",
         "type": "object"
       },
       "ReconRule": {
@@ -22138,6 +22486,16 @@
         "additionalProperties": false,
         "description": "A trigger to add: when events of these types happen in this organization (and those under it), call this\nwebhook.",
         "properties": {
+          "action": {
+            "default": "webhook",
+            "description": "What it does: call a webhook, or notify people in Cairn (the bell)",
+            "enum": [
+              "webhook",
+              "notify"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
           "class_code": {
             "anyOf": [
               {
@@ -22209,6 +22567,24 @@
             "title": "Event Types",
             "type": "array"
           },
+          "lifecycle_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every change. Needs the event type ci.lifecycle_changed",
+            "title": "Lifecycle To"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
@@ -22252,18 +22628,35 @@
             "title": "Origins",
             "type": "array"
           },
+          "recipients": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipientsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who it tells (notify)"
+          },
           "webhook": {
-            "description": "The code of the webhook to call",
-            "pattern": "^[a-z][a-z0-9-]{0,39}$",
-            "title": "Webhook",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The code of the webhook to call (webhook)",
+            "title": "Webhook"
           }
         },
         "required": [
           "code",
           "name",
-          "event_types",
-          "webhook"
+          "event_types"
         ],
         "title": "TriggerIn",
         "type": "object"
@@ -22299,6 +22692,22 @@
         "additionalProperties": false,
         "description": "The fields to change; the others stay. `organization_id: null` means every organization, `class_code: null`\nevery class and `condition: null` every item.",
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "webhook",
+                  "notify"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A new action: notify drops the webhook, webhook drops the recipients",
+            "title": "Action"
+          },
           "class_code": {
             "anyOf": [
               {
@@ -22377,6 +22786,24 @@
             ],
             "title": "Event Types"
           },
+          "lifecycle_to": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every change. Needs the event type ci.lifecycle_changed",
+            "title": "Lifecycle To"
+          },
           "name": {
             "anyOf": [
               {
@@ -22426,6 +22853,17 @@
             ],
             "description": "The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item",
             "title": "Origins"
+          },
+          "recipients": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipientsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who it tells, for the action notify only: a trigger that is or stays webhook gets 422"
           },
           "row_version": {
             "anyOf": [
@@ -22658,6 +23096,25 @@
           "feeds"
         ],
         "title": "UnknownVulnerability",
+        "type": "object"
+      },
+      "UnreadCount": {
+        "properties": {
+          "person": {
+            "description": "You are a person of Cairn (your sign-in is known): only then is there a bell",
+            "title": "Person",
+            "type": "boolean"
+          },
+          "unread": {
+            "title": "Unread",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person",
+          "unread"
+        ],
+        "title": "UnreadCount",
         "type": "object"
       },
       "UpdatePreview": {
@@ -37724,6 +38181,186 @@
         "x-cairn-notes": true
       }
     },
+    "/notifications": {
+      "get": {
+        "description": "Your notifications, newest first: what happened to the items you follow, in the organizations you read.",
+        "operationId": "list_notifications",
+        "parameters": [
+          {
+            "description": "Only the unread lines",
+            "in": "query",
+            "name": "unread",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the unread lines",
+              "title": "Unread",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 10000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Notifications",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      }
+    },
+    "/notifications/read": {
+      "post": {
+        "description": "Mark some of your notifications read, or all of them. Only your own lines change.",
+        "operationId": "mark_notifications_read",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkRead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Marked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark Notifications Read",
+        "tags": [
+          "notify",
+          "notify"
+        ],
+        "x-cairn-own-notifications": true
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "description": "How many of your notifications are unread, and whether you are a person of Cairn.",
+        "operationId": "unread_notifications",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCount"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No bearer token, or the token is not valid (sign-in on)"
+          },
+          "403": {
+            "description": "The token has no role that allows this (sign-in on)"
+          },
+          "503": {
+            "description": "The signing keys of the sign-in service cannot be read (sign-in on)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unread Notifications",
+        "tags": [
+          "notify",
+          "notify"
+        ]
+      }
+    },
     "/organizations": {
       "post": {
         "description": "Create an organization, as a root or under a parent organization.",
@@ -49738,7 +50375,7 @@
         ]
       },
       "post": {
-        "description": "Add a trigger: events of these types, from these origins, in this organization (and those under it), of\nitems of this class that fit the condition, call this webhook. An event of another organization never reaches it.\nAdministrators only.",
+        "description": "Add a trigger: events of these types, from these origins, in this organization (and those under it), of\nitems of this class that fit the condition, call this webhook or notify these people. An event of another\norganization never reaches it.\nAdministrators only.",
         "operationId": "add_trigger",
         "parameters": [
           {
@@ -50064,7 +50701,7 @@
         ]
       },
       "patch": {
-        "description": "Change a trigger: its name, event types, origins, organization, class, condition, webhook, or turn it on or\noff. A changed class or condition is checked again. Administrators only.",
+        "description": "Change a trigger: its name, event types, origins, organization, class, condition, action, webhook, recipients,\nor turn it on or off. A changed class or condition is checked again. Administrators only.",
         "operationId": "update_trigger",
         "parameters": [
           {

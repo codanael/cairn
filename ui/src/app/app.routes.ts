@@ -150,6 +150,8 @@ export const routes: Routes = [
   { path: 'webhooks', loadComponent: () => import('./webhooks-page').then((m) => m.WebhooksPage), title: 'Webhooks · Cairn' },
   // The triggers (roadmap 7.2, ADR 0072): which events, origins, organization, class and conditions call a webhook.
   { path: 'triggers', loadComponent: () => import('./triggers-page').then((m) => m.TriggersPage), title: 'Triggers · Cairn' },
+  // Phase 7 step 7 (ADR 0073): the page of the bell of the top bar ("All notifications"), not in the navigation.
+  { path: 'notifications', loadComponent: () => import('./notifications').then((m) => m.Notifications), title: 'Notifications · Cairn' },
   { path: 'api-log', loadComponent: () => import('./api-log').then((m) => m.ApiLog), canActivate: [apiLogReaders], title: 'API log · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];

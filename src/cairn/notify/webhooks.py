@@ -11,7 +11,10 @@ Administrators only (with sign-in off, every caller): a webhook sends data out o
 - `GET /triggers`, `POST /triggers`; `GET`, `PATCH`, `DELETE /triggers/{code}`: when events of these types, from these
   origins, happen in this organization (with its subtree; none: every organization) to an item of this class (with its
   subclasses) that fits this condition (a `where` of the filter engine), call this webhook (phase 7 step 6, migration
-  0084, ADR 0072). A trigger whose class or condition no longer fits the model is `needs_fix` and skipped.
+  0084, ADR 0072). A trigger whose class or condition no longer fits the model is `needs_fix` and skipped. Since phase
+  7 step 7 (migration 0085, ADR 0073) a trigger may notify people in Cairn instead (the action `notify` with its
+  recipients: people, teams, contact roles of the item), and `lifecycle_to` keeps only the lifecycle changes to some
+  states.
 
 Every call is one statement, as the caller; the policies of the tables allow administrators only. Only the job worker
 sends (`cairn.notify.send`). No answer holds a secret; an answer never holds the body of a call.
@@ -154,6 +157,58 @@ class TriggerOrganization(BaseModel):
     name: str | None = Field(description="Null when the organization no longer exists")
 
 
+TriggerAction = Literal["webhook", "notify"]
+_ACTION_TEXT = "What it does: call a webhook, or notify people in Cairn (the bell)"
+_LIFECYCLE_TEXT = (
+    "For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every "
+    "change. Needs the event type ci.lifecycle_changed"
+)
+_UUID = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+_ROLE = r"^[a-z][a-z0-9_]{0,62}$"
+_STATE = r"^[a-z][a-z0-9_]{0,62}$"
+
+
+class RecipientsIn(BaseModel):
+    """Who a trigger with the action `notify` tells: people, the members of teams, and the contacts of the item with
+    these roles. Only people who may read the organization of the event get a line."""
+
+    model_config = ConfigDict(extra="forbid")
+    people: list[uuid.UUID] = Field(default_factory=list, max_length=50, description="Ids of people")
+    teams: list[uuid.UUID] = Field(default_factory=list, max_length=50, description="Ids of teams: their members")
+    contact_roles: list[Annotated[str, Field(pattern=_ROLE)]] = Field(
+        default_factory=list, max_length=50, description="Codes of contact roles: those contacts of the item"
+    )
+
+    @model_validator(mode="after")
+    def someone(self) -> RecipientsIn:
+        if not (self.people or self.teams or self.contact_roles):
+            raise ValueError("choose at least one person, team or contact role")
+        return self
+
+    def document(self) -> dict[str, object]:
+        return {
+            "people": [str(x) for x in self.people],
+            "teams": [str(x) for x in self.teams],
+            "contact_roles": list(self.contact_roles),
+        }
+
+
+class RecipientParty(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class RecipientRole(BaseModel):
+    code: str
+    label: str
+
+
+class Recipients(BaseModel):
+    people: list[RecipientParty] = Field(description="By name; a person who is gone is left out")
+    teams: list[RecipientParty] = Field(description="By name: their members are told")
+    contact_roles: list[RecipientRole] = Field(description="The contacts of the item with these roles are told")
+
+
 class NotifyTrigger(BaseModel):
     code: str
     name: str
@@ -170,8 +225,12 @@ class NotifyTrigger(BaseModel):
         description="needs_fix: its class or condition no longer fits the model (see `problem`); it is skipped"
     )
     problem: str | None = Field(description="Why it needs a fix, in words")
-    action: Literal["webhook"] = Field(description="What it does: call a webhook")
-    webhook: str | None = Field(description="The code of the webhook it calls")
+    lifecycle_to: list[str] | None = Field(default=None, description=_LIFECYCLE_TEXT)
+    action: TriggerAction = Field(description=_ACTION_TEXT)
+    webhook: str | None = Field(description="The code of the webhook it calls; null for the action notify")
+    recipients: Recipients | None = Field(
+        default=None, description="Who it tells, for the action notify; null otherwise"
+    )
     enabled: bool
     created_by: str
     created_at: datetime
@@ -318,10 +377,23 @@ class TriggerIn(BaseModel):
     organization_id: uuid.UUID | None = Field(default=None, description="Null: every organization")
     class_code: str | None = Field(default=None, pattern=_CLASS, description=_CLASS_TEXT)
     condition: Condition | None = Field(default=None, description=_CONDITION_TEXT)
-    webhook: str = Field(pattern=_CODE, description="The code of the webhook to call")
+    lifecycle_to: list[Annotated[str, Field(pattern=_STATE)]] | None = Field(
+        default=None, min_length=1, max_length=20, description=_LIFECYCLE_TEXT
+    )
+    action: TriggerAction = Field(default="webhook", description=_ACTION_TEXT)
+    webhook: str | None = Field(default=None, pattern=_CODE, description="The code of the webhook to call (webhook)")
+    recipients: RecipientsIn | None = Field(default=None, description="Who it tells (notify)")
     enabled: bool = True
 
     _check_texts = field_validator("name", "description")(_texts)
+
+    @model_validator(mode="after")
+    def fits_the_action(self) -> TriggerIn:
+        if self.action == "webhook" and (self.webhook is None or self.recipients is not None):
+            raise ValueError("a trigger that calls a webhook needs `webhook` and no `recipients`")
+        if self.action == "notify" and (self.recipients is None or self.webhook is not None):
+            raise ValueError("a trigger that notifies people needs `recipients` and no `webhook`")
+        return self
 
 
 _PATCH_FIELDS = (
@@ -332,7 +404,10 @@ _PATCH_FIELDS = (
     "organization_id",
     "class_code",
     "condition",
+    "lifecycle_to",
+    "action",
     "webhook",
+    "recipients",
     "enabled",
 )
 
@@ -349,7 +424,17 @@ class TriggerPatch(BaseModel):
     organization_id: uuid.UUID | None = None
     class_code: str | None = Field(default=None, pattern=_CLASS, description=_CLASS_TEXT)
     condition: Condition | None = Field(default=None, description=_CONDITION_TEXT)
+    lifecycle_to: list[Annotated[str, Field(pattern=_STATE)]] | None = Field(
+        default=None, min_length=1, max_length=20, description=_LIFECYCLE_TEXT
+    )
+    action: TriggerAction | None = Field(
+        default=None, description="A new action: notify drops the webhook, webhook drops the recipients"
+    )
     webhook: str | None = Field(default=None, pattern=_CODE)
+    recipients: RecipientsIn | None = Field(
+        default=None,
+        description="Who it tells, for the action notify only: a trigger that is or stays webhook gets 422",
+    )
     enabled: bool | None = None
     row_version: int | None = Field(default=None, ge=1)
 
@@ -358,12 +443,15 @@ class TriggerPatch(BaseModel):
     @model_validator(mode="after")
     def not_null(self) -> TriggerPatch:
         fields = _PATCH_FIELDS
-        nullable = ("description", "organization_id", "class_code", "condition")
+        nullable = ("description", "organization_id", "class_code", "condition", "lifecycle_to")
         for name in fields:
             if name not in nullable and name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         if not any(name in self.model_fields_set for name in fields):
             raise ValueError("give a field to change")
+        if self.action == "webhook" and self.recipients is not None:
+            # A trigger that stays webhook is refused by notify.update_trigger, with the same words.
+            raise ValueError("a trigger that calls a webhook has no recipients: choose the action notify")
         return self
 
     def changes(self) -> dict[str, object]:
@@ -376,6 +464,8 @@ class TriggerPatch(BaseModel):
                     value = value.strip() or (None if name == "description" else value)
                 elif isinstance(value, uuid.UUID):
                     value = str(value)
+                elif isinstance(value, RecipientsIn):
+                    value = value.document()
                 found[name] = value
         return found
 
@@ -555,7 +645,8 @@ async def add_trigger(
     x_origin: Origin = None,
 ) -> NotifyTrigger:
     """Add a trigger: events of these types, from these origins, in this organization (and those under it), of
-    items of this class that fit the condition, call this webhook. An event of another organization never reaches it.
+    items of this class that fit the condition, call this webhook or notify these people. An event of another
+    organization never reaches it.
     Administrators only."""
     _admin_only(request)
     values = {
@@ -569,7 +660,10 @@ async def add_trigger(
         "condition": body.model_dump(mode="json", by_alias=True, exclude_unset=True, include={"condition"}).get(
             "condition"
         ),
+        "lifecycle_to": body.lifecycle_to,
+        "action": body.action,
         "webhook": body.webhook,
+        "recipients": body.recipients.document() if body.recipients is not None else None,
         "enabled": body.enabled,
     }
     _texts_of(values)
@@ -597,8 +691,8 @@ async def update_trigger(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> NotifyTrigger:
-    """Change a trigger: its name, event types, origins, organization, class, condition, webhook, or turn it on or
-    off. A changed class or condition is checked again. Administrators only."""
+    """Change a trigger: its name, event types, origins, organization, class, condition, action, webhook, recipients,
+    or turn it on or off. A changed class or condition is checked again. Administrators only."""
     _admin_only(request)
     changes = body.changes()
     _texts_of(changes)
