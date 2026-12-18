@@ -5,7 +5,7 @@
 # Every base is a Red Hat hardened image (ADR 0005), pulled through the internal
 # mirror of that registry. Tool versions come from ci/requirements.txt,
 # exported from uv.lock.
-FROM registry.access.redhat.com/hi/postgresql:18@sha256:2499fcee053efde8c6846faa8e66b8d0d84b20d0677593a47c4ea23132ebeff5 AS pg
+FROM registry.access.redhat.com/hi/postgresql:18@sha256:1e45dbeb53f70df33ebec5f497ecd130a508c0a6c93ebd892ee38c87ab259670 AS pg
 
 FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:e9dea59cef67bab42df338cd975ab0a669fda420529b3af6b635e9b67925f299 AS node
 # The binary is named after the major (/usr/bin/node-24) and libnode after its ABI: copy them under fixed names,
