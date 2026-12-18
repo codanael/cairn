@@ -18,9 +18,8 @@ from urllib.parse import quote
 from labapi import CLUSTER, NAMESPACE, Lab
 from setup import SOURCES
 
-# What a run counts when it writes something. Not `party_error`: the membership of a disabled account is an error in
-# every run ("the person of the membership is not known"), and writes nothing.
-WRITES = ("created", "updated", "failed", "dropped",
+# What a run counts when it writes something, or a record is refused.
+WRITES = ("created", "updated", "failed", "dropped", "party_error",
           "party_created", "party_updated", "party_deactivated", "party_removed")  # fmt: skip
 # Open a TLS connection to host:port, checked against the lab CA; it runs in the vcsim pod, which has Python and the CA.
 TLS_CHECK = (
@@ -120,7 +119,8 @@ def scenario_people(lab: Lab) -> None:
     """The active people, teams and memberships of the directory arrive, in their organizations. The connector marks
     disabled AD accounts inactive (unit-tested); the party module creates no party for an account that was never
     active, so disabled accounts do not appear here."""
-    lab.run_and_apply("ad")
+    run = lab.run_and_apply("ad")
+    check(not run["counts"].get("party_error"), "a person, team or membership of the directory was refused")
     health, retail, it = lab.org("Health"), lab.org("Retail"), lab.org("IT")
     amara = person(lab, "Amara Okafor")
     check(amara["organization"]["id"] == health, "Amara Okafor is not in Health")
