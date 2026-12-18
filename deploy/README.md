@@ -188,6 +188,11 @@ the address, never the password). The same codes are in `last_error` and
 | `connect`, `dns`, `timeout`, `io` | The server cannot be reached (egress, host, port), or it is too slow (30 seconds for one mail). |
 | `bad_address` | The address of the person is not a plain ASCII address: fix it on the person (failed at once). |
 
+## Operating guide
+
+[docs/operations.md](../docs/operations.md) covers the external PostgreSQL, every setting, upgrade and
+rollback, backup and restore, and retention.
+
 ## Monitoring
 
 Cairn sends traces, metrics and logs to an OTLP collector when you set
