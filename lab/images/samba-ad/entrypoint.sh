@@ -9,6 +9,7 @@ set -e
 : "${LAB_AD_PASSWORD:?LAB_AD_PASSWORD is not set}"
 
 SMB_CONF=/etc/samba/smb.conf
+SMB_CONF_KEPT=/var/lib/samba/smb.conf.provisioned
 
 # Provision first: it creates /etc/samba/smb.conf, which the patch below needs. The file the package ships says
 # "server role = auto", which provision rejects against --server-role=dc. Provision loads the configfile before it
@@ -21,6 +22,10 @@ if [ ! -f /var/lib/samba/private/sam.ldb ]; then
 		--realm="$LAB_REALM" --domain="$LAB_DOMAIN" \
 		--adminpass="$LAB_AD_PASSWORD" \
 		--configfile="$SMB_CONF"
+	cp "$SMB_CONF" "$SMB_CONF_KEPT"
+else
+	# The container restarted in the same pod: the domain is in the emptyDir, but /etc is new.
+	cp "$SMB_CONF_KEPT" "$SMB_CONF"
 fi
 
 # The KDC of the domain (krb5kdc, started by samba with the DC) refuses to run without a default realm, and the
