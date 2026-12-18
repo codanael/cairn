@@ -7,3 +7,6 @@ ui/dist
 ui/.angular
 test-results/
 .cve-reports/
+.claude/worktrees/
+.claude/settings.local.json
+.claude/renovate-runs.jsonl
