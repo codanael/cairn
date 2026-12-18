@@ -215,14 +215,14 @@ The measures below come from it. Run it again at each review.
 
 Conditions: PostgreSQL 18 in a container, `shared_buffers` 1 GB, `fsync` on, `auto_explain` and
 `pg_stat_statements` on (this costs a little time), same machine as above (32 threads, 62 GB, **shared**; load
-average 2 to 14 at the start of each measure, noted in the report). `analyze` was run after the load and
+average between 2 and 27 at the start of the measures, noted in the report). `analyze` was run after the load and
 after each upgrade run (the match job runs it too). Warm cache: nothing was read from disk.
 
 | What | Value |
 | --- | --- |
 | Items | 50,023 |
 | Library versions / "application holds library" lines / lists | 1,000,000 / 982,867 / 3,000 |
-| CVEs / open exposures | 100,000 / 1,715,666 |
+| CVEs / open exposures | 100,000 / 1,715,666 (about 572 for each of the 3,000 applications; see below) |
 | Load, with `analyze` and the match job | 271 s (load average 27 at start) |
 | Database size after the load | 1,195 MB (exposure 317 MB, package_version 171 MB, software_item 154 MB) |
 | Match job, nothing changed | 22.5 s |
@@ -238,23 +238,31 @@ identifiers), lgtm 5,176 (30). All four were accepted. The biggest file uses 55%
 the 50,000 component limit, so both limits are enough for these images. The postgres image shows that an SBOM can
 be accepted and still match nothing.
 
+The 1.7M open exposures are an **assumption of the seed**, not a fact about the estate: about 572 for each
+application. It drives the times of the CVE list (rows 3 and 4) and of the match job. A real estate with fewer
+exposures per application would make these faster.
+
+`demo_scale_vuln.sql` sets `session_replication_role = replica` for the filler statements, to load them without
+the triggers and foreign keys. This needs a superuser, and while it is on nothing checks those rows. Use it only
+on a throwaway database.
+
 ### Slowest screens at this size (p95, 15 runs alone, warm cache)
 
 | # | Screen | p95 admin | p95 product owner | Cause (from the plans) |
 | --- | --- | --- | --- | --- |
-| 1 | Report: single points of failure | 233.5 s | 252.6 s | 345,297 queries, 18.5M pages, 33M rows read for one answer: the report asks the database once per item. Only 2 runs. |
-| 2 | Datacenter page: impact | 7.5 s | 2.2 s | Walks the whole estate under the datacenter: 62,325 queries and 5.0M pages (admin). |
+| 1 | Report: single points of failure | 233.5 s | 252.6 s | One statement from the API. The time (147 s of it at 50,000 items) is inside `cmdb.ha_eval`: the planner expects 1 row from `inst` and gets 17,017, so it compares whole steps row by row (joins in `src/cairn/migrations/0089_slow_queries.sql` lines 73, 91 and 146). It grows about with the square of the items: 7.4 s, 27.7 s and 147 s at 12,500, 25,000 and 50,000 items. With `enable_nestloop=off` it takes 2.9 s at 50,000. The walk per host (`impacted_by_set`) takes 5 s. The 345,297 "queries" the first report counted are nested calls of the helper function `class_under` (0.5 s of 30 s at 25,000 items), not requests from the API. Only 2 runs. |
+| 2 | Datacenter page: impact | 7.5 s | 2.2 s | Walks the whole estate under the datacenter: 5.0M pages (admin). The 62,325 "queries" of the first report are nested calls inside the functions, not statements from the API; the top-level count was not measured again. |
 | 3 | CVE list | 2.8 s | 0.13 s | One statement reads 1.9M rows and spills to disk (40,788 temp blocks read). |
 | 4 | CVE list, critical | 2.4 s | 0.11 s | Same statement, same spill. |
 | 5 | Datacenter page: graph | 1.9 s | 1.8 s | 3.6M pages for one answer: the same walk as the impact. |
 | 6 | Software list | 1.5 s | 0.36 s | 1.8M rows read (admin) to count lines per library. |
 | 7 | Software list, search | 0.82 s | 0.35 s | Same. |
 | 8 | Home, to do | 0.88 s | 0.54 s | 326,615 pages for a product owner. |
-| 9 | CVE page, most exposed | 0.48 s | 0.005 s | 7,601 queries, 530,000 pages. |
+| 9 | CVE page, most exposed | 0.48 s | 0.005 s | 530,000 pages. The 7,601 "queries" of the first report are nested calls, not statements from the API; the top-level count was not measured again. |
 | 10 | Datacenter page: relationships | 0.18 s | 0.18 s | 81,499 pages for a product owner. |
 
 Under the goal of 1 s: all other routes (item lists, search, trees, quality, other CVE and item pages), most
-under 0.1 s. Over the goal: rows 1 to 7.
+under 0.1 s. Over the goal: rows 1 to 6.
 
 ### 300 people (`scripts/load_test.py`, open mode, so **without** row-level security, one API process)
 
@@ -285,7 +293,7 @@ days, in batches, then runs `analyze`. Packages stay. A version that comes back 
 
 - A database that is cold (restart) or on slow disk.
 - The product owner on the CVE day, and the load tool with row-level security (it needs a real sign-in). Product owner times above come from the report script, alone.
-- The heavy reports (rows 1, 2, 5) with 300 people: they would not end.
+- The heavy reports (rows 1, 2, 5) with 300 people: not measured.
 - Fixes: part 2 of the step.
 
 ## What follows (estimates)

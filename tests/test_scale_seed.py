@@ -86,3 +86,20 @@ def test_an_upgrade_run_moves_lines_to_newer_versions_and_keeps_their_number(sca
         demo.upgrade_scale(conn, 50)
     assert _scalar(scale, newest) > before
     assert _scalar(scale, "select count(*) from vuln.software_item") == lines
+
+
+def test_an_upgrade_run_refuses_a_database_with_a_real_item(scale: str) -> None:
+    with psycopg.connect(scale) as conn:
+        conn.execute("select cmdb.begin_change('test', 'a real CI')")
+        conn.execute(
+            "insert into cmdb.ci (class_id, name, lifecycle) "
+            "select id, 'billing', 'active' from cmdb.ci_class where code = 'application'"
+        )
+        with pytest.raises(demo.RealDataError):  # the same transaction sees it; nothing is committed
+            demo.upgrade_scale(conn, 50)
+        conn.rollback()
+
+
+def test_the_scale_seed_refuses_to_load_twice(scale: str) -> None:
+    with pytest.raises(demo.AlreadyLoadedError, match="empty one"):
+        demo.load(scale, scale=SMALL)

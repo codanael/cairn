@@ -11,7 +11,9 @@ demo data Job of the Helm chart loads, so that every screen has something to sho
 library versions and 1,000,000 "application holds library" lines, and 100,000 CVEs (`demo_scale_vuln.sql`), then
 runs the match. `--scale-param name=value` changes a size (see `SCALE_DEFAULTS`). It excludes `--large`.
 
-Each SQL file runs in one transaction. Running it again adds nothing: what exists is skipped.
+Each SQL file runs in one transaction. Running it again adds nothing: what exists is skipped. The exception is
+`--scale`: it refuses to run on a database that already holds `demo-big-*` items (a second `--scale`, or after
+`--large`); use an empty database.
 It refuses to run on a database that holds real CIs (any CI whose name does not start with `demo-`), so a
 wrong Helm value cannot mix fake data into a real CMDB.
 """
@@ -53,6 +55,17 @@ class RealDataError(RuntimeError):
     """The database holds CIs that are not demo data."""
 
 
+class AlreadyLoadedError(RuntimeError):
+    """The scale seed cannot be loaded over `demo-big-*` items that exist."""
+
+
+def check_demo_only(conn: psycopg.Connection) -> None:
+    """Raise `RealDataError` when the database holds a CI that is not demo data (call it before any change)."""
+    real = _scalar(conn, b"select count(*) from cmdb.ci where name not like 'demo-%' and deleted_at is null")
+    if real:
+        raise RealDataError(f"the database holds {real} CIs that are not demo data; demo data not loaded")
+
+
 def load(
     database_url: str,
     large: bool = False,
@@ -67,9 +80,12 @@ def load(
     `scale` (sizes over `SCALE_DEFAULTS`), the scale seed, its match and `analyze`, each in its own transaction.
     """
     with psycopg.connect(database_url) as conn:
-        real = _scalar(conn, b"select count(*) from cmdb.ci where name not like 'demo-%' and deleted_at is null")
-        if real:
-            raise RealDataError(f"the database holds {real} CIs that are not demo data; demo data not loaded")
+        check_demo_only(conn)
+        if scale is not None and _scalar(conn, b"select count(*) from cmdb.ci where name like 'demo-big-%'"):
+            raise AlreadyLoadedError(
+                "the database already holds demo-big-* items (a scale or large load); "
+                "--scale needs a database without them: create an empty one and run it there"
+            )
         before = _count(conn)
         conn.execute(DEMO_SQL.read_text(encoding="utf-8").encode())
         conn.commit()
@@ -105,6 +121,7 @@ def load_scale(conn: psycopg.Connection, sizes: dict[str, int]) -> None:
 
 def upgrade_scale(conn: psycopg.Connection, lists_pct: int, items_pct: int = 80) -> None:
     """One upgrade run on the loaded scale seed (`demo_scale_upgrade.sql`), then the match again."""
+    check_demo_only(conn)
     conn.execute("select set_config('demo.scale_upgrade_lists_pct', %s, false)", (str(lists_pct),))
     conn.execute("select set_config('demo.scale_upgrade_items_pct', %s, false)", (str(items_pct),))
     conn.execute(SCALE_UPGRADE_SQL.read_text(encoding="utf-8").encode())
@@ -157,7 +174,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.scale_upgrade is not None:
         with psycopg.connect(Settings.from_env().database_url) as conn:
-            upgrade_scale(conn, args.scale_upgrade)
+            try:
+                upgrade_scale(conn, args.scale_upgrade)
+            except RealDataError as exc:
+                log.error("%s", exc)
+                return 3
         return 0
     if args.scale and args.large:
         parser.error("--scale and --large exclude each other: both use the names demo-big-*")
@@ -184,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
                     telemetry=telemetry,
                     scale=scale if args.scale else None,
                 )
-            except RealDataError as exc:
+            except (RealDataError, AlreadyLoadedError) as exc:
                 log.error("%s", exc)
                 return 3
             span.set_attribute("cairn.demo.created", created)

@@ -37,6 +37,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests")]
 
 from cairn.app import create_app  # noqa: E402
 from cairn.config import Settings  # noqa: E402
+from cairn.demo import check_demo_only  # noqa: E402
 from test_auth import FakeIssuer, TestKey, call, claims, mint  # noqa: E402
 
 LIMIT_S = 300.0  # a single request stops here and is reported as "did not end"
@@ -58,7 +59,8 @@ class Result:
     status: int = 0
     times: list[float] = field(default_factory=list)
     ended: bool = True
-    calls: int = 0
+    calls: int = 0  # statements the API sent (top level)
+    nested: int = 0  # statements run inside functions (a call of a helper function counts here)
     pages: int = 0
     disk_pages: int = 0
     rows_read: int = 0
@@ -93,7 +95,8 @@ class Stats:
         # The statistics of idle connections reach the shared counters after about a second.
         time.sleep(1.5)
         row = self.conn.execute(
-            "select coalesce(sum(calls), 0)::bigint,"
+            "select coalesce(sum(calls) filter (where toplevel), 0)::bigint,"
+            " coalesce(sum(calls) filter (where not toplevel), 0)::bigint,"
             " coalesce(sum(shared_blks_hit + shared_blks_read) filter (where toplevel), 0)::bigint,"
             " coalesce(sum(shared_blks_read) filter (where toplevel), 0)::bigint,"
             " coalesce(sum(rows) filter (where toplevel), 0)::bigint,"
@@ -102,12 +105,13 @@ class Stats:
             " and query not like '%%pg_stat%%' and query not like 'SET %%'"
         ).fetchone()
         assert row is not None
-        result.calls, result.pages, result.disk_pages, result.rows_returned, result.db_ms = (
+        result.calls, result.nested, result.pages, result.disk_pages, result.rows_returned, result.db_ms = (
             int(row[0]),
             int(row[1]),
             int(row[2]),
             int(row[3]),
-            float(row[4]),
+            int(row[4]),
+            float(row[5]),
         )
         result.rows_read = self._tuples() - self.tuples
         if self.plan_log:
@@ -287,17 +291,17 @@ async def import_sboms(app: object, admin: str, conn: psycopg.Connection, out: l
 
 def render(results: list[Result], plans: int) -> list[str]:
     lines = [
-        "| persona | route | status | p50 s | p95 s | runs | queries | pages | from disk | rows read | rows returned |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| persona | route | status | p50 s | p95 s | runs | statements | nested calls | pages | from disk | rows read | rows returned |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for x in sorted(results, key=lambda x: x.pct(0.95) if x.ended else math.inf, reverse=True):
         if x.ended:
             lines.append(
                 f"| {x.persona} | {x.route.name} | {x.status} | {x.pct(0.5):.3f} | {x.pct(0.95):.3f} | {len(x.times)}"
-                f" | {x.calls} | {x.pages} | {x.disk_pages} | {x.rows_read} | {x.rows_returned} |"
+                f" | {x.calls} | {x.nested} | {x.pages} | {x.disk_pages} | {x.rows_read} | {x.rows_returned} |"
             )
         else:
-            lines.append(f"| {x.persona} | {x.route.name} | - | did not end in {LIMIT_S:.0f} s | | | | | | | |")
+            lines.append(f"| {x.persona} | {x.route.name} | - | did not end in {LIMIT_S:.0f} s | | | | | | | | |")
     for x in sorted(results, key=lambda x: x.pct(0.95) if x.ended else math.inf, reverse=True)[:plans]:
         for plan in x.plans:
             lines += [
@@ -329,22 +333,37 @@ async def main_async(args: argparse.Namespace) -> list[str]:
     admin, owner = token("admin", "sub-admin", "admin"), token("demo-person-po", "demo-sub-po", "product-owner")
     out: list[str] = []
     with psycopg.connect(url, autocommit=True) as conn:
+        check_demo_only(conn)  # before setup(): it turns on checks for the whole installation
         load = os.getloadavg()
         out.append(f"Load average at the start: {load[0]:.1f} {load[1]:.1f} {load[2]:.1f}")
         async with app.router.lifespan_context(app):  # type: ignore[attr-defined]
-            ids = await setup(app, admin, {}, conn)
-            stats = Stats(conn, args.plan_log)
-            results: list[Result] = []
-            for persona, tok in () if args.only_sboms else (("administrator", admin), ("product owner", owner)):
-                for route in routes(ids):
-                    results.append(await measure(app, stats, persona, tok, route, args.runs, ids))
-                    print(f"{persona}: {route.name}: {results[-1].pct(0.95):.3f} s", file=sys.stderr, flush=True)
-            out += [] if args.only_sboms else render(results, args.plans)
-            if args.sboms or args.only_sboms:
-                await import_sboms(app, admin, conn, out)
+            scopes: dict[str, bool] = {}
+            for path in ("/write-scope", "/read-scope"):
+                got = await call(app, "GET", path, token=admin)  # type: ignore[arg-type]
+                scopes[path] = isinstance(got.body, dict) and bool(got.body.get("checked"))
+            try:
+                await run(app, args, admin, owner, conn, out)
+            finally:
+                for path in ("/read-scope", "/write-scope"):  # reading first: it needs the write check on
+                    await call(app, "PUT", path, token=admin, body={"checked": scopes[path]})  # type: ignore[arg-type]
         load = os.getloadavg()
         out.append(f"\nLoad average at the end: {load[0]:.1f} {load[1]:.1f} {load[2]:.1f}")
     return out
+
+
+async def run(
+    app: object, args: argparse.Namespace, admin: str, owner: str, conn: psycopg.Connection, out: list[str]
+) -> None:
+    ids = await setup(app, admin, {}, conn)
+    stats = Stats(conn, args.plan_log)
+    results: list[Result] = []
+    for persona, tok in () if args.only_sboms else (("administrator", admin), ("product owner", owner)):
+        for route in routes(ids):
+            results.append(await measure(app, stats, persona, tok, route, args.runs, ids))
+            print(f"{persona}: {route.name}: {results[-1].pct(0.95):.3f} s", file=sys.stderr, flush=True)
+    out += [] if args.only_sboms else render(results, args.plans)
+    if args.sboms or args.only_sboms:
+        await import_sboms(app, admin, conn, out)
 
 
 def main() -> int:
