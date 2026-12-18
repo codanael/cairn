@@ -144,22 +144,51 @@ def test_the_workflow_runs_every_check_and_check_needs_them() -> None:
     (step,) = check["steps"]
     assert step["run"] == 'test "$LINT" = success && test "$TEST" = success'
     assert step["env"] == {"LINT": "${{ needs.lint.result }}", "TEST": "${{ needs.test.result }}"}
-    for name in check["needs"]:
-        # A needed job that may fail, or may be skipped, would make `check` green by accident.
-        assert "continue-on-error" not in jobs[name] and "if" not in jobs[name], f"job {name}: no condition allowed"
-        assert all("continue-on-error" not in x and "if" not in x for x in jobs[name]["steps"]), (
-            f"job {name}: a step is optional"
-        )
-    assert [x["run"] for x in jobs["lint"]["steps"] if "run" in x] == [
-        "ci/in-container make --no-print-directory lint typecheck",
+    # The short paths: the scope step decides, and a step may run only under these exact conditions.
+    # `!=` conditions make an empty or missing answer run everything.
+    full = "steps.scope.outputs.scope != 'docs' && steps.scope.outputs.scope != 'same'"
+    allowed = {
+        "ci/in-container make --no-print-directory lint typecheck": "steps.scope.outputs.scope != 'same'",
         "ci/in-container pytest -q -p no:cacheprovider tests/test_ci_speed.py::"
-        + "test_the_workflow_runs_every_check_and_check_needs_them",
-    ]
-    (test_run,) = [x for x in jobs["test"]["steps"] if "run" in x]
+        + "test_the_workflow_runs_every_check_and_check_needs_them": full,
+        "ci/in-container pytest -q -n auto --maxprocesses 4 --dist loadgroup -p no:cacheprovider -m reads_docs tests": (
+            "steps.scope.outputs.scope == 'docs'"
+        ),
+        "ci/in-container true": "steps.scope.outputs.scope == 'same'",
+        "ci/in-container make --no-print-directory test": full,
+        "ci/e2e": full,
+    }
+    scope_run = 'python3 ci/changed_scope.py || echo scope=full >> "$GITHUB_OUTPUT"'
+    for name in ("lint", "test", "e2e", "record"):
+        job = jobs[name]
+        assert "continue-on-error" not in job, f"job {name}: it may fail without notice"
+        assert name == "record" or "if" not in job, f"job {name}: no condition allowed, a skipped job counts as green"
+        checkout, scope = job["steps"][0], job["steps"][1]
+        assert checkout["with"]["fetch-depth"] == 2, f"job {name}: the scope needs the parent of the merge commit"
+        assert scope["id"] == "scope" and scope["run"] == scope_run and "if" not in scope
+        assert scope["env"] == {"GITHUB_TOKEN": "${{ github.token }}"}
+        for x in job["steps"]:
+            assert "continue-on-error" not in x, f"job {name}: a step is optional"
+            if "if" in x and name != "record":
+                assert x["if"] == allowed[x["run"]], f"job {name}: unexpected condition {x['if']!r}"
+            elif name != "record" and "run" in x and x is not scope:
+                raise AssertionError(f"job {name}: step {x['run']!r} runs on every path, put it under a condition")
+    assert set(wf["permissions"]) == {"contents", "actions", "pull-requests"}
+    assert all(v == "read" for v in wf["permissions"].values())
+    record = jobs["record"]
+    assert set(record["needs"]) == {"lint", "test", "e2e"}
+    # No status function: it is written only when every needed job succeeded.
+    assert record["if"] == "github.event_name == 'pull_request'"
+    assert all(x.get("if") == "steps.scope.outputs.scope == 'full'" for x in record["steps"][2:])
+    (upload,) = [x for x in record["steps"] if "upload-artifact" in x.get("uses", "")]
+    assert upload["with"]["name"] == "tested-tree-${{ steps.tree.outputs.tree }}"
+    assert [x["run"] for x in jobs["lint"]["steps"] if "run" in x][0] == scope_run
+    (test_run,) = [x for x in jobs["test"]["steps"] if "run" in x and "make" in x["run"]]
     assert test_run["run"] == "ci/in-container make --no-print-directory test"
     assert test_run["env"] == {"CAIRN_TEST_SHARD": "${{ matrix.shard }}/${{ strategy.job-total }}"}
     assert jobs["test"]["strategy"]["matrix"] == {"shard": list(range(1, SHARDS + 1))}
     # The targets of CI are those of `make check-native`: a new one cannot be forgotten.
-    ran = make_targets(jobs["lint"]["steps"][-2]["run"]) | make_targets(test_run["run"])
+    (lint_run,) = [x for x in jobs["lint"]["steps"] if "lint typecheck" in x.get("run", "")]
+    ran = make_targets(lint_run["run"]) | make_targets(test_run["run"])
     needed = next(x for x in (ROOT / "Makefile").read_text().splitlines() if x.startswith("check-native:"))
     assert ran == set(needed.removeprefix("check-native:").split()), "CI must run the targets of check-native"

@@ -137,3 +137,25 @@ you change recon, rights, triggers or history, follow the rules in
   `auto_explain`. Do not guess.
 - `test_recon_apply_scale` must not get slower (about 75 to 85 s on the
   check image).
+
+## 8. Short paths in CI
+
+`ci/changed_scope.py` prints one word. Every CI job reads it first.
+
+- `full`: run everything. This is the answer in any doubt, error or API
+  failure, and for schedules and manual runs.
+- `docs`: a pull request that changes only documents (`docs/`, `openspec/`,
+  Markdown at the root, except `AGENTS.md` and `CLAUDE.md`; renames and
+  deletions count with both paths). CI runs the whole lint and the tests
+  marked `reads_docs`.
+- `same`: a push to `main` whose tree was already tested in full and green in
+  the run of its pull request. CI only builds the image to write the cache.
+
+A pull request run that is full and green stores an artifact named
+`tested-tree-<tree>`. Only that run of that pull request counts.
+
+A test that reads a file under `docs/` or `openspec/`, or a Markdown file at
+the root, must have `@pytest.mark.reads_docs`. A guard (`tests/docs_guard.py`)
+fails the test if it does not. It cannot see reads in other processes (for
+example `pymarkdown scan .`), reads by symlink, reads in a test that is
+skipped, or reads in a shared fixture (counted for one test only).
