@@ -77,7 +77,9 @@ jobs:
     timeout-minutes: 30
     # One output name per part: with one name, the value is the one of the last part that ends.
     outputs:
-      scope_${{ matrix.shard }}: ${{ steps.scope.outputs.scope }}
+      scope_1: ${{ steps.part.outputs.scope_1 }}
+      scope_2: ${{ steps.part.outputs.scope_2 }}
+      scope_3: ${{ steps.part.outputs.scope_3 }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,6 +99,12 @@ jobs:
           || echo scope=full >> "$GITHUB_OUTPUT"
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      # The output of a matrix job is the one of the part that ends last: each part writes its own name.
+      - id: part
+        run: echo "scope_$SHARD=$SCOPE" >> "$GITHUB_OUTPUT"
+        env:
+          SHARD: ${{ matrix.shard }}
+          SCOPE: ${{ steps.scope.outputs.scope }}
       # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
@@ -142,6 +150,7 @@ jobs:
           retention-days: 14
         if: steps.tree.outputs.tree != ''
         continue-on-error: true
+        timeout-minutes: 2
       - run: test "$LINT" = success && test "$TEST" = success && test "$E2E" = success
         env:
           LINT: ${{ needs.lint.result }}

@@ -188,7 +188,7 @@ def test_the_workflow_runs_every_check_and_check_needs_them() -> None:
             assert "continue-on-error" not in x, f"job {name}: a step is optional"
             if "if" in x:
                 assert x["if"] == allowed[x["run"]], f"job {name}: unexpected condition {x['if']!r}"
-            elif "run" in x and x is not scope:
+            elif "run" in x and x is not scope and x.get("id") != "part":
                 raise AssertionError(f"job {name}: step {x['run']!r} runs on every path, put it under a condition")
     assert set(wf["permissions"]) == {"contents", "actions", "pull-requests"}
     assert all(v == "read" for v in wf["permissions"].values())
@@ -196,7 +196,13 @@ def test_the_workflow_runs_every_check_and_check_needs_them() -> None:
     # has its own name; the record needs all of them to be exactly `full`.
     says = "${{ steps.scope.outputs.scope }}"
     assert jobs["lint"]["outputs"] == {"scope": says} and jobs["e2e"]["outputs"] == {"scope": says}
-    assert jobs["test"]["outputs"] == {"scope_${{ matrix.shard }}": says}
+    # GitHub takes no expression in the name of an output, so the names are written out.
+    assert jobs["test"]["outputs"] == {
+        f"scope_{n}": f"${{{{ steps.part.outputs.scope_{n} }}}}" for n in range(1, SHARDS + 1)
+    }
+    (part,) = [x for x in jobs["test"]["steps"] if x.get("id") == "part"]
+    assert part["run"] == 'echo "scope_$SHARD=$SCOPE" >> "$GITHUB_OUTPUT"'
+    assert part["env"] == {"SHARD": "${{ matrix.shard }}", "SCOPE": says}
     parts = [f"needs.test.outputs.scope_{n} == 'full'" for n in range(1, SHARDS + 1)]
     record_if = " && ".join(
         [
