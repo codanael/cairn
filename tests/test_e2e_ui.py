@@ -272,7 +272,8 @@ def test_e2e_detail_page_shows_attributes_relationships_and_history(page: Page) 
     expect(page.locator("#attributes").get_by_text("PostgreSQL", exact=True)).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="Relationships")).to_be_visible()
     expect(page.get_by_role("link", name="demo-srv-db-01", exact=True)).to_be_visible()
-    expect(page.get_by_role("link", name="demo-app-billing-prod", exact=True)).to_be_visible()
+    # In #relationships: the impact section, loaded later, lists the same item.
+    expect(page.locator("#relationships").get_by_role("link", name="demo-app-billing-prod", exact=True)).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
     expect(page.get_by_role("table", name="History of this item, newest first")).to_be_visible()
     expect(page.get_by_text("No history is recorded.")).to_have_count(0)
@@ -284,7 +285,8 @@ def test_e2e_related_item_link_opens_its_page_and_back_link_returns_to_the_list(
     page.get_by_role("link", name="demo-db-billing", exact=True).click()
     page.get_by_role("link", name="demo-srv-db-01", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="demo-srv-db-01")).to_be_visible()
-    expect(page.get_by_role("link", name="demo-db-billing", exact=True)).to_be_visible()  # the way back
+    # In #relationships: the impact section, loaded later, lists the same item.
+    expect(page.locator("#relationships").get_by_role("link", name="demo-db-billing", exact=True)).to_be_visible()
     page.get_by_role("link", name="← All configuration items").click()
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
 

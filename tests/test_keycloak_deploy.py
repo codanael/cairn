@@ -334,6 +334,7 @@ def test_the_route_hosts_agree_with_keycloak_and_the_realm() -> None:
     assert '--set-string "route.host=$cairn_host"' in script
 
 
+@pytest.mark.reads_docs
 def test_the_keycloak_image_is_pinned_by_digest_and_copied_to_the_cluster_registry() -> None:
     script = text(DEPLOY)
     # The linux/amd64 image, not the multi-arch index: the runner and the cluster get the same bytes. The version and

@@ -71,6 +71,7 @@ def test_ac7_the_lab_passes_the_lints(command: list[str]) -> None:
     assert done.returncode == 0, f"fix what `{command[0]}` reports in lab/:\n{done.stdout}{done.stderr}"
 
 
+@pytest.mark.reads_docs
 def test_ac7_every_image_of_the_lab_is_pinned_by_digest_and_recorded() -> None:
     text = "\n".join(
         [

@@ -356,6 +356,7 @@ def test_importing_the_same_file_twice_changes_nothing_the_second_time(database:
     with_app(database, scenario)
 
 
+@pytest.mark.xdist_group("scale")
 def test_5000_cis_are_checked_and_imported_in_under_10_seconds(database: str) -> None:
     async def scenario(api: Api) -> None:
         lines = ["class,name,lifecycle,fqdn,cpu_count,os_family"]
