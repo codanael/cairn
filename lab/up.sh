@@ -42,7 +42,8 @@ docker build -t "$CAIRN_IMAGE" -f "$LAB_ROOT/deploy/Dockerfile" "$LAB_ROOT"
 docker build -t "$SAMBA_IMAGE" "$LAB_ROOT/lab/images/samba-ad"
 
 echo "==> the kind cluster $LAB_CLUSTER"
-kind get clusters 2>/dev/null | grep -qx "$LAB_CLUSTER" ||
+# Not grep -q: it stops at the first match, and the broken pipe would read as "no cluster".
+kind get clusters 2>/dev/null | grep -x "$LAB_CLUSTER" >/dev/null ||
 	kind create cluster --name "$LAB_CLUSTER" --image "$NODE_IMAGE" --wait 120s
 for image in "$CHECK_IMAGE" "$CAIRN_IMAGE" "$SAMBA_IMAGE"; do
 	kind load docker-image "$image" --name "$LAB_CLUSTER"
