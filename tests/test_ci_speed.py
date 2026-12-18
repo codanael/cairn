@@ -138,12 +138,25 @@ def test_the_workflow_runs_every_check_and_check_needs_them() -> None:
     wf: dict[Any, Any] = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     jobs = wf["jobs"]
     check = jobs["check"]
-    assert set(check["needs"]) == {"lint", "test"}
+    assert set(check["needs"]) == {"lint", "test", "e2e"}
     # Without `always()` a failed job would skip `check`, and a skipped required check counts as green.
     assert check["if"] == "${{ always() }}"
-    (step,) = check["steps"]
-    assert step["run"] == 'test "$LINT" = success && test "$TEST" = success'
-    assert step["env"] == {"LINT": "${{ needs.lint.result }}", "TEST": "${{ needs.test.result }}"}
+    # The names that the branch protection requires.
+    assert {"check", "e2e"} <= set(jobs) and "cve" not in jobs, "cve is another workflow: keep its name"
+    # The last step reports, and any job that is not `success` makes it red.
+    step = check["steps"][-1]
+    assert step["run"] == 'test "$LINT" = success && test "$TEST" = success && test "$E2E" = success'
+    assert step["env"] == {
+        "LINT": "${{ needs.lint.result }}",
+        "TEST": "${{ needs.test.result }}",
+        "E2E": "${{ needs.e2e.result }}",
+    }
+    # A push to main is never cancelled once started (the same content would then be tested for nothing, or the
+    # tested commit would be lost); a pull request is cancelled by its next push.
+    assert wf["concurrency"] == {
+        "group": "ci-${{ github.event.pull_request.number || github.ref }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    }
     # The short paths: the scope step decides, and a step may run only under these exact conditions.
     # `!=` conditions make an empty or missing answer run everything.
     full = "steps.scope.outputs.scope != 'docs' && steps.scope.outputs.scope != 'same'"
@@ -158,29 +171,51 @@ def test_the_workflow_runs_every_check_and_check_needs_them() -> None:
         "ci/in-container make --no-print-directory test": full,
         "ci/e2e": full,
     }
-    scope_run = 'python3 ci/changed_scope.py || echo scope=full >> "$GITHUB_OUTPUT"'
-    for name in ("lint", "test", "e2e", "record"):
+    # The script of the base judges the pull request; no script or any failure gives full.
+    scope_run = (
+        'git show HEAD^1:ci/changed_scope.py > "$RUNNER_TEMP/changed_scope.py"'
+        ' && python3 "$RUNNER_TEMP/changed_scope.py" || echo scope=full >> "$GITHUB_OUTPUT"'
+    )
+    for name in ("lint", "test", "e2e"):
         job = jobs[name]
         assert "continue-on-error" not in job, f"job {name}: it may fail without notice"
-        assert name == "record" or "if" not in job, f"job {name}: no condition allowed, a skipped job counts as green"
+        assert "if" not in job, f"job {name}: no condition allowed, a skipped job counts as green"
         checkout, scope = job["steps"][0], job["steps"][1]
         assert checkout["with"]["fetch-depth"] == 2, f"job {name}: the scope needs the parent of the merge commit"
         assert scope["id"] == "scope" and scope["run"] == scope_run and "if" not in scope
         assert scope["env"] == {"GITHUB_TOKEN": "${{ github.token }}"}
         for x in job["steps"]:
             assert "continue-on-error" not in x, f"job {name}: a step is optional"
-            if "if" in x and name != "record":
+            if "if" in x:
                 assert x["if"] == allowed[x["run"]], f"job {name}: unexpected condition {x['if']!r}"
-            elif name != "record" and "run" in x and x is not scope:
+            elif "run" in x and x is not scope:
                 raise AssertionError(f"job {name}: step {x['run']!r} runs on every path, put it under a condition")
     assert set(wf["permissions"]) == {"contents", "actions", "pull-requests"}
     assert all(v == "read" for v in wf["permissions"].values())
-    record = jobs["record"]
-    assert set(record["needs"]) == {"lint", "test", "e2e"}
-    # No status function: it is written only when every needed job succeeded.
-    assert record["if"] == "github.event_name == 'pull_request'"
-    assert all(x.get("if") == "steps.scope.outputs.scope == 'full'" for x in record["steps"][2:])
-    (upload,) = [x for x in record["steps"] if "upload-artifact" in x.get("uses", "")]
+    # The scope that a job says. The output of a matrix job is the one of the last part that ends, so each part
+    # has its own name; the record needs all of them to be exactly `full`.
+    says = "${{ steps.scope.outputs.scope }}"
+    assert jobs["lint"]["outputs"] == {"scope": says} and jobs["e2e"]["outputs"] == {"scope": says}
+    assert jobs["test"]["outputs"] == {"scope_${{ matrix.shard }}": says}
+    parts = [f"needs.test.outputs.scope_{n} == 'full'" for n in range(1, SHARDS + 1)]
+    record_if = " && ".join(
+        [
+            "github.event_name == 'pull_request'",
+            *(f"needs.{j}.result == 'success'" for j in ("lint", "test", "e2e")),
+            "needs.lint.outputs.scope == 'full'",
+            "needs.e2e.outputs.scope == 'full'",
+            *parts,
+        ]
+    )
+    *record, report = check["steps"]
+    assert report is step and [x.get("id") for x in record] == [None, "tree", None]
+    checkout, tree, upload = record
+    assert " ".join(tree["if"].split()) == record_if
+    assert upload["if"] == "steps.tree.outputs.tree != ''"
+    # The record may fail without making `check` red (it only costs a second run on main). Nothing else may.
+    assert all(x["continue-on-error"] is True for x in record) and "continue-on-error" not in report
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert upload["uses"].startswith("actions/upload-artifact@")
     assert upload["with"]["name"] == "tested-tree-${{ steps.tree.outputs.tree }}"
     assert [x["run"] for x in jobs["lint"]["steps"] if "run" in x][0] == scope_run
     (test_run,) = [x for x in jobs["test"]["steps"] if "run" in x and "make" in x["run"]]

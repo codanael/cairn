@@ -32,6 +32,8 @@ jobs:
   lint:
     runs-on: [self-hosted, linux, x64, docker]
     timeout-minutes: 30
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
     steps:
       # Depth 2: on a pull request the checkout is a merge commit, and its first parent is needed for the diff.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -39,7 +41,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - id: scope
-        run: python3 ci/changed_scope.py || echo scope=full >> "$GITHUB_OUTPUT"
+        # The script of the base judges the pull request, never its own version (a change could break it).
+        # No script in the base, or any failure: full.
+        run: >-
+          git show HEAD^1:ci/changed_scope.py > "$RUNNER_TEMP/changed_scope.py"
+          && python3 "$RUNNER_TEMP/changed_scope.py"
+          || echo scope=full >> "$GITHUB_OUTPUT"
         env:
           GITHUB_TOKEN: ${{ github.token }}
       # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
@@ -68,6 +75,9 @@ jobs:
     name: test-${{ matrix.shard }}
     runs-on: [self-hosted, linux, x64, docker]
     timeout-minutes: 30
+    # One output name per part: with one name, the value is the one of the last part that ends.
+    outputs:
+      scope_${{ matrix.shard }}: ${{ steps.scope.outputs.scope }}
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +89,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - id: scope
-        run: python3 ci/changed_scope.py || echo scope=full >> "$GITHUB_OUTPUT"
+        # The script of the base judges the pull request, never its own version (a change could break it).
+        # No script in the base, or any failure: full.
+        run: >-
+          git show HEAD^1:ci/changed_scope.py > "$RUNNER_TEMP/changed_scope.py"
+          && python3 "$RUNNER_TEMP/changed_scope.py"
+          || echo scope=full >> "$GITHUB_OUTPUT"
         env:
           GITHUB_TOKEN: ${{ github.token }}
       # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
@@ -95,23 +110,51 @@ jobs:
           CAIRN_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
 
   # Always runs, and fails when a job it needs failed, was cancelled or was skipped: a skipped required check
-  # would count as green.
+  # would count as green. It waits for e2e too, so that its record (below) is there before the merge.
+  #
+  # The record: the tree that a full run tested, written as the artifact `tested-tree-<tree>` of this run. A push to
+  # main reads it (ci/changed_scope.py) to skip a second run of the same content. It is written only when all three
+  # jobs succeeded and said exactly `full`. A missing output is not `full`. These steps may fail without making
+  # `check` red: the only cost is a second run on main.
   check:
-    needs: [lint, test]
+    needs: [lint, test, e2e]
     if: ${{ always() }}
     runs-on: [self-hosted, linux, x64, docker]
     timeout-minutes: 5
     steps:
-      - run: test "$LINT" = success && test "$TEST" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+        continue-on-error: true
+      - id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" | tee tested-tree >> "$GITHUB_OUTPUT"
+        if: >-
+          github.event_name == 'pull_request'
+          && needs.lint.result == 'success' && needs.test.result == 'success' && needs.e2e.result == 'success'
+          && needs.lint.outputs.scope == 'full' && needs.e2e.outputs.scope == 'full'
+          && needs.test.outputs.scope_1 == 'full' && needs.test.outputs.scope_2 == 'full'
+          && needs.test.outputs.scope_3 == 'full'
+        continue-on-error: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: tested-tree-${{ steps.tree.outputs.tree }}
+          path: tested-tree
+          retention-days: 14
+        if: steps.tree.outputs.tree != ''
+        continue-on-error: true
+      - run: test "$LINT" = success && test "$TEST" = success && test "$E2E" = success
         env:
           LINT: ${{ needs.lint.result }}
           TEST: ${{ needs.test.result }}
+          E2E: ${{ needs.e2e.result }}
 
   # End-to-end UI tests in a real browser (docs/adr/0009-end-to-end-ui-tests.md).
   # The browser comes from the Playwright image, so this job is not part of `make check`.
   e2e:
     runs-on: [self-hosted, linux, x64, docker]
     timeout-minutes: 30
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
     steps:
       # Depth 2: on a pull request the checkout is a merge commit, and its first parent is needed for the diff.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -119,7 +162,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - id: scope
-        run: python3 ci/changed_scope.py || echo scope=full >> "$GITHUB_OUTPUT"
+        # The script of the base judges the pull request, never its own version (a change could break it).
+        # No script in the base, or any failure: full.
+        run: >-
+          git show HEAD^1:ci/changed_scope.py > "$RUNNER_TEMP/changed_scope.py"
+          && python3 "$RUNNER_TEMP/changed_scope.py"
+          || echo scope=full >> "$GITHUB_OUTPUT"
         env:
           GITHUB_TOKEN: ${{ github.token }}
       # Hand the Actions cache to `docker build` in ci/in-container: run steps do not get these variables.
@@ -131,30 +179,3 @@ jobs:
             }
       - run: ci/e2e
         if: steps.scope.outputs.scope != 'docs' && steps.scope.outputs.scope != 'same'
-
-  # Records the tree that a full run tested, once everything is green. A push to main reads it (ci/changed_scope.py)
-  # to skip a second run of the same content. Only a full run of a pull request can leave it, and the reader looks
-  # at the run of that pull request only: the record is the name `tested-tree-<tree>`, in that run.
-  record:
-    needs: [lint, test, e2e]
-    if: github.event_name == 'pull_request'
-    runs-on: [self-hosted, linux, x64, docker]
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - id: scope
-        run: python3 ci/changed_scope.py || echo scope=full >> "$GITHUB_OUTPUT"
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      - id: tree
-        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" | tee tested-tree >> "$GITHUB_OUTPUT"
-        if: steps.scope.outputs.scope == 'full'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: tested-tree-${{ steps.tree.outputs.tree }}
-          path: tested-tree
-          retention-days: 14
-        if: steps.scope.outputs.scope == 'full'

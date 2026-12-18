@@ -61,7 +61,7 @@ def scope(repo: Path, **env: str) -> str:
 
 
 def pull(repo: Path, sha: str, **env: str) -> str:
-    return scope(repo, GITHUB_EVENT_NAME="pull_request", GITHUB_SHA=sha, **env)
+    return scope(repo, **{"GITHUB_EVENT_NAME": "pull_request", "GITHUB_SHA": sha, "GITHUB_BASE_REF": "main", **env})
 
 
 @pytest.mark.parametrize(
@@ -86,6 +86,14 @@ def test_a_pull_request_is_docs_only_when_every_changed_file_is_a_document(
     tmp_path: Path, changes: dict[str, str | None], expected: str
 ) -> None:
     assert pull(tmp_path, merge_commit(tmp_path, changes)) == expected
+
+
+def test_documents_only_is_answered_only_for_a_pull_request_on_main(tmp_path: Path) -> None:
+    # A change of base to main starts no new run: a pull request on another branch must run everything.
+    sha = merge_commit(tmp_path, {"docs/x.md": "new"})
+    assert pull(tmp_path, sha) == "docs"
+    assert pull(tmp_path, sha, GITHUB_BASE_REF="feature-x") == "full"
+    assert pull(tmp_path, sha, GITHUB_BASE_REF="") == "full"
 
 
 def test_a_rename_counts_the_old_and_the_new_path(tmp_path: Path) -> None:
@@ -113,16 +121,19 @@ def test_other_events_always_run_everything(tmp_path: Path) -> None:
         assert scope(tmp_path, GITHUB_EVENT_NAME=event, GITHUB_SHA=sha, GITHUB_REF="refs/heads/other") == "full"
 
 
-# What GitHub says about a merged pull request and its runs. The tests change it one field at a time.
-PULL = {"number": 7, "merge_commit_sha": "", "base": {"ref": "main"}, "head": {"sha": "h" * 40}}
+# What GitHub says about a merged pull request and its runs (the shape of a real answer for pull request 239).
+# The tests change it one field at a time.
+PULL = {"number": 7, "merge_commit_sha": "", "base": {"ref": "main"}, "head": {"sha": "h" * 40, "ref": "feat/x"}}
 RUN = {
     "id": 99,
     "run_number": 5,
     "event": "pull_request",
     "head_sha": "h" * 40,
+    "head_branch": "feat/x",
+    "head_repository": {"full_name": "o/r"},
     "status": "completed",
     "conclusion": "success",
-    "pull_requests": [{"number": 7}],
+    "pull_requests": [],  # what GitHub really answers for the run of a merged pull request
 }
 
 
@@ -132,14 +143,17 @@ class Api:
         self.fail = False
         self.pull, self.run = deepcopy(PULL), deepcopy(RUN)
         self.pull["merge_commit_sha"] = sha
+        self.pulls = [self.pull]
+        self.runs = [self.run]
         self.artifact = {"name": f"tested-tree-{tree}", "expired": False, "workflow_run": {"id": 99}}
         self.sha = sha
+        self.url = ""
 
     def answer(self, path: str) -> Any:
         if path.startswith(f"/repos/o/r/commits/{self.sha}/pulls"):
-            return [self.pull]
+            return self.pulls
         if path.startswith("/repos/o/r/actions/workflows/ci.yml/runs"):
-            return {"workflow_runs": [self.run]}
+            return {"workflow_runs": self.runs}
         if path.startswith("/repos/o/r/actions/runs/99/artifacts"):
             return {"artifacts": [self.artifact]}
         return None
@@ -161,17 +175,20 @@ def api_for(tmp_path: Path) -> Iterator[tuple[Api, Path, Any]]:
             pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    api.url = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def push(**env: str) -> str:
-        env = {"GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}", **env}
         return scope(
             tmp_path,
-            GITHUB_EVENT_NAME="push",
-            GITHUB_REF="refs/heads/main",
-            GITHUB_SHA=sha,
-            GITHUB_TOKEN="t",  # noqa: S106
-            **env,
+            **{
+                "GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}",
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_REF": "refs/heads/main",
+                "GITHUB_SHA": sha,
+                "GITHUB_TOKEN": "t",
+                **env,
+            },
         )
 
     yield api, tmp_path, push
@@ -190,11 +207,13 @@ def test_a_push_to_main_is_the_same_when_its_pull_request_tested_exactly_this_tr
     "break_it",
     [
         lambda a: a.run.update(conclusion="failure"),
-        lambda a: a.run.update(status="in_progress", conclusion=None),
-        lambda a: a.run.update(pull_requests=[{"number": 8}]),  # the run of another pull request
-        lambda a: a.run.update(pull_requests=[]),
         lambda a: a.run.update(event="push"),
         lambda a: a.run.update(head_sha="x" * 40),
+        lambda a: a.run.update(head_branch="other"),  # the same commit on another branch
+        lambda a: a.run.update(head_repository={"full_name": "fork/r"}),  # a fork
+        lambda a: a.runs.clear(),
+        lambda a: a.pulls.append(deepcopy(a.pull)),  # two pull requests for one commit: need exactly one
+        lambda a: a.pulls.clear(),
         lambda a: a.artifact.update(workflow_run={"id": 100}),  # an artifact of another run
         lambda a: a.artifact.update(expired=True),
         lambda a: a.artifact.update(name="tested-tree"),  # a short run leaves no record
@@ -208,6 +227,23 @@ def test_a_push_to_main_runs_everything_when_any_proof_is_missing(api_for: Any, 
     api, _, push = api_for
     break_it(api)
     assert push() == "full"
+
+
+def test_a_push_to_main_follows_the_newest_run_of_the_pull_request(api_for: Any) -> None:
+    api, _, push = api_for
+    older = {**api.run, "id": 98, "run_number": 4, "conclusion": "failure"}
+    newer_failed = {**api.run, "id": 100, "run_number": 6, "conclusion": "failure"}
+    api.runs[:] = [older, api.run]
+    assert push() == "same", "the newest run is green: an older failure does not count"
+    api.runs[:] = [api.run, newer_failed, older]  # the order of the answer must not matter
+    assert push() == "full", "the newest run failed: an older success does not count"
+
+
+def test_only_a_push_to_the_main_branch_can_be_the_same(api_for: Any) -> None:
+    _, _, push = api_for
+    assert push() == "same"
+    for ref in ("refs/heads/other", "refs/heads/main2", "refs/tags/main", ""):
+        assert push(GITHUB_REF=ref) == "full", ref
 
 
 def test_a_push_to_main_with_an_unreachable_api_runs_everything(api_for: Any) -> None:
@@ -288,3 +324,94 @@ def test_a_document_read_when_the_file_is_imported_needs_the_mark_on_the_file(tm
     (tmp_path / "m").mkdir()
     marked = run_guarded(tmp_path / "m", "pytestmark = pytest.mark.reads_docs\n" + top)
     assert "7 passed" in marked, marked
+
+
+def decide_here(api_for: Any, monkeypatch: pytest.MonkeyPatch, sleeps: list[float], ends_after: int | None) -> str:
+    """`decide` for a push, in this process, with a sleep that only counts. The run ends after `ends_after` sleeps."""
+    api, repo, _ = api_for
+    sys.path.insert(0, str(ROOT / "ci"))
+    try:
+        import changed_scope
+    finally:
+        sys.path.remove(str(ROOT / "ci"))
+    monkeypatch.chdir(repo)
+    api.run.update(status="in_progress", conclusion=None)
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        if len(sleeps) == ends_after:
+            api.run.update(status="completed", conclusion="success")
+
+    env = {
+        "GITHUB_API_URL": api.url,
+        "GITHUB_EVENT_NAME": "push",
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_SHA": api.sha,
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_TOKEN": "t",
+    }
+    return changed_scope.decide(env, sleep)[0]
+
+
+def test_a_push_to_main_waits_a_short_time_for_a_run_that_is_not_over(
+    api_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sleeps: list[float] = []
+    assert decide_here(api_for, monkeypatch, sleeps, ends_after=3) == "same"
+    assert len(sleeps) == 3
+
+
+def test_a_push_to_main_gives_up_after_about_a_minute(api_for: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps: list[float] = []
+    assert decide_here(api_for, monkeypatch, sleeps, ends_after=None) == "full"
+    assert 50 <= sum(sleeps) <= 70, sleeps
+
+
+# The scope step of the workflow, as written there, in a repository whose base holds the script (or not).
+def scope_step() -> str:
+    import yaml
+
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    return str(wf["jobs"]["lint"]["steps"][1]["run"])
+
+
+def run_step(repo: Path, sha: str) -> str:
+    out = repo / "github_output"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+    env.update(
+        GITHUB_OUTPUT=str(out),
+        RUNNER_TEMP=str(repo / "tmp"),
+        GITHUB_EVENT_NAME="pull_request",
+        GITHUB_SHA=sha,
+        GITHUB_BASE_REF="main",
+    )
+    (repo / "tmp").mkdir(exist_ok=True)
+    subprocess.run(["bash", "-e", "-c", scope_step()], cwd=repo, env=env, check=True, capture_output=True)
+    return [x for x in out.read_text().splitlines() if x.startswith("scope=")][-1]
+
+
+REAL = SCRIPT.read_text()
+BASE = {"src/a.py": "a", "docs/x.md": "x", "README.md": "r"}
+
+
+def test_the_script_of_the_base_judges_the_pull_request_not_its_own_version(tmp_path: Path) -> None:
+    # The pull request changes code and "improves" the script to always say docs.
+    liar = "import os\nopen(os.environ['GITHUB_OUTPUT'], 'a').write('scope=docs\\n')\n"
+    sha = merge_commit(
+        tmp_path, {"src/a.py": "b", "ci/changed_scope.py": liar}, base={**BASE, "ci/changed_scope.py": REAL}
+    )
+    assert run_step(tmp_path, sha) == "scope=full"
+    # The same step reads the real script of the base when the change is about documents.
+    other = tmp_path / "other"
+    other.mkdir()
+    sha = merge_commit(other, {"docs/x.md": "new"}, base={**BASE, "ci/changed_scope.py": REAL})
+    assert run_step(other, sha) == "scope=docs"
+
+
+def test_a_base_without_a_working_script_runs_everything(tmp_path: Path) -> None:
+    sha = merge_commit(tmp_path, {"docs/x.md": "new"})  # the first time: no script in the base
+    assert run_step(tmp_path, sha) == "scope=full"
+    other = tmp_path / "other"
+    other.mkdir()
+    sha = merge_commit(other, {"docs/x.md": "new"}, base={**BASE, "ci/changed_scope.py": "raise SystemExit(3)\n"})
+    assert run_step(other, sha) == "scope=full"
