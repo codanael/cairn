@@ -13,8 +13,9 @@ drops: which business services are at risk, and what do we fix first?
 - [Rules for agents](AGENTS.md) and the [constitution](CONSTITUTION.md)
 
 `make check` runs every check (lint, types, tests) in the check image, the
-same as CI. `make check-native` runs them with the tools of your machine (PostgreSQL 18, `vcsim` and Helm 4 among them: the chart tests fail, they
-do not skip, when `helm` is missing).
+same as CI. `make check-native` runs them with the tools of your machine.
+It needs PostgreSQL 18, `vcsim` and Helm 4 too: without `helm`, the chart
+tests fail.
 
 ## Database
 
