@@ -9,7 +9,7 @@ PR="$1"; EVERY="${2:-60}"; last=""
 while true; do
   st=$(gh pr view "$PR" --json state,mergeStateStatus,statusCheckRollup \
     --jq '[.state, .mergeStateStatus,
-           ([.statusCheckRollup[] | (.conclusion // .status)] | group_by(.) | map("\(.[0])=\(length)") | join(","))] | join(" | ")' 2>&1)
+           ([.statusCheckRollup[] | [.conclusion, .status, .state] | map(select(. != null and . != ""))[0]] | group_by(.) | map("\(.[0])=\(length)") | join(","))] | join(" | ")' 2>/dev/null) || st="cannot read the PR (try: gh pr view $PR)"
   if [ "$st" != "$last" ]; then echo "$(date +%H:%M) PR #$PR: $st"; last="$st"; fi
   case "$st" in
     MERGED*)  echo "DONE: PR #$PR merged. Delete the branch and update docs/roadmap-state.md."; exit 0 ;;

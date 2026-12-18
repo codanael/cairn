@@ -34,6 +34,15 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "Images of the connector lab: NODE_IMAGE=<image>:<tag>@sha256:<digest> in lab/up.sh, and the images of its manifests.",
+      "managerFilePatterns": ["/^lab/(up\\.sh|manifests/[a-z0-9-]+\\.yaml)$/"],
+      "matchStrings": [
+        "(?:NODE_IMAGE=|image: )(?<depName>[a-z0-9.-]+(?:/[a-z0-9._-]+)+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
       "description": "Images pinned by tag and digest in scripts: DEFAULT_<NAME>_IMAGE=\"<image>:<tag>@sha256:<digest>\".",
       "managerFilePatterns": ["/^ci/[a-z0-9-]+$/"],
       "matchStrings": [
@@ -154,6 +163,13 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/aquasecurity/trivy"],
       "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "The connector lab: CI never starts it, so a person runs lab/up.sh and lab/scenarios.py, then merges.",
+      "matchFileNames": ["lab/**"],
+      "groupName": "Connector lab images",
+      "schedule": ["before 6am on monday"],
+      "automerge": false
     }
   ]
 }
