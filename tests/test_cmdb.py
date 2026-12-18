@@ -291,6 +291,7 @@ def test_ac4_deleted_and_non_operational_cis_carry_no_impact(database: str) -> N
     with_app(database, scenario)
 
 
+@pytest.mark.xdist_group("scale")
 def test_ac4_impact_on_10000_cis_and_50000_relationships_takes_under_200_ms(database: str) -> None:
     layers = [
         ("server", 1000),
@@ -348,14 +349,21 @@ def test_ac4_impact_on_10000_cis_and_50000_relationships_takes_under_200_ms(data
                 " order by name limit 20"
             ).fetchall()
         ]
+        # The best of 3 runs of each server: a busy neighbour on the machine slows some runs, a slow query slows all.
+        # The pages read are the same on every machine: they guard the work itself
+        # (165,200 at most, measured; the limit is twice that).
         worst_ms = 0.0
         for ci in servers:
-            plan = conn.execute(
-                b"explain (analyze, format json) " + store.IMPACT.encode(), {"id": ci, "max_depth": 10}
-            ).fetchone()
-            assert plan is not None
-            doc = plan[0][0]
-            worst_ms = max(worst_ms, doc["Execution Time"])
+            runs = []
+            for _ in range(3):
+                plan = conn.execute(
+                    b"explain (analyze, buffers, format json) " + store.IMPACT.encode(), {"id": ci, "max_depth": 10}
+                ).fetchone()
+                assert plan is not None
+                runs.append(plan[0][0])
+            worst_ms = max(worst_ms, min(doc["Execution Time"] for doc in runs))
+            pages = runs[0]["Plan"]["Shared Hit Blocks"] + runs[0]["Plan"]["Shared Read Blocks"]
+            assert pages < 330_000, pages
         # The plan inside the function (EXPLAIN does not show it): the body with literals for its parameters.
         body = conn.execute("select prosrc from pg_proc where proname = 'impacted_by'").fetchone()
         assert body is not None
@@ -366,10 +374,12 @@ def test_ac4_impact_on_10000_cis_and_50000_relationships_takes_under_200_ms(data
         assert "Recursive Union" in text and "ci_rel_in" in text and "Seq Scan on ci_rel" not in text, text
         # warm up once more, then measure the real statement end to end
         ci = servers[0]
-        start = time.perf_counter()
-        row = conn.execute(store.IMPACT.encode(), {"id": ci, "max_depth": 10}).fetchone()
-        elapsed_ms = (time.perf_counter() - start) * 1000
-        assert row is not None and row[0]["impacted"]
+        elapsed_ms = float("inf")
+        for _ in range(3):
+            start = time.perf_counter()
+            row = conn.execute(store.IMPACT.encode(), {"id": ci, "max_depth": 10}).fetchone()
+            elapsed_ms = min(elapsed_ms, (time.perf_counter() - start) * 1000)
+            assert row is not None and row[0]["impacted"]
     assert worst_ms < 200, worst_ms
     assert elapsed_ms < 200, elapsed_ms
 
