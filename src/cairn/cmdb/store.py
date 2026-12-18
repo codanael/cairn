@@ -83,6 +83,28 @@ class Session:
                 log.info("sql executed", extra={"db_operation": name, "duration_s": elapsed})
         return None if row is None else row[0]
 
+    async def fetch_row(
+        self, name: str, sql: str, params: Mapping[str, object] | None = None
+    ) -> tuple[object, ...] | None:
+        """Run `sql` like `fetch`, and return its whole first row, read in the binary format: a `bytea` column comes
+        back as its bytes, not as hex text twice their size (the content of a file, migration 0080)."""
+        start = time.perf_counter()
+        with self._tracer.start_as_current_span(f"postgresql {name}") as span:
+            span.set_attribute("db.system.name", "postgresql")
+            span.set_attribute("db.operation.name", name)
+            try:
+                cur = await self._conn.execute(sql.encode(), params, binary=True)
+                row = await cur.fetchone()
+            except psycopg.Error as exc:
+                span.set_status(Status(StatusCode.ERROR))
+                span.set_attribute("error.type", type(exc).__name__)
+                raise
+            finally:
+                elapsed = time.perf_counter() - start
+                self._duration.record(elapsed, {"db.system.name": "postgresql", "db.operation.name": name})
+                log.info("sql executed", extra={"db_operation": name, "duration_s": elapsed})
+        return None if row is None else tuple(row)
+
     async def stream(
         self, name: str, sql: str, params: Mapping[str, object] | None = None, *, size: int = 1_000
     ) -> AsyncGenerator[list[object]]:

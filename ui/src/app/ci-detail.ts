@@ -519,7 +519,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 
           @if (holds('links')) {
           <section appSection id="links">
-            <!-- A chunk of its own, like the notes: the web links of the item (files come later). -->
+            <!-- A chunk of its own, like the notes: the files and the web links of the item. -->
             @defer (on immediate) {
               <app-ci-files [ciId]="c.id" [canWrite]="mayEdit(c)" />
             }
