@@ -216,7 +216,10 @@ def test_the_workflow_runs_every_check_and_check_needs_them() -> None:
     *record, report = check["steps"]
     assert report is step and [x.get("id") for x in record] == [None, "tree", None]
     checkout, tree, upload = record
-    assert " ".join(tree["if"].split()) == record_if
+    assert " ".join(tree["if"].split()) == record_if and checkout["if"] == tree["if"]
+    # The tree of the tested commit, or nothing when the checkout failed.
+    assert 'git rev-parse -q --verify "$GITHUB_SHA^{tree}"' in tree["run"]
+    assert checkout["timeout-minutes"] + upload["timeout-minutes"] < check["timeout-minutes"]
     assert upload["if"] == "steps.tree.outputs.tree != ''"
     # The record may fail without making `check` red (it only costs a second run on main). Nothing else may.
     assert all(x["continue-on-error"] is True for x in record) and "continue-on-error" not in report

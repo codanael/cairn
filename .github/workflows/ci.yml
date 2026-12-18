@@ -133,9 +133,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+        if: >-
+          github.event_name == 'pull_request'
+          && needs.lint.result == 'success' && needs.test.result == 'success' && needs.e2e.result == 'success'
+          && needs.lint.outputs.scope == 'full' && needs.e2e.outputs.scope == 'full'
+          && needs.test.outputs.scope_1 == 'full' && needs.test.outputs.scope_2 == 'full'
+          && needs.test.outputs.scope_3 == 'full'
         continue-on-error: true
+        timeout-minutes: 1
       - id: tree
-        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" | tee tested-tree >> "$GITHUB_OUTPUT"
+        run: echo "tree=$(git rev-parse -q --verify "$GITHUB_SHA^{tree}")" | tee tested-tree >> "$GITHUB_OUTPUT"
         if: >-
           github.event_name == 'pull_request'
           && needs.lint.result == 'success' && needs.test.result == 'success' && needs.e2e.result == 'success'
