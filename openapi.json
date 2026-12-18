@@ -20576,6 +20576,12 @@
       "SoftwareList": {
         "description": "What one source says is inside or on one subject (an SBOM, a package list).",
         "properties": {
+          "external_count": {
+            "default": 0,
+            "description": "Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count",
+            "title": "External Count",
+            "type": "integer"
+          },
           "format": {
             "anyOf": [
               {
@@ -24052,6 +24058,12 @@
             "description": "False when the item already had this same file: nothing changed",
             "title": "Changed",
             "type": "boolean"
+          },
+          "external_count": {
+            "default": 0,
+            "description": "Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count",
+            "title": "External Count",
+            "type": "integer"
           },
           "format": {
             "anyOf": [
@@ -30591,7 +30603,7 @@
     },
     "/cis/{ci_id}/sbom": {
       "post": {
-        "description": "Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.6). It replaces the list this upload gave the item before;\nthe same file again changes nothing. Components without a package URL are kept and counted as not identified. You\nneed the right to update the item and write access to its organization.",
+        "description": "Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.7). It replaces the list this upload gave the item before;\nthe same file again changes nothing. Components without a package URL are kept and counted as not identified. You\nneed the right to update the item and write access to its organization.",
         "operationId": "upload_sbom",
         "parameters": [
           {
@@ -30690,7 +30702,7 @@
               }
             }
           },
-          "description": "A CycloneDX SBOM, JSON, versions 1.4 to 1.6, at most 10 MiB and 50,000 components",
+          "description": "A CycloneDX SBOM, JSON, versions 1.4 to 1.7, at most 10 MiB and 50,000 components",
           "required": true
         },
         "responses": {
@@ -30717,7 +30729,7 @@
             "description": "The file is larger than 10 MiB"
           },
           "422": {
-            "description": "The file is not a CycloneDX SBOM in JSON (1.4 to 1.6), it has too many components, or the item is deleted"
+            "description": "The file is not a CycloneDX SBOM in JSON (1.4 to 1.7), it has too many components, or the item is deleted"
           },
           "503": {
             "description": "The signing keys of the sign-in service cannot be read (sign-in on)"

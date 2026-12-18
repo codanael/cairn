@@ -8,7 +8,7 @@ the id of a vulnerability is a query parameter), and the decisions on a vulnerab
 `GET /cis/{ci_id}/fixes`, `GET /patches`, `GET /patches/items`), and the licences of SBOM components (step 10, ADR
 0048: on the components of an item and on the packages, `GET /software?licence=`, `GET /software/licences`).
 
-An SBOM (CycloneDX JSON, 1.4 to 1.6) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
+An SBOM (CycloneDX JSON, 1.4 to 1.7) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
 document as the payload of one record and loads its components as the software list of the item. Push and connector
 sources send records of the types `sbom` and `packages` (docs/connectors.md); the engine loads them the same way. Reads
 follow the read scope: a package is listed only when the caller sees it on an item, and every count is a count of
@@ -40,7 +40,7 @@ _UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
     404: {"description": _NO_ITEM},
     413: {"description": f"The file is larger than {sbom.MAX_BYTES // (1024 * 1024)} MiB"},
     422: {
-        "description": "The file is not a CycloneDX SBOM in JSON (1.4 to 1.6), it has too many components, or the item"
+        "description": "The file is not a CycloneDX SBOM in JSON (1.4 to 1.7), it has too many components, or the item"
         " is deleted"
     },
 }
@@ -49,7 +49,7 @@ _SBOM_BODY: dict[str, object] = {
         "required": True,
         "content": {"application/json": {"schema": {"type": "object", "additionalProperties": True}}},
         "description": (
-            f"A CycloneDX SBOM, JSON, versions 1.4 to 1.6, at most {sbom.MAX_BYTES // (1024 * 1024)} MiB and"
+            f"A CycloneDX SBOM, JSON, versions 1.4 to 1.7, at most {sbom.MAX_BYTES // (1024 * 1024)} MiB and"
             f" {sbom.MAX_COMPONENTS:,} components"
         ),
     }
@@ -90,6 +90,11 @@ class SoftwareList(BaseModel):
     item_count: int = Field(description="Components (or package URLs) given")
     identified_count: int = Field(description="Of them, with a package URL that can be read")
     unidentified_count: int = Field(description="Of them, without one: listed, never matched")
+    external_count: int = Field(
+        default=0,
+        description="Components of the file left out because they are external (CycloneDX 1.7): not part of the"
+        " software, so not checked. Not in item_count",
+    )
     received_at: datetime
     received_by: str
 
@@ -239,7 +244,7 @@ async def upload_sbom(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> UploadedList:
-    """Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.6). It replaces the list this upload gave the item before;
+    """Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.7). It replaces the list this upload gave the item before;
     the same file again changes nothing. Components without a package URL are kept and counted as not identified. You
     need the right to update the item and write access to its organization."""
     change = change_of(request, x_actor, x_reason, x_ticket, x_origin)
