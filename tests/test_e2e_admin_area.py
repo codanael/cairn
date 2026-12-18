@@ -76,6 +76,8 @@ AREA = {
         ("Webhooks", "Webhooks", "Addresses outside Cairn"),
         # (Phase 7 step 6: the page of the triggers, ADR 0072)
         ("Triggers", "Triggers", "Which events call a webhook"),
+        # (Phase 7 step 10: the page of the alerts before a date, ADR 0076)
+        ("Alerts before a date", "Alerts before a date", "another date comes near"),
         # (Phase 7 step 8: the email settings and the channels, ADR 0074)
         ("Notification settings", "Notification settings", "The mail server and the webhook hosts"),
     ],
@@ -97,6 +99,7 @@ IMPORTER = [
         "Events",
         "Webhooks",
         "Triggers",
+        "Alerts before a date",
         "Notification settings",
     )
 ]
