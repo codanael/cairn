@@ -281,7 +281,7 @@ scans, and the match job reads them. I did **not** measure what removing them wo
 Proposal (not built): a job that deletes versions with no line, no CPE line, no match row and no exposure for 30
 days, in batches, then runs `analyze`. Packages stay. A version that comes back is created again by the import.
 
-### What was not measured
+### Not measured at this size
 
 - A database that is cold (restart) or on slow disk.
 - The product owner on the CVE day, and the load tool with row-level security (it needs a real sign-in). Product owner times above come from the report script, alone.
