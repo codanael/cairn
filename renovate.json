@@ -61,9 +61,12 @@
     },
     {
       "customType": "regex",
-      "description": "Helm, downloaded and checked by deploy/cd/lib.sh.",
-      "managerFilePatterns": ["/^deploy/cd/lib\\.sh$/"],
-      "matchStrings": ["HELM_VERSION=\"\\$\\{HELM_VERSION:-(?<currentValue>v[0-9.]+)\\}\""],
+      "description": "Helm, downloaded and checked by deploy/cd/lib.sh and by the check image (ci/Dockerfile: raise HELM_SHA256 there in the same pull request).",
+      "managerFilePatterns": ["/^deploy/cd/lib\\.sh$/", "/^ci/Dockerfile$/"],
+      "matchStrings": [
+        "HELM_VERSION=\"\\$\\{HELM_VERSION:-(?<currentValue>v[0-9.]+)\\}\"",
+        "ARG HELM_VERSION=(?<currentValue>v[0-9.]+)"
+      ],
       "depNameTemplate": "helm",
       "packageNameTemplate": "helm/helm",
       "datasourceTemplate": "github-releases"

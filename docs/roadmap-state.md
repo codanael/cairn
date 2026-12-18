@@ -6,15 +6,15 @@ The full plan is in [roadmap.md](roadmap.md). Last update: 2026-12-18. `(?)` mea
 
 ## Current phase
 
-Phase 7 - collaboration and notifications. No design file in the repository (?): the steps below come from
-`docs/roadmap.md` on the branch `claude/wip-u19-phase7`.
+Phase 7 - collaboration and notifications. Steps 1 to 10 are on `main`. The plan of steps 11 to 15 is in
+[phase7-steps-11-15.md](design/phase7-steps-11-15.md).
 
 Phases 4 and 5 are marked done in `docs/roadmap.md`. The items of phases 0 to 3, 6 and 8 look done too (?).
 
 ## Steps
 
-Steps 1 to 9 are built on the branch `claude/wip-u19-phase7`. They go to `main` in order, one PR per step.
-Step 10 is being finished on `feat/p7s10-date-alerts`.
+Order of the next steps: p7s14, p7s13, p7s11, p7s12, p7s15. Steps 13 and 14 go first because the first on-premises
+installation is expected by March 2027.
 
 | Step | Status | Branch / PR | Notes |
 |------|--------|-------------|-------|
@@ -30,13 +30,20 @@ Step 10 is being finished on `feat/p7s10-date-alerts`.
 | p7s7 | done | #221 | the bell, migration 0085 |
 | p7s8 | done | #223 | email, migration 0086 |
 | p7s9 | done | #224 | mentions, migration 0087 |
-| p7s10 | in review | `feat/p7s10-date-alerts-pr` | alerts before a date; half done, not reviewed, migration 0088 is a draft |
-| p7s11 to p7s15 | open | | French, docs and operations; the content of each step is not written down (?) |
+| p7s10 | done | #225 | alerts before a date, migration 0088 |
+| p7s11 | open | | French: set-up, shell, glossary |
+| p7s12 | open | | French: all pages; needs the glossary approved by the owner |
+| p7s13 | open | | operator guide, company Keycloak, restore and load tests; needs the Keycloak answers |
+| p7s14 | open | | metrics, alerts, NetworkPolicy; needs nothing |
+| p7s15 | open | | user guide in English and French |
 | Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 
 ## Open decisions
 
-- What steps 11 to 15 hold: only "French, docs and operations" is written down.
+- Company Keycloak (before p7s13): address, realm, groups, certificate authority.
+- How the 50 to 300 people split between personas.
+- Issue #12: may product owners only edit the applications they own? (roadmap 2.4)
+- Issue #9: the protected paths (`needs-human`).
 
 ## Known problems
 
