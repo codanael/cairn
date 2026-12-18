@@ -63,6 +63,9 @@ spec:
         - name: oidc-ca-bundle
           configMap:
             name: {{ .Values.auth.caBundle.configMap }}
+            items:
+              - key: {{ .Values.auth.caBundle.key }}
+                path: {{ .Values.auth.caBundle.key }}
         {{- end }}
         {{- if .Values.database.caBundle.configMap }}
         {{- include "cairn.dbCaVolume" . | nindent 8 }}

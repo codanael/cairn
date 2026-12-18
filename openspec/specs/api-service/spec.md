@@ -587,6 +587,27 @@ issuer, the audience (`CAIRN_OIDC_AUDIENCE`, required), the web client (`CAIRN_O
 authorities (`CAIRN_OIDC_CA_CONFIGMAP`) to the chart. A missing or contradictory setting SHALL stop it with a message
 that names the setting. The chart SHALL give the API pod the authorities of `auth.caBundle` as `SSL_CERT_FILE`, only
 when set, and TLS SHALL always be checked.
+Before any build, the script SHALL refuse a value outside a strict list of characters (and an issuer with a user name
+or password), without repeating it, and SHALL pass the four values as Helm literals. It SHALL check the discovery
+document before any build, pass the Route host when the apps domain is known and print the addresses to register, and
+after the deploy send a token with an unknown key id, failing on 503 (keys not readable). It SHALL refuse to point a
+release that runs on an existing Keycloak back at its own Keycloak, unless `CAIRN_OIDC_SWITCH_TO_OWN_KEYCLOAK=true`.
+`CAIRN_OIDC_ISSUER` SHALL refuse a user name or a password in the API settings.
+
+#### Scenario: AC1a unsafe value
+
+- **WHEN** a value holds a comma or a space, or the issuer holds `@`
+- **THEN** the script exits with an error that names the setting and not the value, before any deploy
+
+#### Scenario: AC1b keys not readable
+
+- **WHEN** the API answers 503 to the token with an unknown key id
+- **THEN** the deploy fails and names the likely causes
+
+#### Scenario: AC1c release switched back
+
+- **WHEN** the deployed release has another issuer and the script would deploy its own Keycloak
+- **THEN** the script exits with an error before any deploy
 
 #### Scenario: AC1 contradictory settings
 
