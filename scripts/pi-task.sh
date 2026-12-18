@@ -8,7 +8,7 @@
 #
 # Set PI_PROVIDER and PI_MODEL to the names in your ~/.pi/agent/models.json.
 set -euo pipefail
-PROVIDER="${PI_PROVIDER:-local}"
+PROVIDER="${PI_PROVIDER:-qwen4}"
 MODEL="${PI_MODEL:-qwen4}"
 MAX_LINES="${PI_MAX_LINES:-80}"      # cap what comes back into Claude's context
 TIMEOUT="${PI_TIMEOUT:-600}"
