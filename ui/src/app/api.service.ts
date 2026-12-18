@@ -421,9 +421,9 @@ export class ApiService {
     }
   }
 
-  /** Every item impacted if this one fails, nearest first. */
-  impact(id: string): Promise<Impact> {
-    return unwrap(() => impact({ path: { ci_id: id } }));
+  /** Every item impacted if this one fails, nearest first; with `summary`, only the counts by class. */
+  impact(id: string, summary = false): Promise<Impact> {
+    return unwrap(() => impact({ path: { ci_id: id }, query: summary ? { summary } : undefined }));
   }
 
   /** Every item this one depends on, nearest first. */

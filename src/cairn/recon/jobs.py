@@ -112,6 +112,11 @@ def _record_error(exc: psycopg.Error) -> bool:
     return code in _RECORD or code.startswith(_RECORD_CLASSES)
 
 
+_CI_TABLES = ["cmdb.ci", "cmdb.ci_rel", "cmdb.ci_identifier", "recon.ci_attr_claim"]
+_SOFTWARE_TABLES = ["vuln.software_list", "vuln.software_item", "vuln.list_ci", "vuln.ci_package"]
+_ROWS_PER_LIST = 1000  # a software list (SBOM) holds hundreds to thousands of components
+
+
 def _numbers(row: object) -> dict[str, int]:
     counts = row.get("counts") if isinstance(row, dict) else None
     if not isinstance(counts, dict):
@@ -302,6 +307,13 @@ async def run_sync(ctx: JobContext, payload: Payload) -> Result:
     if state in ("planned", "done"):
         result = await ctx.fetch("recon run counts", store.RUN_COUNTS, {"run": run_id})
     _ended(ctx, who.source, state)
+    if state == "done":  # a planned run changed nothing
+        counts = _numbers(result)
+        changed = counts.get("create", 0) + counts.get("update", 0)
+        # shortcut: a software list counts as _ROWS_PER_LIST rows, its real size is not counted; upgrade if it matters
+        lists = counts.get("software_created", 0) + counts.get("software_replaced", 0)
+        await ctx.analyze_after(changed, _CI_TABLES)
+        await ctx.analyze_after(lists * _ROWS_PER_LIST, _SOFTWARE_TABLES)
     return {"run_id": run_id, "state": state, "counts": _numbers(result)}
 
 

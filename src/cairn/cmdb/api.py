@@ -275,6 +275,11 @@ class Impact(BaseModel):
         description="Impacted CIs of organizations you may not read: counted, not listed (ADR 0017). Only present "
         "when there are some",
     )
+    counts: dict[str, int] = Field(
+        default_factory=dict,
+        exclude_if=lambda v: not v,
+        description="With `summary`: the number of impacted CIs you may read, by class code (`impacted` is empty then)",
+    )
 
 
 class DependencyCI(BaseModel):
@@ -1218,6 +1223,9 @@ async def impact(
         list[uuid.UUID] | None,
         Query(description="Other CIs failing at the same time, e.g. the second node of an HA pair", max_length=100),
     ] = None,
+    summary: Annotated[
+        bool, Query(description="Only the counts by class (`counts`), no list: what the item page shows")
+    ] = False,
 ) -> Impact:
     """Every CI impacted if this one (and `also_failing`) fails, once each, with depth, path and severity.
 
@@ -1225,7 +1233,8 @@ async def impact(
     """
     ids = list(dict.fromkeys([ci_id, *(also_failing or [])]))
     async with store.session(request) as s:
-        row = await s.fetch("impact", store.IMPACT, {"id": ids, "max_depth": max_depth})
+        sql = store.IMPACT_COUNTS if summary else store.IMPACT
+        row = await s.fetch("impact", sql, {"id": ids, "max_depth": max_depth})
     return Impact.model_validate(_or_404(row, "CI"))
 
 

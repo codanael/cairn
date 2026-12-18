@@ -130,9 +130,16 @@ Good CIs to start from: `demo-big-dc-1` (a datacenter, the widest walk),
 seed and checks that impact and the single points of failure report stay
 within a time limit.
 
-Note: the single points of failure report takes several seconds on the large
-seed (about 13 seconds on a developer machine), almost all of it in
-`cmdb.ha_eval`.
+Note: the single points of failure report takes about 3 seconds on the large
+seed, almost all of it in `cmdb.ha_eval`. Before migration 0089 it took about
+8 seconds: the planner expected 1 row from the CTE `inst` and got 5,227. The
+fix is a `materialized` CTE that reads the instances once (see the comment
+in the function). An empty `union all` branch that raised the estimate was
+faster but made the impact test on 10,000 items slower, so it was dropped.
+If a CTE of a recursive chain is estimated at 1 row, look for a nested loop
+over it. The impact of a datacenter (`GET /cis/{id}/impact`)
+takes about 1.2 seconds for 1.4 MB; the item page asks `summary=true` and gets
+the counts by class in 0.2 seconds (`store.IMPACT_COUNTS`).
 
 The effective criticality of a CI (`cmdb.effective_criticality`, ADR 0018)
 walks the same graph: about 0.3 seconds from `demo-big-dc-1` and 20

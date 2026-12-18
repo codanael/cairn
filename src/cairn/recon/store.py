@@ -185,6 +185,7 @@ CANCEL_RUN = "select recon.cancel_run(%(run)s::bigint)"
 # Read by the worker: the counts of a run (numbers only), for the job result.
 RUN_COUNTS = "select jsonb_build_object('counts', r.counts) from recon.run r where r.id = %(run)s::bigint"
 
+
 # The first statement of the transaction that matches, plans and starts a run, after its set-up: the apply lock.
 APPLY_LOCK = "select recon.apply_lock()"
 
