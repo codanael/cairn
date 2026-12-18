@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from './api.service';
-import { SERVICE_CLASS, WalkRow, impactSentence } from './impact-groups';
+import { SERVICE_CLASS, impactSentenceOfCounts } from './impact-groups';
 
 /**
  * The impact of the item in one sentence with numbers, on the Overview (UX plan step U13): "If this item stops:
@@ -27,10 +27,10 @@ export class CiImpactLine {
 
   private readonly api = inject(ApiService);
   /** The impact, once read; nothing while it loads or when it cannot be read (the tab Relations says why). */
-  private readonly answer = signal<{ rows: WalkRow[]; hidden: number } | null>(null);
+  private readonly answer = signal<{ counts: Record<string, number>; hidden: number } | null>(null);
   protected readonly sentence = computed(() => {
     const a = this.answer();
-    return a ? impactSentence(a.rows, a.hidden, this.isService()) : null;
+    return a ? impactSentenceOfCounts(a.counts, a.hidden, this.isService()) : null;
   });
   private latest = 0;
 
@@ -45,9 +45,9 @@ export class CiImpactLine {
     const ticket = ++this.latest;
     this.answer.set(null);
     try {
-      const a = await this.api.impact(id);
+      const a = await this.api.impact(id, true); // only the counts: the full list of a datacenter is 1.4 MB
       if (ticket === this.latest) {
-        this.answer.set({ rows: a.impacted as WalkRow[], hidden: a.hidden ?? 0 });
+        this.answer.set({ counts: a.counts ?? {}, hidden: a.hidden ?? 0 });
       }
     } catch {
       // No sentence: the tab Relations shows the error.

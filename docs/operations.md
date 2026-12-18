@@ -280,8 +280,8 @@ Restore, in this order:
    Drop the old one only when step 7 is fine.
 3. Restore the dump into it, then run `analyze;` in it. A dump does not hold
    the table statistics by default, and without them the CVE list can take a
-   minute ([sizing.md](sizing.md)). Do the same after the first import of a
-   CVE feed.
+   minute ([sizing.md](sizing.md)). Cairn runs `analyze` by itself after a
+   large job, but not after a restore.
 4. Deploy the image of the version that made the backup (or a newer one: its
    migration Job brings the schema forward). Keep the worker at 0 for now:
    `helm upgrade ... --set worker.replicas=0`.

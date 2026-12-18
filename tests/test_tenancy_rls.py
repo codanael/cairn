@@ -485,6 +485,11 @@ def test_impact_from_shared_infrastructure_shows_a_count_of_hidden_items(databas
         assert isinstance(path, list) and path[0] == e.it_esx and path[-1] == e.alpha_app2 and None in path
         assert_no_leak(e, "impact", Answer(200, {}, mine))
 
+        summary = ok(await api("GET", f"/cis/{e.it_esx}/impact?summary=true", token=alma))
+        assert summary["hidden"] == 2 and summary["impacted"] == []
+        assert summary["counts"], "the readable items are counted"
+        assert_no_leak(e, "impact summary", Answer(200, {}, summary))
+
         everything = ok(await api("GET", f"/cis/{e.it_esx}/impact", token=ada))
         assert everything.get("hidden", 0) == 0
         assert {"zeta-inst", "zeta-app", "alpha-app2"} <= {str(x["name"]) for x in everything["impacted"]}  # type: ignore[union-attr]

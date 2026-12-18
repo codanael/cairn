@@ -457,6 +457,23 @@ select case when (select count(*) from cmdb.ci, failing where id = any(failing.i
 end
 """  # noqa: S608 (constant fragments only, no values)
 
+# The same walk as IMPACT, for the sentence of the item page ("2 business services, 5 items in all"): no list, only
+# `counts` (the impacted CIs you may read, by class code) and `hidden`. It skips the owners, the paths and the high
+# availability evaluation, which are most of the time and of the 1.4 MB of the full answer for a datacenter.
+IMPACT_COUNTS = """
+with failing as (select array[]::uuid[] || %(id)s as ids),
+walk as materialized (select i.ci_id from cmdb.impacted_by_set_full((select ids from failing), %(max_depth)s) i),
+shown as (select k.code from walk i join cmdb.ci c on c.id = i.ci_id join cmdb.ci_class k on k.id = c.class_id)
+select case when (select count(*) from cmdb.ci, failing where id = any(failing.ids) and deleted_at is null)
+                 = (select cardinality(failing.ids) from failing) then
+    jsonb_build_object(
+        'ci_id', (select ids[1] from failing), 'max_depth', %(max_depth)s::int,
+        'hidden', (select count(*) from walk) - (select count(*) from shown), 'impacted', '[]'::jsonb,
+        'counts', (select coalesce(jsonb_object_agg(q.code, q.n), '{}'::jsonb)
+                   from (select code, count(*) as n from shown group by code) q))
+end
+"""
+
 # Every CI this one depends on, transitively, once each, with depth, path and the relationship types crossed: the CIs
 # whose failure impacts it (cmdb.depends_on_set, migration 0021, the reverse of the impact walk). As for IMPACT, the
 # walk runs on the full graph (`cmdb.depends_on_set_full`, as the owner), and this

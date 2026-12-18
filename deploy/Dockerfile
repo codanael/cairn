@@ -14,7 +14,7 @@ RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes --targ
 
 # The web UI is built here and only its static files are copied over: the runtime image has no Node.js.
 # The npm registry is configurable for an internal mirror: --build-arg npm_config_registry=https://npm.example.internal/
-FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:e9dea59cef67bab42df338cd975ab0a669fda420529b3af6b635e9b67925f299 AS ui
+FROM registry.access.redhat.com/hi/nodejs:26-builder@sha256:c00dea6f28ecb4a6c1a6517f74b7d1dfab5d809e03e4f5c462216f88660b87d1 AS ui
 ARG npm_config_registry
 USER 0
 WORKDIR /build

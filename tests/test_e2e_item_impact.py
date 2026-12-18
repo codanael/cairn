@@ -129,7 +129,9 @@ def test_e2e_the_overview_says_the_impact_in_numbers_and_links_to_the_list(
 ) -> None:
     sign_in_as(page, base_url, "ana")
     db = _id(demo_database, "demo-db-billing")
-    rows, hidden = _open_with(page, f"/ui/cis/{db}", "impact", "demo-db-billing")
+    # The Overview reads only counts: compare them with the full list of the tab Relations.
+    rows, hidden = _open_with(page, f"/ui/cis/{db}?view=impact", "impact", "demo-db-billing")
+    page.goto(f"/ui/cis/{db}")
     assert rows, "demo-db-billing impacts items in the demo estate"
     _current(page, "Overview")
     line = page.locator("#impact-line")
@@ -248,7 +250,9 @@ def test_e2e_an_item_of_another_unit_stays_masked(
     db = _id(url, "demo-db-billing")
     finn = _person(url, "demo-person-finn.mockup")  # the owner of demo-app-portal, of Demo Commerce
     sign_in_as(page, base_url, "ula")
-    rows, hidden = _open_with(page, f"/ui/cis/{db}", "impact", "demo-db-billing")
+    # The Overview reads only counts: compare them with the full list of the tab Relations.
+    rows, hidden = _open_with(page, f"/ui/cis/{db}?view=impact", "impact", "demo-db-billing")
+    page.goto(f"/ui/cis/{db}")
     assert hidden > 0, "the items of Demo Commerce are counted, not listed"
     assert not any("portal" in str(r["name"]) for r in rows)
     expect(page.locator("#impact-line")).to_contain_text(f"If this item stops: {_counts(rows, hidden)}.")

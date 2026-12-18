@@ -34,6 +34,16 @@ class JobContext:
         """Run one statement in its own transaction (span, metric and log, like every SQL call)."""
         return await self._db.fetch(name, sql, params)
 
+    async def analyze_after(self, rows: int, tables: list[str]) -> bool:
+        """Refresh the table statistics after a job changed `rows` rows (nothing below 10,000): the planner needs them
+        for the next requests. Call it after the job has recorded its end. It never raises: a failure is logged, and
+        the work of the job stays done. True when a table was analyzed."""
+        try:
+            return bool(await self._db.fetch("analyze after", store.ANALYZE_AFTER, {"rows": rows, "tables": tables}))
+        except Exception:  # noqa: BLE001 (the job has finished: a refresh must not fail it)
+            self.log.exception("analyze after the job failed", extra={"tables": tables})
+            return False
+
     def meter(self, scope: str) -> Meter:
         """A meter of the worker's telemetry, for the metrics of a handler (for example `cairn.notify`)."""
         return self._db.telemetry.meter_provider.get_meter(scope)
