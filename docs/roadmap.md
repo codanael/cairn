@@ -454,7 +454,8 @@ Phase 7 status (2026-12-18): steps 1 to 10 are built, reviewed and on
 - Step 10, alerts before a date: done (migration 0088, ADR 0076).
 - Step 13, operator guide, existing Keycloak, restore and load tests: done.
 - Step 14, monitoring guide and network policy: done.
-- Steps 11, 12 and 15 (French and the user guide): not started. The plan is in
+- Steps 11 and 12 (French): not started, proposed after the new screens of
+  phase 9. Step 15 (user guides): on hold (owner, 2026-12-18). The plan is in
   `docs/design/phase7-steps-11-15.md`.
 
 ### Phase 8: application delivery sources and API map
@@ -495,6 +496,28 @@ after phase 7.
 - 8.11 API declarations from `.cairn.yaml`, and instance links per
   environment.
 - 8.12 Observed flows and an "API map gaps" report.
+
+### Phase 9: usability first
+
+The next phase (owner, 2026-12-18): it comes before the rest of phases 7 and
+8. User experience is the most important point of Cairn: what can be automated
+is automated, and what stays manual is easy. The remarks of the owner, the
+findings, the steps with their proof and more ideas are in
+[phase9-usability.md](design/phase9-usability.md).
+
+- 9.1 Fixes before the first installation.
+- 9.2 50,000 items: a seed, the slow queries, and a SQL review at the end of
+  each phase.
+- 9.3 Review of every screen, and mock-ups for the owner.
+- 9.4 A short item page, without "All sections" and without a flash between
+  tabs.
+- 9.5 Space, alignment and long names on every screen.
+- 9.6 A form for each connector, a connection test and credentials.
+- 9.7 A time line instead of a date field.
+- 9.8 End of support dates from an endoflife.date mirror.
+- 9.9 Locations of networks, and a Redfish connector.
+- 9.10 A PostgreSQL cluster with several hosts and a read-only address.
+- 9.11 Product owners edit only their own applications.
 
 ## Dependencies
 

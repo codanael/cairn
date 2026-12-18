@@ -6,14 +6,18 @@ The full plan is in [roadmap.md](roadmap.md). Last update: 2026-12-18. `(?)` mea
 
 ## Current phase
 
-Phase 7 - collaboration and notifications. Steps 1 to 10, 13 and 14 are on `main`. The plan of steps 11 to 15 is in
+Phase 9 - usability first (owner, 2026-12-18). Nothing is built yet. The plan is in
+[phase9-usability.md](design/phase9-usability.md). It comes before the rest of phases 7 and 8.
+
+Phase 7 - steps 1 to 10, 13 and 14 are on `main`. The plan of steps 11 to 15 is in
 [phase7-steps-11-15.md](design/phase7-steps-11-15.md).
 
 Phases 4 and 5 are marked done in `docs/roadmap.md`. The items of phases 0 to 3, 6 and 8 look done too (?).
 
 ## Steps
 
-Order of the next steps: p7s11, p7s12, p7s15. The first on-premises installation is expected by March 2027: see
+Order of the next steps: p9s1, p9s2, p9s3, then the order in the plan. French (p7s11, p7s12) is proposed after the new
+screens, and the user guides (p7s15) are on hold. The first on-premises installation is expected by March 2027: see
 "Before the first installation".
 
 | Step | Status | Branch / PR | Notes |
@@ -33,20 +37,24 @@ Order of the next steps: p7s11, p7s12, p7s15. The first on-premises installation
 | p7s10 | done | #225 | alerts before a date, migration 0088 |
 | p7s11 | open | | French: set-up, shell, glossary |
 | p7s12 | open | | French: all pages; needs the glossary approved by the owner |
-| p7s13 | done | #229, #230, `feat/p7s13-restore-load` | existing Keycloak as settings; operator guide; restore and load tests |
+| p7s13 | done | #229, #230, #231 | existing Keycloak as settings; operator guide; restore and load tests |
 | p7s14 | done | #228 | metrics, alerts, NetworkPolicy (off by default, not tried on a real cluster); Helm is in the check image (#227) |
-| p7s15 | open | | user guide in English and French |
+| p7s15 | on hold | | user guide: the product will still change a lot (owner, 2026-12-18) |
+| p9s1 to p9s11 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
 | Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 
 ## Open decisions
 
-- How the 50 to 300 people split between personas.
-- Issue #12: may product owners only edit the applications they own? (roadmap 2.4)
-- Issue #9: the protected paths (`needs-human`).
+- Where the credentials of a source live: encrypted in the database, or only in OpenShift.
+- Which of the ideas of the phase 9 plan to build.
+- Is 50,000 items the right goal?
+- Can French wait for the new screens?
+- How many people per persona. Known: most are product owners (owner, 2026-12-18).
 
 ## Before the first installation
 
-Found in step 13, not planned in a step yet:
+Found in step 13. Step p9s1 takes the `analyze` problem, the slow report and the impact of a datacenter. The others are
+not in a step yet:
 
 - Try an install, an upgrade, a restore and the network policy on a real cluster, and sign-in with the company
   Keycloak. All of it is tested only in parts, or with fake tools.
