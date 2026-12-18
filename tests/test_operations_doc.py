@@ -22,6 +22,7 @@ from cairn import migrate
 from cairn.config import Settings
 from test_keycloak_deploy import CAIRN_MINIMAL, render
 
+pytestmark = pytest.mark.reads_docs
 ROOT = Path(__file__).resolve().parent.parent
 DOC = (ROOT / "docs" / "operations.md").read_text(encoding="utf-8")
 CHART = ROOT / "deploy" / "helm" / "cairn"
@@ -86,6 +87,7 @@ def test_the_retention_table_names_real_schedules() -> None:
         assert f"'{name}'" in migrations, f"docs/operations.md names the schedule {name}, no migration makes it"
 
 
+@pytest.mark.reads_docs
 def test_the_readmes_link_to_the_guide() -> None:
     assert "docs/operations.md" in (ROOT / "README.md").read_text(encoding="utf-8"), (
         "link docs/operations.md in README.md"

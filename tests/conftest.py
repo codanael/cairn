@@ -13,6 +13,8 @@ import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
+pytest_plugins = ["docs_guard"]
+
 
 @dataclass(frozen=True)
 class Postgres:

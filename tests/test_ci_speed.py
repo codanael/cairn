@@ -138,28 +138,101 @@ def test_the_workflow_runs_every_check_and_check_needs_them() -> None:
     wf: dict[Any, Any] = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     jobs = wf["jobs"]
     check = jobs["check"]
-    assert set(check["needs"]) == {"lint", "test"}
+    assert set(check["needs"]) == {"lint", "test", "e2e"}
     # Without `always()` a failed job would skip `check`, and a skipped required check counts as green.
     assert check["if"] == "${{ always() }}"
-    (step,) = check["steps"]
-    assert step["run"] == 'test "$LINT" = success && test "$TEST" = success'
-    assert step["env"] == {"LINT": "${{ needs.lint.result }}", "TEST": "${{ needs.test.result }}"}
-    for name in check["needs"]:
-        # A needed job that may fail, or may be skipped, would make `check` green by accident.
-        assert "continue-on-error" not in jobs[name] and "if" not in jobs[name], f"job {name}: no condition allowed"
-        assert all("continue-on-error" not in x and "if" not in x for x in jobs[name]["steps"]), (
-            f"job {name}: a step is optional"
-        )
-    assert [x["run"] for x in jobs["lint"]["steps"] if "run" in x] == [
-        "ci/in-container make --no-print-directory lint typecheck",
+    # The names that the branch protection requires.
+    assert {"check", "e2e"} <= set(jobs) and "cve" not in jobs, "cve is another workflow: keep its name"
+    # The last step reports, and any job that is not `success` makes it red.
+    step = check["steps"][-1]
+    assert step["run"] == 'test "$LINT" = success && test "$TEST" = success && test "$E2E" = success'
+    assert step["env"] == {
+        "LINT": "${{ needs.lint.result }}",
+        "TEST": "${{ needs.test.result }}",
+        "E2E": "${{ needs.e2e.result }}",
+    }
+    # A push to main is never cancelled once started (the same content would then be tested for nothing, or the
+    # tested commit would be lost); a pull request is cancelled by its next push.
+    assert wf["concurrency"] == {
+        "group": "ci-${{ github.event.pull_request.number || github.ref }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    }
+    # The short paths: the scope step decides, and a step may run only under these exact conditions.
+    # `!=` conditions make an empty or missing answer run everything.
+    full = "steps.scope.outputs.scope != 'docs' && steps.scope.outputs.scope != 'same'"
+    allowed = {
+        "ci/in-container make --no-print-directory lint typecheck": "steps.scope.outputs.scope != 'same'",
         "ci/in-container pytest -q -p no:cacheprovider tests/test_ci_speed.py::"
-        + "test_the_workflow_runs_every_check_and_check_needs_them",
-    ]
-    (test_run,) = [x for x in jobs["test"]["steps"] if "run" in x]
+        + "test_the_workflow_runs_every_check_and_check_needs_them": full,
+        "ci/in-container pytest -q -n auto --maxprocesses 4 --dist loadgroup -p no:cacheprovider -m reads_docs tests": (
+            "steps.scope.outputs.scope == 'docs'"
+        ),
+        "ci/in-container true": "steps.scope.outputs.scope == 'same'",
+        "ci/in-container make --no-print-directory test": full,
+        "ci/e2e": full,
+    }
+    # The script of the base judges the pull request; no script or any failure gives full.
+    scope_run = (
+        'git show HEAD^1:ci/changed_scope.py > "$RUNNER_TEMP/changed_scope.py"'
+        ' && python3 "$RUNNER_TEMP/changed_scope.py" || echo scope=full >> "$GITHUB_OUTPUT"'
+    )
+    for name in ("lint", "test", "e2e"):
+        job = jobs[name]
+        assert "continue-on-error" not in job, f"job {name}: it may fail without notice"
+        assert "if" not in job, f"job {name}: no condition allowed, a skipped job counts as green"
+        checkout, scope = job["steps"][0], job["steps"][1]
+        assert checkout["with"]["fetch-depth"] == 2, f"job {name}: the scope needs the parent of the merge commit"
+        assert scope["id"] == "scope" and scope["run"] == scope_run and "if" not in scope
+        assert scope["env"] == {"GITHUB_TOKEN": "${{ github.token }}"}
+        for x in job["steps"]:
+            assert "continue-on-error" not in x, f"job {name}: a step is optional"
+            if "if" in x:
+                assert x["if"] == allowed[x["run"]], f"job {name}: unexpected condition {x['if']!r}"
+            elif "run" in x and x is not scope and x.get("id") != "part":
+                raise AssertionError(f"job {name}: step {x['run']!r} runs on every path, put it under a condition")
+    assert set(wf["permissions"]) == {"contents", "actions", "pull-requests"}
+    assert all(v == "read" for v in wf["permissions"].values())
+    # The scope that a job says. The output of a matrix job is the one of the last part that ends, so each part
+    # has its own name; the record needs all of them to be exactly `full`.
+    says = "${{ steps.scope.outputs.scope }}"
+    assert jobs["lint"]["outputs"] == {"scope": says} and jobs["e2e"]["outputs"] == {"scope": says}
+    # GitHub takes no expression in the name of an output, so the names are written out.
+    assert jobs["test"]["outputs"] == {
+        f"scope_{n}": f"${{{{ steps.part.outputs.scope_{n} }}}}" for n in range(1, SHARDS + 1)
+    }
+    (part,) = [x for x in jobs["test"]["steps"] if x.get("id") == "part"]
+    assert part["run"] == 'echo "scope_$SHARD=$SCOPE" >> "$GITHUB_OUTPUT"'
+    assert part["env"] == {"SHARD": "${{ matrix.shard }}", "SCOPE": says}
+    parts = [f"needs.test.outputs.scope_{n} == 'full'" for n in range(1, SHARDS + 1)]
+    record_if = " && ".join(
+        [
+            "github.event_name == 'pull_request'",
+            *(f"needs.{j}.result == 'success'" for j in ("lint", "test", "e2e")),
+            "needs.lint.outputs.scope == 'full'",
+            "needs.e2e.outputs.scope == 'full'",
+            *parts,
+        ]
+    )
+    *record, report = check["steps"]
+    assert report is step and [x.get("id") for x in record] == [None, "tree", None]
+    checkout, tree, upload = record
+    assert " ".join(tree["if"].split()) == record_if and checkout["if"] == tree["if"]
+    # The tree of the tested commit, or nothing when the checkout failed.
+    assert 'git rev-parse -q --verify "$GITHUB_SHA^{tree}"' in tree["run"]
+    assert checkout["timeout-minutes"] + upload["timeout-minutes"] < check["timeout-minutes"]
+    assert upload["if"] == "steps.tree.outputs.tree != ''"
+    # The record may fail without making `check` red (it only costs a second run on main). Nothing else may.
+    assert all(x["continue-on-error"] is True for x in record) and "continue-on-error" not in report
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert upload["with"]["name"] == "tested-tree-${{ steps.tree.outputs.tree }}"
+    assert [x["run"] for x in jobs["lint"]["steps"] if "run" in x][0] == scope_run
+    (test_run,) = [x for x in jobs["test"]["steps"] if "run" in x and "make" in x["run"]]
     assert test_run["run"] == "ci/in-container make --no-print-directory test"
     assert test_run["env"] == {"CAIRN_TEST_SHARD": "${{ matrix.shard }}/${{ strategy.job-total }}"}
     assert jobs["test"]["strategy"]["matrix"] == {"shard": list(range(1, SHARDS + 1))}
     # The targets of CI are those of `make check-native`: a new one cannot be forgotten.
-    ran = make_targets(jobs["lint"]["steps"][-2]["run"]) | make_targets(test_run["run"])
+    (lint_run,) = [x for x in jobs["lint"]["steps"] if "lint typecheck" in x.get("run", "")]
+    ran = make_targets(lint_run["run"]) | make_targets(test_run["run"])
     needed = next(x for x in (ROOT / "Makefile").read_text().splitlines() if x.startswith("check-native:"))
     assert ran == set(needed.removeprefix("check-native:").split()), "CI must run the targets of check-native"

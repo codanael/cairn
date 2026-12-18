@@ -4,6 +4,9 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.reads_docs
 ROOT = Path(__file__).resolve().parent.parent
 DOC = (ROOT / "docs" / "monitoring.md").read_text(encoding="utf-8")
 CREATORS = {

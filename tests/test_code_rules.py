@@ -8,6 +8,8 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "src" / "cairn"
 TESTS = ROOT / "tests"
@@ -135,6 +137,7 @@ def _finished(tasks: str) -> bool:
     return bool(DONE_TASK.search(tasks)) and not OPEN_TASK.search(tasks)
 
 
+@pytest.mark.reads_docs
 def test_a_finished_openspec_change_is_archived() -> None:
     found = [
         f"openspec/changes/{path.parent.name}: every task is done; run `openspec archive -y {path.parent.name}`"
