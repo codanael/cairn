@@ -90,6 +90,11 @@ class SoftwareList(BaseModel):
     item_count: int = Field(description="Components (or package URLs) given")
     identified_count: int = Field(description="Of them, with a package URL that can be read")
     unidentified_count: int = Field(description="Of them, without one: listed, never matched")
+    external_count: int = Field(
+        default=0,
+        description="Components of the file left out because they are external (CycloneDX 1.7): not part of the"
+        " software, so not checked. Not in item_count",
+    )
     received_at: datetime
     received_by: str
 

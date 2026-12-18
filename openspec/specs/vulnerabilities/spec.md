@@ -70,9 +70,13 @@ readable purl SHALL be kept and counted as not identified.
 
 A component with `isExternal: true` SHALL not be part of the software list:
 the environment provides it, so it is not installed software and gives no
-exposure. The components nested in it SHALL not be read either. A
-`versionRange` SHALL never be read as a version. All the entries of
-`licenses` SHALL be read, names and expressions mixed.
+exposure. This applies to a file of version 1.7 only. The components nested
+in it SHALL not be read either, except one that says `isExternal: false`
+itself or gives a value that is not a boolean. The list SHALL keep how many
+components it left out (`external_count`, nested ones included), and the
+list and the upload result SHALL say it when it is not 0. A `versionRange`
+SHALL never be read as a version. The entries of `licenses` SHALL be read,
+names and expressions mixed (at most 20, each cut at 200 characters).
 
 #### Scenario: AC1b external components and ranges
 
@@ -80,7 +84,8 @@ exposure. The components nested in it SHALL not be read either. A
   nested in it), a component with a `versionRange` and a list of licences
   that mixes a name and an expression is uploaded
 - **THEN** the external component and its nested components are not listed,
-  no version comes from the range, and every licence is read
+  their number is kept, no version comes from the range, and every licence
+  is read
 
 ### Requirement: A new list replaces the old one
 

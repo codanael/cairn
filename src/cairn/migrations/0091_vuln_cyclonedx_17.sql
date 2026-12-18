@@ -5,12 +5,16 @@
 --   this function. The check on `vuln.software_list.spec_version` and `vuln.document_problem` use it.
 -- - `vuln.sbom_versions_text()`: the same list in words, for the messages.
 -- - `vuln.document_problem` (of migration 0043) says the versions from the function.
--- - `vuln.load_list` (of migration 0052) does not read a component with `isExternal: true` (new in 1.7), nor the
---   components nested in it. `versionRange` (new in 1.7) is never read: the loader reads `version` only. The entries
---   of `licenses` were already read one by one, so a list that mixes names and expressions works.
+-- - `vuln.load_list` (of migration 0052) does not read a component with `isExternal: true` (new in 1.7; a file of 1.4
+--   to 1.6 is read as before), nor the components nested in it, except one that says `isExternal: false` itself. It
+--   counts what it left out in `vuln.software_list.external_count` (new column; 0 for a list loaded before).
+--   `versionRange` (new in 1.7) is never read: the loader reads `version` only. The entries of `licenses` were already
+--   read one by one (at most 20, each cut at 200 characters), so a list that mixes names and expressions works.
+-- - `vuln.list_json` (of migration 0043) gives `external_count`.
 -- A list loaded before this migration keeps its rows: nothing is reloaded.
 --
--- Undo: make vuln.document_problem and vuln.load_list again from migrations 0043 and 0052, put the old check back
+-- Undo: make vuln.document_problem, vuln.load_list and vuln.list_json again from migrations 0043 and 0052, drop the
+-- column vuln.software_list.external_count, put the old check back
 -- (`spec_version in ('1.4', '1.5', '1.6')`; lists of 1.7 must go first) and drop vuln.sbom_versions_text and vuln.sbom_versions.
 
 set local search_path = vuln, public;
@@ -31,6 +35,25 @@ $$;
 alter table software_list drop constraint software_list_spec_version_check;
 alter table software_list add constraint software_list_spec_version_check
     check (spec_version = any (vuln.sbom_versions()));
+
+alter table software_list add column external_count int not null default 0 check (external_count >= 0);
+comment on column software_list.external_count is
+    'Components of the SBOM (nested ones too) left out because they are external (CycloneDX 1.7): not part of the software';
+
+-- Replaces vuln.list_json of migration 0043: gives `external_count`. Otherwise the same.
+create or replace function list_json(p_list bigint)
+returns jsonb language sql stable set search_path = vuln, public as $$
+    select jsonb_build_object(
+        'id', l.id, 'kind', l.kind, 'source', s.code, 'source_label', s.label, 'run_id', l.run_id,
+        'subject_ci_id', l.subject_ci_id, 'subject_hash_kind', l.subject_hash_kind, 'subject_hash', l.subject_hash,
+        'subject_name', l.subject_name, 'subject_version', l.subject_version, 'format', l.format,
+        'spec_version', l.spec_version, 'serial', l.serial, 'item_count', l.item_count,
+        'identified_count', l.item_count - l.unidentified_count, 'unidentified_count', l.unidentified_count,
+        'external_count', l.external_count, 'received_at', l.received_at, 'received_by', l.received_by)
+    from software_list l
+    join recon.source s on s.id = l.source_id
+    where l.id = p_list
+$$;
 
 -- Replaces vuln.document_problem of migration 0043: the versions come from vuln.sbom_versions(). Otherwise the same.
 -- What is wrong with a document of kind p_kind, in words; null when it can be loaded. An SBOM is a CycloneDX document
@@ -73,8 +96,10 @@ $$;
 --   its CPE product (`pkg:cpe/<vendor>/<product>`), in the version of the CPE name, else of the component. The same
 --   package version twice in a document is one item. `direct`: the main component (`metadata.component`) depends on
 --   it in `dependencies`.
---   CycloneDX 1.7: a component with `isExternal: true` is not read, nor the components nested in it (the environment
---   gives it: it is not installed software and gives no exposure). `versionRange` is never read (only `version`).
+--   CycloneDX 1.7 only: a component with `isExternal: true` is not read, nor the components nested in it (the
+--   environment gives it: it is not installed software and gives no exposure). This nested rule is a choice of Cairn
+--   (ADR 0038). A nested component with its own `isExternal` that is not `true` (`false`, or not a boolean) is read.
+--   The number left out is kept in `external_count`. `versionRange` is never read (only `version`).
 --   The entries of `licenses` are read one by one, names and expressions mixed.
 -- - The items of the list are replaced: what the new document no longer has goes, what is new comes, the rest stays.
 -- Raises CMD01 with a plain message for a document that cannot be loaded. Returns `{list_id, result}` (result:
@@ -84,10 +109,12 @@ create or replace function load_list(p_source smallint, p_record bigint, p_run b
 returns jsonb language plpgsql set search_path = vuln, public as $$
 declare
     l software_list;
+    v_17 boolean := vuln.text_or_null(p_doc -> 'specVersion') = '1.7';
     v_hash bytea := sha256(convert_to(p_doc::text, 'UTF8'));
     problem text := document_problem(p_kind, p_doc);
     total int;
     unknown int;
+    v_external int := 0;
     deepest int;
     main_ref text;
     has_deps boolean := false;
@@ -125,6 +152,7 @@ begin
             distro                 text,
             purl_base              text,
             scheme                 text,
+            external               boolean not null default false,
             pversion               text,
             package_id             bigint,
             package_version_id     bigint,
@@ -142,17 +170,19 @@ begin
     end if;
     delete from vuln_load;
     if p_kind = 'sbom' then
-        insert into vuln_load (n, depth, purl, name, version, cpe, ref, scope, location, licences)
+        insert into vuln_load (n, depth, external, purl, name, version, cpe, ref, scope, location, licences)
         with recursive comp(c, depth, external) as (
-            select e.value, 1, coalesce(e.value -> 'isExternal' = 'true'::jsonb, false)
+            select e.value, 1, v_17 and coalesce(e.value -> 'isExternal' = 'true'::jsonb, false)
             from jsonb_array_elements(vuln.array_or_empty(p_doc -> 'components')
                                       || vuln.array_or_empty(p_doc #> '{metadata,component,components}')) e
             union all
-            select e.value, comp.depth + 1, comp.external or coalesce(e.value -> 'isExternal' = 'true'::jsonb, false)
+            select e.value, comp.depth + 1,
+                   case when e.value -> 'isExternal' is null then comp.external
+                        else v_17 and e.value -> 'isExternal' = 'true'::jsonb end
             from comp
             cross join lateral jsonb_array_elements(vuln.array_or_empty(comp.c -> 'components')) e
             where comp.depth <= 32 and jsonb_typeof(comp.c) = 'object')
-        select row_number() over (), comp.depth, vuln.text_or_null(comp.c -> 'purl'),
+        select row_number() over (), comp.depth, comp.external, vuln.text_or_null(comp.c -> 'purl'),
                left(nullif(btrim(vuln.text_or_null(comp.c -> 'name')), ''), 1000),
                case when length(btrim(vuln.text_or_null(comp.c -> 'version'))) between 1 and 256
                     then btrim(vuln.text_or_null(comp.c -> 'version')) end,
@@ -171,12 +201,14 @@ begin
                       limit 20) y
                 where y.licence is not null)
         from comp
-        where jsonb_typeof(comp.c) = 'object' and not comp.external;
+        where jsonb_typeof(comp.c) = 'object';
     else
         insert into vuln_load (n, depth, purl)
         select e.ordinality, 1, vuln.text_or_null(e.value)
         from jsonb_array_elements(p_doc -> 'packages') with ordinality e;
     end if;
+    select count(*) filter (where external) into v_external from vuln_load;
+    delete from vuln_load where external;
     select count(*), coalesce(max(depth), 0) into total, deepest from vuln_load;
     if deepest > 32 then
         raise exception 'the components of the SBOM are nested more than 32 levels deep' using errcode = 'CMD01';
@@ -267,7 +299,7 @@ begin
     if l.id is null then
         insert into software_list (source_id, record_id, run_id, kind, subject_ci_id, subject_hash_kind, subject_hash,
                                    org_id, subject_name, subject_version, format, spec_version, serial, doc_hash,
-                                   item_count, unidentified_count, received_by, change_set_id)
+                                   item_count, unidentified_count, external_count, received_by, change_set_id)
         values (p_source, p_record, p_run, p_kind, p_ci, p_hash_kind, p_hash, p_org,
                 left(vuln.text_or_null(p_doc #> '{metadata,component,name}'), 1000),
                 case when length(vuln.text_or_null(p_doc #> '{metadata,component,version}')) <= 256
@@ -276,7 +308,7 @@ begin
                 case when p_kind = 'sbom' then vuln.text_or_null(p_doc -> 'specVersion') end,
                 case when length(vuln.text_or_null(p_doc -> 'serialNumber')) <= 200
                     then vuln.text_or_null(p_doc -> 'serialNumber') end,
-                v_hash, total, unknown, current_actor(),
+                v_hash, total, unknown, v_external, current_actor(),
                 nullif(current_setting('cmdb.change_set_id', true), '')::bigint)
         returning * into l;
         v_result := 'created';
@@ -290,7 +322,8 @@ begin
             spec_version = case when p_kind = 'sbom' then vuln.text_or_null(p_doc -> 'specVersion') end,
             serial = case when length(vuln.text_or_null(p_doc -> 'serialNumber')) <= 200
                           then vuln.text_or_null(p_doc -> 'serialNumber') end,
-            doc_hash = v_hash, item_count = total, unidentified_count = unknown, received_at = now(),
+            doc_hash = v_hash, item_count = total, unidentified_count = unknown, external_count = v_external,
+            received_at = now(),
             received_by = current_actor(),
             change_set_id = nullif(current_setting('cmdb.change_set_id', true), '')::bigint
         where id = l.id;

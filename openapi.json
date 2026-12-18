@@ -20576,6 +20576,12 @@
       "SoftwareList": {
         "description": "What one source says is inside or on one subject (an SBOM, a package list).",
         "properties": {
+          "external_count": {
+            "default": 0,
+            "description": "Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count",
+            "title": "External Count",
+            "type": "integer"
+          },
           "format": {
             "anyOf": [
               {
@@ -24052,6 +24058,12 @@
             "description": "False when the item already had this same file: nothing changed",
             "title": "Changed",
             "type": "boolean"
+          },
+          "external_count": {
+            "default": 0,
+            "description": "Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count",
+            "title": "External Count",
+            "type": "integer"
           },
           "format": {
             "anyOf": [

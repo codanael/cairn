@@ -1,7 +1,8 @@
 """CycloneDX 1.7 SBOMs (roadmap phase 9, step 1, migration 0091).
 
 - 1.7 is read by the reader and the database; 1.3 is still refused; Python and SQL list the same versions.
-- A component with `isExternal: true` is not installed software: it and its nested components give no item.
+- A component with `isExternal: true` is not installed software: it and its nested components give no item (but a
+  nested one with its own `isExternal` that is not `true` stays), and the number left out is kept. Only in 1.7.
 - `versionRange` is never read as a version.
 - Licences that mix names and expressions in one list are all read.
 - A small SBOM made by Trivy 0.77.0 loads.
@@ -30,8 +31,11 @@ from test_auth import Api, as_dict, run
 from test_recon_match import new_ci, new_org, scalar
 from test_vuln_software import ACTOR, bom, comp, database, open_mode, software, upload
 
-# Made from the SBOM Trivy 0.77.0 wrote for a pinned Keycloak image: the operating system and the first 60 components,
-# with the Trivy properties (file paths, layer digests) and the tool's local image name removed.
+# Made from the SBOM Trivy 0.77.0 wrote for the Keycloak image
+# quay.io/keycloak/keycloak@sha256:95de2c5998d1992acdaea863aa4c71054cce7ee2e07db80936c8785564308c4e (the image of
+# deploy/targets/openshift/deploy): the operating system, 59 Maven components and 4 rpm packages (bash, glibc, libgcc,
+# ncurses-libs) with the `dependencies` of the main component and of the rpm packages, with the Trivy properties (file
+# paths, layer digests) and the tool's local image name removed.
 TRIVY = Path(__file__).parent / "data" / "vuln" / "trivy-keycloak-cyclonedx17.json"
 
 
@@ -56,7 +60,15 @@ def test_external_components_ranges_and_mixed_licences(database: str) -> None:
                 {"expression": "GPL-2.0-only OR BSD-3-Clause"},
             ]),
             comp("platform", "pkg:npm/platform@9.0.0", "9.0.0", isExternal=True,
-                 components=[comp("inside-platform", "pkg:npm/inside@1.0.0", "1.0.0")]),
+                 components=[
+                     comp("inside-platform", "pkg:npm/inside@1.0.0", "1.0.0"),
+                     comp("own-false", "pkg:npm/ownfalse@1.0.0", "1.0.0", isExternal=False),
+                     comp("own-string", "pkg:npm/ownstring@1.0.0", "1.0.0", isExternal="true"),
+                     comp("deep", "pkg:npm/deep@1.0.0", "1.0.0",
+                          components=[comp("deeper", "pkg:npm/deeper@1.0.0", "1.0.0")]),
+                 ]),
+            comp("ext-range", "pkg:npm/extrange", None, isExternal=True, versionRange="vers:npm/>=1.0.0|<2.0.0"),
+            # Not valid: versionRange is for an external component only. Still listed, without a version.
             comp("ranged", "pkg:npm/ranged", None, versionRange="vers:npm/>=1.0.0|<2.0.0"),
         ],
         "1.7",
@@ -66,11 +78,26 @@ def test_external_components_ranges_and_mixed_licences(database: str) -> None:
         org = await new_org(api, "Retail")
         app = await new_ci(api, "application", "shop", org)
         loaded = await upload(api, app, doc)
-        assert loaded["spec_version"] == "1.7" and loaded["item_count"] == 2
-        items = {as_dict(i)["name"]: as_dict(i) for i in (await software(api, app))["items"]}  # type: ignore[union-attr]
-        assert set(items) == {"kept", "ranged"}
+        # Left out: platform, inside-platform, deep, deeper, ext-range (own-false and own-string stay listed).
+        assert loaded["spec_version"] == "1.7" and loaded["item_count"] == 4 and loaded["external_count"] == 5
+        listed = await software(api, app)
+        assert as_dict(listed["lists"][0])["external_count"] == 5  # type: ignore[index]
+        items = {as_dict(i)["name"]: as_dict(i) for i in listed["items"]}  # type: ignore[union-attr]
+        assert set(items) == {"kept", "ranged", "ownfalse", "ownstring"}
         assert items["ranged"]["version"] is None
         assert sorted(items["kept"]["licences"]) == ["Acme Terms", "GPL-2.0-only OR BSD-3-Clause", "MIT"]  # type: ignore[arg-type]
+
+    run(open_mode(database), scenario)
+
+
+def test_isexternal_is_read_in_1_7_only(database: str) -> None:
+    doc = bom([comp("lib", "pkg:npm/lib@1.0.0", "1.0.0", isExternal=True)], "1.6")
+
+    async def scenario(api: Api) -> None:
+        org = await new_org(api, "Retail")
+        app = await new_ci(api, "application", "shop", org)
+        loaded = await upload(api, app, doc)
+        assert loaded["item_count"] == 1 and loaded["external_count"] == 0
 
     run(open_mode(database), scenario)
 
@@ -82,8 +109,11 @@ def test_a_trivy_1_7_sbom_loads(database: str) -> None:
         org = await new_org(api, "Retail")
         app = await new_ci(api, "application", "keycloak", org)
         loaded = await upload(api, app, doc)
-        assert loaded["spec_version"] == "1.7" and loaded["item_count"] == 61
-        assert loaded["unidentified_count"] == 2 and loaded["identified_count"] == 59
+        assert loaded["spec_version"] == "1.7" and loaded["item_count"] == 65 and loaded["external_count"] == 0
+        assert loaded["unidentified_count"] == 2 and loaded["identified_count"] == 63
+        items = {as_dict(i)["name"]: as_dict(i) for i in (await software(api, app))["items"]}  # type: ignore[union-attr]
+        assert items["jandex"]["direct"] is True  # the main component depends on it
+        assert items["bash"]["direct"] is False and "rpm" in str(items["bash"]["purl"])  # a system package
 
     run(open_mode(database), scenario)
 

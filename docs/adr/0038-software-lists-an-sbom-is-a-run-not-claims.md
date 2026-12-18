@@ -52,9 +52,15 @@ DEFINER function.
   load. `direct` comes from the `dependencies` of the main component.
   1.7 details: a component with `isExternal: true` is not part of the
   product (the environment gives it): it is not read, and gives no exposure.
-  The components nested in it are not read either, since they are parts of
-  it. `versionRange` is never read as a version. All the entries of
-  `licenses` are read, names and expressions mixed.
+  Only a file of version 1.7 is read this way; 1.4 to 1.6 are read as
+  before. The components nested in it are not read either, since they are
+  parts of it: this is a choice of Cairn, as the specification does not
+  say it. A nested component that says `isExternal: false` itself (or gives
+  a value that is not a boolean) stays listed: this is the safe side for
+  CVEs. The list keeps how many components it left out (`external_count`,
+  nested ones included) and the screens say it. `versionRange` is never
+  read as a version. The entries of `licenses` are read, names and
+  expressions mixed: at most 20, each cut at 200 characters.
 - **Who may upload.** The class right `update` on the item and the write
   scope of its organization, checked in the database (`CMD03`, 403). A
   deleted item takes no SBOM.

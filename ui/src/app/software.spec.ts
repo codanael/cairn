@@ -25,6 +25,7 @@ function list(extra: Partial<SoftwareList> = {}): SoftwareList {
     item_count: 3,
     identified_count: 2,
     unidentified_count: 1,
+    external_count: 0,
     run_id: 9,
     serial: null,
     subject_ci_id: '1',
@@ -167,6 +168,10 @@ describe('software helpers', () => {
     expect(subjectText(list({ subject_name: null, kind: 'packages' }))).toBe('Installed packages');
     expect(componentsText(list())).toBe('3 components, 1 not identified');
     expect(componentsText(list({ item_count: 1, unidentified_count: 0 }))).toBe('1 component');
+    const words = ', 3 more are external: not part of this software, so not checked';
+    expect(componentsText(list({ external_count: 3 }))).toBe(`3 components, 1 not identified${words}`);
+    expect(componentsText(list({ external_count: 1 }))).toContain(', 1 more is external: ');
+    expect(uploadText({ ...list({ external_count: 3 }), changed: true } as UploadedList)).toBe(`The SBOM was loaded: 3 components, 1 not identified${words}.`);
     expect(uploadText({ ...list(), changed: false } as UploadedList)).toBe('This item already has this SBOM: nothing changed.');
     expect(uploadText({ ...list(), changed: true } as UploadedList)).toBe('The SBOM was loaded: 3 components, 1 not identified.');
   });

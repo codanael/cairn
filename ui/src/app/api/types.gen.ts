@@ -12267,6 +12267,12 @@ export type SoftwareItem = {
  */
 export type SoftwareList = {
     /**
+     * External Count
+     *
+     * Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count
+     */
+    external_count?: number;
+    /**
      * Format
      */
     format: 'CycloneDX' | null;
@@ -14186,6 +14192,12 @@ export type UploadedList = {
      * False when the item already had this same file: nothing changed
      */
     changed: boolean;
+    /**
+     * External Count
+     *
+     * Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count
+     */
+    external_count?: number;
     /**
      * Format
      */
