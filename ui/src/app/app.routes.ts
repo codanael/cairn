@@ -150,6 +150,8 @@ export const routes: Routes = [
   { path: 'webhooks', loadComponent: () => import('./webhooks-page').then((m) => m.WebhooksPage), title: 'Webhooks · Cairn' },
   // The triggers (roadmap 7.2, ADR 0072): which events, origins, organization, class and conditions call a webhook.
   { path: 'triggers', loadComponent: () => import('./triggers-page').then((m) => m.TriggersPage), title: 'Triggers · Cairn' },
+  // Alerts before a date (roadmap 7.3, ADR 0076): tell people about the items whose date comes soon; administrators only.
+  { path: 'date-alerts', loadComponent: () => import('./date-alerts-page').then((m) => m.DateAlertsPage), title: 'Alerts before a date · Cairn' },
   // Phase 7 step 7 (ADR 0073): the page of the bell of the top bar ("All notifications"), not in the navigation.
   { path: 'notifications', loadComponent: () => import('./notifications').then((m) => m.Notifications), title: 'Notifications · Cairn' },
   // Phase 7 step 8 (ADR 0074): the email settings of every person, and the channels for an administrator.

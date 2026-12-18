@@ -63,6 +63,7 @@ _WHAT: dict[Language, list[tuple[str, str, str]]] = {
         ("attachment.added", "got a file", "got files"),
         ("link.added", "got a web link", "got web links"),
         ("ticket.linked", "was linked to a ticket", "were linked to tickets"),
+        ("date.approaching", "reaches a date to watch", "reach a date to watch"),
     ],
     "fr": [
         ("ci.deleted", "a été supprimé", "ont été supprimés"),
@@ -78,6 +79,7 @@ _WHAT: dict[Language, list[tuple[str, str, str]]] = {
         ("attachment.added", "a un nouveau fichier", "ont de nouveaux fichiers"),
         ("link.added", "a un nouveau lien web", "ont de nouveaux liens web"),
         ("ticket.linked", "a été lié à un ticket", "ont été liés à des tickets"),
+        ("date.approaching", "atteint une date à surveiller", "atteignent une date à surveiller"),
     ],
 }
 
@@ -104,6 +106,14 @@ _WORDS: dict[Language, dict[str, str]] = {
         "test_body": "This is a test mail from Cairn. Mail from Cairn reaches you.",
         "mention": "{actor} mentioned you in a note on {item}",
         "someone": "Someone",
+        "date_one": "{item} reaches its {field} on {date}, {when}",
+        "date_many": "{n} items reach their {field} within {days} days",
+        "date_many_today": "{n} items reach their {field} today",
+        "date_many_1": "{n} items reach their {field} within 1 day",
+        "in_days": "in {n} days",
+        "in_day": "in 1 day",
+        "today": "today",
+        "a_date": "date",
     },
     "fr": {
         "changed_one": "a été modifié",
@@ -127,6 +137,14 @@ _WORDS: dict[Language, dict[str, str]] = {
         "test_body": "Ceci est un message de test de Cairn. Les messages de Cairn vous parviennent.",
         "mention": "{actor} vous a mentionné dans une note sur {item}",
         "someone": "Quelqu'un",
+        "date_one": "{item} : {field} le {date}, {when}",
+        "date_many": "{n} éléments : {field} dans {days} jours au plus",
+        "date_many_today": "{n} éléments : {field} aujourd'hui",
+        "date_many_1": "{n} éléments : {field} dans 1 jour au plus",
+        "in_days": "dans {n} jours",
+        "in_day": "dans 1 jour",
+        "today": "aujourd'hui",
+        "a_date": "date",
     },
 }
 
@@ -161,6 +179,8 @@ def line_text(line: Line, language: Language) -> str:
     if line.kind == "mention":
         return words["mention"].format(actor=_text(line.params.get("actor")) or words["someone"],
                                        item=item_name(line) or words["an_item"].lower())  # fmt: skip
+    if line.kind == "date_alert":
+        return _date_text(line, language)
     raw = line.params.get("types")
     types = [t for t in raw if isinstance(t, str)] if isinstance(raw, list) else []
     many = line.item_count > 1
@@ -177,10 +197,37 @@ def line_text(line: Line, language: Language) -> str:
     else:
         what = words["changed_many" if many else "changed_one"]
     actor = _text(line.params.get("actor"))
-    by = words["by"].format(actor=actor) if actor else ""
+    # the actor of a date.approaching event is the job: no "by notify.date_alerts"
+    by = words["by"].format(actor=actor) if actor and "date.approaching" not in types else ""
     if many:
         return f"{words['items'].format(n=_number(line.item_count, language))} {what}{by}"
     return f"{item_name(line) or words['an_item']} {what}{by}"
+
+
+def _date_text(line: Line, language: Language) -> str:
+    """A line of an alert before a date (ADR 0076): "alpha-db reaches its end of support on 2027-01-11, in 25 days",
+    "12 items reach their end of support within 30 days". The label of the field is data (not translated)."""
+    words = _WORDS[language]
+    label = _text(line.params.get("field_label"))
+    field = label[:1].lower() + label[1:] if label else words["a_date"]
+    if line.item_count > 1:
+        raw = line.params.get("days")
+        days = [d for d in raw if isinstance(d, int)] if isinstance(raw, list) else []
+        n = _number(line.item_count, language)
+        if days and max(days) == 0:
+            return words["date_many_today"].format(n=n, field=field)
+        if days and max(days) == 1:
+            return words["date_many_1"].format(n=n, field=field)
+        return words["date_many"].format(n=n, field=field, days=max(days) if days else "?")
+    left = line.params.get("days_left")
+    if isinstance(left, int) and left == 0:
+        when = words["today"]
+    elif isinstance(left, int) and left == 1:
+        when = words["in_day"]
+    else:
+        when = words["in_days"].format(n=left if isinstance(left, int) else "?")
+    return words["date_one"].format(item=item_name(line) or words["an_item"], field=field,
+                                    date=_text(line.params.get("date")) or "?", when=when)  # fmt: skip
 
 
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")

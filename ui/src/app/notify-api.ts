@@ -1,5 +1,11 @@
 import { Injectable } from '@angular/core';
 import {
+  DateAlert,
+  DateAlertIn,
+  DateAlertList,
+  DateAlertPatch,
+  DateAlertPreview,
+  DateAlertPreviewIn,
   Delivery,
   DeliveryPage,
   ListEventsData,
@@ -14,15 +20,20 @@ import {
   WebhookList,
   WebhookPatch,
 } from './api';
+import { addDateAlert } from './api/sdk/addDateAlert.gen';
 import { addTrigger } from './api/sdk/addTrigger.gen';
 import { addWebhook } from './api/sdk/addWebhook.gen';
+import { deleteDateAlert } from './api/sdk/deleteDateAlert.gen';
 import { deleteTrigger } from './api/sdk/deleteTrigger.gen';
 import { deleteWebhook } from './api/sdk/deleteWebhook.gen';
+import { listDateAlerts } from './api/sdk/listDateAlerts.gen';
 import { listEvents } from './api/sdk/listEvents.gen';
 import { listTriggers } from './api/sdk/listTriggers.gen';
 import { listWebhooks } from './api/sdk/listWebhooks.gen';
+import { previewDateAlert } from './api/sdk/previewDateAlert.gen';
 import { retryDelivery } from './api/sdk/retryDelivery.gen';
 import { testWebhook } from './api/sdk/testWebhook.gen';
+import { updateDateAlert } from './api/sdk/updateDateAlert.gen';
 import { updateTrigger } from './api/sdk/updateTrigger.gen';
 import { updateWebhook } from './api/sdk/updateWebhook.gen';
 import { webhookDeliveries } from './api/sdk/webhookDeliveries.gen';
@@ -92,5 +103,26 @@ export class NotifyApi {
 
   updateTrigger(code: string, body: TriggerPatch, change: Change): Promise<NotifyTrigger> {
     return unwrap(() => updateTrigger({ path: { code }, body, headers: changeHeaders(change) }));
+  }
+
+  /** The alerts before a date, by name (administrators; ADR 0076). */
+  dateAlerts(): Promise<DateAlertList> {
+    return unwrap(() => listDateAlerts());
+  }
+
+  addDateAlert(body: DateAlertIn, change: Change): Promise<DateAlert> {
+    return unwrap(() => addDateAlert({ body, headers: changeHeaders(change) }));
+  }
+
+  updateDateAlert(code: string, body: DateAlertPatch, change: Change): Promise<DateAlert> {
+    return unwrap(() => updateDateAlert({ path: { code }, body, headers: changeHeaders(change) }));
+  }
+
+  removeDateAlert(code: string, change: Change): Promise<void> {
+    return unwrap(() => deleteDateAlert({ path: { code }, headers: changeHeaders(change) })).then(() => undefined);
+  }
+
+  previewDateAlert(body: DateAlertPreviewIn): Promise<DateAlertPreview> {
+    return unwrap(() => previewDateAlert({ body }));
   }
 }

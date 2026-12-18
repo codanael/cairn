@@ -1,4 +1,4 @@
-"""Job kinds of the notify module (migration 0082, ADR 0070): `notify.pump` and `notify.cleanup`.
+"""Job kinds of the notify module (migration 0082, ADR 0070): `notify.pump`, `notify.cleanup` and `notify.date_alerts`.
 
 `notify.pump` (schedule `notify_pump`, every minute) makes passes of the collector: each pass takes up to `batch`
 pending change sets (payload, default 100), builds their events from history and inserts them, in one transaction
@@ -22,12 +22,24 @@ Their results are counts only. Metrics: `cairn.events.collected` (by type), `cai
 and `cairn.notify.pass.duration`. The notifications in Cairn of a trigger with the action `notify` are made in the
 same transaction as its events (migration 0085), and so are the lines of the mentions of notes (migration 0087,
 ADR 0075), which need no trigger.
+
+`notify.date_alerts` (schedule `date_alerts`, every night, migration 0088, ADR 0076) runs each alert before a date that
+is on: one call of `notify.date_alert_run` (one set-based statement) in its own transaction with a time limit, as the
+data quality rules run. An alert records the items whose date is within a threshold and emits one pending event
+`date.approaching` per item; the next pass of the pump takes the pending events (also those of
+`cairn.notify.api.emit`), matches them with the triggers and writes the lines of the alerts. The night is the date in
+UTC of the clock given to `run_date_alerts`, so a test gives its own clock. An alert whose scope no longer fits the
+model is marked "needs a fix" by the database and skipped; one stopped by the time limit is marked here. The result
+holds counts of alerts only (every role reads job results; counts of items cover every organization).
 """
 
 import time
+import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 
-from pydantic import BaseModel
+import psycopg
+from pydantic import BaseModel, TypeAdapter
 
 from cairn import net
 from cairn.jobs.api import JobContext, Payload, Result, register
@@ -36,6 +48,10 @@ from cairn.notify import mail, send, store
 DEFAULT_BATCH = 100
 DEFAULT_SECONDS = 50
 SEND_BATCH = 20
+EMITTED_BATCH = 10_000  # the pending events a pass takes at most (notify.collect, migration 0088)
+ALERT_TIME_LIMIT_MS = 60_000
+_TOO_SLOW = "the alert took longer than 60 seconds: narrow its scope (a class, a condition)"
+_IDS = TypeAdapter(list[uuid.UUID])
 
 
 def _now() -> datetime:
@@ -53,6 +69,8 @@ class Pass(BaseModel):
     notifications: int = 0
     mentions: int = 0
     emails: int = 0
+    emitted: int = 0
+    date_alerts: int = 0
 
 
 def _whole(payload: Payload, key: str, default: int, low: int, high: int) -> int:
@@ -79,7 +97,7 @@ async def collect_pass(ctx: JobContext, batch: int = DEFAULT_BATCH) -> Pass:
     collected = meter.create_counter("cairn.events.collected", unit="{event}", description="Events made, by type")
     for kind, count in done.by_type.items():
         collected.add(count, {"cairn.event.type": kind})
-    if done.notifications or done.mentions:
+    if done.notifications or done.mentions or done.date_alerts:
         made = meter.create_counter(
             "cairn.notifications.created", unit="{notification}", description="Notifications in Cairn made, by kind"
         )
@@ -87,6 +105,8 @@ async def collect_pass(ctx: JobContext, batch: int = DEFAULT_BATCH) -> Pass:
             made.add(done.notifications, {"cairn.notification.kind": "trigger"})
         if done.mentions:
             made.add(done.mentions, {"cairn.notification.kind": "mention"})
+        if done.date_alerts:
+            made.add(done.date_alerts, {"cairn.notification.kind": "date_alert"})
     return done
 
 
@@ -102,7 +122,7 @@ async def pump(ctx: JobContext, payload: Payload) -> Result:
         passes += 1
         changes += done.changes
         events += done.events
-        if done.changes < batch or time.monotonic() >= deadline:
+        if (done.changes < batch and done.emitted < EMITTED_BATCH) or time.monotonic() >= deadline:
             break
     guard = ctx.settings.outbound_guard if ctx.settings is not None else net.Guard()
     public_url = ctx.settings.public_url if ctx.settings is not None else None
@@ -173,3 +193,53 @@ async def cleanup(ctx: JobContext, payload: Payload) -> Result:
         "deliveries_deleted": done.get("deleted"),
         "notifications_deleted": read.get("deleted"),
     }
+
+
+class _AlertRun(BaseModel):
+    needs_fix: bool = False
+    skipped: bool = False  # another run of the alert holds its lock: that run tells what is due
+    items: int = 0
+
+
+async def run_date_alerts(ctx: JobContext, now: Callable[[], datetime] = _now) -> Result:
+    """Run every alert before a date that is on, for the night of `now()` (its date in UTC): one statement per alert.
+    Returns the counts of alerts: run, needing a fix, and skipped (another run holds the lock of the alert)."""
+    day = now().astimezone(UTC).date()
+    ids = _IDS.validate_python(await ctx.fetch("date alerts on", store.DATE_ALERTS_ON))
+    alerts = broken = items = skipped = 0
+    for alert in ids:
+        try:
+            async with ctx.transaction(
+                "date alert time limit", store.DATE_ALERT_TIME_LIMIT, {"ms": str(ALERT_TIME_LIMIT_MS)}
+            ) as tx:
+                row = await tx.fetch("date alert run", store.DATE_ALERT_RUN, {"alert": alert, "day": day})
+        except psycopg.errors.QueryCanceled:
+            await ctx.fetch("date alert failed", store.DATE_ALERT_FAILED, {"alert": alert, "message": _TOO_SLOW})
+            alerts += 1
+            broken += 1
+            continue
+        if row is None:  # turned off or deleted since the start
+            continue
+        done = _AlertRun.model_validate(row)
+        if done.skipped:
+            skipped += 1
+            continue
+        alerts += 1
+        broken += done.needs_fix
+        items += done.items
+    ctx.log.info(
+        "date alerts done",
+        extra={
+            "notify_alerts": alerts,
+            "notify_alerts_broken": broken,
+            "notify_alert_items": items,
+            "notify_alerts_skipped": skipped,
+        },
+    )
+    return {"day": day.isoformat(), "alerts": alerts, "needs_fix": broken, "skipped": skipped}
+
+
+@register("notify.date_alerts")
+async def date_alerts(ctx: JobContext, payload: Payload) -> Result:
+    """The nightly run of the alerts before a date."""
+    return await run_date_alerts(ctx)

@@ -193,9 +193,10 @@ def test_every_table_of_notify_has_row_level_security_and_no_definer_function(da
     assert all(t[1] for t in tables), tables  # row level security on every table
     readable = [t for t in tables if t[2]]
     # The tables of webhooks (migration 0083) are readable only through their policies for administrators; the
-    # notifications (migration 0085) and the email settings (migration 0086) only through theirs, for their own person.
+    # notifications (migration 0085) and the email settings (migration 0086) only through theirs, for their own person;
+    # the alerts before a date (migration 0088) are readable by administrators only.
     assert {t[0] for t in readable} == {"event", "webhook", "trigger", "delivery", "history", "notification",
-                                        "person_setting"}, tables  # fmt: skip
+                                        "person_setting", "date_alert", "date_alert_sent"}, tables  # fmt: skip
     assert all(t[3] for t in readable), tables
     assert definers == []
     assert views == [], "a view of notify needs security_invoker = true: add it to this test"

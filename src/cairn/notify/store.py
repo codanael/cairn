@@ -7,7 +7,8 @@ The statements of the jobs run in the worker, as the owner of the tables.
 # `{limit, offset, more, items}`: a page of the events the caller reads, newest first (the id gives the order). One
 # row more than the page tells whether an older page exists: no count of every event. The organization of each event
 # is named through `party.organization_info`, as the caller. The ids of the people a note mentions (`data.mentions`
-# of note.added, migration 0087) are for the pump only: the answer leaves them out (ADR 0075).
+# of note.added, migration 0087) are for the pump only: the answer leaves them out (ADR 0075). The id and the code of
+# an alert before a date are for administrators: the others do not get them (ADR 0076).
 EVENTS = """
 with page as (
     select e.id, e.type, e.at, e.collected_at, e.org_id, e.ci_id, e.class_code, e.subject_name, e.changed, e.origin,
@@ -30,7 +31,8 @@ select jsonb_build_object(
             'item', case when s.ci_id is not null then jsonb_build_object(
                          'id', s.ci_id, 'name', s.subject_name, 'class', s.class_code) end,
             'changed', to_jsonb(s.changed), 'origin', s.origin, 'actor', s.actor, 'change_set_id', s.change_set_id,
-            'data', s.data - 'mentions') order by s.id desc)
+            'data', case when notify.may_manage() then s.data - 'mentions'
+                         else s.data - 'mentions' - 'alert_id' - 'alert' end) order by s.id desc)
         from shown s
         left join party.organization_info o on o.id = s.org_id), '[]'::jsonb))
 """
@@ -175,3 +177,25 @@ from saved s
 # As the caller (an administrator): queue a test mail to their own person. `{id, state, created_at}`, or
 # `{no_person}` / `{no_address}`.
 QUEUE_TEST_EMAIL = "select notify.queue_test_email()"
+
+# --- Alerts before a date (migration 0088, ADR 0076) ------------------------------------------------------------------
+# As the caller: administrators only, through the policies of notify.date_alert and notify.date_alert_sent.
+
+DATE_ALERTS = "select notify.date_alerts_json()"
+DATE_ALERT = "select notify.date_alert_by_code_json(%(code)s)"
+ADD_DATE_ALERT = "select notify.add_date_alert(%(body)s::jsonb)"
+UPDATE_DATE_ALERT = "select notify.update_date_alert(%(code)s, %(changes)s::jsonb, %(row_version)s::int)"
+DELETE_DATE_ALERT = "select notify.delete_date_alert(%(code)s)"
+# `{items, thresholds}`: how many items the alert would fire for on that night, among the items the caller reads. No
+# write.
+PREVIEW_DATE_ALERT = "select notify.date_alert_preview(%(body)s::jsonb, %(day)s::date)"
+
+# The job notify.date_alerts (as the owner of the tables): the alerts that are on, then each alert in its own
+# transaction (its time limit, then one statement), and an alert that the time limit stopped.
+DATE_ALERTS_ON = "select notify.date_alerts_on()"
+DATE_ALERT_TIME_LIMIT = "select set_config('statement_timeout', %(ms)s, true)"
+DATE_ALERT_RUN = "select notify.date_alert_run(%(alert)s::uuid, %(day)s::date)"
+DATE_ALERT_FAILED = "select notify.date_alert_failed(%(alert)s::uuid, %(message)s)"
+
+# `cairn.notify.api.emit`: events of a module that works without a change set. The number inserted.
+EMIT = "select notify.emit(%(events)s::jsonb)"

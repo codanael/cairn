@@ -434,6 +434,26 @@ owner organization is a filter and a grouping field.
 - 7.5 French user interface and a dark theme [Translated user interface;
   Themes].
 
+Phase 7 status (2026-12-18): steps 1 to 10 are built, reviewed and on
+`main`, one pull request per step:
+
+- Step 1, notes and web links: done (migration 0079, ADR 0067).
+- Step 2, files on an item: done (migration 0080, ADR 0068).
+- Step 3, ticket links with a URL template: done (migration 0081,
+  ADR 0069).
+- Step 4, events read from history by the worker: done (migration 0082,
+  ADR 0070).
+- Step 5, outbound guard and signed webhooks: done (migration 0083,
+  ADR 0071).
+- Step 6, triggers with a scope and a condition: done (migration 0084,
+  ADR 0072).
+- Step 7, notifications in Cairn (the bell): done (migration 0085,
+  ADR 0073).
+- Step 8, email: done (migration 0086, ADR 0074).
+- Step 9, mentions in notes: done (migration 0087, ADR 0075).
+- Step 10, alerts before a date: done (migration 0088, ADR 0076).
+- Steps 11 to 15 (French, docs and operations): not started.
+
 ### Phase 8: application delivery sources and API map
 
 The design is in `docs/design/application-sources-and-api-map.md` (section
