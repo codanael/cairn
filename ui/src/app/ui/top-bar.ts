@@ -8,6 +8,7 @@ import { Icon } from './icon';
 import { building2 } from './icons/building-2';
 import { calendar } from './icons/calendar';
 import { chevronDown } from './icons/chevron-down';
+import { logOut } from './icons/log-out';
 import { menu } from './icons/menu';
 import { panelLeft } from './icons/panel-left';
 import { search } from './icons/search';
@@ -130,7 +131,7 @@ export function findUrl(text: string): string | null {
         @if (me.roles.length > 0) {
           <span class="c-topbar__roles">{{ me.roles.join(', ') }}</span>
         }
-        <button type="button" class="c-topbar__sign-out c-topbar__tool" data-tool="sign-out" [attr.tabindex]="nav() ? tab('sign-out') : null" (focus)="current.set('sign-out')" (click)="auth.signOut()">Sign out</button>
+        <button type="button" class="c-topbar__sign-out c-topbar__tool" data-tool="sign-out" [attr.tabindex]="nav() ? tab('sign-out') : null" (focus)="current.set('sign-out')" (click)="auth.signOut()" title="Sign out"><app-icon class="c-topbar__out-icon" [icon]="signOutIcon" /><span class="c-topbar__out-text">Sign out</span></button>
       }
     </div>
   `,
@@ -158,6 +159,7 @@ export function findUrl(text: string): string | null {
     `
     .c-topbar__pop { position: relative; display: flex; flex: none; }
     .c-topbar__display, .c-topbar__scope { display: inline-flex; align-items: center; gap: var(--space-1); }
+    .c-topbar__out-icon { display: none; }
     .c-topbar__scope-text { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
     @media (max-width: 1023px) {
       /* Icon only: the size of the other icon buttons of the top bar, and its name as a tooltip. */
@@ -165,9 +167,15 @@ export function findUrl(text: string): string | null {
       .c-topbar__scope-more { display: none; }
       .c-topbar__scope-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     }
-    /* The scope is one more button: at 320 px (WCAG 1.4.10) the toolbar keeps every button with smaller gaps. */
+    /* The scope and the bell are two more buttons: at 320 px (WCAG 1.4.10) the toolbar keeps every button, tighter. */
     @media (max-width: 400px) {
       .c-topbar, .c-topbar__end { gap: var(--space-1); }
+      .c-topbar { padding: 0 var(--space-1); }
+      .c-topbar__display { padding: 5px var(--space-1); }
+      .c-topbar__sign-out { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control-md); height: var(--control-md); padding: 0; }
+      .c-topbar__out-icon { display: inline-flex; }
+      .c-topbar__out-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .c-topbar__person { display: none; }
     }
     .c-topbar__panel { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: var(--z-dropdown); box-sizing: border-box; width: 288px; max-width: calc(100vw - 2 * var(--space-2)); padding: var(--space-3); background: var(--bg-raised); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); white-space: normal; }
     /* A narrow window: under its button a panel would start off the screen (WCAG 1.4.10), so it spans the window. */
@@ -194,6 +202,7 @@ export class TopBar {
   private readonly find = viewChild<ElementRef<HTMLInputElement>>('find');
   private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
   protected readonly menuIcon = menu;
+  protected readonly signOutIcon = logOut;
   protected readonly panelIcon = panelLeft;
   protected readonly searchIcon = search;
   protected readonly calendarIcon = calendar;
