@@ -3,8 +3,8 @@
 On the demo seed with the large estate (about 5,000 more items), the two seeded alerts are turned on: "End of support"
 on every item (a third of the product models end within 30 days) and "Licence end date". One night runs each alert
 with one statement (`notify.date_alert_run`, read by auto_explain inside the function): its plan costs less than
-jit_above_cost, so JIT never starts, and the second night writes nothing. The preview of the same alert reads a few pages per
-item (tests/plan_work.py), and writes nothing.
+jit_above_cost, so JIT never starts, and the second night writes nothing. The preview of the same alert reads a
+few pages per item (tests/plan_work.py), and writes nothing.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)

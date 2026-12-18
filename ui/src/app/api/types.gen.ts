@@ -3115,6 +3115,300 @@ export type DashboardSummary = {
 };
 
 /**
+ * DateAlert
+ */
+export type DateAlert = {
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code: string | null;
+    /**
+     * Class Label
+     *
+     * The label of the class; null when there is none or it is gone
+     */
+    class_label: string | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Condition
+     *
+     * Only the items that fit this condition (a `where` of the filter engine); null: every item
+     */
+    condition: {
+        [key: string]: JsonValue;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Date Field
+     *
+     * The date: end_of_support (of the product model or the operating system), or attr:<code> of type date
+     */
+    date_field: string;
+    /**
+     * Date Field Label
+     *
+     * The label of the date field; null when it is gone
+     */
+    date_field_label: string | null;
+    /**
+     * Days Before
+     *
+     * The thresholds in days, largest first
+     */
+    days_before: Array<number>;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Only the items of this organization and of those under it; null: every organization
+     */
+    organization: TriggerOrganization | null;
+    /**
+     * Problem
+     *
+     * Why it needs a fix, in words
+     */
+    problem: string | null;
+    /**
+     * Who it tells
+     */
+    recipients: Recipients;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Sent
+     *
+     * How many thresholds it fired for items and dates still to come
+     */
+    sent: number;
+    /**
+     * State
+     *
+     * needs_fix: its scope or date field no longer fits the model (see `problem`); it is skipped
+     */
+    state: 'ok' | 'needs_fix';
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+};
+
+/**
+ * DateAlertIn
+ *
+ * An alert to add: tell these people these numbers of days before this date of the items of the scope.
+ */
+export type DateAlertIn = {
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
+     * Code
+     *
+     * 1 to 40 small letters, digits or -, starting with a letter
+     */
+    code: string;
+    /**
+     * Only the items that fit this condition (a `where` of the filter engine); null: every item
+     */
+    condition?: Condition | null;
+    /**
+     * Date Field
+     *
+     * The date: end_of_support (of the product model or the operating system), or attr:<code> of type date
+     */
+    date_field: string;
+    /**
+     * Days Before
+     *
+     * How many days before the date to tell, for example [90, 30, 7]. Each item fires once per threshold and date; an item first seen with 25 days left fires 30 only. A night that was missed is caught up the next night
+     */
+    days_before: Array<number>;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * Only the items of this organization and of those under it; null: every organization
+     */
+    organization_id?: string | null;
+    /**
+     * Who it tells: people, teams, contact roles of the item
+     */
+    recipients: RecipientsIn;
+};
+
+/**
+ * DateAlertList
+ */
+export type DateAlertList = {
+    /**
+     * Items
+     *
+     * By name
+     */
+    items: Array<DateAlert>;
+};
+
+/**
+ * DateAlertPatch
+ *
+ * The fields to change; the others stay. `class_code: null` means every class, `condition: null` every item and
+ * `organization_id: null` every organization. `row_version` refuses the change when it changed since.
+ */
+export type DateAlertPatch = {
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
+     * Only the items that fit this condition (a `where` of the filter engine); null: every item
+     */
+    condition?: Condition | null;
+    /**
+     * Date Field
+     *
+     * The date: end_of_support (of the product model or the operating system), or attr:<code> of type date
+     */
+    date_field?: string | null;
+    /**
+     * Days Before
+     *
+     * How many days before the date to tell, for example [90, 30, 7]. Each item fires once per threshold and date; an item first seen with 25 days left fires 30 only. A night that was missed is caught up the next night
+     */
+    days_before?: Array<number> | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    recipients?: RecipientsIn | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+};
+
+/**
+ * DateAlertPreview
+ */
+export type DateAlertPreview = {
+    /**
+     * Day
+     *
+     * The night it counts for (today, in UTC)
+     */
+    day: string;
+    /**
+     * Items
+     *
+     * How many items it would fire for tonight, among those you may read
+     */
+    items: number;
+    /**
+     * Thresholds
+     *
+     * By threshold, largest first
+     */
+    thresholds: Array<PreviewThreshold>;
+};
+
+/**
+ * DateAlertPreviewIn
+ *
+ * An alert as the form holds it. With `code`, the thresholds that saved alert fired already are left out.
+ */
+export type DateAlertPreviewIn = {
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
+     * Code
+     *
+     * A saved alert: what it fired is left out
+     */
+    code?: string | null;
+    /**
+     * Only the items that fit this condition (a `where` of the filter engine); null: every item
+     */
+    condition?: Condition | null;
+    /**
+     * Date Field
+     *
+     * The date: end_of_support (of the product model or the operating system), or attr:<code> of type date
+     */
+    date_field: string;
+    /**
+     * Days Before
+     *
+     * How many days before the date to tell, for example [90, 30, 7]. Each item fires once per threshold and date; an item first seen with 25 days left fires 30 only. A night that was missed is caught up the next night
+     */
+    days_before: Array<number>;
+    /**
+     * Organization Id
+     *
+     * Only the items of this organization and of those under it; null: every organization
+     */
+    organization_id?: string | null;
+};
+
+/**
  * Decision
  *
  * A decision of a person on a vulnerability for an item, and what became of it.
@@ -4873,7 +5167,7 @@ export type FirstTrigger = {
     /**
      * Event Types
      */
-    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'>;
+    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'>;
     /**
      * Organization Id
      *
@@ -7735,7 +8029,7 @@ export type NotifyEvent = {
     /**
      * Type
      */
-    type: 'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked';
+    type: 'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching';
 };
 
 /**
@@ -7819,7 +8113,7 @@ export type NotifyTrigger = {
      *
      * The types of events it listens to
      */
-    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'>;
+    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'>;
     /**
      * Lifecycle To
      *
@@ -9015,6 +9309,20 @@ export type PersonTeam = {
      */
     role: 'member' | 'lead';
     team: PartyRef;
+};
+
+/**
+ * PreviewThreshold
+ */
+export type PreviewThreshold = {
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Items
+     */
+    items: number;
 };
 
 /**
@@ -13531,7 +13839,7 @@ export type TriggerIn = {
     /**
      * Event Types
      */
-    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'>;
+    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'>;
     /**
      * Lifecycle To
      *
@@ -13616,7 +13924,7 @@ export type TriggerPatch = {
     /**
      * Event Types
      */
-    event_types?: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'> | null;
+    event_types?: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'> | null;
     /**
      * Lifecycle To
      *
@@ -18888,6 +19196,335 @@ export type AddDashboardFavouriteResponses = {
 
 export type AddDashboardFavouriteResponse = AddDashboardFavouriteResponses[keyof AddDashboardFavouriteResponses];
 
+export type ListDateAlertsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/date-alerts';
+};
+
+export type ListDateAlertsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListDateAlertsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DateAlertList;
+};
+
+export type ListDateAlertsResponse = ListDateAlertsResponses[keyof ListDateAlertsResponses];
+
+export type AddDateAlertData = {
+    body: DateAlertIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/date-alerts';
+};
+
+export type AddDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * An alert with this code exists already
+     */
+    409: unknown;
+    /**
+     * A code, a name or days that are not valid, an unknown organization, class, person, team or role, a date field that is not a date, or a condition that does not fit the model (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    201: DateAlert;
+};
+
+export type AddDateAlertResponse = AddDateAlertResponses[keyof AddDateAlertResponses];
+
+export type PreviewDateAlertData = {
+    body: DateAlertPreviewIn;
+    path?: never;
+    query?: never;
+    url: '/date-alerts/preview';
+};
+
+export type PreviewDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * A code, a name or days that are not valid, an unknown organization, class, person, team or role, a date field that is not a date, or a condition that does not fit the model (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type PreviewDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: DateAlertPreview;
+};
+
+export type PreviewDateAlertResponse = PreviewDateAlertResponses[keyof PreviewDateAlertResponses];
+
+export type DeleteDateAlertData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the alert
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/date-alerts/{code}';
+};
+
+export type DeleteDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * No such alert
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteDateAlertError = DeleteDateAlertErrors[keyof DeleteDateAlertErrors];
+
+export type DeleteDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteDateAlertResponse = DeleteDateAlertResponses[keyof DeleteDateAlertResponses];
+
+export type GetDateAlertData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the alert
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/date-alerts/{code}';
+};
+
+export type GetDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * No such alert
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetDateAlertError = GetDateAlertErrors[keyof GetDateAlertErrors];
+
+export type GetDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: DateAlert;
+};
+
+export type GetDateAlertResponse = GetDateAlertResponses[keyof GetDateAlertResponses];
+
+export type UpdateDateAlertData = {
+    body: DateAlertPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the alert
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/date-alerts/{code}';
+};
+
+export type UpdateDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * No such alert
+     */
+    404: unknown;
+    /**
+     * The alert changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A code, a name or days that are not valid, an unknown organization, class, person, team or role, a date field that is not a date, or a condition that does not fit the model (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: DateAlert;
+};
+
+export type UpdateDateAlertResponse = UpdateDateAlertResponses[keyof UpdateDateAlertResponses];
+
 export type ListDeletedCisData = {
     body?: never;
     path?: never;
@@ -18953,7 +19590,7 @@ export type ListEventsData = {
          *
          * Only these types
          */
-        type?: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked'> | null;
+        type?: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'> | null;
         /**
          * Organization
          *

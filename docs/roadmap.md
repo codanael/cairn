@@ -453,8 +453,7 @@ with one commit for the step and one for the review fixes:
   ADR 0073).
 - Step 8, email: done (migration 0086, ADR 0074).
 - Step 9, mentions in notes: done (migration 0087, ADR 0075).
-- Step 10, alerts before a date: started, not finished and not reviewed
-  (migration 0088 is a draft).
+- Step 10, alerts before a date: done (migration 0088, ADR 0076).
 - Steps 11 to 15 (French, docs and operations): not started.
 
 ### Phase 8: application delivery sources and API map

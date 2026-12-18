@@ -51,6 +51,9 @@ export function itemName(n: Notification): string | null {
  * items the sentence starts with their count: "500 items are now retired by ana".
  */
 export function notificationText(n: Notification): string {
+  if (n.kind === 'date_alert') {
+    return dateAlertText(n);
+  }
   const types = Array.isArray(n.params['types']) ? n.params['types'].filter((t): t is string => typeof t === 'string') : [];
   const many = n.item_count > 1;
   const to = state(part(n.params['lifecycle'])?.['to']);
@@ -72,10 +75,29 @@ export function notificationText(n: Notification): string {
   return many ? `${n.item_count.toLocaleString('en')} items ${what}${by}` : `${what}${by}`;
 }
 
+/**
+ * The sentence of an alert before a date (ADR 0076), without the name of the item: "reaches its end of support on
+ * 2027-01-11, in 25 days"; for many items "12 items reach their end of support within 30 days".
+ */
+function dateAlertText(n: Notification): string {
+  const label = text(n.params['field_label']);
+  const field = label ? label.charAt(0).toLowerCase() + label.slice(1) : 'date';
+  if (n.item_count > 1) {
+    const days = Array.isArray(n.params['days']) ? n.params['days'].filter((d): d is number => typeof d === 'number') : [];
+    return `${n.item_count.toLocaleString('en')} items reach their ${field} within ${days.length ? Math.max(...days) : '?'} days`;
+  }
+  const left = n.params['days_left'];
+  const when = typeof left !== 'number' ? 'in ? days' : left === 0 ? 'today' : left === 1 ? 'in 1 day' : `in ${left} days`;
+  return `reaches its ${field} on ${text(n.params['date']) ?? '?'}, ${when}`;
+}
+
 /** The name of the trigger that made the line, for its second line; "A mention" for a mention. */
 export function notificationSource(n: Notification): string {
   if (n.kind === 'mention') {
     return 'A mention';
+  }
+  if (n.kind === 'date_alert') {
+    return text(n.params['alert_name']) ?? text(n.params['alert']) ?? 'Cairn';
   }
   return text(n.params['trigger_name']) ?? text(n.params['trigger']) ?? 'Cairn';
 }

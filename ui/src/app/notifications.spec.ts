@@ -79,6 +79,10 @@ describe('the sentences of the notifications', () => {
     expect(notificationSource(line())).toBe('My items');
     const bulk = line({ item_count: 500, ci_id: null }, { item: null, actor: 'bulk' });
     expect(itemName(bulk)).toBeNull();
+    const due = line({ kind: 'date_alert' }, { alert: 'eos', alert_name: 'End of support', field_label: 'End of support', date: '2027-01-11', days_left: 25, days: [30] });
+    expect(notificationText(due)).toBe('reaches its end of support on 2027-01-11, in 25 days');
+    expect(notificationText({ ...due, item_count: 12 })).toBe('12 items reach their end of support within 30 days');
+    expect(notificationSource(due)).toBe('End of support');
     expect(notificationText(bulk)).toBe('500 items are now retired by bulk');
     expect(notificationText(line({}, { types: ['ci.updated', 'ci.deleted'], lifecycle: null }))).toBe('was deleted by ana');
     expect(notificationText(line({ item_count: 3 }, { types: ['ci.created'], actor: null }))).toBe('3 items were created');

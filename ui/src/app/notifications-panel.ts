@@ -45,7 +45,7 @@ export const PANEL_LINES = 8;
       <p class="muted">{{ message }}</p>
     } @else if (lines(); as list) {
       @if (list.length === 0) {
-        <p class="muted">Nothing yet. A trigger that tells you about your items, or a mention in a note, writes here.</p>
+        <p class="muted">Nothing yet. A trigger or an alert before a date that tells you about your items, or a mention in a note, writes here.</p>
       } @else {
         <ul class="c-bell__list" aria-label="Latest notifications">
           @for (n of list; track n.id) {

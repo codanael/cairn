@@ -87,6 +87,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Events', route: 'events', group: 'Administration', profiles: [AD] },
   { label: 'Webhooks', route: 'webhooks', group: 'Administration', profiles: [AD] },
   { label: 'Triggers', route: 'triggers', group: 'Administration', profiles: [AD] },
+  { label: 'Alerts before a date', route: 'date-alerts', group: 'Administration', profiles: [AD] },
   // Phase 7 step 8 (ADR 0074): the channels for an administrator; every person reaches their own email settings from
   // the bell panel and the page Notifications.
   { label: 'Notification settings', route: 'notification-settings', group: 'Administration', profiles: [AD] },

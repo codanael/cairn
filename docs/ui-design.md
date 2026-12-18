@@ -351,6 +351,12 @@ Do not change its words here. To change a rule for Cairn, add it to
   "Send me a test email". It is in the Administration area (System) and
   in the navigation of an administrator; every person reaches it from the
   bell panel ("Settings") and the page "Notifications".
+- The page "Alerts before a date" (`date-alerts-page.ts`, `/date-alerts`,
+  ADR 0076, lazy, Administration area) lists the alerts and lets an
+  administrator add, change, turn on or off, remove and count tonight's
+  items ("Count tonight's items" runs the preview, which writes nothing).
+  It does not edit the condition of an alert. The line of an alert in the
+  bell says which date comes and in how many days; many items are one line.
 - Mentions in notes (ADR 0075): typing `@` in the text of a note opens
   the person picker under the field (`mention-picker.ts`, loaded with the
   notes): the people search, Down and Up with the focus kept in the field
