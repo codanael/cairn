@@ -454,7 +454,7 @@ Phase 7 status (2026-12-18): steps 1 to 10 are built, reviewed and on
 - Step 10, alerts before a date: done (migration 0088, ADR 0076).
 - Step 13, operator guide, existing Keycloak, restore and load tests: done.
 - Step 14, monitoring guide and network policy: done.
-- Steps 11 and 12 (French): not started, proposed after the new screens of
+- Steps 11 and 12 (French): not started, after the new screens of
   phase 9. Step 15 (user guides): on hold (owner, 2026-12-18). The plan is in
   `docs/design/phase7-steps-11-15.md`.
 
@@ -518,6 +518,9 @@ findings, the steps with their proof and more ideas are in
 - 9.9 Locations of networks, and a Redfish connector.
 - 9.10 A PostgreSQL cluster with several hosts and a read-only address.
 - 9.11 Product owners edit only their own applications.
+- 9.12 "My applications" as the home page of a product owner.
+- 9.13 Proposals to confirm instead of forms to fill in.
+- 9.14 A yearly check in one click.
 
 ## Dependencies
 
