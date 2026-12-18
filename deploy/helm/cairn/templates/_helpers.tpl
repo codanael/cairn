@@ -88,3 +88,14 @@ capabilities:
 {{- end }}
 {{- end }}
 {{- end }}
+{{- /* The CA file of PostgreSQL (database.caBundle): the URI names it with sslrootcert. Own folder, so it never meets the other CA bundles. */ -}}
+{{- define "cairn.dbCaMount" -}}
+- name: database-ca
+  mountPath: /etc/cairn/db-ca
+  readOnly: true
+{{- end }}
+{{- define "cairn.dbCaVolume" -}}
+- name: database-ca
+  configMap:
+    name: {{ .Values.database.caBundle.configMap }}
+{{- end }}

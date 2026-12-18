@@ -578,3 +578,43 @@ the settings need SHALL stop the render with a message that names the value.
 
 - **WHEN** the policy is on and `email.host` is set but `networkPolicy.egress.smtp.to` is empty
 - **THEN** the render fails and names `networkPolicy.egress.smtp.to`
+
+### Requirement: Deploy with an existing Keycloak
+
+The OpenShift deploy script SHALL use an existing Keycloak when `CAIRN_OIDC_ISSUER` is set: it SHALL deploy no
+Keycloak and no Keycloak database, check that the discovery document names exactly that issuer, and pass the
+issuer, the audience (`CAIRN_OIDC_AUDIENCE`, required), the web client (`CAIRN_OIDC_CLIENT_ID`) and the ConfigMap of
+authorities (`CAIRN_OIDC_CA_CONFIGMAP`) to the chart. A missing or contradictory setting SHALL stop it with a message
+that names the setting. The chart SHALL give the API pod the authorities of `auth.caBundle` as `SSL_CERT_FILE`, only
+when set, and TLS SHALL always be checked.
+Before any build, the script SHALL refuse a value outside a strict list of characters (and an issuer with a user name
+or password), without repeating it, and SHALL pass the four values as Helm literals. It SHALL check the discovery
+document before any build, pass the Route host when the apps domain is known and print the addresses to register, and
+after the deploy send a token with an unknown key id, failing on 503 (keys not readable). It SHALL refuse to point a
+release that runs on an existing Keycloak back at its own Keycloak, unless `CAIRN_OIDC_SWITCH_TO_OWN_KEYCLOAK=true`.
+`CAIRN_OIDC_ISSUER` SHALL refuse a user name or a password in the API settings.
+
+#### Scenario: AC1a unsafe value
+
+- **WHEN** a value holds a comma or a space, or the issuer holds `@`
+- **THEN** the script exits with an error that names the setting and not the value, before any deploy
+
+#### Scenario: AC1b keys not readable
+
+- **WHEN** the API answers 503 to the token with an unknown key id
+- **THEN** the deploy fails and names the likely causes
+
+#### Scenario: AC1c release switched back
+
+- **WHEN** the deployed release has another issuer and the script would deploy its own Keycloak
+- **THEN** the script exits with an error before any deploy
+
+#### Scenario: AC1 contradictory settings
+
+- **WHEN** the issuer is set without an audience, or with `CAIRN_SIGN_IN=off`, or an audience is set without an issuer
+- **THEN** the script exits with an error that names the setting, before any deploy
+
+#### Scenario: AC2 authorities for the issuer
+
+- **WHEN** `auth.caBundle.configMap` is set
+- **THEN** the API pod mounts it and has `SSL_CERT_FILE`; the worker does not; by default neither has it
