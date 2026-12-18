@@ -1677,6 +1677,9 @@ UNIQUENESS_RULE_HISTORY = "select cmdb.uniqueness_rule_history_list(%(limit)s)"
 # the read scope, so a pair is shown only when both items are readable. Reasons:
 # - `identifier`: they share a normalized identifier (index ci_identifier_value). Each CI of a group is paired with the
 #   first of the group (the oldest), so a value 100 items share gives 99 pairs, not 4,950.
+# An identifier makes a pair only between items of one family (the class just below the root: a server and a virtual
+#   machine are both `host`; a container platform and a namespace are not), and a source that gives one value to 3 items
+#   or more says nothing about which are the same (simulated hosts, a placeholder serial): those holders are left out.
 # - `same_name`: same class, same name once case, spaces and punctuation are left out (`web-01`, `WEB01`). As for an
 #   identifier, each CI is paired with the oldest of its group: 2,000 laptops named "Laptop" give 1,999 pairs.
 # - `similar_name`: same class, same digits, and a trigram similarity of the names of at least 0.8 (pg_trgm), for
@@ -1696,15 +1699,18 @@ UNIQUENESS_RULE_HISTORY = "select cmdb.uniqueness_rule_history_list(%(limit)s)"
 _DUPLICATE_PAIRS = """
 cls as (select path from cmdb.ci_class where code = %(class)s::text),
 live as materialized (
-    select c.id, c.class_id, c.name, c.org_id, c.lifecycle, c.created_at
-    from cmdb.ci c
+    select c.id, c.class_id, c.name, c.org_id, c.lifecycle, c.created_at, subpath(kc.path, 0, 2) as family
+    from cmdb.ci c join cmdb.ci_class kc on kc.id = c.class_id
     where c.deleted_at is null{obsolete}
       and (%(class)s::text is null
            or c.class_id in (select k.id from cmdb.ci_class k, cls where k.path <@ cls.path))),
 shared as (
-    select i.kind, i.normalized, array_agg(i.ci_id order by l.created_at, l.id) as ids
-    from cmdb.ci_identifier i join live l on l.id = i.ci_id
-    group by i.kind, i.normalized
+    select h.kind, h.normalized, array_agg(h.ci_id order by h.created_at, h.id) as ids
+    from (select i.kind, i.normalized, i.ci_id, l.id, l.created_at, l.family, i.source,
+                 count(*) over (partition by i.kind, i.normalized, i.source) as by_source
+          from cmdb.ci_identifier i join live l on l.id = i.ci_id) h
+    where h.source is null or h.by_source < 3
+    group by h.kind, h.normalized, h.family
     having count(*) > 1),
 by_identifier as (
     select s.ids[1] as a, b.id as b,
