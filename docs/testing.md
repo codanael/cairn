@@ -63,8 +63,29 @@ choose the best of these, in this order:
   first: add it to the sort key of `pytest_collection_modifyitems` in
   `tests/conftest.py`. Today, only `test_recon_apply_scale` (about 80 s)
   does this.
+- A test that is far above the rest also gets its weight in `SHARD_SECONDS` in
+  `tests/conftest.py` (see "Three shards" below).
 - More workers do not help: after 4, the run is not faster and it uses more
   memory.
+
+### Three shards in CI
+
+CI runs the Python tests in three jobs (`test-1/3`, `test-2/3`, `test-3/3`),
+next to the lint job. The job `check` needs all four and is green only when
+each one is `success`. A skipped or cancelled job fails it.
+
+- `CAIRN_TEST_SHARD=N/M` (or `pytest --shard N/M`) runs only part N of M. With
+  neither, every test runs: `make check` is not changed.
+- A xdist group goes whole to one shard. A test with no group goes with the
+  other tests of its file, because they share module fixtures. So a new
+  xdist group or file never splits across shards.
+- The cut is by time. A file weighs `SHARD_SECONDS[file]` seconds, or
+  0.5 s per test if it is not listed. List only a file that is far above the
+  rest, with the time you measured. A new file still lands in a shard.
+- The cut is stable: the same tests give the same shards.
+- `tests/test_ci_speed.py` proves that the shards together hold every
+  collected test once.
+- The wall-clock limits of the scale tests do not change.
 
 ## 5. Shared setup
 
