@@ -40,12 +40,13 @@ screens, and the user guides (p7s15) are on hold. The first on-premises installa
 | p7s13 | done | #229, #230, #231 | existing Keycloak as settings; operator guide; restore and load tests |
 | p7s14 | done | #228 | metrics, alerts, NetworkPolicy (off by default, not tried on a real cluster); Helm is in the check image (#227) |
 | p7s15 | on hold | | user guide: the product will still change a lot (owner, 2026-12-18) |
-| p9s1 | in progress | `feat/p9s1-slow-queries`, `feat/p9s1-duplicates` | fixes before the first installation, two parts |
-| p9s2 to p9s14 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
+| p9s1 | in progress | `feat/p9s1-slow-queries`, `feat/p9s1-duplicates`, `feat/p9s1-cyclonedx` | fixes before the first installation, three parts |
+| p9s2 to p9s15 | open | | usability, see [phase9-usability.md](design/phase9-usability.md) |
 | Connector lab | done | #205 | outside phase 7; three follow-up tasks are open in the openspec change `add-connector-lab` |
 
 ## Open decisions
 
+- Releases (p9s15): where they are published, and who holds the signing key.
 - How many people per persona. Known: most are product owners (owner, 2026-12-18).
 
 ## Before the first installation

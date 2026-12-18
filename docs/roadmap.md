@@ -521,6 +521,8 @@ findings, the steps with their proof and more ideas are in
 - 9.12 "My applications" as the home page of a product owner.
 - 9.13 Proposals to confirm instead of forms to fill in.
 - 9.14 A yearly check in one click.
+- 9.15 Releases: reproducible, idempotent, signed, with an SBOM. Before the
+  first installation.
 
 ## Dependencies
 
