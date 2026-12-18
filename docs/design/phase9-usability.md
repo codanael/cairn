@@ -60,7 +60,7 @@ the owner before they are built (p9s3).
 | p9s10 | PostgreSQL cluster: several hosts tested with a real switch of the primary. An optional read-only address for lists, reports and dashboards | a test that stops the primary; a test that a person always sees their own change | M |
 | p9s11 | Product owners edit only their own applications (issue #12) | rights tests in the database, for an owner, a member of the owner team and somebody else | M |
 | p9s15 | Releases: one version, an SBOM, a signature; the same source gives the same files, and a second run changes nothing. See "Releases" | CI builds twice and compares; a second run of one version publishes nothing; a changed file under an old version is refused | L |
-| p9s16 | Network devices, two pull requests. First: an SNMP connector for switches, routers and firewalls. Then: a BIG-IP connector, with the applications behind each virtual server. See "Network devices" | tests with a simulated SNMP agent and a simulated BIG-IP; a second run changes nothing; no answer, log or history holds a credential | L |
+| p9s16 | Network devices, two pull requests. First: a LibreNMS connector (devices, parts, ports, neighbours, addresses). Then: the applications behind each virtual server of a BIG-IP. See "Network devices" | tests with a simulated LibreNMS and a simulated BIG-IP; a second run changes nothing; no answer, log or history holds a credential | L |
 | p9s12 | "My applications": the home page of a product owner, with what is wrong and what to do next | browser test as a product owner with three applications | M |
 | p9s13 | Confirm instead of fill in: Cairn proposes servers and links for an application, the owner says yes or no | tests on the rules of the proposals; a refused proposal never comes back | L |
 | p9s14 | The yearly check: "Is this still right?" with one click, in the bell and by email, and the age of the last check | browser test; a job test with a fixed clock | M |
@@ -69,7 +69,7 @@ the owner before they are built (p9s3).
 review on that data. p9s4 and p9s5 follow the owner's answer on the mock-ups.
 p9s12, p9s6, p9s7 and p9s11 come next, then p9s13 and p9s14. p9s8, p9s9 and p9s10 do not depend on the
 others. p9s15 does not either, but it comes before the first installation.
-p9s16 comes after p9s6 (credentials) and p9s9 (network ranges).
+p9s16 comes after p9s6 (credentials).
 
 **After this phase:** the Artifactory and Xray connectors (8.5 and 8.6) come
 first in phase 8, because SBOMs must come from them. Tanium and Qualys are
@@ -167,42 +167,48 @@ devices with a protocol like SNMP. Cairn already has the classes (switch,
 router, firewall, load balancer, subnet, IP address) and the links
 `located_in` and `cabled_to`. No connector fills them today.
 
-**SNMP, for every maker.** It only reads, never writes:
+Answers of the owner (2026-12-18): LibreNMS already knows the devices. There
+are F5, Check Point and Cisco devices; their number is not known. SNMP version
+3 is probably in use. A read-only account on the BIG-IP is hoped for, not sure.
 
-- name, description, maker, model, serial number and firmware version. The
-  serial number matches the device;
+**LibreNMS first.** It already asks the devices by SNMP. So Cairn reads
+LibreNMS by its REST API, with a read-only token, and does not ask the devices:
+no SNMP library, no SNMP password in Cairn, no new opening in the firewalls.
+This is how Cairn works with its other sources. It gives:
+
+- name, maker, model, serial number, system version and location. The serial
+  number matches the device;
 - the parts of a stack or chassis;
-- the neighbours on each port (LLDP). They give the `cabled_to` links, with
-  the ports. A neighbour that Cairn does not know goes to the review queue;
+- the neighbours on each port. They give the `cabled_to` links, with the ports.
+  A neighbour that Cairn does not know goes to the review queue;
 - the addresses and networks of the device, as proposals only.
 
-**BIG-IP, with its own API.** SNMP says what the box is. The most useful part
-is what it serves: a virtual server, its pool, and the servers in the pool.
-This shows which applications stop when the BIG-IP stops, and which server can
-stop without harm. The REST API of the device gives it with a read-only
-account. Cairn has no class for a virtual server: the step proposes one, and
-how the impact crosses it, in an ADR for the owner.
+**BIG-IP second.** The most useful part is what it serves: a virtual server, its
+pool, and the servers in the pool. This shows which applications stop when the
+BIG-IP stops, and which server can stop without harm. Look first if LibreNMS
+already gives it. If not, the REST API of the BIG-IP does, with a read-only
+account. Cairn has no class for a virtual server: the step proposes one, and how
+the impact crosses it, in an ADR for the owner.
+
+**Asking devices by SNMP from Cairn** is not planned. It comes back only for
+devices that LibreNMS does not know.
 
 ### Points to know about network devices
 
-- SNMP version 3 signs and encrypts. Versions 1 and 2c send their password (the
-  community) in clear text. Version 3 is the default; 2c needs a choice by the
-  administrator, with a warning.
-- The connector uses the ranges and the limits of p9s9: chosen ranges, slow, on
-  a schedule, can be stopped. The network team allows the address of the worker
-  on the devices.
-- The two members of a BIG-IP pair must not become two owners of the same
-  virtual server.
-- An SNMP library is a new dependency: ADR 0004 decides (licence, Trivy, size).
+- What the API of LibreNMS gives depends on its version and on what it polls.
+  Check it on the real one, or on an export, before the design.
+- LibreNMS also watches servers. Cairn takes the network devices only, unless an
+  administrator chooses more: vCenter and the others know the servers better.
+- The members of a pair or cluster (BIG-IP, Check Point) are several devices with
+  shared addresses. They must not become several owners of the same virtual
+  server or address.
+- A device that leaves LibreNMS is not deleted in Cairn at once: the usual rules
+  of the sources apply.
 
 ### Questions for the owner about network devices
 
-1. Does a tool of the network team already know the devices (a monitoring tool,
-   an inventory, the console of a maker)? Reading that tool is simpler than
-   asking each device, and it is the way Cairn works with other sources.
-2. Which makers besides F5, and about how many devices?
-3. Is SNMP version 3 in use, or only 2c?
-4. Can a read-only account on the API of the BIG-IP be given?
+1. Which version of LibreNMS is it, and can Cairn get a read-only token?
+2. Does LibreNMS know all network devices, the BIG-IP and Check Point too?
 
 ## Size goals
 
