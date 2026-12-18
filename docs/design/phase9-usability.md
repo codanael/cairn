@@ -218,12 +218,16 @@ already pinned by digest and the packages by hash.
   version is never overwritten.
 - **SBOM** of everything shipped, web libraries included, in CycloneDX. A test
   imports it in Cairn.
-- **Signature** of the image, the chart and the SBOM, with a key of the owner.
-  It is checked without the internet, so no public signing service. The
-  operator guide gives the command to check it before an installation.
+- **Published on GitHub, for now** (owner, 2026-12-18): the image, the chart and
+  the SBOM.
+- **Keyless signature, for now** (owner, 2026-12-18) of the image, the chart and
+  the SBOM. The release workflow signs with its own GitHub identity, so there is
+  no key to keep. Two effects to know:
+  - the signature is written in a public log, with the name of the repository
+    and of the workflow;
+  - an on-premises site has no internet. So the release holds what is needed to
+    check the signature offline, and the operator guide gives the command. Step
+    p9s15 proves it without a network.
+- The company copies a release to its own registry. The digest stays the same,
+  so the signature still holds. Cairn itself makes no call to GitHub.
 - A workflow file in `.github/` is needed: the owner approves it first.
-
-Questions for the owner before this step:
-
-1. Where are releases published: GitHub, the company Artifactory, or both?
-2. Who holds the signing key, and where? It is never in the repository.

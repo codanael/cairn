@@ -46,7 +46,6 @@ screens, and the user guides (p7s15) are on hold. The first on-premises installa
 
 ## Open decisions
 
-- Releases (p9s15): where they are published, and who holds the signing key.
 - How many people per persona. Known: most are product owners (owner, 2026-12-18).
 
 ## Before the first installation
