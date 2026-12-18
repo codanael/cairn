@@ -30,8 +30,9 @@ PROMPT="$1
 
 Answer in 40 lines or less. Start with the answer. If you are not sure, say so."
 
-if [ -t 0 ]; then
-  out=$(timeout "$TIMEOUT" pi -p --no-session --provider "$PROVIDER" --model "$MODEL" --tools "$TOOLS" "$PROMPT" 2>&1) || rc=$?
+# Input is a pipe or a file only: the shell of an agent may give a socket that never ends.
+if ! [ -p /dev/stdin ] && ! [ -f /dev/stdin ]; then
+  out=$(timeout "$TIMEOUT" pi -p --no-session --provider "$PROVIDER" --model "$MODEL" --tools "$TOOLS" "$PROMPT" 2>&1 </dev/null) || rc=$?
 else
   PROMPT="The other text in this message is the input (a log or a file). Do this task on it: $PROMPT"
   out=$(timeout "$TIMEOUT" pi -p --no-session --provider "$PROVIDER" --model "$MODEL" --tools "$TOOLS" "$PROMPT" 2>&1 <&0) || rc=$?
