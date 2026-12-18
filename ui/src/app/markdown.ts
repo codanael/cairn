@@ -19,11 +19,19 @@ export type Block =
   | { kind: 'list'; ordered: boolean; items: Inline[][] }
   | { kind: 'code'; text: string };
 
-/** The address itself when a link may point to it (http, https or mailto, no space or control character), else null. */
+/**
+ * The characters a link address never holds: the space, the control characters (U+0000-U+001F, U+007F-U+009F), and
+ * the other Unicode spaces and the invisible format characters (zero-width ones, bidi marks such as U+202E, U+FEFF).
+ * An invisible character can make an address look like another one. Written as code points, so the rule is the same
+ * everywhere: the same list as `collab.url_ok` of migration 0079.
+ */
+// eslint-disable-next-line no-control-regex
+export const NOT_IN_ADDRESS = /[ \u0000-\u001f\u007f-\u00a0\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]/;
+
+/** The address itself when a link may point to it (http, https or mailto, no space, control or format character), else null. */
 export function safeHref(url: string): string | null {
   const href = url.trim();
-  // eslint-disable-next-line no-control-regex
-  if (/[\s\u0000-\u001f\u007f]/.test(href)) {
+  if (NOT_IN_ADDRESS.test(href)) {
     return null;
   }
   return /^(https?:\/\/[^/?#@]+([/?#].*)?|mailto:[^@]+@.+)$/i.test(href) ? href : null;

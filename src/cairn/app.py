@@ -24,6 +24,7 @@ from cairn.auth.api import (
 from cairn.auth.api import router as auth_router
 from cairn.auth.keys import urllib_get
 from cairn.cmdb.api import router as cmdb_router
+from cairn.collab.api import router as collab_router
 from cairn.config import Settings
 from cairn.jobs.api import router as jobs_router
 from cairn.observability import ObservabilityMiddleware
@@ -109,6 +110,7 @@ def create_app(
         recon_router,
         vuln_router,
         reporting_router,
+        collab_router,
         jobs_router,
         audit_router,
     ):
