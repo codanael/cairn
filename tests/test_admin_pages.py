@@ -64,6 +64,9 @@ def test_attention_lists_the_failed_and_late_jobs_newest_first(database: str) ->
     )  # fmt: skip
 
     async def scenario(api: Api) -> None:
+        # The test may start late on a loaded machine: a job is late 2 minutes after its heartbeat. Beat now.
+        with psycopg.connect(database) as conn:
+            conn.execute(b"update jobs.job set heartbeat_at = now() where id = %s", (alive,))
         jobs = as_list(await api("GET", "/jobs", query="attention=true"))
         assert [j["id"] for j in jobs] == [stuck, late, failed]
         assert {j["id"]: j["late"] for j in jobs} == {stuck: True, late: True, failed: False}
