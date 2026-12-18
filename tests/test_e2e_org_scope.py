@@ -225,7 +225,7 @@ def test_e2e_every_panel_of_the_top_bar_stays_inside_a_narrow_window(page: Page,
     banner = page.get_by_role("banner")
     tools = banner.locator("[data-tool][aria-controls]")
     names = [tools.nth(n).get_attribute("data-tool") for n in range(tools.count())]
-    assert names == ["scope", "past", "display"], names
+    assert names == ["scope", "past", "bell", "display"], names
     for name in names:
         button = banner.locator(f'[data-tool="{name}"]')
         button.click()
