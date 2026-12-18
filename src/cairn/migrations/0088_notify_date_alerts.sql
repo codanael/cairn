@@ -43,16 +43,19 @@
 -- - `notify.collect(int, boolean)` of migration 0087: the pending events, their match and their lines; the answer of a
 --   pass that took some also says `emitted` and `date_alerts`.
 -- - `notify.trigger_types_ok(text[])` of migration 0083: `date.approaching` too.
+-- - `notify.delivery_body(notify.delivery, text)` of migration 0083: an event `date.approaching` also has `date_alert`
+--   (the name of the alert, the field and its label, the date, the days and the days left; no id).
 --
 -- No SECURITY DEFINER function. The worker runs the alerts and writes the lines as the owner of the tables; the
 -- preview runs as the caller.
 --
 -- Undo: `delete from jobs.job_schedule where name = 'date_alerts';` drop the tables notify.date_alert_sent and
 -- notify.date_alert and the functions of this file; `drop index notify.notification_date_alert_once, notify.event_pending;`
--- `delete from notify.notification where kind = 'date_alert'; delete from notify.event where type = 'date.approaching';`
+-- `delete from notify.history where kind = 'date_alert'; delete from notify.notification where kind = 'date_alert';
+-- delete from notify.event where type = 'date.approaching';`
 -- `alter table notify.event drop column pending;` put back the checks event_type_check (migration 0082) and
 -- history_kind_check (migration 0083); remove date.approaching from the event types of the triggers that have it and
--- create notify.trigger_types_ok of migration 0083 and notify.collect of migration 0087 again.
+-- create notify.trigger_types_ok and notify.delivery_body of migration 0083 and notify.collect of migration 0087 again.
 
 set local search_path = notify, public;
 
@@ -170,6 +173,7 @@ language sql stable set search_path = notify, public as $$
                       order by a.class_id limit 1) end
 $$;
 
+
 create table date_alert (
     id            uuid primary key default uuidv7(),
     code          text not null unique check (code ~ '^[a-z][a-z0-9-]{0,39}$'),
@@ -210,6 +214,39 @@ create table date_alert_sent (
 );
 comment on table date_alert_sent is
     'The thresholds an alert fired for an item and a date (ADR 0076): each fires once per item, date and threshold';
+
+-- Replaces notify.delivery_body of migration 0083 (same arguments): an event `date.approaching` also has `date_alert`
+-- (the name of the alert, the field and its label, the date, the days of the threshold and the days left). No id of
+-- the alert: the receiver of a webhook is outside of Cairn.
+create or replace function notify.delivery_body(d notify.delivery, p_public text) returns jsonb
+language sql stable set search_path = notify, public as $$
+    select case when d.test then
+        jsonb_build_object('events', jsonb_build_array(jsonb_build_object(
+            'id', null, 'type', 'test.ping', 'time', d.created_at,
+            'webhook', (select w.code from webhook w where w.id = d.webhook_id))))
+    else jsonb_build_object('events', coalesce((
+        select jsonb_agg(jsonb_build_object(
+            'id', e.id, 'type', e.type, 'time', e.at,
+            'organization', jsonb_build_object('id', e.org_id, 'name', o.name),
+            'item', case when e.ci_id is not null then jsonb_build_object(
+                         'id', e.ci_id, 'name', e.subject_name, 'class', e.class_code) end,
+            'changed', to_jsonb(e.changed), 'actor', e.actor, 'origin', e.origin,
+            'reason', c.reason, 'ticket', c.ticket_ref,
+            'links', case when e.ci_id is not null and p_public is not null then jsonb_build_object(
+                          'api', p_public || '/cis/' || e.ci_id, 'ui', p_public || '/ui/cis/' || e.ci_id) end)
+            || case when e.type = 'date.approaching' then jsonb_build_object('date_alert', jsonb_build_object(
+                   'name', a.name, 'field', e.data -> 'field',
+                   'field_label', notify.date_field_label(e.data ->> 'field'),
+                   'date', e.data -> 'date', 'days', e.data -> 'days', 'days_left', e.data -> 'days_left'))
+               else '{}'::jsonb end
+            order by e.id)
+        from event e
+        left join party.organization_info o on o.id = e.org_id
+        left join cmdb.change_set_info c on c.id = e.change_set_id
+        left join notify.date_alert a on e.type = 'date.approaching' and a.id = (e.data ->> 'alert_id')::uuid
+        where e.id = any (d.event_ids)), '[]'::jsonb)) end
+$$;
+revoke execute on function notify.delivery_body(notify.delivery, text) from public;
 
 -- Versions of alerts in notify.history.
 alter table history drop constraint history_kind_check;
@@ -431,8 +468,9 @@ end $$;
 
 -- Run alert p_alert for night p_day (the job notify.date_alerts, as the owner of the tables): one set-based statement
 -- (notify.date_alert_sql). An alert whose scope or date field no longer fits the model is marked needs_fix with a plain
--- message and skipped; one that fits again is ok again. Two runs of one alert wait for each other (an advisory lock).
--- Null when the alert is gone or off. The caller sets the time limit (statement_timeout).
+-- message and skipped; one that fits again is ok again. Two runs of one alert never overlap: a run that finds the
+-- advisory lock taken answers `{skipped: true}` and does nothing (the holder, or the next night, tells what is due:
+-- only what is recorded in date_alert_sent is told). Null when the alert is gone or off. The caller sets the time limit (statement_timeout).
 create function notify.date_alert_run(p_alert uuid, p_day date) returns jsonb
 language plpgsql set search_path = notify, public set jit = off as $$
 declare
@@ -443,7 +481,9 @@ declare
     v_state text;
     v_answer jsonb;
 begin
-    perform pg_advisory_xact_lock(hashtextextended('notify.date_alert:' || p_alert::text, 0));
+    if not pg_try_advisory_xact_lock(hashtextextended('notify.date_alert:' || p_alert::text, 0)) then
+        return jsonb_build_object('skipped', true);
+    end if;
     select * into a from date_alert where id = p_alert and enabled;
     if not found then
         return null;
@@ -564,6 +604,8 @@ language sql set search_path = notify, public as $$
         do update set
             item_count = notification.item_count + excluded.item_count,
             ci_id = null,
+            read_at = null,        -- a line that grew tells something new: unread again, and mailed again if the
+            mail_pending = true,   -- person wants it (notify.queue_emails asks notify.email_wanted)
             params = (notification.params - array['item', 'date', 'days_left'])
                      || jsonb_build_object('days', (
                          select jsonb_agg(d order by d desc)

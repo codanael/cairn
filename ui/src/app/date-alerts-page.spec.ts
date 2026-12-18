@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { DateAlert, DateAlertIn, DateAlertList, DateAlertPatch, OrganizationNode } from './api';
+import { DateAlert, DateAlertIn, DateAlertPreview, DateAlertPreviewIn, DateAlertList, DateAlertPatch, OrganizationNode } from './api';
 import { DateAlertsPage, alertState, dateAlertProblem, parseDays, whoText } from './date-alerts-page';
 import { NotifyApi } from './notify-api';
 import { FakeApi, openForms, providers, settled } from './testing';
@@ -36,6 +36,11 @@ class FakeNotify {
   items: DateAlert[] = [alert()];
   added: DateAlertIn[] = [];
   changed: [string, DateAlertPatch][] = [];
+  previews: DateAlertPreviewIn[] = [];
+  previewDateAlert(body: DateAlertPreviewIn): Promise<DateAlertPreview> {
+    this.previews.push(body);
+    return Promise.resolve({ day: '2026-12-18', items: 3 } as DateAlertPreview);
+  }
 
   dateAlerts(): Promise<DateAlertList> {
     return Promise.resolve({ items: this.items });
@@ -148,5 +153,21 @@ describe('the page "Alerts before a date"', () => {
         },
       ],
     ]);
+  });
+
+  it('sends the code of the alert to count, and forgets the count when the form changes', async () => {
+    const { el, fixture, fake } = await render();
+    el.querySelector<HTMLButtonElement>('#change-end-of-support')!.click();
+    await settled(fixture);
+    const dialog = el.querySelector('dialog')!;
+    dialog.querySelector<HTMLButtonElement>('[id$="-preview"]')!.click();
+    await settled(fixture);
+    expect(fake.previews[0].code).toBe('end-of-support');
+    expect(dialog.querySelector('[id$="-count"]')).not.toBeNull();
+    const days = dialog.querySelector<HTMLInputElement>('[id$="-days"]')!;
+    days.value = '10';
+    days.dispatchEvent(new Event('input'));
+    await settled(fixture);
+    expect(dialog.querySelector('[id$="-count"]')).toBeNull();
   });
 });

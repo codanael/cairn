@@ -82,6 +82,9 @@ describe('the sentences of the notifications', () => {
     const due = line({ kind: 'date_alert' }, { alert: 'eos', alert_name: 'End of support', field_label: 'End of support', date: '2027-01-11', days_left: 25, days: [30] });
     expect(notificationText(due)).toBe('reaches its end of support on 2027-01-11, in 25 days');
     expect(notificationText({ ...due, item_count: 12 })).toBe('12 items reach their end of support within 30 days');
+    expect(notificationText({ ...due, item_count: 12, params: { ...due.params, days: [0] } })).toBe('12 items reach their end of support today');
+    expect(notificationText({ ...due, item_count: 12, params: { ...due.params, days: [1] } })).toBe('12 items reach their end of support within 1 day');
+    expect(notificationText(line({}, { types: ['date.approaching'], actor: 'notify.date_alerts' }))).not.toContain(' by ');
     expect(notificationSource(due)).toBe('End of support');
     expect(notificationText(bulk)).toBe('500 items are now retired by bulk');
     expect(notificationText(line({}, { types: ['ci.updated', 'ci.deleted'], lifecycle: null }))).toBe('was deleted by ana');

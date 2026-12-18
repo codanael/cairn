@@ -4,7 +4,8 @@ On the demo seed with the large estate (about 5,000 more items), the two seeded 
 on every item (a third of the product models end within 30 days) and "Licence end date". One night runs each alert
 with one statement (`notify.date_alert_run`, read by auto_explain inside the function): its plan costs less than
 jit_above_cost, so JIT never starts, and the second night writes nothing. The preview of the same alert reads a
-few pages per item (tests/plan_work.py), and writes nothing.
+few pages per item (tests/plan_work.py), and writes nothing. The night of one alert and one pass of the pump are also
+counted in pages, per item.
 """
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
@@ -75,6 +76,12 @@ def test_one_night_of_the_seeded_alerts_is_cheap_on_the_large_seed(estate: str) 
             (day, day + timedelta(days=90)),
         ).fetchone()
         assert fires is not None and fires[0] > 100, fires
+        run_pages = blocks(
+            conn,
+            b"select notify.date_alert_run(a.id, %s) from notify.date_alert a where a.code = 'end-of-support'",
+            (day,),
+        )
+        conn.rollback()  # the pages of one night of one alert, counted on the real run; nothing stays
         conn.add_notice_handler(lambda diag: _plans(diag, plans))
         conn.execute(b"load 'auto_explain'")
         conn.execute(b"set local auto_explain.log_min_duration = 0")
@@ -96,6 +103,8 @@ def test_one_night_of_the_seeded_alerts_is_cheap_on_the_large_seed(estate: str) 
         assert second is not None and second[0]["items"] == 0
         events = conn.execute(b"select count(*) from notify.event where type = 'date.approaching' and pending")
         assert events.fetchone() == (sum(int(a["items"]) for a in found.values()),)
+        pump_pages = blocks(conn, b"select notify.collect(100000)")
+        conn.rollback()
         preview = blocks(
             conn,
             b"select notify.date_alert_preview(%s::jsonb, %s)",
@@ -109,3 +118,7 @@ def test_one_night_of_the_seeded_alerts_is_cheap_on_the_large_seed(estate: str) 
     # The preview reads each item once, with its two product models and its sent thresholds by their keys: a few pages
     # per item (about 4 on this seed), never a walk of a table per item.
     assert preview < 10 * items, (preview, items)
+    # One night of one alert reads each item through its keys and writes one row per threshold that fires: about ten
+    # pages per item, never a walk of a table per item. One pass of the pump reads the events of the night once.
+    assert run_pages < 30 * items  # measured: about 13 per item, (run_pages, items)
+    assert pump_pages < 20 * items  # measured: about 7 per item, (pump_pages, items)

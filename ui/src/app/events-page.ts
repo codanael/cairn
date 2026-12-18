@@ -31,6 +31,7 @@ export const EVENT_TYPES: { value: EventType; label: string }[] = [
   { value: 'attachment.added', label: 'File added' },
   { value: 'link.added', label: 'Web link added' },
   { value: 'ticket.linked', label: 'Ticket linked' },
+  { value: 'date.approaching', label: 'Date approaching' },
 ];
 
 const ORIGINS: Record<string, string> = { ui: 'Web UI', api: 'API', csv: 'CSV import', sync: 'Sync', job: 'Job' };

@@ -217,17 +217,17 @@ export function whoText(r: DateAlert['recipients']): string {
         </select>
       </div>
       <div appField label="Date" [for]="p + '-field'" hint="The date to watch">
-        <select [id]="p + '-field'" appControl #af (change)="dateField.set(af.value)">
+        <select [id]="p + '-field'" appControl #af (change)="onDateField(af.value)">
           @for (f of dateChoices(a); track f.value) {
             <option [value]="f.value" [selected]="dateField() === f.value">{{ f.label }}</option>
           }
         </select>
       </div>
       <div appField label="Days before" [for]="p + '-days'" hint="Numbers of days, from 0 to 3650, for example 90, 30, 7. Each one is told once for a date.">
-        <input [id]="p + '-days'" appControl #ay maxlength="80" [value]="days()" (input)="days.set(ay.value)" />
+        <input [id]="p + '-days'" appControl #ay maxlength="80" [value]="days()" (input)="onDays(ay.value)" />
       </div>
       <div appField label="Organization" [for]="p + '-org'" hint="The items of this organization and of those under it">
-        <select [id]="p + '-org'" appControl #ao (change)="org.set(ao.value)">
+        <select [id]="p + '-org'" appControl #ao (change)="onOrg(ao.value)">
           <option value="" [selected]="org() === ''">Every organization</option>
           @for (o of data.orgs(); track o.id) {
             <option [value]="o.id" [selected]="org() === o.id">{{ o.label }}</option>
@@ -329,6 +329,21 @@ export class DateAlertsPage {
     this.counted.set(null);
   }
 
+  protected onDateField(value: string): void {
+    this.dateField.set(value);
+    this.counted.set(null);
+  }
+
+  protected onDays(value: string): void {
+    this.days.set(value);
+    this.counted.set(null);
+  }
+
+  protected onOrg(value: string): void {
+    this.org.set(value);
+    this.counted.set(null);
+  }
+
   protected toggleRole(code: string): void {
     const now = this.contactRoles();
     this.contactRoles.set(now.includes(code) ? now.filter((c) => c !== code) : this.roles().map((r) => r.code).filter((c) => c === code || now.includes(c)));
@@ -421,6 +436,7 @@ export class DateAlertsPage {
     try {
       this.counted.set(
         await this.api.previewDateAlert({
+          code: a?.code ?? (this.code().trim() || null),
           date_field: this.dateField(),
           days_before: days,
           class_code: this.cls() || null,
