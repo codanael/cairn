@@ -55,16 +55,32 @@ Computing 100,000 version keys SHALL take less than 60 seconds.
 
 ### Requirement: SBOM upload
 
-An item SHALL take a CycloneDX JSON file (versions 1.4, 1.5 and 1.6) as its
+An item SHALL take a CycloneDX JSON file (versions 1.4, 1.5, 1.6 and 1.7) as its
 software list. Nested components SHALL be found. A component without a
 readable purl SHALL be kept and counted as not identified.
 
-#### Scenario: AC1 CycloneDX 1.4, 1.5 and 1.6
+#### Scenario: AC1 CycloneDX 1.4, 1.5, 1.6 and 1.7
 
-- **WHEN** a CycloneDX file of version 1.4, 1.5 or 1.6, with nested
+- **WHEN** a CycloneDX file of version 1.4, 1.5, 1.6 or 1.7, with nested
   components and components without purl, is uploaded on an item
 - **THEN** every component is listed on the item, the nested ones too, and
   the components without purl are counted as not identified
+
+### Requirement: CycloneDX 1.7 components
+
+A component with `isExternal: true` SHALL not be part of the software list:
+the environment provides it, so it is not installed software and gives no
+exposure. The components nested in it SHALL not be read either. A
+`versionRange` SHALL never be read as a version. All the entries of
+`licenses` SHALL be read, names and expressions mixed.
+
+#### Scenario: AC1b external components and ranges
+
+- **WHEN** a CycloneDX 1.7 file with an external component (and a component
+  nested in it), a component with a `versionRange` and a list of licences
+  that mixes a name and an expression is uploaded
+- **THEN** the external component and its nested components are not listed,
+  no version comes from the range, and every licence is read
 
 ### Requirement: A new list replaces the old one
 

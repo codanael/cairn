@@ -402,7 +402,7 @@ create an item. Decisions:
 
 | Type | Payload |
 |---|---|
-| `sbom` | `{"subject": ..., "bom": <a CycloneDX 1.4, 1.5 or 1.6 document in JSON>}` |
+| `sbom` | `{"subject": ..., "bom": <a CycloneDX 1.4, 1.5, 1.6 or 1.7 document in JSON>}` |
 | `packages` | `{"subject": ..., "packages": ["pkg:rpm/redhat/openssl@3.0.7-27.el9?distro=rhel-9", ...]}` |
 
 The subject is one of:

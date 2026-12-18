@@ -1,6 +1,6 @@
 """Software inventory, step 2: software lists and the SBOM upload (roadmap 5.1, part 2, ADR 0038, migration 0043).
 
-- A CycloneDX 1.4, 1.5 and 1.6 file loads; nested components are found; components without purl are not identified.
+- A CycloneDX 1.4, 1.5, 1.6 and 1.7 file loads; nested components are found; components without purl are not identified.
 - A second upload for the same item replaces the first list; an upload of the same file changes nothing.
 - A file that is not CycloneDX JSON, or is too large, is refused with a plain message.
 - A push source sends an `sbom` record with a hash; the items that hold the hash get the list; a record with no match
@@ -104,10 +104,10 @@ def purls(found: dict[str, object]) -> set[tuple[object, object]]:
     return {(as_dict(i)["purl"], as_dict(i)["version"]) for i in found["items"]}  # type: ignore[union-attr]
 
 
-# --- AC1: CycloneDX 1.4 to 1.6, nested components, components without purl ----------------------------------------
+# --- AC1: CycloneDX 1.4 to 1.7, nested components, components without purl ----------------------------------------
 
 
-@pytest.mark.parametrize("spec", ["1.4", "1.5", "1.6"])
+@pytest.mark.parametrize("spec", ["1.4", "1.5", "1.6", "1.7"])
 def test_ac1_a_cyclonedx_file_loads_with_nested_components_and_counts_the_unidentified(
     database: str, spec: str
 ) -> None:
@@ -199,7 +199,7 @@ def test_ac3_a_file_that_is_not_cyclonedx_json_or_is_too_large_is_refused(databa
 
         await refuse("class,name\nserver,a\n", 422, "not a CycloneDX SBOM in JSON")
         await refuse(json.dumps({"spdxVersion": "SPDX-2.3"}), 422, "not a CycloneDX SBOM in JSON")
-        await refuse(json.dumps(bom([], "1.3")), 422, "CycloneDX 1.3", "1.4, 1.5 and 1.6")
+        await refuse(json.dumps(bom([], "1.3")), 422, "CycloneDX 1.3", "1.4, 1.5, 1.6 and 1.7")
         await refuse('{"bomFormat": "CycloneDX", "specVersion": "1.6", "x": NaN}', 422, "not a CycloneDX")
         await refuse("[" * 5000 + "]" * 5000, 422, "nested")
         await refuse(json.dumps(bom([comp("a", "pkg:npm/a@1", "1", name2="\ud800")])), 422, "not valid Unicode")

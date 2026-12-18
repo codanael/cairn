@@ -251,11 +251,11 @@ describe('Software section of the item page', () => {
     expect(software.uploads).toEqual([]);
     expect(el.querySelector('form[aria-label="Upload an SBOM"] [role="alert"]')?.textContent).toContain('The file is not a CycloneDX SBOM in JSON.');
 
-    software.uploadError = new ApiError(422, 'the SBOM is CycloneDX 1.2: Cairn reads the versions 1.4, 1.5 and 1.6');
+    software.uploadError = new ApiError(422, 'the SBOM is CycloneDX 1.2: Cairn reads the versions 1.4, 1.5, 1.6 and 1.7');
     choose(el, '{"bomFormat": "CycloneDX", "specVersion": "1.2"}');
     el.querySelector<HTMLFormElement>('form[aria-label="Upload an SBOM"]')?.dispatchEvent(new Event('submit'));
     await wait(harness);
-    expect(el.querySelector('form[aria-label="Upload an SBOM"] [role="alert"]')?.textContent).toContain('Cairn reads the versions 1.4, 1.5 and 1.6');
+    expect(el.querySelector('form[aria-label="Upload an SBOM"] [role="alert"]')?.textContent).toContain('Cairn reads the versions 1.4, 1.5, 1.6 and 1.7');
   });
 
   it('says when the software cannot be read, and the rest of the page stays', async () => {
