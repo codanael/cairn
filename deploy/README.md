@@ -204,8 +204,11 @@ missing value. The cluster needs a network plugin that enforces policies
 (OpenShift does).
 
 When it is on, the pods of the release (API, worker, migration Job, demo Job)
-may open only the connections below, and only the API accepts connections.
-Everything else is closed, also between the pods of Cairn. Every `to` and
+may open only the connections below. Only the API accepts connections: the
+worker, the migration Job and the demo Job accept none. Everything else is
+closed, also between the pods of Cairn. The rules for the collector, the mail
+server and the receivers open only when `otlpEndpoint`, `email.host` or
+`webhooks.allowedHosts` is set. Every `to` and
 `from` is a list of Kubernetes peers (`namespaceSelector`, `podSelector` or
 `ipBlock`).
 
@@ -233,9 +236,23 @@ Things to know before you turn it on:
   `namespaceSelector: {matchLabels: {policy-group.network.openshift.io/ingress: ""}}`,
   and DNS is `namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: openshift-dns}}`.
   PostgreSQL in the same namespace is a `podSelector` of its labels.
+- The ports must match the real URLs: the port of `otlpEndpoint`, of
+  `auth.issuer` (443 for https if the URL gives none), of the database in the
+  Secret `database`, and `email.port`.
+- The policy does not open ClamAV. The API scans uploads (`CAIRN_CLAMD_ADDRESS`,
+  which the chart cannot set); if you use it, add your own egress policy for
+  the API pods.
 - The probes of the kubelet are not cut by these policies.
 - To undo: set `networkPolicy.enabled: false` and upgrade. The policies are
-  deleted.
+  deleted. **Careful:** the migration Job is a `pre-upgrade` hook, so it runs
+  under the old policy. With a wrong DNS or database peer, or after the
+  database moved, it cannot connect and the upgrade never ends. Delete the
+  policy first: `kubectl delete networkpolicy <release>-egress -n <namespace>`
+  (and `<release>-egress-api`, `<release>-egress-worker` if you want), then
+  upgrade.
+- When the database moves, fix `networkPolicy.egress.database.to` the same way:
+  the migration Job still runs under the old policy, so delete
+  `<release>-egress` first, then upgrade with the new peer.
 - Try it first on a test namespace, with `helm template` to see the policies,
   then check that a sync, a mail and a webhook still work.
 

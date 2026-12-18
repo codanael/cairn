@@ -9,7 +9,7 @@ Operators must know which metrics Cairn emits, which alerts to set, and how to c
 - `docs/monitoring.md` and a link in `deploy/README.md`.
 - A NetworkPolicy template in the chart, off by default, with values and render-time checks.
 - `tests/test_monitoring_doc.py`: the guide matches the code, and the chart text is checked.
-- No new metric: no alert needed one.
+- One new metric, `cairn.sync.runs` (ended sync runs by source and state): no other metric shows a sync that the database refuses.
 
 ## Out of scope
 
