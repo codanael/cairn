@@ -33,3 +33,11 @@ def test_browser_image_and_playwright_package_have_the_same_major_minor_version(
         f"ci/e2e uses Playwright {pinned.group(1)}, uv.lock has {package['version']}: "
         "the browser server and the client must have the same major.minor version"
     )
+
+
+def test_ci_e2e_runs_in_parallel_and_only_one_place_builds_the_ui() -> None:
+    script = (ROOT / "ci" / "e2e").read_text()
+    assert "-n auto" in script and "--dist loadgroup" in script, "ci/e2e must run pytest with -n auto --dist loadgroup"
+    builders = {f.name for f in (ROOT / "tests").glob("test_e2e_*.py") if '"npm", "run", "build"' in f.read_text()}
+    builders -= {Path(__file__).name}
+    assert builders == {"test_e2e_ui.py"}, "use `built_ui = test_e2e_ui.built_ui`: it builds the UI once per run"

@@ -83,6 +83,8 @@ choose the best of these, in this order:
   gives every test of a `tests/test_e2e_*.py` file with no group of its own
   the group `<file name>` (for example `test_e2e_recon_apply`), and
   tests/test_xdist_groups.py checks it. A file may still set its own group.
+- **`ci/e2e` runs in parallel and builds the UI once per run.** A new file
+  takes `built_ui` from `tests/test_e2e_ui.py`; it never builds the UI itself.
 
 ## 6. Flaky tests
 
