@@ -45,20 +45,9 @@ RUN set -eu; cd /tmp \
        "${GOROOT_DIR}/bin/go" build -trimpath -o /tmp/vcsim . \
     && echo "${VCSIM_BINARY_SHA256}  /tmp/vcsim" | sha256sum -c -
 
-# Helm (Apache-2.0), for the chart tests in tests/test_keycloak_deploy.py (owner, 2026-12-18: "add helm check to ci").
-# The official release binary, not a build from source: the check run has no network, and a build would add a Go
-# toolchain download and a long compile for a tool that only renders text. The archive is checked against the pinned
-# SHA-256 (fetch_checked.py), and the binary is the one the deploy installs (deploy/cd/lib.sh, same version).
-# The download address is configurable for an internal mirror: --build-arg HELM_BASE_URL=https://helm.example.internal
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:b2e7c52d6914b41a39e38666687c3cc91dbf962f13e75f798e6d95ac302d1c5f AS helm
-ARG HELM_BASE_URL=https://get.helm.sh
-ARG HELM_VERSION=v4.3.3
-ARG HELM_SHA256=6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
-COPY fetch_checked.py /tmp/fetch_checked.py
-RUN set -eu; cd /tmp \
-    && python3 -I fetch_checked.py "${HELM_BASE_URL}/helm-${HELM_VERSION}-linux-amd64.tar.gz" "${HELM_SHA256}" helm.tgz \
-    && python3 -I -m tarfile -e helm.tgz x \
-    && mv x/linux-amd64/helm /tmp/helm && chmod +x /tmp/helm
+# Helm (Apache-2.0), for the chart tests in tests/test_keycloak_deploy.py (owner, 2026-12-18). Only the binary is
+# copied below. Renovate updates the tag and the digest together, like the other images here.
+FROM registry.access.redhat.com/hi/helm:4@sha256:2270a32549ebbe497553fc0ae8c2d3a556666500a30da400948157c437dab810 AS helm
 
 FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:b2e7c52d6914b41a39e38666687c3cc91dbf962f13e75f798e6d95ac302d1c5f
 # Node.js and npm for the Angular UI (ui/), copied from the hardened Node.js builder the same way as PostgreSQL.
@@ -86,7 +75,7 @@ COPY --from=pg \
 # vcsim (see the stage above): tests/test_recon_vcenter.py fails without it here.
 COPY --from=vcsim /tmp/vcsim /usr/local/bin/vcsim
 # Helm (see the stage above): the chart tests fail without it here.
-COPY --from=helm /tmp/helm /usr/local/bin/helm
+COPY --from=helm /usr/bin/helm /usr/local/bin/helm
 ENV PG_BIN=${PG_HOME}/bin \
     LD_LIBRARY_PATH=${PG_HOME}/lib64 \
     PATH=${PG_HOME}/bin:${PATH}
