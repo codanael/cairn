@@ -111,7 +111,10 @@ class Shell:
     def fake(self, tool: str, body: str = "") -> None:
         path = self.bin / tool
         # One write per call: the tools of a pipe run at the same time.
-        path.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "{tool} ${{*//$\'\\n\'/ }}" >>"$CALLS"\n{body}\n')
+        record = f'printf "%s\\n" "{tool} ${{*//$\'\\n\'/ }}" >>"$CALLS"'
+        # Read the input as the real tool does: a reader that ends early breaks the pipe of the script (exit 141).
+        read_input = '[[ "$*" != *"-f -" ]] || cat >/dev/null'
+        path.write_text(f"#!/usr/bin/env bash\n{record}\n{read_input}\n{body}\n")
         path.chmod(0o755)
 
     def run(self, script: str, *args: str) -> tuple[int, list[str]]:
