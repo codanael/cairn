@@ -21,8 +21,8 @@ Step 10 is being finished on `feat/p7s10-date-alerts`.
 | UX plan U1 to U17 | done | last: #198 | on `main` |
 | UX plan U18 | done | #199 | organization scope in the top bar |
 | UX plan U19 | done | #209 | role `operator`, migration 0078; taken out of `claude/wip-u19-phase7` |
-| p7s1 | in review | `feat/p7s1-notes` | notes and web links, migration 0079 |
-| p7s2 | built, not merged | `claude/wip-u19-phase7` | files on an item, migration 0080 |
+| p7s1 | done | #210 | notes and web links, migration 0079 |
+| p7s2 | in review | `feat/p7s2-files` | files on an item, migration 0080 |
 | p7s3 | built, not merged | `claude/wip-u19-phase7` | ticket links, migration 0081 |
 | p7s4 | built, not merged | `claude/wip-u19-phase7` | events from history, migration 0082 |
 | p7s5 | built, not merged | `claude/wip-u19-phase7` | outbound guard, signed webhooks, migration 0083 |
