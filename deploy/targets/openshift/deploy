@@ -17,7 +17,18 @@
 #   CAIRN_RELEASE             Helm release name (default: cairn)
 #   CAIRN_SIGN_IN             on (default): deploy Keycloak (release <release>-keycloak, realm cairn) and run Cairn
 #                             with sign-in (auth.mode=oidc). off: no Keycloak, no sign-in (auth.mode=open).
-#   CAIRN_APPS_DOMAIN         domain of the cluster's Routes (default: from OPENSHIFT_REGISTRY, else apps.<cluster>)
+#   CAIRN_OIDC_ISSUER         URL of the realm of an existing Keycloak, e.g. https://sso.example.org/realms/cairn. Set: no
+#                             Keycloak and no Keycloak database are deployed, and Cairn signs in with this issuer.
+#                             Needs CAIRN_OIDC_AUDIENCE. Not with CAIRN_SIGN_IN=off or CAIRN_KEYCLOAK_SOURCE.
+#   CAIRN_OIDC_AUDIENCE       client id that access tokens name in `aud` (required with CAIRN_OIDC_ISSUER)
+#   CAIRN_OIDC_CLIENT_ID      public client of the web UI, if it is not the audience
+#   CAIRN_OIDC_CA_CONFIGMAP   ConfigMap (key ca-bundle.crt) with the authorities of the issuer's certificate, PEM. The
+#                             API uses it instead of the system authorities: it must hold every authority it needs.
+#   CAIRN_OIDC_SWITCH_TO_OWN_KEYCLOAK
+#                             true: allow a deploy without CAIRN_OIDC_ISSUER to point a release that uses an existing
+#                             Keycloak back at Cairn's own Keycloak. Without it the script refuses (see deploy/README.md).
+#   CAIRN_APPS_DOMAIN         domain of the cluster's Routes (default: from OPENSHIFT_REGISTRY, else apps.<cluster>). With
+#                             CAIRN_OIDC_ISSUER, the Route host is pinned only when this or the registry gives the domain.
 #   CAIRN_POSTGRES_SOURCE     PostgreSQL image of the throwaway databases, as <image>@sha256:<linux/amd64 digest>
 #                             (default: the pinned Red Hat hardened PostgreSQL 18 below)
 #   CAIRN_KEYCLOAK_SOURCE     Keycloak image to copy to the cluster registry, as <image>@sha256:<linux/amd64 digest>
@@ -57,13 +68,51 @@ case "$sign_in" in
 on | off) ;;
 *) cd_die "CAIRN_SIGN_IN must be on or off, not '$sign_in'" ;;
 esac
-if [[ "$sign_in" == on ]]; then
-	# Routes get <name>-<namespace>.<apps domain> by default. We set these hosts ourselves, so that Keycloak
-	# (KC_HOSTNAME, the realm's redirect URIs) and the Routes agree before the first Route exists.
-	apps_domain="${CAIRN_APPS_DOMAIN:-}"
-	if [[ -z "$apps_domain" && "$OPENSHIFT_REGISTRY" == default-route-openshift-image-registry.* ]]; then
-		apps_domain="${OPENSHIFT_REGISTRY#default-route-openshift-image-registry.}"
-	fi
+# An existing Keycloak (company SSO): every value comes from the installer, none has a default.
+oidc_issuer="${CAIRN_OIDC_ISSUER:-}"
+oidc_audience="${CAIRN_OIDC_AUDIENCE:-}"
+oidc_client_id="${CAIRN_OIDC_CLIENT_ID:-}"
+oidc_ca_configmap="${CAIRN_OIDC_CA_CONFIGMAP:-}"
+own_keycloak=false
+if [[ -n "$oidc_issuer" ]]; then
+	[[ "$sign_in" == on ]] || cd_die "CAIRN_OIDC_ISSUER is set but CAIRN_SIGN_IN is off: remove one of them"
+	# Strict lists: these values reach Helm, and a comma or a backslash would set other chart values. The messages
+	# never repeat a value (it may hold a password).
+	[[ "$oidc_issuer" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*$ ]] ||
+		cd_die "CAIRN_OIDC_ISSUER must be an https URL of a realm, without a final slash, user name, query or special character (https://sso.example.org/realms/cairn)"
+	[[ -n "$oidc_audience" ]] ||
+		cd_die "CAIRN_OIDC_AUDIENCE is required with CAIRN_OIDC_ISSUER (the client id that tokens name in aud)"
+	[[ "$oidc_audience" =~ ^[A-Za-z0-9._:/-]{1,253}$ ]] ||
+		cd_die "CAIRN_OIDC_AUDIENCE may hold only letters, digits and . _ : / - (at most 253 characters)"
+	[[ -z "$oidc_client_id" || "$oidc_client_id" =~ ^[A-Za-z0-9._:/-]{1,253}$ ]] ||
+		cd_die "CAIRN_OIDC_CLIENT_ID may hold only letters, digits and . _ : / - (at most 253 characters)"
+	[[ -z "$oidc_ca_configmap" || "$oidc_ca_configmap" =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] ||
+		cd_die "CAIRN_OIDC_CA_CONFIGMAP must be a ConfigMap name (lower case letters, digits, . and -)"
+	[[ -z "${CAIRN_KEYCLOAK_SOURCE:-}" ]] ||
+		cd_die "CAIRN_KEYCLOAK_SOURCE is set but CAIRN_OIDC_ISSUER means no Keycloak is deployed: remove one of them"
+	# The same check as for our own Keycloak below, but first: nothing is built or deployed if the issuer is wrong.
+	# We deploy nothing there and change nothing. The runner must reach it (CURL_CA_BUNDLE for an internal authority).
+	cd_info "checking the existing Keycloak at $oidc_issuer (not deployed here)"
+	discovery="$(retry 5 curl -fsS "$oidc_issuer/.well-known/openid-configuration")" ||
+		cd_die "$oidc_issuer/.well-known/openid-configuration does not answer from here (if its certificate is from an internal authority, set CURL_CA_BUNDLE to a file with it)"
+	[[ "$discovery" == *"\"issuer\":\"$oidc_issuer\""* ]] ||
+		cd_die "the discovery document of $oidc_issuer does not name exactly this issuer: fix CAIRN_OIDC_ISSUER"
+elif [[ -n "$oidc_audience$oidc_client_id$oidc_ca_configmap" ]]; then
+	cd_die "CAIRN_OIDC_AUDIENCE, CAIRN_OIDC_CLIENT_ID and CAIRN_OIDC_CA_CONFIGMAP need CAIRN_OIDC_ISSUER"
+elif [[ "$sign_in" == on ]]; then
+	own_keycloak=true
+fi
+# Routes get <name>-<namespace>.<apps domain> by default. We set these hosts ourselves, so that Keycloak
+# (KC_HOSTNAME, the realm's redirect URIs) and the Routes agree before the first Route exists, and so that an upgrade
+# never changes the address registered in a company Keycloak. apps.<cluster> is only a guess: with an existing
+# Keycloak the host is pinned only when the domain is known, else OpenShift keeps choosing it.
+apps_domain="${CAIRN_APPS_DOMAIN:-}"
+if [[ -z "$apps_domain" && "$OPENSHIFT_REGISTRY" == default-route-openshift-image-registry.* ]]; then
+	apps_domain="${OPENSHIFT_REGISTRY#default-route-openshift-image-registry.}"
+fi
+cairn_host=""
+[[ -z "$apps_domain" ]] || cairn_host="$release-api-$ns.$apps_domain"
+if [[ "$own_keycloak" == true ]]; then
 	apps_domain="${apps_domain:-apps.$domain}"
 	kc_release="$release-keycloak"
 	kc_host="$kc_release-$ns.$apps_domain"
@@ -112,6 +161,17 @@ export DOCKER_CONFIG="$CD_TOOLS/docker" REGISTRY_AUTH_FILE="$CD_TOOLS/auth.json"
 mkdir -p "$DOCKER_CONFIG"
 [[ -f "${HOME:-/nonexistent}/.docker/config.json" ]] && cp "$HOME/.docker/config.json" "$DOCKER_CONFIG/" || true
 
+# A release that uses an existing Keycloak must not go back to our own by a forgotten setting: its users' links and
+# the registered redirect URIs would break. Read the issuer of the deployed release (a first deploy has none).
+cd_install_helm
+if [[ "$own_keycloak" == true && "${CAIRN_OIDC_SWITCH_TO_OWN_KEYCLOAK:-}" != true ]]; then
+	deployed_issuer="$(helm get values "$release" --namespace "$ns" --output json 2>/dev/null |
+		grep -oE '"issuer": ?"[^"]*"' | head -n 1 | sed -E 's/.*"([^"]*)"$/\1/')" || true
+	if [[ -n "$deployed_issuer" && "$deployed_issuer" != "$issuer" ]]; then
+		cd_die "$release signs in with $deployed_issuer, and this deploy would switch it to its own Keycloak. Set CAIRN_OIDC_ISSUER (and CAIRN_OIDC_AUDIENCE) to keep the existing Keycloak, or CAIRN_OIDC_SWITCH_TO_OWN_KEYCLOAK=true to switch on purpose (see deploy/README.md)"
+	fi
+fi
+
 # 1. Images: build on the runner, push to the cluster's own registry. The cluster then pulls nothing from
 #    the internet, so a refused anonymous pull from the Red Hat registry can only hit this step, which retries.
 cd_redhat_login "$engine"
@@ -124,7 +184,7 @@ if [[ -n "$db_secret" ]]; then demo_data="${CAIRN_DEMO_DATA:-false}"; else demo_
 # The throwaway PostgreSQL serves Cairn (without CAIRN_DATABASE_SECRET) and Keycloak (with sign-in on). It runs the Red
 # Hat hardened image unchanged, pinned by digest like Keycloak: nothing to build, and the cluster tag changes only
 # with the pin. So a deploy does not touch the PostgreSQL Deployments, and their pods keep running.
-if [[ -z "$db_secret" || "$sign_in" == on ]]; then
+if [[ -z "$db_secret" || "$own_keycloak" == true ]]; then
 	[[ "$postgres_source" =~ @sha256:([0-9a-f]{64})$ ]] ||
 		cd_die "the PostgreSQL image must be pinned by digest (<image>@sha256:<digest>), not '$postgres_source'"
 	db_tag="$POSTGRES_VERSION-${BASH_REMATCH[1]:0:8}"
@@ -134,7 +194,7 @@ if [[ -z "$db_secret" || "$sign_in" == on ]]; then
 	"$engine" tag "$postgres_source" "$db_image"
 	retry 3 "$engine" push "$db_image"
 fi
-if [[ "$sign_in" == on ]]; then
+if [[ "$own_keycloak" == true ]]; then
 	# Keycloak's upstream image, unchanged: pull the amd64 image by digest, push it under its version and digest.
 	keycloak_image="$OPENSHIFT_REGISTRY/$ns/cairn-keycloak:$keycloak_tag"
 	cd_info "copying $keycloak_source to $keycloak_image"
@@ -144,7 +204,6 @@ if [[ "$sign_in" == on ]]; then
 fi
 
 # 2. Helm.
-cd_install_helm
 helm_common=(--namespace "$ns" --history-max 5)
 cd_prune_replicasets "$ns"
 if [[ -z "$db_secret" ]]; then
@@ -155,7 +214,27 @@ if [[ -z "$db_secret" ]]; then
 		--set-string "image=$pull_registry/$ns/cairn-dev-postgres:$db_tag" --wait --timeout 5m ||
 		cd_helm_failed "$db_secret" "$ns"
 fi
-if [[ "$sign_in" == on ]]; then
+if [[ -n "$oidc_issuer" ]]; then
+	issuer="$oidc_issuer"
+	cd_info "using the existing Keycloak at $issuer (not deployed here)"
+	# --set-literal: the value is never parsed, so a comma or a dot in it cannot set another chart value.
+	auth_args=(
+		--set-literal "auth.mode=oidc"
+		--set-literal "auth.issuer=$issuer"
+		--set-literal "auth.audience=$oidc_audience"
+	)
+	[[ -z "$oidc_client_id" ]] || auth_args+=(--set-literal "auth.clientId=$oidc_client_id")
+	[[ -z "$oidc_ca_configmap" ]] || auth_args+=(--set-literal "auth.caBundle.configMap=$oidc_ca_configmap")
+	if [[ -n "$cairn_host" ]]; then
+		auth_args+=(--set-string "route.host=$cairn_host")
+		cd_info "register these in the client $oidc_audience of the existing Keycloak (once):"
+		cd_info "  redirect URI: https://$cairn_host/ui/signed-in"
+		cd_info "  post-logout redirect URI: https://$cairn_host/ui/signed-out"
+		cd_info "  web origin: https://$cairn_host"
+	else
+		cd_info "no apps domain known (set CAIRN_APPS_DOMAIN to pin the Route host): the redirect URIs are printed after the deploy"
+	fi
+elif [[ "$own_keycloak" == true ]]; then
 	# Keycloak first (ADR 0016): its own throwaway PostgreSQL, then Keycloak with the cairn realm.
 	cd_info "deploying Keycloak $keycloak_tag ($kc_release) at https://$kc_host"
 	cd_helm_unstick "$kc_release-db" "$ns"
@@ -236,6 +315,24 @@ check_sign_in() {
 	cd_info "sign-in works: a token of cairn-importer opens the API"
 }
 
+# check_keys_readable URL: send a well-formed RS256 token with an unknown kid and the right issuer to /me.
+b64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
+check_keys_readable() {
+	local url="$1" kid token code try
+	kid="cairn-deploy-check-$RANDOM$RANDOM"
+	token="$(printf '{"alg":"RS256","typ":"JWT","kid":"%s"}' "$kid" | b64url)"
+	token="$token.$(printf '{"iss":"%s","aud":"%s","sub":"deploy-check","exp":%s}' "$issuer" "$oidc_audience" "$(($(date +%s) + 300))" | b64url)"
+	token="$token.$(head -c 256 /dev/urandom | b64url)"
+	# The API reads the keys on the first token and tries again at most every 30 s: wait it out between tries.
+	for try in 1 2 3; do
+		code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$url/me")" || code=000
+		[[ "$code" == 401 ]] && return 0
+		[[ "$code" == 503 ]] || cd_die "a token with an unknown key sent to $url/me must give 401 (keys read) or 503 (keys not readable), not $code"
+		[[ "$try" == 3 ]] || sleep 31
+	done
+	cd_die "Cairn is deployed, but its API cannot read the keys of $issuer (503). Likely causes: the CA of the issuer is not in CAIRN_OIDC_CA_CONFIGMAP, a network policy blocks the way out, or the address is not reachable from the cluster (see the API log)"
+}
+
 # 3. Smoke test through the Route, as a user would call it.
 host="$(curl -fsS -H "Authorization: Bearer $OPENSHIFT_TOKEN" \
 	"$server/apis/route.openshift.io/v1/namespaces/$ns/routes/$release-api" |
@@ -247,13 +344,28 @@ if [[ -n "$host" ]]; then
 		# /config is public: it must tell the web UI to sign in with this issuer.
 		config="$(curl -fsS "$url/config")" || cd_die "deployed, but $url/config does not answer"
 		[[ "$config" == *'"oidc"'* && "$config" == *"$issuer"* ]] || cd_die "Cairn does not report sign-in with $issuer"
-		check_sign_in "$url"
+		if [[ -n "$oidc_issuer" ]]; then
+			# No credentials of the company Keycloak here: the cairn-importer check cannot run. Say what was not checked.
+			# A token that names an unknown key: 401 means the API read the issuer's keys, 503 means it could not.
+			# A token without a key never gets that far. The token holds no secret and no real signature.
+			check_keys_readable "$url"
+			cd_info "register these in the client $oidc_audience of the existing Keycloak, if not done:"
+			cd_info "  redirect URI: https://$host/ui/signed-in"
+			cd_info "  post-logout redirect URI: https://$host/ui/signed-out"
+			cd_info "  web origin: https://$host"
+			cd_info "checked: /config reports $issuer, the API reads the keys of the issuer"
+			cd_info "NOT checked: a real token (needs a client of the company Keycloak): sign-in, roles and the audience mapper"
+		else
+			check_sign_in "$url"
+		fi
 	fi
 	cd_info "Cairn $version is live: $url (sign-in $sign_in)"
 	if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
 		# shellcheck disable=SC2016 # the backticks are Markdown
 		printf '### Cairn `%s` is live\n\n- API: %s\n- Contract: %s/openapi.json\n' "$version" "$url" "$url" >>"$GITHUB_STEP_SUMMARY"
-		if [[ "$sign_in" == on ]]; then
+		if [[ -n "$oidc_issuer" ]]; then
+			printf -- '- Sign-in: %s (existing Keycloak; a real token was not checked)\n' "$issuer" >>"$GITHUB_STEP_SUMMARY"
+		elif [[ "$sign_in" == on ]]; then
 			printf -- '- Sign-in: %s (admin console: https://%s/admin/)\n' "$issuer" "$kc_host" >>"$GITHUB_STEP_SUMMARY"
 		else
 			printf -- '- Sign-in: off (anyone who reaches the API can change everything)\n' >>"$GITHUB_STEP_SUMMARY"

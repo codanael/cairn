@@ -683,6 +683,13 @@ def test_ac6_the_server_needs_an_explicit_choice_and_oidc_needs_issuer_and_audie
         Settings.from_env({**base, "CAIRN_AUTH_MODE": "oidc", "CAIRN_OIDC_ISSUER": ISSUER})
     with pytest.raises(ConfigError, match="https"):
         Settings(database_url="x", auth_mode="oidc", oidc_issuer="http://sso.example.test/realms/x", oidc_audience="c")
+    with pytest.raises(ConfigError, match="user name or a password") as refused:
+        Settings(
+            database_url="x", auth_mode="oidc", oidc_issuer="https://u:secret@sso.example.test/r", oidc_audience="c"
+        )
+    assert "secret" not in str(refused.value)  # the message must not repeat the value
+    with pytest.raises(ConfigError, match="user name or a password"):
+        Settings(database_url="x", auth_mode="oidc", oidc_issuer="https://u@sso.example.test/r", oidc_audience="c")
     local = Settings(
         database_url="x", auth_mode="oidc", oidc_issuer="http://127.0.0.1:8081/realms/x", oidc_audience="c"
     )

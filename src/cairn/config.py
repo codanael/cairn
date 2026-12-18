@@ -69,6 +69,8 @@ def check_issuer_url(url: str) -> None:
         raise ConfigError("CAIRN_OIDC_ISSUER must be an absolute URL without query or fragment")
     if parts.scheme != "https" and not (parts.scheme == "http" and _loopback(parts.hostname)):
         raise ConfigError("CAIRN_OIDC_ISSUER must use https")
+    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
+        raise ConfigError("CAIRN_OIDC_ISSUER may not hold a user name or a password")
 
 
 ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
