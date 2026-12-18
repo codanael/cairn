@@ -452,7 +452,8 @@ Phase 7 status (2026-12-18): steps 1 to 10 are built, reviewed and on
 - Step 8, email: done (migration 0086, ADR 0074).
 - Step 9, mentions in notes: done (migration 0087, ADR 0075).
 - Step 10, alerts before a date: done (migration 0088, ADR 0076).
-- Steps 11 to 15 (French, docs and operations): not started.
+- Steps 11 to 15 (French, operations and guides): not started. The plan is in
+  `docs/design/phase7-steps-11-15.md`.
 
 ### Phase 8: application delivery sources and API map
 
