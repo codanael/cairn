@@ -493,10 +493,91 @@ FAKE_CLUSTER = {
 }
 
 
-def run_deploy(settings: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    """Run the script with a fake cluster. Each case stops at the settings check."""
-    env = {"PATH": "/usr/bin:/bin", **FAKE_CLUSTER, **settings}
-    return subprocess.run(["bash", str(DEPLOY)], capture_output=True, text=True, check=False, env=env, timeout=60)
+# Fake tools first in PATH: each logs its arguments, so the real script runs from start to end without a cluster.
+FAKE_TOOLS = {
+    "helm": r"""
+case "$1" in
+version) echo v4.3.3 ;;
+get) [[ -n "${FAKE_HELM_VALUES:-}" ]] && echo "$FAKE_HELM_VALUES" || exit 1 ;;
+status) exit 1 ;;
+esac
+""",
+    "docker": "",
+    "kubectl": "",
+    "sleep": "",
+    "curl": r"""
+url="${*: -1}"; code=200; with_code=false; args=("$@")
+for ((i = 0; i < $#; i++)); do
+	[[ "${args[i]}" == -w ]] && with_code=true
+	if [[ "${args[i]}" == "Authorization: Bearer eyJ"* ]]; then
+		printf '%s' "${args[i]#Authorization: Bearer }" >"$FAKE_DIR/token"
+	fi
+done
+case "$url" in
+*/.well-known/openid-configuration) body="{\"issuer\":\"${url%/.well-known/openid-configuration}\"}" ;;
+*/routes/*) body="{\"spec\": {\"host\": \"$FAKE_ROUTE_HOST\"}}" ;;
+*/config) body="{\"oidc\": {\"issuer\": \"$FAKE_ISSUER\"}}" ;;
+*/secrets/*) body='{"client-secret": "c2VjcmV0"}' ;;
+*/token) body='{"access_token": "abc"}' ;;
+*/me) if [[ -f "$FAKE_DIR/token" ]]; then code="$FAKE_ME_CODE"; else body='{"roles": ["importer"]}'; fi ;;
+*) body=ok ;;
+esac
+if $with_code; then printf '%s' "$code"; elif [[ "$code" == 200 ]]; then printf '%s' "${body:-}"; else exit 22; fi
+""",
+}
+ISSUER_PINNED = "https://sso.example.org/realms/cairn"
+TOOLS_USED = (
+    "bash",
+    "grep",
+    "sed",
+    "base64",
+    "head",
+    "tr",
+    "date",
+    "mktemp",
+    "git",
+    "awk",
+    "uname",
+    "cat",
+    "wc",
+    "cut",
+    "rm",
+    "awk",
+)
+
+
+def run_deploy(
+    settings: dict[str, str], tmp_path: Path, me_code: str = "401"
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run the real script with a fake cluster. Returns the result and the calls of the fake tools."""
+    bash = shutil.which("bash") or "bash"
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    log = tmp_path / "calls.log"
+    log.touch()
+    for name, body in FAKE_TOOLS.items():
+        tool = fake / name
+        tool.write_text(f'#!{bash}\necho "{name} $*" >>"$FAKE_DIR/calls.log"\n{body}', encoding="utf-8")
+        tool.chmod(0o755)
+    real = {str(Path(found).parent) for t in TOOLS_USED if (found := shutil.which(t))}
+    env = {
+        "PATH": ":".join([str(fake), *sorted(real)]),
+        "FAKE_DIR": str(tmp_path),
+        "FAKE_ME_CODE": me_code,
+        "FAKE_ROUTE_HOST": "cairn-api-ns.apps.cluster.example",
+        "FAKE_ISSUER": settings.get("CAIRN_OIDC_ISSUER", "https://cairn-keycloak-ns.apps.cluster.example/realms/cairn"),
+        "CAIRN_COMMIT": "0123456789abcdef",
+        "RUNNER_TEMP": str(tmp_path),
+        **FAKE_CLUSTER,
+        **settings,
+    }
+    done = subprocess.run(
+        [bash, str(DEPLOY)], capture_output=True, text=True, check=False, env=env, timeout=60, cwd=ROOT
+    )
+    return done, log.read_text(encoding="utf-8").splitlines()
+
+
+EXISTING = {"CAIRN_OIDC_ISSUER": ISSUER_PINNED, "CAIRN_OIDC_AUDIENCE": "cairn-api", "CAIRN_OIDC_CLIENT_ID": "cairn-ui"}
 
 
 @pytest.mark.parametrize(
@@ -511,42 +592,154 @@ def run_deploy(settings: dict[str, str]) -> subprocess.CompletedProcess[str]:
             {"CAIRN_OIDC_ISSUER": ISSUER, "CAIRN_OIDC_AUDIENCE": "a", "CAIRN_KEYCLOAK_SOURCE": "x@sha256:" + "0" * 64},
             "CAIRN_KEYCLOAK_SOURCE is set",
         ),
+        # The value never reaches Helm with a comma: it would set another chart value (auth.mode=open).
+        ({"CAIRN_OIDC_ISSUER": ISSUER, "CAIRN_OIDC_AUDIENCE": "x,auth.mode=open"}, "CAIRN_OIDC_AUDIENCE may hold only"),
+        (
+            {"CAIRN_OIDC_ISSUER": ISSUER, "CAIRN_OIDC_AUDIENCE": "a", "CAIRN_OIDC_CLIENT_ID": "x y"},
+            "CAIRN_OIDC_CLIENT_ID may hold only",
+        ),
+        (
+            {"CAIRN_OIDC_ISSUER": ISSUER, "CAIRN_OIDC_AUDIENCE": "a", "CAIRN_OIDC_CA_CONFIGMAP": "ca,x=1"},
+            "CAIRN_OIDC_CA_CONFIGMAP must be a ConfigMap name",
+        ),
         (
             {"CAIRN_OIDC_ISSUER": "http://sso.example.org/realms/cairn", "CAIRN_OIDC_AUDIENCE": "a"},
-            "must be an https URL",
+            "CAIRN_OIDC_ISSUER must be an https URL",
         ),
         ({"CAIRN_OIDC_ISSUER": ISSUER + "/", "CAIRN_OIDC_AUDIENCE": "a"}, "without a final slash"),
+        (
+            {"CAIRN_OIDC_ISSUER": "https://u:secret-pw@sso.example.org/realms/cairn", "CAIRN_OIDC_AUDIENCE": "a"},
+            "CAIRN_OIDC_ISSUER must be",
+        ),
+    ],
+    ids=[
+        "no-audience",
+        "audience-alone",
+        "client-alone",
+        "ca-alone",
+        "sign-in-off",
+        "keycloak-source",
+        "audience-comma",
+        "client-space",
+        "configmap-comma",
+        "http",
+        "final-slash",
+        "user-and-password",
     ],
 )
-def test_a_missing_or_contradictory_keycloak_setting_stops_the_deploy_with_its_message(
-    settings: dict[str, str], message: str
+def test_a_bad_keycloak_setting_stops_the_deploy_before_any_call(
+    settings: dict[str, str], message: str, tmp_path: Path
 ) -> None:
-    done = run_deploy(settings)
+    done, calls = run_deploy(settings, tmp_path)
     assert done.returncode == 1 and message in done.stderr, done.stderr
+    assert not any(c.startswith(("helm upgrade", "docker")) for c in calls)  # nothing built or deployed
+    assert "secret-pw" not in done.stderr  # a password in the issuer is never repeated
 
 
-def test_an_existing_keycloak_is_not_deployed_and_its_values_reach_the_chart() -> None:
-    script = text(DEPLOY)
-    # The own-Keycloak parts run only when no issuer is given: image copy, database, chart.
-    assert "own_keycloak=true" in script and script.count('"$own_keycloak" == true') >= 3
-    assert 'if [[ -n "$oidc_issuer" ]]; then\n\tissuer="$oidc_issuer"' in script
-    external = script.split('if [[ -n "$oidc_issuer" ]]; then\n\tissuer=')[1].split("elif ")[0]
-    assert "cairn-keycloak" not in external and "kc_release" not in external
-    assert "discovery" in external and '"issuer\\":\\"$issuer\\""' in external  # the document names exactly this issuer
-    for setting in ('"auth.audience=$oidc_audience"', '"auth.clientId=$oidc_client_id"'):
-        assert f"--set-string {setting}" in external
-    assert '"auth.caBundle.configMap=$oidc_ca_configmap"' in external
-    assert "helm uninstall" not in script  # an existing Keycloak release is never deleted
-    # No credentials: the check with cairn-importer is skipped, and the output says so.
-    assert "NOT checked" in script and "== 401" in script
+def test_the_http_and_the_slash_cases_say_what_is_wrong(tmp_path: Path) -> None:
+    http, _ = run_deploy(
+        {"CAIRN_OIDC_ISSUER": "http://sso.example.org/realms/cairn", "CAIRN_OIDC_AUDIENCE": "a"}, tmp_path
+    )
+    assert "https URL" in http.stderr and "final slash" in http.stderr  # one list of what an issuer is
 
 
-def test_an_existing_keycloak_changes_nothing_for_a_default_deploy() -> None:
-    script = text(DEPLOY)
-    assert "own_keycloak=false" in script
-    # Without an issuer, sign-in on still means our own Keycloak, and off still means open.
-    assert 'elif [[ "$sign_in" == on ]]; then\n\town_keycloak=true' in script
-    assert 'oidc_issuer="${CAIRN_OIDC_ISSUER:-}"' in script
+def test_an_existing_keycloak_is_never_deployed_and_every_value_arrives(tmp_path: Path) -> None:
+    settings = {**EXISTING, "CAIRN_OIDC_CA_CONFIGMAP": "sso-ca", "CAIRN_APPS_DOMAIN": "apps.cluster.example"}
+    done, calls = run_deploy(settings, tmp_path)
+    assert done.returncode == 0, done.stderr
+    helm = [c for c in calls if c.startswith("helm ")]
+    assert not any("cairn-keycloak" in c for c in helm + [c for c in calls if c.startswith("docker")])
+    assert not any(c.startswith("helm uninstall") for c in helm)
+    (cairn,) = [c for c in helm if c.startswith("helm upgrade --install cairn ")]
+    for value in (
+        "--set-literal auth.mode=oidc",
+        f"--set-literal auth.issuer={ISSUER_PINNED}",
+        "--set-literal auth.audience=cairn-api",
+        "--set-literal auth.clientId=cairn-ui",
+        "--set-literal auth.caBundle.configMap=sso-ca",
+        "--set-string route.host=cairn-api-ns.apps.cluster.example",
+    ):
+        assert value in cairn
+    assert "/ui/signed-in" in done.stderr and "https://cairn-api-ns.apps.cluster.example/ui/signed-out" in done.stderr
+
+
+def test_an_existing_keycloak_without_an_apps_domain_leaves_the_host_to_openshift(tmp_path: Path) -> None:
+    done, calls = run_deploy({**EXISTING, "OPENSHIFT_REGISTRY": "registry.example:5000"}, tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert not any("route.host" in c for c in calls if c.startswith("helm"))
+
+
+def test_a_comma_in_a_value_cannot_reach_helm(tmp_path: Path) -> None:
+    done, calls = run_deploy({**EXISTING, "CAIRN_OIDC_AUDIENCE": "x,auth.mode=open"}, tmp_path)
+    assert done.returncode == 1 and "CAIRN_OIDC_AUDIENCE" in done.stderr
+    assert not any("auth.mode=open" in c for c in calls)
+
+
+def test_the_api_that_cannot_read_the_keys_fails_the_deploy(tmp_path: Path) -> None:
+    done, _ = run_deploy(EXISTING, tmp_path, me_code="503")
+    assert done.returncode == 1 and "cannot read the keys" in done.stderr
+    assert "CAIRN_OIDC_CA_CONFIGMAP" in done.stderr and "network policy" in done.stderr
+
+
+def test_a_curl_answer_that_is_neither_401_nor_503_fails_the_deploy(tmp_path: Path) -> None:
+    done, _ = run_deploy(EXISTING, tmp_path, me_code="200")
+    assert done.returncode == 1 and "not 200" in done.stderr
+
+
+def test_the_check_token_is_read_by_the_real_authenticator_as_unknown_key_or_keys_down(tmp_path: Path) -> None:
+    """503 means the keys are not readable and 401 means they were read, in the code the script relies on."""
+    pytest.importorskip("psycopg")
+    import asyncio  # noqa: PLC0415
+
+    from cairn.auth.api import Authenticator  # noqa: PLC0415
+    from cairn.auth.keys import KeysUnavailable  # noqa: PLC0415
+    from cairn.auth.tokens import TokenError  # noqa: PLC0415
+    from test_auth import AUDIENCE, FakeIssuer, TestKey, oidc  # noqa: PLC0415
+    from test_auth import ISSUER as AUTH_ISSUER
+
+    done, _ = run_deploy({"CAIRN_OIDC_ISSUER": AUTH_ISSUER, "CAIRN_OIDC_AUDIENCE": AUDIENCE}, tmp_path)
+    assert done.returncode == 0, done.stderr
+    token = (tmp_path / "token").read_text(encoding="utf-8")
+    for issuer, expected in (
+        (FakeIssuer([TestKey.make("other")]), TokenError),
+        (FakeIssuer([], down=True), KeysUnavailable),
+    ):
+        auth = Authenticator(oidc(), issuer.get)
+        with pytest.raises(expected):
+            asyncio.run(auth.identify(token))
+
+
+def test_a_release_on_an_existing_keycloak_is_not_pointed_back_at_the_own_one(tmp_path: Path) -> None:
+    deployed = json.dumps({"auth": {"issuer": ISSUER_PINNED}})
+    done, calls = run_deploy({"FAKE_HELM_VALUES": deployed}, tmp_path)
+    assert (
+        done.returncode == 1
+        and "CAIRN_OIDC_SWITCH_TO_OWN_KEYCLOAK" in done.stderr
+        and "CAIRN_OIDC_ISSUER" in done.stderr
+    )
+    assert not any(c.startswith(("helm upgrade", "docker")) for c in calls)
+    (tmp_path / "switch").mkdir()
+    done, calls = run_deploy(
+        {"FAKE_HELM_VALUES": deployed, "CAIRN_OIDC_SWITCH_TO_OWN_KEYCLOAK": "true"}, tmp_path / "switch"
+    )
+    assert done.returncode == 0, done.stderr
+    assert any(c.startswith("helm upgrade --install cairn-keycloak ") for c in calls)
+
+
+def test_the_default_deploy_still_deploys_its_own_keycloak(tmp_path: Path) -> None:
+    own = json.dumps({"auth": {"issuer": "https://cairn-keycloak-ns.apps.cluster.example/realms/cairn"}})
+    for n, values in enumerate(("", own)):
+        (tmp_path / str(n)).mkdir()
+        done, calls = run_deploy(
+            {"FAKE_HELM_VALUES": values}, tmp_path / str(n)
+        )  # a first deploy has no values; a later one the same issuer
+        assert done.returncode == 0, done.stderr
+        helm = [c for c in calls if c.startswith("helm upgrade --install")]
+        assert [c.split()[3] for c in helm if "cairn-keycloak" in c.split()[3]] == [
+            "cairn-keycloak-db",
+            "cairn-keycloak",
+        ]
+        assert any("auth.audience=cairn-api" in c for c in helm)
 
 
 def test_the_ca_of_the_issuer_reaches_the_api_pod_only(tmp_path: Path) -> None:
@@ -555,7 +748,11 @@ def test_the_ca_of_the_issuer_reaches_the_api_pod_only(tmp_path: Path) -> None:
     api = next(o for o in objects if o["kind"] == "Deployment" and o["metadata"]["name"] == "rel-api")
     pod = api["spec"]["template"]["spec"]
     assert env_of(objects, "rel-api")["SSL_CERT_FILE"] == "/etc/cairn/ca/ca.pem"
-    assert {"name": "oidc-ca-bundle", "configMap": {"name": "sso-ca"}} in pod["volumes"]
+    # items: a wrong key makes the pod fail to start, instead of an empty mount that fails later and quietly
+    assert {
+        "name": "oidc-ca-bundle",
+        "configMap": {"name": "sso-ca", "items": [{"key": "ca.pem", "path": "ca.pem"}]},
+    } in pod["volumes"]
     assert pod["containers"][0]["volumeMounts"][0]["readOnly"] is True
     worker = next(o for o in objects if o["metadata"]["name"] == "rel-worker")
     assert "SSL_CERT_FILE" not in {e["name"] for e in worker["spec"]["template"]["spec"]["containers"][0]["env"]}

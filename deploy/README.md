@@ -320,15 +320,72 @@ export CAIRN_OIDC_CLIENT_ID=cairn-ui        # only if the web client differs fro
 export CAIRN_OIDC_CA_CONFIGMAP=sso-ca       # only for an internal authority
 ```
 
-The script stops with a message when the audience is missing, when an
-`CAIRN_OIDC_*` value has no issuer, when the issuer is not an `https` URL
-without a final slash, or when `CAIRN_SIGN_IN=off` or `CAIRN_KEYCLOAK_SOURCE`
-is also set. It checks from the runner that
-`<issuer>/.well-known/openid-configuration` answers and names exactly this
-issuer (the runner must trust its certificate). After the deploy it checks that
-`/config` reports the issuer and that a request without a token is refused.
-It cannot check a real token, the roles or the audience mapper, because it has
-no client of your Keycloak. Test a sign-in yourself.
+The script stops, before any build or deploy, with a message that names the
+setting when the audience is missing, when an `CAIRN_OIDC_*` value has no
+issuer, when the issuer is not an `https` URL of a realm (no final slash, no
+user name or password, no query), when the audience, client id or ConfigMap
+name holds a character outside letters, digits and `. _ : / -` (a ConfigMap
+name: lower case, digits, `-` and `.`), or when `CAIRN_SIGN_IN=off` or
+`CAIRN_KEYCLOAK_SOURCE` is also set. The four values reach Helm as literals,
+so a comma or a dot in them cannot add a setting.
+
+The deploy machine must reach the issuer: the script reads
+`<issuer>/.well-known/openid-configuration` and checks that it names exactly
+this issuer. For an internal authority, point curl at it, for example
+`CURL_CA_BUNDLE=/path/ca.pem`. TLS is always checked.
+
+The script prints the three addresses to register in Keycloak (redirect URI,
+post logout URI, web origin). The Route host is `cairn-<namespace>.<apps
+domain>`. The apps domain comes from `CAIRN_APPS_DOMAIN`, or from the registry
+host. Set `CAIRN_APPS_DOMAIN` so that an upgrade never changes the host. With
+no apps domain known, OpenShift picks the host and the script prints the real
+one after the deploy.
+
+After the deploy it checks that `/config` reports the issuer and that a
+request without a token is refused. It then sends a well-formed token with an
+unknown key id and the right issuer. The API answers 401 when it could read the
+keys of the issuer, and 503 when it could not; the deploy then fails and names
+the likely causes: the authorities (`CAIRN_OIDC_CA_CONFIGMAP`), the network
+policy, the address. The API reads the keys at most once every 30 seconds, so
+the script may wait. It cannot check a real token, the roles or the audience
+mapper, because it has no client of your Keycloak. Test a sign-in yourself.
+
+After a change of the CA ConfigMap, restart the API, which reads it at start:
+
+```sh
+oc rollout restart deployment/<release>-api
+```
+
+Create the ConfigMap with the authorities (the key is `ca-bundle.crt`):
+
+```sh
+oc create configmap sso-ca --from-file=ca-bundle.crt=<file>
+```
+
+### Switching a release that already runs
+
+A release deployed with its own Keycloak, redeployed without `CAIRN_OIDC_*`,
+would be pointed back at its own Keycloak. The reverse is also a trap. So the
+script reads the issuer of the deployed release and stops when it differs from
+the one it would deploy. To go back to the own Keycloak on purpose, set
+`CAIRN_OIDC_SWITCH_TO_OWN_KEYCLOAK=true`. The normal first deploy and the
+default path are not changed.
+
+When you move from the own Keycloak to an existing one:
+
+- People are linked to their account by the `sub` of the token
+  (`keycloak_subject` of the person). A new Keycloak gives new `sub` values,
+  so nobody is linked any more. An administrator sets the new subject with
+  `PATCH /people/{id}` and `keycloak_subject`. Only an administrator can change
+  it.
+- The old Keycloak keeps running, with its demo users. Remove it once you have
+  signed in with the new one:
+
+```sh
+helm uninstall cairn-keycloak cairn-keycloak-db --namespace <namespace>
+oc delete pvc,secret -l app.kubernetes.io/instance=cairn-keycloak-db
+oc delete secret -l app.kubernetes.io/instance=cairn-keycloak
+```
 
 Roles are not mapped in Cairn. The API reads the realm roles of the token,
 and the client roles of the audience client and of the web client. It keeps
@@ -358,7 +415,12 @@ Checklist for the Keycloak administrator (the model is
    "Role mapping", assign the realm role. Users in the group get the role in
    `realm_access.roles` of their token. A user with none of the seven roles
    can sign in, but the API refuses their data calls (403).
-6. Check with a test user: the access token has the right `iss` (exactly the
+6. Access tokens are signed with RS256. The client scopes `basic` (gives
+   `sub`), `profile` and `roles` stay as default scopes, and the roles are in
+   the token: use full scope allowed, or a scope mapping for each role.
+7. The authorization, token and keys endpoints are on the origin of the issuer
+   (same scheme, host and port).
+8. Check with a test user: the access token has the right `iss` (exactly the
    issuer you set), `aud` and role.
 
 ## Sign-in on the sandbox
