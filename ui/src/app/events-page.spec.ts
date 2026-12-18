@@ -84,6 +84,7 @@ describe('Events page', () => {
 
   it('names each type, each origin and the details of a change in plain words', () => {
     expect(EVENT_TYPES.map((t) => t.value)).toContain('ticket.linked');
+    expect(EVENT_TYPES.map((t) => t.value)).toContain('date.approaching');
     expect(new Set(EVENT_TYPES.map((t) => t.label)).size).toBe(EVENT_TYPES.length);
     expect(typeLabel('ci.moved_out')).toBe('Item moved out');
     expect(originLabel('csv')).toBe('CSV import');

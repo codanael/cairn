@@ -63,6 +63,7 @@ _WHAT: dict[Language, list[tuple[str, str, str]]] = {
         ("attachment.added", "got a file", "got files"),
         ("link.added", "got a web link", "got web links"),
         ("ticket.linked", "was linked to a ticket", "were linked to tickets"),
+        ("date.approaching", "reaches a date to watch", "reach a date to watch"),
     ],
     "fr": [
         ("ci.deleted", "a été supprimé", "ont été supprimés"),
@@ -78,6 +79,7 @@ _WHAT: dict[Language, list[tuple[str, str, str]]] = {
         ("attachment.added", "a un nouveau fichier", "ont de nouveaux fichiers"),
         ("link.added", "a un nouveau lien web", "ont de nouveaux liens web"),
         ("ticket.linked", "a été lié à un ticket", "ont été liés à des tickets"),
+        ("date.approaching", "atteint une date à surveiller", "atteignent une date à surveiller"),
     ],
 }
 
@@ -106,6 +108,8 @@ _WORDS: dict[Language, dict[str, str]] = {
         "someone": "Someone",
         "date_one": "{item} reaches its {field} on {date}, {when}",
         "date_many": "{n} items reach their {field} within {days} days",
+        "date_many_today": "{n} items reach their {field} today",
+        "date_many_1": "{n} items reach their {field} within 1 day",
         "in_days": "in {n} days",
         "in_day": "in 1 day",
         "today": "today",
@@ -135,6 +139,8 @@ _WORDS: dict[Language, dict[str, str]] = {
         "someone": "Quelqu'un",
         "date_one": "{item} : {field} le {date}, {when}",
         "date_many": "{n} éléments : {field} dans {days} jours au plus",
+        "date_many_today": "{n} éléments : {field} aujourd'hui",
+        "date_many_1": "{n} éléments : {field} dans 1 jour au plus",
         "in_days": "dans {n} jours",
         "in_day": "dans 1 jour",
         "today": "aujourd'hui",
@@ -191,7 +197,8 @@ def line_text(line: Line, language: Language) -> str:
     else:
         what = words["changed_many" if many else "changed_one"]
     actor = _text(line.params.get("actor"))
-    by = words["by"].format(actor=actor) if actor else ""
+    # the actor of a date.approaching event is the job: no "by notify.date_alerts"
+    by = words["by"].format(actor=actor) if actor and "date.approaching" not in types else ""
     if many:
         return f"{words['items'].format(n=_number(line.item_count, language))} {what}{by}"
     return f"{item_name(line) or words['an_item']} {what}{by}"
@@ -206,8 +213,12 @@ def _date_text(line: Line, language: Language) -> str:
     if line.item_count > 1:
         raw = line.params.get("days")
         days = [d for d in raw if isinstance(d, int)] if isinstance(raw, list) else []
-        return words["date_many"].format(n=_number(line.item_count, language), field=field,
-                                         days=max(days) if days else "?")  # fmt: skip
+        n = _number(line.item_count, language)
+        if days and max(days) == 0:
+            return words["date_many_today"].format(n=n, field=field)
+        if days and max(days) == 1:
+            return words["date_many_1"].format(n=n, field=field)
+        return words["date_many"].format(n=n, field=field, days=max(days) if days else "?")
     left = line.params.get("days_left")
     if isinstance(left, int) and left == 0:
         when = words["today"]

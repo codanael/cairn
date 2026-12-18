@@ -22,6 +22,7 @@ const WHAT: [string, string, string][] = [
   ['attachment.added', 'got a file', 'got files'],
   ['link.added', 'got a web link', 'got web links'],
   ['ticket.linked', 'was linked to a ticket', 'were linked to tickets'],
+  ['date.approaching', 'reaches a date to watch', 'reach a date to watch'],
 ];
 
 /** An object of the params (the item, the lifecycle), or null. */
@@ -71,7 +72,8 @@ export function notificationText(n: Notification): string {
     what = many ? 'were changed' : 'was changed';
   }
   const actor = text(n.params['actor']);
-  const by = actor ? ` by ${actor}` : '';
+  // The actor of a date.approaching event is the job: no "by notify.date_alerts".
+  const by = actor && !types.includes('date.approaching') ? ` by ${actor}` : '';
   return many ? `${n.item_count.toLocaleString('en')} items ${what}${by}` : `${what}${by}`;
 }
 
@@ -84,7 +86,9 @@ function dateAlertText(n: Notification): string {
   const field = label ? label.charAt(0).toLowerCase() + label.slice(1) : 'date';
   if (n.item_count > 1) {
     const days = Array.isArray(n.params['days']) ? n.params['days'].filter((d): d is number => typeof d === 'number') : [];
-    return `${n.item_count.toLocaleString('en')} items reach their ${field} within ${days.length ? Math.max(...days) : '?'} days`;
+    const count = `${n.item_count.toLocaleString('en')} items reach their ${field}`;
+    const most = days.length ? Math.max(...days) : null;
+    return most === 0 ? `${count} today` : most === 1 ? `${count} within 1 day` : `${count} within ${most ?? '?'} days`;
   }
   const left = n.params['days_left'];
   const when = typeof left !== 'number' ? 'in ? days' : left === 0 ? 'today' : left === 1 ? 'in 1 day' : `in ${left} days`;

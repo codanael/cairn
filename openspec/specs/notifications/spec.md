@@ -374,8 +374,10 @@ also after a retry or a restart; a changed date SHALL fire again; a past
 date SHALL NOT fire. Only the smallest threshold reached SHALL fire. A
 person SHALL get a line only for an organization they may read, and one
 line for one night of an alert and an organization, with the count of
-items. An alert whose scope no longer fits the model SHALL say "needs a
-fix" and be skipped, and the others SHALL go on. The preview SHALL count
+items; a line that grows SHALL be unread and mailed again. Two runs of one
+alert at once SHALL not both fire: the second SHALL skip. An alert whose
+scope no longer fits the model SHALL say "needs a fix" and be skipped, and
+the others SHALL go on. The preview SHALL count
 the items the caller may read and write nothing.
 
 #### Scenario: AC1 the threshold fires once

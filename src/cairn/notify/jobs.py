@@ -197,15 +197,16 @@ async def cleanup(ctx: JobContext, payload: Payload) -> Result:
 
 class _AlertRun(BaseModel):
     needs_fix: bool = False
+    skipped: bool = False  # another run of the alert holds its lock: that run tells what is due
     items: int = 0
 
 
 async def run_date_alerts(ctx: JobContext, now: Callable[[], datetime] = _now) -> Result:
     """Run every alert before a date that is on, for the night of `now()` (its date in UTC): one statement per alert.
-    Returns the counts of alerts: run, and needing a fix."""
+    Returns the counts of alerts: run, needing a fix, and skipped (another run holds the lock of the alert)."""
     day = now().astimezone(UTC).date()
     ids = _IDS.validate_python(await ctx.fetch("date alerts on", store.DATE_ALERTS_ON))
-    alerts = broken = items = 0
+    alerts = broken = items = skipped = 0
     for alert in ids:
         try:
             async with ctx.transaction(
@@ -220,14 +221,22 @@ async def run_date_alerts(ctx: JobContext, now: Callable[[], datetime] = _now) -
         if row is None:  # turned off or deleted since the start
             continue
         done = _AlertRun.model_validate(row)
+        if done.skipped:
+            skipped += 1
+            continue
         alerts += 1
         broken += done.needs_fix
         items += done.items
     ctx.log.info(
         "date alerts done",
-        extra={"notify_alerts": alerts, "notify_alerts_broken": broken, "notify_alert_items": items},
+        extra={
+            "notify_alerts": alerts,
+            "notify_alerts_broken": broken,
+            "notify_alert_items": items,
+            "notify_alerts_skipped": skipped,
+        },
     )
-    return {"day": day.isoformat(), "alerts": alerts, "needs_fix": broken}
+    return {"day": day.isoformat(), "alerts": alerts, "needs_fix": broken, "skipped": skipped}
 
 
 @register("notify.date_alerts")
