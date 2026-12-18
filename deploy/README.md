@@ -188,6 +188,77 @@ the address, never the password). The same codes are in `last_error` and
 | `connect`, `dns`, `timeout`, `io` | The server cannot be reached (egress, host, port), or it is too slow (30 seconds for one mail). |
 | `bad_address` | The address of the person is not a plain ASCII address: fix it on the person (failed at once). |
 
+## Monitoring
+
+Cairn sends traces, metrics and logs to an OTLP collector when you set
+`otlpEndpoint`. [docs/monitoring.md](../docs/monitoring.md) lists every
+metric and suggests alerts.
+
+## Network policy
+
+The chart can limit the network of the Cairn pods with Kubernetes
+NetworkPolicies. It is **off** (`networkPolicy.enabled: false`), so an
+upgrade cuts nothing. A policy with a mistake cuts production: when you turn
+it on, an incomplete setting stops the render with a message that names the
+missing value. The cluster needs a network plugin that enforces policies
+(OpenShift does).
+
+When it is on, the pods of the release (API, worker, migration Job, demo Job)
+may open only the connections below, and only the API accepts connections.
+Everything else is closed, also between the pods of Cairn. Every `to` and
+`from` is a list of Kubernetes peers (`namespaceSelector`, `podSelector` or
+`ipBlock`).
+
+| Value | Required | Opens | Pods |
+| --- | --- | --- | --- |
+| `networkPolicy.ingress.from` | always | Calls to the API on port 8080, from these peers. | API |
+| `networkPolicy.egress.dns.to` | always | DNS, ports 53 and 5353, UDP and TCP. | all |
+| `networkPolicy.egress.database.to`, `.port` | always | PostgreSQL (port 5432). | all |
+| `networkPolicy.egress.otlp.to`, `.port` | with `otlpEndpoint` | The collector (port 4318). | all |
+| `networkPolicy.egress.oidc.to`, `.port` | with `auth.mode: oidc` | The issuer, to read its keys (port 443). | API |
+| `networkPolicy.egress.smtp.to` | with `email.host` | The mail server, on port `email.port`. | worker |
+| `networkPolicy.egress.webhooks.to` | with `webhooks.allowedHosts` | The receivers, on `webhooks.allowedPorts` (443 and 8443 if empty). | worker |
+| `networkPolicy.egress.sources.to`, `.ports` | no | The sources: vCenter, OpenShift, LDAP, the CVE feeds. With `to`, `ports` is required. | worker |
+
+Things to know before you turn it on:
+
+- The peers must match the real destinations. A DNS name is not a peer: give
+  the namespace or the pod of a service, or the `ipBlock` of an outside server.
+  Set `webhooks.deniedNets` too ([Webhooks](#webhooks)): the policy opens
+  addresses by network, Cairn still refuses the ones you denied.
+- Nothing in the chart calls the API from inside the namespace except the
+  router. If another pod must call it (a monitor, a script), add its peer to
+  `networkPolicy.ingress.from`.
+- On OpenShift, the router is the peer
+  `namespaceSelector: {matchLabels: {policy-group.network.openshift.io/ingress: ""}}`,
+  and DNS is `namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: openshift-dns}}`.
+  PostgreSQL in the same namespace is a `podSelector` of its labels.
+- The probes of the kubelet are not cut by these policies.
+- To undo: set `networkPolicy.enabled: false` and upgrade. The policies are
+  deleted.
+- Try it first on a test namespace, with `helm template` to see the policies,
+  then check that a sync, a mail and a webhook still work.
+
+Example for OpenShift with sign-in and a collector:
+
+```yaml
+networkPolicy:
+  enabled: true
+  ingress:
+    from:
+      - namespaceSelector: {matchLabels: {policy-group.network.openshift.io/ingress: ""}}
+  egress:
+    dns:
+      to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: openshift-dns}}
+    database:
+      to: [{ipBlock: {cidr: 10.20.0.15/32}}]
+    otlp:
+      to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}]
+    oidc:
+      to: [{ipBlock: {cidr: 10.20.1.0/24}}]
+```
+
 ## Sign-in
 
 The API reads `CAIRN_AUTH_MODE` and does not start without it

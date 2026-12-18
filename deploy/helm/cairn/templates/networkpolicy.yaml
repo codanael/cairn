@@ -1,0 +1,142 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- /* Off by default. A mistake here cuts production, so a missing rule stops the render. See deploy/README.md. */ -}}
+{{- $np := .Values.networkPolicy }}
+{{- $egress := $np.egress }}
+{{- if not $np.ingress.from }}{{ fail "networkPolicy.ingress.from is required: who may call the API (for example the OpenShift router)" }}{{ end }}
+{{- if not $egress.dns.to }}{{ fail "networkPolicy.egress.dns.to is required: where the DNS servers are" }}{{ end }}
+{{- if not $egress.database.to }}{{ fail "networkPolicy.egress.database.to is required: where PostgreSQL is" }}{{ end }}
+{{- if eq .Values.auth.mode "oidc" }}
+{{- if not $egress.oidc.to }}{{ fail "networkPolicy.egress.oidc.to is required with auth.mode oidc: the API reads the keys of the issuer" }}{{ end }}
+{{- end }}
+{{- if .Values.otlpEndpoint }}
+{{- if not $egress.otlp.to }}{{ fail "networkPolicy.egress.otlp.to is required with otlpEndpoint: where the collector is" }}{{ end }}
+{{- end }}
+{{- if .Values.email.host }}
+{{- if not $egress.smtp.to }}{{ fail "networkPolicy.egress.smtp.to is required with email.host: where the mail server is" }}{{ end }}
+{{- end }}
+{{- if .Values.webhooks.allowedHosts }}
+{{- if not $egress.webhooks.to }}{{ fail "networkPolicy.egress.webhooks.to is required with webhooks.allowedHosts: where the receivers are" }}{{ end }}
+{{- end }}
+{{- if $egress.sources.to }}
+{{- if not $egress.sources.ports }}{{ fail "networkPolicy.egress.sources.ports is required with networkPolicy.egress.sources.to" }}{{ end }}
+{{- end }}
+# Who may call the API. The worker and the Jobs get no ingress rule: nothing calls them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-api-ingress
+  labels:
+    {{- include "cairn.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "cairn.selector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- toYaml $np.ingress.from | nindent 8 }}
+      ports:
+        - port: 8080
+          protocol: TCP
+---
+# Outgoing traffic of every pod of the release (API, worker, migration Job, demo Job): DNS, PostgreSQL and the
+# OTLP collector. The pod network and the other destinations stay closed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-egress
+  labels:
+    {{- include "cairn.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [cairn-api, cairn-worker, cairn-migrate, cairn-demo-data]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- toYaml $egress.dns.to | nindent 8 }}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+        - {port: 5353, protocol: UDP}
+        - {port: 5353, protocol: TCP}
+    - to:
+        {{- toYaml $egress.database.to | nindent 8 }}
+      ports:
+        - port: {{ $egress.database.port | int }}
+          protocol: TCP
+    {{- if $egress.otlp.to }}
+    - to:
+        {{- toYaml $egress.otlp.to | nindent 8 }}
+      ports:
+        - port: {{ $egress.otlp.port | int }}
+          protocol: TCP
+    {{- end }}
+{{- if and (eq .Values.auth.mode "oidc") $egress.oidc.to }}
+---
+# Only the API checks tokens: it reads the keys of the issuer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-egress-api
+  labels:
+    {{- include "cairn.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "cairn.selector" . | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- toYaml $egress.oidc.to | nindent 8 }}
+      ports:
+        - port: {{ $egress.oidc.port | int }}
+          protocol: TCP
+{{- end }}
+{{- if and .Values.worker.enabled (or $egress.smtp.to $egress.webhooks.to $egress.sources.to) }}
+---
+# Only the worker sends mail and webhooks and reads the sources.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-egress-worker
+  labels:
+    {{- include "cairn.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cairn-worker
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Egress]
+  egress:
+    {{- if $egress.smtp.to }}
+    - to:
+        {{- toYaml $egress.smtp.to | nindent 8 }}
+      ports:
+        - port: {{ .Values.email.port | int }}
+          protocol: TCP
+    {{- end }}
+    {{- if $egress.webhooks.to }}
+    - to:
+        {{- toYaml $egress.webhooks.to | nindent 8 }}
+      ports:
+        {{- range splitList "," (.Values.webhooks.allowedPorts | default "443,8443") }}
+        - port: {{ . | trim | int }}
+          protocol: TCP
+        {{- end }}
+    {{- end }}
+    {{- if $egress.sources.to }}
+    - to:
+        {{- toYaml $egress.sources.to | nindent 8 }}
+      ports:
+        {{- range $egress.sources.ports }}
+        - port: {{ . | int }}
+          protocol: TCP
+        {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}
