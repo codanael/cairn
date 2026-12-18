@@ -158,6 +158,7 @@ def test_e2e_a_cve_id_opens_the_cve_page(page: Page, base_url: str) -> None:
     page.keyboard.press("Enter")
     expect(page).to_have_url(f"{base_url}/ui/vulnerabilities/{CVE}")
     expect(page.get_by_role("heading", level=1, name=CVE)).to_be_visible()
+    expect(page.locator("#cve-unknown-feeds")).to_contain_text("never imported")  # no feed ran in this database
     # Enter at once, before the suggestions come, opens it too.
     page.keyboard.press("Control+k")
     page.keyboard.type("CVE-2099-7102")

@@ -11,6 +11,7 @@ everything, and the caller declares a name (`X-Actor`). Other modules read the c
 
 import logging
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -36,14 +37,22 @@ __all__ = [
     "LOGGED_GET",
     "OWN_SETTINGS",
     "OWN_DASHBOARDS",
+    "NOTES_BY_READERS",
+    "OWN_NOTIFICATIONS",
+    "OWN_NOTIFICATION_SETTINGS",
     "Identity",
     "authenticate",
     "is_read_only",
     "is_logged_get",
     "is_own_settings",
     "is_own_dashboard",
+    "is_note_write",
+    "is_own_notifications",
+    "is_own_notification_settings",
     "keep_in_api_log",
     "kept_in_api_log",
+    "api_log_references",
+    "refer_in_api_log",
     "reads_only",
     "identity",
     "public_router",
@@ -53,8 +62,8 @@ __all__ = [
 
 log = logging.getLogger(f"{LOGGER_NAME}.auth")
 
-ROLES = frozenset({"product-owner", "risk-manager", "rssi", "it-manager", "admin", "importer"})
-WRITER_ROLES = frozenset({"admin", "importer", "product-owner"})
+ROLES = frozenset({"product-owner", "operator", "risk-manager", "rssi", "it-manager", "admin", "importer"})
+WRITER_ROLES = frozenset({"admin", "importer", "product-owner", "operator"})
 LEEWAY_SECONDS = 30.0
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _READ_ONLY_KEY = "x-cairn-read-only"
@@ -87,6 +96,27 @@ that reads may call it, also the read-only roles, as for `OWN_SETTINGS`. A mark 
 routes that readers may write stays pinned by its own test. The database checks the owner and the rights of sharing;
 the log of API calls keeps the call as any POST, PUT, PATCH or DELETE."""
 
+_NOTES_KEY = "x-cairn-notes"
+NOTES_BY_READERS: dict[str, object] = {_NOTES_KEY: True}
+"""The `openapi_extra` of a write of a note on an item (ADR 0067: add a note, remove one's own note): every role that
+reads may call it, also the read-only roles (the owner's answer to question 7 of the phase 7 design). The database
+checks who may add a note to the item and who may remove it; the log of API calls keeps the call as any write. A mark
+of its own, so that the list of routes that readers may write stays pinned by its own test."""
+
+_OWN_NOTIFICATIONS_KEY = "x-cairn-own-notifications"
+OWN_NOTIFICATIONS: dict[str, object] = {_OWN_NOTIFICATIONS_KEY: True}
+"""The `openapi_extra` of a write of the caller's own notifications (ADR 0073: mark them read): every role that reads
+may call it, also the read-only roles. The statement changes only the caller's own lines, and only `read_at`. A mark
+of its own, so that the list of routes that readers may write stays pinned by its own test."""
+
+
+_OWN_NOTIFICATION_SETTINGS_KEY = "x-cairn-own-notification-settings"
+OWN_NOTIFICATION_SETTINGS: dict[str, object] = {_OWN_NOTIFICATION_SETTINGS_KEY: True}
+"""The `openapi_extra` of a write of the caller's own email settings (ADR 0074: `PUT /me/notification-settings`):
+every role that reads may call it, also the read-only roles. The statement writes only the row of the caller's own
+person (the policy of `notify.person_setting` too). A mark of its own, so that the list of routes that readers may
+write stays pinned by its own test."""
+
 
 def _marked(route: object, key: str) -> bool:
     extra = getattr(route, "openapi_extra", None)
@@ -113,6 +143,28 @@ def kept_in_api_log(state: object) -> bool:
     return isinstance(state, dict) and state.get(_KEEP_KEY) is True
 
 
+_REFERENCES_KEY = "api_log_references"
+
+
+def refer_in_api_log(request: Request, **references: uuid.UUID) -> None:
+    """Add ids to the path parameters that the log of API calls keeps for this call, for a route that has the id in
+    its query string (which the log never keeps), such as a file download. Only ids (UUIDs), never a name nor any
+    content. A path parameter of the route with the same name wins. Only server code calls this."""
+    found = getattr(request.state, _REFERENCES_KEY, None)
+    kept: dict[str, str] = found if isinstance(found, dict) else {}
+    for name, value in references.items():
+        if not isinstance(value, uuid.UUID):  # the type says it; this keeps a name or bytes out at run time too
+            raise TypeError(f"only an id can go to the log of API calls, not {type(value).__name__}")
+        kept[name] = str(value)
+    setattr(request.state, _REFERENCES_KEY, kept)
+
+
+def api_log_references(state: object) -> dict[str, str]:
+    """The ids the handler added with `refer_in_api_log` (from the ASGI `state` of the request)."""
+    found = state.get(_REFERENCES_KEY) if isinstance(state, dict) else None
+    return dict(found) if isinstance(found, dict) else {}
+
+
 def is_own_settings(route: object) -> bool:
     """True for the route of a write marked with `OWN_SETTINGS`."""
     return _marked(route, _OWN_SETTINGS_KEY)
@@ -121,6 +173,21 @@ def is_own_settings(route: object) -> bool:
 def is_own_dashboard(route: object) -> bool:
     """True for the route of a call marked with `OWN_DASHBOARDS`."""
     return _marked(route, _OWN_DASHBOARDS_KEY)
+
+
+def is_note_write(route: object) -> bool:
+    """True for the route of a write marked with `NOTES_BY_READERS`."""
+    return _marked(route, _NOTES_KEY)
+
+
+def is_own_notifications(route: object) -> bool:
+    """True for the route of a write marked with `OWN_NOTIFICATIONS`."""
+    return _marked(route, _OWN_NOTIFICATIONS_KEY)
+
+
+def is_own_notification_settings(route: object) -> bool:
+    """True for the route of a write marked with `OWN_NOTIFICATION_SETTINGS`."""
+    return _marked(route, _OWN_NOTIFICATION_SETTINGS_KEY)
 
 
 def is_read_only(route: object) -> bool:
@@ -275,7 +342,13 @@ async def authenticate(request: Request, who: Annotated[Identity, Depends(sign_i
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "you have no role in Cairn")
     route = request.scope.get("route")
     readers_too = (
-        request.method in _READ_METHODS or reads_only(route) or is_own_settings(route) or is_own_dashboard(route)
+        request.method in _READ_METHODS
+        or reads_only(route)
+        or is_own_settings(route)
+        or is_own_dashboard(route)
+        or is_note_write(route)
+        or is_own_notifications(route)
+        or is_own_notification_settings(route)
     )
     if not readers_too and not who.roles & WRITER_ROLES:
         raise _refuse(status.HTTP_403_FORBIDDEN, "insufficient_scope", "your roles do not allow changes")

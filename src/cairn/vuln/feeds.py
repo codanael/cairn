@@ -44,6 +44,9 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import IO, Protocol
 
+# The secrets of a mirror are read as those of sources (`cairn.vuln.mirror` calls `feeds.read_secret`).
+from cairn.secrets import read_secret as read_secret
+
 MANIFEST = "manifest.json"
 MIRROR_FORMAT = 1
 MAX_MANIFEST = 4 * 1024**2  # bytes of a manifest
@@ -69,8 +72,6 @@ _FOLDER = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _CVE = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,19}$", re.IGNORECASE)
 _SCORE_DATE = re.compile(r"score_date:([0-9]{4}-[0-9]{2}-[0-9]{2})")
-_SECRET_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}$")
-SECRETS_DIR = "/var/run/secrets/cairn"
 
 
 class FeedError(RuntimeError):
@@ -402,24 +403,6 @@ class HttpMirror:
         if data is None:
             raise FeedError(f"the mirror has no file {folder}/{path}")
         return data
-
-
-def read_secret(name: str, environ: Mapping[str, str] | None = None) -> str:
-    """The secret `name`: the variable `CAIRN_SECRET_<NAME>` (upper case, every other sign as `_`), else the file
-    `<name>` in `CAIRN_SECRETS_DIR` (default /var/run/secrets/cairn), as for sources. A KeyError names the secret, never
-    its value."""
-    env = os.environ if environ is None else environ
-    if not _SECRET_NAME.match(name):
-        raise KeyError(f"bad secret name {name!r}")
-    variable = "CAIRN_SECRET_" + re.sub(r"[^A-Z0-9]", "_", name.upper())
-    value = env.get(variable)
-    if value:
-        return value
-    path = Path(env.get("CAIRN_SECRETS_DIR") or SECRETS_DIR) / name
-    try:
-        return path.read_text(encoding="utf-8").removesuffix("\n").removesuffix("\r")
-    except OSError:
-        raise KeyError(f"the secret {name} is not set: no variable {variable} and no file {path}") from None
 
 
 def open_mirror(location: str, secret: str | None = None, ca_file: str | None = None,

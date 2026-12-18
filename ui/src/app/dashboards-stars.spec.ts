@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { DashboardData, DashboardList, DashboardSummary } from './api';
 import { DashboardsApi } from './dashboards-api';
-import { MyDashboards } from './my-dashboards';
 import { FakeApi, providers, settled } from './testing';
 
 function summary(code: string, more: Partial<DashboardSummary> = {}): DashboardSummary {
@@ -84,21 +83,5 @@ describe('stars on dashboards', () => {
     const mine = new FakeDashboards();
     mine.answer = { ...mine.answer, may_change: true };
     expect((await open('/dashboards/overview', mine)).el.querySelector('a[href="/dashboards/overview/edit"]')?.textContent).toBe('Edit');
-  });
-
-  it('lists the starred dashboards under the search box of the item list, and nothing without a star', async () => {
-    const fake = new FakeDashboards();
-    fake.items = [summary('overview', { name: 'Overview', favourite: true }), summary('mine', { name: 'Mine' })];
-    TestBed.configureTestingModule({ providers: [...providers(new FakeApi()), { provide: DashboardsApi, useValue: fake }] });
-    const fixture = TestBed.createComponent(MyDashboards);
-    await settled(fixture);
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('h2')?.textContent).toBe('My dashboards');
-    expect([...el.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Overview', '/dashboards/overview']]);
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [...providers(new FakeApi()), { provide: DashboardsApi, useValue: new FakeDashboards() }] });
-    const empty = TestBed.createComponent(MyDashboards);
-    await settled(empty);
-    expect((empty.nativeElement as HTMLElement).textContent?.trim()).toBe('');
   });
 });

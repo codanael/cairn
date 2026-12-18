@@ -83,6 +83,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Access', route: 'access', group: 'Administration', profiles: [AD] },
   { label: 'Jobs', route: 'jobs', group: 'Administration', profiles: [AD] },
   { label: 'API log', route: 'api-log', group: 'Administration', profiles: [AD], maySee: mayReadApiLog },
+  { label: 'Ticket tools', route: 'ticket-tools', group: 'Administration', profiles: [AD] },
+  { label: 'Events', route: 'events', group: 'Administration', profiles: [AD] },
+  { label: 'Webhooks', route: 'webhooks', group: 'Administration', profiles: [AD] },
+  { label: 'Triggers', route: 'triggers', group: 'Administration', profiles: [AD] },
+  { label: 'Alerts before a date', route: 'date-alerts', group: 'Administration', profiles: [AD] },
+  // Phase 7 step 8 (ADR 0074): the channels for an administrator; every person reaches their own email settings from
+  // the bell panel and the page Notifications.
+  { label: 'Notification settings', route: 'notification-settings', group: 'Administration', profiles: [AD] },
 ];
 
 /**
@@ -135,9 +143,10 @@ export function groupOf(item: NavItem, profiles: readonly Profile[], allPages: b
 /**
  * Routes that no link of the work navigation stands for: the sign-in pages, "Page not found", the index page of the
  * Administration area (the link "Administration" at the bottom of the navigation opens it), and Home (its own link at
- * the top of the navigation, for a person who signed in: `ui/side-nav.ts`).
+ * the top of the navigation, for a person who signed in: `ui/side-nav.ts`), and Notifications (the bell of the top bar
+ * opens it, for a person who signed in: `bell-button.ts`, ADR 0073).
  */
-export const NOT_IN_NAV: readonly string[] = ['signed-in', 'signed-out', '**', AREA_ROUTE, HOME_PAGE];
+export const NOT_IN_NAV: readonly string[] = ['signed-in', 'signed-out', '**', AREA_ROUTE, HOME_PAGE, 'notifications'];
 
 function under(path: string, route: string): boolean {
   return path === route || path.startsWith(route + '/');

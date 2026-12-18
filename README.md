@@ -10,10 +10,14 @@ drops: which business services are at risk, and what do we fix first?
 - [Decision records](docs/adr/): PostgreSQL core, tech stack, modular monolith with SQL first, dependency policy,
   background jobs, bearer token checks
 - [Dependencies](docs/dependencies.md)
+- [Operating Cairn](docs/operations.md): install with an external PostgreSQL, every setting, upgrade, backup, retention
+- [Deploy](deploy/README.md) and [monitoring](docs/monitoring.md)
 - [Rules for agents](AGENTS.md) and the [constitution](CONSTITUTION.md)
 
 `make check` runs every check (lint, types, tests) in the check image, the
 same as CI. `make check-native` runs them with the tools of your machine.
+It needs PostgreSQL 18, `vcsim` and Helm 4 too: without `helm`, the chart
+tests fail.
 
 ## Database
 
@@ -38,8 +42,8 @@ entries older than 365 days. Details: [ADR 0014](docs/adr/0014-log-of-api-calls.
 The API server needs `CAIRN_AUTH_MODE`. With `oidc` it checks Keycloak bearer tokens and needs
 `CAIRN_OIDC_ISSUER` (the realm URL) and `CAIRN_OIDC_AUDIENCE` (the client id tokens must name);
 `CAIRN_OIDC_CLIENT_ID` is the web UI's client, by default the audience. With `open` nobody signs in and the API logs a
-warning at start: only for tests, local development or a demo. Reading needs one of Cairn's six roles; changes need
-the role `admin`, `importer` or `product-owner`. `GET /me` shows who you are and needs no role. Details:
+warning at start: only for tests, local development or a demo. Reading needs one of Cairn's seven roles; changes need
+the role `admin`, `importer`, `product-owner` or `operator`. `GET /me` shows who you are and needs no role. Details:
 [ADR 0011](docs/adr/0011-bearer-token-checks.md).
 
 ## Background jobs
@@ -58,5 +62,8 @@ PDF" (or "Microsoft Print to PDF") as the printer in the browser's print dialog;
 
 ## Status
 
-Early development: the API, the data model and a web UI to find, create and edit CIs and
-their relationships, a CSV import, and background jobs with schedules are in place.
+Phase 7 (collaboration and notifications) is in progress. In place today: the API, the data model, a web UI to find,
+create and edit items and their relationships, CSV import, reconciliation of sources, vulnerability feeds and matching,
+reports, background jobs with schedules, notes, files and ticket links on items, events, signed webhooks, email and
+in-app notifications, monitoring through OpenTelemetry, a Helm chart with a network policy, and the
+[operator guide](docs/operations.md). The next steps are listed in [docs/roadmap-state.md](docs/roadmap-state.md).

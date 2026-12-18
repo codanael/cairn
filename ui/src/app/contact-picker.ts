@@ -1,19 +1,25 @@
-import { Component, computed, inject, input, model, signal } from '@angular/core';
+import { Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { Field } from './ui/field';
 import { debounced } from './ui/later';
 
 const RESULTS = 10;
 
-interface Choice {
+/** A person or a team found by the picker. */
+export interface PartyChoice {
   id: string;
   name: string;
+  kind: 'person' | 'team';
+}
+
+interface Choice extends PartyChoice {
   note: string;
 }
 
 /**
  * Choose one active person or team: type part of a name, then pick one of the people and teams found. `value` is the
- * chosen id. The choice picked from a search stays (still checked) after a new search, until another one is made.
+ * chosen id; `chosen` also gives its name and kind (for a page that keeps a list of them, like the recipients of a
+ * trigger). The choice picked from a search stays (still checked) after a new search, until another one is made.
  */
 @Component({
   selector: 'app-contact-picker',
@@ -39,6 +45,8 @@ export class ContactPicker {
   /** Makes the ids and the radio group unique on the page. */
   readonly prefix = input.required<string>();
   readonly value = model<string | null>(null);
+  /** The person or team just picked. */
+  readonly chosen = output<PartyChoice>();
 
   private readonly api = inject(ApiService);
   private readonly found = signal<Choice[]>([]);
@@ -59,6 +67,7 @@ export class ContactPicker {
   protected pick(choice: Choice): void {
     this.picked.set(choice);
     this.value.set(choice.id);
+    this.chosen.emit({ id: choice.id, name: choice.name, kind: choice.kind });
   }
 
   protected onSearch(text: string): void {
@@ -81,8 +90,8 @@ export class ContactPicker {
         return;
       }
       const choices: Choice[] = [
-        ...people.items.map((p) => ({ id: p.id, name: p.name, note: p.organization ? `Person · ${p.organization.name}` : 'Person' })),
-        ...teams.items.map((t) => ({ id: t.id, name: t.name, note: `Team · ${t.organization.name}` })),
+        ...people.items.map((p) => ({ id: p.id, name: p.name, kind: 'person' as const, note: p.organization ? `Person · ${p.organization.name}` : 'Person' })),
+        ...teams.items.map((t) => ({ id: t.id, name: t.name, kind: 'team' as const, note: `Team · ${t.organization.name}` })),
       ];
       this.found.set(choices);
       const more = people.total > RESULTS || teams.total > RESULTS;

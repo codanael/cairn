@@ -527,8 +527,10 @@ after a preview. A delete in bulk is the same soft delete as one by one:
 the items keep their history and can be restored. What else goes away
 with an item is counted by the module that holds it, through a function it
 publishes under one name, `<schema>.ci_delete_effects(uuid[])`:
-identifiers (`cmdb`), contacts (`party`), software lists and open
-vulnerabilities (`vuln`), linked records (`recon`). No table is added.
+identifiers (`cmdb`), notes, web links, files and ticket links
+(`collab`), contacts
+(`party`), software lists and open vulnerabilities (`vuln`), linked
+records (`recon`). No table is added.
 
 Many items can also be changed in one change set, with a reason, all or
 none, after a preview (migration 0069): lifecycle, owner organization,
@@ -536,6 +538,107 @@ criticality, product models and attributes. A change in bulk is an edit
 by hand like any other: each item gets a version, and each changed field a
 claim of `manual`, which locks it against the sources (ADR 0030). A field
 a source manages is refused.
+
+## Notes and web links
+
+([ADR 0067](adr/0067-notes-links-and-files-live-in-a-module-of-their-own.md)).
+The module `collab` (schema `collab`) keeps the notes and the web links
+of an item. A row belongs to its item and holds no copy of its
+organization: whoever reads the item reads them (row level security
+through `cmdb.ci_info`). A note is Markdown and never changes; its author
+or an administrator removes it, and then its text is erased while who
+and when stay. Read-only roles may add notes to the items of their
+grants. Links (an http or https address and a label) need the right to
+change the item; their versions are in `collab.history`.
+
+Files ([ADR 0068](adr/0068-attachments-are-stored-in-postgresql.md),
+migration 0080) are in the same module and follow the same rights as
+links: `collab.attachment` (name, size, SHA-256, a type found from the
+first bytes, the scan state) and `collab.attachment_blob` (the bytes,
+apart, so a list never reads them). At most 10 MiB per file and 50 files
+per item, checked by the database too. A removed file keeps who and when;
+the daily job `collab.purge` deletes its bytes 30 days later.
+
+Ticket links ([ADR 0069](adr/0069-ticket-links-with-a-url-template-built-in-the-database.md),
+migration 0081) are in the same module too. `collab.ticket_system` holds
+the ticket tools (Jira, GLPI): a URL template with `{ref}`, an optional
+pattern of references, the default one; administrators manage them and
+none is seeded. `collab.ci_ticket` links an item to one reference of a
+tool, with the rights of web links. The address is never stored:
+`collab.ticket_url` builds it, with the reference percent-encoded. The
+ticket of a change (`change_set.ticket_ref`) links to the default tool in
+the history of an item, when `collab.change_ticket_urls_json` (the
+database runs the pattern) gives its address.
+
+## Events
+
+Events ([ADR 0070](adr/0070-events-are-read-from-history-by-the-worker.md),
+migration 0082) live in the module `notify` (schema `notify`). An event is
+one fact that happened (`ci.created`, `ci.updated`, `ci.lifecycle_changed`,
+`ci.moved`, `ci.moved_out`, `ci.deleted`, `ci.restored`, `rel.created`,
+`rel.deleted`, `note.added`, `attachment.added`, `link.added`,
+`ticket.linked`), with the organization it belongs to, the item, the codes
+of the changed fields, the origin, the actor and the change set. Events
+are not history: they are read from history by the job worker, through the
+flag `cmdb.change_set.events_pending` and the functions each module
+publishes under one name, `<schema>.events_of(bigint[])`. They are kept 30
+days (`notify.setting`). Nothing on the write path changes.
+
+## Webhooks and triggers
+
+Webhooks ([ADR 0071](adr/0071-webhooks-signed-allow-list-of-hosts-at-least-once.md),
+migration 0083) live in the module `notify` too. A **webhook**
+(`notify.webhook`) is an https address outside Cairn and the *name* of the
+secret that signs its calls (never the secret). A **trigger**
+(`notify.trigger`) says which event types of which organization (with its
+subtree; none: every organization) go to which webhook. A **delivery**
+(`notify.delivery`, the outbox) is one call to make, with up to 100 events
+of one trigger and one organization, its attempts, the status of the last
+answer and a short error code; deliveries are made in the transaction that
+inserts the events and sent only by the job worker. `notify.history` keeps
+the versions of webhooks and triggers. Every table is for administrators
+only. A call holds no attribute value: ids, names, the codes of the changed
+fields, who, why and the ticket of the change.
+
+Since migration 0084 ([ADR 0072](adr/0072-triggers-filter-the-events-with-the-filter-engine.md))
+a trigger also has origins (default: every origin but `sync`), a class
+(with its subclasses) and a condition, stored as a `where` of the filter
+engine and run by it. A trigger whose class or condition no longer fits
+the model is `needs_fix` and skipped. The enabled triggers are also the
+volume guard: an event is made only when one of them listens to its type
+from its origin.
+
+Since migration 0085 ([ADR 0073](adr/0073-notifications-in-cairn-one-line-per-person-and-change.md))
+a trigger has an action: `webhook` or `notify`. A `notify` trigger has
+recipients (people, teams, contact roles of the item) and writes
+`notify.notification`: one line per person, trigger, change set and
+organization, with a count of items and names and codes only. A person gets
+a line only when they may read the organization; they read only their own
+lines (policy `notification_own`), and mark them read (`read_at`). Read
+lines go after `notification_days` (90).
+
+Since migration 0086 ([ADR 0074](adr/0074-email-plain-text-one-mail-per-person-and-pass.md))
+the lines may also go out by email: `notify.delivery` has the channel
+`email`, with the person (never the address, read only when the mail is
+sent), the lines of the mail (at most 20) and the count of the others. A
+pass queues one mail per person. `notify.person_setting` holds the email
+settings of a person (mentions, "my items", the other notifications, the
+language of the mails); each person reads and writes only their own row.
+
+Since migration 0087 ([ADR 0075](adr/0075-mentions-are-resolved-as-the-author-and-need-no-trigger.md))
+a note may mention people (`@username`): `collab.note_mention` holds, for
+a note, the people whose user name it names, resolved once, as the author,
+among the people the author may see. The event `note.added` carries their
+ids, and the pass writes one line of kind `mention` per note and person
+who may read the item, with no trigger.
+
+Since migration 0088 ([ADR 0076](adr/0076-date-alerts-fire-once-per-date-and-threshold-and-are-set-based.md))
+`notify.date_alert` holds an alert before a date (a scope, a date field, the
+thresholds in days, who is told) and `notify.date_alert_sent` what was
+already told, unique on item, date and threshold. A nightly job fires the
+smallest threshold reached, once, as events of type `date.approaching`, and
+the pass writes one line of kind `date_alert` per person, alert, night and
+organization, only for organizations the person may read.
 
 ## Templates
 

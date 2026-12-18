@@ -1,18 +1,24 @@
 import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Auth } from '../auth';
+import { BellButton } from '../bell-button';
+import { OrgScope } from '../org-scope';
 import { Combobox } from './combobox';
 import { Icon } from './icon';
+import { building2 } from './icons/building-2';
 import { calendar } from './icons/calendar';
 import { chevronDown } from './icons/chevron-down';
+import { logOut } from './icons/log-out';
 import { menu } from './icons/menu';
 import { panelLeft } from './icons/panel-left';
 import { search } from './icons/search';
 import { Prefs } from './prefs';
+import { ScopePanel } from './scope-panel';
 import { DisplayPanel, PastDatePanel } from './top-bar-panels';
 
 /** The controls of the toolbar of the top bar, in order. */
-type Tool = 'past' | 'display' | 'sign-out';
+type Tool = 'scope' | 'past' | 'bell' | 'display' | 'sign-out';
+type Panel = 'scope' | 'past' | 'bell' | 'display';
 
 /**
  * Where Enter in "Find an item" goes: a CVE id opens the page of that vulnerability (UX plan step U8), other words go
@@ -30,8 +36,11 @@ export function findUrl(text: string): string | null {
 
 /**
  * The top bar of the shell (docs/design-system/layout.md): the navigation button, "Find an item" (with suggestions,
- * loaded on its first use), then a toolbar with the past-date control, the Display menu and the person who is signed
- * in with "Sign out", as visible text. Names here avoid the words pages use (docs/ui-design.md).
+ * loaded on its first use), then a toolbar with the organization scope (only for a person who reads more than one
+ * organization, UX plan step U18; its panel is loaded on first use), the past-date control, the Display menu and the person who is signed
+ * in with "Sign out", as visible text. For a person of Cairn who signed in, the bell after the past date: the count of
+ * their unread notifications (`bell-button.ts`, loaded when the page is idle; ADR 0073). Names here avoid the words
+ * pages use (docs/ui-design.md).
  *
  * The toolbar is one stop of the Tab key (WAI-ARIA APG toolbar): Left and Right move between its buttons, Home and
  * End jump. Tab reaches "Sign out" first, so the order of the Tab key stays navigation, "Find an item", "Sign out",
@@ -42,7 +51,7 @@ export function findUrl(text: string): string | null {
 @Component({
   // On the native element, so it keeps its landmark role (docs/ui-design.md, shared components).
   selector: 'header[appTopBar]',
-  imports: [Combobox, DisplayPanel, Icon, PastDatePanel],
+  imports: [BellButton, Combobox, DisplayPanel, Icon, PastDatePanel, ScopePanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: { '(keydown)': 'toolKey($event)', '(document:keydown)': 'findKey($event)', '(document:click)': 'outside($event)' },
@@ -70,7 +79,22 @@ export function findUrl(text: string): string | null {
         Cairn
       </span>
     }
-    <div class="c-topbar__end" [attr.role]="nav() ? 'toolbar' : null" [attr.aria-label]="nav() ? 'Date, display and account' : null">
+    <div class="c-topbar__end" [attr.role]="nav() ? 'toolbar' : null" [attr.aria-label]="nav() ? (scope.visible() ? 'Scope, date, display and account' : 'Date, display and account') : null">
+      @if (nav() && scope.visible()) {
+        <div class="c-topbar__pop" (focusout)="leave($event)">
+          <button type="button" class="c-topbar__scope c-topbar__tool" data-tool="scope" [attr.tabindex]="tab('scope')" aria-controls="c-scope" [attr.aria-expanded]="panel() === 'scope'" (click)="togglePanel('scope')" (focus)="current.set('scope')" [title]="'Organizations: ' + scope.label()">
+            <app-icon [icon]="scopeIcon" /><span class="u-sr-only">Organizations: </span><span class="c-topbar__scope-text">{{ scope.label() }}</span>
+            <app-icon class="c-topbar__scope-more" [icon]="chevronIcon" size="sm" />
+          </button>
+          @if (panel() === 'scope') {
+            <div id="c-scope" class="c-topbar__panel" role="group" aria-label="Scope">
+              @defer (on immediate) {
+                <app-scope-panel (done)="closePanel()" />
+              }
+            </div>
+          }
+        </div>
+      }
       @if (nav()) {
         <div class="c-topbar__pop" (focusout)="leave($event)">
           <button type="button" class="c-topbar__icon-btn c-topbar__tool" data-tool="past" [attr.tabindex]="tab('past')" aria-controls="c-past" [attr.aria-expanded]="panel() === 'past'" (click)="togglePanel('past')" (focus)="current.set('past')">
@@ -84,6 +108,11 @@ export function findUrl(text: string): string | null {
             </div>
           }
         </div>
+        @if (auth.user()) {
+          @defer (on idle) {
+            <app-bell [open]="panel() === 'bell'" [tabStop]="tab('bell')" (toggled)="togglePanel('bell')" (focused)="current.set('bell')" (done)="panel.set(null)" (focusout)="leave($event)" />
+          }
+        }
         <div class="c-topbar__pop" (focusout)="leave($event)">
           <button type="button" class="c-topbar__display c-topbar__tool" data-tool="display" [attr.tabindex]="tab('display')" aria-controls="c-display" [attr.aria-expanded]="panel() === 'display'" (click)="togglePanel('display')" (focus)="current.set('display')">
             Display <app-icon [icon]="chevronIcon" size="sm" />
@@ -102,7 +131,7 @@ export function findUrl(text: string): string | null {
         @if (me.roles.length > 0) {
           <span class="c-topbar__roles">{{ me.roles.join(', ') }}</span>
         }
-        <button type="button" class="c-topbar__sign-out c-topbar__tool" data-tool="sign-out" [attr.tabindex]="nav() ? tab('sign-out') : null" (focus)="current.set('sign-out')" (click)="auth.signOut()">Sign out</button>
+        <button type="button" class="c-topbar__sign-out c-topbar__tool" data-tool="sign-out" [attr.tabindex]="nav() ? tab('sign-out') : null" (focus)="current.set('sign-out')" (click)="auth.signOut()" title="Sign out"><app-icon class="c-topbar__out-icon" [icon]="signOutIcon" /><span class="c-topbar__out-text">Sign out</span></button>
       }
     </div>
   `,
@@ -129,8 +158,30 @@ export function findUrl(text: string): string | null {
     `,
     `
     .c-topbar__pop { position: relative; display: flex; flex: none; }
-    .c-topbar__display { display: inline-flex; align-items: center; gap: var(--space-1); }
+    .c-topbar__display, .c-topbar__scope { display: inline-flex; align-items: center; gap: var(--space-1); }
+    .c-topbar__out-icon { display: none; }
+    .c-topbar__scope-text { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 1023px) {
+      /* Icon only: the size of the other icon buttons of the top bar, and its name as a tooltip. */
+      .c-topbar__scope { justify-content: center; width: var(--control-md); height: var(--control-md); padding: 0; }
+      .c-topbar__scope-more { display: none; }
+      .c-topbar__scope-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    }
+    /* The scope and the bell are two more buttons: at 320 px (WCAG 1.4.10) the toolbar keeps every button, tighter. */
+    @media (max-width: 400px) {
+      .c-topbar, .c-topbar__end { gap: var(--space-1); }
+      .c-topbar { padding: 0 var(--space-1); }
+      .c-topbar__display { padding: 5px var(--space-1); }
+      .c-topbar__sign-out { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--control-md); height: var(--control-md); padding: 0; }
+      .c-topbar__out-icon { display: inline-flex; }
+      .c-topbar__out-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .c-topbar__person { display: none; }
+    }
     .c-topbar__panel { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: var(--z-dropdown); box-sizing: border-box; width: 288px; max-width: calc(100vw - 2 * var(--space-2)); padding: var(--space-3); background: var(--bg-raised); border: var(--stroke-1) solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); white-space: normal; }
+    /* A narrow window: under its button a panel would start off the screen (WCAG 1.4.10), so it spans the window. */
+    @media (max-width: 639px) {
+      .c-topbar__panel { position: fixed; top: calc(var(--topbar-height) + var(--space-2)); left: var(--space-2); right: var(--space-2); width: auto; max-width: none; max-height: calc(100dvh - var(--topbar-height) - 2 * var(--space-2)); overflow-y: auto; }
+    }
     `,
   ],
 })
@@ -145,17 +196,20 @@ export class TopBar {
 
   protected readonly auth = inject(Auth);
   protected readonly prefs = inject(Prefs);
+  protected readonly scope = inject(OrgScope);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly find = viewChild<ElementRef<HTMLInputElement>>('find');
   private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
   protected readonly menuIcon = menu;
+  protected readonly signOutIcon = logOut;
   protected readonly panelIcon = panelLeft;
   protected readonly searchIcon = search;
   protected readonly calendarIcon = calendar;
+  protected readonly scopeIcon = building2;
   protected readonly chevronIcon = chevronDown;
   /** The panel open under a button of the toolbar. */
-  protected readonly panel = signal<'past' | 'display' | null>(null);
+  protected readonly panel = signal<Panel | null>(null);
   /** The button of the toolbar that the Tab key reaches (the last one used; "Sign out" at first). */
   protected readonly current = signal<Tool | null>(null);
   private readonly stop = computed<Tool>(() => this.current() ?? (this.auth.user() ? 'sign-out' : 'past'));
@@ -180,7 +234,7 @@ export class TopBar {
     }
   }
 
-  protected togglePanel(which: 'past' | 'display'): void {
+  protected togglePanel(which: Panel): void {
     const open = this.panel() !== which;
     this.panel.set(open ? which : null);
   }
@@ -258,7 +312,8 @@ export class TopBar {
     }
   }
 
-  private closePanel(): void {
+  /** Closes the open panel and puts the focus back on its button. */
+  protected closePanel(): void {
     const which = this.panel();
     this.panel.set(null);
     this.host.querySelector<HTMLElement>(`[data-tool="${which}"]`)?.focus();

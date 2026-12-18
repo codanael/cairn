@@ -169,6 +169,8 @@ export interface CiQuery {
   organization?: string;
   /** With `organization`: also those of its sub-organizations. */
   include_sub_organizations?: boolean;
+  /** The organization scope of the top bar (UX plan step U18): these organizations, those under them, the shared ones. */
+  scope?: string[];
   /** Only the items with one of these business criticalities. */
   criticality?: NonNullable<CiCriticality['criticality']>[];
   /** Only the items whose product model or operating system is this model. */
@@ -195,6 +197,8 @@ export interface PartyQuery {
   /** Only those of this organization. */
   organization?: string;
   include_inactive?: boolean;
+  /** People only: those with a user name, and `q` also matches its start (the mention picker of notes). */
+  with_username?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -417,9 +421,9 @@ export class ApiService {
     }
   }
 
-  /** Every item impacted if this one fails, nearest first. */
-  impact(id: string): Promise<Impact> {
-    return unwrap(() => impact({ path: { ci_id: id } }));
+  /** Every item impacted if this one fails, nearest first; with `summary`, only the counts by class. */
+  impact(id: string, summary = false): Promise<Impact> {
+    return unwrap(() => impact({ path: { ci_id: id }, query: summary ? { summary } : undefined }));
   }
 
   /** Every item this one depends on, nearest first. */

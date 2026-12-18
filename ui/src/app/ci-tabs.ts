@@ -44,6 +44,8 @@ export const SECTION_TAB: Readonly<Record<string, ItemTab>> = {
   sources: 'sources',
   quality: 'sources',
   'linked-records': 'sources',
+  notes: 'activity',
+  links: 'activity',
   history: 'activity',
 };
 

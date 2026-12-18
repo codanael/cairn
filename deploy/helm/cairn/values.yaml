@@ -7,6 +7,13 @@ replicas: 1
 database:
   secretName: cairn-database
   secretKey: database-url
+  # A ConfigMap that holds the certificate authority (PEM) of the server of PostgreSQL, for `sslmode=verify-full`.
+  # Mounted in the API, the worker and the migration Job (and the demo data Job) at /etc/cairn/db-ca/<key>: put
+  # `sslrootcert=/etc/cairn/db-ca/<key>` in the URI. The migration Job is a pre-install hook, so the ConfigMap must
+  # exist BEFORE the first install. Empty: nothing mounted.
+  caBundle:
+    configMap: ""
+    key: ca-bundle.crt
 logLevel: INFO
 auth:
   # Sign-in of the API (ADR 0007, ADR 0011): `oidc` checks Keycloak bearer tokens, `open` has no sign-in (anyone
@@ -20,6 +27,13 @@ auth:
   audience: ""
   # Public client of the web UI. Empty: the audience.
   clientId: ""
+  # A ConfigMap that holds the certificate authorities (PEM) of the issuer, when its certificate comes from an
+  # internal authority. Mounted in the API only, and given to it as SSL_CERT_FILE. That file REPLACES the system
+  # authorities for the API, so it must hold every authority the API needs (the internal one and, if the issuer
+  # uses a public one, that one too). The certificate is always checked. Empty: the system authorities.
+  caBundle:
+    configMap: ""
+    key: ca-bundle.crt
 # Optional OpenTelemetry collector, e.g. http://otel-collector:4318. Empty: no export.
 otlpEndpoint: ""
 route:
@@ -47,6 +61,88 @@ worker:
       memory: 96Mi
     limits:
       memory: 384Mi
+webhooks:
+  # Webhooks (ADR 0071): calls from the worker to addresses outside Cairn. Off while allowedHosts is empty.
+  # Only the worker sends: with a NetworkPolicy, allow egress to the receivers from the pods of the worker
+  # (app.kubernetes.io/name: cairn-worker) only, never from the API.
+  # Host names, suffixes (.corp.example: the names under it) and networks (10.20.0.0/16: addresses written as
+  # numbers), separated by commas. An administrator of Cairn cannot widen this list.
+  allowedHosts: ""
+  # Networks never called, also when allowed: PUT THE SERVICE NETWORK OF THE CLUSTER HERE (for example
+  # 172.30.0.0/16 on OpenShift), and the pod network. Loopback, link-local (169.254.169.254), multicast and the host
+  # of the database are always refused.
+  deniedNets: ""
+  # Ports a webhook may use. Empty: 443 and 8443.
+  allowedPorts: ""
+  # The address of Cairn, for the links of each event (https://cairn.corp.example). Empty: no links.
+  publicUrl: ""
+  # The Secret whose keys are the secrets of the webhooks (each value whsec_ and base64), mounted in the worker
+  # only, at /var/run/secrets/cairn. A webhook names its key. Empty: none mounted.
+  secretName: ""
+  # A ConfigMap that holds more certificate authorities (PEM) for the TLS of the calls (CAIRN_CA_BUNDLE), mounted
+  # in the worker only. Empty: the authorities of the system only.
+  caBundle:
+    configMap: ""
+    key: ca-bundle.crt
+email:
+  # Email (ADR 0074): plain-text mails of the notifications, sent by the worker through this SMTP server. Off while
+  # host is empty: nothing is queued, and the page "Notification settings" says "Email is not set up".
+  host: ""
+  # 587 with starttls (the default), 465 with tls.
+  port: 587
+  # starttls or tls. The certificate is always checked (system authorities plus webhooks.caBundle). none is accepted
+  # only for a server on the same machine (localhost).
+  tls: starttls
+  # The sender address of the mails, required with a host (cairn@corp.example).
+  from: ""
+  # A user name to sign in to the server; empty: no sign-in. Its password is the key below of a Secret, given to the
+  # worker only as CAIRN_SECRET_SMTP_PASSWORD (the secret named smtp-password).
+  user: ""
+  passwordSecret:
+    name: ""
+    key: smtp-password
+networkPolicy:
+  # Off by default, so that an upgrade cuts nothing. When on, the pods of Cairn accept and open only what is listed
+  # here; a listed rule that is missing stops the render with a message. Every `to` and `from` is a list of
+  # Kubernetes NetworkPolicy peers (namespaceSelector, podSelector or ipBlock). See "Network policy" in
+  # deploy/README.md for what each value opens, with OpenShift examples. The ports must match the real URLs
+  # (otlpEndpoint, auth.issuer, the Secret `database`, email.port).
+  # To turn it off or after the database moved: the migration Job runs first, under the OLD policy, so a wrong
+  # peer can block `helm upgrade`. Then delete the policy first: `kubectl delete networkpolicy <release>-egress`,
+  # and upgrade.
+  enabled: false
+  ingress:
+    # Who may call the API, on port 8080. Required. On OpenShift, the router:
+    #   - namespaceSelector: {matchLabels: {policy-group.network.openshift.io/ingress: ""}}
+    from: []
+  egress:
+    # Every pod. Required. Ports 53 and 5353, UDP and TCP.
+    dns:
+      to: []
+    # Every pod. Required. The server of the Secret `database`.
+    database:
+      to: []
+      port: 5432
+    # Every pod. Required with otlpEndpoint, and open only then. The port of the collector (4318 is OTLP over HTTP).
+    otlp:
+      to: []
+      port: 4318
+    # The API only. Required with auth.mode oidc. The issuer, to read its keys.
+    oidc:
+      to: []
+      port: 443
+    # The worker only. Required with email.host, and open only then. The port is email.port.
+    smtp:
+      to: []
+    # The worker only. Required with webhooks.allowedHosts, and open only then. The ports are webhooks.allowedPorts
+    # (443 and 8443 if empty).
+    webhooks:
+      to: []
+    # The worker only: what the sources are read from (vCenter, OpenShift, LDAP, the CVE feeds). Optional; with `to`,
+    # `ports` is required, for example [443, 6443, 636].
+    sources:
+      to: []
+      ports: []
 demoData:
   # Load a small fictional estate (names start with `demo-`) after the migrations. Never on for real data.
   enabled: false

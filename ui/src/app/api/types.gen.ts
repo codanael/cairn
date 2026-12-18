@@ -620,6 +620,84 @@ export type AppComponents = {
 };
 
 /**
+ * Attachment
+ */
+export type Attachment = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * File Name
+     */
+    file_name: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Media Type
+     *
+     * The type found from the first bytes of the file, never the one sent
+     */
+    media_type: string;
+    /**
+     * Scan State
+     *
+     * clean: the virus scan found nothing; not_scanned: no virus scan is set up
+     */
+    scan_state: 'clean' | 'not_scanned';
+    /**
+     * Sha256
+     *
+     * The SHA-256 of the file, in hexadecimal
+     */
+    sha256: string;
+    /**
+     * Size Bytes
+     *
+     * The size of the file, in bytes
+     */
+    size_bytes: number;
+};
+
+/**
+ * AttachmentList
+ */
+export type AttachmentList = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Items
+     *
+     * Newest first; removed files are not listed
+     */
+    items: Array<Attachment>;
+    /**
+     * Max Bytes
+     *
+     * The largest file, in bytes
+     */
+    max_bytes: number;
+    /**
+     * Max Files
+     *
+     * The most files an item holds
+     */
+    max_files: number;
+};
+
+/**
  * AttentionItem
  */
 export type AttentionItem = {
@@ -1900,6 +1978,36 @@ export type ChangeSetRef = {
 };
 
 /**
+ * ChangeTicketLink
+ */
+export type ChangeTicketLink = {
+    /**
+     * Ref
+     *
+     * The reference, as asked
+     */
+    ref: string;
+    /**
+     * Url
+     *
+     * The address of the ticket in the default tool; null when no tool is the default, the default tool is turned off, or the reference is not valid or does not have the form of the references of the tool
+     */
+    url: string | null;
+};
+
+/**
+ * ChangeTicketLinks
+ */
+export type ChangeTicketLinks = {
+    /**
+     * Items
+     *
+     * One for each reference asked, in the same order
+     */
+    items: Array<ChangeTicketLink>;
+};
+
+/**
  * ChangedField
  */
 export type ChangedField = {
@@ -3007,6 +3115,300 @@ export type DashboardSummary = {
 };
 
 /**
+ * DateAlert
+ */
+export type DateAlert = {
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code: string | null;
+    /**
+     * Class Label
+     *
+     * The label of the class; null when there is none or it is gone
+     */
+    class_label: string | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Condition
+     *
+     * Only the items that fit this condition (a `where` of the filter engine); null: every item
+     */
+    condition: {
+        [key: string]: JsonValue;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Date Field
+     *
+     * The date: end_of_support (of the product model or the operating system), or attr:<code> of type date
+     */
+    date_field: string;
+    /**
+     * Date Field Label
+     *
+     * The label of the date field; null when it is gone
+     */
+    date_field_label: string | null;
+    /**
+     * Days Before
+     *
+     * The thresholds in days, largest first
+     */
+    days_before: Array<number>;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Only the items of this organization and of those under it; null: every organization
+     */
+    organization: TriggerOrganization | null;
+    /**
+     * Problem
+     *
+     * Why it needs a fix, in words
+     */
+    problem: string | null;
+    /**
+     * Who it tells
+     */
+    recipients: Recipients;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Sent
+     *
+     * How many thresholds it fired for items and dates still to come
+     */
+    sent: number;
+    /**
+     * State
+     *
+     * needs_fix: its scope or date field no longer fits the model (see `problem`); it is skipped
+     */
+    state: 'ok' | 'needs_fix';
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+};
+
+/**
+ * DateAlertIn
+ *
+ * An alert to add: tell these people these numbers of days before this date of the items of the scope.
+ */
+export type DateAlertIn = {
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
+     * Code
+     *
+     * 1 to 40 small letters, digits or -, starting with a letter
+     */
+    code: string;
+    /**
+     * Only the items that fit this condition (a `where` of the filter engine); null: every item
+     */
+    condition?: Condition | null;
+    /**
+     * Date Field
+     *
+     * The date: end_of_support (of the product model or the operating system), or attr:<code> of type date
+     */
+    date_field: string;
+    /**
+     * Days Before
+     *
+     * How many days before the date to tell, for example [90, 30, 7]. Each item fires once per threshold and date; an item first seen with 25 days left fires 30 only. A night that was missed is caught up the next night
+     */
+    days_before: Array<number>;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * Only the items of this organization and of those under it; null: every organization
+     */
+    organization_id?: string | null;
+    /**
+     * Who it tells: people, teams, contact roles of the item
+     */
+    recipients: RecipientsIn;
+};
+
+/**
+ * DateAlertList
+ */
+export type DateAlertList = {
+    /**
+     * Items
+     *
+     * By name
+     */
+    items: Array<DateAlert>;
+};
+
+/**
+ * DateAlertPatch
+ *
+ * The fields to change; the others stay. `class_code: null` means every class, `condition: null` every item and
+ * `organization_id: null` every organization. `row_version` refuses the change when it changed since.
+ */
+export type DateAlertPatch = {
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
+     * Only the items that fit this condition (a `where` of the filter engine); null: every item
+     */
+    condition?: Condition | null;
+    /**
+     * Date Field
+     *
+     * The date: end_of_support (of the product model or the operating system), or attr:<code> of type date
+     */
+    date_field?: string | null;
+    /**
+     * Days Before
+     *
+     * How many days before the date to tell, for example [90, 30, 7]. Each item fires once per threshold and date; an item first seen with 25 days left fires 30 only. A night that was missed is caught up the next night
+     */
+    days_before?: Array<number> | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    recipients?: RecipientsIn | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+};
+
+/**
+ * DateAlertPreview
+ */
+export type DateAlertPreview = {
+    /**
+     * Day
+     *
+     * The night it counts for (today, in UTC)
+     */
+    day: string;
+    /**
+     * Items
+     *
+     * How many items it would fire for tonight, among those you may read
+     */
+    items: number;
+    /**
+     * Thresholds
+     *
+     * By threshold, largest first
+     */
+    thresholds: Array<PreviewThreshold>;
+};
+
+/**
+ * DateAlertPreviewIn
+ *
+ * An alert as the form holds it. With `code`, the thresholds that saved alert fired already are left out.
+ */
+export type DateAlertPreviewIn = {
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
+     * Code
+     *
+     * A saved alert: what it fired is left out
+     */
+    code?: string | null;
+    /**
+     * Only the items that fit this condition (a `where` of the filter engine); null: every item
+     */
+    condition?: Condition | null;
+    /**
+     * Date Field
+     *
+     * The date: end_of_support (of the product model or the operating system), or attr:<code> of type date
+     */
+    date_field: string;
+    /**
+     * Days Before
+     *
+     * How many days before the date to tell, for example [90, 30, 7]. Each item fires once per threshold and date; an item first seen with 25 days left fires 30 only. A night that was missed is caught up the next night
+     */
+    days_before: Array<number>;
+    /**
+     * Organization Id
+     *
+     * Only the items of this organization and of those under it; null: every organization
+     */
+    organization_id?: string | null;
+};
+
+/**
  * Decision
  *
  * A decision of a person on a vulnerability for an item, and what became of it.
@@ -3485,6 +3887,138 @@ export type DeletedCiPage = {
 };
 
 /**
+ * Delivery
+ */
+export type Delivery = {
+    /**
+     * Attempts
+     */
+    attempts: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Event Ids
+     */
+    event_ids: Array<number>;
+    /**
+     * Events
+     *
+     * How many events it carries (at most 100)
+     */
+    events: number;
+    /**
+     * Id
+     *
+     * Also the header webhook-id of its calls, the same at every attempt
+     */
+    id: number;
+    /**
+     * Last Error
+     *
+     * A short code of the last failure: status, redirect, gone, timeout, connect, tls, dns, database_dns, io, refused_host, refused_address, secret_missing or secret_bad. Never an answer
+     */
+    last_error: string | null;
+    /**
+     * Last Status
+     *
+     * The HTTP status of the last answer; null when none came
+     */
+    last_status: number | null;
+    /**
+     * Next Attempt At
+     *
+     * When it is sent (again), while queued
+     */
+    next_attempt_at: string | null;
+    /**
+     * The organization of its events
+     */
+    organization: TriggerOrganization | null;
+    /**
+     * Sent At
+     */
+    sent_at: string | null;
+    /**
+     * State
+     */
+    state: 'queued' | 'sent' | 'failed';
+    /**
+     * Test
+     *
+     * A test call (one event test.ping)
+     */
+    test: boolean;
+    /**
+     * Trigger
+     *
+     * The code of the trigger that made it; null for a test call
+     */
+    trigger: string | null;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * DeliveryCounts
+ */
+export type DeliveryCounts = {
+    /**
+     * Failed
+     *
+     * Failed after every attempt, or refused for good (410)
+     */
+    failed: number;
+    /**
+     * Last Sent At
+     */
+    last_sent_at: string | null;
+    /**
+     * Queued
+     *
+     * Waiting to be sent, or to be sent again
+     */
+    queued: number;
+    /**
+     * Sent
+     */
+    sent: number;
+};
+
+/**
+ * DeliveryPage
+ */
+export type DeliveryPage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<Delivery>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     *
+     * An older page exists
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
  * Dependencies
  */
 export type Dependencies = {
@@ -3684,6 +4218,44 @@ export type EffectiveRights = {
 };
 
 /**
+ * EmailChannel
+ */
+export type EmailChannel = {
+    /**
+     * Host
+     */
+    host: string | null;
+    /**
+     * Port
+     */
+    port: number | null;
+    /**
+     * Sender
+     *
+     * The sender address of the mails (CAIRN_SMTP_FROM)
+     */
+    sender: string | null;
+    /**
+     * Set Up
+     *
+     * A mail server is set (CAIRN_SMTP_HOST): without it no mail is queued
+     */
+    set_up: boolean;
+    /**
+     * Sign In
+     *
+     * Cairn signs in to the server with a user name (CAIRN_SMTP_USER)
+     */
+    sign_in: boolean;
+    /**
+     * Tls
+     *
+     * starttls, tls, or none (only for a server on the same machine)
+     */
+    tls: 'starttls' | 'tls' | 'none' | null;
+};
+
+/**
  * EndOfSupportItem
  */
 export type EndOfSupportItem = {
@@ -3746,6 +4318,44 @@ export type EndOfSupportReport = {
      * Within Days
      */
     within_days: number;
+};
+
+/**
+ * EventItem
+ */
+export type EventItem = {
+    /**
+     * Class
+     *
+     * The code of its class
+     */
+    class: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * The name of the item at that version (the old name for ci.moved_out)
+     */
+    name: string | null;
+};
+
+/**
+ * EventOrganization
+ */
+export type EventOrganization = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when the organization no longer exists
+     */
+    name: string | null;
 };
 
 /**
@@ -4147,6 +4757,26 @@ export type FeedDate = {
 };
 
 /**
+ * FeedFreshness
+ */
+export type FeedFreshness = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Last Success At
+     *
+     * The end of its last successful import; null: never imported
+     */
+    last_success_at: string | null;
+};
+
+/**
  * FeedImport
  *
  * One import of a feed from the mirror.
@@ -4526,6 +5156,24 @@ export type FindingOrganization = {
      * Null when you may not read the organization
      */
     name: string | null;
+};
+
+/**
+ * FirstTrigger
+ *
+ * The trigger of a new webhook, made with it, with the same code and name.
+ */
+export type FirstTrigger = {
+    /**
+     * Event Types
+     */
+    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'>;
+    /**
+     * Organization Id
+     *
+     * Only the events of this organization and those under it; null: every one
+     */
+    organization_id?: string | null;
 };
 
 /**
@@ -5158,6 +5806,14 @@ export type Impact = {
      */
     ci_id: string;
     /**
+     * Counts
+     *
+     * With `summary`: the number of impacted CIs you may read, by class code (`impacted` is empty then)
+     */
+    counts?: {
+        [key: string]: number;
+    };
+    /**
      * Hidden
      *
      * Impacted CIs of organizations you may not read: counted, not listed (ADR 0017). Only present when there are some
@@ -5724,6 +6380,48 @@ export type LifecycleTransitionsIn = {
 };
 
 /**
+ * Link
+ */
+export type Link = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Url
+     */
+    url: string;
+};
+
+/**
  * LinkChange
  */
 export type LinkChange = {
@@ -5791,6 +6489,63 @@ export type LinkCount = {
      * Value
      */
     value: number;
+};
+
+/**
+ * LinkIn
+ *
+ * A web link to add.
+ */
+export type LinkIn = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Url
+     *
+     * An http or https address, without a user name or a space, at most 2,000 characters
+     */
+    url: string;
+};
+
+/**
+ * LinkList
+ */
+export type LinkList = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Items
+     *
+     * By label
+     */
+    items: Array<Link>;
+};
+
+/**
+ * LinkPatch
+ *
+ * The fields to change (at least one of `label` and `url`); the others stay. `row_version` refuses the change
+ * when the link changed since.
+ */
+export type LinkPatch = {
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Url
+     *
+     * An http or https address, without a user name or a space, at most 2,000 characters
+     */
+    url?: string | null;
 };
 
 /**
@@ -6313,6 +7068,40 @@ export type MappingRow = {
      * For `map`: `{"from": "to"}` (`"*"` for any other value); for `const`: the value
      */
     transform_arg?: JsonValue;
+};
+
+/**
+ * MarkRead
+ *
+ * Which of your lines to mark read: some (`ids`) or all (`all: true`).
+ */
+export type MarkRead = {
+    /**
+     * All
+     */
+    all?: boolean;
+    /**
+     * Ids
+     */
+    ids?: Array<number> | null;
+};
+
+/**
+ * Marked
+ */
+export type Marked = {
+    /**
+     * Marked
+     *
+     * Lines marked read now (a line read already is not counted)
+     */
+    marked: number;
+    /**
+     * Unread
+     *
+     * Your lines still unread
+     */
+    unread: number;
 };
 
 /**
@@ -6864,6 +7653,541 @@ export type MyPerson = {
  */
 export type NotGroup = {
     not: Condition;
+};
+
+/**
+ * Note
+ */
+export type Note = {
+    /**
+     * Author
+     *
+     * Who added it
+     */
+    author: string;
+    /**
+     * Body
+     *
+     * The text, in Markdown; null once the note is removed
+     */
+    body: string | null;
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * May Remove
+     *
+     * You may remove it (its author, or an administrator)
+     */
+    may_remove: boolean;
+    /**
+     * Mentions
+     *
+     * The people its `@username` names that you may see now, by user name; empty for a removed note. Another `@name` is plain text: unknown and hidden people look the same
+     */
+    mentions: Array<NoteMention>;
+    /**
+     * Mine
+     *
+     * You added it
+     */
+    mine: boolean;
+    /**
+     * Removed
+     *
+     * The note was removed: its text is erased
+     */
+    removed: boolean;
+    /**
+     * Removed At
+     */
+    removed_at: string | null;
+    /**
+     * Removed By
+     *
+     * Who removed it
+     */
+    removed_by: string | null;
+};
+
+/**
+ * NoteIn
+ *
+ * A note to add: Markdown, 1 to 20,000 characters.
+ */
+export type NoteIn = {
+    /**
+     * Body
+     *
+     * The text, in Markdown (shown without HTML)
+     */
+    body: string;
+};
+
+/**
+ * NoteMention
+ *
+ * A person a note mentions (`@username`) that you may see.
+ */
+export type NoteMention = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Person Id
+     */
+    person_id: string;
+    /**
+     * Username
+     *
+     * Their user name now: the `@username` of the text
+     */
+    username: string;
+};
+
+/**
+ * NotePage
+ */
+export type NotePage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<Note>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * May Add
+     *
+     * You may add a note to this item now
+     */
+    may_add: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Total
+     */
+    total: number;
+};
+
+/**
+ * Notification
+ */
+export type Notification = {
+    /**
+     * Change Set Id
+     *
+     * The change it is about
+     */
+    change_set_id: number | null;
+    /**
+     * Ci Id
+     *
+     * The item, when the line is about one item
+     */
+    ci_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     *
+     * Gives the order
+     */
+    id: number;
+    /**
+     * Item Count
+     *
+     * How many items of the change it is about (a bulk change: many)
+     */
+    item_count: number;
+    /**
+     * Kind
+     *
+     * trigger: a trigger with the action notify; mention: a note names you (`@username`)
+     */
+    kind: 'trigger' | 'mention' | 'date_alert' | 'system';
+    /**
+     * The organization of the change
+     */
+    organization: NotificationOrganization;
+    /**
+     * Params
+     *
+     * Names and codes to build the sentence: trigger, trigger_name, types (event types), actor, item (name, class) when it is one item, lifecycle (from, to) for a lifecycle change. For a mention: note_id (the note, on the tab Activity of the item), actor (who wrote it) and item
+     */
+    params: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Read At
+     *
+     * Null while it is unread
+     */
+    read_at: string | null;
+};
+
+/**
+ * NotificationChannels
+ */
+export type NotificationChannels = {
+    email: EmailChannel;
+    /**
+     * Public Url
+     *
+     * The address of Cairn for the links of mails and webhook calls
+     */
+    public_url: string | null;
+    webhooks: WebhookChannel;
+};
+
+/**
+ * NotificationOrganization
+ */
+export type NotificationOrganization = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when the organization no longer exists
+     */
+    name: string | null;
+};
+
+/**
+ * NotificationPage
+ */
+export type NotificationPage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<Notification>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     *
+     * An older page exists
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+    /**
+     * Unread
+     *
+     * How many of your lines are unread, in all
+     */
+    unread: number;
+};
+
+/**
+ * NotificationSettings
+ */
+export type NotificationSettings = {
+    /**
+     * Address
+     *
+     * Cairn has an email address for you (the address is not given here)
+     */
+    address: boolean;
+    /**
+     * Email Alerts
+     */
+    email_alerts: boolean;
+    /**
+     * Email Mentions
+     */
+    email_mentions: boolean;
+    /**
+     * Email My Items
+     */
+    email_my_items: boolean;
+    /**
+     * Email Set Up
+     *
+     * The deployer set up a mail server: without it no mail goes out
+     */
+    email_set_up: boolean;
+    /**
+     * Language
+     */
+    language: 'en' | 'fr';
+    /**
+     * Person
+     *
+     * Your sign-in is linked to a person in Cairn: only a person gets notifications
+     */
+    person: boolean;
+};
+
+/**
+ * NotificationSettingsIn
+ *
+ * Your email settings, all of them (PUT replaces them).
+ */
+export type NotificationSettingsIn = {
+    /**
+     * Email Alerts
+     *
+     * A mail for the other notifications: the triggers that tell you, alerts before a date
+     */
+    email_alerts: boolean;
+    /**
+     * Email Mentions
+     *
+     * A mail when someone mentions you in a note
+     */
+    email_mentions: boolean;
+    /**
+     * Email My Items
+     *
+     * A mail when an item you are a contact of is retired, deleted or moved (the trigger my-items)
+     */
+    email_my_items: boolean;
+    /**
+     * Language
+     *
+     * The language of the mails: en (English) or fr (French)
+     */
+    language: 'en' | 'fr';
+};
+
+/**
+ * NotifyEvent
+ */
+export type NotifyEvent = {
+    /**
+     * Actor
+     *
+     * Who made the change
+     */
+    actor: string;
+    /**
+     * At
+     *
+     * When it happened
+     */
+    at: string;
+    /**
+     * Change Set Id
+     */
+    change_set_id: number | null;
+    /**
+     * Changed
+     *
+     * Codes of the changed fields (attrs.<code> for an attribute)
+     */
+    changed: Array<string>;
+    /**
+     * Collected At
+     *
+     * When Cairn made the event (a few seconds to a minute later)
+     */
+    collected_at: string;
+    /**
+     * Data
+     *
+     * A few more facts, by type (for example the lifecycle before)
+     */
+    data: {
+        [key: string]: JsonValue;
+    };
+    /**
+     * Id
+     *
+     * Gives the order of the events
+     */
+    id: number;
+    item: EventItem | null;
+    /**
+     * The organization the event belongs to
+     */
+    organization: EventOrganization;
+    /**
+     * Origin
+     *
+     * Where the change came from: ui, api, csv, sync or job
+     */
+    origin: string | null;
+    /**
+     * Type
+     */
+    type: 'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching';
+};
+
+/**
+ * NotifyEventPage
+ */
+export type NotifyEventPage = {
+    /**
+     * Items
+     *
+     * Newest first
+     */
+    items: Array<NotifyEvent>;
+    /**
+     * Limit
+     */
+    limit: number;
+    /**
+     * More
+     *
+     * An older page exists
+     */
+    more: boolean;
+    /**
+     * Offset
+     */
+    offset: number;
+};
+
+/**
+ * NotifyTrigger
+ */
+export type NotifyTrigger = {
+    /**
+     * Action
+     *
+     * What it does: call a webhook, or notify people in Cairn (the bell)
+     */
+    action: 'webhook' | 'notify';
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code: string | null;
+    /**
+     * Class Label
+     *
+     * The label of the class; null when there is none or it is gone
+     */
+    class_label: string | null;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Condition
+     *
+     * Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: every item. Not tested for ci.deleted: a deleted item has no values
+     */
+    condition: {
+        [key: string]: JsonValue;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Event Types
+     *
+     * The types of events it listens to
+     */
+    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'>;
+    /**
+     * Lifecycle To
+     *
+     * For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every change. Needs the event type ci.lifecycle_changed
+     */
+    lifecycle_to?: Array<string> | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * The events of this organization and of the organizations under it; null: every organization
+     */
+    organization: TriggerOrganization | null;
+    /**
+     * Origins
+     *
+     * The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item
+     */
+    origins: Array<'ui' | 'api' | 'csv' | 'sync' | 'job'>;
+    /**
+     * Problem
+     *
+     * Why it needs a fix, in words
+     */
+    problem: string | null;
+    /**
+     * Who it tells, for the action notify; null otherwise
+     */
+    recipients?: Recipients | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * State
+     *
+     * needs_fix: its class or condition no longer fits the model (see `problem`); it is skipped
+     */
+    state: 'ok' | 'needs_fix';
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Webhook
+     *
+     * The code of the webhook it calls; null for the action notify
+     */
+    webhook: string | null;
+};
+
+/**
+ * NotifyTriggerList
+ */
+export type NotifyTriggerList = {
+    /**
+     * Items
+     *
+     * By name
+     */
+    items: Array<NotifyTrigger>;
 };
 
 /**
@@ -7972,6 +9296,12 @@ export type PersonSummary = {
      */
     name: string;
     organization: PartyRef | null;
+    /**
+     * Username
+     *
+     * The directory account: `@username` mentions them in a note
+     */
+    username?: string | null;
 };
 
 /**
@@ -7987,6 +9317,20 @@ export type PersonTeam = {
      */
     role: 'member' | 'lead';
     team: PartyRef;
+};
+
+/**
+ * PreviewThreshold
+ */
+export type PreviewThreshold = {
+    /**
+     * Days
+     */
+    days: number;
+    /**
+     * Items
+     */
+    items: number;
 };
 
 /**
@@ -8839,6 +10183,85 @@ export type ReadScopeIn = {
      * Checked
      */
     checked: boolean;
+};
+
+/**
+ * RecipientParty
+ */
+export type RecipientParty = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * RecipientRole
+ */
+export type RecipientRole = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * Recipients
+ */
+export type Recipients = {
+    /**
+     * Contact Roles
+     *
+     * The contacts of the item with these roles are told
+     */
+    contact_roles: Array<RecipientRole>;
+    /**
+     * People
+     *
+     * By name; a person who is gone is left out
+     */
+    people: Array<RecipientParty>;
+    /**
+     * Teams
+     *
+     * By name: their members are told
+     */
+    teams: Array<RecipientParty>;
+};
+
+/**
+ * RecipientsIn
+ *
+ * Who a trigger with the action `notify` tells: people, the members of teams, and the contacts of the item with
+ * these roles. Only people who may read the organization of the event get a line.
+ */
+export type RecipientsIn = {
+    /**
+     * Contact Roles
+     *
+     * Codes of contact roles: those contacts of the item
+     */
+    contact_roles?: Array<string>;
+    /**
+     * People
+     *
+     * Ids of people
+     */
+    people?: Array<string>;
+    /**
+     * Teams
+     *
+     * Ids of teams: their members
+     */
+    teams?: Array<string>;
 };
 
 /**
@@ -10852,6 +12275,12 @@ export type SoftwareItem = {
  */
 export type SoftwareList = {
     /**
+     * External Count
+     *
+     * Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count
+     */
+    external_count?: number;
+    /**
      * Format
      */
     format: 'CycloneDX' | null;
@@ -11175,7 +12604,7 @@ export type SourceIn = {
      *
      * The roles its runs write with
      */
-    roles?: Array<'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'>;
+    roles?: Array<'importer' | 'product-owner' | 'operator' | 'risk-manager' | 'rssi' | 'it-manager'>;
     /**
      * Stale After Hours
      */
@@ -11259,7 +12688,7 @@ export type SourcePatch = {
     /**
      * Roles
      */
-    roles?: Array<'importer' | 'product-owner' | 'risk-manager' | 'rssi' | 'it-manager'> | null;
+    roles?: Array<'importer' | 'product-owner' | 'operator' | 'risk-manager' | 'rssi' | 'it-manager'> | null;
     /**
      * Row Version
      *
@@ -11904,6 +13333,345 @@ export type TemplateValues = {
 };
 
 /**
+ * TestEmail
+ */
+export type TestEmail = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     *
+     * The delivery of the test mail
+     */
+    id: number;
+    /**
+     * State
+     */
+    state: 'queued' | 'sent' | 'failed';
+};
+
+/**
+ * TicketItem
+ */
+export type TicketItem = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Class
+     *
+     * The class code of the item
+     */
+    class: string;
+    /**
+     * Class Label
+     */
+    class_label: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Deleted
+     *
+     * The item is deleted
+     */
+    deleted: boolean;
+    /**
+     * Label
+     */
+    label: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Ticket Id
+     *
+     * The id of the ticket link
+     */
+    ticket_id: string;
+};
+
+/**
+ * TicketItems
+ */
+export type TicketItems = {
+    /**
+     * Items
+     *
+     * The items you may read that link to the ticket, by name
+     */
+    items: Array<TicketItem>;
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * System
+     */
+    system: string;
+    /**
+     * System Name
+     */
+    system_name: string;
+    /**
+     * Url
+     *
+     * The address of the ticket
+     */
+    url: string;
+};
+
+/**
+ * TicketLink
+ */
+export type TicketLink = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Label
+     */
+    label: string | null;
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * System
+     *
+     * The code of the ticket tool
+     */
+    system: string;
+    /**
+     * System Name
+     */
+    system_name: string;
+    /**
+     * Url
+     *
+     * The address of the ticket, with the reference percent-encoded
+     */
+    url: string;
+};
+
+/**
+ * TicketLinkIn
+ *
+ * A link from the item to one ticket.
+ */
+export type TicketLinkIn = {
+    /**
+     * Label
+     *
+     * Optional words on it
+     */
+    label?: string | null;
+    /**
+     * Ref
+     *
+     * The reference, such as OPS-12
+     */
+    ref: string;
+    /**
+     * System
+     *
+     * The code of the ticket tool
+     */
+    system: string;
+};
+
+/**
+ * TicketLinkList
+ */
+export type TicketLinkList = {
+    /**
+     * Ci Id
+     */
+    ci_id: string;
+    /**
+     * Items
+     *
+     * By tool, then by reference
+     */
+    items: Array<TicketLink>;
+};
+
+/**
+ * TicketSystem
+ */
+export type TicketSystem = {
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    /**
+     * Is Default
+     */
+    is_default: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Ref Pattern
+     */
+    ref_pattern: string | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Url Template
+     */
+    url_template: string;
+};
+
+/**
+ * TicketSystemIn
+ *
+ * A ticket tool to add.
+ */
+export type TicketSystemIn = {
+    /**
+     * Active
+     *
+     * Off: no new ticket link to it; the links stay
+     */
+    active?: boolean;
+    /**
+     * Code
+     *
+     * 1 to 40 small letters, digits or -, starting with a letter
+     */
+    code: string;
+    /**
+     * Is Default
+     *
+     * The tool of the ticket of a change; one at most
+     */
+    is_default?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Ref Pattern
+     *
+     * A regular expression that every reference must match as a whole, for example ^[A-Z][A-Z0-9]+-[0-9]+$; no back reference. Null: any reference
+     */
+    ref_pattern?: string | null;
+    /**
+     * Url Template
+     *
+     * The address of a ticket, with {ref} where the reference goes, once and after the host: for example https://jira.example/browse/{ref}. Starts with https:// or http://
+     */
+    url_template: string;
+};
+
+/**
+ * TicketSystemList
+ */
+export type TicketSystemList = {
+    /**
+     * Default Code
+     *
+     * The code of the default tool, if one is set
+     */
+    default_code: string | null;
+    /**
+     * Items
+     *
+     * By name, also the ones turned off
+     */
+    items: Array<TicketSystem>;
+    /**
+     * May Manage
+     *
+     * You may add, change and remove ticket tools
+     */
+    may_manage: boolean;
+};
+
+/**
+ * TicketSystemPatch
+ *
+ * The fields to change; the others stay. `ref_pattern: null` takes the pattern away. `row_version` refuses the
+ * change when the tool changed since.
+ */
+export type TicketSystemPatch = {
+    /**
+     * Active
+     */
+    active?: boolean | null;
+    /**
+     * Is Default
+     */
+    is_default?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Ref Pattern
+     *
+     * A regular expression that every reference must match as a whole, for example ^[A-Z][A-Z0-9]+-[0-9]+$; no back reference. Null: any reference
+     */
+    ref_pattern?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Url Template
+     *
+     * The address of a ticket, with {ref} where the reference goes, once and after the host: for example https://jira.example/browse/{ref}. Starts with https:// or http://
+     */
+    url_template?: string | null;
+};
+
+/**
  * TodoQuality
  *
  * The errors of the last data quality run, as the summary of "Data quality" (`GET /quality/summary`).
@@ -12046,6 +13814,166 @@ export type TrendDay = {
 };
 
 /**
+ * TriggerIn
+ *
+ * A trigger to add: when events of these types happen in this organization (and those under it), call this
+ * webhook.
+ */
+export type TriggerIn = {
+    /**
+     * Action
+     *
+     * What it does: call a webhook, or notify people in Cairn (the bell)
+     */
+    action?: 'webhook' | 'notify';
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
+     * Code
+     *
+     * 1 to 40 small letters, digits or -, starting with a letter
+     */
+    code: string;
+    /**
+     * Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: every item. Not tested for ci.deleted: a deleted item has no values
+     */
+    condition?: Condition | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Event Types
+     */
+    event_types: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'>;
+    /**
+     * Lifecycle To
+     *
+     * For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every change. Needs the event type ci.lifecycle_changed
+     */
+    lifecycle_to?: Array<string> | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Organization Id
+     *
+     * Null: every organization
+     */
+    organization_id?: string | null;
+    /**
+     * Origins
+     *
+     * The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item
+     */
+    origins?: Array<'ui' | 'api' | 'csv' | 'sync' | 'job'>;
+    /**
+     * Who it tells (notify)
+     */
+    recipients?: RecipientsIn | null;
+    /**
+     * Webhook
+     *
+     * The code of the webhook to call (webhook)
+     */
+    webhook?: string | null;
+};
+
+/**
+ * TriggerOrganization
+ */
+export type TriggerOrganization = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     *
+     * Null when the organization no longer exists
+     */
+    name: string | null;
+};
+
+/**
+ * TriggerPatch
+ *
+ * The fields to change; the others stay. `organization_id: null` means every organization, `class_code: null`
+ * every class and `condition: null` every item.
+ */
+export type TriggerPatch = {
+    /**
+     * Action
+     *
+     * A new action: notify drops the webhook, webhook drops the recipients
+     */
+    action?: 'webhook' | 'notify' | null;
+    /**
+     * Class Code
+     *
+     * Only items of this class and of its subclasses (the code of a class); null: every class
+     */
+    class_code?: string | null;
+    /**
+     * Only events whose item fits this condition now (a `where` of the filter engine, as the search builds it); null: every item. Not tested for ci.deleted: a deleted item has no values
+     */
+    condition?: Condition | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Enabled
+     */
+    enabled?: boolean | null;
+    /**
+     * Event Types
+     */
+    event_types?: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'> | null;
+    /**
+     * Lifecycle To
+     *
+     * For ci.lifecycle_changed: only the changes to these lifecycle states (codes, for example retired); null: every change. Needs the event type ci.lifecycle_changed
+     */
+    lifecycle_to?: Array<string> | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Organization Id
+     */
+    organization_id?: string | null;
+    /**
+     * Origins
+     *
+     * The origins of the change it listens to: ui, api, csv, sync (a connector run) or job. Default: every origin but sync, so that a first sync does not send every item
+     */
+    origins?: Array<'ui' | 'api' | 'csv' | 'sync' | 'job'> | null;
+    /**
+     * Who it tells, for the action notify only: a trigger that is or stays webhook gets 422
+     */
+    recipients?: RecipientsIn | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Webhook
+     */
+    webhook?: string | null;
+};
+
+/**
  * UniquenessRule
  */
 export type UniquenessRule = {
@@ -12156,6 +14084,40 @@ export type UniquenessRuleIn = {
 };
 
 /**
+ * UnknownVulnerability
+ *
+ * The 404 of the CVE page: the usual `detail`, and how fresh the data is, so a missing CVE can be read.
+ */
+export type UnknownVulnerability = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Feeds
+     *
+     * The feeds that are on
+     */
+    feeds: Array<FeedFreshness>;
+};
+
+/**
+ * UnreadCount
+ */
+export type UnreadCount = {
+    /**
+     * Person
+     *
+     * You are a person of Cairn (your sign-in is known): only then is there a bell
+     */
+    person: boolean;
+    /**
+     * Unread
+     */
+    unread: number;
+};
+
+/**
  * UpdatePreview
  *
  * What changing a set of items will do. Nothing is written.
@@ -12238,6 +14200,12 @@ export type UploadedList = {
      * False when the item already had this same file: nothing changed
      */
     changed: boolean;
+    /**
+     * External Count
+     *
+     * Components of the file left out because they are external (CycloneDX 1.7): not part of the software, so not checked. Not in item_count
+     */
+    external_count?: number;
     /**
      * Format
      */
@@ -12717,6 +14685,202 @@ export type VulnerabilityPage = {
 };
 
 /**
+ * Webhook
+ */
+export type Webhook = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Created By
+     */
+    created_by: string;
+    deliveries: DeliveryCounts;
+    /**
+     * Disabled At
+     */
+    disabled_at: string | null;
+    /**
+     * Disabled Reason
+     *
+     * Why Cairn turned it off: `gone` (the receiver answered 410) or `failing` (3 days of failures)
+     */
+    disabled_reason: 'gone' | 'failing' | null;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Failing Since
+     *
+     * Every call failed since then; null when the last one worked
+     */
+    failing_since: string | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Previous Secret Name
+     *
+     * While set, every call is signed with both secrets
+     */
+    previous_secret_name: string | null;
+    /**
+     * Row Version
+     */
+    row_version: number;
+    /**
+     * Secret Name
+     */
+    secret_name: string;
+    /**
+     * Triggers
+     *
+     * The triggers that call it
+     */
+    triggers: Array<NotifyTrigger>;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Updated By
+     */
+    updated_by: string;
+    /**
+     * Url
+     *
+     * The address; may hold a token, so it is shown to administrators only
+     */
+    url: string;
+};
+
+/**
+ * WebhookChannel
+ */
+export type WebhookChannel = {
+    /**
+     * Allowed Hosts
+     *
+     * Host names, suffixes (.corp.example) and networks (CIDR)
+     */
+    allowed_hosts: Array<string>;
+    /**
+     * Allowed Ports
+     */
+    allowed_ports: Array<number>;
+    /**
+     * On
+     *
+     * The deployer allowed at least one host (CAIRN_WEBHOOK_ALLOWED_HOSTS)
+     */
+    on: boolean;
+};
+
+/**
+ * WebhookIn
+ *
+ * A webhook to add.
+ */
+export type WebhookIn = {
+    /**
+     * Code
+     *
+     * 1 to 40 small letters, digits or -, starting with a letter
+     */
+    code: string;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Previous Secret Name
+     */
+    previous_secret_name?: string | null;
+    /**
+     * Secret Name
+     *
+     * The name of the secret that signs the calls, as the deployer mounted it (CAIRN_SECRET_<NAME> or a file in CAIRN_SECRETS_DIR). Its value is whsec_ and the base64 of 24 to 64 random bytes (Standard Webhooks)
+     */
+    secret_name: string;
+    /**
+     * Its first trigger, made in the same call
+     */
+    trigger?: FirstTrigger | null;
+    /**
+     * Url
+     *
+     * The https address that gets the events. Its host must be in the allow list of the deployer (CAIRN_WEBHOOK_ALLOWED_HOSTS); ports 443 and 8443 unless the deployer allows others
+     */
+    url: string;
+};
+
+/**
+ * WebhookList
+ */
+export type WebhookList = {
+    /**
+     * Items
+     *
+     * By name
+     */
+    items: Array<Webhook>;
+    /**
+     * On
+     *
+     * False when the deployer allowed no host: no call goes out (CAIRN_WEBHOOK_*)
+     */
+    on: boolean;
+};
+
+/**
+ * WebhookPatch
+ *
+ * The fields to change; the others stay. `previous_secret_name: null` stops signing with the previous secret.
+ * `enabled: true` turns on a webhook that Cairn turned off. `row_version` refuses the change when it changed since.
+ */
+export type WebhookPatch = {
+    /**
+     * Enabled
+     */
+    enabled?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Previous Secret Name
+     */
+    previous_secret_name?: string | null;
+    /**
+     * Row Version
+     */
+    row_version?: number | null;
+    /**
+     * Secret Name
+     *
+     * The name of the secret that signs the calls, as the deployer mounted it (CAIRN_SECRET_<NAME> or a file in CAIRN_SECRETS_DIR). Its value is whsec_ and the base64 of 24 to 64 random bytes (Standard Webhooks)
+     */
+    secret_name?: string | null;
+    /**
+     * Url
+     *
+     * The https address that gets the events. Its host must be in the allow list of the deployer (CAIRN_WEBHOOK_ALLOWED_HOSTS); ports 443 and 8443 unless the deployer allows others
+     */
+    url?: string | null;
+};
+
+/**
  * Widget
  */
 export type Widget = {
@@ -12978,6 +15142,124 @@ export type WriteScopeIn = {
      */
     checked: boolean;
 };
+
+export type AttachmentContentData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Id
+         *
+         * The id of the file
+         */
+        id: string;
+    };
+    url: '/attachments/content';
+};
+
+export type AttachmentContentErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such file, a removed one, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AttachmentContentError = AttachmentContentErrors[keyof AttachmentContentErrors];
+
+export type AttachmentContentResponses = {
+    /**
+     * The file, always as an attachment
+     */
+    200: Blob | File;
+};
+
+export type AttachmentContentResponse = AttachmentContentResponses[keyof AttachmentContentResponses];
+
+export type RemoveAttachmentData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Attachment Id
+         */
+        attachment_id: string;
+    };
+    query?: never;
+    url: '/attachments/{attachment_id}';
+};
+
+export type RemoveAttachmentErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such file, a removed one, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The item is deleted
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveAttachmentResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RemoveAttachmentResponse = RemoveAttachmentResponses[keyof RemoveAttachmentResponses];
 
 export type ListApiCallsData = {
     body?: never;
@@ -13287,6 +15569,12 @@ export type ListCisData = {
          * With `organization`: also the CIs of its sub-organizations, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Criticality
          *
@@ -13758,6 +16046,136 @@ export type CiApisResponses = {
 };
 
 export type CiApisResponse = CiApisResponses[keyof CiApisResponses];
+
+export type CiAttachmentsData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/attachments';
+};
+
+export type CiAttachmentsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiAttachmentsError = CiAttachmentsErrors[keyof CiAttachmentsErrors];
+
+export type CiAttachmentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AttachmentList;
+};
+
+export type CiAttachmentsResponse = CiAttachmentsResponses[keyof CiAttachmentsResponses];
+
+export type AddAttachmentData = {
+    /**
+     * The file itself, as the body. Its `Content-Type` is ignored: the type comes from the bytes
+     */
+    body: Blob | File;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query: {
+        /**
+         * Name
+         *
+         * The file name, without a path
+         */
+        name: string;
+    };
+    url: '/cis/{ci_id}/attachments';
+};
+
+export type AddAttachmentErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The file is larger than the limit (10 MiB at most)
+     */
+    413: unknown;
+    /**
+     * A file name that is not valid, an empty file, a program or a script, a file refused by the virus scan, an item with 50 files already, or a deleted item (the message says why)
+     */
+    422: unknown;
+    /**
+     * The virus scan did not answer: nothing was stored, try again later
+     */
+    503: unknown;
+};
+
+export type AddAttachmentResponses = {
+    /**
+     * Successful Response
+     */
+    201: Attachment;
+};
+
+export type AddAttachmentResponse = AddAttachmentResponses[keyof AddAttachmentResponses];
 
 export type UnlockCiFieldData = {
     body?: never;
@@ -14790,6 +17208,12 @@ export type ImpactData = {
          * Other CIs failing at the same time, e.g. the second node of an HA pair
          */
         also_failing?: Array<string> | null;
+        /**
+         * Summary
+         *
+         * Only the counts by class (`counts`), no list: what the item page shows
+         */
+        summary?: boolean;
     };
     url: '/cis/{ci_id}/impact';
 };
@@ -14827,6 +17251,247 @@ export type ImpactResponses = {
 };
 
 export type ImpactResponse = ImpactResponses[keyof ImpactResponses];
+
+export type CiLinksData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/links';
+};
+
+export type CiLinksErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiLinksError = CiLinksErrors[keyof CiLinksErrors];
+
+export type CiLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: LinkList;
+};
+
+export type CiLinksResponse = CiLinksResponses[keyof CiLinksResponses];
+
+export type AddLinkData = {
+    body: LinkIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/links';
+};
+
+export type AddLinkErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * An address or a label that is not valid, or a deleted item (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddLinkResponses = {
+    /**
+     * Successful Response
+     */
+    201: Link;
+};
+
+export type AddLinkResponse = AddLinkResponses[keyof AddLinkResponses];
+
+export type CiNotesData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/cis/{ci_id}/notes';
+};
+
+export type CiNotesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiNotesError = CiNotesErrors[keyof CiNotesErrors];
+
+export type CiNotesResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotePage;
+};
+
+export type CiNotesResponse = CiNotesResponses[keyof CiNotesResponses];
+
+export type AddNoteData = {
+    body: NoteIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/notes';
+};
+
+export type AddNoteErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * You may not add a note to this item: you need a grant on its organization
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The note is empty or too long, mentions more than 50 names, or the item is deleted
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddNoteResponses = {
+    /**
+     * Successful Response
+     */
+    201: Note;
+};
+
+export type AddNoteResponse = AddNoteResponses[keyof AddNoteResponses];
 
 export type CiQualityData = {
     body?: never;
@@ -15269,7 +17934,7 @@ export type RestoreCiResponse = RestoreCiResponses[keyof RestoreCiResponses];
 
 export type UploadSbomData = {
     /**
-     * A CycloneDX SBOM, JSON, versions 1.4 to 1.6, at most 10 MiB and 50,000 components
+     * A CycloneDX SBOM, JSON, versions 1.4 to 1.7, at most 10 MiB and 50,000 components
      */
     body: {
         [key: string]: unknown;
@@ -15328,7 +17993,7 @@ export type UploadSbomErrors = {
      */
     413: unknown;
     /**
-     * The file is not a CycloneDX SBOM in JSON (1.4 to 1.6), it has too many components, or the item is deleted
+     * The file is not a CycloneDX SBOM in JSON (1.4 to 1.7), it has too many components, or the item is deleted
      */
     422: unknown;
     /**
@@ -15503,6 +18168,126 @@ export type CiStateResponses = {
 };
 
 export type CiStateResponse = CiStateResponses[keyof CiStateResponses];
+
+export type CiTicketsData = {
+    body?: never;
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/tickets';
+};
+
+export type CiTicketsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type CiTicketsError = CiTicketsErrors[keyof CiTicketsErrors];
+
+export type CiTicketsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketLinkList;
+};
+
+export type CiTicketsResponse = CiTicketsResponses[keyof CiTicketsResponses];
+
+export type AddCiTicketData = {
+    body: TicketLinkIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ci Id
+         */
+        ci_id: string;
+    };
+    query?: never;
+    url: '/cis/{ci_id}/tickets';
+};
+
+export type AddCiTicketErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such item, or one you may not read
+     */
+    404: unknown;
+    /**
+     * This item has a link to this ticket already
+     */
+    409: unknown;
+    /**
+     * An unknown ticket tool or one turned off, a reference that does not have the form of the references of the tool, or a deleted item (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddCiTicketResponses = {
+    /**
+     * Successful Response
+     */
+    201: TicketLink;
+};
+
+export type AddCiTicketResponse = AddCiTicketResponses[keyof AddCiTicketResponses];
 
 export type CiVulnerabilitiesData = {
     body?: never;
@@ -16437,6 +19222,335 @@ export type AddDashboardFavouriteResponses = {
 
 export type AddDashboardFavouriteResponse = AddDashboardFavouriteResponses[keyof AddDashboardFavouriteResponses];
 
+export type ListDateAlertsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/date-alerts';
+};
+
+export type ListDateAlertsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListDateAlertsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DateAlertList;
+};
+
+export type ListDateAlertsResponse = ListDateAlertsResponses[keyof ListDateAlertsResponses];
+
+export type AddDateAlertData = {
+    body: DateAlertIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/date-alerts';
+};
+
+export type AddDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * An alert with this code exists already
+     */
+    409: unknown;
+    /**
+     * A code, a name or days that are not valid, an unknown organization, class, person, team or role, a date field that is not a date, or a condition that does not fit the model (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    201: DateAlert;
+};
+
+export type AddDateAlertResponse = AddDateAlertResponses[keyof AddDateAlertResponses];
+
+export type PreviewDateAlertData = {
+    body: DateAlertPreviewIn;
+    path?: never;
+    query?: never;
+    url: '/date-alerts/preview';
+};
+
+export type PreviewDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * A code, a name or days that are not valid, an unknown organization, class, person, team or role, a date field that is not a date, or a condition that does not fit the model (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type PreviewDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: DateAlertPreview;
+};
+
+export type PreviewDateAlertResponse = PreviewDateAlertResponses[keyof PreviewDateAlertResponses];
+
+export type DeleteDateAlertData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the alert
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/date-alerts/{code}';
+};
+
+export type DeleteDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * No such alert
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteDateAlertError = DeleteDateAlertErrors[keyof DeleteDateAlertErrors];
+
+export type DeleteDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteDateAlertResponse = DeleteDateAlertResponses[keyof DeleteDateAlertResponses];
+
+export type GetDateAlertData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the alert
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/date-alerts/{code}';
+};
+
+export type GetDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * No such alert
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetDateAlertError = GetDateAlertErrors[keyof GetDateAlertErrors];
+
+export type GetDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: DateAlert;
+};
+
+export type GetDateAlertResponse = GetDateAlertResponses[keyof GetDateAlertResponses];
+
+export type UpdateDateAlertData = {
+    body: DateAlertPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the alert
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/date-alerts/{code}';
+};
+
+export type UpdateDateAlertErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages the alerts before a date
+     */
+    403: unknown;
+    /**
+     * No such alert
+     */
+    404: unknown;
+    /**
+     * The alert changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A code, a name or days that are not valid, an unknown organization, class, person, team or role, a date field that is not a date, or a condition that does not fit the model (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateDateAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: DateAlert;
+};
+
+export type UpdateDateAlertResponse = UpdateDateAlertResponses[keyof UpdateDateAlertResponses];
+
 export type ListDeletedCisData = {
     body?: never;
     path?: never;
@@ -16492,6 +19606,70 @@ export type ListDeletedCisResponses = {
 };
 
 export type ListDeletedCisResponse = ListDeletedCisResponses[keyof ListDeletedCisResponses];
+
+export type ListEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Type
+         *
+         * Only these types
+         */
+        type?: Array<'ci.created' | 'ci.updated' | 'ci.deleted' | 'ci.restored' | 'ci.lifecycle_changed' | 'ci.moved' | 'ci.moved_out' | 'rel.created' | 'rel.deleted' | 'note.added' | 'attachment.added' | 'link.added' | 'ticket.linked' | 'date.approaching'> | null;
+        /**
+         * Organization
+         *
+         * Only the events of this organization
+         */
+        organization?: string | null;
+        /**
+         * Ci Id
+         *
+         * Only the events of this item
+         */
+        ci_id?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/events';
+};
+
+export type ListEventsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListEventsError = ListEventsErrors[keyof ListEventsErrors];
+
+export type ListEventsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotifyEventPage;
+};
+
+export type ListEventsResponse = ListEventsResponses[keyof ListEventsResponses];
 
 export type ExportCisData = {
     body: QueryOnly;
@@ -18029,6 +21207,150 @@ export type SetLifecycleTransitionsResponses = {
 
 export type SetLifecycleTransitionsResponse = SetLifecycleTransitionsResponses[keyof SetLifecycleTransitionsResponses];
 
+export type DeleteLinkData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Link Id
+         */
+        link_id: string;
+    };
+    query?: never;
+    url: '/links/{link_id}';
+};
+
+export type DeleteLinkErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such link, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The item is deleted
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteLinkResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteLinkResponse = DeleteLinkResponses[keyof DeleteLinkResponses];
+
+export type UpdateLinkData = {
+    body: LinkPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Link Id
+         */
+        link_id: string;
+    };
+    query?: never;
+    url: '/links/{link_id}';
+};
+
+export type UpdateLinkErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such link, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The link changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * An address or a label that is not valid, or a deleted item (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateLinkResponses = {
+    /**
+     * Successful Response
+     */
+    200: Link;
+};
+
+export type UpdateLinkResponse = UpdateLinkResponses[keyof UpdateLinkResponses];
+
 export type LocationTreeData = {
     body?: never;
     path?: never;
@@ -18732,6 +22054,78 @@ export type MeResponses = {
 };
 
 export type MeResponse = MeResponses[keyof MeResponses];
+
+export type GetNotificationSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/me/notification-settings';
+};
+
+export type GetNotificationSettingsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetNotificationSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationSettings;
+};
+
+export type GetNotificationSettingsResponse = GetNotificationSettingsResponses[keyof GetNotificationSettingsResponses];
+
+export type SetNotificationSettingsData = {
+    body: NotificationSettingsIn;
+    path?: never;
+    query?: never;
+    url: '/me/notification-settings';
+};
+
+export type SetNotificationSettingsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Your sign-in is not linked to a person in Cairn: there is nothing to save
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetNotificationSettingsError = SetNotificationSettingsErrors[keyof SetNotificationSettingsErrors];
+
+export type SetNotificationSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationSettings;
+};
+
+export type SetNotificationSettingsResponse = SetNotificationSettingsResponses[keyof SetNotificationSettingsResponses];
 
 export type MyOrganizationsData = {
     body?: never;
@@ -19780,6 +23174,294 @@ export type UpdateRelAttributeResponses = {
 
 export type UpdateRelAttributeResponse = UpdateRelAttributeResponses[keyof UpdateRelAttributeResponses];
 
+export type RemoveNoteData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Note Id
+         */
+        note_id: string;
+    };
+    query?: never;
+    url: '/notes/{note_id}';
+};
+
+export type RemoveNoteErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only the author of a note or an administrator removes it
+     */
+    403: unknown;
+    /**
+     * No such note, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The note was removed already
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RemoveNoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: Note;
+};
+
+export type RemoveNoteResponse = RemoveNoteResponses[keyof RemoveNoteResponses];
+
+export type NotificationChannelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/notification-channels';
+};
+
+export type NotificationChannelsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator reads the channels and sends a test mail
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type NotificationChannelsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationChannels;
+};
+
+export type NotificationChannelsResponse = NotificationChannelsResponses[keyof NotificationChannelsResponses];
+
+export type TestEmailData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/notification-channels/email/test';
+};
+
+export type TestEmailErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator reads the channels and sends a test mail
+     */
+    403: unknown;
+    /**
+     * Email is not set up, your sign-in is not linked to a person in Cairn, or Cairn has no email address for you
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type TestEmailError = TestEmailErrors[keyof TestEmailErrors];
+
+export type TestEmailResponses = {
+    /**
+     * Successful Response
+     */
+    202: TestEmail;
+};
+
+export type TestEmailResponse = TestEmailResponses[keyof TestEmailResponses];
+
+export type ListNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Unread
+         *
+         * Only the unread lines
+         */
+        unread?: boolean;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/notifications';
+};
+
+export type ListNotificationsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListNotificationsError = ListNotificationsErrors[keyof ListNotificationsErrors];
+
+export type ListNotificationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationPage;
+};
+
+export type ListNotificationsResponse = ListNotificationsResponses[keyof ListNotificationsResponses];
+
+export type MarkNotificationsReadData = {
+    body: MarkRead;
+    path?: never;
+    query?: never;
+    url: '/notifications/read';
+};
+
+export type MarkNotificationsReadErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type MarkNotificationsReadError = MarkNotificationsReadErrors[keyof MarkNotificationsReadErrors];
+
+export type MarkNotificationsReadResponses = {
+    /**
+     * Successful Response
+     */
+    200: Marked;
+};
+
+export type MarkNotificationsReadResponse = MarkNotificationsReadResponses[keyof MarkNotificationsReadResponses];
+
+export type UnreadNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/notifications/unread-count';
+};
+
+export type UnreadNotificationsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UnreadNotificationsResponses = {
+    /**
+     * Successful Response
+     */
+    200: UnreadCount;
+};
+
+export type UnreadNotificationsResponse = UnreadNotificationsResponses[keyof UnreadNotificationsResponses];
+
 export type CreateOrganizationData = {
     body: OrganizationIn;
     headers?: {
@@ -20146,6 +23828,12 @@ export type ListPatchesData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
+        /**
          * Vulnerability
          *
          * Only the advisories that fix this vulnerability (a CVE id or an alias)
@@ -20222,6 +23910,12 @@ export type PatchItemsData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
+        /**
          * Limit
          */
         limit?: number;
@@ -20289,6 +23983,12 @@ export type ListPeopleData = {
          * Also list inactive (deactivated) ones
          */
         include_inactive?: boolean;
+        /**
+         * With Username
+         *
+         * Only the people with a user name, and `q` also matches the start of it (the mention picker)
+         */
+        with_username?: boolean;
         /**
          * Limit
          */
@@ -21128,6 +24828,12 @@ export type ListQualityRulesData = {
          * With `organization`: also the organizations below it, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
     };
     url: '/quality-rules';
 };
@@ -21387,6 +25093,12 @@ export type GetQualityRuleData = {
          * With `organization`: also the organizations below it, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
     };
     url: '/quality-rules/{code}';
 };
@@ -21525,6 +25237,12 @@ export type ExportQualityRuleData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
+        /**
          * Format
          *
          * csv (default) or xlsx (Excel)
@@ -21611,6 +25329,12 @@ export type QualityRuleItemsData = {
          * With `organization`: also the organizations below it, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Limit
          */
@@ -21717,6 +25441,12 @@ export type QualitySummaryData = {
          * With `organization`: also the organizations below it, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Group
          *
@@ -26069,6 +29799,710 @@ export type UpdateTemplateResponses = {
 
 export type UpdateTemplateResponse = UpdateTemplateResponses[keyof UpdateTemplateResponses];
 
+export type ChangeTicketLinksData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Ref
+         *
+         * The tickets of changes (`ticket_ref`), 1 to 100 of them; one longer than 100 characters gets null
+         */
+        ref: Array<string>;
+    };
+    url: '/ticket-links';
+};
+
+export type ChangeTicketLinksErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No reference, or more than 100
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ChangeTicketLinksResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChangeTicketLinks;
+};
+
+export type ChangeTicketLinksResponse = ChangeTicketLinksResponses[keyof ChangeTicketLinksResponses];
+
+export type TicketSystemsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/ticket-systems';
+};
+
+export type TicketSystemsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type TicketSystemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketSystemList;
+};
+
+export type TicketSystemsResponse = TicketSystemsResponses[keyof TicketSystemsResponses];
+
+export type AddTicketSystemData = {
+    body: TicketSystemIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/ticket-systems';
+};
+
+export type AddTicketSystemErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the ticket tools
+     */
+    403: unknown;
+    /**
+     * A ticket tool with this code exists already
+     */
+    409: unknown;
+    /**
+     * A code, a name, an address or a pattern that is not valid (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddTicketSystemResponses = {
+    /**
+     * Successful Response
+     */
+    201: TicketSystem;
+};
+
+export type AddTicketSystemResponse = AddTicketSystemResponses[keyof AddTicketSystemResponses];
+
+export type DeleteTicketSystemData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the ticket tool
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/ticket-systems/{code}';
+};
+
+export type DeleteTicketSystemErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the ticket tools
+     */
+    403: unknown;
+    /**
+     * No such ticket tool
+     */
+    404: unknown;
+    /**
+     * The tool has ticket links on items: turn it off instead
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteTicketSystemResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteTicketSystemResponse = DeleteTicketSystemResponses[keyof DeleteTicketSystemResponses];
+
+export type UpdateTicketSystemData = {
+    body: TicketSystemPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the ticket tool
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/ticket-systems/{code}';
+};
+
+export type UpdateTicketSystemErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator changes the ticket tools
+     */
+    403: unknown;
+    /**
+     * No such ticket tool
+     */
+    404: unknown;
+    /**
+     * The tool changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A code, a name, an address or a pattern that is not valid (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateTicketSystemResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketSystem;
+};
+
+export type UpdateTicketSystemResponse = UpdateTicketSystemResponses[keyof UpdateTicketSystemResponses];
+
+export type TicketItemsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * System
+         *
+         * The code of the ticket tool
+         */
+        system: string;
+        /**
+         * Ref
+         *
+         * The reference of the ticket
+         */
+        ref: string;
+    };
+    url: '/tickets';
+};
+
+export type TicketItemsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * No such ticket tool
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type TicketItemsError = TicketItemsErrors[keyof TicketItemsErrors];
+
+export type TicketItemsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TicketItems;
+};
+
+export type TicketItemsResponse = TicketItemsResponses[keyof TicketItemsResponses];
+
+export type DeleteCiTicketData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/tickets/{ticket_id}';
+};
+
+export type DeleteCiTicketErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Your roles or your write access do not allow changing this item
+     */
+    403: unknown;
+    /**
+     * No such ticket link, or one you may not read
+     */
+    404: unknown;
+    /**
+     * The item is deleted
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteCiTicketResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteCiTicketResponse = DeleteCiTicketResponses[keyof DeleteCiTicketResponses];
+
+export type ListTriggersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/triggers';
+};
+
+export type ListTriggersErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListTriggersResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotifyTriggerList;
+};
+
+export type ListTriggersResponse = ListTriggersResponses[keyof ListTriggersResponses];
+
+export type AddTriggerData = {
+    body: TriggerIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/triggers';
+};
+
+export type AddTriggerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * A trigger with this code exists already
+     */
+    409: unknown;
+    /**
+     * A code, a name, event types or origins that are not valid, an unknown organization, class or webhook, or a condition that does not fit the model (the message names its place)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    201: NotifyTrigger;
+};
+
+export type AddTriggerResponse = AddTriggerResponses[keyof AddTriggerResponses];
+
+export type DeleteTriggerData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the trigger
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/triggers/{code}';
+};
+
+export type DeleteTriggerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such trigger
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteTriggerError = DeleteTriggerErrors[keyof DeleteTriggerErrors];
+
+export type DeleteTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteTriggerResponse = DeleteTriggerResponses[keyof DeleteTriggerResponses];
+
+export type GetTriggerData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the trigger
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/triggers/{code}';
+};
+
+export type GetTriggerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such trigger
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetTriggerError = GetTriggerErrors[keyof GetTriggerErrors];
+
+export type GetTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotifyTrigger;
+};
+
+export type GetTriggerResponse = GetTriggerResponses[keyof GetTriggerResponses];
+
+export type UpdateTriggerData = {
+    body: TriggerPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the trigger
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/triggers/{code}';
+};
+
+export type UpdateTriggerErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such trigger
+     */
+    404: unknown;
+    /**
+     * The trigger changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A code, a name, event types or origins that are not valid, an unknown organization, class or webhook, or a condition that does not fit the model (the message names its place)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateTriggerResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotifyTrigger;
+};
+
+export type UpdateTriggerResponse = UpdateTriggerResponses[keyof UpdateTriggerResponses];
+
 export type ListUniquenessRulesData = {
     body?: never;
     path?: never;
@@ -26300,6 +30734,12 @@ export type ListVulnerabilitiesData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
+        /**
          * Severity
          *
          * Only the vulnerabilities of this severity
@@ -26453,6 +30893,12 @@ export type ListDecisionsData = {
          * With `organization`: also the items of its sub-organizations, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Limit
          */
@@ -26655,6 +31101,12 @@ export type VulnerabilityDetailData = {
          * With `organization`: also the items of its sub-organizations, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
     };
     url: '/vulnerabilities/detail';
 };
@@ -26671,7 +31123,7 @@ export type VulnerabilityDetailErrors = {
     /**
      * No such vulnerability
      */
-    404: unknown;
+    404: UnknownVulnerability;
     /**
      * Validation Error
      */
@@ -26715,6 +31167,12 @@ export type VulnerabilityExposedData = {
          * With `organization`: also the items of its sub-organizations, at any depth
          */
         include_sub_organizations?: boolean;
+        /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
         /**
          * Class
          *
@@ -26796,6 +31254,12 @@ export type VulnerabilityTrendData = {
          */
         include_sub_organizations?: boolean;
         /**
+         * Scope
+         *
+         * The organization scope of the top bar: only the items of these organizations and of the organizations under them, and always those of the shared organizations (`shared_read`). With `organization` too, both hold. The organizations you may read only
+         */
+        scope?: Array<string> | null;
+        /**
          * Days
          *
          * How many days, up to the last one counted
@@ -26834,6 +31298,526 @@ export type VulnerabilityTrendResponses = {
 };
 
 export type VulnerabilityTrendResponse = VulnerabilityTrendResponses[keyof VulnerabilityTrendResponses];
+
+export type ListWebhooksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/webhooks';
+};
+
+export type ListWebhooksErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type ListWebhooksResponses = {
+    /**
+     * Successful Response
+     */
+    200: WebhookList;
+};
+
+export type ListWebhooksResponse = ListWebhooksResponses[keyof ListWebhooksResponses];
+
+export type AddWebhookData = {
+    body: WebhookIn;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/webhooks';
+};
+
+export type AddWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * A webhook or a trigger with this code exists already
+     */
+    409: unknown;
+    /**
+     * A code, a name, an address or a secret name that is not valid, or an address that the allow list of the deployer refuses (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type AddWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    201: Webhook;
+};
+
+export type AddWebhookResponse = AddWebhookResponses[keyof AddWebhookResponses];
+
+export type DeleteWebhookData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/webhooks/{code}';
+};
+
+export type DeleteWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type DeleteWebhookError = DeleteWebhookErrors[keyof DeleteWebhookErrors];
+
+export type DeleteWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteWebhookResponse = DeleteWebhookResponses[keyof DeleteWebhookResponses];
+
+export type GetWebhookData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/webhooks/{code}';
+};
+
+export type GetWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetWebhookError = GetWebhookErrors[keyof GetWebhookErrors];
+
+export type GetWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    200: Webhook;
+};
+
+export type GetWebhookResponse = GetWebhookResponses[keyof GetWebhookResponses];
+
+export type UpdateWebhookData = {
+    body: WebhookPatch;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/webhooks/{code}';
+};
+
+export type UpdateWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * The webhook changed since `row_version`: read it again
+     */
+    409: unknown;
+    /**
+     * A code, a name, an address or a secret name that is not valid, or an address that the allow list of the deployer refuses (the message says why)
+     */
+    422: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type UpdateWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    200: Webhook;
+};
+
+export type UpdateWebhookResponse = UpdateWebhookResponses[keyof UpdateWebhookResponses];
+
+export type WebhookDeliveriesData = {
+    body?: never;
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: {
+        /**
+         * State
+         *
+         * Only the deliveries in this state
+         */
+        state?: 'queued' | 'sent' | 'failed' | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/webhooks/{code}/deliveries';
+};
+
+export type WebhookDeliveriesErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type WebhookDeliveriesError = WebhookDeliveriesErrors[keyof WebhookDeliveriesErrors];
+
+export type WebhookDeliveriesResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeliveryPage;
+};
+
+export type WebhookDeliveriesResponse = WebhookDeliveriesResponses[keyof WebhookDeliveriesResponses];
+
+export type RetryDeliveryData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query: {
+        /**
+         * Id
+         *
+         * The id of the delivery
+         */
+        id: number;
+    };
+    url: '/webhooks/{code}/deliveries/retry';
+};
+
+export type RetryDeliveryErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook, or no such delivery of it
+     */
+    404: unknown;
+    /**
+     * The delivery has not failed
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type RetryDeliveryError = RetryDeliveryErrors[keyof RetryDeliveryErrors];
+
+export type RetryDeliveryResponses = {
+    /**
+     * Successful Response
+     */
+    200: Delivery;
+};
+
+export type RetryDeliveryResponse = RetryDeliveryResponses[keyof RetryDeliveryResponses];
+
+export type TestWebhookData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path: {
+        /**
+         * Code
+         *
+         * The code of the webhook
+         */
+        code: string;
+    };
+    query?: never;
+    url: '/webhooks/{code}/test';
+};
+
+export type TestWebhookErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator manages webhooks and triggers
+     */
+    403: unknown;
+    /**
+     * No such webhook
+     */
+    404: unknown;
+    /**
+     * The webhook is turned off: turn it on first
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type TestWebhookError = TestWebhookErrors[keyof TestWebhookErrors];
+
+export type TestWebhookResponses = {
+    /**
+     * Successful Response
+     */
+    202: Delivery;
+};
+
+export type TestWebhookResponse = TestWebhookResponses[keyof TestWebhookResponses];
 
 export type GetWriteScopeData = {
     body?: never;

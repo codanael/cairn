@@ -17,7 +17,11 @@
     "realm": [
       {
         "name": "product-owner",
-        "description": "IT product owner: reads everything, changes the applications they own"
+        "description": "IT product owner: reads everything, changes the application side (applications, services, software)"
+      },
+      {
+        "name": "operator",
+        "description": "Infrastructure engineer: reads everything, changes the infrastructure (servers, network, storage, locations)"
       },
       {
         "name": "risk-manager",
@@ -149,6 +153,24 @@
       ],
       "realmRoles": [
         "product-owner"
+      ]
+    },
+    {
+      "username": "demo-ops",
+      "enabled": true,
+      "email": "demo-ops@example.org",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Operator",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAIRN_DEMO_OPS_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "operator"
       ]
     },
     {

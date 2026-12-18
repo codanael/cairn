@@ -42,6 +42,25 @@ export class Rights {
     return current.mine.organizations.filter((o) => writes(o.level));
   });
 
+  /**
+   * The active organizations the user reads (`GET /me/organizations`), shared ones included (`shared_read`); empty
+   * with sign-in off, while they load, or when they cannot be read.
+   */
+  readonly readOrganizations = computed<readonly MyOrganization[]>(() => {
+    const current = this.scope();
+    return current.state === 'ready' ? current.mine.organizations : [];
+  });
+
+  /**
+   * True while `GET /me/organizations` has not answered yet for a signed-in person with a role (the organization scope
+   * of the address applies meanwhile, so the first page does not load twice).
+   */
+  readonly organizationsPending = computed(() => {
+    const state = this.scope().state;
+    const roles = this.roles();
+    return state === 'loading' || (state === 'none' && roles !== null && roles.length > 0);
+  });
+
   /** The organization a new item gets when the user does not choose: their only write grant. */
   readonly defaultOrganization = computed(() => {
     const current = this.scope();

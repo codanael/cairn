@@ -312,6 +312,7 @@ def test_ac14_the_api_starts_without_a_database_and_answers_503_on_data_routes(p
 # --- AC15: ltree deployment note --------------------------------------------------------------
 
 
+@pytest.mark.reads_docs
 def test_ac15_the_ltree_privilege_is_documented_in_the_migration_and_the_readme() -> None:
     first = (ROOT / "src/cairn/migrations/0002_metamodel.sql").read_text(encoding="utf-8")
     assert "CREATE privilege" in first and "create extension ltree" in first

@@ -67,6 +67,17 @@ NAV = {
         ("Access", "Access by organization"),
         ("Jobs", "Jobs"),
         ("API log", "API log"),
+        # (Phase 7 step 3: the page of the ticket tools, ADR 0069)
+        ("Ticket tools", "Ticket tools"),
+        # (Phase 7 step 4: the page of the events, ADR 0070)
+        ("Events", "Events"),
+        # (Phase 7 step 5: the page of the webhooks, ADR 0071)
+        ("Webhooks", "Webhooks"),
+        # (Phase 7 step 6: the page of the triggers, ADR 0072)
+        ("Triggers", "Triggers"),
+        # (Phase 7 step 8: the email settings and the channels, ADR 0074)
+        ("Alerts before a date", "Alerts before a date"),
+        ("Notification settings", "Notification settings"),
     ],
 }
 

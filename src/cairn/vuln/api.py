@@ -8,7 +8,7 @@ the id of a vulnerability is a query parameter), and the decisions on a vulnerab
 `GET /cis/{ci_id}/fixes`, `GET /patches`, `GET /patches/items`), and the licences of SBOM components (step 10, ADR
 0048: on the components of an item and on the packages, `GET /software?licence=`, `GET /software/licences`).
 
-An SBOM (CycloneDX JSON, 1.4 to 1.6) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
+An SBOM (CycloneDX JSON, 1.4 to 1.7) uploaded on an item is a run of the source `sbom-upload`: the database keeps the
 document as the payload of one record and loads its components as the software list of the item. Push and connector
 sources send records of the types `sbom` and `packages` (docs/connectors.md); the engine loads them the same way. Reads
 follow the read scope: a package is listed only when the caller sees it on an item, and every count is a count of
@@ -20,11 +20,12 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
+from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 from cairn.auth.api import identity
-from cairn.cmdb.api import Actor, Criticality, Origin, Reason, Ticket, change_of, session
+from cairn.cmdb.api import Actor, Criticality, OrganizationScope, Origin, Reason, Ticket, change_of, session
 from cairn.vuln import sbom, store
 
 __all__ = ["router"]
@@ -39,7 +40,7 @@ _UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
     404: {"description": _NO_ITEM},
     413: {"description": f"The file is larger than {sbom.MAX_BYTES // (1024 * 1024)} MiB"},
     422: {
-        "description": "The file is not a CycloneDX SBOM in JSON (1.4 to 1.6), it has too many components, or the item"
+        "description": "The file is not a CycloneDX SBOM in JSON (1.4 to 1.7), it has too many components, or the item"
         " is deleted"
     },
 }
@@ -48,7 +49,7 @@ _SBOM_BODY: dict[str, object] = {
         "required": True,
         "content": {"application/json": {"schema": {"type": "object", "additionalProperties": True}}},
         "description": (
-            f"A CycloneDX SBOM, JSON, versions 1.4 to 1.6, at most {sbom.MAX_BYTES // (1024 * 1024)} MiB and"
+            f"A CycloneDX SBOM, JSON, versions 1.4 to 1.7, at most {sbom.MAX_BYTES // (1024 * 1024)} MiB and"
             f" {sbom.MAX_COMPONENTS:,} components"
         ),
     }
@@ -89,6 +90,11 @@ class SoftwareList(BaseModel):
     item_count: int = Field(description="Components (or package URLs) given")
     identified_count: int = Field(description="Of them, with a package URL that can be read")
     unidentified_count: int = Field(description="Of them, without one: listed, never matched")
+    external_count: int = Field(
+        default=0,
+        description="Components of the file left out because they are external (CycloneDX 1.7): not part of the"
+        " software, so not checked. Not in item_count",
+    )
     received_at: datetime
     received_by: str
 
@@ -238,7 +244,7 @@ async def upload_sbom(
     x_ticket: Ticket = None,
     x_origin: Origin = None,
 ) -> UploadedList:
-    """Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.6). It replaces the list this upload gave the item before;
+    """Upload an SBOM of the item (CycloneDX JSON, 1.4 to 1.7). It replaces the list this upload gave the item before;
     the same file again changes nothing. Components without a package URL are kept and counted as not identified. You
     need the right to update the item and write access to its organization."""
     change = change_of(request, x_actor, x_reason, x_ticket, x_origin)
@@ -613,6 +619,21 @@ async def ci_vulnerabilities(
 # --- The CVE page: vulnerabilities ranked by business impact (step 5, ADR 0043) ---------------------------------------
 
 _NO_VULNERABILITY = "No such vulnerability"
+
+
+class FeedFreshness(BaseModel):
+    code: str
+    label: str
+    last_success_at: datetime | None = Field(description="The end of its last successful import; null: never imported")
+
+
+class UnknownVulnerability(BaseModel):
+    """The 404 of the CVE page: the usual `detail`, and how fresh the data is, so a missing CVE can be read."""
+
+    detail: str
+    feeds: list[FeedFreshness] = Field(description="The feeds that are on")
+
+
 CveId = Annotated[
     str,
     Query(
@@ -820,6 +841,7 @@ async def list_vulnerabilities(
     request: Request,
     organization: Organization = None,
     include_sub_organizations: SubOrganizations = True,
+    scope: OrganizationScope = None,
     severity: Annotated[Severity | None, Query(description="Only the vulnerabilities of this severity")] = None,
     kev: Annotated[bool, Query(description="Only the known exploited ones (CISA KEV)")] = False,
     criticality: Annotated[
@@ -869,8 +891,9 @@ async def list_vulnerabilities(
     (`service`, `undecided`, `opened_since`, `mine`, the EPSS range, `feed`) narrow the list and its counts."""
     if epss_min is not None and epss_max is not None and epss_min > epss_max:
         raise HTTPException(_UNPROCESSABLE, "epss_min is above epss_max")
-    params = {"organization": organization, "subtree": include_sub_organizations, "severity": severity, "kev": kev,
-              "criticality": criticality, "class": class_, "status": status, "q": q, "limit": limit,
+    params = {"organization": organization, "subtree": include_sub_organizations, "scope": scope,
+              "severity": severity, "kev": kev, "criticality": criticality, "class": class_, "status": status,
+              "q": q, "limit": limit,
               "offset": offset, "decision": decision, "service": service, "undecided": undecided,
               "opened_since": opened_since, "mine": mine, "epss_min": epss_min, "epss_max": epss_max,
               "feed": feed}  # fmt: skip
@@ -879,25 +902,37 @@ async def list_vulnerabilities(
     return VulnerabilityPage.model_validate(row)
 
 
+class _DetailRow(BaseModel):
+    detail: VulnerabilityDetail | None
+    feeds: list[FeedFreshness] | None
+
+
 @router.get(
     "/vulnerabilities/detail",
     operation_id="vulnerability_detail",
+    response_model=VulnerabilityDetail,
     tags=["vulnerabilities"],
-    responses={404: {"description": _NO_VULNERABILITY}},
+    responses={404: {"description": _NO_VULNERABILITY, "model": UnknownVulnerability}},
 )
 async def vulnerability_detail(
     request: Request,
     id: CveId,  # noqa: A002 (the name of the query parameter)
     organization: Organization = None,
     include_sub_organizations: SubOrganizations = True,
-) -> VulnerabilityDetail:
+    scope: OrganizationScope = None,
+) -> VulnerabilityDetail | JSONResponse:
     """One vulnerability: its record, what each feed says with the date of its data, the counts of the items you may
     read that have it, and the business services at risk (what the failure of these items impacts, live). Items of
-    organizations you may not read are only counted."""
-    params = {"code": id, "organization": organization, "subtree": include_sub_organizations}
+    organizations you may not read are only counted. An unknown one is 404 with the usual `detail` and `feeds`: the
+    time of the last successful import of each feed that is on."""
+    params = {"code": id, "organization": organization, "subtree": include_sub_organizations, "scope": scope}
     async with session(request) as s:
         row = await s.fetch("vulnerability detail", store.VULNERABILITY_DETAIL, params)
-    return VulnerabilityDetail.model_validate(_or_404(row, "vulnerability not found"))
+    answer = _DetailRow.model_validate(row)
+    if answer.detail is None:
+        body = UnknownVulnerability(detail="vulnerability not found", feeds=answer.feeds or [])
+        return JSONResponse(body.model_dump(mode="json"), status_code=status.HTTP_404_NOT_FOUND)
+    return answer.detail
 
 
 @router.get(
@@ -911,6 +946,7 @@ async def vulnerability_exposed(
     id: CveId,  # noqa: A002 (the name of the query parameter)
     organization: Organization = None,
     include_sub_organizations: SubOrganizations = True,
+    scope: OrganizationScope = None,
     class_: ItemClass = None,
     status: ExposureStatus = "all",
     decision: DecisionFilter = "open",
@@ -920,8 +956,8 @@ async def vulnerability_exposed(
     """The items you may read that have the vulnerability: the item, its owner, the package and version, the fixed
     version, the decision that applies and the business criticality its failure reaches; highest reach first, the
     accepted risks and mitigations after the others."""
-    params = {"code": id, "organization": organization, "subtree": include_sub_organizations, "class": class_,
-              "status": status, "limit": limit, "offset": offset, "decision": decision}  # fmt: skip
+    params = {"code": id, "organization": organization, "subtree": include_sub_organizations, "scope": scope,
+              "class": class_, "status": status, "limit": limit, "offset": offset, "decision": decision}  # fmt: skip
     async with session(request) as s:
         row = await s.fetch("vulnerability exposed", store.VULNERABILITY_EXPOSED, params)
     return ExposedPage.model_validate(_or_404(row, "vulnerability not found"))
@@ -1097,13 +1133,14 @@ async def list_decisions(
     ci_id: Annotated[uuid.UUID | None, Query(description="Only the decisions on this item")] = None,
     organization: Organization = None,
     include_sub_organizations: SubOrganizations = True,
+    scope: OrganizationScope = None,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> DecisionPage:
     """The decisions on vulnerabilities of the items you may read, newest first, with who made them and when: those
     in force, and those replaced, expired or revoked (the history)."""
     params = {"code": id, "ci": ci_id, "organization": organization, "subtree": include_sub_organizations,
-              "limit": limit, "offset": offset}  # fmt: skip
+              "scope": scope, "limit": limit, "offset": offset}  # fmt: skip
     async with session(request) as s:
         row = await s.fetch("list decisions", store.DECISIONS, params)
     return DecisionPage.model_validate(_or_404(row, "vulnerability not found"))
@@ -1114,11 +1151,12 @@ async def vulnerability_trend(
     request: Request,
     organization: Organization = None,
     include_sub_organizations: SubOrganizations = True,
+    scope: OrganizationScope = None,
     days: Annotated[int, Query(ge=7, le=730, description="How many days, up to the last one counted")] = 90,
 ) -> Trend:
     """The open exposures of the items you may read per day (UTC), by severity: counted every night, so the last day
     is yesterday. The exposures decided not affected or false positive are counted apart."""
-    params = {"organization": organization, "subtree": include_sub_organizations, "days": days}
+    params = {"organization": organization, "subtree": include_sub_organizations, "scope": scope, "days": days}
     async with session(request) as s:
         row = await s.fetch("vulnerability trend", store.TREND, params)
     return Trend.model_validate(row)
@@ -1278,6 +1316,7 @@ async def list_patches(
     request: Request,
     organization: Organization = None,
     include_sub_organizations: SubOrganizations = True,
+    scope: OrganizationScope = None,
     vulnerability: Annotated[
         str | None,
         Query(
@@ -1293,8 +1332,8 @@ async def list_patches(
 ) -> PatchPage:
     """The advisories of vendors (RHSA) that items you may read miss, with how many items miss each and the open
     vulnerabilities they fix: those that fix a known exploited vulnerability first, then by severity and items."""
-    params = {"organization": organization, "subtree": include_sub_organizations, "vulnerability": vulnerability,
-              "q": q, "limit": limit, "offset": offset}  # fmt: skip
+    params = {"organization": organization, "subtree": include_sub_organizations, "scope": scope,
+              "vulnerability": vulnerability, "q": q, "limit": limit, "offset": offset}  # fmt: skip
     async with session(request) as s:
         row = await s.fetch("list patches", store.PATCHES, params)
     return PatchPage.model_validate(row)
@@ -1311,13 +1350,14 @@ async def patch_items(
     id: PatchId,  # noqa: A002 (the name of the query parameter)
     organization: Organization = None,
     include_sub_organizations: SubOrganizations = True,
+    scope: OrganizationScope = None,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> PatchItems:
     """The items you may read that miss the advisory, the most critical first, with the vulnerabilities it fixes on
     each and the package versions it upgrades."""
-    params = {"code": id, "organization": organization, "subtree": include_sub_organizations, "limit": limit,
-              "offset": offset}  # fmt: skip
+    params = {"code": id, "organization": organization, "subtree": include_sub_organizations, "scope": scope,
+              "limit": limit, "offset": offset}  # fmt: skip
     async with session(request) as s:
         row = await s.fetch("patch items", store.PATCH_ITEMS, params)
     return PatchItems.model_validate(_or_404(row, "advisory not found"))

@@ -23,7 +23,8 @@ stateless (ADR 0002), so it cannot keep server-side sessions.
   to the personas: `product-owner`, `risk-manager`, `rssi`, `it-manager`,
   plus `admin` and `importer` for operators and jobs. A product owner may
   change only the applications they own; the other personas read
-  everything.
+  everything. (Update: ADR 0066 adds the role `operator` for
+  infrastructure engineers.)
 - Authentication plugs in at one FastAPI dependency, so tests can replace
   it with fixed identities.
 - Every change set records the token's subject and preferred username as

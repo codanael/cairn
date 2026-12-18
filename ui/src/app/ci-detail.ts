@@ -23,6 +23,8 @@ import { CiSoftwarePanel } from './ci-software';
 import { CiVulnerabilitiesPanel } from './ci-vulnerabilities';
 import { CiFixesPanel } from './ci-fixes';
 import { CiQualityPanel } from './ci-quality';
+import { CiNotes } from './ci-notes';
+import { CiFiles } from './ci-files';
 import { AppComponentsPanel } from './app-components';
 import { RecordLinksPanel } from './record-links';
 import { CiApisPanel } from './ci-apis';
@@ -91,7 +93,7 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
 @Component({
   selector: 'app-ci-detail',
   host: { class: 'c-page--detail' },
-  imports: [DatePipe, RouterLink, Crit, Icon, CiMore, Tabs, CiPills, CiKeyFacts, CiQuickEdit, CiRestore, CiOverview, CiHistory, ValueOrigin, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDelete, RelRemove, SubnetAddressList, RackUnits, GroupMembers],
+  imports: [DatePipe, RouterLink, Crit, Icon, CiMore, Tabs, CiPills, CiKeyFacts, CiQuickEdit, CiRestore, CiOverview, CiHistory, ValueOrigin, DetailLayout, Facts, OrgTag, PageHeader, Pill, PrintLine, Section, SectionNav, RelAdd, RelEdit, CiContacts, Markdown, CiImpact, CiSourcesPanel, CiSoftwarePanel, CiVulnerabilitiesPanel, CiFixesPanel, CiQualityPanel, CiNotes, CiFiles, AppComponentsPanel, RecordLinksPanel, CiApisPanel, CiDelete, RelRemove, SubnetAddressList, RackUnits, GroupMembers],
   template: `
     <p class="c-back"><a routerLink="/">← All configuration items</a></p>
 
@@ -504,6 +506,24 @@ export function classUnder(parents: ReadonlyMap<string, string | null>, code: st
                 <app-record-links [ciId]="c.id" [isApplication]="isUnder(c.class, 'application')" />
               }
             </section>
+          }
+
+          @if (holds('notes')) {
+          <section appSection id="notes">
+            <!-- A chunk of its own (phase 7, ADR 0067): the Activity tab and "All sections" show it. -->
+            @defer (on immediate) {
+              <app-ci-notes [ciId]="c.id" />
+            }
+          </section>
+          }
+
+          @if (holds('links')) {
+          <section appSection id="links">
+            <!-- A chunk of its own, like the notes: the files and the web links of the item. -->
+            @defer (on immediate) {
+              <app-ci-files [ciId]="c.id" [canWrite]="mayEdit(c)" />
+            }
+          </section>
           }
 
           @if (holds('history')) {

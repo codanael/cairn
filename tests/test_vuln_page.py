@@ -218,10 +218,25 @@ def test_the_cve_page_shows_the_record_the_feeds_the_items_their_owner_and_the_s
         # A vulnerability no item has: the record, with nothing exposed. An unknown one: 404.
         none = ok(await api("GET", "/vulnerabilities/detail?id=CVE-2020-8203"))
         assert none["exposed_items"] == 0 and none["services"] == [] and none["reach_criticality"] is None
-        refused(await api("GET", "/vulnerabilities/detail?id=CVE-1999-0001"), 404)
+        unknown = await api("GET", "/vulnerabilities/detail?id=CVE-1999-0001")
+        refused(unknown, 404, "vulnerability not found")
+        feeds = {as_dict(f)["code"]: as_dict(f) for f in unknown.body["feeds"]}  # type: ignore[index, union-attr]
+        for code in ("osv-maven", "osv-npm", "kev", "epss"):  # imported: the time of the last successful import
+            assert isinstance(feeds[code]["last_success_at"], str), code
+        assert all(set(f) == {"code", "label", "last_success_at"} for f in feeds.values())
         refused(await api("GET", "/vulnerabilities/exposed?id=CVE-1999-0001"), 404)
         refused(await api("GET", "/vulnerabilities/detail?id=not%20an%20id"), 422)
         refused(await api("GET", "/vulnerabilities/detail"), 422)
+
+    run(open_mode(database), scenario)
+
+
+def test_an_unknown_cve_with_no_import_says_that_each_feed_was_never_imported(database: str) -> None:
+    async def scenario(api: Api) -> None:
+        unknown = await api("GET", "/vulnerabilities/detail?id=CVE-1999-0001")
+        refused(unknown, 404, "vulnerability not found")
+        feeds = [as_dict(f) for f in unknown.body["feeds"]]  # type: ignore[index, union-attr]
+        assert feeds and all(f["last_success_at"] is None for f in feeds)
 
     run(open_mode(database), scenario)
 

@@ -5,9 +5,10 @@
 /** The profiles, from the roles of the person. "everything" is the full product, as before profiles. */
 export type Profile = 'editor' | 'security' | 'reader' | 'data-care' | 'administrator' | 'everything';
 
-/** The profile of each Cairn role (ADR 0007). A role that is not here gives no profile. */
+/** The profile of each Cairn role (ADR 0007; `operator`: ADR 0066). A role that is not here gives no profile. */
 export const PROFILE_OF_ROLE: Readonly<Record<string, Profile>> = {
   'product-owner': 'editor',
+  operator: 'editor',
   rssi: 'security',
   'risk-manager': 'security',
   'it-manager': 'reader',

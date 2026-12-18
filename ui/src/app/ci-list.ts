@@ -10,6 +10,7 @@ import { ItemsMore } from './items-more';
 import { ItemsTools } from './items-tools';
 import { ItemsViewPicker } from './items-view-picker';
 import { ListPage, ListRow, MORE_PARAM, RunView, VIEW_HOST, VIEW_PARAM, ViewHost, defaultView, namesNoList, viewOf } from './items-view';
+import { OrgScope, scopedFilterChoices } from './org-scope';
 import { profilesOf } from './profile';
 import { Rights } from './rights';
 import { CRITICALITIES, EOL_STATUSES, classOptions, criticalityOf, eolStatusOf, eolStatusText, errorText, words } from './format';
@@ -107,11 +108,11 @@ function searchWords(text: string): number {
           }
         </select>
       </label>
-      @if (orgChoices().length > 1 || organization()) {
+      @if (filterChoices().length > 1 || organization()) {
         <label>
           Organization
           <select #org (change)="onOrganization(org.value)">
-            <option value="" [selected]="!organization()">All organizations</option>
+            <option value="" [selected]="!organization()">{{ orgScope.ids().length ? 'All organizations shown' : 'All organizations' }}</option>
             @for (o of filterChoices(); track o.id) {
               <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
             }
@@ -130,8 +131,8 @@ function searchWords(text: string): number {
       </label>
     </div>
     <!--
-      Loaded after the list, in their own download (ADR 0023): "My searches", "My dashboards", the line of the product
-      model filter, "More filters", "Columns", "As of" and "Export" (UX plan idea 4), the bulk bar (idea 10), "Peek".
+      Loaded after the list, in their own download (ADR 0023): the line of the product model filter, "More filters",
+      "Columns", "As of" and "Export" (UX plan idea 4), the bulk bar (idea 10), "Peek".
     -->
     @defer (on immediate) {
       <app-items-tools [(ticked)]="ticked" [(peek)]="peek" [classLabel]="label(peek()?.class ?? '')" />
@@ -249,6 +250,8 @@ function searchWords(text: string): number {
 })
 export class CiList implements ViewHost {
   protected readonly rights = inject(Rights);
+  /** The organization scope of the top bar (UX plan step U18): the list and its organization filter follow it. */
+  protected readonly orgScope = inject(OrgScope);
   protected readonly auth = inject(Auth);
   private readonly api = inject(ApiService);
   private readonly injector = inject(Injector);
@@ -299,14 +302,9 @@ export class CiList implements ViewHost {
    * The choices of the organization filter. A filter in the URL is always shown, even with one organization, and
    * even when it names an organization that is not in the list (inactive or unknown): a filter is never invisible.
    */
-  protected readonly filterChoices = computed<OrganizationChoice[]>(() => {
-    const choices = this.orgChoices();
-    const current = this.organization();
-    if (!current || choices.some((c) => c.id === current)) {
-      return choices;
-    }
-    return [...choices, { id: current, label: 'Another organization (inactive or unknown)' }];
-  });
+  protected readonly filterChoices = computed<OrganizationChoice[]>(() =>
+    scopedFilterChoices(this.orgChoices(), this.orgScope.ids(), this.orgScope.sharedIds(), this.organization()),
+  );
   /** A search or a filter narrows the list: when nothing matches, the page offers to clear them. */
   protected readonly filtered = computed(
     () =>
@@ -434,6 +432,7 @@ export class CiList implements ViewHost {
         class: this.cls() || undefined,
         organization: this.organization() || undefined,
         include_sub_organizations: this.organization() ? this.withSubs() : undefined,
+        scope: this.orgScope.query(),
         criticality: level ? [level] : undefined,
         product_model: this.productModel() || undefined,
         eol_status: eol ? [eol] : undefined,

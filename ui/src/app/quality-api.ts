@@ -27,27 +27,28 @@ export type QualityExportOptions = NonNullable<ExportQualityRuleData['query']>;
 /**
  * The calls of the data quality pages (roadmap 6.4, ADR 0058), apart from ApiService so that their code stays in the
  * chunk of these pages, loaded on first use. Every count and every list is among the items the user may read; with
- * `organization`, of that organization and the ones below it.
+ * `organization`, of that organization and the ones below it; with `scope` (the organization scope of the top bar, UX
+ * plan step U18), of those organizations, the ones below them and the shared ones.
  */
 @Injectable({ providedIn: 'root' })
 export class QualityApi {
   /** Every rule, by category and name, with its counts at the last run. */
-  rules(organization: string | null): Promise<QualityRuleList> {
-    return unwrap(() => listQualityRules({ query: { organization } }));
+  rules(organization: string | null, scope?: string[]): Promise<QualityRuleList> {
+    return unwrap(() => listQualityRules({ query: { organization, scope } }));
   }
 
   /** The counts in total, per rule and per organization, and the counts of each run of the last `days` days. */
-  summary(organization: string | null, days: number): Promise<QualitySummary> {
-    return unwrap(() => qualitySummary({ query: { organization, group: 'organization', days } }));
+  summary(organization: string | null, days: number, scope?: string[]): Promise<QualitySummary> {
+    return unwrap(() => qualitySummary({ query: { organization, group: 'organization', days, scope } }));
   }
 
-  rule(code: string, organization: string | null = null): Promise<QualityRule> {
-    return unwrap(() => getQualityRule({ path: { code }, query: { organization } }));
+  rule(code: string, organization: string | null = null, scope?: string[]): Promise<QualityRule> {
+    return unwrap(() => getQualityRule({ path: { code }, query: { organization, scope } }));
   }
 
   /** A page of the items that break a rule, by name. */
-  items(code: string, organization: string | null, limit: number, offset: number): Promise<QualityFindingPage> {
-    return unwrap(() => qualityRuleItems({ path: { code }, query: { organization, limit, offset } }));
+  items(code: string, organization: string | null, limit: number, offset: number, scope?: string[]): Promise<QualityFindingPage> {
+    return unwrap(() => qualityRuleItems({ path: { code }, query: { organization, limit, offset, scope } }));
   }
 
   create(body: QualityRuleIn, change: Change): Promise<QualityRule> {

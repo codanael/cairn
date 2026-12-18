@@ -49,6 +49,12 @@ export const AREA_ITEMS: readonly AreaItem[] = [
   { label: 'Rights by role', route: 'rights', group: 'Access', profiles: [AD], about: 'What each role may do on the items of each class.' },
   { label: 'API log', route: 'api-log', group: 'Access', profiles: [AD], maySee: mayReadApiLog, about: 'Every call of the API: who made it, when, and its result.' },
   { label: 'Jobs', route: 'jobs', group: 'System', profiles: [AD, DC], about: 'The work Cairn does in the background and its schedules; the jobs that failed or are late first.' },
+  { label: 'Ticket tools', route: 'ticket-tools', group: 'System', profiles: [AD], about: 'The tools where your tickets live, and the address of a ticket in each.' },
+  { label: 'Events', route: 'events', group: 'System', profiles: [AD], about: 'What happened to the items, newest first: the facts that webhooks and notifications will use.' },
+  { label: 'Webhooks', route: 'webhooks', group: 'System', profiles: [AD], about: 'Addresses outside Cairn that get the events of an organization, signed, with their deliveries.' },
+  { label: 'Triggers', route: 'triggers', group: 'System', profiles: [AD], about: 'Which events call a webhook, and for which items.' },
+  { label: 'Alerts before a date', route: 'date-alerts', group: 'System', profiles: [AD], about: 'Tell people when the end of support or another date comes near.' },
+  { label: 'Notification settings', route: 'notification-settings', group: 'System', profiles: [AD], about: 'The mail server and the webhook hosts the deployer set up, and your own emails.' },
 ];
 
 /** Profiles that have the area: the link "Administration" is in their navigation. */

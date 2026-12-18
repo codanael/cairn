@@ -11,6 +11,7 @@ and, if wanted, set CAIRN_E2E_BROWSER to the path of another Chromium binary.
 
 # ruff: noqa: E402  (runtime imports come after the guard that skips them outside the project image)
 
+import fcntl
 import os
 import re
 import socket
@@ -59,7 +60,20 @@ def demo_database(postgres: Postgres) -> str:
 
 @pytest.fixture(scope="module")
 def built_ui(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The production build of the UI, in a temporary folder (ui/dist is left to the build test)."""
+    """The production build of the UI, built once per test run and shared by every file and every xdist worker."""
+    shared = tmp_path_factory.getbasetemp()
+    if "PYTEST_XDIST_WORKER" in os.environ:  # each worker has its own folder in the one of the run
+        shared = shared.parent
+    out = shared / "ui-build"
+    with (shared / "ui-build.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not out.exists():
+            _build_ui(shared / "ui-build-part").rename(out)
+    return out / "browser"
+
+
+def _build_ui(out: Path) -> Path:
+    """Build the UI into `out` (ui/dist is left to the build test). Call it under the lock: it may link node_modules."""
     link = UI / "node_modules"
     made_link = False
     if not (link.exists() or link.is_symlink()):
@@ -70,7 +84,6 @@ def built_ui(tmp_path_factory: pytest.TempPathFactory) -> Path:
             pytest.skip("the UI's npm packages are not installed (run `npm ci` in ui/, or make check)")
         link.symlink_to(deps)
         made_link = True
-    out = tmp_path_factory.mktemp("ui-build")
     env = {**os.environ, "CI": "1", "NG_CLI_ANALYTICS": "false", "NO_COLOR": "1"}
     try:
         done = subprocess.run(
@@ -85,9 +98,8 @@ def built_ui(tmp_path_factory: pytest.TempPathFactory) -> Path:
         if made_link:
             link.unlink()
     assert done.returncode == 0, f"npm run build failed:\n{done.stdout[-4000:]}\n{done.stderr[-2000:]}"
-    browser_files = out / "browser"
-    assert (browser_files / "index.html").is_file()
-    return browser_files
+    assert (out / "browser" / "index.html").is_file()
+    return out
 
 
 @pytest.fixture(scope="module")
@@ -257,10 +269,11 @@ def test_e2e_detail_page_shows_attributes_relationships_and_history(page: Page) 
     page.get_by_role("link", name="demo-db-billing", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="demo-db-billing")).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="Attributes")).to_be_visible()
-    expect(page.get_by_text("PostgreSQL", exact=True)).to_be_visible()
+    expect(page.locator("#attributes").get_by_text("PostgreSQL", exact=True)).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="Relationships")).to_be_visible()
     expect(page.get_by_role("link", name="demo-srv-db-01", exact=True)).to_be_visible()
-    expect(page.get_by_role("link", name="demo-app-billing-prod", exact=True)).to_be_visible()
+    # In #relationships: the impact section, loaded later, lists the same item.
+    expect(page.locator("#relationships").get_by_role("link", name="demo-app-billing-prod", exact=True)).to_be_visible()
     expect(page.get_by_role("heading", level=2, name="History")).to_be_visible()
     expect(page.get_by_role("table", name="History of this item, newest first")).to_be_visible()
     expect(page.get_by_text("No history is recorded.")).to_have_count(0)
@@ -272,7 +285,8 @@ def test_e2e_related_item_link_opens_its_page_and_back_link_returns_to_the_list(
     page.get_by_role("link", name="demo-db-billing", exact=True).click()
     page.get_by_role("link", name="demo-srv-db-01", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="demo-srv-db-01")).to_be_visible()
-    expect(page.get_by_role("link", name="demo-db-billing", exact=True)).to_be_visible()  # the way back
+    # In #relationships: the impact section, loaded later, lists the same item.
+    expect(page.locator("#relationships").get_by_role("link", name="demo-db-billing", exact=True)).to_be_visible()
     page.get_by_role("link", name="← All configuration items").click()
     expect(page.get_by_role("heading", level=1, name="Configuration items")).to_be_visible()
 

@@ -10,8 +10,7 @@ import { ItemsFilters } from './items-filters';
 import { ItemsPeek } from './items-peek';
 import { ListRow, MORE_PARAM } from './items-view';
 import { LIST_COLUMNS, MoreQuery, baseOf, listOf, listQuery, moreOf } from './items-view-run';
-import { MyDashboards } from './my-dashboards';
-import { MySearches } from './my-searches';
+import { OrgScope } from './org-scope';
 import { ApiService } from './api.service';
 import { modelText } from './format';
 import { SearchApi } from './search-api';
@@ -20,24 +19,22 @@ import { SearchExport } from './search-export';
 import { toAddress } from './search-query';
 
 /**
- * The parts of the item list loaded after it: "My searches", "My dashboards", the line of the product model filter,
- * and the folded tools (UX plan idea 4, step U10): "More filters" (the condition builder of the search
- * page), "Columns", "As of a date" and "Export", the same parts as on the search page. Each puts its choice in the
- * address (`?query=`, a query of the engine with the conditions, the columns and the date); the list then runs on
- * the filter engine. It also holds the bulk bar of the ticked items (`ticked`) and the Drawer of "Peek" (`peek`). The
- * item list loads this part after itself (`@defer`).
+ * The parts of the item list loaded after it: the line of the product model filter, and the folded tools (UX plan
+ * idea 4, step U10): "More filters" (the condition builder of the search page), "Columns", "As of a date" and
+ * "Export", the same parts as on the search page. Each puts its choice in the address (`?query=`, a query of the
+ * engine with the conditions, the columns and the date); the list then runs on the filter engine. It also holds the
+ * bulk bar of the ticked items (`ticked`) and the Drawer of "Peek" (`peek`). The item list loads this part after
+ * itself (`@defer`).
  */
 @Component({
   selector: 'app-items-tools',
-  imports: [AsOfBanner, ItemsBulk, ItemsFilters, ItemsPeek, MyDashboards, MySearches, SearchColumns, SearchExport],
+  imports: [AsOfBanner, ItemsBulk, ItemsFilters, ItemsPeek, SearchColumns, SearchExport],
   styles: `
     .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
     .as-of { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; font-weight: 600; color: var(--text-muted); }
     .as-of input { font-weight: 400; }
   `,
   template: `
-    <app-my-searches />
-    <app-my-dashboards />
     @if (filters().productModel) {
       <p class="actions" id="model-filter">
         <span>Only the items with the product model or operating system {{ modelLabel() }}.</span>
@@ -85,7 +82,9 @@ export class ItemsTools {
   /** The list of the address: its view, its filters and `?query=`; another page of it is the same list. */
   private readonly address = toSignal(this.route.queryParamMap.pipe(map(listOf)), { requireSync: true });
   private readonly list = computed(() => this.address(), { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
-  protected readonly filters = computed(() => this.list().filters);
+  private readonly orgScope = inject(OrgScope);
+  /** The filters of the list, with the organization scope of the top bar (UX plan step U18). */
+  protected readonly filters = computed(() => ({ ...this.list().filters, scope: this.orgScope.ids(), shared: this.orgScope.sharedIds() }));
   private readonly view = computed(() => this.list().view);
   private readonly productModel = computed(() => this.filters().productModel);
   /** The query of the view (null while it loads, or when it cannot): a saved search can name a class and a date. */
@@ -145,7 +144,7 @@ export class ItemsTools {
       } catch {
         // Not a query: the text itself.
       }
-      const list = JSON.stringify({ view, filters, where });
+      const list = JSON.stringify({ view, filters, where, scope: this.orgScope.ids() });
       if (list !== this.tickedFor) {
         if (this.tickedFor) {
           this.ticked.set(this.none);

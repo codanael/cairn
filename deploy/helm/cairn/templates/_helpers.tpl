@@ -37,6 +37,38 @@ capabilities:
 - name: OTEL_EXPORTER_OTLP_ENDPOINT
   value: {{ . | quote }}
 {{- end }}
+{{- /* The API checks a webhook address on save, the worker at every call: both read the same allow list. */ -}}
+{{- with .Values.webhooks.allowedHosts }}
+- name: CAIRN_WEBHOOK_ALLOWED_HOSTS
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.webhooks.deniedNets }}
+- name: CAIRN_WEBHOOK_DENIED_NETS
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.webhooks.allowedPorts }}
+- name: CAIRN_WEBHOOK_ALLOWED_PORTS
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.webhooks.publicUrl }}
+- name: CAIRN_PUBLIC_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- /* The API says whether email is set up (and checks the settings at start), the worker sends: both read them. */ -}}
+{{- with .Values.email.host }}
+- name: CAIRN_SMTP_HOST
+  value: {{ . | quote }}
+- name: CAIRN_SMTP_PORT
+  value: {{ $.Values.email.port | quote }}
+- name: CAIRN_SMTP_TLS
+  value: {{ $.Values.email.tls | quote }}
+- name: CAIRN_SMTP_FROM
+  value: {{ required "email.from is required with email.host" $.Values.email.from | quote }}
+{{- with $.Values.email.user }}
+- name: CAIRN_SMTP_USER
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- /* The API and its Jobs. The worker serves no HTTP, so it gets no sign-in settings. */ -}}
 {{- define "cairn.env" -}}
@@ -55,4 +87,15 @@ capabilities:
   value: {{ . | quote }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- /* The CA file of PostgreSQL (database.caBundle): the URI names it with sslrootcert. Own folder, so it never meets the other CA bundles. */ -}}
+{{- define "cairn.dbCaMount" -}}
+- name: database-ca
+  mountPath: /etc/cairn/db-ca
+  readOnly: true
+{{- end }}
+{{- define "cairn.dbCaVolume" -}}
+- name: database-ca
+  configMap:
+    name: {{ .Values.database.caBundle.configMap }}
 {{- end }}

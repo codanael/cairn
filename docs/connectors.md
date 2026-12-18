@@ -6,8 +6,26 @@ else. Cairn maps, matches, checks and writes the records itself, as the
 source, with the rights of the source.
 
 The toolkit is the Python module `cairn.recon.sdk`. It uses the standard
-library only: a script outside Cairn needs this one file and Python 3.14.
+library only: a script outside Cairn needs this file, `cairn/secrets.py`
+(where `read_secret` lives, shared with the webhooks) and Python 3.14.
 Decisions: [ADR 0035](adr/0035-reconciliation-connector-toolkit-and-party-sync.md).
+
+Copy the files in this layout, next to your script (the folder on
+`sys.path`), and keep their paths:
+
+```text
+cairn/__init__.py
+cairn/secrets.py
+cairn/recon/__init__.py
+cairn/recon/sdk.py
+cairn/recon/bundle.py   (only for the bundle loader, cairn.recon.load)
+cairn/recon/load.py     (only for the bundle loader)
+```
+
+**If you copied `sdk.py` alone** (before ADR 0071): the new `sdk.py`
+fails with `No module named 'cairn.secrets'`. Copy `cairn/secrets.py` too;
+nothing else changes (`from cairn.recon.sdk import read_secret` still
+works). `tests/test_recon_sdk_copy.py` checks this layout.
 
 ## 1. Words
 
@@ -164,7 +182,9 @@ Secrets never go in the settings (Cairn refuses keys like `password` or
 `token`). The worker reads the secret named `ldap-bind` from the variable
 `CAIRN_SECRET_LDAP_BIND`, else from the file `ldap-bind` in
 `CAIRN_SECRETS_DIR` (default `/var/run/secrets/cairn`, a mounted OpenShift
-Secret).
+Secret). The same function (`cairn.secrets.read_secret`, also exported by
+`cairn.recon.sdk`) reads the secrets of the vulnerability mirror and of the
+webhooks.
 
 When the connector fails, the run is aborted and the job fails with the
 kind of error only (`the connector ldap failed (TimeoutError)`): the error
@@ -384,7 +404,7 @@ create an item. Decisions:
 
 | Type | Payload |
 |---|---|
-| `sbom` | `{"subject": ..., "bom": <a CycloneDX 1.4, 1.5 or 1.6 document in JSON>}` |
+| `sbom` | `{"subject": ..., "bom": <a CycloneDX 1.4, 1.5, 1.6 or 1.7 document in JSON>}` |
 | `packages` | `{"subject": ..., "packages": ["pkg:rpm/redhat/openssl@3.0.7-27.el9?distro=rhel-9", ...]}` |
 
 The subject is one of:

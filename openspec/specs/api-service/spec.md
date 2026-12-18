@@ -102,9 +102,9 @@ known keys stay in use; with no key at all the API SHALL answer 503.
 
 ### Requirement: Roles
 
-A read SHALL need one of Cairn's six roles (`product-owner`, `risk-manager`, `rssi`, `it-manager`, `admin`,
-`importer`), else 403 (ADR 0007). `GET /me` SHALL need no role, so the web UI can show "no access". A write (any
-method but GET, HEAD, OPTIONS) SHALL need `admin`, `importer` or `product-owner`, else 403. Machine clients SHALL get
+A read SHALL need one of Cairn's seven roles (`product-owner`, `operator`, `risk-manager`, `rssi`, `it-manager`,
+`admin`, `importer`), else 403 (ADR 0007, ADR 0066). `GET /me` SHALL need no role, so the web UI can show
+"no access". A write (any method but GET, HEAD, OPTIONS) SHALL need `admin`, `importer`, `product-owner` or `operator`, else 403. Machine clients SHALL get
 roles the same way. The server span SHALL carry the subject as
 `enduser.id` and no name or email.
 
@@ -113,7 +113,7 @@ roles the same way. The server span SHALL carry the subject as
 - **WHEN** a user with only `risk-manager`, `rssi` or `it-manager`, or no role, creates, changes or deletes a CI or a
   relationship, imports a CSV file, or runs or turns off a schedule; and a user with none of Cairn's roles reads
 - **THEN** the API answers 403, except on `GET /me`, which answers 200 with no roles; a user with any one of the
-  six roles reads; and every operation of the OpenAPI document but `/config`, `/healthz` and `/readyz` has the
+  seven roles reads; and every operation of the OpenAPI document but `/config`, `/healthz` and `/readyz` has the
   bearer scheme and answers 401 without a token
 
 ### Requirement: Public client configuration and open mode
@@ -172,15 +172,19 @@ The database SHALL hold rights as rows (role, class, action, allowed) for the ac
 `delete`, `link` and `import`. A right on a class SHALL count for its subclasses; for one role the right on the
 deepest class SHALL win; no right SHALL mean not allowed; a user SHALL be allowed when any of their roles is. The
 read-only roles (`risk-manager`, `rssi`, `it-manager`) SHALL have no rights. The defaults SHALL be: `admin` every
-action on every class; `importer` create, update, link and import on every class; `product-owner` create, update,
-delete and link on `application`, `application_instance`, `business_service`, `database_instance` and `software`
-(and, until the owner decides, create, update, link and import on every class, as in roadmap 1.1).
+action on every class; `importer` create, update, link and import on every class; `product-owner` every action on
+the application side (`application`, `application_instance`, `business_service`, `api`, `component`,
+`database_instance`, `database_schema`, `software`, `software_licence`, `container_image`, `ci_group`); `operator`
+every action on the infrastructure side (`host`, `cluster`, `container_platform`, `namespace`, `network_device`,
+`ip_address`, `subnet`, `storage_device`, `logical_volume`, `file_share`, `location`, `power_device`,
+`end_user_device`, `ci_group`) and their subclasses (ADR 0066).
 
 #### Scenario: AC1 defaults
 
 - **WHEN** the migrations have run
-- **THEN** `GET /rights` shows these defaults, the six roles of ADR 0007 (writers are `admin`, `importer` and
-  `product-owner`), and a product owner may delete an application but not a server
+- **THEN** `GET /rights` shows these defaults, the seven roles (writers are `admin`, `importer`, `product-owner`
+  and `operator`), a product owner may delete an application but may not create or change a server, and an
+  operator may create, change and delete a server but may not change an application
 
 ### Requirement: Checked in the database
 
@@ -479,3 +483,138 @@ as it was typed, so the id SHALL be compared in lower case: a call on
 
 - **WHEN** a call names the item with its id in upper case
 - **THEN** `GET /audit/calls?ci_id=<id>` gives that call too
+
+### Requirement: The organization scope on the lists
+
+The list operations that have the filter `organization` (`GET /cis`,
+`GET /vulnerabilities` and its detail, exposed items, decisions and trend,
+`GET /patches`, `GET /patches/items` and the data quality reads) SHALL take
+`scope`, a list of organization ids. They SHALL then keep only the items of
+these organizations, of the organizations under them, and of the shared
+organizations (`shared_read`). With `organization` too, both SHALL hold.
+
+#### Scenario: AC1 the scope narrows and keeps the shared items
+
+- **WHEN** an overseer of two units calls `GET /cis?scope=<unit A>`
+- **THEN** the items of unit A and of the shared organization are listed,
+  and not those of unit B
+- **AND** `GET /vulnerabilities?scope=<unit A>` lists only the
+  vulnerabilities of these items
+
+#### Scenario: AC2 the filter of a page narrows the scope
+
+- **WHEN** the caller gives `organization=<unit B>&scope=<unit A>`
+- **THEN** the list is empty
+
+### Requirement: The scope only narrows
+
+The scope SHALL only narrow what the caller may read: it SHALL be read as
+the caller, and an id that names no organization the caller reads SHALL keep
+nothing more than the shared items.
+
+#### Scenario: AC3 a unit never widens its reads
+
+- **WHEN** a person of unit A calls `GET /cis?scope=<unit B>`
+- **THEN** only the shared items are listed
+
+### Requirement: The item list with a scope stays cheap
+
+The item list with a scope SHALL cost less than `jit_above_cost` on the
+large seed.
+
+#### Scenario: AC4 the list with a scope stays cheap
+
+- **WHEN** the item list with a scope of two organizations runs on the
+  large seed
+- **THEN** its estimated cost stays under `jit_above_cost`, as the owner
+  and as a scoped caller
+
+### Requirement: The upgrade keeps rights set by hand
+
+Migration 0078 SHALL set the new defaults only for a right (role, class, action) that has no row in the rights
+history: a right an administrator changed by hand SHALL stay as it is. On a database in use (one with change sets)
+the changes of the migration SHALL be in the rights history, in a change set of the actor `cairn-migrate` with its
+reason; a new database SHALL get them without history (version 0).
+
+#### Scenario: AC3 hand edits are kept
+
+- **WHEN** an administrator took the right of product owners to change every class away and gave it back, and
+  denied them the import of applications, and then migration 0078 runs
+- **THEN** product owners still change servers and still may not import applications, but no longer create or link
+  servers; the rights history holds the changes of `cairn-migrate`
+
+### Requirement: Monitoring guide
+
+The repository SHALL hold `docs/monitoring.md`, linked from `deploy/README.md`. It SHALL say how to send
+telemetry to an OTLP collector, list every metric the code creates (name, type, unit, labels, meaning), and
+suggest alerts, each with its metric (or, for a failure that no metric shows, the log message that the code writes),
+a condition and what to do. A check SHALL fail when a metric of the code is not listed or has another type or unit
+than the code, or when an alert names a metric or a log message that no code creates.
+
+#### Scenario: AC1 A metric is not documented
+
+- **WHEN** the code creates a metric that is not in the table of the guide
+- **THEN** the check fails and says to add the metric to the table
+
+#### Scenario: AC2 An alert names an unknown metric
+
+- **WHEN** an alert of the guide names a metric that no code creates
+- **THEN** the check fails and names the metric
+
+### Requirement: Network policy of the chart
+
+The Helm chart SHALL hold a NetworkPolicy that is off by default (`networkPolicy.enabled: false`). When on, it
+SHALL select the pods of the API, the worker, the migration Job and the demo Job, and hold the ingress and
+egress rules given in the values (DNS, PostgreSQL, OIDC, OTLP, SMTP, webhooks, sources). The rules of OTLP, SMTP
+and webhooks SHALL open only when the feature is on. Only the API SHALL accept connections. A missing value that
+the settings need SHALL stop the render with a message that names the value.
+
+#### Scenario: AC3 Off by default
+
+- **WHEN** the chart is installed with the default values
+- **THEN** no NetworkPolicy is created
+
+#### Scenario: AC4 Incomplete setting
+
+- **WHEN** the policy is on and `email.host` is set but `networkPolicy.egress.smtp.to` is empty
+- **THEN** the render fails and names `networkPolicy.egress.smtp.to`
+
+### Requirement: Deploy with an existing Keycloak
+
+The OpenShift deploy script SHALL use an existing Keycloak when `CAIRN_OIDC_ISSUER` is set: it SHALL deploy no
+Keycloak and no Keycloak database, check that the discovery document names exactly that issuer, and pass the
+issuer, the audience (`CAIRN_OIDC_AUDIENCE`, required), the web client (`CAIRN_OIDC_CLIENT_ID`) and the ConfigMap of
+authorities (`CAIRN_OIDC_CA_CONFIGMAP`) to the chart. A missing or contradictory setting SHALL stop it with a message
+that names the setting. The chart SHALL give the API pod the authorities of `auth.caBundle` as `SSL_CERT_FILE`, only
+when set, and TLS SHALL always be checked.
+Before any build, the script SHALL refuse a value outside a strict list of characters (and an issuer with a user name
+or password), without repeating it, and SHALL pass the four values as Helm literals. It SHALL check the discovery
+document before any build, pass the Route host when the apps domain is known and print the addresses to register, and
+after the deploy send a token with an unknown key id, failing on 503 (keys not readable). It SHALL refuse to point a
+release that runs on an existing Keycloak back at its own Keycloak, unless `CAIRN_OIDC_SWITCH_TO_OWN_KEYCLOAK=true`.
+`CAIRN_OIDC_ISSUER` SHALL refuse a user name or a password in the API settings.
+
+#### Scenario: AC1a unsafe value
+
+- **WHEN** a value holds a comma or a space, or the issuer holds `@`
+- **THEN** the script exits with an error that names the setting and not the value, before any deploy
+
+#### Scenario: AC1b keys not readable
+
+- **WHEN** the API answers 503 to the token with an unknown key id
+- **THEN** the deploy fails and names the likely causes
+
+#### Scenario: AC1c release switched back
+
+- **WHEN** the deployed release has another issuer and the script would deploy its own Keycloak
+- **THEN** the script exits with an error before any deploy
+
+#### Scenario: AC1 contradictory settings
+
+- **WHEN** the issuer is set without an audience, or with `CAIRN_SIGN_IN=off`, or an audience is set without an issuer
+- **THEN** the script exits with an error that names the setting, before any deploy
+
+#### Scenario: AC2 authorities for the issuer
+
+- **WHEN** `auth.caBundle.configMap` is set
+- **THEN** the API pod mounts it and has `SSL_CERT_FILE`; the worker does not; by default neither has it

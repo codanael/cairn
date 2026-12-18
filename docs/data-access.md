@@ -130,9 +130,16 @@ Good CIs to start from: `demo-big-dc-1` (a datacenter, the widest walk),
 seed and checks that impact and the single points of failure report stay
 within a time limit.
 
-Note: the single points of failure report takes several seconds on the large
-seed (about 13 seconds on a developer machine), almost all of it in
-`cmdb.ha_eval`.
+Note: the single points of failure report takes about 3 seconds on the large
+seed, almost all of it in `cmdb.ha_eval`. Before migration 0089 it took about
+8 seconds: the planner expected 1 row from the CTE `inst` and got 5,227. The
+fix is a `materialized` CTE that reads the instances once (see the comment
+in the function). An empty `union all` branch that raised the estimate was
+faster but made the impact test on 10,000 items slower, so it was dropped.
+If a CTE of a recursive chain is estimated at 1 row, look for a nested loop
+over it. The impact of a datacenter (`GET /cis/{id}/impact`)
+takes about 1.2 seconds for 1.4 MB; the item page asks `summary=true` and gets
+the counts by class in 0.2 seconds (`store.IMPACT_COUNTS`).
 
 The effective criticality of a CI (`cmdb.effective_criticality`, ADR 0018)
 walks the same graph: about 0.3 seconds from `demo-big-dc-1` and 20
@@ -507,6 +514,71 @@ set (`recon.source_claims`, through the primary key of
 values change. On the large seed, the preview of 2,000 items takes about
 0.5 second and their change about 3.2 seconds as the owner on PostgreSQL
 16. `tests/test_bulk_update.py` keeps each under 20 seconds.
+
+The notes and the web links of an item (`GET /cis/{ci_id}/notes`,
+`GET /cis/{ci_id}/links`, migration 0079, ADR 0067) are read by `ci_id`
+through the indexes `note_ci` and `link_ci`, also as a scoped caller: the
+policy of each table asks that the item is visible (`cmdb.ci_info`), and
+uuid equality is LEAKPROOF, so row level security keeps the index.
+`tests/test_collab_tenancy.py` checks the plan with 3,000 notes on other
+items.
+
+The files of an item (`GET /cis/{ci_id}/attachments`, migration 0080, ADR
+0068) are read the same way, through the index `attachment_ci`, and never
+read their bytes, which are in `collab.attachment_blob`. A download
+(`GET /attachments/content?id=`) reads one row of each table by primary
+key, in the binary format (`Session.fetch_row`), so a `bytea` is not sent
+as hex text twice its size. An upload is one statement
+(`collab.add_attachment`) with the bytes as a binary parameter.
+
+The ticket links of an item (`GET /cis/{ci_id}/tickets`, migration 0081,
+ADR 0069) are read by `ci_id` through the unique index `ci_ticket_once`,
+and the items of one ticket (`GET /tickets?system=&ref=`) through
+`ci_ticket_ref`, also as a scoped caller (`tests/test_collab_tickets.py`
+checks the plan with 3,000 links on other items). The ticket tools hold no
+data of an organization: every caller reads them. The links of the
+tickets of changes in the history of an item (`GET /ticket-links?ref=`)
+read only the default tool, once for at most 100 references.
+
+The events (migration 0082, ADR 0070) cost nothing on writes: the flag
+`cmdb.change_set.events_pending` and its partial index are written once per
+change set, not per row. `tests/test_notify_events_scale.py` measures 2,000
+item updates in one statement on the large seed: 3.3 seconds with and
+without the migration on PostgreSQL 16 (the margin is 30 % plus 1 second).
+One pass of the collector (`notify.collect`, in the worker, as the owner)
+takes the pending change sets with `for no key update skip locked`, reads
+their history through the BRIN indexes on `valid_from` (from the start of
+the oldest change set on: history has no index on the change set, and gets
+none) and the rows of `collab` through the indexes `note_change_set` and
+`history_change_set`: the 2,000 events of that update take about 0.1
+second. The list (`GET /events`) reads `notify.event` newest first through
+its primary key (or `event_type`, `event_org`, `event_ci` for a filter),
+one row more than the page instead of a count; its estimated cost stays
+under `jit_above_cost` as the owner and as a scoped caller with 20,000
+events of another unit (`tests/test_notify_tenancy.py`). Set
+`CAIRN_NOTIFY_WRITES` to a file name to keep the times.
+
+The webhooks (migration 0083, ADR 0071) add one statement to a pass of the
+collector: `notify.match` joins the events just inserted with the enabled
+triggers (by type, and by the subtree of the organization of each trigger,
+`party.organization_subtree`) and inserts their deliveries, in the same
+transaction. The sender takes due deliveries through the partial index
+`delivery_due` (`state = 'queued'`) with `for update skip locked`, 20 at a
+time, and records each outcome with one statement. The pages read a
+webhook's deliveries through `delivery_webhook`, newest first, one row more
+than the page. Every call of the API on webhooks and triggers is one
+statement, as the caller, under the policies `notify.may_manage`.
+
+The triggers with a scope and a condition (migration 0084, ADR 0072) keep
+the pass set-based: `notify.match` reads the candidates of every live
+trigger in one statement (type, origin, organization subtree, class
+subtree), then runs one statement per trigger with a condition: the text
+of `cmdb.filter_sql(query, 'ids')`, with the query as `$1`, joined with the
+items of its events only (`x.id = any ($3)`, the primary key of
+`cmdb.ci`). `tests/test_notify_triggers_scale.py` matches 10,000 events
+with 20 triggers in one pass in about 6 seconds on PostgreSQL 16 (limit 30
+seconds), every statement under `jit_above_cost`, and no scan of the whole
+`cmdb.ci`. Set `CAIRN_NOTIFY_MATCH` to a file name to keep the times.
 
 ## Known gaps
 

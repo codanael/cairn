@@ -253,8 +253,9 @@ def test_ac3_the_importer_imports_csv_and_others_need_the_right(database: str, k
         assert reply.status == 200 and as_dict(reply.body)["created"] == 1, reply.body
 
         # An administrator takes the import right of product owners away: their check and their import say why.
+        # (Since migration 0078 product owners import the application side only, so every import right goes.)
         matrix = as_dict((await api("GET", "/rights", token=token(key, "admin"))).body)
-        rules = [r for r in matrix["rules"] if not (r["role"] == "product-owner" and r["class"] == "ci")]
+        rules = [r for r in matrix["rules"] if not (r["role"] == "product-owner" and r["action"] == "import")]
         body = {"rules": rules, "version": matrix["version"]}
         assert (await api("PUT", "/rights", token=token(key, "admin"), body=body)).status == 200
         po = token(key, "product-owner")

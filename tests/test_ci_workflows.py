@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +35,7 @@ def test_cve_paths_are_the_same_for_push_and_pull_request() -> None:
     assert push_paths == step_paths
 
 
+@pytest.mark.reads_docs
 def test_cve_paths_match_files_of_the_repository() -> None:
     # A renamed file would silently stop the scan: each path must still match a file.
     for pattern in workflow("cve.yml")["jobs"]["cve"]["env"]["CVE_PATHS"].split():

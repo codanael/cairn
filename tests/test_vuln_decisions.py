@@ -297,7 +297,7 @@ def test_ac4_ac5_rights_write_scope_and_a_trend_per_unit(database: str, key: Tes
     e = build(database)
     import_all(database)
     root = user(key, "root", "admin")
-    alma = user(key, "alma", "product-owner")
+    alma = user(key, "alma", "product-owner", "operator")  # the class right on the server it_esx (ADR 0066)
     zelda = user(key, "zelda", "product-owner")
     olga = user(key, "olga", "risk-manager")
 

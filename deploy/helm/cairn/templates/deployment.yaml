@@ -26,6 +26,22 @@ spec:
               containerPort: 8080
           env:
             {{- include "cairn.env" . | nindent 12 }}
+            {{- if and (eq .Values.auth.mode "oidc") .Values.auth.caBundle.configMap }}
+            # The API reads the keys of the issuer: src/cairn/auth/keys.py takes its authorities from SSL_CERT_FILE.
+            - name: SSL_CERT_FILE
+              value: /etc/cairn/ca/{{ .Values.auth.caBundle.key }}
+            {{- end }}
+          {{- if or (and (eq .Values.auth.mode "oidc") .Values.auth.caBundle.configMap) .Values.database.caBundle.configMap }}
+          volumeMounts:
+            {{- if and (eq .Values.auth.mode "oidc") .Values.auth.caBundle.configMap }}
+            - name: oidc-ca-bundle
+              mountPath: /etc/cairn/ca
+              readOnly: true
+            {{- end }}
+            {{- if .Values.database.caBundle.configMap }}
+            {{- include "cairn.dbCaMount" . | nindent 12 }}
+            {{- end }}
+          {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz
@@ -41,3 +57,17 @@ spec:
             {{- include "cairn.containerSecurity" . | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      {{- if or (and (eq .Values.auth.mode "oidc") .Values.auth.caBundle.configMap) .Values.database.caBundle.configMap }}
+      volumes:
+        {{- if and (eq .Values.auth.mode "oidc") .Values.auth.caBundle.configMap }}
+        - name: oidc-ca-bundle
+          configMap:
+            name: {{ .Values.auth.caBundle.configMap }}
+            items:
+              - key: {{ .Values.auth.caBundle.key }}
+                path: {{ .Values.auth.caBundle.key }}
+        {{- end }}
+        {{- if .Values.database.caBundle.configMap }}
+        {{- include "cairn.dbCaVolume" . | nindent 8 }}
+        {{- end }}
+      {{- end }}
