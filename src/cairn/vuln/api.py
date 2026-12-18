@@ -20,6 +20,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request, status
+from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -613,6 +614,21 @@ async def ci_vulnerabilities(
 # --- The CVE page: vulnerabilities ranked by business impact (step 5, ADR 0043) ---------------------------------------
 
 _NO_VULNERABILITY = "No such vulnerability"
+
+
+class FeedFreshness(BaseModel):
+    code: str
+    label: str
+    last_success_at: datetime | None = Field(description="The end of its last successful import; null: never imported")
+
+
+class UnknownVulnerability(BaseModel):
+    """The 404 of the CVE page: the usual `detail`, and how fresh the data is, so a missing CVE can be read."""
+
+    detail: str
+    feeds: list[FeedFreshness] = Field(description="The feeds that are on")
+
+
 CveId = Annotated[
     str,
     Query(
@@ -881,11 +897,17 @@ async def list_vulnerabilities(
     return VulnerabilityPage.model_validate(row)
 
 
+class _DetailRow(BaseModel):
+    detail: VulnerabilityDetail | None
+    feeds: list[FeedFreshness] | None
+
+
 @router.get(
     "/vulnerabilities/detail",
     operation_id="vulnerability_detail",
+    response_model=VulnerabilityDetail,
     tags=["vulnerabilities"],
-    responses={404: {"description": _NO_VULNERABILITY}},
+    responses={404: {"description": _NO_VULNERABILITY, "model": UnknownVulnerability}},
 )
 async def vulnerability_detail(
     request: Request,
@@ -893,14 +915,19 @@ async def vulnerability_detail(
     organization: Organization = None,
     include_sub_organizations: SubOrganizations = True,
     scope: OrganizationScope = None,
-) -> VulnerabilityDetail:
+) -> VulnerabilityDetail | JSONResponse:
     """One vulnerability: its record, what each feed says with the date of its data, the counts of the items you may
     read that have it, and the business services at risk (what the failure of these items impacts, live). Items of
-    organizations you may not read are only counted."""
+    organizations you may not read are only counted. An unknown one is 404 with the usual `detail` and `feeds`: the
+    time of the last successful import of each feed that is on."""
     params = {"code": id, "organization": organization, "subtree": include_sub_organizations, "scope": scope}
     async with session(request) as s:
         row = await s.fetch("vulnerability detail", store.VULNERABILITY_DETAIL, params)
-    return VulnerabilityDetail.model_validate(_or_404(row, "vulnerability not found"))
+    answer = _DetailRow.model_validate(row)
+    if answer.detail is None:
+        body = UnknownVulnerability(detail="vulnerability not found", feeds=answer.feeds or [])
+        return JSONResponse(body.model_dump(mode="json"), status_code=status.HTTP_404_NOT_FOUND)
+    return answer.detail
 
 
 @router.get(
