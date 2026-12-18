@@ -1,0 +1,58 @@
+# The seed job: shapes the vcsim inventory (names, tags) and loads the Active Directory estate (lab/seed/ad.ldif).
+# It runs with the check image, which holds pyvmomi and ldap3. lab/up.sh creates it once the simulators are ready.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cairn-lab-seed
+  namespace: __LAB_NAMESPACE__
+  labels:
+    app: cairn-lab-seed
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: cairn-lab-seed
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: seed
+          image: __CHECK_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: [python3, /seed/seed.py, seed]
+          env:
+            - name: VC_URL
+              value: https://vcsim.__LAB_NAMESPACE__.svc:443
+            - name: VC_USER
+              value: __LAB_VC_USER__
+            - name: VC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cairn-lab-secrets
+                  key: VC_PASSWORD
+            - name: LDAP_URL
+              value: ldaps://samba-ad.__LAB_NAMESPACE__.svc:636
+            - name: LDAP_BIND_USER
+              value: __LAB_AD_BIND_USER__
+            - name: LDAP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cairn-lab-secrets
+                  key: CAIRN_SECRET_AD_BIND
+            - name: LAB_CA_FILE
+              value: /etc/cairn-lab/ca.pem
+          volumeMounts:
+            - name: seed
+              mountPath: /seed
+              readOnly: true
+            - name: ca
+              mountPath: /etc/cairn-lab
+              readOnly: true
+      volumes:
+        - name: seed
+          configMap:
+            name: cairn-lab-seed
+        - name: ca
+          configMap:
+            name: lab-ca

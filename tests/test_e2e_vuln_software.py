@@ -76,7 +76,8 @@ def _sbom(name: str, log4j: str) -> bytes:
 
 def _upload(page: Page, ci_id: str, name: str, log4j: str) -> None:
     page.goto(f"/ui/cis/{ci_id}")
-    expect(page.get_by_role("heading", level=1, name=name, exact=True)).to_be_visible()
+    # The first visit of a module boots the app in a busy browser: CI saw 7 s between two calls of the page.
+    expect(page.get_by_role("heading", level=1, name=name, exact=True)).to_be_visible(timeout=30_000)
     form = page.get_by_role("form", name="Upload an SBOM")
     form.get_by_label("SBOM file (CycloneDX JSON)").set_input_files(
         files=[{"name": "bom.json", "mimeType": "application/json", "buffer": _sbom(name, log4j)}]

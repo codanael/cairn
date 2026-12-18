@@ -108,7 +108,8 @@ DECIDE = "select recon.decide(%(record)s::bigint, %(decision)s::text, %(ci)s::uu
 
 # Read by the worker (the owner, no roles): who the run writes as, and its state. Null for an unknown run.
 RUN_IDENTITY = """
-select jsonb_build_object('state', r.state, 'roles', to_jsonb(r.run_as_roles), 'subject', r.run_as_subject)
+select jsonb_build_object('state', r.state, 'roles', to_jsonb(r.run_as_roles), 'subject', r.run_as_subject,
+                          'source', (select s.code from recon.source s where s.id = r.source_id))
 from recon.run r where r.id = %(run)s::bigint
 """
 
@@ -183,6 +184,7 @@ CANCEL_RUN = "select recon.cancel_run(%(run)s::bigint)"
 
 # Read by the worker: the counts of a run (numbers only), for the job result.
 RUN_COUNTS = "select jsonb_build_object('counts', r.counts) from recon.run r where r.id = %(run)s::bigint"
+
 
 # The first statement of the transaction that matches, plans and starts a run, after its set-up: the apply lock.
 APPLY_LOCK = "select recon.apply_lock()"

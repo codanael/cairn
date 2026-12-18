@@ -73,6 +73,7 @@ def test_ac3_every_tool_is_pinned_in_lock_files() -> None:
     assert "--hash=sha256:" in req
 
 
+@pytest.mark.reads_docs
 def test_ac4_every_locked_package_is_in_dependencies_doc() -> None:
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     doc = (ROOT / "docs" / "dependencies.md").read_text().lower()
@@ -80,6 +81,7 @@ def test_ac4_every_locked_package_is_in_dependencies_doc() -> None:
     assert missing == []
 
 
+@pytest.mark.reads_docs
 def test_ac5_change_states_the_wiring_for_the_owner() -> None:
     proposal = ROOT / "openspec" / "changes" / "intent-6-python-toolchain-and-project-check-image" / "proposal.md"
     archived = list((ROOT / "openspec" / "changes" / "archive").glob("*intent-6-*/proposal.md"))

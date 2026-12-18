@@ -153,12 +153,14 @@ def test_ac4_product_owners_manage_schemas_as_database_instances(database: str) 
             for r in matrix["rules"]  # type: ignore[attr-defined]
             if as_dict(r)["role"] == "product-owner" and as_dict(r)["class"] == "database_schema"
         }
-        assert mine == {"create", "update", "delete", "link"}
+        assert mine == {"create", "update", "delete", "link", "import"}  # import too since ADR 0066
         body = {"class": "database_schema", "name": "mine", "lifecycle": "active"}
         made = as_dict(ok(await api("POST", "/cis", body=body, headers=ACTOR, token=po), 201))
         ok(await api("DELETE", f"/cis/{made['id']}", headers=ACTOR, token=po), 204)
         srv = {"class": "server", "name": "srv", "lifecycle": "active"}
-        server = as_dict(ok(await api("POST", "/cis", body=srv, headers=ACTOR, token=po), 201))
+        # (ADR 0066: product owners no longer create servers; an importer does.)
+        importer = token(key, "ivo", "importer")
+        server = as_dict(ok(await api("POST", "/cis", body=srv, headers=ACTOR, token=importer), 201))
         refused(await api("DELETE", f"/cis/{server['id']}", headers=ACTOR, token=po), 403)
 
     run(oidc(database), scenario, FakeIssuer([key]))

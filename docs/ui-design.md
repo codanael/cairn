@@ -76,7 +76,10 @@ Do not change its words here. To change a rule for Cairn, add it to
   only when the person turns it on in "Display" (off by default, WCAG
   2.1.4): a key of one character must not move the focus by surprise.
 - Views by role ([ADR 0064](adr/0064-views-by-role.md)): the UI takes a
-  profile from the roles of the person (`ui/src/app/profile.ts`). A profile
+  profile from the roles of the person (`ui/src/app/profile.ts`; both
+  `product-owner` and `operator` give Editor,
+  [ADR 0066](adr/0066-operator-role-and-product-owners-on-the-application-side.md)).
+  Every role of the API has a profile (`tests/test_roles_everywhere.py`). A profile
   only sets defaults, such as the links of the navigation. It gives no
   right and removes no right: the API decides. With sign-in off the profile
   is "Everything" (all links, as before). A person with several roles gets
@@ -176,7 +179,9 @@ Do not change its words here. To change a rule for Cairn, add it to
   it. A bare address opens the default view of the profile
   (`items-view.ts`); an address with a key of the list opens as before.
   A rare choice of the filters is folded in a `<details>` whose summary
-  shows "(1)" when it holds a choice, and it is open then.
+  shows "(1)" when it holds a choice, and it is open then. The saved
+  searches are views of the picker; the starred searches and dashboards
+  are on Home, not on the list (UX plan step U19).
 - On the item list (UX plan step U10), a person who may change or delete
   items gets a tick box before each name (and one in the "Name" header
   for the page). Once one is ticked, a bulk bar (`items-bulk.ts`) says
@@ -222,6 +227,11 @@ Do not change its words here. To change a rule for Cairn, add it to
   page header (`feed-line.ts`); it becomes a warning banner only when a
   feed is late or in error. A part of a page that is folded opens on
   paper.
+- The organization scope of the top bar (UX plan step U18,
+  `org-scope.ts`, `docs/design-system/layout.md`) is in the address
+  (`?org=`) and kept on every internal link. A page that follows it reads
+  its data again when only the query changes, and passes `scope` to each
+  call (`tests/test_ui_org_scope.py`).
 - The impact of an item is a list first (UX plan step U13,
   `ci-impact.ts`): two questions in the words of the person ("What breaks
   if this stops?", "What does this need?") as links that keep the view in
@@ -284,6 +294,81 @@ Do not change its words here. To change a rule for Cairn, add it to
 - A set-up page that most teams never change (Identification rules, Which
   source wins) starts with `div[appPageIntro]` (`ui/page-intro.ts`): what
   it decides, an example, and "Most teams never change this."
+- A file that people uploaded (the files of an item, `ci-attachments.ts`,
+  ADR 0068) is downloaded through the generated client, with the bearer
+  token, and saved with `saveFile`: never a plain link to the API, and
+  never shown in the page. A file over the limit is refused before it is
+  sent, and the drop zone always has the native file field as the
+  keyboard path.
+- A ticket of an outside tool (`ci-tickets.ts`, ADR 0069) is a link
+  whose address comes from the server, also for the ticket of a change in
+  the history (`GET /ticket-links`). The page never runs the pattern of a
+  tool (a regular expression of PostgreSQL).
+  Both are drawn only as http or https links (`safeHref`), with
+  `rel="noreferrer"`. The labels of its fields avoid the word "Ticket" of
+  "About this change": Tool, Reference.
+- The page "Events" (`events-page.ts`, ADR 0070, Administration area,
+  group System) is a list page like the API log: one filter (Type), the
+  pages "Newer" and "Older" (one row more than the page, no count), and
+  `?ci=` for the events of one item. An item that moved out is shown by
+  its old name, without a link: it is in another organization now.
+- The page "Webhooks" (`webhooks-page.ts`, ADR 0071, Administration area,
+  group System, administrators) shows the host of each address only, never
+  its path (it may hold a token); the full address is only in the field of
+  the form "Change". The form "Add a webhook" (in `<app-open-form>`) also
+  makes its trigger: the event types (checkboxes) and the organization.
+  "Send a test" queues a call that the worker sends within about a minute,
+  so the page says so instead of waiting. The short error codes of a
+  delivery are shown in words. An address that does not parse is shown as
+  "(invalid address)", never whole. The design of phase 7 names the entry
+  file `notify-pages.ts`; we keep one file per page instead
+  (`webhooks-page.ts` now, the page of triggers in step 6), like
+  `events-page.ts`.
+- The page "Triggers" (`triggers-page.ts`, ADR 0072, Administration area,
+  group System, administrators) uses the condition builder of the search
+  screen (`<app-condition-builder>`, with `FilterData` provided by the
+  page), never a copy of it. Its messages of the engine go on the
+  conditions, as in the editor of a data quality rule. The state of a
+  trigger is "On", "Off" or "Needs a fix:" with the reason. The form "Add a webhook"
+  keeps its simple first trigger (types and organization), and the page
+  "Webhooks" links to "Triggers" for origins, a class and conditions.
+  Since step 7 its form also chooses what a trigger does: "Call a webhook"
+  or "Notify people in Cairn" (contact roles, people and teams, with
+  `<app-contact-picker>`), and the states of a lifecycle change.
+- The bell of the top bar (`bell-button.ts`, ADR 0073) shows the count of
+  unread notifications of the person signed in, and nothing when there is
+  no person for the sign-in. The top bar loads it in `@defer (on idle)`; its
+  panel (`notifications-panel.ts`) and the page "Notifications"
+  (`notifications.ts`, `/notifications`, not in the navigation: reached from
+  the panel) load on first use. The count is asked every minute while the
+  tab is visible (`every()` of `ui/later.ts`). Sentences are built in
+  `notification-text.ts` from names and codes.
+- The page "Notification settings" (`notification-settings.ts`,
+  `/notification-settings`, ADR 0074, lazy) holds the email settings of
+  the person signed in, and says "Email is not set up" when the deployer
+  set no mail server. For an administrator it also shows the channels
+  (the mail server, the hosts of webhooks, the address of the links) and
+  "Send me a test email". It is in the Administration area (System) and
+  in the navigation of an administrator; every person reaches it from the
+  bell panel ("Settings") and the page "Notifications".
+- The page "Alerts before a date" (`date-alerts-page.ts`, `/date-alerts`,
+  ADR 0076, lazy, Administration area) lists the alerts and lets an
+  administrator add, change, turn on or off, remove and count tonight's
+  items ("Count tonight's items" runs the preview, which writes nothing).
+  It does not edit the condition of an alert. The line of an alert in the
+  bell says which date comes and in how many days; many items are one line.
+- Mentions in notes (ADR 0075): typing `@` in the text of a note opens
+  the person picker under the field (`mention-picker.ts`, loaded with the
+  notes): the people search, Down and Up with the focus kept in the field
+  (`aria-activedescendant`), Enter or Tab inserts `@username` and a space, Escape
+  closes the list only, a polite live region says the count. A mention the
+  server resolved is a router link to the person (`mentions.ts` cuts the
+  text, `app-markdown` binds it as text); any other `@name` stays text.
+  The line of a mention says "ana mentioned you in a note on alpha-app",
+  and the name of the item links to the note (`?tab=activity#note-<id>`).
+  The notes read older pages until that note is shown (at most 1,000, else
+  a short message), then it comes into view and takes the focus (the item
+  has `tabindex="-1"`); a link followed on the page does the same.
 - The styles of a component reach its own host element with `:host`, never
   with its host class: `.c-x .c-table` in a component with
   `host: { class: 'c-x' }` matches nothing (checked by
@@ -331,6 +416,28 @@ Do not change its words here. To change a rule for Cairn, add it to
     tools, the bulk bar and "Peek" share one block (`items-tools.ts`).
     An edit dialog that opens on a click (the attributes of a
     relationship) is a `@defer` block inside its `@if`.
+
+## Left for later
+
+Open points of the UX plan (steps U1 to U19) that are not built yet:
+
+- The Security profile opens the item list on "All items". The plan's
+  default view "Items with an open vulnerability" is not built.
+- The page of a CVE has no folded "Open exposures over time" (the trend of
+  one CVE). The trend is on Home for Security and on the Vulnerabilities
+  page only.
+- The list of decisions on the page of a CVE (and of an item) is not
+  narrowed by the organization scope of the top bar; nor are Home, To do,
+  Sync runs, Jobs, Search, Dashboards and the pages of Inventory and
+  People.
+- "Last week" comparisons of the Home tiles: they need counts at a past
+  date.
+- The full work navigation keeps the names "Rights" and "Access" (the
+  Administration area says "Rights by role" and "Access by organization");
+  "Configuration items" keeps its name. Decide again with French (7.5).
+- The screens of phase 7 (notes, files, tickets, notifications) go in the
+  tab Activity of the item page, Administration and Home, as the plan
+  says.
 
 ---
 

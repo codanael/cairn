@@ -11,6 +11,7 @@ import {
   contactText,
   epssPercent,
   exposedVersions,
+  freshnessText,
   itemsText,
   rangeText,
   reachText,
@@ -352,9 +353,18 @@ describe('Page of a vulnerability', () => {
 
   it('says plainly when the vulnerability is not known, and names no hidden item', async () => {
     const fake = new FakeVulnerabilities();
-    fake.found = new ApiError(404, 'vulnerability not found');
+    const feeds = [
+      { code: 'osv-maven', label: 'OSV, Maven', last_success_at: '2026-12-10T06:00:00Z' },
+      { code: 'kev', label: 'CISA KEV', last_success_at: null },
+    ];
+    fake.found = new ApiError(404, 'vulnerability not found', { detail: 'vulnerability not found', feeds });
     const { el } = await open('/vulnerabilities/CVE-1999-0001', fake);
     expect(el.querySelector('[role="alert"]')?.textContent).toBe('No feed Cairn reads knows this vulnerability.');
+    expect(el.querySelector('#cve-unknown-feeds')?.textContent).toContain(
+      'OSV, Maven last imported 2026-12-10 06:00 UTC; CISA KEV never imported.',
+    );
+    expect(freshnessText({ feeds: [] })).toBe('No vulnerability feed is on.');
+    expect(freshnessText(null)).toBeNull();
     TestBed.resetTestingModule();
     const quiet = new FakeVulnerabilities();
     quiet.found = detail({ hidden: 0, services: [], services_total: 0, reach_criticality: null });

@@ -42,6 +42,7 @@ class Db:
 
     def __init__(self, pool: AsyncConnectionPool, telemetry: Telemetry) -> None:
         self.pool = pool
+        self.telemetry = telemetry
         self._tracer = telemetry.tracer_provider.get_tracer("cairn.db")
         self._duration = telemetry.meter_provider.get_meter("cairn.db").create_histogram(
             "db.client.operation.duration", unit="s", description="Duration of PostgreSQL statements"
@@ -90,6 +91,10 @@ class Db:
         async with self.transaction() as tx:
             return await tx.fetch(name, sql, params, quiet=quiet)
 
+
+# Table statistics after a large change (migration 0089): nothing is done below 10,000 rows.
+# True when a table was analyzed.
+ANALYZE_AFTER = "select jobs.analyze_after(%(rows)s::bigint, %(tables)s::text[])"
 
 # A late job: waiting 10 minutes past its start time (no worker takes it), or running with no heartbeat for 2 minutes
 # (its worker may be gone; the worker takes such a job back after `stale_seconds`, 120 s by default).

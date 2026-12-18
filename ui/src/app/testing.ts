@@ -199,8 +199,14 @@ export class FakeApi implements Partial<ApiService>, Partial<CatalogApi> {
   graphs = new Map<string, Graph | ApiError>();
   graphCalls: unknown[][] = [];
 
-  impact(id: string): Promise<Impact> {
-    return settle(this.impactAnswer ?? { ci_id: id, max_depth: 10, impacted: [] });
+  impact(id: string, summary = false): Promise<Impact> {
+    const answer = this.impactAnswer;
+    if (summary && answer && !(answer instanceof ApiError)) {
+      const counts: Record<string, number> = {};
+      for (const r of answer.impacted) counts[r.class] = (counts[r.class] ?? 0) + 1;
+      return settle({ ...answer, impacted: [], counts });
+    }
+    return settle(answer ?? { ci_id: id, max_depth: 10, impacted: [] });
   }
   dependencies(id: string): Promise<Dependencies> {
     return settle(this.dependencyAnswer ?? { ci_id: id, max_depth: 10, dependencies: [] });

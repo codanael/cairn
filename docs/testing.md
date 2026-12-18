@@ -63,8 +63,34 @@ choose the best of these, in this order:
   first: add it to the sort key of `pytest_collection_modifyitems` in
   `tests/conftest.py`. Today, only `test_recon_apply_scale` (about 80 s)
   does this.
+- A test that is far above the rest also gets its weight in `SHARD_SECONDS` in
+  `tests/conftest.py` (see "Three shards" below).
 - More workers do not help: after 4, the run is not faster and it uses more
   memory.
+
+### Three shards in CI
+
+CI runs the Python tests in three jobs (`test-1`, `test-2`, `test-3`),
+next to the lint job. The job `check` needs all four and is green only when
+each one is `success`. A skipped or cancelled job fails it.
+
+- `CAIRN_TEST_SHARD=N/M` (or `pytest --shard N/M`) runs only part N of M. With
+  neither, every test runs: `make check` is not changed. A wrong value
+  (`0/3`, `4/3`, `abc`) stops the run at start with a usage error, and the
+  pytest header shows `cairn test shard: N/M`.
+- A xdist group goes whole to one shard. A test with no group goes with the
+  other tests of its file, because they share module fixtures. So a new
+  xdist group or file never splits across shards.
+- The cut is by time. A file weighs `SHARD_SECONDS[file]` seconds, or
+  0.5 s per test if it is not listed. List only a file that is far above the
+  rest, with the time you measured. A new file still lands in a shard.
+- The cut is stable: the same tests give the same shards.
+- `tests/test_ci_speed.py` proves that the shards together hold every
+  collected test once (it collects the whole suite with the real option), and
+  that `ci.yml` runs the targets of `check-native`, with no `continue-on-error`.
+  The `lint` job runs the test of the workflow too, so a lost shard cannot
+  drop it.
+- The wall-clock limits of the scale tests do not change.
 
 ## 5. Shared setup
 
@@ -83,6 +109,8 @@ choose the best of these, in this order:
   gives every test of a `tests/test_e2e_*.py` file with no group of its own
   the group `<file name>` (for example `test_e2e_recon_apply`), and
   tests/test_xdist_groups.py checks it. A file may still set its own group.
+- **`ci/e2e` runs in parallel and builds the UI once per run.** A new file
+  takes `built_ui` from `tests/test_e2e_ui.py`; it never builds the UI itself.
 
 ## 6. Flaky tests
 
@@ -109,3 +137,44 @@ you change recon, rights, triggers or history, follow the rules in
   `auto_explain`. Do not guess.
 - `test_recon_apply_scale` must not get slower (about 75 to 85 s on the
   check image).
+
+## 8. Short paths in CI
+
+`ci/changed_scope.py` prints one word. Every CI job reads it first. The job
+runs the script of the base commit (`git show HEAD^1:ci/changed_scope.py`),
+never the one of the pull request, so a change cannot judge itself. If the
+base has no script, or the script fails, the answer is `full`.
+
+- `full`: run everything. This is the answer in any doubt, error or API
+  failure, and for schedules and manual runs.
+- `docs`: a pull request on `main` that changes only documents (`docs/`,
+  `openspec/`, Markdown at the root, except `AGENTS.md` and `CLAUDE.md`;
+  renames and deletions count with both paths). A pull request on another
+  branch is `full`: a change of base starts no new run. CI runs the whole
+  lint and the tests marked `reads_docs`.
+- `same`: a push to `refs/heads/main` whose tree was already tested in full
+  and green in the run of its pull request. CI only builds the image to
+  write the cache.
+
+The job `check` needs `lint`, `test` and `e2e`. When all three succeeded and
+all said exactly `full` (each part of `test` has its own output name), `check`
+stores an artifact named `tested-tree-<tree>` before it reports. A failed
+upload does not turn `check` red; it only costs a second run on `main`.
+
+The run on `main` finds the run of the pull request by its commit, branch and
+repository (GitHub leaves `pull_requests` empty for a merged pull request),
+takes the newest one, and needs exactly one merged pull request for the
+commit. If that run is not completed, it asks again for about 60 s, then
+answers `full`.
+
+A test that reads a file under `docs/` or `openspec/`, or a Markdown file at
+the root, must have `@pytest.mark.reads_docs`. A guard (`tests/docs_guard.py`)
+fails the test if it does not. It cannot see:
+
+- reads in other processes (for example `pymarkdown scan .`),
+- reads by symlink, in a test that is skipped, or in a shared fixture
+  (counted for one test only),
+- `Path.exists()`, `is_file()` and `os.stat`: they do not open the file,
+- a path inside a shell string (`sh -c "cat docs/x.md"`): only the arguments
+  of a process are checked, not the words inside one argument,
+- an option that holds the path (`--config=docs/x.md`).

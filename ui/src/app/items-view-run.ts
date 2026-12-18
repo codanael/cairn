@@ -2,6 +2,7 @@ import { Injector } from '@angular/core';
 import { ParamMap } from '@angular/router';
 import { CiSummary, Condition, JsonValue, SearchQuery } from './api';
 import { MY_ITEMS_QUERY } from './home-blocks';
+import { OrgScope } from './org-scope';
 import { ApiService } from './api.service';
 import { criticalityOf, eolStatusOf } from './format';
 import { BuiltInView, ListFilters, ListPage, MORE_PARAM, SAVED_VIEW, VIEW_NAMES, VIEW_PARAM, ViewPage, viewOf } from './items-view';
@@ -47,6 +48,15 @@ export function withFilters(base: SearchQuery, f: ListFilters): SearchQuery {
   }
   if (f.organization) {
     tests.push({ field: 'organization', op: 'eq', value: f.organization, ...(f.withSubs ? { subtree: true } : {}) });
+  }
+  if (f.scope?.length) {
+    // As `scope` of the item list API: the organizations of the scope with those under them, and the shared ones.
+    tests.push({
+      or: [
+        ...f.scope.map((id) => ({ field: 'organization', op: 'eq' as const, value: id, subtree: true })),
+        ...(f.shared ?? []).map((id) => ({ field: 'organization', op: 'eq' as const, value: id })),
+      ],
+    });
   }
   if (f.criticality) {
     tests.push({ field: 'criticality', op: 'eq', value: f.criticality });
@@ -172,7 +182,9 @@ export function listOf(params: ParamMap): { view: string | null; filters: ListFi
 
 /** A page of the list of an address: its view, narrowed by the filters of the list and by `?query=`. */
 export async function runView(params: ParamMap, limit: number, offset: number, injector: Injector): Promise<ViewPage> {
-  const { view, filters, more: moreText } = listOf(params);
+  const { view, filters: own, more: moreText } = listOf(params);
+  const scope = injector.get(OrgScope);
+  const filters: ListFilters = { ...own, scope: scope.ids(), shared: scope.sharedIds() };
   const more = moreOf(moreText);
   const { name, saved, query: base } = await baseOf(view, injector);
   const query = listQuery(base, filters, more);

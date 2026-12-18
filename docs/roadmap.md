@@ -434,6 +434,30 @@ owner organization is a filter and a grouping field.
 - 7.5 French user interface and a dark theme [Translated user interface;
   Themes].
 
+Phase 7 status (2026-12-18): steps 1 to 10 are built, reviewed and on
+`main`, one pull request per step:
+
+- Step 1, notes and web links: done (migration 0079, ADR 0067).
+- Step 2, files on an item: done (migration 0080, ADR 0068).
+- Step 3, ticket links with a URL template: done (migration 0081,
+  ADR 0069).
+- Step 4, events read from history by the worker: done (migration 0082,
+  ADR 0070).
+- Step 5, outbound guard and signed webhooks: done (migration 0083,
+  ADR 0071).
+- Step 6, triggers with a scope and a condition: done (migration 0084,
+  ADR 0072).
+- Step 7, notifications in Cairn (the bell): done (migration 0085,
+  ADR 0073).
+- Step 8, email: done (migration 0086, ADR 0074).
+- Step 9, mentions in notes: done (migration 0087, ADR 0075).
+- Step 10, alerts before a date: done (migration 0088, ADR 0076).
+- Step 13, operator guide, existing Keycloak, restore and load tests: done.
+- Step 14, monitoring guide and network policy: done.
+- Steps 11 and 12 (French): not started, after the new screens of
+  phase 9. Step 15 (user guides): on hold (owner, 2026-12-18). The plan is in
+  `docs/design/phase7-steps-11-15.md`.
+
 ### Phase 8: application delivery sources and API map
 
 The design is in `docs/design/application-sources-and-api-map.md` (section
@@ -472,6 +496,35 @@ after phase 7.
 - 8.11 API declarations from `.cairn.yaml`, and instance links per
   environment.
 - 8.12 Observed flows and an "API map gaps" report.
+
+### Phase 9: usability first
+
+The next phase (owner, 2026-12-18): it comes before the rest of phases 7 and
+8. User experience is the most important point of Cairn: what can be automated
+is automated, and what stays manual is easy. The remarks of the owner, the
+findings, the steps with their proof and more ideas are in
+[phase9-usability.md](design/phase9-usability.md).
+
+- 9.1 Fixes before the first installation.
+- 9.2 50,000 items: a seed, the slow queries, and a SQL review at the end of
+  each phase.
+- 9.3 Review of every screen, and mock-ups for the owner.
+- 9.4 A short item page, without "All sections" and without a flash between
+  tabs.
+- 9.5 Space, alignment and long names on every screen.
+- 9.6 A form for each connector, a connection test and credentials.
+- 9.7 A time line instead of a date field.
+- 9.8 End of support dates from an endoflife.date mirror.
+- 9.9 Locations of networks, and a Redfish connector.
+- 9.10 A PostgreSQL cluster with several hosts and a read-only address.
+- 9.11 Product owners edit only their own applications.
+- 9.12 "My applications" as the home page of a product owner.
+- 9.13 Proposals to confirm instead of forms to fill in.
+- 9.14 A yearly check in one click.
+- 9.15 Releases: reproducible, idempotent, signed, with an SBOM. Before the
+  first installation.
+- 9.16 Network devices: LibreNMS in the lab with simulated devices, a LibreNMS
+  connector, then the applications behind each virtual server of a BIG-IP.
 
 ## Dependencies
 

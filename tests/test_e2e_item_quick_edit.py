@@ -226,7 +226,8 @@ def test_e2e_a_reader_has_no_quick_edit_and_no_add_form(page: Page, base_url: st
     expect(facts.locator("#fact-owner")).to_contain_text("Cleo Placeholder")
     expect(page.get_by_role("heading", level=2, name="Contacts")).to_be_visible()
     expect(page.locator("[id^=quick-]")).to_have_count(0)
-    expect(page.get_by_role("button", name=re.compile(r"^(Change the|Add a)"))).to_have_count(0)
+    # A reader may add a note (ADR 0067), and nothing else.
+    expect(page.get_by_role("button", name=re.compile(r"^(Change the|Add a(?! note$))"))).to_have_count(0)
 
 
 def test_e2e_where_a_value_comes_from_on_a_field_a_source_feeds(

@@ -1,0 +1,1210 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.7",
+ "version": 1,
+ "metadata": {
+  "tools": {
+   "components": [
+    {
+     "type": "application",
+     "manufacturer": {
+      "name": "Aqua Security Software Ltd."
+     },
+     "group": "aquasecurity",
+     "name": "trivy",
+     "version": "0.77.0"
+    }
+   ]
+  },
+  "component": {
+   "type": "container",
+   "name": "keycloak",
+   "bom-ref": "bdbe3e64-c742-4c63-9ebd-7d6786a54a4b"
+  }
+ },
+ "components": [
+  {
+   "bom-ref": "df8f7e9d-02ee-4ff0-8e68-5cad6e394ce1",
+   "type": "operating-system",
+   "name": "redhat",
+   "version": "9.9"
+  },
+  {
+   "bom-ref": "007e18c6-91da-4a52-954b-ffe3a9a9996b",
+   "type": "library",
+   "group": "io.smallrye",
+   "name": "jandex",
+   "version": "3.6.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "a39f02c825c9e9db372de185c9fca23c351a29a8"
+    }
+   ],
+   "purl": "pkg:maven/io.smallrye/jandex@3.6.0"
+  },
+  {
+   "bom-ref": "00e27182-5c57-4518-bf85-6a5aa86d3716",
+   "type": "library",
+   "group": "io.smallrye",
+   "name": "smallrye-open-api-core",
+   "version": "4.3.5",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "919a24141e511d20d0755fd26b794b4d1da8c6cc"
+    }
+   ],
+   "purl": "pkg:maven/io.smallrye/smallrye-open-api-core@4.3.5"
+  },
+  {
+   "bom-ref": "015c3f81-2f41-4c53-a67a-a685dcf23152",
+   "type": "library",
+   "group": "commons-codec",
+   "name": "commons-codec",
+   "version": "1.23.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/commons-codec/commons-codec@1.23.0"
+  },
+  {
+   "bom-ref": "04717f05-ce46-4257-883b-69727d9b8829",
+   "type": "library",
+   "group": "com.fasterxml.jackson.core",
+   "name": "jackson-databind",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.21.8"
+  },
+  {
+   "bom-ref": "06d633fb-0f59-48d5-83fa-fa213377bf3c",
+   "type": "library",
+   "group": "org.yaml",
+   "name": "snakeyaml",
+   "version": "2.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.yaml/snakeyaml@2.0"
+  },
+  {
+   "bom-ref": "0c4a235e-e79d-4478-af30-58a81aba8677",
+   "type": "library",
+   "group": "commons-codec",
+   "name": "commons-codec",
+   "version": "1.23.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "11adf2daaeb941e80599a3e8010d63aed995f509"
+    }
+   ],
+   "purl": "pkg:maven/commons-codec/commons-codec@1.23.0"
+  },
+  {
+   "bom-ref": "0f9c92bd-4401-4c4f-89dd-33080ce7b0d8",
+   "type": "library",
+   "group": "org.keycloak",
+   "name": "keycloak-crypto-fips1402",
+   "version": "26.8.3",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "2b1e761b567eb10a07d74a5436196a2d273cf002"
+    }
+   ],
+   "purl": "pkg:maven/org.keycloak/keycloak-crypto-fips1402@26.8.3"
+  },
+  {
+   "bom-ref": "12c4506a-4ddb-4009-9c8e-b2d4cd966d87",
+   "type": "library",
+   "group": "com.fasterxml.jackson.dataformat",
+   "name": "jackson-dataformat-cbor",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.dataformat/jackson-dataformat-cbor@2.21.8"
+  },
+  {
+   "bom-ref": "156a2cac-3c9b-4104-bee9-8471027383c6",
+   "type": "library",
+   "group": "com.fasterxml.jackson.dataformat",
+   "name": "jackson-dataformat-yaml",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.dataformat/jackson-dataformat-yaml@2.21.8"
+  },
+  {
+   "bom-ref": "27e3de73-6043-4f44-b22c-3760d861469a",
+   "type": "library",
+   "group": "jakarta.activation",
+   "name": "jakarta.activation-api",
+   "version": "2.1.4",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "purl": "pkg:maven/jakarta.activation/jakarta.activation-api@2.1.4"
+  },
+  {
+   "bom-ref": "2a704c92-8a20-4b4b-9179-ac7bd4711a69",
+   "type": "library",
+   "group": "io.smallrye.common",
+   "name": "smallrye-common-classloader",
+   "version": "2.19.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "9590dd6833fb3ef3ac3a06546197813be85ba177"
+    }
+   ],
+   "purl": "pkg:maven/io.smallrye.common/smallrye-common-classloader@2.19.0"
+  },
+  {
+   "bom-ref": "2bc4ad22-252f-46cd-a4be-69d5e2bd1349",
+   "type": "library",
+   "group": "org.eclipse.microprofile.openapi",
+   "name": "microprofile-openapi-api",
+   "version": "4.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "b5c2ba3a39e2f20f347754325b3136f6703a23fd"
+    }
+   ],
+   "purl": "pkg:maven/org.eclipse.microprofile.openapi/microprofile-openapi-api@4.1.1"
+  },
+  {
+   "bom-ref": "408aa1f9-ec24-416e-bed3-f4da5dd8abd3",
+   "type": "library",
+   "group": "org.bouncycastle",
+   "name": "bcprov-jdk18on",
+   "version": "1.86",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "830c8467bed8e4c1148262386b09fc42aedcf262"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.86"
+  },
+  {
+   "bom-ref": "41a03c8a-9404-4b3c-9ca7-0de3aaea58b3",
+   "type": "library",
+   "group": "io.smallrye",
+   "name": "smallrye-open-api-model",
+   "version": "4.3.5",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6133348ce206ce0bbdc4d250d660b7ecb781c820"
+    }
+   ],
+   "purl": "pkg:maven/io.smallrye/smallrye-open-api-model@4.3.5"
+  },
+  {
+   "bom-ref": "4f1e17a4-ea33-4899-9f8c-ae386e08f784",
+   "type": "library",
+   "group": "com.github.hypfvieh",
+   "name": "dbus-java-core",
+   "version": "5.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "d70fe65ec73a0d13a6b07c985266e291a0e53a03"
+    }
+   ],
+   "purl": "pkg:maven/com.github.hypfvieh/dbus-java-core@5.2.0"
+  },
+  {
+   "bom-ref": "5138a9ae-288c-4bc9-a830-72d2deed75cb",
+   "type": "library",
+   "group": "io.smallrye.common",
+   "name": "smallrye-common-classloader",
+   "version": "2.19.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/io.smallrye.common/smallrye-common-classloader@2.19.0"
+  },
+  {
+   "bom-ref": "59ff53e3-cf94-42d9-8cbf-78faaa18e742",
+   "type": "library",
+   "group": "org.bouncycastle",
+   "name": "bcprov-jdk18on",
+   "version": "1.86",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "830c8467bed8e4c1148262386b09fc42aedcf262"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.86"
+  },
+  {
+   "bom-ref": "613a9b56-ff8f-4dc0-b737-ea3f6b4eede7",
+   "type": "library",
+   "group": "org.apache.httpcomponents",
+   "name": "httpcore",
+   "version": "4.4.16",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/org.apache.httpcomponents/httpcore@4.4.16"
+  },
+  {
+   "bom-ref": "64043330-ab7c-448c-9df9-232ca99e7b6a",
+   "type": "library",
+   "group": "com.fasterxml.jackson.datatype",
+   "name": "jackson-datatype-jsr310",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "da8925687565c47bfb541830d353e5eec673f1e7"
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.datatype/jackson-datatype-jsr310@2.21.8"
+  },
+  {
+   "bom-ref": "6765d90d-b0d1-4690-99db-7b399dfa476c",
+   "type": "library",
+   "group": "com.github.hypfvieh",
+   "name": "dbus-java-transport-native-unixsocket",
+   "version": "5.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "d70fe65ec73a0d13a6b07c985266e291a0e53a03"
+    }
+   ],
+   "purl": "pkg:maven/com.github.hypfvieh/dbus-java-transport-native-unixsocket@5.2.0"
+  },
+  {
+   "bom-ref": "6772a4e5-a10d-4683-b6e3-f29ff0e60261",
+   "type": "library",
+   "group": "jakarta.activation",
+   "name": "jakarta.activation-api",
+   "version": "2.1.4",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "9e5c2a0d75dde71a0bedc4dbdbe47b78a5dc50f8"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "purl": "pkg:maven/jakarta.activation/jakarta.activation-api@2.1.4"
+  },
+  {
+   "bom-ref": "68f0bed0-6906-4362-a23f-ab463a76e7ea",
+   "type": "library",
+   "group": "com.fasterxml.jackson.core",
+   "name": "jackson-core",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6343fa08a059a4f5afa7411c8c04652f2880d69b"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.21.8"
+  },
+  {
+   "bom-ref": "6ee64311-a698-4b29-891a-fd65e0d80740",
+   "type": "library",
+   "group": "com.fasterxml.jackson.dataformat",
+   "name": "jackson-dataformat-cbor",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "8ed6e9e49b6f9494eb77ead28f7d2536ec275558"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.dataformat/jackson-dataformat-cbor@2.21.8"
+  },
+  {
+   "bom-ref": "6f3907af-179a-4ebd-bc7b-92504b18b4c7",
+   "type": "library",
+   "group": "org.apache.httpcomponents",
+   "name": "httpclient",
+   "version": "4.5.14",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/org.apache.httpcomponents/httpclient@4.5.14"
+  },
+  {
+   "bom-ref": "78548447-04c8-4810-8202-75cdf0aabc47",
+   "type": "library",
+   "group": "com.fasterxml.jackson.datatype",
+   "name": "jackson-datatype-jdk8",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "94e6bb262386740b65d2c92d6f5fad5b09eb0ddd"
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.datatype/jackson-datatype-jdk8@2.21.8"
+  },
+  {
+   "bom-ref": "7d3745c7-e60d-4b7f-8715-0dd2af86261b",
+   "type": "library",
+   "group": "org.jboss.logging",
+   "name": "jboss-logging",
+   "version": "3.6.3.Final",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "1cc9f976725720bb4a66f80af3e3aa6b9890d969"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.jboss.logging/jboss-logging@3.6.3.Final"
+  },
+  {
+   "bom-ref": "80c94bac-e107-442d-b615-4a9d6f4f7a28",
+   "type": "library",
+   "group": "com.github.hypfvieh",
+   "name": "dbus-java-transport-native-unixsocket",
+   "version": "5.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6ef0e26cd6b1c1cf8046e1cc0949821d29e4f487"
+    }
+   ],
+   "purl": "pkg:maven/com.github.hypfvieh/dbus-java-transport-native-unixsocket@5.2.0"
+  },
+  {
+   "bom-ref": "82ceb0ca-40f4-4f6e-bbb6-ca38b5184d71",
+   "type": "library",
+   "group": "io.smallrye",
+   "name": "smallrye-open-api-core",
+   "version": "4.3.5",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/io.smallrye/smallrye-open-api-core@4.3.5"
+  },
+  {
+   "bom-ref": "831f4380-8627-4401-b718-3808a70d0e51",
+   "type": "library",
+   "group": "com.fasterxml.jackson.dataformat",
+   "name": "jackson-dataformat-yaml",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "a2abba167e79574cef8798e4a29f8d1390c85f0d"
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.dataformat/jackson-dataformat-yaml@2.21.8"
+  },
+  {
+   "bom-ref": "99640716-65e7-4c56-90de-949b89386612",
+   "type": "library",
+   "group": "io.netty",
+   "name": "netty-transport-native-epoll",
+   "version": "4.1.140.Final",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "738c8fa30c4ae430f488c793faff72bb343c0a01"
+    }
+   ],
+   "purl": "pkg:maven/io.netty/netty-transport-native-epoll@4.1.140.Final"
+  },
+  {
+   "bom-ref": "9d7bdadb-1069-42f9-a283-79e1ad1a78fd",
+   "type": "library",
+   "group": "org.eclipse.microprofile.config",
+   "name": "microprofile-config-api",
+   "version": "3.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "448885d7505256a6b21c578f5867c6a6f5706c32"
+    }
+   ],
+   "purl": "pkg:maven/org.eclipse.microprofile.config/microprofile-config-api@3.1.1"
+  },
+  {
+   "bom-ref": "a233e3f6-0aa2-4ae9-8e77-c4cdab2cc6e0",
+   "type": "library",
+   "group": "com.fasterxml.jackson.datatype",
+   "name": "jackson-datatype-jsr310",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.datatype/jackson-datatype-jsr310@2.21.8"
+  },
+  {
+   "bom-ref": "ab9126a6-6f4d-42a2-a622-4beffe52c88b",
+   "type": "library",
+   "group": "org.slf4j",
+   "name": "slf4j-api",
+   "version": "2.0.18",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "78a9e7a37cd6360e0b818e86341b24123d28d4df"
+    }
+   ],
+   "purl": "pkg:maven/org.slf4j/slf4j-api@2.0.18"
+  },
+  {
+   "bom-ref": "ad9c8a4b-b7c7-47ef-b151-b4cfb69e92d9",
+   "type": "library",
+   "group": "org.jctools",
+   "name": "jctools-core",
+   "version": "4.0.5",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "a7f0d89c52848609f78dacb869fddd63cbcfaadb"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.jctools/jctools-core@4.0.5"
+  },
+  {
+   "bom-ref": "ade0f065-918f-4384-b88b-0bdb22440510",
+   "type": "library",
+   "group": "io.smallrye",
+   "name": "jandex",
+   "version": "3.6.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/io.smallrye/jandex@3.6.0"
+  },
+  {
+   "bom-ref": "afe34ca5-d440-423c-9525-853b37bd41a7",
+   "type": "library",
+   "group": "com.fasterxml.jackson.core",
+   "name": "jackson-core",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.21.8"
+  },
+  {
+   "bom-ref": "b40e5cbc-3e5b-440d-9171-8c3f1bc5ed1a",
+   "type": "library",
+   "group": "io.netty",
+   "name": "netty-transport-native-epoll",
+   "version": "4.1.140.Final",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "b3046c7cf10bdc11a1a59003d3cd52253292032c"
+    }
+   ],
+   "purl": "pkg:maven/io.netty/netty-transport-native-epoll@4.1.140.Final"
+  },
+  {
+   "bom-ref": "b5b11122-b0e4-464c-98e1-fb5044307319",
+   "type": "library",
+   "group": "org.jboss.logging",
+   "name": "jboss-logging",
+   "version": "3.6.3.Final",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.jboss.logging/jboss-logging@3.6.3.Final"
+  },
+  {
+   "bom-ref": "c1602546-0d4b-4b7f-8615-fcf6350ebd33",
+   "type": "library",
+   "group": "org.apache.httpcomponents",
+   "name": "httpcore",
+   "version": "4.4.16",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "51cf043c87253c9f58b539c9f7e44c8894223850"
+    }
+   ],
+   "purl": "pkg:maven/org.apache.httpcomponents/httpcore@4.4.16"
+  },
+  {
+   "bom-ref": "d09d5c89-9ea5-4fc9-9d58-397c7897a296",
+   "type": "library",
+   "group": "org.keycloak",
+   "name": "keycloak-crypto-fips1402",
+   "version": "26.8.3",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "2b1e761b567eb10a07d74a5436196a2d273cf002"
+    }
+   ],
+   "purl": "pkg:maven/org.keycloak/keycloak-crypto-fips1402@26.8.3"
+  },
+  {
+   "bom-ref": "d2f5db6e-cbd9-4475-aae1-92fe62cc277d",
+   "type": "library",
+   "group": "org.yaml",
+   "name": "snakeyaml",
+   "version": "2.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "3aab2116756442bf0d4cd1c089b24d34c3baa253"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.yaml/snakeyaml@2.0"
+  },
+  {
+   "bom-ref": "db8d58af-a698-409c-b80c-fbdd55202702",
+   "type": "library",
+   "group": "com.fasterxml.jackson.core",
+   "name": "jackson-databind",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "c3ebe92d2efdba6ebf85d0eaa05a3a1724dab67e"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.21.8"
+  },
+  {
+   "bom-ref": "dc9554c0-0ad6-4383-956c-4b19623f377e",
+   "type": "library",
+   "group": "org.jctools",
+   "name": "jctools-core",
+   "version": "4.0.5",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "9ab38ca19877236986db4894ef1400a7ca23db80"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.jctools/jctools-core@4.0.5"
+  },
+  {
+   "bom-ref": "dcd5f9cd-2616-4d11-9541-080f945651be",
+   "type": "library",
+   "group": "org.keycloak",
+   "name": "keycloak-crypto-default",
+   "version": "26.8.3",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "ec6c6cc47843ac4a6efadb3a9e52ce286411d248"
+    }
+   ],
+   "purl": "pkg:maven/org.keycloak/keycloak-crypto-default@26.8.3"
+  },
+  {
+   "bom-ref": "df8f7e9d-02ee-4ff0-8e68-5cad6e394ce1",
+   "type": "operating-system",
+   "name": "redhat",
+   "version": "9.9"
+  },
+  {
+   "bom-ref": "e11a42af-e809-46a9-9d30-f44edaf232c1",
+   "type": "library",
+   "group": "org.jboss.logging",
+   "name": "commons-logging-jboss-logging",
+   "version": "2.0.0.Final",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "bbb65e7196fd0b8bf753095352dff1a01b76c776"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.jboss.logging/commons-logging-jboss-logging@2.0.0.Final"
+  },
+  {
+   "bom-ref": "e691c1f6-5422-4535-9f6e-21600e302713",
+   "type": "library",
+   "group": "org.eclipse.microprofile.openapi",
+   "name": "microprofile-openapi-api",
+   "version": "4.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/org.eclipse.microprofile.openapi/microprofile-openapi-api@4.1.1"
+  },
+  {
+   "bom-ref": "eae21954-adf1-4f0a-b263-0f5091e889d8",
+   "type": "library",
+   "group": "org.apache.httpcomponents",
+   "name": "httpclient",
+   "version": "4.5.14",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "1194890e6f56ec29177673f2f12d0b8e627dec98"
+    }
+   ],
+   "purl": "pkg:maven/org.apache.httpcomponents/httpclient@4.5.14"
+  },
+  {
+   "bom-ref": "eae79ed2-5f93-43d4-acdd-31ee498df980",
+   "type": "library",
+   "group": "org.slf4j",
+   "name": "slf4j-api",
+   "version": "2.0.18",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/org.slf4j/slf4j-api@2.0.18"
+  },
+  {
+   "bom-ref": "ef42334d-2fb8-4660-bd9f-6fc56d43a87a",
+   "type": "library",
+   "group": "org.keycloak",
+   "name": "keycloak-crypto-default",
+   "version": "26.8.3",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "ec6c6cc47843ac4a6efadb3a9e52ce286411d248"
+    }
+   ],
+   "purl": "pkg:maven/org.keycloak/keycloak-crypto-default@26.8.3"
+  },
+  {
+   "bom-ref": "f37e577c-8660-4dab-a7bb-4a8514536c37",
+   "type": "library",
+   "group": "org.jboss.logging",
+   "name": "commons-logging-jboss-logging",
+   "version": "2.0.0.Final",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/org.jboss.logging/commons-logging-jboss-logging@2.0.0.Final"
+  },
+  {
+   "bom-ref": "fa7cb5e5-d1f7-4a42-851c-5f94fb5f88e0",
+   "type": "library",
+   "group": "io.smallrye",
+   "name": "smallrye-open-api-model",
+   "version": "4.3.5",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/io.smallrye/smallrye-open-api-model@4.3.5"
+  },
+  {
+   "bom-ref": "fad92715-7731-43b1-aea3-0f47399ca33d",
+   "type": "library",
+   "group": "com.github.hypfvieh",
+   "name": "dbus-java-core",
+   "version": "5.2.0",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "32a76bec4c9e6576b6e049a90d8ad9384253e7f1"
+    }
+   ],
+   "purl": "pkg:maven/com.github.hypfvieh/dbus-java-core@5.2.0"
+  },
+  {
+   "bom-ref": "fe8583f6-5ddb-424d-999b-5346b86c05cd",
+   "type": "library",
+   "group": "com.fasterxml.jackson.datatype",
+   "name": "jackson-datatype-jdk8",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.datatype/jackson-datatype-jdk8@2.21.8"
+  },
+  {
+   "bom-ref": "ff461e16-47f2-4c90-9635-fe3905a7a83c",
+   "type": "library",
+   "group": "org.eclipse.microprofile.config",
+   "name": "microprofile-config-api",
+   "version": "3.1.1",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d37e10cd53f82e32f356263801e7647b49baa84"
+    }
+   ],
+   "purl": "pkg:maven/org.eclipse.microprofile.config/microprofile-config-api@3.1.1"
+  },
+  {
+   "bom-ref": "pkg:maven/com.apicatalog/titanium-json-ld@1.3.3",
+   "type": "library",
+   "group": "com.apicatalog",
+   "name": "titanium-json-ld",
+   "version": "1.3.3",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "6d6782bf328b16c2bbc7bbc574b7fe70e78c7982"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.apicatalog/titanium-json-ld@1.3.3"
+  },
+  {
+   "bom-ref": "pkg:maven/com.fasterxml.jackson.core/jackson-annotations@2.21",
+   "type": "library",
+   "group": "com.fasterxml.jackson.core",
+   "name": "jackson-annotations",
+   "version": "2.21",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "b1bc1868bf02dc0bd6c7836257a036a331005309"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-annotations@2.21"
+  },
+  {
+   "bom-ref": "pkg:maven/com.fasterxml.jackson.jakarta.rs/jackson-jakarta-rs-base@2.21.8",
+   "type": "library",
+   "group": "com.fasterxml.jackson.jakarta.rs",
+   "name": "jackson-jakarta-rs-base",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "8d47428d3a5f4dc4fd7338a41d2eb0a619e4eb0f"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.jakarta.rs/jackson-jakarta-rs-base@2.21.8"
+  },
+  {
+   "bom-ref": "pkg:maven/com.fasterxml.jackson.jakarta.rs/jackson-jakarta-rs-yaml-provider@2.21.8",
+   "type": "library",
+   "group": "com.fasterxml.jackson.jakarta.rs",
+   "name": "jackson-jakarta-rs-yaml-provider",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "b1770c63058df7c9e7ba79606162316015d6d5f2"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.jakarta.rs/jackson-jakarta-rs-yaml-provider@2.21.8"
+  },
+  {
+   "bom-ref": "pkg:maven/com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations@2.21.8",
+   "type": "library",
+   "group": "com.fasterxml.jackson.module",
+   "name": "jackson-module-jakarta-xmlbind-annotations",
+   "version": "2.21.8",
+   "hashes": [
+    {
+     "alg": "SHA-1",
+     "content": "d673b1471f44dccc0f5f2ac876e9b85964039f0e"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:maven/com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations@2.21.8"
+  },
+  {
+   "bom-ref": "pkg:rpm/redhat/bash@5.1.8-9.el9?arch=x86_64&distro=redhat-9.9",
+   "type": "library",
+   "supplier": {
+    "name": "Red Hat, Inc."
+   },
+   "name": "bash",
+   "version": "5.1.8-9.el9",
+   "hashes": [
+    {
+     "alg": "MD5",
+     "content": "57e93b1739cc3512f9f29dcaa8a38055"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "GPL-3.0-or-later"
+     }
+    }
+   ],
+   "purl": "pkg:rpm/redhat/bash@5.1.8-9.el9?arch=x86_64&distro=redhat-9.9"
+  },
+  {
+   "bom-ref": "pkg:rpm/redhat/glibc@2.34-290.el9_9.2?arch=x86_64&distro=redhat-9.9",
+   "type": "library",
+   "supplier": {
+    "name": "Red Hat, Inc."
+   },
+   "name": "glibc",
+   "version": "2.34-290.el9_9.2",
+   "hashes": [
+    {
+     "alg": "MD5",
+     "content": "8016e1aaa6a437455e7c46fe542035c3"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "name": "LGPL-2.1-or-later AND SunPro AND LGPL-2.1-or-later WITH GCC-exception-2.0 AND BSD-3-Clause AND GPL-2.0-or-later AND LGPL-2.1-or-later WITH GNU-compiler-exception AND GPL-2.0-only AND ISC AND LicenseRef-Fedora-Public-Domain AND HPND AND CMU-Mach AND LGPL-2.0-or-later AND Unicode-3.0 AND GFDL-1.1-or-later AND GPL-1.0-or-later AND FSFUL AND MIT AND Inner-Net-2.0 AND X11 AND GPL-2.0-or-later WITH GCC-exception-2.0 AND GFDL-1.3-only AND GFDL-1.1-only AND GPL-3.0-or-later AND GPL-3.0-or-later WITH Autoconf-exception-generic-3.0 AND GPL-3.0-or-later WITH Texinfo-exception"
+     }
+    }
+   ],
+   "purl": "pkg:rpm/redhat/glibc@2.34-290.el9_9.2?arch=x86_64&distro=redhat-9.9"
+  },
+  {
+   "bom-ref": "pkg:rpm/redhat/libgcc@11.5.0-17.el9_9?arch=x86_64&distro=redhat-9.9",
+   "type": "library",
+   "supplier": {
+    "name": "Red Hat, Inc."
+   },
+   "name": "libgcc",
+   "version": "11.5.0-17.el9_9",
+   "hashes": [
+    {
+     "alg": "MD5",
+     "content": "0950b22799ac6679490f139ca0ffbf87"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "name": "GPL-3.0-or-later AND GPL-3.0-or-later WITH exceptions AND GPL-2.0-or-later WITH exceptions AND LGPL-2.0-or-later AND BSD-3-Clause"
+     }
+    }
+   ],
+   "purl": "pkg:rpm/redhat/libgcc@11.5.0-17.el9_9?arch=x86_64&distro=redhat-9.9"
+  },
+  {
+   "bom-ref": "pkg:rpm/redhat/ncurses-libs@6.2-12.20210508.el9?arch=x86_64&distro=redhat-9.9",
+   "type": "library",
+   "supplier": {
+    "name": "Red Hat, Inc."
+   },
+   "name": "ncurses-libs",
+   "version": "6.2-12.20210508.el9",
+   "hashes": [
+    {
+     "alg": "MD5",
+     "content": "5a53e6f67150c42722441ba7a40b3b05"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ],
+   "purl": "pkg:rpm/redhat/ncurses-libs@6.2-12.20210508.el9?arch=x86_64&distro=redhat-9.9"
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "bdbe3e64-c742-4c63-9ebd-7d6786a54a4b",
+   "dependsOn": [
+    "007e18c6-91da-4a52-954b-ffe3a9a9996b",
+    "00e27182-5c57-4518-bf85-6a5aa86d3716",
+    "015c3f81-2f41-4c53-a67a-a685dcf23152",
+    "04717f05-ce46-4257-883b-69727d9b8829",
+    "06d633fb-0f59-48d5-83fa-fa213377bf3c",
+    "0c4a235e-e79d-4478-af30-58a81aba8677",
+    "0f9c92bd-4401-4c4f-89dd-33080ce7b0d8",
+    "12c4506a-4ddb-4009-9c8e-b2d4cd966d87",
+    "156a2cac-3c9b-4104-bee9-8471027383c6",
+    "27e3de73-6043-4f44-b22c-3760d861469a",
+    "2a704c92-8a20-4b4b-9179-ac7bd4711a69",
+    "2bc4ad22-252f-46cd-a4be-69d5e2bd1349",
+    "408aa1f9-ec24-416e-bed3-f4da5dd8abd3",
+    "41a03c8a-9404-4b3c-9ca7-0de3aaea58b3",
+    "4f1e17a4-ea33-4899-9f8c-ae386e08f784",
+    "5138a9ae-288c-4bc9-a830-72d2deed75cb",
+    "59ff53e3-cf94-42d9-8cbf-78faaa18e742",
+    "613a9b56-ff8f-4dc0-b737-ea3f6b4eede7",
+    "64043330-ab7c-448c-9df9-232ca99e7b6a",
+    "6765d90d-b0d1-4690-99db-7b399dfa476c",
+    "6772a4e5-a10d-4683-b6e3-f29ff0e60261",
+    "68f0bed0-6906-4362-a23f-ab463a76e7ea",
+    "6ee64311-a698-4b29-891a-fd65e0d80740",
+    "6f3907af-179a-4ebd-bc7b-92504b18b4c7",
+    "78548447-04c8-4810-8202-75cdf0aabc47",
+    "7d3745c7-e60d-4b7f-8715-0dd2af86261b",
+    "80c94bac-e107-442d-b615-4a9d6f4f7a28",
+    "82ceb0ca-40f4-4f6e-bbb6-ca38b5184d71",
+    "831f4380-8627-4401-b718-3808a70d0e51",
+    "99640716-65e7-4c56-90de-949b89386612",
+    "9d7bdadb-1069-42f9-a283-79e1ad1a78fd",
+    "a233e3f6-0aa2-4ae9-8e77-c4cdab2cc6e0",
+    "ab9126a6-6f4d-42a2-a622-4beffe52c88b",
+    "ad9c8a4b-b7c7-47ef-b151-b4cfb69e92d9",
+    "ade0f065-918f-4384-b88b-0bdb22440510",
+    "afe34ca5-d440-423c-9525-853b37bd41a7",
+    "b40e5cbc-3e5b-440d-9171-8c3f1bc5ed1a",
+    "b5b11122-b0e4-464c-98e1-fb5044307319",
+    "c1602546-0d4b-4b7f-8615-fcf6350ebd33",
+    "d09d5c89-9ea5-4fc9-9d58-397c7897a296",
+    "d2f5db6e-cbd9-4475-aae1-92fe62cc277d",
+    "db8d58af-a698-409c-b80c-fbdd55202702",
+    "dc9554c0-0ad6-4383-956c-4b19623f377e",
+    "dcd5f9cd-2616-4d11-9541-080f945651be",
+    "df8f7e9d-02ee-4ff0-8e68-5cad6e394ce1",
+    "e11a42af-e809-46a9-9d30-f44edaf232c1",
+    "e691c1f6-5422-4535-9f6e-21600e302713",
+    "eae21954-adf1-4f0a-b263-0f5091e889d8",
+    "eae79ed2-5f93-43d4-acdd-31ee498df980",
+    "ef42334d-2fb8-4660-bd9f-6fc56d43a87a",
+    "f37e577c-8660-4dab-a7bb-4a8514536c37",
+    "fa7cb5e5-d1f7-4a42-851c-5f94fb5f88e0",
+    "fad92715-7731-43b1-aea3-0f47399ca33d",
+    "fe8583f6-5ddb-424d-999b-5346b86c05cd",
+    "ff461e16-47f2-4c90-9635-fe3905a7a83c",
+    "pkg:maven/com.apicatalog/titanium-json-ld@1.3.3",
+    "pkg:maven/com.fasterxml.jackson.core/jackson-annotations@2.21",
+    "pkg:maven/com.fasterxml.jackson.jakarta.rs/jackson-jakarta-rs-base@2.21.8",
+    "pkg:maven/com.fasterxml.jackson.jakarta.rs/jackson-jakarta-rs-yaml-provider@2.21.8",
+    "pkg:maven/com.fasterxml.jackson.module/jackson-module-jakarta-xmlbind-annotations@2.21.8"
+   ]
+  },
+  {
+   "ref": "pkg:rpm/redhat/bash@5.1.8-9.el9?arch=x86_64&distro=redhat-9.9",
+   "dependsOn": [
+    "pkg:rpm/redhat/glibc@2.34-290.el9_9.2?arch=x86_64&distro=redhat-9.9",
+    "pkg:rpm/redhat/ncurses-libs@6.2-12.20210508.el9?arch=x86_64&distro=redhat-9.9"
+   ]
+  },
+  {
+   "ref": "pkg:rpm/redhat/glibc@2.34-290.el9_9.2?arch=x86_64&distro=redhat-9.9",
+   "dependsOn": [
+    "pkg:rpm/redhat/libgcc@11.5.0-17.el9_9?arch=x86_64&distro=redhat-9.9"
+   ]
+  },
+  {
+   "ref": "pkg:rpm/redhat/libgcc@11.5.0-17.el9_9?arch=x86_64&distro=redhat-9.9",
+   "dependsOn": [
+    "pkg:rpm/redhat/glibc@2.34-290.el9_9.2?arch=x86_64&distro=redhat-9.9"
+   ]
+  },
+  {
+   "ref": "pkg:rpm/redhat/ncurses-libs@6.2-12.20210508.el9?arch=x86_64&distro=redhat-9.9",
+   "dependsOn": [
+    "pkg:rpm/redhat/glibc@2.34-290.el9_9.2?arch=x86_64&distro=redhat-9.9"
+   ]
+  }
+ ]
+}

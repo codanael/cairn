@@ -1,0 +1,76 @@
+# The Samba AD domain controller of the lab: one pod, seeded by the seed job (lab/seed/seed.py) once it is ready.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: samba-ad
+  namespace: __LAB_NAMESPACE__
+  labels:
+    app: samba-ad
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: samba-ad
+  template:
+    metadata:
+      labels:
+        app: samba-ad
+    spec:
+      # The hostname becomes the NetBIOS name of the domain controller: the pod name (samba-ad-<rs>-<pod>) is longer
+      # than the 15 characters a NetBIOS name allows, and the provisioning fails on it.
+      hostname: samba-ad
+      containers:
+        - name: samba-ad
+          image: __SAMBA_IMAGE__
+          imagePullPolicy: IfNotPresent
+          # Provisioning sets the NT ACL of SYSVOL, which writes a trusted.* extended attribute; the kernel requires
+          # CAP_SYS_ADMIN for that, and samba 4.25.3 crashes instead of reporting the error without it (lab only).
+          securityContext:
+            capabilities:
+              add: ["SYS_ADMIN"]
+          env:
+            - name: LAB_REALM
+              value: __LAB_REALM__
+            - name: LAB_DOMAIN
+              value: __LAB_DOMAIN__
+            - name: LAB_AD_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cairn-lab-secrets
+                  key: SAMBA_ADMIN_PASSWORD
+          ports:
+            - name: ldaps
+              containerPort: 636
+          readinessProbe:
+            tcpSocket:
+              port: ldaps
+            periodSeconds: 5
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/samba
+      volumes:
+        - name: tls
+          secret:
+            secretName: samba-ad-tls
+            # Samba refuses a TLS key that is not 0600 (CVE-2013-4476), and a secret mount defaults to 0644.
+            defaultMode: 0600
+        - name: state
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: samba-ad
+  namespace: __LAB_NAMESPACE__
+  labels:
+    app: samba-ad
+spec:
+  selector:
+    app: samba-ad
+  ports:
+    - name: ldaps
+      port: 636
+      targetPort: ldaps

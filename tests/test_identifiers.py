@@ -465,6 +465,33 @@ def test_duplicates_report_pairs_shared_identifiers_and_alike_names(database: st
     run(open_mode(database), scenario)
 
 
+def test_duplicates_report_leaves_out_false_pairs_and_keeps_real_ones(database: str) -> None:
+    """A value one source gives to 3 items, and kinds of item that are never the same, make no pair (ADR 0077)."""
+
+    async def scenario(api: Api) -> None:
+        def ident(kind: str, value: str, source: str | None = None) -> list[dict[str, str]]:
+            return [{"kind": kind, "value": value} | ({"source": source} if source else {})]
+
+        for n in range(4):  # simulated hosts: one source, one serial
+            ok(await new_ci(api, "server", f"sim-{n}", identifiers=ident("serial_number", "SIM-1", "vcenter")), 201)
+        ok(await new_ci(api, "container_platform", "lab", identifiers=ident("cloud_resource_id", "uid-1")), 201)
+        ok(await new_ci(api, "namespace", "lab/kube-system", identifiers=ident("cloud_resource_id", "uid-1")), 201)
+        # real: two sources; a server and a virtual machine; two by hand; one source twice (a rename).
+        ok(await new_ci(api, "server", "a1", identifiers=ident("serial_number", "S-A", "vcenter")), 201)
+        ok(await new_ci(api, "server", "a2", identifiers=ident("serial_number", "S-A", "tanium")), 201)
+        ok(await new_ci(api, "server", "b1", identifiers=ident("serial_number", "S-B")), 201)
+        ok(await new_ci(api, "virtual_machine", "b2", identifiers=ident("serial_number", "S-B")), 201)
+        ok(await new_ci(api, "server", "c1", identifiers=ident("serial_number", "S-C")), 201)
+        ok(await new_ci(api, "server", "c2", identifiers=ident("serial_number", "S-C")), 201)
+        ok(await new_ci(api, "server", "old-name", identifiers=ident("serial_number", "S-D", "vcenter")), 201)
+        ok(await new_ci(api, "server", "new-label", identifiers=ident("serial_number", "S-D", "vcenter")), 201)
+
+        found = {frozenset((a, b)) for a, b, _ in pairs(await api("GET", "/reports/duplicates"))}
+        assert found == {frozenset(p) for p in (("a1", "a2"), ("b1", "b2"), ("c1", "c2"), ("old-name", "new-label"))}
+
+    run(open_mode(database), scenario)
+
+
 # --- CSV import ------------------------------------------------------------------------------------------------------
 
 

@@ -28,8 +28,16 @@ spec:
           command: [python3, -m, cairn.migrate]
           env:
             {{- include "cairn.env" . | nindent 12 }}
+          {{- if .Values.database.caBundle.configMap }}
+          volumeMounts:
+            {{- include "cairn.dbCaMount" . | nindent 12 }}
+          {{- end }}
           securityContext:
             {{- include "cairn.containerSecurity" . | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      {{- if .Values.database.caBundle.configMap }}
+      volumes:
+        {{- include "cairn.dbCaVolume" . | nindent 8 }}
+      {{- end }}
 {{- end }}

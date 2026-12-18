@@ -83,6 +83,28 @@ class Session:
                 log.info("sql executed", extra={"db_operation": name, "duration_s": elapsed})
         return None if row is None else row[0]
 
+    async def fetch_row(
+        self, name: str, sql: str, params: Mapping[str, object] | None = None
+    ) -> tuple[object, ...] | None:
+        """Run `sql` like `fetch`, and return its whole first row, read in the binary format: a `bytea` column comes
+        back as its bytes, not as hex text twice their size (the content of a file, migration 0080)."""
+        start = time.perf_counter()
+        with self._tracer.start_as_current_span(f"postgresql {name}") as span:
+            span.set_attribute("db.system.name", "postgresql")
+            span.set_attribute("db.operation.name", name)
+            try:
+                cur = await self._conn.execute(sql.encode(), params, binary=True)
+                row = await cur.fetchone()
+            except psycopg.Error as exc:
+                span.set_status(Status(StatusCode.ERROR))
+                span.set_attribute("error.type", type(exc).__name__)
+                raise
+            finally:
+                elapsed = time.perf_counter() - start
+                self._duration.record(elapsed, {"db.system.name": "postgresql", "db.operation.name": name})
+                log.info("sql executed", extra={"db_operation": name, "duration_s": elapsed})
+        return None if row is None else tuple(row)
+
     async def stream(
         self, name: str, sql: str, params: Mapping[str, object] | None = None, *, size: int = 1_000
     ) -> AsyncGenerator[list[object]]:
@@ -435,6 +457,23 @@ select case when (select count(*) from cmdb.ci, failing where id = any(failing.i
 end
 """  # noqa: S608 (constant fragments only, no values)
 
+# The same walk as IMPACT, for the sentence of the item page ("2 business services, 5 items in all"): no list, only
+# `counts` (the impacted CIs you may read, by class code) and `hidden`. It skips the owners, the paths and the high
+# availability evaluation, which are most of the time and of the 1.4 MB of the full answer for a datacenter.
+IMPACT_COUNTS = """
+with failing as (select array[]::uuid[] || %(id)s as ids),
+walk as materialized (select i.ci_id from cmdb.impacted_by_set_full((select ids from failing), %(max_depth)s) i),
+shown as (select k.code from walk i join cmdb.ci c on c.id = i.ci_id join cmdb.ci_class k on k.id = c.class_id)
+select case when (select count(*) from cmdb.ci, failing where id = any(failing.ids) and deleted_at is null)
+                 = (select cardinality(failing.ids) from failing) then
+    jsonb_build_object(
+        'ci_id', (select ids[1] from failing), 'max_depth', %(max_depth)s::int,
+        'hidden', (select count(*) from walk) - (select count(*) from shown), 'impacted', '[]'::jsonb,
+        'counts', (select coalesce(jsonb_object_agg(q.code, q.n), '{}'::jsonb)
+                   from (select code, count(*) as n from shown group by code) q))
+end
+"""
+
 # Every CI this one depends on, transitively, once each, with depth, path and the relationship types crossed: the CIs
 # whose failure impacts it (cmdb.depends_on_set, migration 0021, the reverse of the impact walk). As for IMPACT, the
 # walk runs on the full graph (`cmdb.depends_on_set_full`, as the owner), and this
@@ -704,6 +743,9 @@ CI_STATE_AT = "select cmdb.ci_state_at(%(id)s, coalesce(%(at)s::timestamptz, clo
 # - `organization`: the CIs of one organization (`organization`), and with `subtree` those of its sub-organizations too
 #   (served by ci_org_class); `{"unknown": "organization"}` when that organization does not exist. The organizations
 #   are read through what the party module publishes (ADR 0003).
+# - `scope`: the organization scope of the top bar (UX plan step U18): the CIs of these organizations and of the
+#   organizations under them, and of the shared organizations (`party.organization_filter`, migration 0077). With
+#   `organization` too, both hold.
 # - `criticality`: a list of levels; the CIs with one of them (ADR 0018).
 # - `product_model`: the CIs whose product model or operating system is this model (served by ci_product_model and
 #   ci_os_model).
@@ -715,7 +757,7 @@ CI_STATE_AT = "select cmdb.ci_state_at(%(id)s, coalesce(%(at)s::timestamptz, clo
 # Without `include_obsolete`, the CIs in an obsolete lifecycle state (Retired, Disposed: `lifecycle_state.is_obsolete`,
 # ADR 0027) are left out.
 _LIST_CIS = """
-with cls as (select path from cmdb.ci_class where code = %(class)s::text),{orgs}
+with cls as (select path from cmdb.ci_class where code = %(class)s::text),{orgs}{scope}
 hit as (
     select c.id, c.name, c.lifecycle, c.created_at, c.updated_at, c.class_id, c.org_id, c.criticality,
            c.product_model_id, c.os_model_id
@@ -725,7 +767,7 @@ hit as (
            or lower(c.name) like '%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'),
                                                   '_', '\\_') || '%%')
       and (%(class)s::text is null or c.class_id in (
-               select k.id from cmdb.ci_class k, cls where k.path <@ cls.path)){filter}),
+               select k.id from cmdb.ci_class k, cls where k.path <@ cls.path)){filter}{scope_filter}),
 page as (
     select h.*, k.code as class_code, o.name as org_name,
            cmdb.ci_end_of_support(h.product_model_id, h.os_model_id) as end_of_support
@@ -753,6 +795,10 @@ _ORG_FILTER = """
       and c.org_id = any ((select ids from orgs)::uuid[])"""
 _ORG_UNKNOWN = """
     when cardinality((select ids from orgs)) = 0 then jsonb_build_object('unknown', 'organization')"""
+_SCOPE = """
+scope as (select party.organization_filter(null::uuid, false, %(scope)s::uuid[]) as ids),"""
+_SCOPE_FILTER = """
+      and c.org_id = any ((select ids from scope)::uuid[])"""
 _LEVEL = """
       and c.criticality = any (%(criticality)s::text[])"""
 _MODEL = """
@@ -779,6 +825,7 @@ _NOT_OBSOLETE = """
 def list_cis_sql(
     *,
     organization: bool = False,
+    scope: bool = False,
     criticality: bool = False,
     model: bool = False,
     eol: bool = False,
@@ -794,6 +841,8 @@ def list_cis_sql(
         orgs=_ORGS if organization else "",
         filter=_ORG_FILTER if organization else "",
         unknown=_ORG_UNKNOWN if organization else "",
+        scope=_SCOPE if scope else "",
+        scope_filter=_SCOPE_FILTER if scope else "",
         level=_LEVEL if criticality else "",
         model=_MODEL if model else "",
         eol=_EOL if eol else "",
@@ -1645,6 +1694,9 @@ UNIQUENESS_RULE_HISTORY = "select cmdb.uniqueness_rule_history_list(%(limit)s)"
 # the read scope, so a pair is shown only when both items are readable. Reasons:
 # - `identifier`: they share a normalized identifier (index ci_identifier_value). Each CI of a group is paired with the
 #   first of the group (the oldest), so a value 100 items share gives 99 pairs, not 4,950.
+# An identifier makes a pair only between items of one family (the class just below the root: a server and a virtual
+#   machine are both `host`; a container platform and a namespace are not), and a source that gives one value to 3 items
+#   or more says nothing about which are the same (simulated hosts, a placeholder serial): those holders are left out.
 # - `same_name`: same class, same name once case, spaces and punctuation are left out (`web-01`, `WEB01`). As for an
 #   identifier, each CI is paired with the oldest of its group: 2,000 laptops named "Laptop" give 1,999 pairs.
 # - `similar_name`: same class, same digits, and a trigram similarity of the names of at least 0.8 (pg_trgm), for
@@ -1664,15 +1716,18 @@ UNIQUENESS_RULE_HISTORY = "select cmdb.uniqueness_rule_history_list(%(limit)s)"
 _DUPLICATE_PAIRS = """
 cls as (select path from cmdb.ci_class where code = %(class)s::text),
 live as materialized (
-    select c.id, c.class_id, c.name, c.org_id, c.lifecycle, c.created_at
-    from cmdb.ci c
+    select c.id, c.class_id, c.name, c.org_id, c.lifecycle, c.created_at, subpath(kc.path, 0, 2) as family
+    from cmdb.ci c join cmdb.ci_class kc on kc.id = c.class_id
     where c.deleted_at is null{obsolete}
       and (%(class)s::text is null
            or c.class_id in (select k.id from cmdb.ci_class k, cls where k.path <@ cls.path))),
 shared as (
-    select i.kind, i.normalized, array_agg(i.ci_id order by l.created_at, l.id) as ids
-    from cmdb.ci_identifier i join live l on l.id = i.ci_id
-    group by i.kind, i.normalized
+    select h.kind, h.normalized, array_agg(h.ci_id order by h.created_at, h.id) as ids
+    from (select i.kind, i.normalized, i.ci_id, l.id, l.created_at, l.family, i.source,
+                 count(*) over (partition by i.kind, i.normalized, i.source) as by_source
+          from cmdb.ci_identifier i join live l on l.id = i.ci_id) h
+    where h.source is null or h.by_source < 3
+    group by h.kind, h.normalized, h.family
     having count(*) > 1),
 by_identifier as (
     select s.ids[1] as a, b.id as b,

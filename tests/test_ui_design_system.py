@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 UI_SRC = ROOT / "ui" / "src"
 APP = UI_SRC / "app"
@@ -36,6 +38,7 @@ def built_tokens(tmp_path: Path) -> str:
     return out.read_text()
 
 
+@pytest.mark.reads_docs
 def test_ac1_tokens_css_is_the_output_of_the_build_script(tmp_path: Path) -> None:
     built = built_tokens(tmp_path)
     assert (UI_SRC / "tokens.css").read_text() == built, (
@@ -46,6 +49,7 @@ def test_ac1_tokens_css_is_the_output_of_the_build_script(tmp_path: Path) -> Non
     )
 
 
+@pytest.mark.reads_docs
 def test_ac1_dark_theme_only_by_the_attribute(tmp_path: Path) -> None:
     """The app sets data-theme itself (also for "System", from matchMedia): no copy of the dark tokens."""
     built = built_tokens(tmp_path)
@@ -152,6 +156,7 @@ def ts_shapes(text: str) -> list[tuple[str, dict[str, str]]]:
     return [(tag, dict(TS_ATTR.findall(attributes))) for tag, attributes in TS_SHAPE.findall(text)]
 
 
+@pytest.mark.reads_docs
 def test_ac8_one_file_per_icon_copied_from_lucide() -> None:
     files = sorted(ICONS.glob("*.ts"))
     names = {p.stem for p in files}

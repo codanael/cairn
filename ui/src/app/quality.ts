@@ -7,6 +7,7 @@ import { ApiError, ApiService } from './api.service';
 import { Author } from './author';
 import { FilterData } from './filter-data';
 import { errorText, words } from './format';
+import { OrgScope, scopedFilterChoices } from './org-scope';
 import { OrganizationChoice, organizationChoices } from './party';
 import { QualityApi, QualityExportOptions } from './quality-api';
 import { SPARK_HEIGHT, SPARK_WIDTH, countText, countsSentence, percentText, problemText, severityText, sparkPath, trendText } from './quality-rule';
@@ -97,8 +98,8 @@ interface CategoryRows {
       <label>
         Organization
         <select #org (change)="chooseOrganization(org.value)">
-          <option value="" [selected]="!organization()">All the organizations you can see</option>
-          @for (o of organizations(); track o.id) {
+          <option value="" [selected]="!organization()">{{ orgScope.ids().length ? 'All organizations shown' : 'All the organizations you can see' }}</option>
+          @for (o of choices(); track o.id) {
             <option [value]="o.id" [selected]="o.id === organization()">{{ o.label }}</option>
           }
         </select>
@@ -208,6 +209,8 @@ interface CategoryRows {
 })
 export class DataQuality {
   private readonly quality = inject(QualityApi);
+  /** The organization scope of the top bar (UX plan step U18): the counts and the filter follow it. */
+  protected readonly orgScope = inject(OrgScope);
   private readonly api = inject(ApiService);
   private readonly author = inject(Author);
   private readonly router = inject(Router);
@@ -225,6 +228,10 @@ export class DataQuality {
 
   protected readonly organization = signal<string | null>(null);
   protected readonly organizations = signal<OrganizationChoice[]>([]);
+  /** The organizations of the scope, and the one of the address when it is not one of them (a filter is never invisible). */
+  protected readonly choices = computed(() =>
+    scopedFilterChoices(this.organizations(), this.orgScope.ids(), this.orgScope.sharedIds(), this.organization()),
+  );
   protected readonly rules = signal<QualityRuleList | null>(null);
   protected readonly summary = signal<QualitySummary | null>(null);
   protected readonly loadError = signal<string | null>(null);
@@ -269,7 +276,8 @@ export class DataQuality {
     const organization = this.organization();
     this.loadError.set(null);
     try {
-      const [rules, summary] = await Promise.all([this.quality.rules(organization), this.quality.summary(organization, TREND_DAYS)]);
+      const scope = this.orgScope.query();
+      const [rules, summary] = await Promise.all([this.quality.rules(organization, scope), this.quality.summary(organization, TREND_DAYS, scope)]);
       if (call === this.latest) {
         this.rules.set(rules);
         this.summary.set(summary);
@@ -427,6 +435,8 @@ export class DataQuality {
 })
 export class QualityRulePage {
   private readonly quality = inject(QualityApi);
+  /** The organization scope of the top bar (UX plan step U18): the counts, the items and the export follow it. */
+  private readonly orgScope = inject(OrgScope);
   private readonly data = inject(FilterData);
   private readonly author = inject(Author);
 
@@ -451,6 +461,8 @@ export class QualityRulePage {
   private latest = 0;
   /** The address last read: the route gives the same one twice at the start (its parameters and its query). */
   private lastAddress = '';
+  /** The scope the rule was read for. */
+  private scopeKey = '';
 
   /** The items the rule checks, in words. */
   protected readonly scopeWords = computed(() => {
@@ -499,17 +511,19 @@ export class QualityRulePage {
     const code = route.snapshot.paramMap.get('code') ?? '';
     const organization = organizationOf(route.snapshot.queryParamMap.get('organization'));
     const offset = Number(route.snapshot.queryParamMap.get('offset') ?? 0);
-    const address = `${code} ${organization} ${offset}`;
+    const scope = this.orgScope.query();
+    const address = `${code} ${organization} ${offset} ${scope ?? ''}`;
     if (address === this.lastAddress) {
       return;
     }
     this.lastAddress = address;
-    if (code !== this.code || organization !== this.organization()) {
+    if (code !== this.code || organization !== this.organization() || `${scope ?? ''}` !== this.scopeKey) {
       this.code = code;
       this.organization.set(organization);
+      this.scopeKey = `${scope ?? ''}`;
       this.rule.set(null);
       this.loadError.set(null);
-      this.quality.rule(code, organization).then(
+      this.quality.rule(code, organization, scope).then(
         (r) => {
           if (this.code === code) {
             this.rule.set(r);
@@ -526,7 +540,7 @@ export class QualityRulePage {
     this.itemsError.set(null);
     this.page.set(null);
     try {
-      const page = await this.quality.items(this.code, this.organization(), PAGE_SIZE, offset);
+      const page = await this.quality.items(this.code, this.organization(), PAGE_SIZE, offset, this.orgScope.query());
       if (call === this.latest) {
         this.page.set(page);
       }
@@ -539,7 +553,8 @@ export class QualityRulePage {
 
   protected address(r: QualityRule): string {
     const org = this.organization();
-    return `${location.origin}/quality-rules/${r.code}/export?format=${this.format()}${org ? `&organization=${org}` : ''}`;
+    const scope = (this.orgScope.query() ?? []).map((id) => `&scope=${id}`).join('');
+    return `${location.origin}/quality-rules/${r.code}/export?format=${this.format()}${org ? `&organization=${org}` : ''}${scope}`;
   }
 
   protected async runNow(): Promise<void> {
@@ -563,7 +578,8 @@ export class QualityRulePage {
     this.exportMessage.set(null);
     try {
       const org = this.organization();
-      const file = await this.quality.exportFile(r.code, { format: this.format(), ...(org ? { organization: org } : {}) });
+      const scope = this.orgScope.query();
+      const file = await this.quality.exportFile(r.code, { format: this.format(), ...(org ? { organization: org } : {}), ...(scope ? { scope } : {}) });
       saveFile(file.blob, file.name);
       this.exportMessage.set({ text: `Downloaded ${file.name}.`, error: false });
     } catch (e) {

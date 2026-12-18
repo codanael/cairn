@@ -26,7 +26,7 @@ API checks them on every call.
 
   | Profile | Roles |
   | --- | --- |
-  | Editor | `product-owner` |
+  | Editor | `product-owner`, `operator` (ADR 0066) |
   | Security | `rssi`, `risk-manager` |
   | Reader | `it-manager` |
   | Data care | `importer` |

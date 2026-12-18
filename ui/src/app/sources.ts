@@ -46,7 +46,7 @@ const ON_MISSING: Record<Source['on_missing'], string> = {
   delete: 'Delete the item',
 };
 // Never `admin`: a run writes as a normal client (the database refuses it too).
-const ROLES = ['importer', 'product-owner', 'risk-manager', 'rssi', 'it-manager'] as const;
+const ROLES = ['importer', 'product-owner', 'operator', 'risk-manager', 'rssi', 'it-manager'] as const;
 type Role = (typeof ROLES)[number];
 // The limits of a source that may be empty (turned off).
 const LIMITS = ['stale_after_hours', 'stop_missing_pct', 'stop_create_pct', 'stop_update_pct', 'stop_min_records_pct'] as const;

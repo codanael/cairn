@@ -8,6 +8,8 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "src" / "cairn"
 TESTS = ROOT / "tests"
@@ -135,6 +137,7 @@ def _finished(tasks: str) -> bool:
     return bool(DONE_TASK.search(tasks)) and not OPEN_TASK.search(tasks)
 
 
+@pytest.mark.reads_docs
 def test_a_finished_openspec_change_is_archived() -> None:
     found = [
         f"openspec/changes/{path.parent.name}: every task is done; run `openspec archive -y {path.parent.name}`"
@@ -215,3 +218,37 @@ def test_the_download_rule_pattern_finds_what_it_guards() -> None:
     assert DOWNLOAD_PATH.search("path = download.path()")
     assert DOWNLOAD_PATH.search("p = info.value.path()")
     assert not DOWNLOAD_PATH.search("download.save_as(saved)")
+
+
+# A time read when the module loads is old by the time a test runs in a long suite: test_admin_pages built a job
+# "alive two minutes ago" from such a time and saw it late in the full run. Read the time inside the test.
+# A day read so is wrong after midnight (test_product_models built its dates from one), so `date.today()` and
+# `time.time()` count too.
+MODULE_NOW = re.compile(r"^[A-Za-z_][A-Za-z0-9_]* *(?::[^=]+)?= *[\w.]*\b(?:now|today|time\.time)\(", re.M)
+
+
+# A fixed point (TODAY and NOW) that only builds data around itself, days away from it, never compared with a clock read
+# later to the minute: crossing midnight in a run does not change what its tests see.
+MODULE_NOW_ALLOWED = {"test_filter_engine.py"}
+
+
+def test_tests_read_the_time_inside_the_test() -> None:
+    found = [
+        f"{path.relative_to(ROOT)}: `{match.group(0)}…` reads the time when the module loads;"
+        " read it inside the test (or a function), so it is fresh when the test runs"
+        for path in _test_files()
+        if path.name not in MODULE_NOW_ALLOWED
+        for match in MODULE_NOW.finditer(path.read_text())
+    ]
+    assert not found, "\n".join(found)
+
+
+def test_the_time_rule_pattern_finds_what_it_guards() -> None:
+    assert MODULE_NOW.search("NOW = datetime.now(UTC)")
+    assert MODULE_NOW.search("TODAY: datetime = dt.datetime.now(UTC)")
+    assert MODULE_NOW.search("TODAY = date.today()")
+    assert MODULE_NOW.search("TODAY = datetime.date.today()")
+    assert MODULE_NOW.search("START = time.time()")
+    assert not MODULE_NOW.search("    now = datetime.now(UTC)")
+    assert not MODULE_NOW.search("    today = date.today()")
+    assert not MODULE_NOW.search("NOON = datetime.time(12, 0)")

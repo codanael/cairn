@@ -211,7 +211,7 @@ them to ask a Cairn administrator, with no navigation, and "Sign out".
 ### Requirement: Writes by role
 
 With sign-in on, the change forms SHALL NOT ask for a name (the API takes it from the token). Users without
-`admin`, `importer` or `product-owner` SHALL NOT see the write actions (new item, CSV import, edit, delete, add or
+`admin`, `importer`, `product-owner` or `operator` SHALL NOT see the write actions (new item, CSV import, edit, delete, add or
 remove a relationship, run or turn a schedule on or off), and the write pages SHALL send them to the list. With
 sign-in off, everything SHALL stay as before.
 
@@ -1049,17 +1049,18 @@ the filter", a star, "Save a copy" for a search of someone else, and the
 settings and delete for its owner. For its owner (or an administrator),
 "Edit the filter" SHALL open the search screen with the search named in
 the address, and the search screen SHALL offer to save the filter into
-that search, so its code and the address of its export stay the same. The item list SHALL show the starred
-searches under its search box ("My searches"), loaded after the list. The
+that search, so its code and the address of its export stay the same. Home SHALL show the starred
+searches ("Starred searches"); the item list SHALL NOT show them under its
+search box (its view picker lists the saved searches). The
 new pages SHALL load on first use and the first download SHALL stay under
 about 450 kB.
 
 #### Scenario: AC8 save, star, find, export, rename and delete
 
 - **WHEN** a person runs a search, saves it, opens it, downloads its file,
-  stars it, opens the item list, then renames and deletes the search
-- **THEN** the file holds the items of the search in its order, "My
-  searches" links to it, the new name shows, and the search and its star
+  stars it, opens Home, then renames and deletes the search
+- **THEN** the file holds the items of the search in its order, "Starred
+  searches" on Home links to it, the item list has no "My searches", the new name shows, and the search and its star
   are gone
 
 #### Scenario: AC9 needs a fix
@@ -1154,7 +1155,8 @@ search screen; groups SHALL take a field that groups, the number of groups,
 and a line for a date. "Show the numbers" SHALL show the numbers of the
 widgets before a save. A save that the server refuses SHALL show its words.
 The list and a dashboard SHALL offer a star; the starred dashboards SHALL
-show under "My dashboards" on the item list. The editor SHALL load on first
+show under "Starred dashboards" on Home, and the item list SHALL NOT show
+them. The editor SHALL load on first
 use and the first download SHALL stay under about 450 kB.
 
 #### Scenario: AC6 make, change and delete a dashboard
@@ -1163,7 +1165,7 @@ use and the first download SHALL stay under about 450 kB.
   organization, moves a widget up, shows the numbers, saves, stars it,
   removes a widget and deletes it
 - **THEN** the numbers before and after the save match the estate, the
-  order is kept, the dashboard shows under "My dashboards", and it is gone
+  order is kept, the dashboard shows under "Starred dashboards" on Home, and it is gone
   after the delete
 
 #### Scenario: AC7 save a copy
@@ -1875,8 +1877,8 @@ colour. `ui/src/styles.css` SHALL be under 24 kB.
 ### Requirement: The navigation follows the profile of the person
 
 The UI SHALL derive profiles from the roles of the person who signed in
-(`product-owner`: Editor; `rssi`, `risk-manager`: Security; `it-manager`:
-Reader; `importer`: Data care; `admin`: Administrator) and show in the side
+(`product-owner`, `operator`: Editor; `rssi`, `risk-manager`: Security;
+`it-manager`: Reader; `importer`: Data care; `admin`: Administrator) and show in the side
 navigation only the links of these profiles, in the groups and order of
 the full navigation, among the links the person may see. With sign-in off,
 or with no known role, the profile SHALL be "Everything": every link, as
@@ -2796,3 +2798,330 @@ of access by organization that is off, with a link to the set-up.
 - **WHEN** both switches are off
 - **THEN** the Home of an administrator names both, and the link opens the
   part "Set-up" of Access by organization
+
+### Requirement: The organization scope of the top bar
+
+The top bar SHALL show the button "Organizations" only to a person who
+reads more than one organization, shared ones not counted. Its panel SHALL
+list these organizations as tick boxes with "All my organizations" first,
+SHALL say "Shared IT is always shown" with the names of the shared
+organizations, and SHALL change nothing until "Show …".
+
+#### Scenario: AC5 the control for one organization or several
+
+- **WHEN** a person of one unit signs in
+- **THEN** the top bar has no button "Organizations"
+- **AND** an overseer of two units sees it, with "All organizations"
+
+#### Scenario: AC6 a scope narrows the lists and keeps the shared IT
+
+- **WHEN** the overseer keeps only Demo Finance and follows "Show 1
+  organization"
+- **THEN** the item list shows the items of Demo Finance and of the shared
+  infrastructure, and not those of Demo Commerce
+
+### Requirement: The scope is kept in the address
+
+The chosen scope SHALL be kept in the address as `?org=<id>,<id>`, and every
+internal address without `org` SHALL carry it (the links of a page, page
+changes), so the scope stays from page to page. The scope SHALL apply only
+while the button "Organizations" is drawn, or while the organizations of the
+person load: with sign-in off, for a person of one organization, or when
+they cannot be read, an address with `org` SHALL narrow nothing, and the
+address SHALL drop it.
+
+#### Scenario: AC7 the scope stays across pages and in links
+
+- **WHEN** the overseer with a scope follows "Vulnerabilities", then a CVE,
+  then "Configuration items"
+- **THEN** each address has the same `org`, each list follows it, and the
+  links of the item list carry it
+
+#### Scenario: A link with a scope for a person without the control
+
+- **WHEN** a person of one unit, or anyone with sign-in off, opens an
+  address with `?org=`
+- **THEN** the lists are not narrowed and the address has no `org`
+
+### Requirement: The filter of a page follows the scope
+
+On a page that follows the scope (the item list, Vulnerabilities and the
+page of a CVE, Patches and the page of an advisory, Data quality and the
+page of a rule), the "Organization" filter SHALL offer only the
+organizations of the scope, those under them and the shared ones, with "All
+organizations shown" first, and a new scope SHALL clear it. The key
+`organization` SHALL keep its meaning: one organization, exactly. A filter
+of the address that these choices do not hold SHALL stay among them: its
+name and "(outside the organizations shown)" for an active organization,
+"Another organization (inactive or unknown)" otherwise.
+
+#### Scenario: AC8 no two filters that contradict
+
+- **WHEN** the scope is Demo Finance
+- **THEN** the "Organization" filter of the item list does not offer Demo
+  Commerce
+
+### Requirement: The MultiSelect part
+
+The MultiSelect part SHALL be a group of native tick boxes with its name as
+a legend; with "All …", that box SHALL tick or clear every value, and SHALL
+be half ticked when only some are chosen. It SHALL load on first use, with
+the panel of the scope, outside the first download.
+
+#### Scenario: AC9 "All" and the values
+
+- **WHEN** one value of three is ticked
+- **THEN** "All …" is half ticked, and ticking it ticks the three
+
+### Requirement: An operator signs in as an Editor
+
+A person with the role `operator` SHALL get the Editor profile: Home with the Editor blocks first and the links of
+the Editor navigation. The item page SHALL offer "Edit" and "Delete" on an infrastructure item, and SHALL NOT offer
+them on an application.
+
+#### Scenario: AC1 an operator edits a server, not an application
+
+- **WHEN** a person with only the role `operator` signs in, opens a server and an application
+- **THEN** they land on Home with "Needs your action", the navigation is the one of a product owner, they rename
+  the server, and the application has no "Edit" link and no "Delete"
+
+### Requirement: Notes and links in the tab Activity
+
+The item page SHALL show the sections "Notes" and "Files and links" in the
+tab Activity and in "All sections", each loaded on first view, so the
+first download SHALL NOT grow by more than 2 kB. "Add a note" SHALL show
+only when the server says the person may add one; "Add a link", "Change"
+and "Remove" of a link SHALL show only to who may change the item.
+
+#### Scenario: AC7 a writer and a reader in the tab Activity
+
+- **WHEN** a product owner opens the tab Activity of an item and adds a note
+  and a link, then a risk manager opens it
+- **THEN** both see the note and the link, the risk manager adds a note but
+  sees no "Add a link", and the Overview shows neither section
+
+### Requirement: Notes and links are drawn safely
+
+A note SHALL be drawn as Markdown with no HTML, and a removed note SHALL
+show "Note removed by X on date" without its text. Only http and https
+addresses SHALL be drawn as links, and the form SHALL refuse another
+address before it asks the server.
+
+#### Scenario: AC8 a javascript address and a removed note
+
+- **WHEN** a writer types the address `javascript:alert(1)`, and later
+  removes a note
+- **THEN** the form says the address must start with http:// or https://
+  and adds nothing, and the removed note shows who removed it and when,
+  without its text
+
+### Requirement: Files in the tab Activity
+
+"Files and links" SHALL list the files of the item with their name,
+size, who added them, when, and "Not scanned" when no virus scan is set
+up. Every reader SHALL be able to download a file, saved under its name.
+"Add a file" (a drop zone with a file field) and "Remove" SHALL show only
+to who may change the item. A file over the limit SHALL be refused before
+it is sent. The section SHALL stay in its own chunk: the first download
+SHALL NOT grow.
+
+#### Scenario: AC8 a writer and a reader
+
+- **WHEN** a product owner adds a file and downloads it, then a risk manager
+  opens the tab Activity
+- **THEN** both see the file and get the same bytes, and the risk manager sees
+  no "Add a file" nor "Remove"
+
+### Requirement: Tickets in the tab Activity
+
+"Files and links" SHALL have a block "Tickets": each ticket link as a link
+to its ticket (only an http or https address), with its label, who added
+it and when. "Add a ticket link" (the tool, the default one first, the
+reference and a label) and "Remove" SHALL show only to who may change the
+item. The form SHALL check only plain rules (length, invisible
+characters) and show the reason of the server when it refuses a
+reference; the browser SHALL NOT run the pattern of the tool. In the
+history of an item, the ticket of a change SHALL be a link when the server
+gives its address (`GET /ticket-links`, one call for the distinct
+references of the shown rows).
+
+#### Scenario: AC7 a writer and a reader
+
+- **WHEN** a product owner adds the ticket `OPS-12` to an item, then a risk
+  manager opens the tab Activity
+- **THEN** both see the link to `https://jira.example/browse/OPS-12`, and the
+  risk manager sees no "Add a ticket link" nor "Remove"
+
+### Requirement: The page Ticket tools
+
+The page "Ticket tools" (`/ticket-tools`, Administration area, group
+System) SHALL list the tools with their address, an example link, the form
+of their references, the default one and whether each is on. Only an
+administrator SHALL see "Add a ticket tool", "Change" and "Remove". The
+page SHALL load on first use.
+
+#### Scenario: AC8 an administrator adds Jira
+
+- **WHEN** an administrator adds a tool with an address without `{ref}`,
+  then with `https://jira.example/browse/{ref}`
+- **THEN** the first is refused with the reason, and the second shows
+  "OPS-12 gives `https://jira.example/browse/OPS-12`"
+
+### Requirement: The page Events
+
+The page "Events" (`/events`, Administration area, group System, and the
+Administration group of the work navigation for an administrator) SHALL
+list the events the person reads, newest first: the time, the type in
+words, the item as a link (an item that moved out: its old name, no link),
+a line of details, the organization, who and from where, and the change
+set. It SHALL have a filter by type and the pages "Newer" and "Older" in
+the address, and `?ci=` for the events of one item. The page SHALL load on
+first use.
+
+#### Scenario: AC6 an administrator reads and filters the events
+
+- **WHEN** an item is added and gets a note, a pass of the collector runs,
+  and an administrator opens "Events" and keeps the type "Note added"
+- **THEN** the note comes first with its item as a link, and the filter
+  shows only notes, with `?type=note.added` in the address
+
+### Requirement: The CVE page of an unknown CVE says how fresh the data is
+
+The page of a CVE no feed knows SHALL show, under "No feed Cairn reads knows
+this vulnerability.", when each feed that is on last imported ("never
+imported" when it did not), so a person can tell a new CVE from a wrong
+number.
+
+#### Scenario: AC4 an unknown CVE
+
+- **WHEN** a person opens the page of an unknown CVE
+- **THEN** a line "Vulnerability data: ..." names each feed with the time
+  of its last import or "never imported"
+
+### Requirement: The page Webhooks
+
+The page "Webhooks" (`/webhooks`, Administration area, group System, and
+the Administration group of the work navigation for an administrator) SHALL
+list the webhooks with their host only (never the path of the address),
+their events and organization, their state in words and their waiting and
+failed deliveries. Its form "Add a webhook" SHALL also make the trigger
+(event types and organization) and SHALL show the message of the server
+when the address is refused. "Deliveries" SHALL show the last deliveries
+with their state, attempts and last answer in words; "Send a test" SHALL
+queue a test call; "Retry" SHALL queue a failed delivery again. The page
+SHALL load on first use.
+
+#### Scenario: AC5 an administrator adds and tests a webhook
+
+- **WHEN** an administrator adds a webhook on an allowed host and sends a
+  test, and the worker sends it
+- **THEN** the list shows the host without the path, and the deliveries
+  show the test as sent
+
+### Requirement: The page Triggers
+
+The page "Triggers" (`/triggers`, Administration area, group System, and
+the Administration group of the work navigation for an administrator) SHALL
+list the triggers with their events, origins, organization, class, whether
+they have conditions, their webhook and their state in words ("Needs a fix"
+with the reason). Its form "Add a trigger" (and "Change") SHALL choose the
+event types, the origins, the organization, the class, the conditions with
+the condition builder of the search screen, and the webhook, and SHALL put
+the messages of the engine on the conditions. The page SHALL load on first
+use. The page "Webhooks" SHALL link to it.
+
+#### Scenario: AC5 an administrator adds a trigger with a condition
+
+- **WHEN** an administrator adds a trigger for new applications of high
+  criticality, and a high and a low application are added
+- **THEN** only the high one is delivered, and a trigger that needs a fix
+  says why
+
+### Requirement: The bell and the page Notifications
+
+The top bar SHALL show a bell with the count of unread notifications of
+the person signed in, and nothing when there is no person of Cairn for the
+sign-in or sign-in is off. It SHALL ask for the count every minute while
+the tab is visible. Its panel SHALL show the latest lines, "Mark all as
+read" and a link to the page "Notifications" (`/notifications`), which
+lists the lines with "Only the unread ones". The bell SHALL load after the
+first download, and its panel and page on first use. The form of a trigger
+SHALL choose "Call a webhook" or "Notify people in Cairn", with contact
+roles, people and teams.
+
+#### Scenario: AC5 the owner reads a line
+
+- **WHEN** the owner of a retired item signs in
+- **THEN** the bell says 1 unread, the panel says the item is now retired,
+  and "Mark all as read" makes it 0
+
+#### Scenario: AC9 the sentence of a moved item
+
+- **WHEN** a line says an item was moved (`ci.moved`, a line of the new
+  organization)
+- **THEN** it reads "was moved to" and the name of that organization
+  ("was moved here" when the organization no longer exists); a line of the
+  old organization (`ci.moved_out`) reads "was moved to another
+  organization"
+
+### Requirement: The page Notification settings
+
+The page "Notification settings" (`/notification-settings`) SHALL let the
+person signed in choose their emails and their language, and SHALL say
+"Email is not set up" when the deployer set no mail server. For an
+administrator it SHALL show the channels the deployer set up and offer a
+test mail when email is set up. It SHALL be in the Administration area
+and reached from the bell panel and the page "Notifications". It SHALL
+load on first use.
+
+#### Scenario: AC9 a reader saves her settings
+
+- **WHEN** a reader opens the page from the bell, turns off the other
+  notifications, chooses French and saves
+- **THEN** the page says "Email is not set up" (no mail server), and her
+  choice is kept after a reload
+
+### Requirement: The person picker of the note editor
+
+Typing `@` in the text of a new note SHALL suggest, under the field, the
+people of the people search the caller may use who have a user name.
+Down and Up SHALL move in the list while the focus stays in the field
+(`aria-activedescendant`), Enter or Tab SHALL insert `@username`, and
+Escape SHALL close the list only. A polite live region SHALL say how many
+people were found. A mention the server resolved SHALL be a router link to
+the person; any other `@name` SHALL stay text. The picker SHALL load with
+the notes, not in the first download.
+
+#### Scenario: AC7 the picker inserts a mention
+
+- **WHEN** a reader types "@mn-j" in a note and presses Enter
+- **THEN** the text holds "@mn-joe ", and once the note is added "@mn-joe"
+  is a link to the page of Joe, while "@mn-ghost" is text
+
+### Requirement: A mention in the bell and the page Notifications
+
+A line of kind `mention` SHALL say "ana mentioned you in a note on
+alpha-app", where the name of the item is a link to the note: the item
+page, tab Activity, with the fragment `note-<id>`.
+
+#### Scenario: AC8 the line opens the note
+
+- **WHEN** the person mentioned opens the line from the panel of the bell
+- **THEN** the item page opens on the tab Activity, reads older notes
+  until the note is shown (at most 1,000 notes, else a short message), the
+  note has the focus, and the line is read
+
+### Requirement: The page Alerts before a date
+
+The page "Alerts before a date" (`/date-alerts`) SHALL list the alerts with
+their date, days, scope, who is told and state, and let an administrator
+add, change, turn on or off, remove and count tonight's items of an alert.
+It SHALL be in the Administration area and load on first use. A line of
+an alert in the bell and the page "Notifications" SHALL say which date
+comes and when, with the name of the alert as its source.
+
+#### Scenario: AC5 an administrator turns an alert on
+
+- **WHEN** an administrator opens the page, changes the seeded alert, turns
+  it on and saves
+- **THEN** the list says "On" after the save

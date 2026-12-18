@@ -64,6 +64,7 @@ _WAIT_SECONDS = 30
 
 class _Identity(BaseModel):
     state: str
+    source: str  # the code of the source: a short word chosen by the administrator, never personal data
     roles: list[str]
     subject: str | None
 
@@ -111,6 +112,11 @@ def _record_error(exc: psycopg.Error) -> bool:
     return code in _RECORD or code.startswith(_RECORD_CLASSES)
 
 
+_CI_TABLES = ["cmdb.ci", "cmdb.ci_rel", "cmdb.ci_identifier", "recon.ci_attr_claim"]
+_SOFTWARE_TABLES = ["vuln.software_list", "vuln.software_item", "vuln.list_ci", "vuln.ci_package"]
+_ROWS_PER_LIST = 1000  # a software list (SBOM) holds hundreds to thousands of components
+
+
 def _numbers(row: object) -> dict[str, int]:
     counts = row.get("counts") if isinstance(row, dict) else None
     if not isinstance(counts, dict):
@@ -118,12 +124,22 @@ def _numbers(row: object) -> dict[str, int]:
     return {k: v for k, v in counts.items() if isinstance(v, int) and not isinstance(v, bool)}
 
 
-async def _fail(ctx: JobContext, run_id: int, exc: psycopg.Error) -> Result:
+def _ended(ctx: JobContext, source: str, state: str) -> None:
+    """Count a run that ended its job (not one that waits for its turn), by source code and final state."""
+    if state != "waiting":
+        ctx.meter("cairn.recon").create_counter(
+            "cairn.sync.runs", unit="{run}", description="Ended sync runs, by source and final state"
+        ).add(1, {"cairn.source.code": source, "cairn.run.state": state})
+
+
+async def _fail(ctx: JobContext, run_id: int, source: str, exc: psycopg.Error) -> Result:
     # Our own messages and those of the triggers: they name no item and no organization. Only the code is logged.
     message = exc.diag.message_primary or "the run failed"
     ctx.log.warning("sync run failed", extra={"job_id": ctx.job_id, "error_type": exc.sqlstate})
     failed = await ctx.fetch("recon fail run", store.FAIL_RUN, {"run": run_id, "message": message})
-    return {"run_id": run_id, "state": str(failed or "failed")}
+    state = str(failed or "failed")
+    _ended(ctx, source, state)
+    return {"run_id": run_id, "state": state}
 
 
 async def _wait(ctx: JobContext, payload: Payload) -> str:
@@ -287,9 +303,17 @@ async def run_sync(ctx: JobContext, payload: Payload) -> Result:
         # A batch refused even record by record, or a rule or right of the run itself: a retry gives the same answer.
         if not _record_error(exc):
             raise
-        return await _fail(ctx, run_id, exc)
+        return await _fail(ctx, run_id, who.source, exc)
     if state in ("planned", "done"):
         result = await ctx.fetch("recon run counts", store.RUN_COUNTS, {"run": run_id})
+    _ended(ctx, who.source, state)
+    if state == "done":  # a planned run changed nothing
+        counts = _numbers(result)
+        changed = counts.get("create", 0) + counts.get("update", 0)
+        # shortcut: a software list counts as _ROWS_PER_LIST rows, its real size is not counted; upgrade if it matters
+        lists = counts.get("software_created", 0) + counts.get("software_replaced", 0)
+        await ctx.analyze_after(changed, _CI_TABLES)
+        await ctx.analyze_after(lists * _ROWS_PER_LIST, _SOFTWARE_TABLES)
     return {"run_id": run_id, "state": state, "counts": _numbers(result)}
 
 

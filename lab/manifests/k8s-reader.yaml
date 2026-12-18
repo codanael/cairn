@@ -1,0 +1,50 @@
+# The reader of the lab cluster: what the `kubernetes` source (the OpenShift connector) uses to read the API server.
+# Read-only, and only what the connector lists. The token secret is filled by Kubernetes and read by lab/up.sh into
+# the `cairn-lab-secrets` secret (the `kubernetes` secret name of the source).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cairn-lab-reader
+  namespace: __LAB_NAMESPACE__
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cairn-lab-reader
+rules:
+  - apiGroups: [""]
+    resources: [nodes, namespaces, pods]
+    verbs: [get, list, watch]
+  - apiGroups: ["apps"]
+    resources: [deployments, statefulsets, daemonsets, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [replicationcontrollers]
+    verbs: [get, list, watch]
+  # kind has no DeploymentConfig, but without the right to list them it answers 403 (a missing right, which fails the
+  # run) and not 404 (no such kind, which the connector reads as none).
+  - apiGroups: ["apps.openshift.io"]
+    resources: [deploymentconfigs]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cairn-lab-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cairn-lab-reader
+subjects:
+  - kind: ServiceAccount
+    name: cairn-lab-reader
+    namespace: __LAB_NAMESPACE__
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cairn-lab-k8s-token
+  namespace: __LAB_NAMESPACE__
+  annotations:
+    kubernetes.io/service-account.name: cairn-lab-reader
+type: kubernetes.io/service-account-token

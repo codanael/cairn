@@ -224,6 +224,9 @@ async def feed_import(ctx: JobContext, payload: Payload) -> Result:
     results: dict[str, object] = {}
     for c in codes:
         results[c] = await import_feed(ctx.fetch, mirror, c, ctx.job_id)
+    changed = sum(v for r in results.values() if isinstance(r, dict)
+                  for k, v in r.items() if k in ("new", "changed", "withdrawn") and isinstance(v, int))  # fmt: skip
+    await ctx.analyze_after(changed, ["vuln.vulnerability", "vuln.affected", "vuln.affected_range"])
     return {"feeds": results}
 
 
@@ -257,8 +260,12 @@ async def match(ctx: JobContext, payload: Payload) -> Result:
     if full and any(isinstance(v, int) and v > 0 for v in changes.values()):
         log.warning("the full match changed matches or exposures", extra=changes)
     log.info("match ended", extra={k: v for k, v in found.items() if isinstance(v, int)})
+    # The reach reads exposures: refresh their statistics first, then those of the reach it writes.
+    rows = sum(v for v in changes.values() if isinstance(v, int))
+    await ctx.analyze_after(rows, ["vuln.exposure", "vuln.version_match"])
     # The items newly exposed (or moved) get their business reach now; the nightly job vuln.reach does the others.
     reached = await refresh_reach(ctx.fetch, None)
+    await ctx.analyze_after(rows, ["vuln.ci_reach"])  # a reach row per exposed item: same order as the changes
     return {**found, "reach_items": reached}
 
 

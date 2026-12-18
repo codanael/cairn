@@ -54,7 +54,11 @@ from test_tenancy_rls import build, token
 
 ACTOR = {"X-Actor": "ada", "X-Change-Reason": "export test"}
 MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-TODAY = datetime.now(UTC).date()
+
+
+def _today() -> date:
+    """The day now, read when the test asks (not when the module loads: tests/test_code_rules.py)."""
+    return datetime.now(UTC).date()
 
 
 @pytest.fixture(scope="module")
@@ -327,7 +331,7 @@ def test_search_rows_gives_a_header_then_one_list_of_texts_per_item_and_runs_as_
         assert a["product_model"] == "Export Maker/Box/2" and a["end_of_support"] == "2030-06-30"
         assert a["identifier:serial_number"] == "SN-0; SN-1" and a["contact:owner"] == "Export Team"
         assert a["rel:connected_to:out"] == "ex-b"
-        assert str(a["created_at"]).endswith("Z") and str(a["created_at"]).startswith(str(TODAY.year))
+        assert str(a["created_at"]).endswith("Z") and str(a["created_at"]).startswith(str(_today().year))
         assert a["attr:t_int"] == "-10" and a["attr:t_dec"] == "2.5" and a["attr:t_bool"] == "true"
         assert json.loads(str(a["attr:t_json"])) == {"k": [1, "x"]}
         assert a["attr:t_ts"] == "2026-01-15T10:30:00+02:00", "an attribute is written as stored"
@@ -397,7 +401,7 @@ def test_csv_export_headers_formula_protection_and_options(estate: Estate) -> No
         plain = await fetch(r.app, query)
         assert plain.status == 200, plain.data
         assert plain.headers["content-type"] == "text/csv; charset=utf-8"
-        assert plain.headers["content-disposition"] == f'attachment; filename="cairn-server-{TODAY.isoformat()}.csv"'
+        assert plain.headers["content-disposition"] == f'attachment; filename="cairn-server-{_today().isoformat()}.csv"'
         assert plain.headers["cache-control"] == "no-store" and "content-length" not in plain.headers
         assert b"\r\n" in plain.data and plain.data.count(b"\n") == plain.data.count(b"\r\n") + 1, (
             "CRLF; a bare LF in a cell"
@@ -426,7 +430,7 @@ def test_csv_export_headers_formula_protection_and_options(estate: Estate) -> No
         # Default columns, no class: the file name says `items`.
         everything = await fetch(r.app, {})
         assert everything.status == 200
-        assert f'filename="cairn-items-{TODAY.isoformat()}.csv"' in everything.headers["content-disposition"]
+        assert f'filename="cairn-items-{_today().isoformat()}.csv"' in everything.headers["content-disposition"]
         assert rows_of(everything)[0] == ["name", "class", "lifecycle", "organization", "criticality", "eol_status"]
 
     serve(Settings(database_url=estate.url), scenario)
@@ -532,7 +536,7 @@ def test_the_xlsx_parts_are_valid_xml_of_the_minimal_set_and_hostile_text_is_saf
         file = await fetch(r.app, query, format="xlsx", headers="labels")
         assert file.status == 200, file.data
         assert file.headers["content-type"] == export.XLSX_TYPE
-        assert file.headers["content-disposition"] == f'attachment; filename="cairn-server-{TODAY.isoformat()}.xlsx"'
+        assert file.headers["content-disposition"] == f'attachment; filename="cairn-server-{_today().isoformat()}.xlsx"'
         parts = xlsx_parts(file)
         assert set(parts) == {"[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels",
                               "xl/styles.xml", "xl/worksheets/sheet1.xml"}  # fmt: skip

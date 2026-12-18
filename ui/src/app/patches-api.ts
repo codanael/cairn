@@ -4,7 +4,7 @@ import { ciFixes } from './api/sdk/ciFixes.gen';
 import { listPatches } from './api/sdk/listPatches.gen';
 import { patchItems } from './api/sdk/patchItems.gen';
 import { unwrap } from './api.service';
-import { OrganizationFilter } from './vulnerabilities-api';
+import { OrganizationFilter, orgQuery } from './vulnerabilities-api';
 
 /** A query of the advisories the items miss. */
 export interface PatchQuery extends OrganizationFilter {
@@ -14,10 +14,6 @@ export interface PatchQuery extends OrganizationFilter {
   q?: string;
   limit?: number;
   offset?: number;
-}
-
-function orgQuery(f: OrganizationFilter): { organization?: string; include_sub_organizations?: boolean } {
-  return f.organization ? { organization: f.organization, include_sub_organizations: f.subOrganizations ?? true } : {};
 }
 
 /**
