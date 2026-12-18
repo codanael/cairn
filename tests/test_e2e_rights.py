@@ -92,7 +92,7 @@ def test_e2e_a_product_owner_edits_an_application_but_not_a_server(
     page.get_by_role("button", name="View: My items").click()
     page.get_by_role("menuitem", name="All items").click()
     page.get_by_role("link", name="demo-app-portal", exact=True).click()
-    expect(page.get_by_role("heading", level=1, name="demo-app-portal")).to_be_visible()
+    expect(page.get_by_role("heading", level=1, name="demo-app-portal", exact=True)).to_be_visible()
     page.get_by_role("link", name="Edit", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="Edit demo-app-portal")).to_be_visible()
     page.get_by_label("Name", exact=True).fill("demo-app-portal-renamed")
