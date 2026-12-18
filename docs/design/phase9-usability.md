@@ -59,6 +59,7 @@ the owner before they are built (p9s3).
 | p9s9 | Networks and bare metal, two pull requests. First: a subnet can be linked to one or several locations. Then: a connector that looks for Redfish endpoints in chosen ranges | tests with a simulated Redfish server; a range with two locations never guesses | L |
 | p9s10 | PostgreSQL cluster: several hosts tested with a real switch of the primary. An optional read-only address for lists, reports and dashboards | a test that stops the primary; a test that a person always sees their own change | M |
 | p9s11 | Product owners edit only their own applications (issue #12) | rights tests in the database, for an owner, a member of the owner team and somebody else | M |
+| p9s15 | Releases: one version, an SBOM, a signature; the same source gives the same files, and a second run changes nothing. See "Releases" | CI builds twice and compares; a second run of one version publishes nothing; a changed file under an old version is refused | L |
 | p9s12 | "My applications": the home page of a product owner, with what is wrong and what to do next | browser test as a product owner with three applications | M |
 | p9s13 | Confirm instead of fill in: Cairn proposes servers and links for an application, the owner says yes or no | tests on the rules of the proposals; a refused proposal never comes back | L |
 | p9s14 | The yearly check: "Is this still right?" with one click, in the bell and by email, and the age of the last check | browser test; a job test with a fixed clock | M |
@@ -66,7 +67,7 @@ the owner before they are built (p9s3).
 **Order:** p9s1, p9s2 and p9s3 first: the fixes, then real data, then the
 review on that data. p9s4 and p9s5 follow the owner's answer on the mock-ups.
 p9s12, p9s6, p9s7 and p9s11 come next, then p9s13 and p9s14. p9s8, p9s9 and p9s10 do not depend on the
-others.
+others. p9s15 does not either, but it comes before the first installation.
 
 **After this phase:** the Artifactory and Xray connectors (8.5 and 8.6) come
 first in phase 8, because SBOMs must come from them. Tanium and Qualys are
@@ -175,3 +176,58 @@ The owner chose 1, 2 and 4 first: steps p9s12, p9s13 and p9s14.
 - **People never browse a million libraries.** They ask "who uses log4j-core
   below 2.17?" or "what changed in this application?". The screens start from
   a search or from an application, never from the full list.
+
+### Real SBOMs in the test data
+
+Made-up libraries miss what real ones hold. So p9s2 also imports the SBOMs of
+Cairn itself and of what it runs with. First try on 2026-12-18 with Trivy
+0.77.0:
+
+| Image | Libraries with a package address (purl) | Components without one | File |
+|---|---|---|---|
+| Cairn | 54 (Python) | 50 | 144 KiB |
+| Keycloak 26.8.3 | 532 (488 Maven, 44 RPM) | 1 | 748 KiB |
+| PostgreSQL 18, Red Hat hardened image | 0 | 84 | 145 KiB |
+| A monitoring image (Grafana and others) | 2,241 (2,171 Go) | 30 | 5.7 MiB |
+
+What it showed:
+
+- **Cairn refused all four.** Trivy writes CycloneDX 1.7, and Cairn reads 1.4
+  to 1.6. Version 1.7 can also name components that are not part of the product
+  (`isExternal`), and can mix licence names and licence expressions. This is
+  part 3 of step p9s1.
+- **The system packages of the hardened Red Hat images have no purl,** because
+  Trivy does not know this system. Cairn cannot match them to CVEs. Step p9s2
+  looks for a way, and the screen must say "not checked", not "no CVE".
+- **The web libraries of Cairn are missing** from the SBOM of its image: they
+  are compiled into the pages. The SBOM of a release must add them from the
+  lock file.
+- One file took more than half of the limit of 10 MiB. Check the limit.
+
+## Releases
+
+Asked by the owner on 2026-12-18. Today there is no release: no tag, the
+version is `0.0.0`, and no SBOM or signature is made. The base images are
+already pinned by digest and the packages by hash.
+
+- **One version** for the image, the chart and the application.
+- **Reproducible:** the same source gives the same image digest and the same
+  chart file. Fixed dates, a fixed order of files, no date of the build inside.
+- **Idempotent:** a second run of a published version checks and changes
+  nothing. Other content under the same version is an error. A published
+  version is never overwritten.
+- **SBOM** of everything shipped, web libraries included, in CycloneDX. A test
+  imports it in Cairn.
+- **Published on GitHub, for now** (owner, 2026-12-18): the image, the chart and
+  the SBOM.
+- **Keyless signature, for now** (owner, 2026-12-18) of the image, the chart and
+  the SBOM. The release workflow signs with its own GitHub identity, so there is
+  no key to keep. Two effects to know:
+  - the signature is written in a public log, with the name of the repository
+    and of the workflow;
+  - an on-premises site has no internet. So the release holds what is needed to
+    check the signature offline, and the operator guide gives the command. Step
+    p9s15 proves it without a network.
+- The company copies a release to its own registry. The digest stays the same,
+  so the signature still holds. Cairn itself makes no call to GitHub.
+- A workflow file in `.github/` is needed: the owner approves it first.
