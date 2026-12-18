@@ -3,7 +3,8 @@ import { Component, DestroyRef, ElementRef, computed, inject, linkedSignal, sign
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Decision, ExposedItem, Feed, FeedDate, FeedRange, FeedStatement, RankedVulnerability, Trend, VulnerabilityDetail, VulnerabilityPage } from './api';
+import { Decision, ExposedItem, Feed, FeedDate, FeedRange, FeedStatement, RankedVulnerability, Trend, UnknownVulnerability, VulnerabilityDetail, VulnerabilityPage } from './api';
+import { utcText } from './feed-line';
 import { ApiError, ApiService } from './api.service';
 import { Auth } from './auth';
 import { FeedLine } from './feed-line';
@@ -133,6 +134,15 @@ export function contactText(e: ExposedItem): string {
 }
 
 /** "OSV, Maven: data of 2026-12-10; ...". */
+/** Under "no feed knows this vulnerability": when each feed that is on last imported. Null when the answer has no feeds. */
+export function freshnessText(body: unknown): string | null {
+  const feeds = (body as Partial<UnknownVulnerability> | null)?.feeds;
+  if (!Array.isArray(feeds)) return null;
+  if (feeds.length === 0) return 'No vulnerability feed is on.';
+  const parts = feeds.map((f) => `${f.label} ${f.last_success_at ? `last imported ${utcText(f.last_success_at)}` : 'never imported'}`);
+  return `Vulnerability data: ${parts.join('; ')}. A new vulnerability may not be in the data yet; check the number too.`;
+}
+
 export function feedDates(feeds: FeedDate[]): string {
   return feeds.map((f) => `${f.label}: ${f.data_date ? `data of ${f.data_date.slice(0, 10)}` : 'no data yet'}`).join('; ');
 }
@@ -534,6 +544,9 @@ export class Vulnerabilities {
     @if (error(); as message) {
       <header appPageHeader [heading]="code()"></header>
       <p appMessage kind="error" role="alert">{{ message }}</p>
+      @if (freshness(); as text) {
+        <p class="muted" id="cve-unknown-feeds">{{ text }}</p>
+      }
     } @else if (detail(); as d) {
       <header appPageHeader [heading]="d.code">
         <ng-container ngProjectAs="[pageMeta]">
@@ -840,6 +853,7 @@ export class CveDetail {
   protected readonly code = signal('');
   protected readonly filter = signal<OrganizationFilter>({});
   protected readonly detail = signal<VulnerabilityDetail | null>(null);
+  protected readonly freshness = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly items = signal<ExposedItem[]>([]);
   protected readonly exposedTotal = signal(0);
@@ -1017,15 +1031,17 @@ export class CveDetail {
       this.decidedText.set(null);
     }
     this.error.set(null);
+    this.freshness.set(null);
     this.items.set([]);
     this.chosen.set(new Set());
     this.exposedError.set(null);
     if (!code) return;
     try {
-      const [detail, exposed] = await Promise.all([
-        this.api.detail(code, filter),
-        this.api.exposed(code, filter, PAGE_SIZE, 0, this.decision()),
-      ]);
+      // The detail first: its 404 carries the feed times. Its own failure must not be hidden by the other call's.
+      const exposedCall = this.api.exposed(code, filter, PAGE_SIZE, 0, this.decision());
+      exposedCall.catch(() => undefined);
+      const detail = await this.api.detail(code, filter);
+      const exposed = await exposedCall;
       if (ticket !== this.latest) return;
       this.title.setTitle(`${detail.code} · Vulnerabilities · Cairn`);
       this.detail.set(detail);
@@ -1037,6 +1053,7 @@ export class CveDetail {
       if (ticket !== this.latest) return;
       const status = e instanceof ApiError ? e.status : null;
       this.error.set(status === 404 ? 'No feed Cairn reads knows this vulnerability.' : errorText(status, 'This vulnerability'));
+      if (status === 404 && e instanceof ApiError) this.freshness.set(freshnessText(e.body));
     }
   }
 

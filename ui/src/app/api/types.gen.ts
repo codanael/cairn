@@ -4293,6 +4293,26 @@ export type FeedDate = {
 };
 
 /**
+ * FeedFreshness
+ */
+export type FeedFreshness = {
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Last Success At
+     *
+     * The end of its last successful import; null: never imported
+     */
+    last_success_at: string | null;
+};
+
+/**
  * FeedImport
  *
  * One import of a feed from the mirror.
@@ -12908,6 +12928,24 @@ export type UniquenessRuleIn = {
      * Scope
      */
     scope?: 'global' | 'organization';
+};
+
+/**
+ * UnknownVulnerability
+ *
+ * The 404 of the CVE page: the usual `detail`, and how fresh the data is, so a missing CVE can be read.
+ */
+export type UnknownVulnerability = {
+    /**
+     * Detail
+     */
+    detail: string;
+    /**
+     * Feeds
+     *
+     * The feeds that are on
+     */
+    feeds: Array<FeedFreshness>;
 };
 
 /**
@@ -28789,7 +28827,7 @@ export type VulnerabilityDetailErrors = {
     /**
      * No such vulnerability
      */
-    404: unknown;
+    404: UnknownVulnerability;
     /**
      * Validation Error
      */

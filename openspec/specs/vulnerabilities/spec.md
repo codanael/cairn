@@ -720,3 +720,17 @@ sign-in off.
 - **THEN** only their items and those of their teams are listed
 - **AND** an item of unit B is never listed, even when a team of the editor
   is its contact
+
+### Requirement: An unknown CVE says how fresh the data is
+
+`GET /vulnerabilities/detail?id=` for a vulnerability no feed knows SHALL
+answer 404 with the usual `detail` and `feeds`: for each feed that is on,
+its code, its label and the end of its last successful import, or null when
+it never imported. The list SHALL be the same for every signed-in caller.
+
+#### Scenario: AC4 an unknown CVE
+
+- **WHEN** the CVE is unknown, once after the feeds were imported and once
+  with no import at all
+- **THEN** the answer is 404 with the times of the imports in the first case
+  and null times in the second
