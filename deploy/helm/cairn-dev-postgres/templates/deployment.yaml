@@ -24,6 +24,14 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
+        {{- with .Values.runAsUser }}
+        # OpenShift's restricted SCC injects the numeric uid; a plain cluster (the connector lab on kind) cannot
+        # verify the image's named user, so the deploy sets the uid and the volume group itself.
+        runAsUser: {{ . }}
+        {{- end }}
+        {{- with .Values.fsGroup }}
+        fsGroup: {{ . }}
+        {{- end }}
         # Change volume ownership only when the volume root is wrong, not on every start.
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:

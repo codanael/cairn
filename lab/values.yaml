@@ -1,0 +1,18 @@
+# The values of the Cairn chart for the lab (docs/design/connector-lab.md): the image kind loaded, sign-in off
+# (the lab has no Keycloak), no OpenShift route (the scenarios reach the API by port-forward), migrations and the
+# worker on. The database is the dev chart `cairn-db`, installed by lab/up.sh.
+image:
+  repository: cairn-api
+  tag: lab
+database:
+  secretName: cairn-db
+  secretKey: database-url
+auth:
+  mode: open
+route:
+  enabled: false
+migrations:
+  enabled: true
+worker:
+  enabled: true
+logLevel: INFO

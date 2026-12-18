@@ -178,7 +178,11 @@ cluster. Decisions:
 [ADR 0036](adr/0036-reconciliation-openshift-connector.md).
 
 Access: a service account with **read** rights on the whole cluster (the
-role `cluster-reader` on OpenShift). Its token is the secret of the source
+role `cluster-reader` on OpenShift). With your own role, also let it list
+`deploymentconfigs` of the API group `apps.openshift.io`, on a plain
+Kubernetes too: without that right the API server answers 403, and a 403
+fails the run (read as "none", it would retire what the source does not
+see). `lab/manifests/k8s-reader.yaml` is such a role. Its token is the secret of the source
 (`secret_name`). The connector uses plain HTTPS with the standard library:
 it checks TLS, follows no redirect, uses no proxy (unless `use_proxy`), and
 logs counts only. One call ends within `timeout` seconds and reads at most
@@ -414,3 +418,22 @@ The subject is one of:
 - A test runs the connector against a list of records or a fake server
   (see `tests/test_recon_sdk.py`, `tests/test_recon_openshift.py`,
   `tests/test_recon_ldap.py` and `tests/test_recon_vcenter.py`).
+- The connector works against a real protocol: run the connector lab
+  (`lab/up.sh`, then `python3 lab/scenarios.py`) before you call it done.
+
+## 12. The connector lab
+
+The fast tests above run connectors against fakes. The lab runs them against
+simulated source systems that speak the real protocol (a Samba Active
+Directory domain controller, a vcsim vCenter simulator, and the kind cluster
+itself as a Kubernetes source), beside Cairn running from its Helm chart on a
+local kind cluster. It is for people, not for CI: slow, needs a container
+engine, never part of `make check`.
+
+- Up and down: `lab/up.sh`, then `lab/down.sh` (the kind cluster holds
+  everything).
+- The six scenarios (AC1 to AC6 of the spec): `python3 lab/scenarios.py`.
+- The estate (four organizations, 21 people, five teams, a virtual estate,
+  a lab cluster) is fixed and fictional: `lab/seed/`.
+- Design and decisions: `docs/design/connector-lab.md`; the spec:
+  `openspec/changes/add-connector-lab/`; the how-to: `lab/README.md`.

@@ -6,6 +6,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".git", "node_modules", ".venv"}
+# Only the top-level folder lab/: its images are dev-only and never ship (openspec/changes/add-connector-lab/tasks.md).
+# A folder named lab anywhere else is checked. tests/test_lab_scripts.py checks that the lab pins its images.
+DEV_ONLY_DIR = "lab"
 FROM_RE = re.compile(r"^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?", re.I)
 
 
@@ -20,6 +23,7 @@ def dockerfiles(root: Path = ROOT) -> list[Path]:
         for p in root.rglob("*")
         if p.is_file()
         and not SKIP_DIRS & set(p.relative_to(root).parts)
+        and p.relative_to(root).parts[0] != DEV_ONLY_DIR
         and re.match(r"^(Dockerfile|Containerfile)(\..+)?$|\.(dockerfile|containerfile)$", p.name, re.I)
     ]
     return sorted(found)

@@ -1,0 +1,61 @@
+# The estate of the lab cluster: namespaces carrying the owner label the OpenShift connector reads
+# (`cairn.io/owner`), and a small workload in each, so the source has workloads to send. The namespaces of Cairn
+# itself are labelled too: the lab registers its own cluster, so Cairn appears in its own CMDB.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: health
+  labels:
+    cairn.io/owner: Health
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: retail
+  labels:
+    cairn.io/owner: Retail
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: __LAB_NAMESPACE__
+  labels:
+    cairn.io/owner: Cairn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: health-records
+  namespace: health
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: health-records
+  template:
+    metadata:
+      labels:
+        app: health-records
+    spec:
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: retail-shop
+  namespace: retail
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: retail-shop
+  template:
+    metadata:
+      labels:
+        app: retail-shop
+    spec:
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097

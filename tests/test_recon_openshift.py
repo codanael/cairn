@@ -145,6 +145,7 @@ class FakeApi(ThreadingHTTPServer):
         self.auth: list[str | None] = []
         self.expire: set[str] = set()
         self.redirect: str | None = None
+        self.forbidden: set[str] = set()
 
     @property
     def url(self) -> str:
@@ -180,6 +181,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         parts = urllib.parse.urlsplit(self.path)
         query = dict(urllib.parse.parse_qsl(parts.query))
+        if parts.path in srv.forbidden:
+            self.answer(403, {"kind": "Status", "code": 403, "message": "forbidden"})
+            return
         if parts.path in OBJECTS:
             self.answer(200, OBJECTS[parts.path])
             return
@@ -275,6 +279,14 @@ def test_the_connector_reads_every_kind_in_pages_and_links_them(
     # The log holds counts, never the token or a name of the cluster.
     logged = " ".join(r.getMessage() + json.dumps(r.__dict__, default=str) for r in caplog.records)
     assert TOKEN not in logged and "health-portal" not in logged
+
+
+def test_a_list_the_token_may_not_read_fails_the_run(fake: FakeApi) -> None:
+    # 403 is a missing right, also for DeploymentConfigs (404: the cluster has none). Read as an empty list, a full run
+    # would report every DeploymentConfig of an OpenShift cluster as missing, and the missing policy would retire them.
+    fake.forbidden.add("/apis/apps.openshift.io/v1/deploymentconfigs")
+    with pytest.raises(openshift.OpenShiftError, match="403 for /apis/apps.openshift.io/v1/deploymentconfigs"):
+        collect_records(fake.url)
 
 
 def test_a_list_whose_continue_token_expired_is_read_again(fake: FakeApi) -> None:

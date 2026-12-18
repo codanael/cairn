@@ -1,0 +1,92 @@
+# The vCenter simulator of the lab: vcsim from the check image (the same pinned govmomi build as the tests,
+# ci/Dockerfile), behind TLS with a lab certificate. The seed job (below) shapes the inventory and tags the VMs.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vcsim
+  namespace: __LAB_NAMESPACE__
+  labels:
+    app: vcsim
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vcsim
+  template:
+    metadata:
+      labels:
+        app: vcsim
+    spec:
+      containers:
+        - name: vcsim
+          image: __CHECK_IMAGE__
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/vcsim"]
+          args:
+            - "-l"
+            - "0.0.0.0:443"
+            - "-folder"
+            - "1"
+            - "-pool"
+            - "1"
+            - "-username"
+            - "$(VC_USER)"
+            - "-password"
+            - "$(VC_PASSWORD)"
+            - "-tlscert"
+            - "/tls/tls.crt"
+            - "-tlskey"
+            - "/tls/tls.key"
+          env:
+            # The seed script (`destroy-vm`, run with kubectl exec) connects to this pod through the service.
+            - name: VC_URL
+              value: https://vcsim.__LAB_NAMESPACE__.svc:443
+            - name: VC_USER
+              value: __LAB_VC_USER__
+            - name: VC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cairn-lab-secrets
+                  key: VC_PASSWORD
+          ports:
+            - name: sdk
+              containerPort: 443
+          readinessProbe:
+            tcpSocket:
+              port: sdk
+            periodSeconds: 5
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: seed
+              mountPath: /seed
+              readOnly: true
+            - name: ca
+              mountPath: /etc/cairn-lab
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: vcsim-tls
+        - name: seed
+          configMap:
+            name: cairn-lab-seed
+        - name: ca
+          configMap:
+            name: lab-ca
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vcsim
+  namespace: __LAB_NAMESPACE__
+  labels:
+    app: vcsim
+spec:
+  selector:
+    app: vcsim
+  ports:
+    - name: sdk
+      port: 443
+      targetPort: sdk
