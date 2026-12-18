@@ -22,6 +22,7 @@ function note(id: string, extra: Partial<Note> = {}): Note {
     removed_by: null,
     mine: false,
     may_remove: false,
+    mentions: [],
     ...extra,
   };
 }

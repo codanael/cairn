@@ -20,7 +20,8 @@ deliveries sent or failed more than `delivery_days` ago, and the notifications r
 The worker runs as the owner of the tables, so row level security does not apply: the jobs see every organization.
 Their results are counts only. Metrics: `cairn.events.collected` (by type), `cairn.notifications.created` (by kind)
 and `cairn.notify.pass.duration`. The notifications in Cairn of a trigger with the action `notify` are made in the
-same transaction as its events (migration 0085).
+same transaction as its events (migration 0085), and so are the lines of the mentions of notes (migration 0087,
+ADR 0075), which need no trigger.
 """
 
 import time
@@ -50,6 +51,7 @@ class Pass(BaseModel):
     by_type: dict[str, int]
     deliveries: int = 0
     notifications: int = 0
+    mentions: int = 0
     emails: int = 0
 
 
@@ -77,10 +79,14 @@ async def collect_pass(ctx: JobContext, batch: int = DEFAULT_BATCH) -> Pass:
     collected = meter.create_counter("cairn.events.collected", unit="{event}", description="Events made, by type")
     for kind, count in done.by_type.items():
         collected.add(count, {"cairn.event.type": kind})
-    if done.notifications:
-        meter.create_counter(
+    if done.notifications or done.mentions:
+        made = meter.create_counter(
             "cairn.notifications.created", unit="{notification}", description="Notifications in Cairn made, by kind"
-        ).add(done.notifications, {"cairn.notification.kind": "trigger"})
+        )
+        if done.notifications:
+            made.add(done.notifications, {"cairn.notification.kind": "trigger"})
+        if done.mentions:
+            made.add(done.mentions, {"cairn.notification.kind": "mention"})
     return done
 
 

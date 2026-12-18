@@ -7388,6 +7388,12 @@ export type Note = {
      */
     may_remove: boolean;
     /**
+     * Mentions
+     *
+     * The people its `@username` names that you may see now, by user name; empty for a removed note. Another `@name` is plain text: unknown and hidden people look the same
+     */
+    mentions: Array<NoteMention>;
+    /**
      * Mine
      *
      * You added it
@@ -7423,6 +7429,28 @@ export type NoteIn = {
      * The text, in Markdown (shown without HTML)
      */
     body: string;
+};
+
+/**
+ * NoteMention
+ *
+ * A person a note mentions (`@username`) that you may see.
+ */
+export type NoteMention = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Person Id
+     */
+    person_id: string;
+    /**
+     * Username
+     *
+     * Their user name now: the `@username` of the text
+     */
+    username: string;
 };
 
 /**
@@ -7490,7 +7518,7 @@ export type Notification = {
     /**
      * Kind
      *
-     * trigger: a trigger with the action notify (others come later)
+     * trigger: a trigger with the action notify; mention: a note names you (`@username`)
      */
     kind: 'trigger' | 'mention' | 'date_alert' | 'system';
     /**
@@ -7500,7 +7528,7 @@ export type Notification = {
     /**
      * Params
      *
-     * Names and codes to build the sentence: trigger, trigger_name, types (event types), actor, item (name, class) when it is one item, lifecycle (from, to) for a lifecycle change
+     * Names and codes to build the sentence: trigger, trigger_name, types (event types), actor, item (name, class) when it is one item, lifecycle (from, to) for a lifecycle change. For a mention: note_id (the note, on the tab Activity of the item), actor (who wrote it) and item
      */
     params: {
         [key: string]: JsonValue;
@@ -8966,6 +8994,12 @@ export type PersonSummary = {
      */
     name: string;
     organization: PartyRef | null;
+    /**
+     * Username
+     *
+     * The directory account: `@username` mentions them in a note
+     */
+    username?: string | null;
 };
 
 /**
@@ -17107,7 +17141,7 @@ export type AddNoteErrors = {
      */
     404: unknown;
     /**
-     * The note is empty or too long, or the item is deleted
+     * The note is empty or too long, mentions more than 50 names, or the item is deleted
      */
     422: unknown;
     /**
@@ -23286,6 +23320,12 @@ export type ListPeopleData = {
          * Also list inactive (deactivated) ones
          */
         include_inactive?: boolean;
+        /**
+         * With Username
+         *
+         * Only the people with a user name, and `q` also matches the start of it (the mention picker)
+         */
+        with_username?: boolean;
         /**
          * Limit
          */

@@ -30,6 +30,8 @@ def _columns(alias: str) -> str:
 
 # `q` as a LIKE pattern for "contains", with %, _ and \ taken literally.
 _CONTAINS = "'%%' || replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'), '_', '\\_') || '%%'"
+# `q` as a LIKE pattern for "starts with", the same way.
+_STARTS = "replace(replace(replace(lower(%(q)s::text), '\\', '\\\\'), '%%', '\\%%'), '_', '\\_') || '%%'"
 
 # --- Writes ------------------------------------------------------------------------------------------------------
 
@@ -192,16 +194,18 @@ from party.party t where t.id = %(id)s and t.kind = 'team'
 # the name (served by party_name_trgm); `organization` keeps the people of one organization.
 LIST_PEOPLE = f"""
 with hit as (
-    select p.id, p.name, p.email, p.active, p.parent_id
+    select p.id, p.name, p.email, p.active, p.parent_id, p.username
     from party.party p
     where p.kind = 'person' and (%(all)s or p.active)
-      and (%(q)s::text is null or lower(p.name) like {_CONTAINS})
+      and (not %(with_username)s or p.username is not null)
+      and (%(q)s::text is null or lower(p.name) like {_CONTAINS}
+           or (%(with_username)s and lower(p.username) like {_STARTS}))
       and (%(organization)s::uuid is null or p.parent_id = %(organization)s::uuid)),
 page as (select * from hit order by lower(name), name, id limit %(limit)s offset %(offset)s)
 select jsonb_build_object(
     'total', (select count(*) from hit), 'limit', %(limit)s::int, 'offset', %(offset)s::int,
     'items', (select coalesce(jsonb_agg(jsonb_build_object(
-        'id', p.id, 'name', p.name, 'email', p.email, 'active', p.active,
+        'id', p.id, 'name', p.name, 'email', p.email, 'active', p.active, 'username', p.username,
         'organization', case when o.id is not null then {_ref("o")} end)
         order by lower(p.name), p.name, p.id), '[]'::jsonb)
               from page p left join party.party o on o.id = p.parent_id))
