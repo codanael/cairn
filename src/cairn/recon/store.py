@@ -108,7 +108,8 @@ DECIDE = "select recon.decide(%(record)s::bigint, %(decision)s::text, %(ci)s::uu
 
 # Read by the worker (the owner, no roles): who the run writes as, and its state. Null for an unknown run.
 RUN_IDENTITY = """
-select jsonb_build_object('state', r.state, 'roles', to_jsonb(r.run_as_roles), 'subject', r.run_as_subject)
+select jsonb_build_object('state', r.state, 'roles', to_jsonb(r.run_as_roles), 'subject', r.run_as_subject,
+                          'source', (select s.code from recon.source s where s.id = r.source_id))
 from recon.run r where r.id = %(run)s::bigint
 """
 

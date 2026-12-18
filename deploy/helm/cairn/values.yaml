@@ -87,6 +87,48 @@ email:
   passwordSecret:
     name: ""
     key: smtp-password
+networkPolicy:
+  # Off by default, so that an upgrade cuts nothing. When on, the pods of Cairn accept and open only what is listed
+  # here; a listed rule that is missing stops the render with a message. Every `to` and `from` is a list of
+  # Kubernetes NetworkPolicy peers (namespaceSelector, podSelector or ipBlock). See "Network policy" in
+  # deploy/README.md for what each value opens, with OpenShift examples. The ports must match the real URLs
+  # (otlpEndpoint, auth.issuer, the Secret `database`, email.port).
+  # To turn it off or after the database moved: the migration Job runs first, under the OLD policy, so a wrong
+  # peer can block `helm upgrade`. Then delete the policy first: `kubectl delete networkpolicy <release>-egress`,
+  # and upgrade.
+  enabled: false
+  ingress:
+    # Who may call the API, on port 8080. Required. On OpenShift, the router:
+    #   - namespaceSelector: {matchLabels: {policy-group.network.openshift.io/ingress: ""}}
+    from: []
+  egress:
+    # Every pod. Required. Ports 53 and 5353, UDP and TCP.
+    dns:
+      to: []
+    # Every pod. Required. The server of the Secret `database`.
+    database:
+      to: []
+      port: 5432
+    # Every pod. Required with otlpEndpoint, and open only then. The port of the collector (4318 is OTLP over HTTP).
+    otlp:
+      to: []
+      port: 4318
+    # The API only. Required with auth.mode oidc. The issuer, to read its keys.
+    oidc:
+      to: []
+      port: 443
+    # The worker only. Required with email.host, and open only then. The port is email.port.
+    smtp:
+      to: []
+    # The worker only. Required with webhooks.allowedHosts, and open only then. The ports are webhooks.allowedPorts
+    # (443 and 8443 if empty).
+    webhooks:
+      to: []
+    # The worker only: what the sources are read from (vCenter, OpenShift, LDAP, the CVE feeds). Optional; with `to`,
+    # `ports` is required, for example [443, 6443, 636].
+    sources:
+      to: []
+      ports: []
 demoData:
   # Load a small fictional estate (names start with `demo-`) after the migrations. Never on for real data.
   enabled: false
