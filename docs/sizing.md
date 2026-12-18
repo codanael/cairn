@@ -15,133 +15,196 @@ the Python standard library and is not part of `make check`.
 3. Start the API with `CAIRN_AUTH_MODE=open` (the tool sends no token), for
    example `uvicorn --factory cairn.main:create_app --port 18090`.
 4. Run `python3 scripts/load_test.py --url http://127.0.0.1:18090 --users 300
-   --duration 60 --think 3`.
+   --duration 60 --think 30`. Use `--mix cve` for the CVE scenario below.
 
-Each user sends one request, then waits 0.5 to 1.5 times `--think` seconds.
-About 94 requests in 100 are reads (item, search, relationships, impact,
-dependencies, history, graph, home, vulnerabilities, a filter query). About
-6 in 100 are writes (a note, a change of criticality, a new item). The tool
-prints, for each route, the count, the errors and the p50, p95 and p99 in
-milliseconds, then the requests per second.
+The tool needs about 6 open files per person. It raises its limit as far as
+the system allows and stops with a message if that is not enough. Do the
+same (`ulimit -n`) for the API process.
 
 The tool writes to the database. Use it only on a throwaway database.
+
+### What one person does
+
+A person opens a page, which is a burst of requests (the item page sends 7
+to 10, partly in parallel, at most 6 at once). Then the person reads for a
+thinking time, chosen between 0.5 and 1.5 times `--think`, and opens the
+next page. The daily mix is: item page 55%, list 20%, home 12%, CVE list 4%,
+CVE page 3%, write 6%.
+
+**The thinking time is an assumption.** Nobody measured how long people
+read a page. This page gives two values: 30 s (calm use) and 10 s (busy
+use). A load of "300 people" means a very different request rate for each.
+
+The tool counts only good answers (status 2xx) in its percentiles. Errors
+are printed apart, by route and status (status 0 means no answer). A slow
+answer delays the next page of the same person, so when the system is
+overloaded the percentiles are too low (the load drops as it slows down).
 
 ## Machine and data
 
 - CPU: AMD Ryzen 9 7950X, 16 cores (32 threads). Memory 62 GB.
-- The machine was shared with other work during every run (load average
-  between 6 and 12 on 32 threads). Treat the latencies as a little pessimistic.
-- API: one `uvicorn` process (the same command as the image), in the check
-  image, with the default pool (1 to 10 connections). No CPU limit.
-- PostgreSQL 18.7 (the `postgres:18` image), default `shared_buffers` (128 MB),
-  `fsync` off, `max_connections` 100. Local network (host network), so no
-  network delay. A real database on another host adds its round trip to
-  each of the 1 to 3 statements of a request.
-- The load tool ran on the same machine, in one Python process with 300
-  threads.
-- Data: the large seed. At the end of the runs the database had 6,253 items
-  (5,794 from the seed, about 460 created by the runs), 16,052 relationships,
-  and 6,909 history rows. Size on disk: 73 MB. The seed has no CVE data, so
-  the vulnerability list is empty and is fast. A real estate with
-  vulnerabilities will be slower on that route.
+- **The machine was shared** with other work during every run (load average
+  between 8 and 18 on 32 threads). Treat latencies as a little pessimistic.
+- API: one `uvicorn` process in the check image, default pool (1 to 10
+  connections), no CPU limit. PostgreSQL 18, default `shared_buffers`
+  (128 MB), `max_connections` 100, **`fsync` off**. A real database writes to
+  disk, so writes there are slower than the writes below. Local network, so
+  no network delay: a database on another host adds its round trip to each
+  of the 1 to 3 statements of a request.
+- The load tool ran on the same machine, in one Python process with one
+  thread per person.
+- Data: the large seed, 5,794 items. The "CVE data" rows add about 200,000
+  open exposures (the setup of `tests/test_vuln_match_scale.py`, then
+  `vuln.run_match(true)`).
+- `CAIRN_AUTH_MODE=open`. **Open mode also skips row-level security.** A
+  caller who sees only part of the estate (the `cairn_scoped` role) costs
+  more per query. That was **not measured**: it needs a real OIDC issuer
+  (https and keys), which a throwaway run does not have.
 
-## Measured: 300 people
+## Measured: 300 people, daily mix
 
-Run: 300 users, 60 s, think time 3 s (about 100 requests per second, which is
-the load of 300 people who each act every 3 s).
+Each run is 300 users for 60 s. No errors in any of them.
 
-| Route | Requests | Errors | p50 ms | p95 ms | p99 ms |
+| Thinking time | Good requests per second | p50 ms | p95 ms | p99 ms | Item page p50 / p95 ms |
 |---|---:|---:|---:|---:|---:|
-| GET /cis/{id} | 1535 | 0 | 1.9 | 2.9 | 4.0 |
-| GET /cis/{id}/dependencies | 305 | 0 | 4.9 | 10.6 | 15.1 |
-| GET /cis/{id}/graph | 217 | 0 | 30.9 | 53.9 | 60.7 |
-| GET /cis/{id}/history | 296 | 0 | 2.5 | 4.3 | 5.2 |
-| GET /cis/{id}/impact | 562 | 0 | 17.2 | 50.8 | 58.9 |
-| GET /cis/{id}/relationships | 608 | 0 | 1.8 | 2.8 | 3.6 |
-| GET /cis?q= | 1164 | 0 | 3.0 | 5.0 | 6.1 |
-| GET /home/attention | 308 | 0 | 2.5 | 4.1 | 5.2 |
-| GET /vulnerabilities | 232 | 0 | 2.6 | 4.3 | 5.4 |
-| PATCH /cis/{id} | 136 | 0 | 4.0 | 7.0 | 9.7 |
-| POST /cis | 67 | 0 | 4.1 | 5.9 | 7.9 |
-| POST /cis/{id}/notes | 189 | 0 | 2.8 | 4.6 | 103.3 |
-| POST /search/cis | 367 | 0 | 3.4 | 4.8 | 5.9 |
-| All | 5986 | 0 | 2.7 | 27.0 | 49.3 |
+| 30 s | 57.5 | 4.8 | 20.6 | 46.1 | 9.9 / 54.3 |
+| 10 s | 173.2 | 5.2 | 39.9 | 91.3 | 12.0 / 80.2 |
 
-99.7 requests per second. During the run (sampled every 4 s):
+Slowest routes of the 30 s run: `GET /home/todo` (p50 44 ms),
+`GET /cis/{id}/impact` (p50 22 ms) and `GET /cis/{id}/graph` (p50 13 ms).
+Others are 2 to 6 ms.
 
-- The API used 12% to 16% of one core and 108 to 112 MiB of memory.
-- PostgreSQL used 30% to 67% of one core and 290 to 450 MiB of memory
-  (its cache grows while it runs).
-- The database had 6 to 8 connections open.
+Sampled every 4 s:
+
+| | 30 s | 10 s |
+|---|---|---|
+| API CPU (of one core) | 0% to 10% | 0% to 25% |
+| API memory | 111 to 115 MiB | 117 to 123 MiB |
+| PostgreSQL CPU (of one core) | 0% to 25% | 0% to 74% |
+| Database connections | 8 to 10 | 10 |
+
+An idle pause of more than 5 s closes the connection on the server side
+(uvicorn). The tool opens a new one in that case. A short run with 3 people
+and a pause of 8 s gave 0 errors.
 
 ## Measured: how far one API process goes
 
-Run: 300 users, 40 s, think time 0.3 s (a stress run, ten times the load).
+Run: 300 users, 30 s, thinking time 1 s (a stress run).
 
-- 863 requests per second, 0 errors in 34,606 requests.
-- p50 33 ms, p95 139 ms, p99 187 ms for all routes.
-- The API process was at 91% to 97% of one core: it is the limit. PostgreSQL
-  used 3 to 5 cores. The database had 11 connections open (the pool is 10).
-- The load tool is one Python process and shares the machine, so the real
-  limit of the API may be a little higher.
+- 862 good requests per second, 0 errors in 26,415 requests.
+- p50 476 ms, p95 792 ms, p99 1.35 s. **These are too low**: people wait for
+  the answer before they send the next page, so the real wait is longer.
+  Item page p50 1.07 s, p95 2.04 s.
+- The API process was at 63% to 97% of one core: it is the limit. PostgreSQL
+  used 1.8 to 3.2 cores. All 10 pool connections were busy.
+- The load tool shares the machine, so the real limit may be a little
+  higher.
 
-## Measured: slow routes (not tuned)
+## Measured: the pool of 10 and the slow report
 
-Each timed twice by hand with `curl`, on the same data, no other load.
+`GET /reports/single-points-of-failure` takes about 8 s (the whole estate).
+Each running call holds one of the 10 pool connections for all that time.
+Run on the large seed, with probes of `GET /classes` sent while the calls ran:
 
-| Route | Time | Note |
-|---|---:|---|
-| GET /reports/single-points-of-failure | 8.4 s and 8.2 s | the whole estate; the test limit is 60 s |
-| GET /cis/{datacenter id}/impact | 1.40 s and 1.39 s | the answer is 1.4 MB |
-| GET /cis/{server id}/impact | 0.04 s | one server |
+| Calls at once | Time of each | 20 probes of /classes |
+|---|---|---|
+| 1 | 8.1 s | 20 answered |
+| 5 | 8.3 to 8.7 s | 20 answered |
+| 10 | 8.8 to 9.1 s | **20 refused (503)** |
 
-These routes are not in the mix. A few people who open the single points of
-failure report at the same time use several seconds of database CPU each.
-They are a candidate for a later step. This step does not change them.
+**So one replica does not carry 300 people if 10 of them open this report at
+the same time:** every other request gets 503 until it finishes. At most 5
+open calls left room. **No screen of the UI calls this route today**, so only
+a direct API caller can do this. The route is not changed in this step. It
+is a candidate for a later step (a limit per route, or a separate pool).
+
+## Measured: CVE data (200,000 open exposures)
+
+- `vuln.run_match(true)` took 7.0 s here.
+- `GET /vulnerabilities?limit=50` alone: 0.20 to 0.23 s.
+
+Scenario: the day a new CVE drops. Many people open the CVE list, then the
+CVE pages (`--mix cve`: CVE list 40%, CVE page 40%, item page 20%). 300
+users, 60 s.
+
+| Thinking time | Good requests per second | Errors | CVE list p50 / p95 ms | CVE page p50 / p95 ms | PostgreSQL CPU |
+|---|---:|---:|---|---|---|
+| 10 s | 107.5 | 0 | 285 / 328 | 12 / 20 | 0.2 to 4.8 cores |
+| 30 s | 8.2 | 1,419, all 503 | 198 / 57,802 | 14 / 35 | 0.7 to 10 cores |
+
+In the 10 s run, the CVE list costs 285 ms of database time and each of
+the 300 people opens it every 10 s or so. One replica handled it, using up
+to 29% of one core.
+
+The 30 s run was the first run after the data was loaded. It fell apart:
+the pool was full of CVE list queries (PostgreSQL used about 10 cores),
+the requests behind them got 503, and the CVE list took up to 57 s. The 10 s
+run right after it did not. I did not find the reason (a cold cache is the
+likely one, not shown). **Do not read the 30 s row as "calmer is slower".**
+Read it as: when 300 people open the CVE list together on a cold database,
+one replica and a pool of 10 can fail. The CVE list is the route to tune.
 
 ## What follows (estimates)
 
 These numbers come from the measurements above, with a margin. Check them on
 the real estate and the real database host.
 
-- **API CPU.** At 100 requests per second one process used 12% to 16% of a
-  core. Request 250 m and limit nothing or 1 core. The chart's default CPU
-  request of 50 m is lower than what the run used.
-- **API memory.** The process used about 110 MiB after 35,000 requests. The
-  chart's request of 128 Mi and limit of 512 Mi are enough. Memory did not grow
-  during the stress run.
-- **API replicas.** One replica carries 300 people (it used 15% of a core and
-  has room for about 8 times the load). Use 2 replicas for availability, not
-  for speed. Each replica is one `uvicorn` process, so it never uses more
-  than about one core.
+- **API CPU.** With 300 people, one process used up to 10% (30 s) or 25%
+  (10 s) of a core. Request 250 m and limit nothing or 1 core. The chart's
+  default CPU request is 50 m (the worker's is 20 m), lower than what the
+  runs used. The chart is not changed: the installer should set 250 m for
+  the API in `values.yaml` for an estate of this size.
+- **API memory.** About 110 to 125 MiB, 154 MiB after the stress and CVE
+  runs. The chart's request of 128 Mi and limit of 512 Mi are enough.
+- **API replicas.** One process never uses more than about one core, and
+  holds at most 10 database connections (see the pool test above). Use 2
+  replicas for availability, and watch slow calls: a few of them can use up
+  one replica's pool.
 - **Worker.** Not measured: the runs did not run jobs. Keep the chart's
   default (1 replica) and watch it.
-- **Database CPU.** About 0.5 core for 300 people. Plan 2 cores, so that
-  reports and the recon jobs have room.
-- **Database memory.** The 73 MB database fits in memory many times. Plan 2 GiB
-  for the server, and `shared_buffers` of 25% of it. Plan more as the data
-  grows: the history table grows with every change.
-- **Database connections.** Each API replica opens up to 10 (`CAIRN_DB_POOL_MAX`).
-  Each worker opens up to 4. Plan `max_connections` of at least
-  10 x API replicas + 4 x worker replicas + 20 (migration Job, backups, an
-  administrator). For 2 API replicas and 1 worker, 44. The default of 100 is
-  enough.
+- **Database CPU.** 0.25 to 0.75 core for the daily mix. Up to 5 to 10 cores
+  for a short time when many people open the CVE list with 200,000
+  exposures. Plan 4 cores, or tune the CVE list first.
+- **Database memory.** The memory of the PostgreSQL processes reached 1.1 GB
+  in the stress run and 2.2 GB with the CVE data (shared memory counted
+  twice, so it is less). Plan 4 GiB for the server, and `shared_buffers` of
+  25% of it. The history table grows with every change.
+- **Database connections.** Each API replica opens up to 10
+  (`CAIRN_DB_POOL_MAX`) and each worker up to 4. Plan `max_connections` of
+  at least 10 x API replicas + 4 x worker replicas + 20 (migration Job,
+  backups, an administrator). For 2 API replicas and 1 worker, 44.
+  Two more cases (estimates, not measured):
+  - **During a rolling update** old and new pods run together, so count the
+    replicas twice (up to 20 x API replicas, and the same for the worker).
+    The worker has 60 s to stop (`terminationGracePeriodSeconds`).
+  - **`/readyz`** opens its own connection each time (`db.ping`), outside the
+    pool. Each probe is one short extra connection per replica, so the
+    "20" of spare room matters.
 
 ## What was not measured
 
-- A real network and a database on another host.
-- Sign-in with OIDC (the runs used `CAIRN_AUTH_MODE=open`): checking a token
-  adds work to each request.
+- A caller with row-level security (`cairn_scoped`): needs OIDC.
+- A real network, a database on another host, and `fsync` on.
+- Sign-in with OIDC: checking a token adds work to each request.
 - The worker, the sync jobs and the feed imports running during the load.
-- A database with real CVE data, attachments or years of history.
+- Attachments or years of history.
 - More than one API replica.
+- Why the first CVE run (30 s) failed while the second did not.
 
 ## The restore test
 
-`tests/test_restore.py` fills a database, takes a dump with `pg_dump`
-(custom format), restores it with `pg_restore` in an empty database, and
-checks that migrations are up to date, every table has the same rows, the
-history is there, constraints and triggers still refuse bad data, the
-identity sequences continue after the highest id, and a new item can be
-created. It needs `pg_dump` and `pg_restore` of PostgreSQL 18 on the path or
-next to `initdb` (`PG_BIN`).
+`tests/test_restore.py` fills a database (with an attachment and history),
+takes a dump with `pg_dump` (custom format) and restores it with
+`pg_restore` into a second, fresh cluster. Order matters, as in
+[deploy/README.md](../deploy/README.md): create the role `cairn_scoped` and
+its grant first, then restore. The test does the same.
+
+It then compares source and restored database: schemas, tables, columns
+(including the generated column `ci_history.org_id`), row-level security
+flags and policies, grants, constraints, triggers, indexes, functions, the
+row count of every table in every Cairn schema, and a hash of `ci_history`.
+It also checks that bad data is still refused, that identity sequences
+continue after the highest id, and that a new item can be created. A second
+test breaks the restored copy in nine ways (for example a dropped policy or
+grant) and checks that the comparison notices each one. It needs `pg_dump`
+and `pg_restore` of PostgreSQL 18 (the check image has them).
