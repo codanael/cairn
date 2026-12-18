@@ -523,8 +523,8 @@ findings, the steps with their proof and more ideas are in
 - 9.14 A yearly check in one click.
 - 9.15 Releases: reproducible, idempotent, signed, with an SBOM. Before the
   first installation.
-- 9.16 Network devices: a LibreNMS connector, then the applications behind
-  each virtual server of a BIG-IP.
+- 9.16 Network devices: LibreNMS in the lab with simulated devices, a LibreNMS
+  connector, then the applications behind each virtual server of a BIG-IP.
 
 ## Dependencies
 

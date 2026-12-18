@@ -60,7 +60,7 @@ the owner before they are built (p9s3).
 | p9s10 | PostgreSQL cluster: several hosts tested with a real switch of the primary. An optional read-only address for lists, reports and dashboards | a test that stops the primary; a test that a person always sees their own change | M |
 | p9s11 | Product owners edit only their own applications (issue #12) | rights tests in the database, for an owner, a member of the owner team and somebody else | M |
 | p9s15 | Releases: one version, an SBOM, a signature; the same source gives the same files, and a second run changes nothing. See "Releases" | CI builds twice and compares; a second run of one version publishes nothing; a changed file under an old version is refused | L |
-| p9s16 | Network devices, two pull requests. First: a LibreNMS connector (devices, parts, ports, neighbours, addresses). Then: the applications behind each virtual server of a BIG-IP. See "Network devices" | tests with a simulated LibreNMS and a simulated BIG-IP; a second run changes nothing; no answer, log or history holds a credential | L |
+| p9s16 | Network devices, three pull requests. First: LibreNMS in the lab, with simulated devices. Then: a LibreNMS connector (devices, parts, ports, neighbours, addresses). Then: the applications behind each virtual server of a BIG-IP. See "Network devices" | the lab scenario: the simulated devices go through LibreNMS and arrive in Cairn; tests with recorded answers of LibreNMS; a second run changes nothing; no answer, log or history holds a credential | L |
 | p9s12 | "My applications": the home page of a product owner, with what is wrong and what to do next | browser test as a product owner with three applications | M |
 | p9s13 | Confirm instead of fill in: Cairn proposes servers and links for an application, the owner says yes or no | tests on the rules of the proposals; a refused proposal never comes back | L |
 | p9s14 | The yearly check: "Is this still right?" with one click, in the bell and by email, and the age of the last check | browser test; a job test with a fixed clock | M |
@@ -168,8 +168,9 @@ router, firewall, load balancer, subnet, IP address) and the links
 `located_in` and `cabled_to`. No connector fills them today.
 
 Answers of the owner (2026-12-18): LibreNMS already knows the devices. There
-are F5, Check Point and Cisco devices; their number is not known. SNMP version
-3 is probably in use. A read-only account on the BIG-IP is hoped for, not sure.
+are F5, Check Point and Cisco devices; their number is not known. The plan
+counts on LibreNMS for all network devices. SNMP version 3 is probably in use. A
+read-only account on the BIG-IP is hoped for, not sure.
 
 **LibreNMS first.** It already asks the devices by SNMP. So Cairn reads
 LibreNMS by its REST API, with a read-only token, and does not ask the devices:
@@ -185,18 +186,49 @@ This is how Cairn works with its other sources. It gives:
 
 **BIG-IP second.** The most useful part is what it serves: a virtual server, its
 pool, and the servers in the pool. This shows which applications stop when the
-BIG-IP stops, and which server can stop without harm. Look first if LibreNMS
-already gives it. If not, the REST API of the BIG-IP does, with a read-only
-account. Cairn has no class for a virtual server: the step proposes one, and how
-the impact crosses it, in an ADR for the owner.
+BIG-IP stops, and which server can stop without harm. LibreNMS 26.12 reads the
+virtual servers, pools and members of an F5 by SNMP and gives them in its API
+(`/devices/:hostname/components`). The lab shows if this is enough. If not, the
+REST API of the BIG-IP is the second way, with a read-only account. Cairn has no
+class for a virtual server: the step proposes one, and how the impact crosses it,
+in an ADR for the owner.
 
-**Asking devices by SNMP from Cairn** is not planned. It comes back only for
-devices that LibreNMS does not know.
+**Asking devices by SNMP from Cairn** is not planned.
+
+### LibreNMS in the lab
+
+Asked by the owner on 2026-12-18: the latest LibreNMS in the
+[connector lab](connector-lab.md), with a sample of devices, to test the whole
+way.
+
+- **LibreNMS** in the kind cluster, with its database and its Redis: the latest
+  version on the day of the step (26.12.2 on 2026-12-18), pinned by digest.
+  Renovate proposes the next ones, so the lab tells us early when a new version
+  breaks the connector.
+- **Simulated devices:** an SNMP simulator (snmpsim, BSD licence) answers with
+  recordings. LibreNMS publishes recordings for its own tests, with F5, Check
+  Point and Cisco devices. One of F5 holds virtual servers. The licence of these
+  files is to be checked: the lab downloads them at a fixed version, and the
+  repository does not hold a copy.
+- **A small network that fits together:** most of these recordings hold no
+  neighbours (seen on 2026-12-18), and the devices do not know each other. So the
+  lab adds a few recordings of its own: two switches, a pair of firewalls and a
+  pair of BIG-IP, cabled to each other and to the hosts of the vcsim, with a
+  virtual server in front of an application of the lab estate.
+- **SNMP version 3** between LibreNMS and the devices, with a password made when
+  the lab starts. The API token of Cairn is read-only, made at the same time.
+- **Scenarios:** the devices arrive with their serial number and place; a second
+  run changes nothing; a cable that moves, a new version and a device that
+  leaves are followed; the impact of a BIG-IP reaches the application behind it;
+  LibreNMS down or a wrong token gives a clear error and loses nothing.
+- **It is optional** (`lab/up.sh` starts it with an option), because it adds
+  several containers. CI does not run the lab: its tests use answers of the API
+  recorded from this lab.
 
 ### Points to know about network devices
 
 - What the API of LibreNMS gives depends on its version and on what it polls.
-  Check it on the real one, or on an export, before the design.
+  The lab has the latest version; the one of the company may be older.
 - LibreNMS also watches servers. Cairn takes the network devices only, unless an
   administrator chooses more: vCenter and the others know the servers better.
 - The members of a pair or cluster (BIG-IP, Check Point) are several devices with
@@ -205,10 +237,10 @@ devices that LibreNMS does not know.
 - A device that leaves LibreNMS is not deleted in Cairn at once: the usual rules
   of the sources apply.
 
-### Questions for the owner about network devices
+### Question for the owner about network devices
 
-1. Which version of LibreNMS is it, and can Cairn get a read-only token?
-2. Does LibreNMS know all network devices, the BIG-IP and Check Point too?
+Which version of LibreNMS does the company run, and can Cairn get a read-only
+token?
 
 ## Size goals
 
