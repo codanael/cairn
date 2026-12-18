@@ -3924,6 +3924,44 @@ export type EffectiveRights = {
 };
 
 /**
+ * EmailChannel
+ */
+export type EmailChannel = {
+    /**
+     * Host
+     */
+    host: string | null;
+    /**
+     * Port
+     */
+    port: number | null;
+    /**
+     * Sender
+     *
+     * The sender address of the mails (CAIRN_SMTP_FROM)
+     */
+    sender: string | null;
+    /**
+     * Set Up
+     *
+     * A mail server is set (CAIRN_SMTP_HOST): without it no mail is queued
+     */
+    set_up: boolean;
+    /**
+     * Sign In
+     *
+     * Cairn signs in to the server with a user name (CAIRN_SMTP_USER)
+     */
+    sign_in: boolean;
+    /**
+     * Tls
+     *
+     * starttls, tls, or none (only for a server on the same machine)
+     */
+    tls: 'starttls' | 'tls' | 'none' | null;
+};
+
+/**
  * EndOfSupportItem
  */
 export type EndOfSupportItem = {
@@ -7476,6 +7514,20 @@ export type Notification = {
 };
 
 /**
+ * NotificationChannels
+ */
+export type NotificationChannels = {
+    email: EmailChannel;
+    /**
+     * Public Url
+     *
+     * The address of Cairn for the links of mails and webhook calls
+     */
+    public_url: string | null;
+    webhooks: WebhookChannel;
+};
+
+/**
  * NotificationOrganization
  */
 export type NotificationOrganization = {
@@ -7521,6 +7573,78 @@ export type NotificationPage = {
      * How many of your lines are unread, in all
      */
     unread: number;
+};
+
+/**
+ * NotificationSettings
+ */
+export type NotificationSettings = {
+    /**
+     * Address
+     *
+     * Cairn has an email address for you (the address is not given here)
+     */
+    address: boolean;
+    /**
+     * Email Alerts
+     */
+    email_alerts: boolean;
+    /**
+     * Email Mentions
+     */
+    email_mentions: boolean;
+    /**
+     * Email My Items
+     */
+    email_my_items: boolean;
+    /**
+     * Email Set Up
+     *
+     * The deployer set up a mail server: without it no mail goes out
+     */
+    email_set_up: boolean;
+    /**
+     * Language
+     */
+    language: 'en' | 'fr';
+    /**
+     * Person
+     *
+     * Your sign-in is linked to a person in Cairn: only a person gets notifications
+     */
+    person: boolean;
+};
+
+/**
+ * NotificationSettingsIn
+ *
+ * Your email settings, all of them (PUT replaces them).
+ */
+export type NotificationSettingsIn = {
+    /**
+     * Email Alerts
+     *
+     * A mail for the other notifications: the triggers that tell you, alerts before a date
+     */
+    email_alerts: boolean;
+    /**
+     * Email Mentions
+     *
+     * A mail when someone mentions you in a note
+     */
+    email_mentions: boolean;
+    /**
+     * Email My Items
+     *
+     * A mail when an item you are a contact of is retired, deleted or moved (the trigger my-items)
+     */
+    email_my_items: boolean;
+    /**
+     * Language
+     *
+     * The language of the mails: en (English) or fr (French)
+     */
+    language: 'en' | 'fr';
 };
 
 /**
@@ -12853,6 +12977,26 @@ export type TemplateValues = {
 };
 
 /**
+ * TestEmail
+ */
+export type TestEmail = {
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Id
+     *
+     * The delivery of the test mail
+     */
+    id: number;
+    /**
+     * State
+     */
+    state: 'queued' | 'sent' | 'failed';
+};
+
+/**
  * TicketItem
  */
 export type TicketItem = {
@@ -14253,6 +14397,28 @@ export type Webhook = {
      * The address; may hold a token, so it is shown to administrators only
      */
     url: string;
+};
+
+/**
+ * WebhookChannel
+ */
+export type WebhookChannel = {
+    /**
+     * Allowed Hosts
+     *
+     * Host names, suffixes (.corp.example) and networks (CIDR)
+     */
+    allowed_hosts: Array<string>;
+    /**
+     * Allowed Ports
+     */
+    allowed_ports: Array<number>;
+    /**
+     * On
+     *
+     * The deployer allowed at least one host (CAIRN_WEBHOOK_ALLOWED_HOSTS)
+     */
+    on: boolean;
 };
 
 /**
@@ -21192,6 +21358,78 @@ export type MeResponses = {
 
 export type MeResponse = MeResponses[keyof MeResponses];
 
+export type GetNotificationSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/me/notification-settings';
+};
+
+export type GetNotificationSettingsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type GetNotificationSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationSettings;
+};
+
+export type GetNotificationSettingsResponse = GetNotificationSettingsResponses[keyof GetNotificationSettingsResponses];
+
+export type SetNotificationSettingsData = {
+    body: NotificationSettingsIn;
+    path?: never;
+    query?: never;
+    url: '/me/notification-settings';
+};
+
+export type SetNotificationSettingsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * The token has no role that allows this (sign-in on)
+     */
+    403: unknown;
+    /**
+     * Your sign-in is not linked to a person in Cairn: there is nothing to save
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type SetNotificationSettingsError = SetNotificationSettingsErrors[keyof SetNotificationSettingsErrors];
+
+export type SetNotificationSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationSettings;
+};
+
+export type SetNotificationSettingsResponse = SetNotificationSettingsResponses[keyof SetNotificationSettingsResponses];
+
 export type MyOrganizationsData = {
     body?: never;
     path?: never;
@@ -22308,6 +22546,104 @@ export type RemoveNoteResponses = {
 };
 
 export type RemoveNoteResponse = RemoveNoteResponses[keyof RemoveNoteResponses];
+
+export type NotificationChannelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/notification-channels';
+};
+
+export type NotificationChannelsErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator reads the channels and sends a test mail
+     */
+    403: unknown;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type NotificationChannelsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NotificationChannels;
+};
+
+export type NotificationChannelsResponse = NotificationChannelsResponses[keyof NotificationChannelsResponses];
+
+export type TestEmailData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Actor
+         *
+         * Who makes the change, when sign-in is off (ignored when on); may be percent-encoded UTF-8
+         */
+        'X-Actor'?: string | null;
+        /**
+         * X-Change-Reason
+         *
+         * Why: stored in the change set; may be percent-encoded UTF-8
+         */
+        'X-Change-Reason'?: string | null;
+        /**
+         * X-Change-Ticket
+         *
+         * Change or incident reference; may be percent-encoded UTF-8
+         */
+        'X-Change-Ticket'?: string | null;
+        /**
+         * X-Cairn-Origin
+         *
+         * `ui` when the web UI makes the change; default `api`
+         */
+        'X-Cairn-Origin'?: 'ui' | 'api' | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/notification-channels/email/test';
+};
+
+export type TestEmailErrors = {
+    /**
+     * No bearer token, or the token is not valid (sign-in on)
+     */
+    401: unknown;
+    /**
+     * Only an administrator reads the channels and sends a test mail
+     */
+    403: unknown;
+    /**
+     * Email is not set up, your sign-in is not linked to a person in Cairn, or Cairn has no email address for you
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * The signing keys of the sign-in service cannot be read (sign-in on)
+     */
+    503: unknown;
+};
+
+export type TestEmailError = TestEmailErrors[keyof TestEmailErrors];
+
+export type TestEmailResponses = {
+    /**
+     * Successful Response
+     */
+    202: TestEmail;
+};
+
+export type TestEmailResponse = TestEmailResponses[keyof TestEmailResponses];
 
 export type ListNotificationsData = {
     body?: never;

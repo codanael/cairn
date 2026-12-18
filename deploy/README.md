@@ -143,6 +143,51 @@ bytes (the Standard Webhooks format), for example
 of the Secret, and give that key as the secret name of the webhook. Cairn
 never stores a secret in its database.
 
+## Email
+
+Email ([ADR 0074](../docs/adr/0074-email-plain-text-one-mail-per-person-and-pass.md))
+sends the notifications of Cairn as plain-text mails, at most one per
+person and pass of the worker. It is **off** until you set a mail server.
+Set these values of the chart `cairn`:
+
+| Value | Variable | Meaning |
+| --- | --- | --- |
+| `email.host` | `CAIRN_SMTP_HOST` | The SMTP server. Empty: email is off, nothing is queued. |
+| `email.port` | `CAIRN_SMTP_PORT` | Default 587. |
+| `email.tls` | `CAIRN_SMTP_TLS` | `starttls` (default) or `tls`. `none` only for a server on the same machine. |
+| `email.from` | `CAIRN_SMTP_FROM` | The sender address, required with a host. |
+| `email.user` | `CAIRN_SMTP_USER` | A user name to sign in to the server. Empty: no sign-in. |
+| `email.passwordSecret.name` | `CAIRN_SECRET_SMTP_PASSWORD` | A Secret whose key `email.passwordSecret.key` holds the password, given to the worker only. |
+
+The certificate of the server is always checked, with the authorities of
+the system and the ConfigMap of `webhooks.caBundle`. The links in a mail
+start with `webhooks.publicUrl` (`CAIRN_PUBLIC_URL`); without it a mail has
+no link. A person chooses their mails and their language (English or
+French) on the page "Notification settings"; an administrator sees there
+what is set up and can send a test mail to themselves. Only the worker
+sends: allow egress to the SMTP server from the pods
+`app.kubernetes.io/name: cairn-worker`.
+
+A wrong setting does not stop the worker or fail the job `notify.pump`: each
+mail records it and is tried again (1 min, 5 min, ... up to 24 h), so a
+fix within a day lets the waiting mails go. To check a setting, send the
+test mail from the page "Notification settings", then look at the worker
+log: a warning "email not sent" gives `error_code` and `smtp_code` (never
+the address, never the password). The same codes are in `last_error` and
+`last_status` of `notify.delivery` (`channel = 'email'`).
+
+| `error_code` | What to fix |
+| --- | --- |
+| `tls` | The certificate of the server (authority in `webhooks.caBundle`, host name), or `email.tls` (`starttls` on port 587, `tls` on port 465). |
+| `starttls_missing` | The server offers no STARTTLS: use `email.tls: tls`, or another port. |
+| `auth_missing` | `email.user` is set but the server offers no sign-in. |
+| `auth_not_ascii` | The user or the password has a sign that is not ASCII: the standard library sends them in ASCII only. |
+| `secret_missing` | The Secret of `email.passwordSecret` is not given to the worker. |
+| `smtputf8_missing` | `email.from` is not ASCII and the server does not take it. |
+| `smtp_refused` and `smtp_code` 535 | A wrong user or password (failed at once, as every 5xx answer). |
+| `connect`, `dns`, `timeout`, `io` | The server cannot be reached (egress, host, port), or it is too slow (30 seconds for one mail). |
+| `bad_address` | The address of the person is not a plain ASCII address: fix it on the person (failed at once). |
+
 ## Sign-in
 
 The API reads `CAIRN_AUTH_MODE` and does not start without it

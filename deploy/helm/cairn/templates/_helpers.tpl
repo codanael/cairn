@@ -54,6 +54,21 @@ capabilities:
 - name: CAIRN_PUBLIC_URL
   value: {{ . | quote }}
 {{- end }}
+{{- /* The API says whether email is set up (and checks the settings at start), the worker sends: both read them. */ -}}
+{{- with .Values.email.host }}
+- name: CAIRN_SMTP_HOST
+  value: {{ . | quote }}
+- name: CAIRN_SMTP_PORT
+  value: {{ $.Values.email.port | quote }}
+- name: CAIRN_SMTP_TLS
+  value: {{ $.Values.email.tls | quote }}
+- name: CAIRN_SMTP_FROM
+  value: {{ required "email.from is required with email.host" $.Values.email.from | quote }}
+{{- with $.Values.email.user }}
+- name: CAIRN_SMTP_USER
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- /* The API and its Jobs. The worker serves no HTTP, so it gets no sign-in settings. */ -}}
 {{- define "cairn.env" -}}

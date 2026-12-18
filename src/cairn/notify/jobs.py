@@ -9,7 +9,9 @@ deliveries that are due (`cairn.notify.send`), in passes of at most 20, while a 
 left. The send passes keep to the same deadline: a pass takes only the calls that fit before it, and gives back what
 it did not call, so a run never outlives the 5 minutes lease of a delivery (no double send). Two runs at once are
 safe: a change set and a delivery are taken once (`skip locked`). Webhooks go out only when the
-worker has its settings and the deployer allowed a host (`CAIRN_WEBHOOK_ALLOWED_HOSTS`, ADR 0071).
+worker has its settings and the deployer allowed a host (`CAIRN_WEBHOOK_ALLOWED_HOSTS`, ADR 0071). Then the mails
+(`cairn.notify.mail`, ADR 0074) the same way, when the deployer set an SMTP host (`CAIRN_SMTP_HOST`); with none, a
+pass queues no email.
 
 `notify.cleanup` (schedule `notify_cleanup`, daily) deletes the events older than the setting `event_days`, the
 deliveries sent or failed more than `delivery_days` ago, and the notifications read more than `notification_days` ago
@@ -28,7 +30,7 @@ from pydantic import BaseModel
 
 from cairn import net
 from cairn.jobs.api import JobContext, Payload, Result, register
-from cairn.notify import send, store
+from cairn.notify import mail, send, store
 
 DEFAULT_BATCH = 100
 DEFAULT_SECONDS = 50
@@ -48,6 +50,7 @@ class Pass(BaseModel):
     by_type: dict[str, int]
     deliveries: int = 0
     notifications: int = 0
+    emails: int = 0
 
 
 def _whole(payload: Payload, key: str, default: int, low: int, high: int) -> int:
@@ -58,10 +61,12 @@ def _whole(payload: Payload, key: str, default: int, low: int, high: int) -> int
 
 
 async def collect_pass(ctx: JobContext, batch: int = DEFAULT_BATCH) -> Pass:
-    """One pass: take up to `batch` pending change sets and insert their events (one statement, one transaction)."""
+    """One pass: take up to `batch` pending change sets and insert their events (one statement, one transaction). With
+    the email channel on (an SMTP host in the settings), the lines of the pass get their emails in it too."""
     start = time.perf_counter()
+    email = ctx.settings is not None and ctx.settings.email_on
     with ctx.tracer("cairn.notify").start_as_current_span("notify pass") as span:
-        row = await ctx.fetch("notify collect", store.COLLECT, {"limit": batch})
+        row = await ctx.fetch("notify collect", store.COLLECT, {"limit": batch, "email": email})
         done = Pass.model_validate(row)
         span.set_attribute("cairn.notify.changes", done.changes)
         span.set_attribute("cairn.notify.events", done.events)
@@ -104,6 +109,15 @@ async def pump(ctx: JobContext, payload: Payload) -> Result:
         sent.failed += one.failed
         if not one.full or one.released or time.monotonic() >= deadline:
             break
+    smtp = mail.Smtp.of(ctx.settings)
+    mailed = mail.Mailed()
+    while smtp is not None:
+        got = await mail.send_pass(ctx, smtp, _now, public_url, SEND_BATCH, deadline=deadline)
+        mailed.sent += got.sent
+        mailed.retry += got.retry
+        mailed.failed += got.failed
+        if not got.full or got.released or time.monotonic() >= deadline:
+            break
     ctx.log.info(
         "notify pump done",
         extra={
@@ -113,9 +127,12 @@ async def pump(ctx: JobContext, payload: Payload) -> Result:
             "notify_sent": sent.sent,
             "notify_retry": sent.retry,
             "notify_failed": sent.failed,
+            "notify_emails_sent": mailed.sent,
+            "notify_emails_retry": mailed.retry,
+            "notify_emails_failed": mailed.failed,
         },
     )
-    return {
+    result: dict[str, object] = {
         "passes": passes,
         "changes": changes,
         "events": events,
@@ -123,6 +140,9 @@ async def pump(ctx: JobContext, payload: Payload) -> Result:
         "retry": sent.retry,
         "failed": sent.failed,
     }
+    if smtp is not None:  # the email channel is on: its counts too
+        result |= {"emails_sent": mailed.sent, "emails_retry": mailed.retry, "emails_failed": mailed.failed}
+    return result
 
 
 @register("notify.cleanup")

@@ -27,8 +27,8 @@ Step 10 is being finished on `feat/p7s10-date-alerts`.
 | p7s4 | done | #216 | events from history, migration 0082 |
 | p7s5 | done | #217 | outbound guard, signed webhooks, migration 0083 |
 | p7s6 | done | #220 | triggers, migration 0084 |
-| p7s7 | in review | `feat/p7s7-bell` | the bell, migration 0085 |
-| p7s8 | built, not merged | `claude/wip-u19-phase7` | email, migration 0086 |
+| p7s7 | done | #221 | the bell, migration 0085 |
+| p7s8 | in review | `feat/p7s8-email` | email, migration 0086 |
 | p7s9 | built, not merged | `claude/wip-u19-phase7` | mentions, migration 0087 |
 | p7s10 | started | `claude/wip-u19-phase7` | alerts before a date; half done, not reviewed, migration 0088 is a draft |
 | p7s11 to p7s15 | open | | French, docs and operations; the content of each step is not written down (?) |

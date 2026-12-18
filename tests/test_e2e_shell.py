@@ -75,6 +75,8 @@ NAV = {
         ("Webhooks", "Webhooks"),
         # (Phase 7 step 6: the page of the triggers, ADR 0072)
         ("Triggers", "Triggers"),
+        # (Phase 7 step 8: the email settings and the channels, ADR 0074)
+        ("Notification settings", "Notification settings"),
     ],
 }
 

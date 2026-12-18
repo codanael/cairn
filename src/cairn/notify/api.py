@@ -5,7 +5,8 @@ may call it; the policy of `notify.event` keeps the events of the organizations 
 statement, as the caller. Events are made by the job worker (`cairn.notify.jobs`), never by a request.
 
 Webhooks and triggers (phase 7 step 5, ADR 0071) are in `cairn.notify.webhooks`, and the notifications in Cairn (the
-bell, phase 7 step 7, ADR 0073) in `cairn.notify.inbox`: this router includes their routes.
+bell, phase 7 step 7, ADR 0073) in `cairn.notify.inbox`, the email settings and the channels (phase 7 step 8, ADR 0074)
+in `cairn.notify.channels`: this router includes their routes.
 """
 
 import uuid
@@ -17,6 +18,7 @@ from pydantic import BaseModel, Field, JsonValue
 
 from cairn.cmdb.api import session
 from cairn.notify import store
+from cairn.notify.channels import router as channels_router
 from cairn.notify.events import EVENT_TYPES, EventType
 from cairn.notify.inbox import router as inbox_router
 from cairn.notify.webhooks import router as webhooks_router
@@ -77,3 +79,4 @@ async def list_events(
 
 router.include_router(webhooks_router)
 router.include_router(inbox_router)
+router.include_router(channels_router)

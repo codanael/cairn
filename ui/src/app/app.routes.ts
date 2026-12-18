@@ -152,6 +152,12 @@ export const routes: Routes = [
   { path: 'triggers', loadComponent: () => import('./triggers-page').then((m) => m.TriggersPage), title: 'Triggers · Cairn' },
   // Phase 7 step 7 (ADR 0073): the page of the bell of the top bar ("All notifications"), not in the navigation.
   { path: 'notifications', loadComponent: () => import('./notifications').then((m) => m.Notifications), title: 'Notifications · Cairn' },
+  // Phase 7 step 8 (ADR 0074): the email settings of every person, and the channels for an administrator.
+  {
+    path: 'notification-settings',
+    loadComponent: () => import('./notification-settings').then((m) => m.NotificationSettingsPage),
+    title: 'Notification settings · Cairn',
+  },
   { path: 'api-log', loadComponent: () => import('./api-log').then((m) => m.ApiLog), canActivate: [apiLogReaders], title: 'API log · Cairn' },
   { path: '**', component: NotFound, title: 'Page not found · Cairn' },
 ];
