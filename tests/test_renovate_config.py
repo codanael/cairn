@@ -62,7 +62,8 @@ def test_the_images_of_the_lab_are_found_and_wait_for_a_person() -> None:
 def test_helm_and_kubectl_are_found() -> None:
     helm = matches(manager("Helm"))
     kubectl = matches(manager("kubectl"))
-    assert len(helm) == 1 and re.fullmatch(r"v\d+\.\d+\.\d+", helm[0]["currentValue"])
+    assert len(helm) == 2 and re.fullmatch(r"v\d+\.\d+\.\d+", helm[1]["currentValue"])  # lib.sh and ci/Dockerfile
+    assert re.fullmatch(r"v\d+\.\d+\.\d+", helm[0]["currentValue"])
     assert len(kubectl) == 1 and re.fullmatch(r"v\d+\.\d+\.\d+", kubectl[0]["currentValue"])
 
 

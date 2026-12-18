@@ -5,9 +5,12 @@ The cluster cannot be reached from the tests, so these read the files, like the 
 
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,6 +51,101 @@ def demo_users_of_chart() -> dict[str, str]:
 
 def placeholders(value: object) -> set[str]:
     return set(re.findall(r"\$\{([A-Za-z0-9_]+)\}", json.dumps(value)))
+
+
+# --- Render: `helm template` of every chart ------------------------------------------------------------------------
+
+
+def render(chart: str, values: dict[str, Any], tmp_path: Path) -> list[dict[str, Any]]:
+    """The objects of a chart rendered with `values`. Fails, never skips, when helm is not installed."""
+    if shutil.which("helm") is None:
+        pytest.fail(
+            "helm is not installed: `make check` has it in the check image; for `make check-native` install Helm 4"
+        )
+    values_file = tmp_path / "values.json"  # JSON is YAML
+    values_file.write_text(json.dumps(values))
+    done = subprocess.run(
+        ["helm", "template", "rel", str(ROOT / "deploy" / "helm" / chart), "-f", str(values_file)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return [doc for doc in yaml.safe_load_all(done.stdout) if doc]
+
+
+def kinds(objects: list[dict[str, Any]]) -> set[str]:
+    return {o["kind"] for o in objects}
+
+
+CAIRN_MINIMAL = {"image": {"repository": "registry.example/cairn", "tag": "1"}, "auth": {"mode": "open"}}
+CAIRN_FULL = {
+    **CAIRN_MINIMAL,
+    "auth": {"mode": "oidc", "issuer": "https://sso.example/realms/cairn", "audience": "cairn", "clientId": "ui"},
+    "otlpEndpoint": "http://otel:4318",
+    "demoData": {"enabled": True},
+    "webhooks": {
+        "allowedHosts": ".corp.example",
+        "deniedNets": "172.30.0.0/16",
+        "allowedPorts": "443",
+        "publicUrl": "https://cairn.corp.example",
+        "secretName": "hooks",
+        "caBundle": {"configMap": "ca", "key": "ca-bundle.crt"},
+    },
+    "email": {
+        "host": "smtp.corp.example",
+        "from": "cairn@corp.example",
+        "user": "cairn",
+        "passwordSecret": {"name": "smtp"},
+    },
+}
+
+
+def env_of(objects: list[dict[str, Any]], name: str) -> dict[str, str]:
+    deployment = next(o for o in objects if o["kind"] == "Deployment" and o["metadata"]["name"] == name)
+    return {e["name"]: e.get("value", "") for e in deployment["spec"]["template"]["spec"]["containers"][0]["env"]}
+
+
+def test_the_cairn_chart_renders_with_the_minimal_values(tmp_path: Path) -> None:
+    objects = render("cairn", CAIRN_MINIMAL, tmp_path)
+    assert {"Deployment", "Service", "Route", "Job"} <= kinds(objects)
+    assert env_of(objects, "rel-api")["CAIRN_AUTH_MODE"] == "open"
+
+
+def test_the_cairn_chart_renders_with_oidc_and_every_optional_feature(tmp_path: Path) -> None:
+    objects = render("cairn", CAIRN_FULL, tmp_path)
+    api = env_of(objects, "rel-api")
+    assert api["CAIRN_OIDC_ISSUER"] == "https://sso.example/realms/cairn" and api["CAIRN_OIDC_CLIENT_ID"] == "ui"
+    worker = next(o for o in objects if o["metadata"]["name"].endswith("worker"))
+    names = {e["name"] for e in worker["spec"]["template"]["spec"]["containers"][0]["env"]}
+    assert {"CAIRN_SMTP_HOST", "CAIRN_SECRET_SMTP_PASSWORD", "CAIRN_WEBHOOK_ALLOWED_HOSTS"} <= names
+    assert len([o for o in objects if o["kind"] == "Job"]) == 2  # migrations and demo data
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"image": CAIRN_MINIMAL["image"]}, "auth.mode is required"),
+        ({**CAIRN_MINIMAL, "auth": {"mode": "oidc"}}, "auth.issuer is required"),
+        ({**CAIRN_MINIMAL, "email": {"host": "smtp.corp.example"}}, "email.from is required"),
+    ],
+)
+def test_a_missing_required_value_stops_the_render_with_its_message(
+    values: dict[str, Any], message: str, tmp_path: Path
+) -> None:
+    with pytest.raises(AssertionError, match=message):
+        render("cairn", values, tmp_path)
+
+
+def test_the_other_charts_render_with_the_values_the_deploy_sets(tmp_path: Path) -> None:
+    database = {"host": "db", "secretName": "kc-db"}
+    keycloak = {
+        "image": "quay.io/keycloak/keycloak:26",
+        "route": {"host": "kc.example"},
+        "cairnUrl": "https://c.example",
+    }
+    assert "Deployment" in kinds(render("cairn-keycloak", {**keycloak, "database": database}, tmp_path))
+    assert "Deployment" in kinds(render("cairn-dev-postgres", {"image": "postgres:18"}, tmp_path))
 
 
 # --- Realm --------------------------------------------------------------------------------------------------------
