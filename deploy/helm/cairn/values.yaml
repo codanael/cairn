@@ -20,6 +20,13 @@ auth:
   audience: ""
   # Public client of the web UI. Empty: the audience.
   clientId: ""
+  # A ConfigMap that holds the certificate authorities (PEM) of the issuer, when its certificate comes from an
+  # internal authority. Mounted in the API only, and given to it as SSL_CERT_FILE. That file REPLACES the system
+  # authorities for the API, so it must hold every authority the API needs (the internal one and, if the issuer
+  # uses a public one, that one too). The certificate is always checked. Empty: the system authorities.
+  caBundle:
+    configMap: ""
+    key: ca-bundle.crt
 # Optional OpenTelemetry collector, e.g. http://otel-collector:4318. Empty: no export.
 otlpEndpoint: ""
 route:
