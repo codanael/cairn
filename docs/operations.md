@@ -18,74 +18,123 @@ Cairn does not run PostgreSQL: you give it one.
 ## What the database team provides
 
 - **Version:** PostgreSQL 18.
-- **Database:** one database, empty at the first install. The migrations make
-  all schemas, so the role needs `CREATE` on the database.
-- **Extensions:** `ltree` and `pg_trgm`. Both are trusted, so a role with
-  `CREATE` on the database can create them. If not, a DBA runs
-  `create extension ltree; create extension pg_trgm;` in the database first.
-  Without them the migration Job fails.
-- **Role:** one login role. The migration Job, the API and the worker all use
-  the URI of the same Secret, so this role owns the tables.
-- **Role `cairn_scoped`:** the migrations need it (migration 0016). They
-  create it when the Cairn role may create roles. If not, a DBA runs this once
-  per PostgreSQL cluster, before the first install:
+- **Role and database:** one login role, and one database it owns. The
+  migration Job, the API and the worker all use the URI of the same Secret.
+  `CREATE` on the database is not enough: the migrations also create the table
+  `public.schema_migration`, so the role must own the database. This SQL, run
+  by a DBA, was tested by running all migrations as that role (no superuser,
+  no `CREATEROLE`):
 
   ```sql
   create role cairn_scoped nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
-  grant cairn_scoped to <cairn role> with set true, inherit false;
+  create role cairn login password '<password>' nosuperuser nocreatedb nocreaterole;
+  grant cairn_scoped to cairn with set true, inherit false;
+  create database cairn owner cairn;
   ```
 
-  The migration stops with an error when `cairn_scoped` can log in, bypasses
-  row level security, or is a member of the Cairn role.
+  `cairn_scoped` is a role of the cluster, not of one database: create it
+  once, before the first install and before any restore. If the Cairn role may
+  create roles, the migrations create `cairn_scoped` themselves, and the
+  `grant` is not needed.
+- **Extensions:** `ltree` and `pg_trgm`. Both are trusted, so the owner of the
+  database can create them (the migrations do it). Without them the migration
+  Job fails.
+- **Role `cairn_scoped`:** migration 0016 stops with an error when it can log
+  in, bypasses row level security, is a superuser or can create roles (as
+  `rolsuper`, `rolbypassrls`, `rolcanlogin`, `rolcreaterole` say), or is a
+  member of the Cairn role.
 - **`TEMP` right:** keep the `TEMP` right of PUBLIC on the database. The CSV
   import uses temporary tables.
 - **Connections:** the API opens a pool per replica (`CAIRN_DB_POOL_MIN` 1 to
-  `CAIRN_DB_POOL_MAX` 10), each worker replica up to 4, the migration Job one.
-  Keep the total under `max_connections`: with the defaults,
-  `replicas * 10 + worker.replicas * 4 + 1`.
+  `CAIRN_DB_POOL_MAX` 10). Each API pod also opens one short connection for
+  each `/readyz` probe (every 5 seconds). Each worker replica uses up to 4.
+  The migration Job uses one. A rolling update adds pods for a while (the
+  default is 25 percent, at least 1 per Deployment). Keep the total under
+  `max_connections`. With the defaults and up to 4 replicas:
+  `(replicas + 1) * 11 + (worker.replicas + 1) * 4 + 1`.
 - **Locks:** migration 0016 rewrites `cmdb.ci_history` under an exclusive
   lock. Upgrade a large history in a quiet moment.
 
 ## Install with the chart and an external PostgreSQL
 
+Every `oc` and `helm` command below uses `-n cairn`. Use your own namespace
+name everywhere or none.
+
 1. Build the image (`deploy/Dockerfile`) and push it where the cluster can
    pull it.
-2. Create the Secret with the connection URI:
+2. Create the namespace, and give it the right to pull the image. The chart
+   has no `imagePullSecrets`: link the pull secret to the service account of
+   the pods.
 
    ```sh
-   oc create secret generic cairn-database \
-     --from-literal=database-url='postgresql://cairn:<password>@db.corp.example:5432/cairn?sslmode=verify-full'
+   oc new-project cairn
+   oc create secret docker-registry registry-pull -n cairn \
+     --docker-server=registry.corp.example --docker-username=<user> --docker-password=<password>
+   oc secrets link default registry-pull --for=pull -n cairn
+   ```
+
+3. Prepare Keycloak (or your OIDC provider): the clients, the realm roles and
+   the first administrator. Follow the checklist in
+   [deploy/README.md](../deploy/README.md) ("Existing Keycloak", with the clients, roles and the test of a user). The
+   first administrator is a user whose group maps to the role `admin`. A
+   Keycloak behind a private CA also needs `auth.caBundle` (API only).
+4. Create the Secret with the connection URI. Percent-encode the password
+   (`python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' '<password>'`):
+   a `@`, `/`, `:` or `%` in it breaks the URI otherwise.
+
+   ```sh
+   oc create secret generic cairn-database -n cairn \
+     --from-literal=database-url='postgresql://cairn:<encoded password>@db.corp.example:5432/cairn?sslmode=verify-full&sslrootcert=/etc/cairn/db-ca/ca-bundle.crt'
    ```
 
    The URI goes unchanged to psycopg (libpq), so the libpq parameters of a URI
    apply. The Secret name and key are `database.secretName` (default
    `cairn-database`) and `database.secretKey` (default `database-url`).
-3. Install. `auth.mode` has no default: choose `oidc` (with `auth.issuer` and
-   `auth.audience`) or `open` (no sign-in, for tests only).
+5. `sslmode=verify-full` needs the CA of the database server in a file. Put
+   it in a ConfigMap, **before the first install** (the migration Job is a
+   pre-install hook: it runs before the chart makes anything, and a missing
+   ConfigMap keeps its pod from starting):
 
    ```sh
-   helm upgrade --install cairn deploy/helm/cairn --namespace cairn \
+   oc create configmap cairn-db-ca -n cairn --from-file=ca-bundle.crt=<ca file>
+   ```
+
+   Set `database.caBundle.configMap=cairn-db-ca` (and `database.caBundle.key`
+   if the key is not `ca-bundle.crt`). The chart mounts it in the API, the
+   worker and the migration Job at `/etc/cairn/db-ca/<key>`. Name that path in
+   `sslrootcert=` of the URI. It works together with the two other CA
+   bundles (`auth.caBundle`, `webhooks.caBundle.configMap`): each is its own
+   volume and folder. Without `sslrootcert`, libpq looks for
+   `~/.postgresql/root.crt` and the connection fails.
+6. Install. `auth.mode` has no default: choose `oidc` (with `auth.issuer` and
+   `auth.audience`) or `open` (no sign-in, for tests only). Give `--timeout
+   15m`: the migration Job may run 600 seconds in each of 3 tries, and Helm
+   waits 5 minutes by default.
+
+   ```sh
+   helm upgrade --install cairn deploy/helm/cairn -n cairn --timeout 15m \
      --set-string image.repository=registry.corp.example/cairn/cairn \
      --set-string image.tag=<tag> \
      --set-string auth.mode=oidc \
      --set-string auth.issuer=https://sso.corp.example/realms/cairn \
-     --set-string auth.audience=cairn
+     --set-string auth.audience=cairn \
+     --set-string database.caBundle.configMap=cairn-db-ca
    ```
 
-4. Before the API starts, a Helm hook runs the migration Job
-   (`migrations.enabled`, default true). If it fails, the release fails.
-5. Check `/readyz` on the route: it answers 200 when PostgreSQL answers.
+7. Before the API starts, a Helm hook runs the migration Job
+   (`migrations.enabled`, default true). If it fails, the release fails. Look
+   at it before you retry or restore: `oc get job -n cairn` and
+   `oc logs job/cairn-migrate -n cairn` (the Job is named
+   `<release>-migrate`). A half-done run left no change from the failed file,
+   but files before it stay applied.
+8. Check `/readyz` on the route: it answers 200 when PostgreSQL answers.
 
 The worker is on by default (`worker.enabled`). Without it no schedule runs.
 
-TLS to PostgreSQL: put `sslmode=verify-full` in the URI. Cairn has no setting
-for the CA file of the database, and the chart mounts none in the API (see the
-open questions).
-
 ## Settings
 
-Every variable the code reads. Cairn reads settings only from the
-environment. `Chart value` names the value of the chart that sets it; `none`
+Every `CAIRN_*` variable and the `OTEL_*` variables the code names. Cairn reads
+settings only from the environment. `Chart value` names the value of the chart that sets it; `none`
 means the chart cannot set it. `Secret`: yes means the value is a credential,
 so give it by a Secret.
 
@@ -117,7 +166,7 @@ The SMTP password and the files of the webhook Secret go to the worker only.
 | `CAIRN_WEBHOOK_ALLOWED_PORTS` | Ports a webhook may use. | `443,8443` | `webhooks.allowedPorts` | no |
 | `CAIRN_PUBLIC_URL` | Public address of Cairn, for links in events and mails. | none | `webhooks.publicUrl` | no |
 | `CAIRN_CA_BUNDLE` | PEM file of more certificate authorities for outbound TLS (worker). | none | `webhooks.caBundle.configMap` | no |
-| `CAIRN_SECRETS_DIR` | Folder of secret files, one file per secret. | `/var/run/secrets/cairn` | `webhooks.secretName` | no |
+| `CAIRN_SECRETS_DIR` | Folder of secret files, one file per secret. | `/var/run/secrets/cairn` | none: the chart mounts `webhooks.secretName` there | no |
 | `CAIRN_SECRET_<NAME>` | The secret `<name>` (upper case, other signs become `_`). It wins over the file. | none | `email.passwordSecret.name` | yes |
 | `CAIRN_SMTP_HOST` | SMTP server. Empty: the email channel is off. | none | `email.host` | no |
 | `CAIRN_SMTP_PORT` | SMTP port. | `587` | `email.port` | no |
@@ -141,10 +190,25 @@ Notes:
 - The chart has no way to add other variables, and it does not install the
   mirror job (`python -m cairn.vuln.mirror`). The rows with `none` need your
   own manifest or a change of the chart.
-- The webhook Secret is mounted at the default `CAIRN_SECRETS_DIR` in the
-  worker: the chart does not set the variable.
-- A bad value stops the process at start with a message that names the
-  variable.
+- Libraries read more variables. The chart sets `SSL_CERT_FILE` in the API,
+  from `auth.caBundle`, so the API trusts the CA of the issuer. The
+  OpenTelemetry SDK reads other `OTEL_*` variables (see its documentation);
+  they are not in the table because the code does not name them.
+- Checked at start, with a message that names the variable: the database URI,
+  the log level, the pool sizes (minimum not above maximum), the timeouts and
+  sizes, the SMTP settings, the sign-in mode, issuer (https) and audience, the
+  ClamAV address and the webhook lists. **Not** checked at start: the
+  `CAIRN_VULN_*` variables, a missing secret and the path of a CA file. They
+  fail when a job or a call first uses them.
+- Secrets are read at each use, by name: the variable `CAIRN_SECRET_<NAME>`
+  first, then the file `<name>` in the folder `CAIRN_SECRETS_DIR` (default
+  `/var/run/secrets/cairn`). The chart mounts the Secret `webhooks.secretName`
+  at that default folder in the worker, and does not set the variable.
+  This Secret holds all the secrets the worker reads by name: the webhook
+  secrets, and also the credentials of sources (LDAP, vCenter, OpenShift, ...)
+  and the token of the CVE mirror (`CAIRN_VULN_MIRROR_SECRET`, the same
+  lookup). Add one key per credential, named
+  as the source or setting names it. Back it up with the other Secrets.
 
 ## Upgrade
 
@@ -155,7 +219,8 @@ Notes:
    1. The pre-upgrade hook runs the migration Job (`python3 -m cairn.migrate`).
       Each file is one transaction, under one advisory lock, so two runs never
       apply the same file. The Job tries up to 3 times (`backoffLimit: 2`) and
-      stops after 600 seconds.
+      stops after 600 seconds. In the worst case that is 30 minutes of
+      tries: give Helm `--timeout 15m` or more.
    2. If the Job fails, Helm stops. The old pods keep running. Files already
       applied stay applied; the failed file leaves nothing.
    3. Else the API and worker Deployments roll out.
@@ -190,27 +255,47 @@ Back up:
 - **What is outside the database.** The database holds only the names of
   secrets, never their values. Keep in your own tool:
   - the Secret of the connection URI (`database.secretName`);
-  - the Secret of the webhooks (`webhooks.secretName`): the webhook secrets
-    are its keys;
+  - the Secret `webhooks.secretName`: the webhook secrets, the credentials of
+    the sources (LDAP, vCenter, OpenShift, ...) and the token of the CVE
+    mirror are its keys;
   - the Secret of the SMTP password (`email.passwordSecret.name`);
-  - the ConfigMap of the CA bundle (`webhooks.caBundle.configMap`);
+  - the ConfigMaps of the CA bundles (`database.caBundle.configMap`,
+    `auth.caBundle`, `webhooks.caBundle.configMap`);
   - your Helm values file.
-- **The role `cairn_scoped`.** Roles belong to the PostgreSQL cluster, not to
-  a database: a dump of one database does not hold it. Create it before the
-  restore (SQL above).
+- **The roles.** Roles belong to the PostgreSQL cluster, not to a database: a
+  dump of one database does not hold them. The login role, its `grant` of
+  `cairn_scoped` and `cairn_scoped` must exist before the restore (the SQL in
+  "What the database team provides").
 - **The CVE mirror**, if you run one (`CAIRN_VULN_MIRROR`): Cairn only reads
   it.
 
-After a restore:
+Restore, in this order:
 
-1. Create the role `cairn_scoped` and the extensions if the target does not
-   have them.
-2. Restore the database. Run the migrations of the version you deploy (a Helm
-   install or upgrade does it).
-3. Start the API and the worker. A job that was running is taken back by a
-   worker after 120 seconds.
-4. Check `/readyz`, the jobs page of the web UI and the alerts of
+1. Scale the API and the worker to 0: `oc scale deployment/cairn deployment/cairn-worker --replicas=0 -n cairn`
+   (use the names of your release).
+2. Make sure the roles exist (see above). Recreate an empty database owned by
+   the login role: `drop database cairn; create database cairn owner cairn;`.
+3. Restore the dump into it.
+4. Deploy the image of the version that made the backup (or a newer one: its
+   migration Job brings the schema forward). Keep the worker at 0 for now:
+   `helm upgrade ... --set worker.replicas=0`.
+5. Before the first worker starts, decide what the old data does. The worker
+   acts on a restored database as on a live one:
+   - A schedule that is overdue fires once, in one job, for the slot that
+     passed. To start none, run
+     `update jobs.job_schedule set next_run_at = null;`. A schedule with no
+     `next_run_at` only gets its next slot and fires nothing.
+   - Webhook and email deliveries still `queued` in the backup go out again
+     (at least once, [ADR 0071](adr/0071-webhooks-signed-allow-list-of-hosts-at-least-once.md)),
+     also those the old system had sent just after the backup. To drop them:
+     `update notify.delivery set state = 'failed', last_error = 'restore_skipped', updated_at = now() where state = 'queued';`.
+6. Start the worker (`oc scale` or `helm upgrade` with the old `worker.replicas`).
+   A job that was running is taken back by a worker after 120 seconds.
+7. Check `/readyz`, the jobs page of the web UI and the alerts of
    [monitoring.md](monitoring.md).
+
+The two statements of step 5 were run on a migrated database. The restore
+itself and the delivery of a restored queue were not run end to end.
 
 ## Retention
 
@@ -220,7 +305,7 @@ day, in UTC, in the worker. Without a worker nothing is deleted.
 | Schedule | At | What it does | Default |
 | --- | --- | --- | --- |
 | `cleanup_old_jobs` | 03:00 | Deletes finished jobs. Failed jobs stay. | older than 30 days |
-| `recon_expire_uploads` | 03:15 | Cancels files sent by hand and not imported. | after 24 hours |
+| `recon_expire_uploads` | 03:15 | Cancels files sent by hand and not imported. | after 24 hours (key `hours`) |
 | `cleanup_api_log` | 03:30 | Deletes entries of the log of API calls. | older than 365 days |
 | `notify_cleanup` | 03:30 | Deletes events, sent or failed deliveries, and read notifications. | 30, 30 and 90 days |
 | `recon_cleanup_items` | 03:40 | Deletes the work rows of finished reconciliation runs. | ended over 30 days ago |
@@ -232,17 +317,25 @@ day, in UTC, in the worker. Without a worker nothing is deleted.
   `event_days`, `delivery_days` and `notification_days` of the table
   `notify.setting`.
 - The API only turns a schedule on or off (`PATCH /jobs/schedules/{name}`).
-  No environment variable or chart value changes a retention.
+  No environment variable, chart value or endpoint changes a retention. Change
+  it in SQL, as the Cairn role. Tested statements:
+
+  ```sql
+  update jobs.job_schedule set payload = jsonb_set(payload, '{days}', to_jsonb(60)) where name = 'cleanup_old_jobs';
+  update jobs.job_schedule set payload = jsonb_set(payload, '{hours}', to_jsonb(48)) where name = 'recon_expire_uploads';
+  update notify.setting set value = to_jsonb(60), updated_by = 'operator' where key = 'event_days';
+  ```
+
+  The same pattern works for the other schedules (`days`) and for
+  `delivery_days` and `notification_days`. The days of `notify.setting` are
+  from 1 to 3650. The key of `recon_expire_uploads` is `hours` (1 to 8760),
+  and its payload is empty by default.
 - No schedule deletes the history of items or relationships.
 
 ## Open questions
 
 The code does not answer these. They are for the owner.
 
-- How does the pod trust the server certificate of the external PostgreSQL?
-  The chart mounts no CA file in the API.
-- Is a retention change meant to be done in SQL? No endpoint changes the days.
-- Which old versions can run on which newer schema is not stated.
-- What a restore of an old backup does to schedules and to webhook events
-  (delivered at least once, [ADR 0071](adr/0071-webhooks-signed-allow-list-of-hosts-at-least-once.md))
-  is not tested.
+- The API and the worker do not check the schema version at start. Which old
+  versions can run on which newer schema is not stated.
+- Migrations have no down step.
